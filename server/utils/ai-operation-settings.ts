@@ -1,8 +1,8 @@
 import { prisma } from './db'
-import { resolveModelId, type GeminiModel } from './ai-config'
+import { getFlashModelId, resolveModelId, type AiModelTier } from './ai-config'
 
 export interface LlmOperationSettings {
-  model: GeminiModel
+  model: AiModelTier
   modelId: string
   thinkingBudget: number
   thinkingLevel: 'minimal' | 'low' | 'medium' | 'high'
@@ -15,10 +15,13 @@ let settingsCache: Record<string, LlmOperationSettings> = {}
 let lastCacheUpdate = 0
 const CACHE_TTL = 60 * 1000 // 1 minute
 
+// Used when neither a DB row nor an env override resolves a model. Thinking fields are
+// vestigial: Ollama Cloud has no per-call thinking control, so nothing reads them at
+// call time — they stay in the type and schema to avoid a data migration.
 const DEFAULT_FLASH_SETTINGS: LlmOperationSettings = {
   model: 'flash',
-  modelId: 'gemini-3.1-flash-lite-preview',
-  thinkingBudget: 2000,
+  modelId: getFlashModelId(),
+  thinkingBudget: 0,
   thinkingLevel: 'low',
   maxSteps: 3
 }
@@ -84,7 +87,7 @@ export async function refreshLlmSettingsCache() {
 
   for (const s of allLevelSettings) {
     const levelDefault: LlmOperationSettings = {
-      model: s.model as GeminiModel,
+      model: s.model as AiModelTier,
       modelId: s.modelId,
       thinkingBudget: s.thinkingBudget,
       thinkingLevel: s.thinkingLevel as any,
@@ -98,7 +101,7 @@ export async function refreshLlmSettingsCache() {
     const levelOverrides = allOverrides.filter((o) => o.analysisLevelSettingsId === s.id)
     for (const o of levelOverrides) {
       newCache[`${s.level}:${o.operation}`] = {
-        model: (o.model as GeminiModel) || levelDefault.model,
+        model: (o.model as AiModelTier) || levelDefault.model,
         modelId: o.modelId || levelDefault.modelId,
         thinkingBudget: o.thinkingBudget ?? levelDefault.thinkingBudget,
         thinkingLevel: (o.thinkingLevel as any) || levelDefault.thinkingLevel,

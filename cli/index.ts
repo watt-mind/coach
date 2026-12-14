@@ -13,7 +13,7 @@ import statsCommand from './stats'
 import usersCommand from './users'
 import nutritionCommand from './nutrition'
 import subscriptionsCommand from './subscriptions'
-import geminiCommand from './gemini'
+import ollamaCommand from './ollama'
 import llmCommand from './llm'
 import triggerCommand from './trigger'
 import monitorCommand from './monitor'
@@ -45,7 +45,7 @@ program.addCommand(statsCommand)
 program.addCommand(usersCommand)
 program.addCommand(nutritionCommand)
 program.addCommand(subscriptionsCommand)
-program.addCommand(geminiCommand)
+program.addCommand(ollamaCommand)
 program.addCommand(llmCommand)
 program.addCommand(triggerCommand)
 program.addCommand(monitorCommand)

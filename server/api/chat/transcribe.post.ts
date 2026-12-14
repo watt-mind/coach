@@ -1,28 +1,25 @@
-import { createGoogle } from '@ai-sdk/google'
-import { generateText } from 'ai'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { calculateLlmCost } from '../../utils/ai-config'
+import { OLLAMA_PROVIDER_NAME, transcribeAudio } from '../../utils/ai-provider'
+import { getAudioModelId } from '../../utils/ai-config'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 
-const VALID_AUDIO_TYPES = new Set([
-  'audio/webm',
-  'audio/wav',
-  'audio/wave',
-  'audio/x-wav',
-  'audio/mp4',
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/ogg',
-  'audio/aac',
-  'audio/flac'
-])
+/**
+ * Voice-note transcription.
+ *
+ * Ollama's `/v1/audio/transcriptions` accepts **WAV only** (docs.ollama.com/api/
+ * openai-compatibility), so the browser converts its MediaRecorder output to 16-bit PCM
+ * WAV before upload — see `app/utils/audio-wav.ts`. Other containers are rejected here
+ * with a message that says so instead of being forwarded and failing upstream with an
+ * opaque error.
+ */
+const VALID_AUDIO_TYPES = new Set(['audio/wav', 'audio/wave', 'audio/x-wav'])
 
 const MAX_AUDIO_SIZE_BYTES = 20 * 1024 * 1024
 
 function normalizeAudioMediaType(mediaType?: string) {
-  if (!mediaType) return 'audio/webm'
-  return mediaType.split(';')[0]?.trim().toLowerCase() || 'audio/webm'
+  if (!mediaType) return 'audio/wav'
+  return mediaType.split(';')[0]?.trim().toLowerCase() || 'audio/wav'
 }
 
 export default defineEventHandler(async (event) => {
@@ -50,8 +47,10 @@ export default defineEventHandler(async (event) => {
   const mediaType = normalizeAudioMediaType(audio.type)
   if (!VALID_AUDIO_TYPES.has(mediaType)) {
     throw createError({
-      statusCode: 400,
-      message: `Unsupported audio type: ${audio.type || mediaType}`
+      statusCode: 415,
+      message: `Unsupported audio type: ${
+        audio.type || mediaType
+      }. Transcription accepts WAV audio.`
     })
   }
 
@@ -62,91 +61,47 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
-  const modelName = 'gemini-3-flash-preview'
-
+  const modelName = getAudioModelId()
   const startedAt = Date.now()
 
+  let transcript: string
   try {
-    const result = await generateText({
-      model: google(modelName),
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: 'Transcribe this voice note for a chat composer. Return only the transcript text. Do not summarize, interpret, add formatting, or answer the user.'
-            },
-            {
-              type: 'file',
-              data: audio.data,
-              mediaType,
-              filename: audio.filename || 'dictation'
-            }
-          ]
-        }
-      ],
-      providerOptions: {
-        google: {
-          thinkingConfig: {
-            thinkingBudget: 0
-          }
-        }
-      }
+    const result = await transcribeAudio({
+      data: new Uint8Array(audio.data),
+      mediaType,
+      filename: audio.filename || 'dictation.wav',
+      modelId: modelName
     })
-
-    const transcript = result.text?.trim()
-    if (!transcript) {
-      throw createError({ statusCode: 502, message: 'No transcript returned from Gemini' })
-    }
-
-    try {
-      const usage = result.usage
-      const promptTokens = usage?.inputTokens || 0
-      const completionTokens = usage?.outputTokens || 0
-      const cachedTokens = usage?.inputTokenDetails?.cacheReadTokens || 0
-      const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens || 0
-
-      await prisma.llmUsage.create({
-        data: {
-          userId,
-          provider: 'gemini',
-          model: modelName,
-          modelType: 'flash',
-          operation: 'chat_transcription',
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens,
-          totalTokens: promptTokens + completionTokens,
-          estimatedCost: calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          ),
-          durationMs: Date.now() - startedAt,
-          retryCount: 0,
-          success: true,
-          promptPreview: '[voice note transcription]',
-          responsePreview: transcript.substring(0, 500)
-        }
-      })
-    } catch (error) {
-      console.error('[Chat Transcribe] Failed to log LLM usage:', error)
-    }
-
-    return {
-      transcript
-    }
+    transcript = result.text
   } catch (error: any) {
     console.error('[Chat Transcribe] Failed to transcribe audio:', error)
     throw createError({
-      statusCode: error?.statusCode || 500,
+      statusCode: error?.statusCode || 502,
       message: error?.message || 'Failed to transcribe audio'
     })
   }
+
+  try {
+    // Ollama bills transcription per audio minute, not per token, and the endpoint
+    // reports no usage object. We still record the call so quota/quality dashboards see
+    // it; `estimatedCost` stays null rather than inventing a token count.
+    await prisma.llmUsage.create({
+      data: {
+        userId,
+        provider: OLLAMA_PROVIDER_NAME,
+        model: modelName,
+        modelType: 'flash',
+        operation: 'chat_transcription',
+        durationMs: Date.now() - startedAt,
+        retryCount: 0,
+        success: true,
+        promptPreview: '[voice note transcription]',
+        responsePreview: transcript.substring(0, 500)
+      }
+    })
+  } catch (error) {
+    console.error('[Chat Transcribe] Failed to log LLM usage:', error)
+  }
+
+  return { transcript }
 })

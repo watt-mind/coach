@@ -5,7 +5,7 @@ import { sendTelegramMessage, sendTelegramAction } from '../../../utils/telegram
 import { generateText, isStepCount } from 'ai'
 import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../utils/chat/history'
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
-import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
+import { normalizeCoreMessagesForChatApi } from '../../../utils/chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
 
 export default defineEventHandler(async (event) => {
@@ -192,7 +192,7 @@ export default defineEventHandler(async (event) => {
   // Prepare AI
   try {
     const startTime = Date.now()
-    const { google, modelName, tools, systemInstruction } = await chatService.prepareAI(userId)
+    const { model, modelName, tools, systemInstruction } = await chatService.prepareAI(userId)
 
     // Build History (Last 20 messages)
     const history = await prisma.chatMessage.findMany({
@@ -223,13 +223,13 @@ export default defineEventHandler(async (event) => {
     const coreMessages = sanitizeCoreMessagesForToolApprovals(
       await transformHistoryToCoreMessages(expandedHistory)
     )
-    const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+    const normalizedMessages = normalizeCoreMessagesForChatApi(coreMessages)
 
     // Generate Response
     let result
     try {
       result = await generateText({
-        model: google(modelName),
+        model,
         instructions: systemInstruction,
         messages: normalizedMessages as any,
         tools: tools as any,
@@ -262,7 +262,7 @@ export default defineEventHandler(async (event) => {
     // fallback message.
     if (!responseText && toolCallsUsed.length > 0) {
       const continuation = await generateText({
-        model: google(modelName),
+        model,
         instructions: `${systemInstruction}\n\nAnswer the user's latest message using the completed tool results above. Return a concise, user-facing answer in the user's language. Do not call tools.`,
         messages: [...(normalizedMessages as any[]), ...(result.response.messages as any[])]
       })

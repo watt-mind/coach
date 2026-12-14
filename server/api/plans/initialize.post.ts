@@ -2,7 +2,7 @@ import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
-import { generateStructuredAnalysis } from '../../utils/gemini'
+import { generateStructuredAnalysis } from '../../utils/llm'
 
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
 import {

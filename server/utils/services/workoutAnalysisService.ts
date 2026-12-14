@@ -1,4 +1,4 @@
-import { generateStructuredAnalysis } from '../gemini'
+import { generateStructuredAnalysis } from '../llm'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import { workoutRepository } from '../repositories/workoutRepository'

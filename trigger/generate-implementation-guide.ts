@@ -1,7 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { generateStructuredAnalysis } from '../server/utils/llm'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 
 interface ImplementationGuide {

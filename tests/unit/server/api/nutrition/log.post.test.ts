@@ -5,7 +5,7 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
-import { generateStructuredAnalysis } from '../../../../../server/utils/gemini'
+import { generateStructuredAnalysis } from '../../../../../server/utils/llm'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
@@ -39,7 +39,7 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
   }
 })
 
-vi.mock('../../../../../server/utils/gemini', () => ({
+vi.mock('../../../../../server/utils/llm', () => ({
   generateStructuredAnalysis: vi.fn()
 }))
 

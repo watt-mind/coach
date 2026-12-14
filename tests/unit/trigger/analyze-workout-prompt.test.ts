@@ -53,7 +53,7 @@ vi.mock('../../../server/utils/quotas/engine', () => ({
   checkQuota: vi.fn().mockResolvedValue(undefined)
 }))
 
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateCoachAnalysis: vi.fn(),
   generateStructuredAnalysis
 }))

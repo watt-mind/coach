@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { generateObject } from 'ai'
+import { generateValidatedObject } from '../../../../../server/utils/llm'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
@@ -14,10 +14,11 @@ vi.stubGlobal('createError', (error: any) => {
 let body: any = {}
 vi.stubGlobal('readBody', async () => body)
 
-vi.mock('ai', () => ({ generateObject: vi.fn() }))
-vi.mock('@ai-sdk/google', () => ({ createGoogle: () => () => 'model' }))
+vi.mock('../../../../../server/utils/llm', () => ({ generateValidatedObject: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
-vi.mock('../../../../../server/utils/ai-config', () => ({ resolveModelId: (id: string) => id }))
+vi.mock('../../../../../server/utils/ai-config', () => ({
+  getVisionModelId: () => 'ollama-vision-model'
+}))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn()
 }))
@@ -30,7 +31,7 @@ async function post(payload: Record<string, unknown>) {
 
 /** The text part of the prompt the model was called with. */
 function promptText() {
-  const call = vi.mocked(generateObject).mock.calls[0]?.[0] as any
+  const call = vi.mocked(generateValidatedObject).mock.calls[0]?.[0] as any
   return call.messages[0].content.find((part: any) => part.type === 'text').text as string
 }
 
@@ -45,7 +46,7 @@ describe('POST /api/nutrition/estimate-photo', () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
-    vi.mocked(generateObject).mockResolvedValue({ object: { name: 'Porridge' } } as any)
+    vi.mocked(generateValidatedObject).mockResolvedValue({ object: { name: 'Porridge' } } as any)
   })
 
   it('analyses a photo', async () => {
@@ -84,14 +85,14 @@ describe('POST /api/nutrition/estimate-photo', () => {
     await expect(post({ imageBase64: 'a'.repeat(11_000_001) })).rejects.toMatchObject({
       statusCode: 400
     })
-    expect(generateObject).not.toHaveBeenCalled()
+    expect(generateValidatedObject).not.toHaveBeenCalled()
   })
 
   it('rejects a non-image mime type', async () => {
     await expect(post({ imageBase64: IMAGE, mimeType: 'application/pdf' })).rejects.toMatchObject({
       statusCode: 400
     })
-    expect(generateObject).not.toHaveBeenCalled()
+    expect(generateValidatedObject).not.toHaveBeenCalled()
   })
 
   it('rejects an empty image', async () => {

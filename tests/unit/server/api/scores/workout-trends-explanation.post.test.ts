@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
-import { generateStructuredAnalysis } from '../../../../../server/utils/gemini'
+import { generateStructuredAnalysis } from '../../../../../server/utils/llm'
 import { getUserAiSettings } from '../../../../../server/utils/ai-user-settings'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -29,7 +29,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/gemini', () => ({
+vi.mock('../../../../../server/utils/llm', () => ({
   generateStructuredAnalysis: vi.fn()
 }))
 

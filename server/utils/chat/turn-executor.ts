@@ -1,12 +1,11 @@
 import { NoSuchToolError, isStepCount, streamText } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { getOllamaModel, OLLAMA_PROVIDER_NAME } from '../ai-provider'
 import { calculateLlmCost } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
-import { buildGoogleProviderOptions } from '../gemini'
 import {
   boundMessagesForModel,
   buildPersistedToolCalls,
@@ -32,7 +31,7 @@ import {
   sanitizeChatMessagesForToolApprovals,
   sanitizeCoreMessagesForToolApprovals
 } from '../../api/chat/sanitize-tool-approval'
-import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { normalizeCoreMessagesForChatApi } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import {
@@ -737,14 +736,6 @@ export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): s
   return lines.join('\n')
 }
 
-export function getHardcodedChatProviderOptions(modelType: 'flash' | 'pro', modelId: string) {
-  if (modelType === 'pro') {
-    return buildGoogleProviderOptions(modelId, 'high', 0)
-  }
-
-  return buildGoogleProviderOptions(modelId, 'low', 2000)
-}
-
 export function shouldScheduleChatRoomSummary(input: {
   roomName?: string | null
   roomMetadata?: Record<string, any> | null
@@ -1002,9 +993,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .filter(Boolean)
         .join('\n\n')
 
-      const google = createGoogle({
-        apiKey: process.env.GEMINI_API_KEY
-      })
       const opSettings = await getLlmOperationSettings(turn.userId, 'chat')
       ensureTurnNotAborted()
       const modelName = opSettings.modelId
@@ -1269,7 +1257,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         await transformHistoryToCoreMessages(historyMessages)
       )
       ensureTurnNotAborted()
-      const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+      const normalizedMessages = normalizeCoreMessagesForChatApi(coreMessages)
 
       async function broadcastAssistantMessage(
         message: { id: string; content: string; createdAt: Date; metadata?: any },
@@ -1360,7 +1348,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             data: {
               userId: activeTurn.userId,
               turnId: activeTurn.id,
-              provider: 'gemini',
+              provider: OLLAMA_PROVIDER_NAME,
               model: modelName,
               modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
               operation: 'chat_attempt',
@@ -1529,11 +1517,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       currentPhase = 'awaiting_first_output'
 
-      const providerOptions = getHardcodedChatProviderOptions(opSettings.model, modelName)
-
       const executeStreamAttempt = async (attemptIndex: number) => {
         let shouldRetryEmptyResponse = false
-        const attemptProviderOptions = providerOptions
         const writeRepairPromptUsed = attemptIndex > 0 && shouldUseWriteRepairPrompt(skillSelection)
         const readRepairPromptUsed = attemptIndex > 0 && shouldUseReadRepairPrompt(skillSelection)
         const repairPromptUsed = writeRepairPromptUsed || readRepairPromptUsed
@@ -1554,7 +1539,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         }
 
         const result = streamText({
-          model: google(modelName),
+          model: getOllamaModel(modelName),
           instructions: attemptSystemInstruction,
           messages: normalizedMessages,
           tools,
@@ -1583,7 +1568,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             }
           },
           stopWhen: isStepCount(opSettings.maxSteps),
-          providerOptions: attemptProviderOptions,
           onChunk: async ({ chunk }) => {
             if (chunk.type === 'text-delta') {
               const deltaText = chunk.text
@@ -1845,7 +1829,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 data: {
                   userId: turn.userId,
                   turnId: activeTurn.id,
-                  provider: 'gemini',
+                  provider: OLLAMA_PROVIDER_NAME,
                   model: modelName,
                   modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
                   operation: 'chat',

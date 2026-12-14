@@ -11,7 +11,7 @@ import {
   formatUserDate,
   calculateAge
 } from './date'
-import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
+import { buildWorkoutSummary, buildMetricsSummary } from './llm'
 import { formatPromptDistance } from './ai-prompt-format'
 
 /**

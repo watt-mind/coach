@@ -1,6 +1,6 @@
 import { convertToModelMessages } from 'ai'
 import { toPrismaInputJsonValue } from '../prisma-json'
-import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { normalizeCoreMessagesForChatApi } from './core-message-normalizer'
 
 /**
  * Truncates message history to stay within a reasonable context window.
@@ -303,7 +303,7 @@ export function expandStoredChatMessages(messages: any[]) {
 export async function buildModelMessagesFromStoredChatMessages(messages: any[], tools: any) {
   const historyMessages = expandStoredChatMessages(messages)
   const coreMessages = await convertToModelMessages(historyMessages as any, { tools: tools as any })
-  return normalizeCoreMessagesForGemini(coreMessages)
+  return normalizeCoreMessagesForChatApi(coreMessages)
 }
 
 export function buildPersistedToolCalls(toolCalls: any[] = [], toolResults: any[] = []) {

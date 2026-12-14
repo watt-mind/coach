@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
+import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/llm'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'

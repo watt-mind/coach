@@ -1,9 +1,9 @@
 import { prisma } from './db'
-import type { GeminiModel } from './ai-config'
+import type { AiModelTier } from './ai-config'
 
 export interface AiSettings {
   aiPersona: string
-  aiModelPreference: GeminiModel
+  aiModelPreference: AiModelTier
   aiAutoAnalyzeWorkouts: boolean
   aiAutoAnalyzeNutrition: boolean
   aiAutoAnalyzeReadiness: boolean
@@ -72,7 +72,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
   return {
     aiPersona: user.aiPersona || DEFAULT_SETTINGS.aiPersona,
     aiModelPreference:
-      (user.aiModelPreference as GeminiModel) || DEFAULT_SETTINGS.aiModelPreference,
+      (user.aiModelPreference as AiModelTier) || DEFAULT_SETTINGS.aiModelPreference,
     aiAutoAnalyzeWorkouts: user.aiAutoAnalyzeWorkouts ?? DEFAULT_SETTINGS.aiAutoAnalyzeWorkouts,
     aiAutoAnalyzeNutrition: user.aiAutoAnalyzeNutrition ?? DEFAULT_SETTINGS.aiAutoAnalyzeNutrition,
     aiAutoAnalyzeReadiness: user.aiAutoAnalyzeReadiness ?? DEFAULT_SETTINGS.aiAutoAnalyzeReadiness,

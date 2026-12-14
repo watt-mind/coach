@@ -8,7 +8,7 @@ import {
   calculateAge
 } from '../date'
 import { auditLogRepository } from '../repositories/auditLogRepository'
-import { generateStructuredAnalysis, buildWorkoutSummary } from '../gemini'
+import { generateStructuredAnalysis, buildWorkoutSummary } from '../llm'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'

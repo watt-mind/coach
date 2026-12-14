@@ -1,7 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
-import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { generateStructuredAnalysis } from '../server/utils/llm'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'

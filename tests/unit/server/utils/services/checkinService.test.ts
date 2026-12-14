@@ -120,7 +120,7 @@ vi.mock('../../../../../server/utils/training-stress', () => ({
   getCurrentFitnessSummary: vi.fn().mockResolvedValue({ ctl: 0, atl: 0 }),
   calculateProjectedPMC: vi.fn().mockReturnValue([])
 }))
-vi.mock('../../../../../server/utils/gemini', () => ({
+vi.mock('../../../../../server/utils/llm', () => ({
   generateStructuredAnalysis: vi.fn().mockResolvedValue({ questions: [] }),
   buildWorkoutSummary: vi.fn()
 }))
@@ -152,7 +152,7 @@ describe('check-in stream context', () => {
     vi.mocked(prisma.workoutStream.findMany).mockResolvedValue(
       storage === 'v1' ? (rows as any) : []
     )
-    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/llm')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
     vi.mocked(prisma.dailyCheckin.findUnique).mockResolvedValue({ id: 'checkin' } as any)
     const result = await runGenerateDailyCheckin({

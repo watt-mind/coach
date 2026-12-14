@@ -4,7 +4,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { execFileSync } from 'child_process'
 import 'dotenv/config'
-import { generateCoachAnalysis } from '../../server/utils/gemini'
+import { generateCoachAnalysis } from '../../server/utils/llm'
 
 export const generateCommand = new Command('generate')
   .description('Generate user-friendly changelog using Gemini')

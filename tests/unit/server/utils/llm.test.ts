@@ -3,11 +3,11 @@ import {
   buildWorkoutSummary,
   buildConciseWorkoutSummary,
   loadFlatFileMock,
-  classifyGeminiError,
-  GEMINI_MAX_RETRIES,
-  GEMINI_CONNECT_TIMEOUT_MS,
-  GEMINI_REQUEST_TIMEOUT_MS
-} from '../../../../server/utils/gemini'
+  classifyLlmError,
+  LLM_MAX_RETRIES,
+  LLM_CONNECT_TIMEOUT_MS,
+  LLM_REQUEST_TIMEOUT_MS
+} from '../../../../server/utils/llm'
 
 describe('Gemini Utility & Prompt Formatters', () => {
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
@@ -91,7 +91,7 @@ describe('Gemini Utility & Prompt Formatters', () => {
  * expects something other than `'api_error'` fails, because `'api_error'` was the only
  * value the old code could produce.
  */
-describe('classifyGeminiError (CW-328)', () => {
+describe('classifyLlmError (CW-328)', () => {
   /** Build an error with a specific `name`, plus any extra own properties. */
   function err(name: string, message: string, extra: Record<string, any> = {}) {
     const e: any = new Error(message)
@@ -120,7 +120,7 @@ describe('classifyGeminiError (CW-328)', () => {
   }
 
   it('unwraps the 2026-08-02 incident error to connect_timeout', () => {
-    const result = classifyGeminiError(buildIncidentError())
+    const result = classifyLlmError(buildIncidentError())
 
     expect(result.type).toBe('connect_timeout')
     expect(result.transient).toBe(true)
@@ -134,7 +134,7 @@ describe('classifyGeminiError (CW-328)', () => {
     // which carries no cause information and would fall through to 'api_error'.
     const incident = buildIncidentError()
     expect(incident.name).toBe('AI_RetryError')
-    expect(classifyGeminiError(incident).type).not.toBe('api_error')
+    expect(classifyLlmError(incident).type).not.toBe('api_error')
   })
 
   const cases: Array<{
@@ -250,7 +250,7 @@ describe('classifyGeminiError (CW-328)', () => {
   ]
 
   it.each(cases)('classifies $label as $expected', ({ error, expected, transient }) => {
-    const result = classifyGeminiError(error)
+    const result = classifyLlmError(error)
     expect(result.type).toBe(expected)
     expect(result.transient).toBe(transient)
   })
@@ -260,8 +260,8 @@ describe('classifyGeminiError (CW-328)', () => {
     // Getting this set wrong is how a permanent schema bug becomes an infinite retry.
     const transientTypes = cases
       .concat([{ label: 'incident', error: buildIncidentError(), expected: '', transient: true }])
-      .filter((c) => classifyGeminiError(c.error).transient)
-      .map((c) => classifyGeminiError(c.error).type)
+      .filter((c) => classifyLlmError(c.error).transient)
+      .map((c) => classifyLlmError(c.error).type)
 
     expect(new Set(transientTypes)).toEqual(
       new Set(['connect_timeout', 'timeout', 'network', 'rate_limit', 'server_error'])
@@ -269,11 +269,11 @@ describe('classifyGeminiError (CW-328)', () => {
   })
 
   it('reports the HTTP status when the call reached the API', () => {
-    expect(
-      classifyGeminiError(err('AI_APICallError', 'nope', { statusCode: 429 })).statusCode
-    ).toBe(429)
+    expect(classifyLlmError(err('AI_APICallError', 'nope', { statusCode: 429 })).statusCode).toBe(
+      429
+    )
     // A transport failure never reached the API, so there is no status to report.
-    expect(classifyGeminiError(buildIncidentError()).statusCode).toBeUndefined()
+    expect(classifyLlmError(buildIncidentError()).statusCode).toBeUndefined()
   })
 
   it('lets structured signals win over message text', () => {
@@ -282,68 +282,67 @@ describe('classifyGeminiError (CW-328)', () => {
     const ambiguous = err('AI_APICallError', 'Rate limit exceeded after request timeout', {
       statusCode: 429
     })
-    expect(classifyGeminiError(ambiguous).type).toBe('rate_limit')
+    expect(classifyLlmError(ambiguous).type).toBe('rate_limit')
   })
 
   it('survives malformed, cyclic and empty inputs', () => {
-    expect(classifyGeminiError(null).type).toBe('api_error')
-    expect(classifyGeminiError(undefined).type).toBe('api_error')
-    expect(classifyGeminiError('a string').type).toBe('api_error')
+    expect(classifyLlmError(null).type).toBe('api_error')
+    expect(classifyLlmError(undefined).type).toBe('api_error')
+    expect(classifyLlmError('a string').type).toBe('api_error')
 
     // A self-referential cause must terminate rather than hang the worker.
     const cyclic: any = err('Error', 'loop')
     cyclic.cause = cyclic
-    expect(classifyGeminiError(cyclic).type).toBe('api_error')
+    expect(classifyLlmError(cyclic).type).toBe('api_error')
   })
 })
 
-describe('Gemini call policy (CW-328)', () => {
-  async function readGeminiSource(): Promise<string> {
+describe('LLM call policy (CW-328)', () => {
+  async function readLlmSource(): Promise<string> {
     const fs = await import('node:fs')
-    return fs.readFileSync(new URL('../../../../server/utils/gemini.ts', import.meta.url), 'utf-8')
+    return fs.readFileSync(new URL('../../../../server/utils/llm.ts', import.meta.url), 'utf-8')
   }
 
   it('keeps the request budget below the standard Trigger.dev maxDuration', () => {
     // 300s is the maxDuration most tasks declare. Timing out first is what produces a
     // classified error and an LlmUsage row instead of the platform killing the run.
-    expect(GEMINI_REQUEST_TIMEOUT_MS).toBeLessThan(300_000)
-    expect(GEMINI_CONNECT_TIMEOUT_MS).toBeLessThan(GEMINI_REQUEST_TIMEOUT_MS)
-    expect(GEMINI_MAX_RETRIES).toBeGreaterThan(0)
+    expect(LLM_REQUEST_TIMEOUT_MS).toBeLessThan(300_000)
+    expect(LLM_CONNECT_TIMEOUT_MS).toBeLessThan(LLM_REQUEST_TIMEOUT_MS)
+    expect(LLM_MAX_RETRIES).toBeGreaterThan(0)
   })
 
   /**
-   * The latent bug this ticket uncovered, and the more serious half of it.
-   *
-   * `generateObject` is typed `Omit<RequestOptions, 'timeout'>` — unlike `generateText`
-   * it accepts no `timeout` option at all. The previous
-   * `...(timeoutMs ? { timeout: { totalMs } } : {})` compiled only because a conditional
-   * spread skips excess-property checking, and was discarded at runtime, so every caller
-   * passing `timeoutMs` (45s, 60s and 20s budgets) was in fact unbounded.
-   *
-   * `tsc` now catches a plainly-written `timeout:` property, but NOT one hidden inside a
-   * conditional spread — which is exactly how the original slipped in. Hence a source
-   * assertion, matching the approach already used in workout-analysis-prompt.test.ts.
+   * Ollama Cloud does not support structured outputs, so schema-enforced generation had
+   * to be replaced with prompt + parse + validate. `generateObject` is exactly the call
+   * that relied on the provider honouring a JSON Schema, so its absence is the guard
+   * that the regression cannot quietly come back with a model ID change.
    */
-  /** The `generateObject({ ... })` call, with `//` comments stripped so prose about the
-   *  discarded `timeout` option cannot satisfy or defeat an assertion about the code. */
-  async function readGenerateObjectCall(): Promise<string> {
-    const source = await readGeminiSource()
-    const call = source.match(/await generateObject\(\{[\s\S]*?\n {4}\}\)/)
-    expect(call).not.toBeNull()
-    return call![0].replace(/^\s*\/\/.*$/gm, '')
-  }
+  it('does not rely on provider-side structured outputs', async () => {
+    const source = await readLlmSource()
 
-  it('bounds generateObject with abortSignal, never the timeout option it discards', async () => {
-    const call = await readGenerateObjectCall()
-
-    expect(call).toContain('abortSignal')
-    expect(call).not.toMatch(/\btimeout\s*:/)
+    expect(source).not.toMatch(/\bgenerateObject\(/)
+    expect(source).toContain('StructuredOutputError')
+    // Validation happens in-process — Ajv against a JSON Schema, or Zod at call sites
+    // that already own one.
+    expect(source).toContain("from 'ajv'")
+    expect(source).toContain('generateValidatedObject')
   })
 
-  it('applies the deliberate defaults rather than inline literals', async () => {
-    const call = await readGenerateObjectCall()
+  /** The structured-analysis function body, so assertions are about the call itself. */
+  async function readStructuredAnalysisCall(): Promise<string> {
+    const source = await readLlmSource()
+    const body = source.match(/export async function generateStructuredAnalysis[\s\S]*?\n}\n/)
+    expect(body).not.toBeNull()
+    return body![0]
+  }
 
-    expect(call).toContain('GEMINI_MAX_RETRIES')
-    expect(call).toContain('GEMINI_REQUEST_TIMEOUT_MS')
+  it('applies the deliberate retry and timeout defaults rather than inline literals', async () => {
+    const call = await readStructuredAnalysisCall()
+
+    expect(call).toContain('LLM_MAX_RETRIES')
+    expect(call).toContain('LLM_REQUEST_TIMEOUT_MS')
+    // generateText supports `timeout` (generateObject did not), so the budget is
+    // enforced by the SDK rather than the abortSignal workaround it needed before.
+    expect(call).toContain('timeout: { totalMs:')
   })
 })

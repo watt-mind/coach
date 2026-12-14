@@ -4,9 +4,9 @@ import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { buildAthleteContext } from './chatContextService'
 import { getToolsWithContext } from '../../utils/ai-tools'
-import { createGoogle } from '@ai-sdk/google'
-import { generateCoachAnalysis } from '../../utils/gemini'
-import { calculateLlmCost, MODEL_NAMES } from '../../utils/ai-config'
+import { generateCoachAnalysis } from '../../utils/llm'
+import { calculateLlmCost, resolveTierModelId } from '../../utils/ai-config'
+import { getOllamaModel, OLLAMA_PROVIDER_NAME } from '../../utils/ai-provider'
 
 export class ChatService {
   async validateRoomAccess(userId: string, roomId: string) {
@@ -139,14 +139,12 @@ export class ChatService {
     const timezone = await getUserTimezone(userId)
     const aiSettings = await getUserAiSettings(userId)
 
-    const google = createGoogle({
-      apiKey: process.env.GEMINI_API_KEY
-    })
-    const modelName = MODEL_NAMES[aiSettings.aiModelPreference]
+    const modelName = resolveTierModelId(aiSettings.aiModelPreference)
+    const model = getOllamaModel(modelName)
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {
-      google,
+      model,
       modelName,
       tools,
       systemInstruction,
@@ -185,7 +183,7 @@ export class ChatService {
       await prisma.llmUsage.create({
         data: {
           userId: data.userId,
-          provider: 'gemini',
+          provider: OLLAMA_PROVIDER_NAME,
           model: data.modelName,
           modelType: data.modelType === 'flash' ? 'flash' : 'pro',
           operation: 'chat',

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildGoogleProviderOptions } from './gemini'
 import {
   getLlmOperationSettings,
   refreshLlmSettingsCache,
   type LlmOperationSettings
 } from './ai-operation-settings'
 import { prisma } from './db'
+import { getFlashModelId, getProModelId } from './ai-config'
 
 // Mock Prisma
 vi.mock('./db', () => ({
@@ -23,80 +23,6 @@ vi.mock('./db', () => ({
 }))
 
 describe('LLM Settings Logic', () => {
-  describe('buildGoogleProviderOptions', () => {
-    it('should resolve deprecated Gemini 2.5 Flash to Gemini 3 Flash options', () => {
-      const options = buildGoogleProviderOptions('gemini-2.5-flash', 'low', 2000)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'low',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-
-    it('should NOT configure thinking when budget is 0 for aliased Gemini 2.5 Flash', () => {
-      const options = buildGoogleProviderOptions('gemini-2.5-flash', 'low', 0)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'low',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-
-    it('should configure thinkingLevel for Gemini 3 Flash', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'medium', 0)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'medium',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-
-    it('should configure thinkingLevel for Gemini 3 Pro (High)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-pro-preview', 'high', 0)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'high',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-
-    it('should sanitize thinkingLevel for Gemini 3 Pro (Minimal -> Low)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'minimal', 0)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'minimal',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-
-    it('should sanitize thinkingLevel for Gemini 3 Pro (Medium -> High)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'medium', 0)
-      expect(options).toEqual({
-        google: {
-          thinkingConfig: {
-            thinkingLevel: 'medium',
-            includeThoughts: true
-          }
-        }
-      })
-    })
-  })
-
   describe('getLlmOperationSettings', () => {
     const mockLevelSettings = [
       {
@@ -146,7 +72,8 @@ describe('LLM Settings Logic', () => {
       await refreshLlmSettingsCache()
       const settings = await getLlmOperationSettings('user1', 'chat')
 
-      expect(settings.modelId).toBe('gemini-3-flash-preview')
+      // Stored legacy Gemini IDs are remapped to the configured Ollama model for the tier.
+      expect(settings.modelId).toBe(getProModelId())
       expect(settings.thinkingLevel).toBe('high')
     })
 
@@ -174,7 +101,7 @@ describe('LLM Settings Logic', () => {
       await refreshLlmSettingsCache()
       const settings = await getLlmOperationSettings('user1', 'chat')
 
-      expect(settings.modelId).toBe('gemini-3.1-flash-lite-preview')
+      expect(settings.modelId).toBe(getFlashModelId())
       expect(settings.thinkingBudget).toBe(500)
     })
 

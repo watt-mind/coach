@@ -217,7 +217,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     await runWebhook()
 
     // Asserted at the sanitizer boundary inside the handler, not on the messages that reach
-    // generateText: normalizeCoreMessagesForGemini keeps only `tool-result` parts in tool
+    // generateText: normalizeCoreMessagesForChatApi keeps only `tool-result` parts in tool
     // messages, so a post-normalization assertion about approval parts would be vacuously
     // true whether or not the handler sanitizes anything.
     expect(sanitizeSpy).toHaveBeenCalledTimes(1)

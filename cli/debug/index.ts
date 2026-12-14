@@ -36,7 +36,7 @@ import chartCommand from './chart'
 import nutritionPlanDebugCommand from './nutrition-plan'
 import chatLogCommand from './chat'
 import chatroomCommand from './chatroom'
-import chatGeminiCommand from './chat-gemini'
+import chatSequenceCommand from './chat-sequence'
 import cadenceJitterCommand from './cadence-jitter'
 import curveFreshnessCommand from './curve-freshness'
 import garminIngestCommand from './garmin-ingest'
@@ -87,7 +87,7 @@ debugCommand.addCommand(formCommand)
 debugCommand.addCommand(chatHistoryCommand)
 debugCommand.addCommand(chatLogCommand)
 debugCommand.addCommand(chatroomCommand)
-debugCommand.addCommand(chatGeminiCommand)
+debugCommand.addCommand(chatSequenceCommand)
 debugCommand.addCommand(quotasCommand)
 debugCommand.addCommand(chartCommand)
 debugCommand.addCommand(curveFreshnessCommand)

@@ -12,7 +12,6 @@ const {
   buildApprovedContinuationConfirmation,
   buildEmptyResponseFallbackFromToolResults,
   buildReadRepairSystemInstruction,
-  getHardcodedChatProviderOptions,
   buildWriteRepairSystemInstruction,
   buildTurnExecutionSkillConfig,
   findApprovedToolContinuation,
@@ -148,7 +147,7 @@ describe('stripAssistantToolOutputsWhenCanonicalToolMessagesExist', () => {
   it('keeps prior tool calls and results in the model history', async () => {
     const { expandStoredChatMessages } = await import('./history')
     const { transformHistoryToCoreMessages } = await import('../ai-history')
-    const { normalizeCoreMessagesForGemini } = await import('./core-message-normalizer')
+    const { normalizeCoreMessagesForChatApi } = await import('./core-message-normalizer')
 
     const createdAt = new Date('2026-07-27T07:00:00Z')
     const stored = [
@@ -212,7 +211,7 @@ describe('stripAssistantToolOutputsWhenCanonicalToolMessagesExist', () => {
     const stripped = stripAssistantToolOutputsWhenCanonicalToolMessagesExist(
       normalizeMessagesForSdk(expandStoredChatMessages(stored))
     )
-    const modelMessages = normalizeCoreMessagesForGemini(
+    const modelMessages = normalizeCoreMessagesForChatApi(
       await transformHistoryToCoreMessages(stripped)
     )
 
@@ -420,26 +419,6 @@ describe('buildApprovedContinuationConfirmation', () => {
 })
 
 describe('write repair prompt helpers', () => {
-  it('hardcodes chat thinking settings for flash and pro tiers', () => {
-    expect(getHardcodedChatProviderOptions('flash', 'gemini-2.5-flash')).toEqual({
-      google: {
-        thinkingConfig: {
-          thinkingLevel: 'low',
-          includeThoughts: true
-        }
-      }
-    })
-
-    expect(getHardcodedChatProviderOptions('pro', 'gemini-3-pro-preview')).toEqual({
-      google: {
-        thinkingConfig: {
-          thinkingLevel: 'high',
-          includeThoughts: true
-        }
-      }
-    })
-  })
-
   it('uses the stricter retry prompt for tool-enabled write skills', () => {
     expect(
       shouldUseWriteRepairPrompt({

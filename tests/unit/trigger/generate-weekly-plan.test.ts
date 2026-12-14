@@ -62,7 +62,7 @@ vi.mock('../../../server/utils/training-metrics', () => ({
     .mockResolvedValue({ summaryText: '', loadTrend: { weeklyTSSAvg: 200 } })
 }))
 
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateStructuredAnalysis: vi
     .fn()
     .mockResolvedValue({ days: [], weekSummary: 'Rest week', totalTSS: 100 })
@@ -188,7 +188,7 @@ describe('generateWeeklyPlan task', () => {
     ])(
       'preserves persisted calendar days in %s (%s)',
       async (timezone, start, end, utcStart, utcEnd) => {
-        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const { generateStructuredAnalysis } = await import('../../../server/utils/llm')
         vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...user, timezone } as any)
         vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
           ...trainingWeek,
@@ -241,7 +241,7 @@ describe('generateWeeklyPlan task', () => {
     it.each([true, false])(
       'retains standalone boundaries and discovers a calendar week: %s',
       async (discover) => {
-        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const { generateStructuredAnalysis } = await import('../../../server/utils/llm')
         vi.mocked(prisma.user.findUnique).mockResolvedValue({
           ...user,
           timezone: 'America/Los_Angeles'
@@ -295,7 +295,7 @@ describe('generateWeeklyPlan task', () => {
     )
 
     it('retries once with corrective feedback when the generated week exceeds the volume budget', async () => {
-      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { generateStructuredAnalysis } = await import('../../../server/utils/llm')
       vi.mocked(generateStructuredAnalysis)
         .mockResolvedValueOnce({ days: overBudgetDays, weekSummary: 's', totalTSS: 150 } as any)
         .mockResolvedValueOnce({ days: compliantDays, weekSummary: 's', totalTSS: 100 } as any)
@@ -317,7 +317,7 @@ describe('generateWeeklyPlan task', () => {
     })
 
     it('clamps deterministically when the retry is still over budget', async () => {
-      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { generateStructuredAnalysis } = await import('../../../server/utils/llm')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({
         days: overBudgetDays,
         weekSummary: 's',

@@ -1,9 +1,8 @@
 import { z } from 'zod/v3'
-import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
 import { requireAuth } from '../../utils/auth-guard'
 
-import { resolveModelId } from '../../utils/ai-config'
+import { getVisionModelId } from '../../utils/ai-config'
+import { generateValidatedObject } from '../../utils/llm'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 
 function toStringArray(value: unknown): string[] {
@@ -13,10 +12,6 @@ function toStringArray(value: unknown): string[] {
     .map((entry) => entry.trim())
     .filter(Boolean)
 }
-
-const google = createGoogle({
-  apiKey: process.env.GEMINI_API_KEY
-})
 
 /**
  * Roughly 8 MB of image once base64 is decoded. The payload is forwarded to a paid vision model, so
@@ -125,10 +120,14 @@ export default defineEventHandler(async (event) => {
       promptText += `\n\nDietary constraints (allergies, intolerances, dietary profile): ${constraints.join(', ')}. Never suggest a food that conflicts with these. Describing what is already in the photo is fine; recommending more of it is not.`
     }
 
-    const modelId = resolveModelId('gemini-3.1-flash-lite')
-    const result = await generateObject({
-      model: google(modelId),
+    // Vision runs on the Ollama Cloud model configured for image input. Ollama has no
+    // provider-side structured outputs, so the schema is enforced by prompt + Zod
+    // validation in generateValidatedObject.
+    const modelId = getVisionModelId()
+    const result = await generateValidatedObject({
+      modelId,
       schema: nutritionEstimateSchema,
+      operation: 'nutrition_photo_estimate',
       messages: [
         {
           role: 'user',

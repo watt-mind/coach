@@ -110,7 +110,7 @@ vi.mock('../../../server/utils/services/wellnessEventService', () => ({
   formatWellnessEventsForPrompt: vi.fn(() => '')
 }))
 
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateStructuredAnalysis,
   buildWorkoutSummary: vi.fn(() => '')
 }))

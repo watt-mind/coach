@@ -6,6 +6,7 @@
     shouldHideAssistantBubble,
     shouldShowAssistantStatusRow
   } from '~/utils/chat-message-state'
+  import { TTS_AVAILABLE } from '#shared/ai-features'
 
   const props = defineProps<{
     messages: any[]
@@ -967,6 +968,7 @@
                     "
                   />
                   <UButton
+                    v-if="TTS_AVAILABLE"
                     color="neutral"
                     :variant="isTtsPlaying(message) ? 'solid' : 'ghost'"
                     size="xs"
@@ -985,6 +987,7 @@
                     "
                   />
                   <UDropdownMenu
+                    v-if="TTS_AVAILABLE"
                     :items="getTtsMenuItems(message)"
                     :content="{ side: 'bottom', align: 'start' }"
                   >

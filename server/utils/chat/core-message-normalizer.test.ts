@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { normalizeCoreMessagesForChatApi } from './core-message-normalizer'
 
-describe('normalizeCoreMessagesForGemini', () => {
+describe('normalizeCoreMessagesForChatApi', () => {
   it('does not merge assistant tool-call turns with later assistant text turns', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [
@@ -23,7 +23,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('drops tool results unless they immediately follow the assistant tool-call turn', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [{ type: 'tool-call', toolCallId: 'call_1', toolName: 'lookup', args: {} }]
@@ -43,7 +43,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('keeps valid assistant tool-call and tool-result adjacency intact', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [
@@ -68,7 +68,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('collapses repeated tool calls for the same id into one part', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [
@@ -91,7 +91,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('keeps the deduplicated tool call that still carries a thought signature', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [
@@ -118,7 +118,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('realigns tool result names with the originating tool call', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       {
         role: 'assistant',
         content: [{ type: 'tool-call', toolCallId: 'call_1', toolName: 'log_meal', input: {} }]
@@ -139,7 +139,7 @@ describe('normalizeCoreMessagesForGemini', () => {
     expect(result[1].content[0].toolName).toBe('log_meal')
   })
   it('drops assistant tool calls whose results did not survive normalization', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       { role: 'user', content: 'q' },
       {
         role: 'assistant',
@@ -176,7 +176,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('keeps a tool call whose result survived', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       { role: 'user', content: 'q' },
       {
         role: 'assistant',
@@ -196,7 +196,7 @@ describe('normalizeCoreMessagesForGemini', () => {
   })
 
   it('replaces assistant content with a placeholder when every tool call is dropped', () => {
-    const result = normalizeCoreMessagesForGemini([
+    const result = normalizeCoreMessagesForChatApi([
       { role: 'user', content: 'q' },
       {
         role: 'assistant',

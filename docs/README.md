@@ -218,8 +218,8 @@ INTERVALS_CLIENT_SECRET="your-intervals-client-secret"
 WHOOP_CLIENT_ID="your-whoop-client-id"
 WHOOP_CLIENT_SECRET="your-whoop-client-secret"
 
-# AI
-GEMINI_API_KEY="your-gemini-api-key"
+# AI (Ollama Cloud — https://ollama.com/settings/keys)
+OLLAMA_API_KEY="your-ollama-cloud-api-key"
 
 # Background Jobs
 TRIGGER_API_KEY="your-trigger-api-key"

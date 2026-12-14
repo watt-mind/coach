@@ -2,8 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
-import { generateText, generateObject, jsonSchema } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { generateText } from 'ai'
+import Ajv, { type ValidateFunction } from 'ajv'
+import { zodToJsonSchema } from 'zod-to-json-schema'
+import type { ZodTypeAny, output as ZodOutput } from 'zod/v3'
 import {
   getMoodLabel,
   getStressLabel,
@@ -17,22 +19,22 @@ import {
 import { formatPromptDistance } from './ai-prompt-format'
 import { metresPerSecondToKmh } from '../../shared/units'
 
-import type { GeminiModel } from './ai-config'
-import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
+import type { AiModelTier } from './ai-config'
+import { calculateLlmCost, resolveModelId } from './ai-config'
 import { getLlmOperationSettings } from './ai-operation-settings'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
-
-const google = createGoogle({
-  apiKey: process.env.GEMINI_API_KEY
-})
+import { getOllamaModel, OLLAMA_PROVIDER_NAME } from './ai-provider'
 
 /**
- * Log LLM usage to database for cost tracking and analysis
+ * Log LLM usage to database for cost tracking and analysis.
+ *
+ * `provider` is the inference provider name (`ollama`); historical rows keep whatever
+ * they were written with, so dashboards still attribute Gemini-era spend correctly.
  */
 async function logLlmUsage(params: {
   userId?: string
   model: string
-  modelType: GeminiModel
+  modelType: AiModelTier
   operation: string
   entityType?: string
   entityId?: string
@@ -57,7 +59,7 @@ async function logLlmUsage(params: {
     const usage = await prisma.llmUsage.create({
       data: {
         userId: params.userId,
-        provider: 'gemini',
+        provider: OLLAMA_PROVIDER_NAME,
         model: params.model,
         modelType: params.modelType,
         operation: params.operation,
@@ -84,7 +86,7 @@ async function logLlmUsage(params: {
     return usage.id
   } catch (error) {
     // Don't let logging errors break the main flow
-    console.error('[Gemini] Failed to log LLM usage:', error)
+    console.error('[LLM] Failed to log LLM usage:', error)
     return undefined
   }
 }
@@ -114,84 +116,61 @@ function normalizeAiSdkUsage(usage?: AiSdkUsage) {
 }
 
 /* -------------------------------------------------------------------------- *
- * Deliberate Gemini call policy (CW-328)
+ * Deliberate Ollama call policy (formerly CW-328's Gemini policy)
  *
- * On 2026-08-02 a ~90 minute upstream incident produced 12 `ConnectTimeoutError`s
- * against generativelanguage.googleapis.com:443 across four background tasks, all
- * funnelling through `generateStructuredAnalysis`. The values below are *chosen*,
- * not inherited from a library default. Change them deliberately.
+ * The failure modes moved, the reasoning did not. Ollama Cloud is a single upstream
+ * (`ollama.com`) for every analysis, chat turn and background task, so a bad minute
+ * there becomes a fleet-wide incident. The values below are *chosen*.
  *
- * Note on where retries live. There are already two retry layers around every
- * call in this file:
+ * Where retries live. There are already two layers around every call in this file:
  *   1. the AI SDK's in-process retry (`maxRetries` below), and
  *   2. Trigger.dev's task-level retry (`trigger.config.ts`: maxAttempts 3,
  *      backoff 1s -> 10s), which re-runs the whole task.
  * This module deliberately does NOT add a third. `generateStructuredAnalysis` is
- * shared by ~45 call sites including synchronous HTTP handlers, so a deferral or
- * long backoff here would hang user-facing requests; and stacking retry layers
- * multiplies load against an already-degraded upstream. Riding out a multi-minute
- * outage is the task scheduler's job, not this function's.
+ * shared by ~45 call sites including synchronous HTTP handlers, so a long backoff here
+ * would hang user-facing requests. Riding out a multi-minute outage is the task
+ * scheduler's job, not this function's.
  * -------------------------------------------------------------------------- */
 
 /**
- * In-process attempts per call = 1 + GEMINI_MAX_RETRIES.
+ * In-process attempts per call = 1 + LLM_MAX_RETRIES.
  *
- * Kept at 3 (4 attempts). The AI SDK applies this uniformly to every error class,
- * and the classes it actually rescues are 429/quota and transient 5xx, where a
- * short in-process retry is much cheaper than rebuilding the prompt and re-running
- * the whole task. Lowering it to reclaim the ~40s burned during a connect-timeout
- * outage would trade a frequent win for a rare one.
+ * Kept at 3 (4 attempts). The classes a short retry actually rescues are 429/quota and
+ * transient 5xx, where it is much cheaper than rebuilding the prompt and re-running the
+ * whole task.
  */
-export const GEMINI_MAX_RETRIES = 3
+export const LLM_MAX_RETRIES = 3
 
 /**
  * Connect (TCP+TLS establishment) timeout, in ms.
  *
- * 10s — undici's default, deliberately retained. Failing to establish a connection
- * to Google within 10s means the network path is down rather than slow: raising it
- * would burn proportionally more worker time before the identical failure, and
- * lowering it risks false negatives on cold or marginal egress.
- *
- * IMPORTANT: this constant is currently documentation, not enforcement. Pinning the
- * connect timeout requires passing an undici `Agent` dispatcher to a custom `fetch`,
- * and undici is not a dependency of this project (not even transitively). It is
- * recorded here so the value is a stated intent rather than an accident, and so the
- * next incident starts from a number someone chose.
+ * 10s — undici's default. Failing to establish a connection to ollama.com within 10s
+ * means the network path is down rather than slow. Like its Gemini-era predecessor this
+ * constant is documentation, not enforcement: pinning it requires passing an undici
+ * `Agent` dispatcher, and undici is not a direct dependency here.
  */
-export const GEMINI_CONNECT_TIMEOUT_MS = 10_000
+export const LLM_CONNECT_TIMEOUT_MS = 10_000
 
 /**
  * Overall per-call timeout, in ms.
  *
- * 240s. Previously there was effectively NO bound at all on `generateObject`:
- * `trackingContext.timeoutMs` was opt-in, none of the four tasks in the incident
- * passed it, and — see the comment at the `generateObject` call — the option it fed
- * was silently inert, so even the callers that did pass a budget ran unbounded. A
- * hung socket was therefore limited only by Trigger.dev's `maxDuration` (300s for
- * most tasks), which kills the run with no classified error and no usage row.
+ * 240s sits deliberately below Trigger.dev's 300s `maxDuration` for most tasks, so a
+ * stuck socket fails with a logged, classified `timeout` and a usage row instead of a
+ * killed run. Callers needing a tighter bound pass `timeoutMs`.
  *
- * 240s sits deliberately *below* that 300s platform budget so we time out first and
- * fail with a logged, classified `timeout`, and comfortably above both the slowest
- * legitimate generation (Pro + high thinking on a large prompt) and the explicit
- * per-call budgets callers already set (20s–60s elsewhere in the codebase). It
- * exists to bound a stuck connection, not to pace the model. Callers needing a
- * tighter or looser bound still pass `timeoutMs`.
+ * Note: Ollama reasoning models can be slow on large prompts. This bounds a stuck
+ * connection, it does not pace the model.
  */
-export const GEMINI_REQUEST_TIMEOUT_MS = 240_000
+export const LLM_REQUEST_TIMEOUT_MS = 240_000
 
 /**
- * Failure classes for a Gemini call.
- *
- * The point of this union is triage: a transport failure and a bad model response
- * are different incidents with different owners, and before CW-328 both were logged
- * as `api_error` with an identical `console.error` line. That is the mechanical
- * reason one upstream blip produced four separate tickets.
+ * Failure classes for an LLM call.
  *
  * `transient` classes are upstream/infrastructure and are expected to clear on their
  * own; the rest indicate our prompt, our schema, or the model's output and will not
  * improve by retrying.
  */
-export type GeminiErrorType =
+export type LlmErrorType =
   /** TCP+TLS to the API never established (undici UND_ERR_CONNECT_TIMEOUT). Transient. */
   | 'connect_timeout'
   /** Connection established but the call exceeded its time budget, or was aborted. Transient. */
@@ -204,17 +183,19 @@ export type GeminiErrorType =
   | 'server_error'
   /** 401/403, missing or rejected API key. Not transient — a config problem. */
   | 'auth'
-  /** 400: the request itself is malformed (prompt or schema). Not transient. */
+  /** 404: the requested model does not exist or is not available to this key. Not transient. */
+  | 'model_not_found'
+  /** 400: the request itself is malformed (prompt, schema, unsupported parameter). Not transient. */
   | 'invalid_request'
   /** Model returned no object, or output that failed schema/JSON validation. Not transient. */
   | 'schema_validation'
-  /** Blocked by safety filters, recitation, or another content policy. Not transient. */
+  /** Blocked by safety filters or another content policy. Not transient. */
   | 'content_filter'
   /** Nothing matched — inspect `errorMessage`, and consider adding a class. */
   | 'api_error'
 
-export interface GeminiErrorClassification {
-  type: GeminiErrorType
+export interface LlmErrorClassification {
+  type: LlmErrorType
   /** Upstream/infrastructure fault expected to clear on its own. */
   transient: boolean
   /** HTTP status, when the call actually reached the API. */
@@ -225,7 +206,7 @@ export interface GeminiErrorClassification {
   detail: string
 }
 
-const TRANSIENT_GEMINI_ERROR_TYPES: ReadonlySet<GeminiErrorType> = new Set<GeminiErrorType>([
+const TRANSIENT_LLM_ERROR_TYPES: ReadonlySet<LlmErrorType> = new Set<LlmErrorType>([
   'connect_timeout',
   'timeout',
   'network',
@@ -236,10 +217,9 @@ const TRANSIENT_GEMINI_ERROR_TYPES: ReadonlySet<GeminiErrorType> = new Set<Gemin
 /**
  * Flatten an error's cause chain.
  *
- * The decisive error is usually buried: the AI SDK throws `AI_RetryError`, which
- * holds the final `APICallError` in `lastError`, which in turn wraps undici's
- * `ConnectTimeoutError` in `cause`. Classifying only the outermost error is exactly
- * how a connect timeout ends up indistinguishable from a schema failure.
+ * The decisive error is usually buried: the AI SDK throws `AI_RetryError`, which holds
+ * the final `APICallError` in `lastError`, which in turn wraps undici's
+ * `ConnectTimeoutError` in `cause`.
  */
 function collectErrorChain(error: unknown, maxDepth = 10): any[] {
   const chain: any[] = []
@@ -256,12 +236,12 @@ function collectErrorChain(error: unknown, maxDepth = 10): any[] {
 }
 
 /**
- * Classify a Gemini/AI SDK failure into a stable, queryable bucket.
+ * Classify an Ollama/AI SDK failure into a stable, queryable bucket.
  *
  * Matching is duck-typed on `name`/`code`/`statusCode` rather than `instanceof` so it
  * survives bundling (Trigger.dev, Nitro) duplicating the AI SDK's error classes.
  */
-export function classifyGeminiError(error: unknown): GeminiErrorClassification {
+export function classifyLlmError(error: unknown): LlmErrorClassification {
   const chain = collectErrorChain(error)
 
   const names = new Set(chain.map((e) => String(e?.name ?? '')))
@@ -280,9 +260,9 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
 
   const has = (...needles: string[]) => needles.some((n) => haystack.includes(n))
 
-  const build = (type: GeminiErrorType, detail: string): GeminiErrorClassification => ({
+  const build = (type: LlmErrorType, detail: string): LlmErrorClassification => ({
     type,
-    transient: TRANSIENT_GEMINI_ERROR_TYPES.has(type),
+    transient: TRANSIENT_LLM_ERROR_TYPES.has(type),
     statusCode,
     attempts,
     detail
@@ -296,7 +276,7 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
 
   // Transport. These never reached the model.
   if (codes.has('UND_ERR_CONNECT_TIMEOUT') || names.has('ConnectTimeoutError')) {
-    return build('connect_timeout', `could not connect within ${GEMINI_CONNECT_TIMEOUT_MS}ms`)
+    return build('connect_timeout', `could not connect within ${LLM_CONNECT_TIMEOUT_MS}ms`)
   }
 
   if (
@@ -323,6 +303,12 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   }
 
   // Model output problems. These carry no HTTP status, so they cannot collide below.
+  if (names.has('StructuredOutputError')) {
+    return looksLikeContentFilter()
+      ? build('content_filter', 'response withheld by a content filter')
+      : build('schema_validation', 'model output did not satisfy the schema')
+  }
+
   if (
     names.has('AI_NoObjectGeneratedError') ||
     names.has('NoObjectGeneratedError') ||
@@ -345,6 +331,7 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   if (statusCode === 401 || statusCode === 403) {
     return build('auth', 'credentials rejected or missing')
   }
+  if (statusCode === 404) return build('model_not_found', 'model not available to this API key')
   if (typeof statusCode === 'number' && statusCode >= 500) {
     return build('server_error', `upstream returned ${statusCode}`)
   }
@@ -360,14 +347,17 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   if (has('quota', 'rate limit', 'resource_exhausted', 'too many requests')) {
     return build('rate_limit', 'rate limited or out of quota')
   }
-  if (has('api key', 'permission denied', 'unauthenticated')) {
+  if (has('api key', 'permission denied', 'unauthenticated', 'unauthorized')) {
     return build('auth', 'credentials rejected or missing')
+  }
+  if (has('model not found', 'model_not_found', 'unknown model', 'no such model')) {
+    return build('model_not_found', 'model not available to this API key')
   }
   if (looksLikeContentFilter()) {
     return build('content_filter', 'response withheld by a content filter')
   }
   if (has('connect timeout')) {
-    return build('connect_timeout', `could not connect within ${GEMINI_CONNECT_TIMEOUT_MS}ms`)
+    return build('connect_timeout', `could not connect within ${LLM_CONNECT_TIMEOUT_MS}ms`)
   }
   if (has('timed out', 'timeout', 'aborted')) {
     return build('timeout', 'call exceeded its time budget')
@@ -375,7 +365,10 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   if (has('fetch failed', 'socket hang up', 'network error')) {
     return build('network', 'network failure reaching the API')
   }
-  if (has('invalid argument', 'invalid_argument')) {
+  if (has('context length', 'context window', 'too many tokens')) {
+    return build('invalid_request', 'prompt exceeded the model context window')
+  }
+  if (has('invalid argument', 'invalid_argument', 'does not support')) {
     return build('invalid_request', 'request rejected as malformed')
   }
 
@@ -385,30 +378,23 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
 /**
  * Emit a triage-shaped log line and annotate the error with its classification.
  *
- * The `[Gemini][<type>]` prefix is stable and low-cardinality, so a connect timeout and a
+ * The `[LLM][<type>]` prefix is stable and low-cardinality, so a connect timeout and a
  * schema failure are greppable apart in the Trigger.dev log viewer. Nitro-side callers
  * additionally reach Sentry Logs (`sentry.server.config.ts` registers
  * `consoleLoggingIntegration` with `enableLogs`); the Trigger worker does NOT, since
  * `trigger/init.ts` initialises Sentry with `defaultIntegrations: false`.
  *
- * What this does NOT do (CW-328): it does not change Sentry *issue* grouping. The error is
- * rethrown unchanged, so issues still group by call site, and grouping them apart would
- * mean throwing distinct error types — a behavioural change across every call site.
- * The queryable, works-everywhere signal is `LlmUsage.errorType`; the prefix is the human
- * one. To get the classification into Sentry proper, tag it in the single
- * `tasks.onFailure` hook in `trigger/init.ts` from the error properties set below.
- *
- * The original error is rethrown unchanged by callers: dozens of call sites already catch
- * these, so this deliberately does not wrap or re-type the error, only annotate it.
+ * The original error is rethrown unchanged by callers: dozens of call sites already
+ * catch these, so this deliberately does not wrap or re-type the error, only annotate it.
  */
-function reportGeminiFailure(params: {
+function reportLlmFailure(params: {
   fn: string
   error: any
   operation?: string
   modelId: string
   durationMs: number
-}): GeminiErrorClassification {
-  const classification = classifyGeminiError(params.error)
+}): LlmErrorClassification {
+  const classification = classifyLlmError(params.error)
 
   const fields = [
     `operation=${params.operation ?? 'unknown'}`,
@@ -422,23 +408,15 @@ function reportGeminiFailure(params: {
     .join(' ')
 
   console.error(
-    `[Gemini][${classification.type}] ${params.fn} failed — ${classification.detail} (${fields})`,
+    `[LLM][${classification.type}] ${params.fn} failed — ${classification.detail} (${fields})`,
     params.error
   )
 
-  // Carry the classification on the error so any local handler can branch on it without
-  // re-classifying, and without this module depending on a Sentry SDK (it is bundled into
-  // both the Nitro server and the Trigger.dev worker).
-  //
-  // NOTE: these properties are NOT captured by Sentry today — no `extraErrorDataIntegration`
-  // is registered, and Sentry does not serialise arbitrary own properties of an Error by
-  // default (the Trigger worker disables default integrations entirely). They exist so the
-  // `tasks.onFailure` hook in `trigger/init.ts` can promote them to Sentry tags in one line.
   try {
     Object.assign(params.error, {
-      geminiErrorType: classification.type,
-      geminiErrorTransient: classification.transient,
-      geminiOperation: params.operation
+      llmErrorType: classification.type,
+      llmErrorTransient: classification.transient,
+      llmOperation: params.operation
     })
   } catch {
     // Error object frozen or a primitive — classification still reached logs and LlmUsage.
@@ -453,7 +431,7 @@ function reportGeminiFailure(params: {
 async function logUsage(params: {
   userId?: string
   modelId: string
-  modelType: GeminiModel
+  modelType: AiModelTier
   operation: string
   entityType?: string
   entityId?: string
@@ -467,8 +445,8 @@ async function logUsage(params: {
   }
   success: boolean
   error?: any
-  /** Pre-computed classification from `reportGeminiFailure`; derived from `error` if omitted. */
-  errorType?: GeminiErrorType
+  /** Pre-computed classification from `reportLlmFailure`; derived from `error` if omitted. */
+  errorType?: LlmErrorType
   durationMs?: number
   counted?: boolean
 }) {
@@ -503,11 +481,7 @@ async function logUsage(params: {
     durationMs,
     retryCount: 0,
     success: params.success,
-    // CW-328: previously hardcoded to 'api_error', which made every failure — connect
-    // timeout, bad schema, rate limit — indistinguishable in LlmUsage.
-    errorType: params.error
-      ? (params.errorType ?? classifyGeminiError(params.error).type)
-      : undefined,
+    errorType: params.error ? (params.errorType ?? classifyLlmError(params.error).type) : undefined,
     errorMessage: params.error?.message,
     promptPreview: getPreview(params.prompt),
     responsePreview: params.text ? getPreview(params.text) : undefined,
@@ -517,256 +491,6 @@ async function logUsage(params: {
   })
 }
 
-// Retry configuration
-const MAX_RETRIES = 3
-const BASE_DELAY_MS = 1000 // 1 second base delay
-const MAX_DELAY_MS = 60000 // 60 seconds max delay
-
-/**
- * Sleep for a given duration
- */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-/**
- * Parse retry delay from Google API error response
- */
-function parseRetryDelay(error: any): number | null {
-  try {
-    // Check if error message contains RetryInfo
-    const errorString = error.message || JSON.stringify(error)
-    const retryInfoMatch = errorString.match(/"retryDelay":"(\d+)s"/)
-    if (retryInfoMatch && retryInfoMatch[1]) {
-      return parseInt(retryInfoMatch[1], 10) * 1000 // Convert seconds to milliseconds
-    }
-  } catch (e) {
-    // If parsing fails, return null
-  }
-  return null
-}
-
-/**
- * Check if error is a rate limit error (429)
- */
-function isRateLimitError(error: any): boolean {
-  const errorString = error.message || JSON.stringify(error)
-  return (
-    errorString.includes('[429') ||
-    errorString.includes('quota') ||
-    errorString.includes('rate limit')
-  )
-}
-
-/**
- * Wrapper function that retries API calls with exponential backoff and tracks usage
- *
- * DEAD CODE — unreferenced anywhere in the repo (CW-328). It is NOT a live retry path:
- * the retry policy that actually applies to Gemini calls is `GEMINI_MAX_RETRIES` above
- * (in-process, via the AI SDK) plus Trigger.dev's task-level retry in `trigger.config.ts`.
- * Neither this function nor its helpers (`isRateLimitError`, `parseRetryDelay`,
- * `MAX_RETRIES`, `BASE_DELAY_MS`, `MAX_DELAY_MS`) run. Kept only to keep the CW-328 diff
- * reviewable; slated for deletion in a follow-up.
- */
-async function retryWithBackoff<T>(
-  fn: () => Promise<T>,
-  context: string = 'API call',
-  trackingParams?: {
-    userId?: string
-    model: string
-    modelType: GeminiModel
-    operation: string
-    entityType?: string
-    entityId?: string
-    prompt: string
-    onUsageLogged?: (usageId: string) => void | Promise<void>
-  }
-): Promise<T> {
-  let lastError: any
-  const startTime = Date.now()
-  let retryCount = 0
-  let result: T | undefined
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      result = await fn()
-
-      // Log successful usage if tracking is enabled
-      if (trackingParams && result) {
-        const durationMs = Date.now() - startTime
-
-        // Extract token usage from response if available
-        let promptTokens: number | undefined
-        let completionTokens: number | undefined
-        let cachedTokens: number | undefined
-        let reasoningTokens: number | undefined
-        let totalTokens: number | undefined
-        let responseText: string = ''
-
-        // Try to extract usage metadata from the result
-        if (typeof result === 'object' && result !== null) {
-          const anyResult = result as any
-
-          // For generateContent responses - check response.usageMetadata
-          if (anyResult.response?.usageMetadata) {
-            promptTokens = anyResult.response.usageMetadata.promptTokenCount
-            completionTokens = anyResult.response.usageMetadata.candidatesTokenCount
-            totalTokens = anyResult.response.usageMetadata.totalTokenCount
-            cachedTokens = anyResult.response.usageMetadata.cachedContentTokenCount
-            reasoningTokens = anyResult.response.usageMetadata.thoughtsTokenCount
-          }
-          // Direct usageMetadata (for some response types)
-          else if (anyResult.usageMetadata) {
-            promptTokens = anyResult.usageMetadata.promptTokenCount
-            completionTokens = anyResult.usageMetadata.candidatesTokenCount
-            totalTokens = anyResult.usageMetadata.totalTokenCount
-            cachedTokens = anyResult.usageMetadata.cachedContentTokenCount
-            reasoningTokens = anyResult.usageMetadata.thoughtsTokenCount
-          }
-
-          // Try to get response text for preview
-          if (typeof anyResult === 'string') {
-            responseText = anyResult
-          } else if (anyResult.text && typeof anyResult.text === 'function') {
-            try {
-              responseText = anyResult.text()
-            } catch (e) {
-              // Ignore errors getting text
-            }
-          } else if (anyResult.response?.text && typeof anyResult.response.text === 'function') {
-            try {
-              responseText = anyResult.response.text()
-            } catch (e) {
-              // Ignore errors getting text
-            }
-          } else if (typeof anyResult === 'object') {
-            responseText = JSON.stringify(anyResult)
-          }
-        } else if (typeof result === 'string') {
-          responseText = result
-        }
-
-        // Calculate estimated cost
-        const estimatedCost =
-          promptTokens && completionTokens
-            ? calculateLlmCost(
-                trackingParams.model,
-                promptTokens,
-                completionTokens + (reasoningTokens || 0),
-                cachedTokens
-              )
-            : undefined
-
-        const usageId = await logLlmUsage({
-          userId: trackingParams.userId,
-          model: trackingParams.model,
-          modelType: trackingParams.modelType,
-          operation: trackingParams.operation,
-          entityType: trackingParams.entityType,
-          entityId: trackingParams.entityId,
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens,
-          totalTokens,
-          estimatedCost,
-          durationMs,
-          retryCount,
-          success: true,
-          promptPreview: getPreview(trackingParams.prompt),
-          responsePreview: getPreview(responseText),
-          promptFull: trackingParams.prompt,
-          responseFull: responseText
-        })
-
-        if (usageId && trackingParams.onUsageLogged) {
-          await trackingParams.onUsageLogged(usageId)
-        }
-      }
-
-      return result
-    } catch (error: any) {
-      lastError = error
-      retryCount++
-
-      // If it's not a rate limit error, throw immediately (after logging)
-      if (!isRateLimitError(error)) {
-        // Log failed usage if tracking is enabled
-        if (trackingParams) {
-          const durationMs = Date.now() - startTime
-          await logLlmUsage({
-            userId: trackingParams.userId,
-            model: trackingParams.model,
-            modelType: trackingParams.modelType,
-            operation: trackingParams.operation,
-            entityType: trackingParams.entityType,
-            entityId: trackingParams.entityId,
-            durationMs,
-            retryCount: retryCount - 1,
-            success: false,
-            errorType: 'api_error',
-            errorMessage: error.message || String(error),
-            promptPreview: getPreview(trackingParams.prompt),
-            promptFull: trackingParams.prompt
-          })
-        }
-        throw error
-      }
-
-      // If we've exhausted retries, throw (after logging)
-      if (attempt === MAX_RETRIES) {
-        console.error(`[Gemini] ${context} failed after ${MAX_RETRIES} retries`)
-
-        // Log rate limit failure if tracking is enabled
-        if (trackingParams) {
-          const durationMs = Date.now() - startTime
-          await logLlmUsage({
-            userId: trackingParams.userId,
-            model: trackingParams.model,
-            modelType: trackingParams.modelType,
-            operation: trackingParams.operation,
-            entityType: trackingParams.entityType,
-            entityId: trackingParams.entityId,
-            durationMs,
-            retryCount,
-            success: false,
-            errorType: 'rate_limit',
-            promptFull: trackingParams.prompt,
-            errorMessage: error.message || String(error),
-            promptPreview: getPreview(trackingParams.prompt)
-          })
-        }
-        throw error
-      }
-
-      // Calculate delay
-      let delayMs: number
-
-      // Try to parse the retry delay from the error
-      const suggestedDelay = parseRetryDelay(error)
-      if (suggestedDelay !== null) {
-        delayMs = Math.min(suggestedDelay, MAX_DELAY_MS)
-        console.log(
-          `[Gemini] Rate limited. Using suggested delay of ${delayMs}ms (attempt ${attempt + 1}/${MAX_RETRIES})`
-        )
-      } else {
-        // Use exponential backoff: baseDelay * 2^attempt with jitter
-        const exponentialDelay = BASE_DELAY_MS * Math.pow(2, attempt)
-        const jitter = Math.random() * 1000 // Add up to 1 second of jitter
-        delayMs = Math.min(exponentialDelay + jitter, MAX_DELAY_MS)
-        console.log(
-          `[Gemini] Rate limited. Retrying after ${Math.round(delayMs)}ms (attempt ${attempt + 1}/${MAX_RETRIES})`
-        )
-      }
-
-      await sleep(delayMs)
-    }
-  }
-
-  // This should never be reached, but TypeScript needs it
-  throw lastError
-}
-
 export interface LlmTrackingContext {
   userId?: string
   operation: string
@@ -774,58 +498,14 @@ export interface LlmTrackingContext {
   entityId?: string
   onUsageLogged?: (usageId: string) => void | Promise<void>
   counted?: boolean
-  disableThinking?: boolean
   maxRetries?: number
   modelOverride?: string
-  thinkingLevelOverride?: 'minimal' | 'low' | 'medium' | 'high'
-  thinkingBudgetOverride?: number
   timeoutMs?: number
-}
-
-/**
- * Build Google Provider Options based on model constraints
- */
-export function buildGoogleProviderOptions(
-  modelId: string,
-  thinkingLevel: string,
-  thinkingBudget: number
-) {
-  const resolvedModelId = resolveModelId(modelId)
-  const providerOptions: any = {}
-
-  if (resolvedModelId.includes('gemini-3')) {
-    // Gemini 3 uses level.
-    // Gemini 3 Pro supports 'low' and 'high'
-    // Gemini 3 Flash supports 'minimal', 'low', 'medium', 'high'
-    let level = thinkingLevel
-    if (resolvedModelId.includes('pro') && !['low', 'high'].includes(level)) {
-      level = level === 'minimal' ? 'low' : 'high' // Map minimal/medium for Pro
-    }
-
-    providerOptions.google = {
-      thinkingConfig: {
-        thinkingLevel: level,
-        includeThoughts: true
-      }
-    }
-  } else {
-    // For 2.5/Latest models, budget is the driver
-    if (thinkingBudget > 0) {
-      providerOptions.google = {
-        thinkingConfig: {
-          thinkingBudget: thinkingBudget,
-          includeThoughts: true
-        }
-      }
-    }
-  }
-
-  return providerOptions
 }
 
 export async function generateCoachAnalysis(
   prompt: string,
-  modelType: GeminiModel = 'flash',
+  modelType: AiModelTier = 'flash',
   trackingContext?: LlmTrackingContext
 ): Promise<string> {
   const opSettings = await getLlmOperationSettings(
@@ -833,23 +513,15 @@ export async function generateCoachAnalysis(
     trackingContext?.operation
   )
   const modelName = resolveModelId(trackingContext?.modelOverride || opSettings.modelId)
-  const thinkingLevel = trackingContext?.thinkingLevelOverride || opSettings.thinkingLevel
-  const thinkingBudget = trackingContext?.thinkingBudgetOverride || opSettings.thinkingBudget
   const startTime = Date.now()
-
-  // Configure thinking based on model version and tier settings
-  const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
   try {
     const { text, usage } = await generateText({
-      model: google(modelName),
-      prompt: prompt,
-      // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
-      maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
-      timeout: { totalMs: trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS },
-      providerOptions
+      model: getOllamaModel(modelName),
+      prompt,
+      // Deliberate policy — see LLM_MAX_RETRIES / LLM_REQUEST_TIMEOUT_MS.
+      maxRetries: trackingContext?.maxRetries ?? LLM_MAX_RETRIES,
+      timeout: { totalMs: trackingContext?.timeoutMs ?? LLM_REQUEST_TIMEOUT_MS }
     })
     if (trackingContext) {
       await logUsage({
@@ -859,8 +531,8 @@ export async function generateCoachAnalysis(
         operation: trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
-        prompt: prompt,
-        text: text,
+        prompt,
+        text,
         usage: normalizeAiSdkUsage(usage),
         success: true,
         durationMs: Date.now() - startTime
@@ -869,7 +541,7 @@ export async function generateCoachAnalysis(
 
     return text
   } catch (error: any) {
-    const classification = reportGeminiFailure({
+    const classification = reportLlmFailure({
       fn: 'generateCoachAnalysis',
       error,
       operation: trackingContext?.operation,
@@ -884,7 +556,7 @@ export async function generateCoachAnalysis(
         operation: trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
-        prompt: prompt,
+        prompt,
         usage: {
           inputTokens: 0,
           outputTokens: 0
@@ -935,10 +607,142 @@ export function loadFlatFileMock<T = any>(operation?: string): T {
   } as any
 }
 
+/* -------------------------------------------------------------------------- *
+ * Structured generation without provider-side schema enforcement
+ *
+ * Ollama Cloud does not support structured outputs (docs.ollama.com/cloud) and its
+ * OpenAI-compatible surface is a documented subset, so `response_format` is not a
+ * reliable contract there. Instead of `generateObject`, we:
+ *   1. append the JSON Schema to the prompt,
+ *   2. parse the first JSON value out of the reply (tolerating code fences),
+ *   3. validate it against the same schema with Ajv,
+ *   4. on failure, re-prompt once with the validation errors attached.
+ *
+ * This is the one deliberate capability regression of the Gemini -> Ollama cutover: the
+ * schema is still the contract, it is just enforced by the app rather than the provider.
+ * -------------------------------------------------------------------------- */
+
+const ajv = new Ajv({
+  allErrors: true,
+  strict: false,
+  allowUnionTypes: true,
+  validateFormats: false
+})
+
+const schemaValidators = new WeakMap<object, ValidateFunction>()
+
+/**
+ * Length caps (`maxLength`) stay **declarative intent**, not a hard gate.
+ *
+ * `trigger/generate-athlete-profile.ts` documents CW-368 at length: the model once
+ * returned several hundred KB for a field meant to hold a short heading, and the run
+ * died. The mitigation there is the `description` wording that steers the model; the
+ * `maxLength` keys were kept because no validator ever enforced them.
+ *
+ * Now that validation happens in-process, enforcing those caps unconditionally would
+ * turn a slightly-too-long-but-useful field into a failed task: validation error, one
+ * repair attempt, then `StructuredOutputError` — losing an otherwise complete analysis.
+ * That is a product decision nobody made, so the caps are stripped from the *validator*
+ * while staying in the prompt, which is where they do their work.
+ */
+function stripLengthCaps(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripLengthCaps)
+  if (!node || typeof node !== 'object') return node
+
+  const clone: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === 'maxLength') continue
+    clone[key] = stripLengthCaps(value)
+  }
+  return clone
+}
+
+function getSchemaValidator(schema: unknown): ValidateFunction {
+  if (!schema || typeof schema !== 'object') {
+    throw new TypeError('generateStructuredAnalysis requires a JSON Schema object')
+  }
+  const cached = schemaValidators.get(schema)
+  if (cached) return cached
+  const validator = ajv.compile(stripLengthCaps(schema) as object)
+  schemaValidators.set(schema, validator)
+  return validator
+}
+
+export class StructuredOutputError extends Error {
+  readonly operation?: string
+  readonly validationErrors: string[]
+  readonly rawText?: string
+
+  constructor(
+    message: string,
+    options: { operation?: string; validationErrors?: string[]; rawText?: string } = {}
+  ) {
+    super(message)
+    this.name = 'StructuredOutputError'
+    this.operation = options.operation
+    this.validationErrors = options.validationErrors ?? []
+    this.rawText = options.rawText
+  }
+}
+
+function formatValidationErrors(
+  errors: ReadonlyArray<{ instancePath?: string; message?: string }> | null | undefined
+): string[] {
+  return (errors ?? []).map(
+    (error) => `${error.instancePath || '/'} ${error.message || 'is invalid'}`
+  )
+}
+
+function extractJsonPayload(raw: string): unknown {
+  const trimmed = raw.trim()
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const candidate = (fenced?.[1] ?? trimmed).trim()
+
+  const attempts = [candidate]
+  const firstBrace = candidate.indexOf('{')
+  const lastBrace = candidate.lastIndexOf('}')
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    attempts.push(candidate.slice(firstBrace, lastBrace + 1))
+  }
+  const firstBracket = candidate.indexOf('[')
+  const lastBracket = candidate.lastIndexOf(']')
+  if (firstBracket !== -1 && lastBracket > firstBracket) {
+    attempts.push(candidate.slice(firstBracket, lastBracket + 1))
+  }
+
+  for (const attempt of attempts) {
+    try {
+      return JSON.parse(attempt)
+    } catch {
+      // try the next slice
+    }
+  }
+
+  throw new StructuredOutputError('Model response contained no parseable JSON value', {
+    rawText: raw
+  })
+}
+
+function buildStructuredPrompt(prompt: string, schema: unknown, repairNote?: string): string {
+  const repairSection = repairNote
+    ? `\n\n## Correction required\nThe previous reply did not satisfy the schema. Fix every issue below and return the full corrected object.\n${repairNote}\n`
+    : ''
+
+  return `${prompt}
+
+## Response format
+Return ONLY a single JSON value. No markdown, no code fences, no commentary before or after.
+The value must validate against this JSON Schema:
+${JSON.stringify(schema)}${repairSection}`
+}
+
+/** Initial attempt + one repair attempt with the validator's errors fed back. */
+const MAX_STRUCTURED_ATTEMPTS = 2
+
 export async function generateStructuredAnalysis<T>(
   prompt: string,
   schema: any,
-  modelType: GeminiModel = 'flash',
+  modelType: AiModelTier = 'flash',
   trackingContext?: LlmTrackingContext
 ): Promise<T> {
   if (process.env.MOCK_LLM_RESPONSES === 'true') {
@@ -949,51 +753,83 @@ export async function generateStructuredAnalysis<T>(
     trackingContext?.operation
   )
   const modelName = resolveModelId(trackingContext?.modelOverride || opSettings.modelId)
-  const thinkingLevel = trackingContext?.thinkingLevelOverride || opSettings.thinkingLevel
-  const thinkingBudget = trackingContext?.thinkingBudgetOverride || opSettings.thinkingBudget
+  const validator = getSchemaValidator(schema)
   const startTime = Date.now()
 
-  // Configure thinking based on model version and tier settings
-  const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
+  const usageTotals = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0
+  }
+
+  let repairNote: string | undefined
+  let lastValidationErrors: string[] = []
+  let lastRawText: string | undefined
 
   try {
-    const { object, usage } = await generateObject({
-      model: google(modelName),
-      prompt: prompt,
-      schema: jsonSchema(schema),
-      // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
-      maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
-      // `generateObject` is typed `Omit<RequestOptions, 'timeout'>` — unlike
-      // `generateText` it accepts no `timeout` option. The previous
-      // `...(timeoutMs ? { timeout: { totalMs } } : {})` spread therefore compiled
-      // (conditional spreads skip excess-property checking) but did nothing, so every
-      // caller passing `timeoutMs` was in fact running unbounded. `abortSignal` is the
-      // supported mechanism and bounds total wall clock across all retries.
-      abortSignal: AbortSignal.timeout(trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS),
-      providerOptions
-    })
-    if (trackingContext) {
-      await logUsage({
-        userId: trackingContext.userId,
-        modelId: modelName,
-        modelType,
-        operation: trackingContext.operation,
-        entityType: trackingContext.entityType,
-        entityId: trackingContext.entityId,
-        prompt: prompt,
-        text: JSON.stringify(object),
-        usage: normalizeAiSdkUsage(usage),
-        success: true,
-        durationMs: Date.now() - startTime,
-        counted: trackingContext.counted
+    for (let attempt = 0; attempt < MAX_STRUCTURED_ATTEMPTS; attempt++) {
+      const { text, usage } = await generateText({
+        model: getOllamaModel(modelName),
+        prompt: buildStructuredPrompt(prompt, schema, repairNote),
+        // Deliberate policy — see LLM_MAX_RETRIES / LLM_REQUEST_TIMEOUT_MS.
+        maxRetries: trackingContext?.maxRetries ?? LLM_MAX_RETRIES,
+        timeout: { totalMs: trackingContext?.timeoutMs ?? LLM_REQUEST_TIMEOUT_MS }
       })
+
+      const normalizedUsage = normalizeAiSdkUsage(usage)
+      usageTotals.inputTokens += normalizedUsage.inputTokens
+      usageTotals.outputTokens += normalizedUsage.outputTokens
+      usageTotals.cachedTokens += normalizedUsage.cachedTokens
+      usageTotals.reasoningTokens += normalizedUsage.reasoningTokens
+
+      lastRawText = text
+
+      let parsed: unknown
+      try {
+        parsed = extractJsonPayload(text)
+      } catch (parseError) {
+        if (!(parseError instanceof StructuredOutputError)) throw parseError
+        lastValidationErrors = [parseError.message]
+        repairNote = `- ${parseError.message} Return the JSON object only.`
+        continue
+      }
+
+      if (validator(parsed)) {
+        if (trackingContext) {
+          await logUsage({
+            userId: trackingContext.userId,
+            modelId: modelName,
+            modelType,
+            operation: trackingContext.operation,
+            entityType: trackingContext.entityType,
+            entityId: trackingContext.entityId,
+            prompt,
+            text: JSON.stringify(parsed),
+            usage: usageTotals,
+            success: true,
+            durationMs: Date.now() - startTime,
+            counted: trackingContext.counted
+          })
+        }
+
+        return parsed as T
+      }
+
+      lastValidationErrors = formatValidationErrors(validator.errors)
+      repairNote = lastValidationErrors.map((error) => `- ${error}`).join('\n')
     }
 
-    return object as T
+    throw new StructuredOutputError(
+      `Model output did not satisfy the schema for '${trackingContext?.operation ?? 'unknown'}'`,
+      {
+        operation: trackingContext?.operation,
+        validationErrors: lastValidationErrors,
+        rawText: lastRawText
+      }
+    )
   } catch (error: any) {
-    const classification = reportGeminiFailure({
+    const classification = reportLlmFailure({
       fn: 'generateStructuredAnalysis',
       error,
       operation: trackingContext?.operation,
@@ -1008,11 +844,8 @@ export async function generateStructuredAnalysis<T>(
         operation: trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
-        prompt: prompt,
-        usage: {
-          inputTokens: 0,
-          outputTokens: 0
-        },
+        prompt,
+        usage: usageTotals,
         success: false,
         error,
         errorType: classification.type,
@@ -1025,6 +858,139 @@ export async function generateStructuredAnalysis<T>(
     // this function deliberately does not defer or re-enqueue.
     throw error
   }
+}
+
+/**
+ * Structured generation for call sites that own a Zod schema.
+ *
+ * Same contract as `generateStructuredAnalysis` — prompt with the schema, parse JSON,
+ * validate, one repair attempt — but the source of truth is Zod, which is what these
+ * call sites already had before the provider swap.
+ */
+export async function generateValidatedObject<S extends ZodTypeAny>(params: {
+  modelId: string
+  schema: S
+  /** Mutually exclusive with `messages`. */
+  prompt?: string
+  messages?: any[]
+  instructions?: string
+  maxRetries?: number
+  timeoutMs?: number
+  operation?: string
+}): Promise<{
+  object: ZodOutput<S>
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    cachedTokens: number
+    reasoningTokens: number
+  }
+}> {
+  const jsonSchema = zodToJsonSchema(params.schema as any, {
+    $refStrategy: 'none',
+    target: 'jsonSchema7'
+  })
+
+  const buildPrompt = (repairNote?: string) =>
+    `${params.prompt ?? ''}
+
+## Response format
+Return ONLY a single JSON value. No markdown, no code fences, no commentary before or after.
+The value must validate against this JSON Schema:
+${JSON.stringify(jsonSchema)}
+${repairNote ? `\n## Correction required\n${repairNote}\n` : ''}`.trim()
+
+  const buildMessages = (repairNote?: string) => {
+    const messages = (params.messages ?? []).map((message) => ({ ...message }))
+    const last = messages[messages.length - 1]
+    const instruction = `## Response format
+Return ONLY a single JSON value. No markdown, no code fences, no commentary before or after.
+The value must validate against this JSON Schema:
+${JSON.stringify(jsonSchema)}
+${repairNote ? `\n## Correction required\n${repairNote}` : ''}`
+
+    if (!last) {
+      messages.push({ role: 'user', content: instruction })
+      return messages
+    }
+
+    if (typeof last.content === 'string') {
+      last.content = `${last.content}\n\n${instruction}`
+    } else if (Array.isArray(last.content)) {
+      last.content = [...last.content, { type: 'text', text: instruction }]
+    } else {
+      messages.push({ role: 'user', content: instruction })
+    }
+
+    return messages
+  }
+
+  const usageTotals = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0
+  }
+
+  let repairNote: string | undefined
+  let lastIssues: string[] = []
+  let lastRawText: string | undefined
+
+  for (let attempt = 0; attempt < MAX_STRUCTURED_ATTEMPTS; attempt++) {
+    const request = params.prompt
+      ? {
+          prompt: buildPrompt(repairNote),
+          instructions: params.instructions
+        }
+      : {
+          messages: buildMessages(repairNote),
+          instructions: params.instructions
+        }
+
+    const { text, usage } = await generateText({
+      model: getOllamaModel(params.modelId),
+      ...request,
+      maxRetries: params.maxRetries ?? 1,
+      timeout: { totalMs: params.timeoutMs ?? LLM_REQUEST_TIMEOUT_MS }
+    })
+
+    const normalizedUsage = normalizeAiSdkUsage(usage)
+    usageTotals.inputTokens += normalizedUsage.inputTokens
+    usageTotals.outputTokens += normalizedUsage.outputTokens
+    usageTotals.cachedTokens += normalizedUsage.cachedTokens
+    usageTotals.reasoningTokens += normalizedUsage.reasoningTokens
+
+    lastRawText = text
+
+    let parsed: unknown
+    try {
+      parsed = extractJsonPayload(text)
+    } catch (error) {
+      if (!(error instanceof StructuredOutputError)) throw error
+      lastIssues = [error.message]
+      repairNote = `- ${error.message} Return the JSON object only.`
+      continue
+    }
+
+    const result = params.schema.safeParse(parsed)
+    if (result.success) {
+      return { object: result.data, usage: usageTotals }
+    }
+
+    lastIssues = result.error.issues.map(
+      (issue) => `${issue.path.join('.') || '/'} ${issue.message}`
+    )
+    repairNote = lastIssues.map((issue) => `- ${issue}`).join('\n')
+  }
+
+  throw new StructuredOutputError(
+    `Model output did not satisfy the schema for '${params.operation ?? params.modelId}'`,
+    {
+      operation: params.operation,
+      validationErrors: lastIssues,
+      rawText: lastRawText
+    }
+  )
 }
 
 export function buildWorkoutSummary(

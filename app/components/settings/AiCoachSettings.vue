@@ -23,6 +23,7 @@
             @update:model-value="handleChange"
           />
           <UButton
+            v-if="TTS_AVAILABLE"
             color="neutral"
             variant="soft"
             icon="i-heroicons-speaker-wave"
@@ -138,6 +139,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { TTS_AVAILABLE } from '#shared/ai-features'
 
   const { t } = useTranslate('settings')
 

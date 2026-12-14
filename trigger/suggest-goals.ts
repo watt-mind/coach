@@ -1,6 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { generateStructuredAnalysis } from '../server/utils/llm'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'

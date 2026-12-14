@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { generateStructuredAnalysis, loadFlatFileMock } from '../../../../server/utils/gemini'
+import { generateStructuredAnalysis, loadFlatFileMock } from '../../../../server/utils/llm'
 
 describe('Flat-File LLM Mocking Engine', () => {
   const originalEnv = process.env.MOCK_LLM_RESPONSES

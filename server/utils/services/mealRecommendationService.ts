@@ -1,7 +1,7 @@
 import { prisma } from '../db'
 import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
-import { generateStructuredAnalysis } from '../gemini'
+import { generateStructuredAnalysis } from '../llm'
 import { logger } from '@trigger.dev/sdk/v3'
 
 export interface MealRecommendationOptions {

@@ -3,7 +3,7 @@ import {
   mapWindowTypeToCatalogType,
   mealRecommendationService
 } from '../../../../../server/utils/services/mealRecommendationService'
-import { generateStructuredAnalysis } from '../../../../../server/utils/gemini'
+import { generateStructuredAnalysis } from '../../../../../server/utils/llm'
 import { prisma } from '../../../../../server/utils/db'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
@@ -38,7 +38,7 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/gemini', () => ({
+vi.mock('../../../../../server/utils/llm', () => ({
   generateStructuredAnalysis: vi.fn()
 }))
 

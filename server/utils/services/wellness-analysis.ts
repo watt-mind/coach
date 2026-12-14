@@ -1,5 +1,5 @@
 import { prisma } from '../db'
-import { generateStructuredAnalysis } from '../gemini'
+import { generateStructuredAnalysis } from '../llm'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { getUserAiSettings } from '../ai-user-settings'
 import { auditLogRepository } from '../repositories/auditLogRepository'

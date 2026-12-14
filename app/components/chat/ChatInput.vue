@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { audioBlobToWav } from '~/utils/audio-wav'
 
   const { t } = useTranslate('chat')
 
@@ -603,8 +604,12 @@
 
         isTranscribing.value = true
         try {
+          // Ollama's transcription endpoint accepts WAV only, so decode the recorder's
+          // container (webm/opus, mp4/aac) and re-encode as 16 kHz mono PCM here.
+          const wav = await audioBlobToWav(blob)
+
           const formData = new FormData()
-          formData.append('audio', blob, 'dictation.webm')
+          formData.append('audio', wav, 'dictation.wav')
 
           const response = await ($fetch as any)('/api/chat/transcribe', {
             method: 'POST',

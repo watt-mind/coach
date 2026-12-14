@@ -1,4 +1,4 @@
-import { generateStructuredAnalysis } from './gemini'
+import { generateStructuredAnalysis } from './llm'
 import { normalizeStrengthSetRows } from './strength-exercise-library'
 
 const SAFE_ABBREVIATIONS: Array<[RegExp, string]> = [

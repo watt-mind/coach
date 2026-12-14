@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
+import { getFlashModelId, getProModelId } from '../../../server/utils/ai-config'
 
 export const seed = async (prisma: PrismaClient, options: { force?: boolean } = {}) => {
   console.log('Seeding LLM Analysis Level Settings...')
@@ -6,24 +7,26 @@ export const seed = async (prisma: PrismaClient, options: { force?: boolean } = 
   const settings = [
     {
       level: 'flash',
-      model: 'flash', // Gemini 2.5
-      modelId: 'gemini-flash-latest',
+      model: 'flash',
+      // Resolved from OLLAMA_FLASH_MODEL / OLLAMA_PRO_MODEL so a seed matches whatever
+      // the running deployment is configured to use.
+      modelId: getFlashModelId(),
       thinkingBudget: 2000,
       thinkingLevel: 'minimal',
       maxSteps: 3
     },
     {
       level: 'pro',
-      model: 'pro', // Gemini 3.0
-      modelId: 'gemini-3-flash-preview',
+      model: 'pro',
+      modelId: getProModelId(),
       thinkingBudget: 4000,
       thinkingLevel: 'low',
       maxSteps: 10
     },
     {
       level: 'experimental',
-      model: 'flash', // Gemini 2.5
-      modelId: 'gemini-flash-latest',
+      model: 'flash',
+      modelId: getFlashModelId(),
       thinkingBudget: 4000,
       thinkingLevel: 'high',
       maxSteps: 10

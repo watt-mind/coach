@@ -100,7 +100,7 @@ vi.mock('../../../../../server/utils/services/checkin-service', () => ({
   triggerDailyCheckinIfNeeded: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/gemini', () => ({
+vi.mock('../../../../../server/utils/llm', () => ({
   generateStructuredAnalysis: generateStructuredAnalysisMock
 }))
 
@@ -258,7 +258,7 @@ describe('analyzeWellness skin temperature formatting', () => {
       temperatureUnits: 'Fahrenheit'
     })
 
-    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/llm')
     const { analyzeWellness } =
       await import('../../../../../server/utils/services/wellness-analysis')
 
@@ -284,7 +284,7 @@ describe('analyzeWellness skin temperature formatting', () => {
       temperatureUnits: 'Celsius'
     })
 
-    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/llm')
     const { analyzeWellness } =
       await import('../../../../../server/utils/services/wellness-analysis')
 

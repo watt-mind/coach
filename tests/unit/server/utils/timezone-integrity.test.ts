@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { calculateLoadTrends } from '../../../../server/utils/training-metrics'
-import { buildMetricsSummary, buildWorkoutSummary } from '../../../../server/utils/gemini'
+import { buildMetricsSummary, buildWorkoutSummary } from '../../../../server/utils/llm'
 import { workoutTools } from '../../../../server/utils/ai-tools/workouts'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'

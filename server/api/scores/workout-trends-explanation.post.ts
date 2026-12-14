@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { generateStructuredAnalysis } from '../../utils/gemini'
+import { generateStructuredAnalysis } from '../../utils/llm'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { formatPromptDistance } from '../../utils/ai-prompt-format'
 

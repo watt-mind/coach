@@ -19,7 +19,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma }))
-vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: vi.fn() }))
+vi.mock('../../../server/utils/llm', () => ({ generateStructuredAnalysis: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: async (workout: any) => workout
 }))

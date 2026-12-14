@@ -45,7 +45,7 @@ vi.mock('../../../server/utils/date', () => ({
   getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z'))
 }))
 
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateStructuredAnalysis
 }))
 

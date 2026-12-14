@@ -25,7 +25,7 @@ const { generateStructuredAnalysis, buildWorkoutSummary } = vi.hoisted(() => ({
   buildWorkoutSummary: vi.fn()
 }))
 
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateStructuredAnalysis,
   buildWorkoutSummary
 }))

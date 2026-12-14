@@ -7,18 +7,18 @@ import { athleteProfileSchema } from '../../../trigger/generate-athlete-profile'
  * The model returned several hundred KB of run-on prose for
  * `current_fitness_explanation_json.sections[].title` — a field meant to hold a
  * short heading. The response was cut off mid-string when the output token
- * budget ran out, so `generateObject` threw
- * `AI_JSONParseError: Unterminated string in JSON` and the entire otherwise
- * complete analysis was discarded.
+ * budget ran out, the JSON was truncated mid-string, the parse threw
+ * `Unterminated string in JSON`, and the entire otherwise complete analysis was
+ * discarded.
  *
  * SCOPE — THIS FILE TESTS DECLARATION, NOT ENFORCEMENT.
  *
- * Nothing enforces `maxLength` at runtime: `@ai-sdk/google` strips it from the
- * request (its schema converter allowlists `minLength` but not `maxLength`), and
- * `generateStructuredAnalysis` calls `generateObject` without a `validate`
- * option, so responses are never length-checked. A green run here does **not**
- * mean an over-long value is impossible — only that the schema still declares
- * the intent and still carries the conciseness wording.
+ * Nothing enforces `maxLength` at runtime: the model receives the schema as prompt
+ * text (where only the descriptions steer it), and `generateStructuredAnalysis`
+ * deliberately strips length caps from the local Ajv validator so an over-long-but-
+ * useful field does not fail the whole profile. A green run here does **not** mean
+ * an over-long value is impossible — only that the schema still declares the intent
+ * and still carries the conciseness wording.
  *
  * That wording is the part that actually works. The provider does forward
  * `description`, so the description assertions below cover the real mitigation;
@@ -106,7 +106,7 @@ describe('athleteProfileSchema — declared free-text length intent (CW-368)', (
 
       // This is the assertion that covers the *working* mitigation: the provider
       // forwards `description` but strips `maxLength`, so this wording is what
-      // actually reaches Gemini and steers the field that failed in production.
+      // actually reaches the model and steers the field that failed in production.
       expect(description).toMatch(/not a sentence or a paragraph/i)
       expect(description).toMatch(/max 80 characters/i)
     }

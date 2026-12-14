@@ -4,7 +4,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import { transformHistoryToCoreMessages } from '../../server/utils/ai-history'
-import { normalizeCoreMessagesForGemini } from '../../server/utils/chat/core-message-normalizer'
+import { normalizeCoreMessagesForChatApi } from '../../server/utils/chat/core-message-normalizer'
 
 type DiagnosticFinding = {
   code: string
@@ -63,7 +63,7 @@ function diagnoseMessageSequence(label: string, messages: any[]) {
   if (firstRole === 'assistant' && hasLeadingAssistantToolCall(messages)) {
     findings.push({
       code: 'leading_assistant_tool_call',
-      detail: `${label} starts with an assistant tool-call turn, which Gemini rejects.`,
+      detail: `${label} starts with an assistant tool-call turn, which chat APIs reject.`,
       severity: label === 'normalized' || label === 'core' ? 'fatal' : 'suspicious'
     })
   }
@@ -94,8 +94,8 @@ function summarizeFindings(findings: DiagnosticFinding[]) {
   )
 }
 
-const chatGeminiCommand = new Command('chat-gemini')
-  .description('Scan chat turns for Gemini-invalid history sequencing')
+const chatSequenceCommand = new Command('chat-sequence')
+  .description('Scan chat turns for history sequencing that the chat API rejects')
   .option('-l, --limit <number>', 'Number of recent turns to inspect', '50')
   .option('-r, --roomId <string>', 'Inspect all turns for a room')
   .option('-t, --turnId <string>', 'Inspect a single turn')
@@ -153,7 +153,7 @@ const chatGeminiCommand = new Command('chat-gemini')
           : []
 
         const coreMessages = await transformHistoryToCoreMessages(requestMessages)
-        const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+        const normalizedMessages = normalizeCoreMessagesForChatApi(coreMessages)
 
         const findings = [
           ...diagnoseMessageSequence('request', requestMessages),
@@ -224,4 +224,4 @@ const chatGeminiCommand = new Command('chat-gemini')
     }
   })
 
-export default chatGeminiCommand
+export default chatSequenceCommand

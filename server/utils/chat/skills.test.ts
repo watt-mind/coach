@@ -11,11 +11,11 @@ import {
   selectToolsForSkills
 } from './skills'
 
-const generateObjectMock = vi.fn()
+const generateValidatedObjectMock = vi.fn()
 const llmUsageCreateMock = vi.fn().mockResolvedValue(null)
 
-vi.mock('ai', () => ({
-  generateObject: (...args: any[]) => generateObjectMock(...args)
+vi.mock('../llm', () => ({
+  generateValidatedObject: (...args: any[]) => generateValidatedObjectMock(...args)
 }))
 
 vi.mock('../db', () => ({
@@ -160,12 +160,12 @@ describe('expandSkillSelectionForRequest', () => {
 
 describe('classifyChatSkills', () => {
   beforeEach(() => {
-    generateObjectMock.mockReset()
+    generateValidatedObjectMock.mockReset()
     llmUsageCreateMock.mockClear()
   })
 
   it('normalizes a support routing result for a multilingual ticket prompt', async () => {
-    generateObjectMock.mockResolvedValueOnce({
+    generateValidatedObjectMock.mockResolvedValueOnce({
       object: {
         skillIds: ['support'],
         confidence: 0.94,
@@ -176,8 +176,8 @@ describe('classifyChatSkills', () => {
       usage: {
         inputTokens: 20,
         outputTokens: 5,
-        inputTokenDetails: { cacheReadTokens: 0 },
-        outputTokenDetails: { reasoningTokens: 0 }
+        cachedTokens: 0,
+        reasoningTokens: 0
       }
     })
 
@@ -193,11 +193,11 @@ describe('classifyChatSkills', () => {
       usedFallback: false,
       source: 'router'
     })
-    expect(generateObjectMock).toHaveBeenCalledTimes(1)
+    expect(generateValidatedObjectMock).toHaveBeenCalledTimes(1)
   })
 
   it('normalizes a planning read route for upcoming workouts', async () => {
-    generateObjectMock.mockResolvedValueOnce({
+    generateValidatedObjectMock.mockResolvedValueOnce({
       object: {
         skillIds: ['planning_read'],
         confidence: 0.88,
@@ -208,8 +208,8 @@ describe('classifyChatSkills', () => {
       usage: {
         inputTokens: 18,
         outputTokens: 6,
-        inputTokenDetails: { cacheReadTokens: 0 },
-        outputTokenDetails: { reasoningTokens: 0 }
+        cachedTokens: 0,
+        reasoningTokens: 0
       }
     })
 
@@ -227,7 +227,7 @@ describe('classifyChatSkills', () => {
   })
 
   it('falls back safely on low-confidence routing output', async () => {
-    generateObjectMock.mockResolvedValueOnce({
+    generateValidatedObjectMock.mockResolvedValueOnce({
       object: {
         skillIds: ['planning_read'],
         confidence: 0.3,
@@ -238,8 +238,8 @@ describe('classifyChatSkills', () => {
       usage: {
         inputTokens: 12,
         outputTokens: 4,
-        inputTokenDetails: { cacheReadTokens: 0 },
-        outputTokenDetails: { reasoningTokens: 0 }
+        cachedTokens: 0,
+        reasoningTokens: 0
       }
     })
 
@@ -258,7 +258,7 @@ describe('classifyChatSkills', () => {
   })
 
   it('keeps a general-chat route but flags memory extraction when appropriate', async () => {
-    generateObjectMock.mockResolvedValueOnce({
+    generateValidatedObjectMock.mockResolvedValueOnce({
       object: {
         skillIds: ['general_chat'],
         confidence: 0.9,
@@ -270,8 +270,8 @@ describe('classifyChatSkills', () => {
       usage: {
         inputTokens: 18,
         outputTokens: 6,
-        inputTokenDetails: { cacheReadTokens: 0 },
-        outputTokenDetails: { reasoningTokens: 0 }
+        cachedTokens: 0,
+        reasoningTokens: 0
       }
     })
 
@@ -306,7 +306,7 @@ describe('classifyChatSkills', () => {
       useTools: false,
       source: 'fallback'
     })
-    expect(generateObjectMock).not.toHaveBeenCalled()
+    expect(generateValidatedObjectMock).not.toHaveBeenCalled()
   })
 })
 

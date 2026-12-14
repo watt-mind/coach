@@ -3,7 +3,7 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../utils/repositories/nutritionRepository'
-import { generateStructuredAnalysis } from '../../../utils/gemini'
+import { generateStructuredAnalysis } from '../../../utils/llm'
 import { z } from 'zod/v3'
 import { getUserTimezone, getStartOfLocalDateUTC } from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'

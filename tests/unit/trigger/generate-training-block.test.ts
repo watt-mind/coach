@@ -38,7 +38,7 @@ vi.mock('../../../server/utils/task-registry', () => ({
   registerTaskHandler: vi.fn()
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
-vi.mock('../../../server/utils/gemini', () => ({
+vi.mock('../../../server/utils/llm', () => ({
   generateStructuredAnalysis: mocks.generate
 }))
 vi.mock('../../../server/utils/intervals-sync', () => ({

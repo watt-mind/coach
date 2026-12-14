@@ -92,7 +92,7 @@ function dropUnresolvedAssistantToolCalls(messages: any[]) {
   })
 }
 
-export function normalizeCoreMessagesForGemini(coreMessages: any[]) {
+export function normalizeCoreMessagesForChatApi(coreMessages: any[]) {
   const merged: any[] = []
 
   for (const rawMessage of coreMessages) {

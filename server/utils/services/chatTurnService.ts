@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
+import { OLLAMA_PROVIDER_NAME } from '../ai-provider'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
 import { getJsonObject } from '../prisma-json'
@@ -487,7 +488,7 @@ class ChatTurnService {
       data: {
         userId,
         turnId,
-        provider: 'gemini',
+        provider: OLLAMA_PROVIDER_NAME,
         model: 'pending',
         operation: 'chat_turn_start',
         entityType: 'ChatTurn',

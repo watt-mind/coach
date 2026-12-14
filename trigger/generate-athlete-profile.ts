@@ -1,6 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/llm'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -39,37 +39,35 @@ import { registerTaskHandler } from '../server/utils/task-registry'
 // Why the length wording exists (CW-368): a single runaway field — in
 // production `current_fitness_explanation_json.sections[].title`, which came
 // back as several hundred KB of repetitive prose — exhausts the output token
-// budget, the response is cut off mid-string, and `generateObject` throws
-// `AI_JSONParseError: Unterminated string in JSON`, discarding the entire
-// otherwise-complete analysis. Sentry COACH-WATTS-WEB-12.
+// budget, the response is cut off mid-string, and JSON parsing throws
+// `Unterminated string in JSON`, discarding the entire otherwise-complete
+// analysis. Sentry COACH-WATTS-WEB-12.
 //
 // READ THIS BEFORE TRUSTING `maxLength` HERE.
 //
-// The `maxLength` keys below are **declarative intent only — nothing enforces
-// them at either end**:
+// The `maxLength` keys below are **declarative intent — they are deliberately not
+// enforced**:
 //
-//   1. `@ai-sdk/google` strips them before the request is sent.
-//      `convertJSONSchemaToOpenAPISchema` destructures a strict allowlist
-//      (`type, description, required, properties, items, allOf, anyOf, oneOf,
-//      format, const, minLength, enum`). Note `minLength` is forwarded and
-//      `maxLength` is not; `grep -c maxLength` over the provider's `dist/`
-//      returns 0. Gemini never sees these numbers.
-//   2. Nothing validates the response locally either. `generateStructuredAnalysis`
-//      (`server/utils/gemini.ts`) calls `generateObject` with
-//      `schema: jsonSchema(schema)` and no `validate` option, so there is no
-//      post-parse length check.
+//   1. The model never sees them as a contract. `generateStructuredAnalysis`
+//      (`server/utils/llm.ts`) serialises the schema into the prompt, where only
+//      the `description` strings read as instructions; JSON Schema keywords are
+//      not something a model reliably obeys on its own.
+//   2. The local validator strips them. `getSchemaValidator` removes every
+//      `maxLength` before compiling the Ajv validator, on purpose: a field that
+//      runs a few characters over the cap is still useful data, and failing the
+//      whole profile over it (one repair retry, then `StructuredOutputError`)
+//      loses far more than it protects. See the comment on that function.
 //
-// **The `description` text is the entire working mitigation.** The provider
-// *does* forward `description`, so wording like "a heading, not a sentence or a
-// paragraph (max 80 characters)" is what actually steers the model. Treat those
-// strings as load-bearing prompt content: if you shorten or genericise them you
-// remove the only thing standing between this task and the crash above.
+// **The `description` text is the entire working mitigation.** Wording like "a
+// heading, not a sentence or a paragraph (max 80 characters)" is what actually
+// steers the model. Treat those strings as load-bearing prompt content: if you
+// shorten or genericise them you remove the only thing standing between this task
+// and the crash above.
 //
 // The `maxLength` keys are kept deliberately, as machine-readable intent, as the
 // thing the schema-walk regression test pins, and so the bounds are already
-// correct if/when real enforcement lands (post-parse truncation or a `validate`
-// fn — tracked separately, since `generateStructuredAnalysis` is shared by ~45
-// call sites). Keep them accurate; just do not mistake them for a guarantee.
+// correct if/when truncation-on-write lands. Keep them accurate; just do not
+// mistake them for a guarantee.
 //
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.
@@ -895,7 +893,7 @@ Scoring Guidelines:
 Be specific, data-driven, and actionable. Reference actual metrics and patterns observed. Scores should reflect realistic assessment for long-term tracking.
 Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
-    logger.log('Generating athlete profile with Gemini')
+    logger.log('Generating athlete profile with the configured LLM')
 
     // Generate structured profile
     const profileJson = await generateStructuredAnalysis<any>(

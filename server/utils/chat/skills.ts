@@ -1,9 +1,9 @@
-import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
 import { z } from 'zod/v3'
-import { calculateLlmCost } from '../ai-config'
+import { generateValidatedObject } from '../llm'
+import { calculateLlmCost, getFlashModelId } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
+import { OLLAMA_PROVIDER_NAME } from '../ai-provider'
 
 export const CHAT_SKILL_IDS = [
   'support',
@@ -140,7 +140,7 @@ type ComposeSkillInstructionsContext = {
   approvalToolNames?: string[]
 }
 
-const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
+const getRouterModelId = () => getFlashModelId()
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
 const skillSelectionSchema = z.object({
@@ -1232,7 +1232,7 @@ async function logRouterUsage(params: {
         reasoningTokens,
         totalTokens: promptTokens + completionTokens,
         estimatedCost:
-          params.provider === 'gemini'
+          params.provider === OLLAMA_PROVIDER_NAME
             ? calculateLlmCost(
                 params.model,
                 promptTokens,
@@ -1331,16 +1331,15 @@ export async function classifyChatSkills(
 
   const prompt = buildRouterPrompt(params)
   const startedAt = Date.now()
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const modelId = getRouterModelId()
 
   try {
-    const { object, usage } = await generateObject({
-      model: google(ROUTER_MODEL_ID),
+    const { object, usage } = await generateValidatedObject({
+      modelId,
       schema: skillSelectionSchema,
       prompt,
-      maxRetries: 1
+      maxRetries: 1,
+      operation: 'chat_skill_router'
     })
 
     const selection = normalizeChatSkillSelection(object as ChatSkillSelection)
@@ -1348,13 +1347,18 @@ export async function classifyChatSkills(
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
-      provider: 'gemini',
-      model: ROUTER_MODEL_ID,
+      provider: OLLAMA_PROVIDER_NAME,
+      model: modelId,
       success: true,
       promptPreview: prompt,
       responsePreview: JSON.stringify(selection),
       durationMs: Date.now() - startedAt,
-      usage: usage as any
+      usage: {
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        inputTokenDetails: { cacheReadTokens: usage.cachedTokens },
+        outputTokenDetails: { reasoningTokens: usage.reasoningTokens }
+      }
     })
 
     return selection
@@ -1372,8 +1376,8 @@ export async function classifyChatSkills(
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
-      provider: 'gemini',
-      model: ROUTER_MODEL_ID,
+      provider: OLLAMA_PROVIDER_NAME,
+      model: getRouterModelId(),
       success: false,
       promptPreview: prompt,
       responsePreview: JSON.stringify(selection),

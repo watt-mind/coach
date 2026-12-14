@@ -1,8 +1,8 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { createGoogle } from '@ai-sdk/google'
 import { generateText } from 'ai'
-import { calculateLlmCost } from '../server/utils/ai-config'
+import { calculateLlmCost, getFlashModelId } from '../server/utils/ai-config'
+import { getOllamaModel, OLLAMA_PROVIDER_NAME } from '../server/utils/ai-provider'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
 import { userMemoryService } from '../server/utils/services/userMemoryService'
 
@@ -94,10 +94,7 @@ export const summarizeChatTask = task({
       .filter((message) => message.content.length > 0)
 
     // 3. Call AI to summarize and potentially rename
-    const google = createGoogle({
-      apiKey: process.env.GEMINI_API_KEY
-    })
-
+    const flashModelId = getFlashModelId()
     const existingSummary = metadata.historySummary || ''
     let summary = existingSummary
     let summarizedNewMessages = false
@@ -115,7 +112,7 @@ export const summarizeChatTask = task({
     if (shouldSummarizeInitially || shouldSummarizeIncrementally) {
       logger.info(`Generating summary for ${messages.length} messages`)
       const { text: newSummary, usage: summaryUsage } = await generateText({
-        model: google('gemini-flash-lite-latest'),
+        model: getOllamaModel(flashModelId),
         instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
         ${existingSummary ? `IMPORTANT: Here is the PREVIOUS summary of earlier parts of this conversation: "${existingSummary}". Incorporate its key points into the new summary so no vital context is lost.` : ''}
@@ -132,8 +129,8 @@ export const summarizeChatTask = task({
       await prisma.llmUsage.create({
         data: {
           userId,
-          provider: 'google',
-          model: 'gemini-flash-lite-latest',
+          provider: OLLAMA_PROVIDER_NAME,
+          model: flashModelId,
           operation: 'summarize-chat',
           entityType: 'ChatRoom',
           entityId: roomId,
@@ -141,7 +138,7 @@ export const summarizeChatTask = task({
           completionTokens: summaryCompletionTokens,
           totalTokens: summaryPromptTokens + summaryCompletionTokens,
           estimatedCost: calculateLlmCost(
-            'gemini-flash-lite-latest',
+            flashModelId,
             summaryPromptTokens,
             summaryCompletionTokens
           ),
@@ -156,7 +153,7 @@ export const summarizeChatTask = task({
     if (shouldRename && hasEnoughContextForRename) {
       logger.info(`Generating title for room ${roomId}`)
       const { text: title, usage: titleUsage } = await generateText({
-        model: google('gemini-flash-lite-latest'),
+        model: getOllamaModel(flashModelId),
         instructions:
           'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
         prompt: conversationText
@@ -169,19 +166,15 @@ export const summarizeChatTask = task({
       await prisma.llmUsage.create({
         data: {
           userId,
-          provider: 'google',
-          model: 'gemini-flash-lite-latest',
+          provider: OLLAMA_PROVIDER_NAME,
+          model: flashModelId,
           operation: 'rename-chat',
           entityType: 'ChatRoom',
           entityId: roomId,
           promptTokens: titlePromptTokens,
           completionTokens: titleCompletionTokens,
           totalTokens: titlePromptTokens + titleCompletionTokens,
-          estimatedCost: calculateLlmCost(
-            'gemini-flash-lite-latest',
-            titlePromptTokens,
-            titleCompletionTokens
-          ),
+          estimatedCost: calculateLlmCost(flashModelId, titlePromptTokens, titleCompletionTokens),
           success: true
         }
       })

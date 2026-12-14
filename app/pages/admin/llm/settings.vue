@@ -21,20 +21,17 @@
   })
 
   const modelOptions = [
-    { label: 'Gemini 2.5 (Thinking Budget)', value: 'flash' },
-    { label: 'Gemini 3.0 (Thinking Level)', value: 'pro' }
+    { label: 'Utility tier (fast, cheap)', value: 'flash' },
+    { label: 'Deep reasoning tier', value: 'pro' }
   ]
 
-  const MODEL_LIST = [
-    { label: 'Gemini 3.0 Flash (Preview)', value: 'gemini-3-flash-preview', family: 'pro' },
-    { label: 'Gemini 3.0 Pro (Preview)', value: 'gemini-3-pro-preview', family: 'pro' },
-    {
-      label: 'Gemini 3.1 Flash Lite (Preview)',
-      value: 'gemini-3.1-flash-lite-preview',
-      family: 'flash'
-    },
-    { label: 'Gemini 2.5 Pro (Latest)', value: 'gemini-pro-latest', family: 'flash' }
-  ]
+  // Single source of truth: shared/ai-models.ts is what the server resolves and bills
+  // against, so the picker cannot drift from the runtime.
+  const MODEL_LIST = OLLAMA_CLOUD_MODELS.map((model) => ({
+    label: model.label,
+    value: model.id,
+    family: model.family
+  }))
 
   const modelsByFamily = computed(() => {
     const map: Record<string, typeof MODEL_LIST> = {
@@ -66,20 +63,6 @@
     if (familyModels.length > 0 && familyModels[0]) {
       overrideState.modelId = familyModels[0].value
     }
-  }
-
-  const levelOptions = [
-    { label: 'Minimal', value: 'minimal' },
-    { label: 'Low', value: 'low' },
-    { label: 'Medium', value: 'medium' },
-    { label: 'High', value: 'high' }
-  ]
-
-  function getLevelOptionsForModel(modelId: string) {
-    if (modelId?.includes('pro')) {
-      return levelOptions.filter((l) => ['low', 'high'].includes(l.value))
-    }
-    return levelOptions
   }
 
   const allOperations = [
@@ -324,32 +307,13 @@
                     />
                   </UFormField>
 
-                  <UFormField v-if="level.model === 'flash'" label="Thinking Budget">
-                    <div class="space-y-2">
-                      <div class="flex items-center justify-between text-xs text-gray-500">
-                        <span>{{ level.thinkingBudget.toLocaleString() }} tokens</span>
-                        <span>16k max</span>
-                      </div>
-                      <UInput
-                        v-model.number="level.thinkingBudget"
-                        type="range"
-                        :min="0"
-                        :max="16000"
-                        :step="500"
-                        @change="saveLevel(level)"
-                      />
-                    </div>
-                  </UFormField>
-
-                  <UFormField v-if="level.model === 'pro'" label="Thinking Level">
-                    <USelect
-                      v-model="level.thinkingLevel"
-                      :items="getLevelOptionsForModel(level.modelId)"
-                      value-key="value"
-                      class="w-full"
-                      @change="saveLevel(level)"
-                    />
-                  </UFormField>
+                  <UAlert
+                    title="Reasoning is model-controlled"
+                    icon="i-lucide-brain"
+                    color="neutral"
+                    variant="subtle"
+                    description="Ollama Cloud exposes no per-call thinking budget or level. Reasoning models emit their reasoning on their own, so the old Gemini thinking settings are no longer sent."
+                  />
 
                   <UFormField label="Max Tool Steps">
                     <div class="space-y-2">
@@ -421,11 +385,6 @@
                           <th
                             class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
                           >
-                            Thinking
-                          </th>
-                          <th
-                            class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
                             Steps
                           </th>
                           <th
@@ -464,29 +423,6 @@
                                 {{ override.modelId }}
                               </span>
                             </div>
-                          </td>
-                          <td class="py-3 px-1">
-                            <UBadge
-                              v-if="override.thinkingBudget !== null"
-                              size="xs"
-                              variant="subtle"
-                              color="info"
-                            >
-                              {{
-                                override.thinkingBudget === 0
-                                  ? 'Disabled'
-                                  : `${override.thinkingBudget.toLocaleString()} tokens`
-                              }}
-                            </UBadge>
-                            <UBadge
-                              v-else-if="override.thinkingLevel"
-                              size="xs"
-                              variant="subtle"
-                              color="info"
-                            >
-                              Level: {{ override.thinkingLevel }}
-                            </UBadge>
-                            <span v-else class="text-xs text-gray-400">Inherited</span>
                           </td>
                           <td class="py-3 px-1">
                             <UBadge
@@ -598,61 +534,6 @@
                     class="w-full"
                   />
                 </UFormField>
-
-                <div class="grid grid-cols-2 gap-4">
-                  <UFormField
-                    v-if="
-                      overrideState.model === 'flash' ||
-                      (overrideState.model === 'inherit' && activeLevel?.model === 'flash')
-                    "
-                    label="Thinking Budget"
-                  >
-                    <div class="space-y-3">
-                      <USelectMenu
-                        v-model="overrideState.thinkingMode"
-                        :items="[
-                          { label: 'Inherit Level Default', value: 'inherit' },
-                          { label: 'Disabled (0 tokens)', value: 'disabled' },
-                          { label: 'Custom Budget...', value: 'custom' }
-                        ]"
-                        value-key="value"
-                      />
-                      <div v-if="overrideState.thinkingMode === 'custom'" class="pt-2">
-                        <div class="flex items-center justify-between text-xs text-gray-500 mb-1">
-                          <span>{{ overrideState.thinkingBudget.toLocaleString() }} tokens</span>
-                        </div>
-                        <UInput
-                          v-model.number="overrideState.thinkingBudget"
-                          type="range"
-                          :min="500"
-                          :max="16000"
-                          :step="500"
-                        />
-                      </div>
-                    </div>
-                  </UFormField>
-
-                  <UFormField
-                    v-if="
-                      overrideState.model === 'pro' ||
-                      (overrideState.model === 'inherit' && activeLevel?.model === 'pro')
-                    "
-                    label="Thinking Level"
-                  >
-                    <USelectMenu
-                      v-model="overrideState.thinkingLevel"
-                      :items="[
-                        { label: 'Inherit', value: 'inherit' },
-                        ...getLevelOptionsForModel(
-                          overrideState.model === 'inherit'
-                            ? activeLevel.modelId
-                            : overrideState.modelId
-                        )
-                      ]"
-                      value-key="value"
-                    />
-                  </UFormField>
-                </div>
 
                 <UFormField label="Max Tool Steps" help="Optional">
                   <UInput

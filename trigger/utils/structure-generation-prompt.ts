@@ -1,4 +1,4 @@
-import type { LlmTrackingContext } from '../../server/utils/gemini'
+import type { LlmTrackingContext } from '../../server/utils/llm'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
 import type { TargetPolicy } from '../../server/utils/workout-target-policy'
 import { formatCompactTargetingBlock } from './workout-targeting'

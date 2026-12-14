@@ -4,7 +4,7 @@ import {
   generateStructuredAnalysis,
   buildWorkoutSummary,
   buildMetricsSummary
-} from '../server/utils/gemini'
+} from '../server/utils/llm'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'

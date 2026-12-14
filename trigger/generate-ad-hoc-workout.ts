@@ -1,6 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/llm'
 import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
