@@ -1,18 +1,17 @@
-import { expect, test } from '@playwright/test'
-import { mintE2eAccessToken } from '../helpers/token.ts'
-import { E2E_MOBILE_CLIENT_ID } from '../seed.ts'
+import { expect, test } from '../fixtures/test-fixtures.ts'
 
+// Analytics endpoints are browser-session endpoints: requireAuth() without
+// scopes rejects OAuth bearer tokens by design, so authenticate with a session.
 test.describe('E2E Analytics Endpoints', () => {
-  test('fetches analytics fields and dashboard definitions', async ({ request }) => {
-    const token = await mintE2eAccessToken(process.env.E2E_TEST_USER_EMAIL, E2E_MOBILE_CLIENT_ID)
-    const headers = { Authorization: `Bearer ${token.access_token}` }
+  test('fetches analytics fields and dashboard definitions', async ({ authedPage }) => {
+    const { request } = authedPage
 
     // 1. Fetch analytics fields
-    const fieldsRes = await request.get('/api/analytics/fields', { headers })
-    expect(fieldsRes.ok()).toBeTruthy()
+    const fieldsRes = await request.get('/api/analytics/fields')
+    expect(fieldsRes.ok(), await fieldsRes.text()).toBeTruthy()
 
     // 2. Fetch analytics dashboards
-    const dashboardsRes = await request.get('/api/analytics/dashboards', { headers })
-    expect(dashboardsRes.ok()).toBeTruthy()
+    const dashboardsRes = await request.get('/api/analytics/dashboards')
+    expect(dashboardsRes.ok(), await dashboardsRes.text()).toBeTruthy()
   })
 })
