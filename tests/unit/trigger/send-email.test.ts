@@ -121,11 +121,12 @@ describe('sendEmailTask', () => {
 
     // This app uses @prisma/adapter-pg (server/utils/db.ts). Under that
     // driver-adapter engine, PrismaClientKnownRequestError does NOT have
-    // `meta.target` - the field list is nested at
-    // `meta.driverAdapterError.cause.constraint.fields` instead (see
-    // getUniqueConstraintFields in emailDeliveryService.ts). This mock
-    // mirrors that real shape so the guard is tested against reality, not
-    // just the classic-engine shape.
+    // `meta.target` - the constraint is nested at
+    // `meta.driverAdapterError.cause.constraint` instead (see
+    // isEmailDeliveryIdempotencyKeyConflict in emailDeliveryService.ts).
+    // This mock mirrors the @prisma/adapter-pg 7.8.x `{ fields }` shape so
+    // that fallback stays covered; the next test covers the 7.10+
+    // `{ index }` shape.
     const dbError = {
       code: 'P2002',
       meta: {
@@ -157,6 +158,79 @@ describe('sendEmailTask', () => {
     expect(result.deliveryId).toBe('delivery-already-sent')
     // A delivery that already succeeded must never be dispatched again.
     expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('should skip as a true duplicate when @prisma/adapter-pg 7.10+ reports the violated index by name', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+
+    // Since @prisma/adapter-pg 7.10.0 a Postgres 23505 is reported as
+    // `constraint: { index: <constraint name> }` (no `fields`), and
+    // @prisma/client adds `meta.table`. This is the shape the app sees in
+    // production on 7.10.1.
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        modelName: 'EmailDelivery',
+        table: 'EmailDelivery',
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: {
+            originalCode: '23505',
+            originalMessage:
+              'duplicate key value violates unique constraint "EmailDelivery_idempotencyKey_key"',
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'EmailDelivery_idempotencyKey_key' },
+            table: 'EmailDelivery'
+          }
+        }
+      },
+      message: 'Unique constraint failed on the constraint: `EmailDelivery_idempotencyKey_key`'
+    }
+
+    vi.mocked(prisma.emailDelivery.create).mockRejectedValue(dbError)
+    vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue({
+      id: 'delivery-already-sent',
+      status: 'SENT'
+    } as any)
+    const dispatchSpy = vi.spyOn(EmailDeliveryService, 'dispatch')
+
+    const result = await EmailDeliveryService.runSendEmail({
+      ...mockPayload,
+      idempotencyKey: 'welcome-user-123'
+    })
+
+    expect(result.skipped).toBe(true)
+    expect(result.reason).toBe('Duplicate')
+    expect(result.deliveryId).toBe('delivery-already-sent')
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('should rethrow a P2002 on a different index instead of treating it as an idempotency duplicate', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'EmailDelivery_otherColumn_key' }
+          }
+        }
+      },
+      message: 'Unique constraint failed'
+    }
+
+    vi.mocked(prisma.emailDelivery.create).mockRejectedValue(dbError)
+
+    await expect(
+      EmailDeliveryService.runSendEmail({ ...mockPayload, idempotencyKey: 'welcome-user-123' })
+    ).rejects.toBe(dbError)
+    expect(prisma.emailDelivery.findUnique).not.toHaveBeenCalled()
   })
 
   it('should resume dispatch (not silently skip) when a retry collides with a delivery that previously failed', async () => {

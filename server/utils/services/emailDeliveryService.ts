@@ -92,22 +92,37 @@ function classifyResendError(error: {
   })
 }
 
+const EMAIL_DELIVERY_IDEMPOTENCY_KEY_CONSTRAINT = 'EmailDelivery_idempotencyKey_key'
+
 /**
- * Extracts the list of column names involved in a P2002 unique-constraint
- * violation. The shape of `PrismaClientKnownRequestError.meta` differs
- * depending on which query engine produced the error:
+ * Returns true when a P2002 unique-constraint violation was raised by the
+ * EmailDelivery.idempotencyKey unique index. The shape of
+ * `PrismaClientKnownRequestError.meta` differs depending on which query
+ * engine (and driver adapter version) produced the error:
  * - Classic engine: `error.meta.target` is the field list directly.
  * - Driver adapter engine (this app uses `@prisma/adapter-pg`, see
  *   server/utils/db.ts): `meta.target` does not exist. Prisma instead
  *   constructs the error as `new PrismaClientKnownRequestError(message, code,
- *   { driverAdapterError: originalError })`, so the field list is nested at
- *   `meta.driverAdapterError.cause.constraint.fields` (verified against
- *   @prisma/client 7.8.0's runtime: `Ge()`/`Tn()` in runtime/client.js).
- * Check both shapes defensively in case any code path in this app ever
- * produces a classic-engine-shaped error.
+ *   { driverAdapterError: originalError })`, so the constraint details are
+ *   nested at `meta.driverAdapterError.cause.constraint`:
+ *   - @prisma/adapter-pg >= 7.10.0 reports the violated index by name,
+ *     `constraint: { index: 'EmailDelivery_idempotencyKey_key' }`, whenever
+ *     Postgres supplies the constraint name (it always does for 23505).
+ *   - @prisma/adapter-pg 7.8.x reported the column list parsed from the
+ *     error detail, `constraint: { fields: ['idempotencyKey'] }`.
+ *   (verified against @prisma/adapter-pg 7.8.0 and 7.10.1 `dist/index.js`
+ *   and @prisma/client 7.10.1's runtime/client.js).
+ * All three shapes are accepted so the dedupe keeps working across engine
+ * and adapter versions.
  */
-function getUniqueConstraintFields(dbError: any): string[] | undefined {
-  return dbError?.meta?.target ?? dbError?.meta?.driverAdapterError?.cause?.constraint?.fields
+export function isEmailDeliveryIdempotencyKeyConflict(dbError: any): boolean {
+  if (!dbError || dbError.code !== 'P2002') return false
+  const constraint = dbError?.meta?.driverAdapterError?.cause?.constraint
+  if (typeof constraint?.index === 'string') {
+    return constraint.index.replace(/^"+|"+$/g, '') === EMAIL_DELIVERY_IDEMPOTENCY_KEY_CONSTRAINT
+  }
+  const fields: unknown = dbError?.meta?.target ?? constraint?.fields
+  return Array.isArray(fields) && fields.includes('idempotencyKey')
 }
 
 export const EmailDeliveryService = {
@@ -402,10 +417,7 @@ export const EmailDeliveryService = {
         }
       })
     } catch (dbError: any) {
-      if (
-        dbError.code === 'P2002' &&
-        getUniqueConstraintFields(dbError)?.includes('idempotencyKey')
-      ) {
+      if (isEmailDeliveryIdempotencyKeyConflict(dbError)) {
         const existing = dedupeKey
           ? await prisma.emailDelivery.findUnique({ where: { idempotencyKey: dedupeKey } })
           : null

@@ -909,6 +909,48 @@ describe('isGarminExternalUserIdConflict', () => {
     expect(isGarminExternalUserIdConflict(dbError)).toBe(true)
   })
 
+  it('detects the @prisma/adapter-pg 7.10+ P2002 shape that names the violated index', () => {
+    // Since @prisma/adapter-pg 7.10.0 a Postgres 23505 is reported as
+    // `constraint: { index: <constraint name> }` with no `fields`, and
+    // @prisma/client copies the table name onto `meta.table`.
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        modelName: 'Integration',
+        table: 'Integration',
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: {
+            originalCode: '23505',
+            originalMessage:
+              'duplicate key value violates unique constraint "Integration_provider_externalUserId_key"',
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'Integration_provider_externalUserId_key' },
+            table: 'Integration'
+          }
+        }
+      }
+    }
+
+    expect(isGarminExternalUserIdConflict(dbError)).toBe(true)
+  })
+
+  it('ignores the @prisma/adapter-pg 7.10+ P2002 shape for an unrelated index', () => {
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'Integration_userId_provider_key' }
+          }
+        }
+      }
+    }
+
+    expect(isGarminExternalUserIdConflict(dbError)).toBe(false)
+  })
+
   it('detects a classic-engine-shaped P2002 error (meta.target)', () => {
     const dbError = {
       code: 'P2002',
