@@ -3,7 +3,7 @@
     "@ai-sdk/google": "^4.0.29",
     "@ai-sdk/vue": "^4.0.18",
     "@auth/core": "^0.34.3",
-    "@google-cloud/storage": "^7.18.0",
+    "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",
     "@internationalized/date": "^3.12.4",
