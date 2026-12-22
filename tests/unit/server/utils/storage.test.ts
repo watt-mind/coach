@@ -155,7 +155,7 @@ describe('uploadPublicAsset', () => {
 })
 
 function extractMultipartMedia(body: Buffer, contentType?: string): Buffer {
-  const boundary = contentType?.match(/boundary=("?)([^";]+)\1/)?.[2]
+  const boundary = parseBoundary(contentType)
   if (!boundary) return body
   const parts = body.toString('latin1').split(`--${boundary}`)
   // parts: ['', metadata part, media part, '--\r\n']
@@ -163,4 +163,17 @@ function extractMultipartMedia(body: Buffer, contentType?: string): Buffer {
   const headerEnd = media.indexOf('\r\n\r\n')
   const content = media.slice(headerEnd + 4).replace(/\r\n$/, '')
   return Buffer.from(content, 'latin1')
+}
+
+function parseBoundary(contentType?: string): string | undefined {
+  // The boundary value itself may contain "boundary=", so only the first
+  // occurrence starts the parameter.
+  const start = contentType?.indexOf('boundary=') ?? -1
+  if (start === -1) return undefined
+  const param = contentType!
+    .slice(start + 'boundary='.length)
+    .split(';')[0]!
+    .trim()
+  const value = param.startsWith('"') && param.endsWith('"') ? param.slice(1, -1) : param
+  return value || undefined
 }
