@@ -106,6 +106,40 @@ async function closePendingCoachingRequests(
   })
 }
 
+/**
+ * Waits for a review in progress, so that a relationship it creates or reactivates is seen by
+ * the caller. Take this lock before the relationship's own row, as a review does.
+ */
+async function lockPendingCoachingRequests(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string
+) {
+  await tx.$queryRaw`
+    SELECT "id" FROM "CoachingRequest"
+    WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId} AND "status" = 'PENDING'
+    ORDER BY "id"
+    FOR UPDATE
+  `
+}
+
+/** Connecting again after an access was ended takes a new request or code from the athlete. */
+async function withdrawPendingConsent(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string,
+  connectedAt: Date
+) {
+  await closePendingCoachingRequests(tx, coachId, athleteId, 'CANCELLED')
+  // Also a code from before they connected; a newer one may be meant for another coach.
+  await tx.coachingInvite.updateMany({
+    where: { athleteId, status: 'PENDING', createdAt: { lt: connectedAt } },
+    data: { status: 'EXPIRED' }
+  })
+}
+
+type RelationshipParty = 'coach' | 'athlete'
+
 export const coachingRepository = {
   // --- Relationship Management ---
 
@@ -429,13 +463,7 @@ export const coachingRepository = {
 
   async removeRelationship(coachId: string, athleteId: string) {
     return await prisma.$transaction(async (tx) => {
-      // Waits for a review in progress, so a relationship it creates is removed here too.
-      await tx.$queryRaw`
-        SELECT "id" FROM "CoachingRequest"
-        WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId} AND "status" = 'PENDING'
-        ORDER BY "id"
-        FOR UPDATE
-      `
+      await lockPendingCoachingRequests(tx, coachId, athleteId)
 
       const relationship = await tx.coachingRelationship.findUnique({
         where: { coachId_athleteId: { coachId, athleteId } },
@@ -449,21 +477,62 @@ export const coachingRepository = {
         }
       })
 
-      // Connecting again takes a new request from the athlete.
       if (removed.count > 0) {
-        await closePendingCoachingRequests(tx, coachId, athleteId, 'CANCELLED')
-        // Also a code from before they connected; a newer one may be meant for another coach.
-        await tx.coachingInvite.updateMany({
-          where: {
-            athleteId,
-            status: 'PENDING',
-            createdAt: { lt: relationship?.createdAt ?? new Date() }
-          },
-          data: { status: 'EXPIRED' }
-        })
+        await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
       }
 
       return removed
+    })
+  },
+
+  /**
+   * Suspend or reactivate a relationship for one of its parties. `permissions.suspendedBy` lists
+   * who suspended it; each party can only take back their own suspension, and access returns
+   * when none is left. Returns null when the pair has no relationship.
+   */
+  async setRelationshipStatus(
+    coachId: string,
+    athleteId: string,
+    party: RelationshipParty,
+    status: 'ACTIVE' | 'SUSPENDED'
+  ): Promise<{ allowed: boolean; status: string } | null> {
+    return await prisma.$transaction(async (tx) => {
+      await lockPendingCoachingRequests(tx, coachId, athleteId)
+      await tx.$queryRaw`
+        SELECT "id" FROM "CoachingRelationship"
+        WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId}
+        FOR UPDATE
+      `
+      const relationship = await tx.coachingRelationship.findUnique({
+        where: { coachId_athleteId: { coachId, athleteId } }
+      })
+      if (!relationship) return null
+      if (relationship.status === status && status === 'ACTIVE') return { allowed: true, status }
+
+      const permissions = (relationship.permissions ?? {}) as Prisma.JsonObject
+      // A list left on an active relationship is from before it was connected again.
+      const suspendedBy =
+        relationship.status === 'SUSPENDED' && Array.isArray(permissions.suspendedBy)
+          ? permissions.suspendedBy
+          : []
+
+      if (status === 'ACTIVE' && !suspendedBy.includes(party)) {
+        return { allowed: false, status: relationship.status }
+      }
+
+      const others = suspendedBy.filter((item) => item !== party)
+      const remaining = status === 'SUSPENDED' ? [...others, party] : others
+      const updated = await tx.coachingRelationship.update({
+        where: { id: relationship.id },
+        data: {
+          status: remaining.length > 0 ? 'SUSPENDED' : 'ACTIVE',
+          permissions: { ...permissions, suspendedBy: remaining }
+        }
+      })
+      if (status === 'SUSPENDED' && party === 'athlete') {
+        await withdrawPendingConsent(tx, coachId, athleteId, relationship.createdAt)
+      }
+      return { allowed: true, status: updated.status }
     })
   },
 
