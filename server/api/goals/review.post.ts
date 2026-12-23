@@ -3,6 +3,8 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 import { prisma } from '../../utils/db'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { checkQuota } from '../../utils/quotas/engine'
+import { filterGoalsForContext } from '../../utils/goal-context'
+import { getEndOfDayUTC, getUserTimezone } from '../../utils/date'
 
 defineRouteMeta({
   openAPI: {
@@ -25,7 +27,7 @@ defineRouteMeta({
           }
         }
       },
-      400: { description: 'No active goals' },
+      400: { description: 'No current goals to review' },
       401: { description: 'Unauthorized' }
     }
   }
@@ -56,17 +58,33 @@ export default defineEventHandler(async (event) => {
   }
 
   // Check if user has active goals
-  const activeGoalsCount = await prisma.goal.count({
+  const activeGoals = await prisma.goal.findMany({
     where: {
       userId,
       status: 'ACTIVE'
-    }
+    },
+    select: { eventDate: true, targetDate: true }
   })
+
+  if (activeGoals.length === 0) {
+    throw createError({
+      statusCode: 400,
+      message: 'No active goals to review. Create some goals first.'
+    })
+  }
+
+  // Same rule as the review task, which skips goals whose date has passed
+  const timezone = await getUserTimezone(userId)
+  const activeGoalsCount = filterGoalsForContext(
+    activeGoals,
+    timezone,
+    getEndOfDayUTC(timezone, new Date())
+  ).length
 
   if (activeGoalsCount === 0) {
     throw createError({
       statusCode: 400,
-      message: 'No active goals to review. Create some goals first.'
+      message: 'No current goal to review. Give your past-dated goals a new date first.'
     })
   }
 

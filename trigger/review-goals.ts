@@ -367,7 +367,9 @@ export const reviewGoalsTask = task({
       }
 
       if (activeGoals.length === 0) {
-        throw new Error('No active goals to review')
+        // The goals can pass their date between the request and this run
+        logger.warn('No current goals to review', { userId })
+        return { success: false, reason: 'NO_ACTIVE_GOALS' }
       }
 
       logger.log('Data fetched for review', {
