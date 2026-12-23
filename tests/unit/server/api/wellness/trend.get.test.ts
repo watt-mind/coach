@@ -182,4 +182,39 @@ describe('GET /api/wellness/trend', () => {
       }
     ])
   })
+
+  it('returns the fields the wellness indicators compare against', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([
+      { date: new Date('2026-03-10T00:00:00Z'), spO2: 96 },
+      { date: new Date('2026-03-11T00:00:00Z'), spO2: 95 }
+    ] as any)
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      {
+        date: new Date('2026-03-10T00:00:00Z'),
+        weight: 70,
+        spO2: null,
+        systolic: 120,
+        stress: 3,
+        mood: 4
+      },
+      {
+        date: new Date('2026-03-11T00:00:00Z'),
+        weight: 68,
+        spO2: 98,
+        systolic: 115,
+        stress: 0,
+        mood: 7
+      }
+    ] as any)
+
+    const result = await handler({
+      query: { startDate: '2026-03-05', endDate: '2026-03-11' }
+    } as any)
+
+    expect(result).toEqual([
+      expect.objectContaining({ weight: 70, spO2: 96, systolic: 120, stress: 3, mood: 4 }),
+      expect.objectContaining({ weight: 68, spO2: 98, systolic: 115, stress: 0, mood: 7 })
+    ])
+  })
 })

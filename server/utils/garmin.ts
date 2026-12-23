@@ -743,7 +743,10 @@ function filterGarminPermissionStrings(values: unknown[]): string[] {
 export async function fetchGarminUserPermissions(integration: Integration): Promise<string[]> {
   const url = 'https://apis.garmin.com/wellness-api/rest/user/permissions'
 
-  let activeIntegration = await ensureValidGarminToken(integration)
+  // Without a refresh token there is nothing to refresh, so Garmin judges the stored token.
+  let activeIntegration = integration.refreshToken
+    ? await ensureValidGarminToken(integration)
+    : integration
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await fetchWithRetry(url, {
@@ -772,7 +775,7 @@ export async function fetchGarminUserPermissions(integration: Integration): Prom
     const errorBody = await response.json().catch(() => ({}))
     const errorMessage = extractGarminErrorMessage(response, errorBody)
 
-    if (shouldRetryGarminAuth(response, errorBody, attempt > 0)) {
+    if (activeIntegration.refreshToken && shouldRetryGarminAuth(response, errorBody, attempt > 0)) {
       activeIntegration = await refreshGarminToken(activeIntegration)
       continue
     }

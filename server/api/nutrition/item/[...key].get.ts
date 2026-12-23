@@ -32,6 +32,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Same policy as search and barcode lookup: placeholder zeros are not a food.
+  if (item.has_nutrition_data === false) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: `Food item with key "${key}" has no nutrition data`
+    })
+  }
+
   return {
     success: true,
     item

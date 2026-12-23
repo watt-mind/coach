@@ -75,7 +75,7 @@ export default defineWebSocketHandler({
 
         let active: boolean
         try {
-          active = await isAccountActive(ctx.userId)
+          active = await areAccountsActive(ctx.userId, ctx.actorId)
         } catch (error) {
           console.error('WebSocket account check failed:', formatErrorForLog(error))
           peer.send(
@@ -109,6 +109,11 @@ export default defineWebSocketHandler({
   }
 })
 
+async function areAccountsActive(userId: string, actorId?: string): Promise<boolean> {
+  if (actorId && !(await isAccountActive(actorId))) return false
+  return isAccountActive(userId)
+}
+
 async function isAccountActive(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -131,7 +136,7 @@ function rejectDeactivatedPeer(peer: any) {
 async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult) {
   let active: boolean
   try {
-    active = await isAccountActive(auth.userId)
+    active = await areAccountsActive(auth.userId, auth.actorId)
   } catch (error) {
     // Closing makes clients reconnect with a new token.
     console.error('WebSocket account check failed:', formatErrorForLog(error))
@@ -146,6 +151,7 @@ async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult)
     return
   }
   ctx.userId = auth.userId
+  ctx.actorId = auth.actorId
   ctx.scopes = auth.scopes
   peer.send(JSON.stringify({ type: 'authenticated', userId: auth.userId }))
 }

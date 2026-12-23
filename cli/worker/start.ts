@@ -6,7 +6,7 @@ import http from 'http'
 import v8 from 'node:v8'
 import { WORKER_MAX_OLD_SPACE_SIZE_MB } from './ensure-heap'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
-import { GarminService } from '../../server/utils/services/garminService'
+import { GarminService, type GarminAdminEvents } from '../../server/utils/services/garminService'
 import { WhoopService } from '../../server/utils/services/whoopService'
 import { OuraService } from '../../server/utils/services/ouraService'
 import { processStravaWebhookEvent } from '../../server/utils/services/stravaService'
@@ -258,6 +258,36 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
 export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
   attempts: 5,
   backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
+}
+
+/**
+ * Garmin admin events that Garmin could not confirm are checked again after 5, 10, 20 and
+ * 40 minutes.
+ */
+export const GARMIN_ADMIN_RETRY_JOB_OPTIONS: JobsOptions = {
+  delay: 5 * 60 * 1000,
+  attempts: 4,
+  backoff: { type: 'exponential', delay: 10 * 60 * 1000 }
+}
+
+/**
+ * Queue the retry of unconfirmed Garmin admin events. It gets the events only, so the summaries
+ * of the same push are not imported again.
+ */
+export async function queueGarminAdminRetry(
+  queue: Pick<Queue, 'add'>,
+  events: GarminAdminEvents,
+  logId?: string
+): Promise<void> {
+  try {
+    await queue.add(
+      'garmin-webhook',
+      { provider: 'garmin', payload: events, logId, adminRetry: true },
+      GARMIN_ADMIN_RETRY_JOB_OPTIONS
+    )
+  } catch (error) {
+    console.error(chalk.red('[GarminJob] Failed to queue the admin event retry:'), error)
+  }
 }
 
 /**
@@ -921,11 +951,12 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'garmin') {
-          const { payload, headers, query } = job.data
+          const { payload, headers, query, adminRetry } = job.data
           let { logId } = job.data
 
-          // Log if not already logged (e.g. from async endpoint)
-          if (!logId) {
+          // Log if not already logged (e.g. from async endpoint). A retry must not add a
+          // PENDING row, which the poller would process again.
+          if (!logId && !adminRetry) {
             const log = await logWebhookRequest({
               provider: 'garmin',
               eventType: 'PUSH',
@@ -942,7 +973,14 @@ export const startCommand = new Command('start')
           )
 
           try {
-            const result = await GarminService.processWebhookEvent(payload, { query, headers })
+            const result = await GarminService.processWebhookEvent(payload, {
+              query,
+              headers,
+              // A retry is repeated by its own job attempts.
+              retryAdminEvents: adminRetry
+                ? undefined
+                : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
+            })
 
             console.log(chalk.green(`[GarminJob ${job.id}] Completed: ${result.message}`))
             if (logId) {

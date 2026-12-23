@@ -582,7 +582,7 @@
 
 <script setup lang="ts">
   import { addDays, format, parseISO } from 'date-fns'
-  import { resolveWindowKey } from '#shared/window-keys'
+  import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
   import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
 
   const toast = useToast()
@@ -655,7 +655,7 @@
   // Key derivation is shared with the server (shared/window-keys); a drifted local copy here
   // once produced different keys for punctuated slot names and unlinked locked meals.
   function matchesMealToWindow(meal: any, window: any) {
-    if (!meal || !window) return false
+    if (!meal || !window || !mealMatchesWindowSession(meal, window)) return false
 
     const key = resolveWindowKey(window)
     if (meal.windowType === key) return true

@@ -404,6 +404,19 @@ async function findIntegrationsOfRecords(records: any[]) {
   })
 }
 
+/** The records that belong to one of the given Garmin users. */
+function recordsOf(records: any[], externalUserIds: string[]) {
+  const ids = new Set(externalUserIds)
+  return records.filter(
+    (record) => typeof record?.userId === 'string' && ids.has(record.userId.trim())
+  )
+}
+
+export interface GarminAdminEvents {
+  deregistrations: any[]
+  userPermissionsChange: any[]
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Throws when Garmin gives no clear answer. */
@@ -433,7 +446,12 @@ export const GarminService = {
    */
   async processWebhookEvent(
     payload: any,
-    context?: { query?: Record<string, any> | null; headers?: Record<string, any> | null }
+    context?: {
+      query?: Record<string, any> | null
+      headers?: Record<string, any> | null
+      /** Receives the admin events Garmin gave no clear answer about, to try again later. */
+      retryAdminEvents?: (events: GarminAdminEvents) => Promise<void>
+    }
   ) {
     console.log('[GarminService] Processing webhook payload:', Object.keys(payload))
     const pullToken = this.extractPullToken(payload, context)
@@ -473,6 +491,13 @@ export const GarminService = {
     const { updated, ...permissionChange } =
       await this.processUserPermissionChanges(userPermissionsChange)
     const failures = [...deregistration.failures, ...permissionChange.failures]
+    // Handed over before the summaries, so a failing summary does not lose the retry.
+    if (failures.length > 0) {
+      await context?.retryAdminEvents?.({
+        deregistrations: recordsOf(deregistrations, deregistration.unconfirmed),
+        userPermissionsChange: recordsOf(userPermissionsChange, permissionChange.unconfirmed)
+      })
+    }
     // Thrown only after the summaries of the same payload are stored.
     const adminError =
       failures.length > 0 ? new Error(`Garmin admin events: ${failures.join('; ')}`) : null
@@ -583,13 +608,19 @@ export const GarminService = {
    * stored token. Without a clear answer the connection is kept.
    */
   async processDeregistrations(records: any[]) {
-    const result = { deleted: 0, ignored: 0, failures: [] as string[] }
+    const result = {
+      deleted: 0,
+      ignored: 0,
+      failures: [] as string[],
+      unconfirmed: [] as string[]
+    }
 
     for (const integration of await findIntegrationsOfRecords(records)) {
       try {
         result[await deleteRejectedIntegration(integration)]++
       } catch (error) {
         result.failures.push(`deregistration not confirmed: ${errorText(error)}`)
+        if (integration.externalUserId) result.unconfirmed.push(integration.externalUserId)
       }
     }
 
@@ -598,7 +629,7 @@ export const GarminService = {
 
   /** The event is only a signal: the permissions that are stored come from Garmin. */
   async processUserPermissionChanges(records: any[]) {
-    const result = { updated: 0, failures: [] as string[] }
+    const result = { updated: 0, failures: [] as string[], unconfirmed: [] as string[] }
 
     for (const integration of await findIntegrationsOfRecords(records)) {
       let permissions: string[]
@@ -606,6 +637,7 @@ export const GarminService = {
         permissions = await fetchGarminUserPermissions(integration)
       } catch (error) {
         result.failures.push(`permissions not confirmed: ${errorText(error)}`)
+        if (integration.externalUserId) result.unconfirmed.push(integration.externalUserId)
         continue
       }
 

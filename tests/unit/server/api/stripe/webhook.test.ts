@@ -44,7 +44,8 @@ vi.mock('../../../../../server/utils/stripe', () => ({
       constructEvent: vi.fn()
     },
     subscriptions: {
-      retrieve: vi.fn()
+      retrieve: vi.fn(),
+      list: vi.fn()
     }
   }
 }))
@@ -199,6 +200,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.mocked(resolveSubscriptionTier).mockRejectedValue(new Error('Unrelated product'))
+    vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: [] } as any)
     db.seed({ id: 'user_unrelated', stripeCustomerId: 'cus_someone_else' })
   })
 
@@ -560,6 +562,153 @@ describe('POST /api/stripe/webhook customer ownership', () => {
 
         expect(accessAt()).toBe('SUPPORTER')
         expect(db.users[0]!.stripeSubscriptionId).toBe('sub_coach')
+      })
+    })
+
+    describe('stored id when an older subscription is deleted', () => {
+      const deleteOld = () => deliver('customer.subscription.deleted', subscription)
+      const newRow = (overrides = {}) => stripeRow({ externalId: 'sub_new', ...overrides })
+
+      it.each([
+        ['is waiting for its renewal event', { entitlementEnd: at(now - 60) }],
+        ['is waiting for its first payment', { status: 'PAST_DUE', entitlementEnd: null }],
+        ['was refunded', { status: 'REVOKED', rawStatus: 'STRIPE_PAYMENT_REFUNDED' }]
+      ])('keeps the id of a newer one that %s', async (_name, overrides) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [stripeRow(), newRow(overrides)])
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('keeps an id stored while the deletion was handled', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow()])
+        const upsert = vi.mocked(upsertProviderSubscription).getMockImplementation()!
+        vi.mocked(upsertProviderSubscription).mockImplementationOnce(async (...args) => {
+          const result = await upsert(...args)
+          db.rows.push({ ...newRow(), userId: user.id })
+          db.users[0]!.stripeSubscriptionId = 'sub_new'
+          return result
+        })
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('clears the id of a newer one that ended before', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [
+          stripeRow(),
+          newRow({ status: 'EXPIRED' })
+        ])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      })
+
+      it('moves the id to the subscription that still pays', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow(), newRow()])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({
+          subscriptionTier: 'SUPPORTER',
+          stripeSubscriptionId: 'sub_new'
+        })
+        expect(dispatchTask).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('when the last stored plan ends', () => {
+      const other = (overrides = {}) => ({
+        ...withPeriods(itemEnd),
+        id: 'sub_other',
+        ...overrides
+      })
+      const stripeShows = (...items: unknown[]) =>
+        vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: items } as any)
+      const endings: [string, string][] = [
+        ['customer.subscription.deleted', 'canceled'],
+        ['customer.subscription.updated', 'unpaid']
+      ]
+      const end = ([type, status]: [string, string]) =>
+        deliver(type, { ...withPeriods(itemEnd), status })
+      const paying = { ...user, stripeSubscriptionId: 'sub_coach' }
+
+      beforeEach(() => {
+        vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+      })
+
+      it.each(endings)('keeps a plan that Stripe still shows as paid, %s', async (...ending) => {
+        for (const rows of [
+          [stripeRow({ tier: 'PRO' }), stripeRow({ externalId: 'sub_other', status: 'EXPIRED' })],
+          [stripeRow({ tier: 'PRO' })]
+        ]) {
+          db.seed(paying, rows)
+          stripeShows(withPeriods(itemEnd), other())
+
+          await end(ending)
+
+          expect(db.users[0]).toMatchObject({
+            subscriptionTier: 'SUPPORTER',
+            subscriptionStatus: 'ACTIVE',
+            subscriptionPeriodEnd: at(itemEnd),
+            stripeSubscriptionId: 'sub_other'
+          })
+          expect(dispatchTask).not.toHaveBeenCalled()
+        }
+      })
+
+      it.each(endings)('ends access when Stripe shows no paid plan, %s', async (...ending) => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        stripeShows(other({ status: 'unpaid' }), other({ status: 'incomplete' }))
+
+        await end(ending)
+
+        expect(db.users[0]).toMatchObject(none)
+      })
+
+      it('changes nothing until Stripe can be read', async () => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        const before = structuredClone([db.users[0], db.rows[0]])
+        vi.mocked(stripe.subscriptions.list).mockRejectedValue(new Error('Stripe unavailable'))
+        await expect(end(endings[0]!)).rejects.toMatchObject({ statusCode: 500 })
+
+        stripeShows(other())
+        vi.mocked(resolveSubscriptionTier).mockRejectedValue(
+          Object.assign(new Error('Stripe unavailable'), { type: 'StripeConnectionError' })
+        )
+        await expect(end(endings[0]!)).rejects.toMatchObject({ statusCode: 500 })
+
+        expect([db.users[0], db.rows[0]]).toEqual(before)
+      })
+
+      it('ends access when the Stripe customer was deleted', async () => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        vi.mocked(stripe.subscriptions.list).mockRejectedValue(
+          Object.assign(new Error('No such customer'), { code: 'resource_missing' })
+        )
+
+        await end(endings[0]!)
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      })
+
+      it('counts an unknown product only when it is stored as a plan of ours', async () => {
+        vi.mocked(resolveSubscriptionTier).mockRejectedValue(new Error('Unknown product'))
+        stripeShows(other())
+
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        await end(endings[0]!)
+        expect(db.users[0]).toMatchObject(none)
+
+        db.seed(paying, [
+          stripeRow({ tier: 'SUPPORTER' }),
+          stripeRow({ externalId: 'sub_other', tier: 'PRO', status: 'EXPIRED' })
+        ])
+        await end(endings[0]!)
+        expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO' })
       })
     })
 

@@ -41,7 +41,7 @@ const invite = {
 async function post(body: { email?: string } = { email: invite.email }) {
   const { default: handler } =
     await import('../../../../../server/api/coaching/athletes/invites.post')
-  return handler({ body } as any)
+  return handler({ body, context: {} } as any)
 }
 
 describe('POST /api/coaching/athletes/invites (CW-977)', () => {

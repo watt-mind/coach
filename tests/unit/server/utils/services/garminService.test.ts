@@ -138,6 +138,55 @@ describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
     expect(integration.updateMany).not.toHaveBeenCalled()
   })
 
+  it('hands over only the events it could not confirm, without the summaries', async () => {
+    vi.useFakeTimers()
+    const rows = [
+      garminRow(),
+      garminRow({ id: 'int-2', externalUserId: 'garmin-2', accessToken: 'token-2' })
+    ]
+    integration.findMany.mockResolvedValue(rows)
+    integration.findUnique.mockImplementation(async ({ where }: any) =>
+      rows.find((row) => row.id === where.id)
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: any) =>
+        options.headers.Authorization === 'Bearer token-1'
+          ? new Response('[]', { status: 200 })
+          : new Response('{}', { status: 503 })
+      )
+    )
+    const retryAdminEvents = vi.fn()
+    const payload = { deregistrations: [{ userId: 'garmin-1' }, { userId: 'garmin-2' }] }
+
+    const result = expect(
+      GarminService.processWebhookEvent(payload, { retryAdminEvents })
+    ).rejects.toThrow('not confirmed')
+    await vi.runAllTimersAsync()
+    await result
+
+    expect(retryAdminEvents).toHaveBeenCalledExactlyOnceWith({
+      deregistrations: [{ userId: 'garmin-2' }],
+      userPermissionsChange: []
+    })
+  })
+
+  it.each([
+    ['valid', new Date(Date.now() + 86_400_000)],
+    ['expired', new Date(0)]
+  ])(
+    'deletes a rejected connection with a %s token and no refresh token',
+    async (_name, expiresAt) => {
+      const row = garminRow({ refreshToken: null, expiresAt })
+      integration.findMany.mockResolvedValue([row])
+      integration.findUnique.mockResolvedValue(row)
+      vi.stubGlobal('fetch', garminAnswers(401, { message: 'Unauthorized' }))
+
+      await expect(process(deregister)).resolves.toMatchObject({ handled: true })
+      expect(integration.deleteMany).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it('checks again when the athlete reconnected during the check', async () => {
     integration.deleteMany.mockResolvedValue({ count: 0 })
     vi.stubGlobal(

@@ -69,4 +69,9 @@ describe('ws-auth', () => {
     expect(wsAuthHasScopes(['chat:write'], ['chat:write'])).toBe(true)
     expect(wsAuthHasScopes([], ['chat:write'])).toBe(false)
   })
+
+  it('keeps the signed-in account of a view-as token', () => {
+    const token = generateWsToken('user-123', null, 'coach-1')
+    expect(verifyWsToken(token)).toEqual({ userId: 'user-123', scopes: null, actorId: 'coach-1' })
+  })
 })

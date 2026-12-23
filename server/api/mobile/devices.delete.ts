@@ -16,6 +16,12 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Devices cannot be removed while acting as an athlete'
+    })
+  }
   const body = bodySchema.parse(await readBody(event))
 
   await prisma.mobilePushDevice.deleteMany({

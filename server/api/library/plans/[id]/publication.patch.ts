@@ -59,7 +59,10 @@ export default defineEventHandler(async (event) => {
     existingPlan.blocks.flatMap((block) => block.weeks.map((week) => week.id))
   )
   const sampleWeekIds = (body.sampleWeekIds || []).filter((weekId) => availableWeekIds.has(weekId))
-  const slug = normalizePublicPlanSlug(body.slug, body.slug ? undefined : existingPlan.name)
+  // Links use the slug, so a saved one only changes when another is sent.
+  const slug =
+    normalizePublicPlanSlug(body.slug) ??
+    (existingPlan.slug ? undefined : normalizePublicPlanSlug(existingPlan.name))
 
   validatePublicationState({
     visibility,
@@ -71,47 +74,54 @@ export default defineEventHandler(async (event) => {
     sampleWeekIds
   })
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const plan = await tx.trainingPlan.update({
-      where: { id },
-      data: {
-        visibility: body.visibility,
-        accessState: body.accessState,
-        slug,
-        primarySport: body.primarySport,
-        sportSubtype: body.sportSubtype,
-        skillLevel: body.skillLevel,
-        planLanguage: body.planLanguage,
-        daysPerWeek: body.daysPerWeek,
-        weeklyVolumeBand: body.weeklyVolumeBand,
-        goalLabel: body.goalLabel,
-        equipmentTags: body.equipmentTags,
-        publicHeadline: body.publicHeadline,
-        publicDescription: body.publicDescription,
-        methodology: body.methodology,
-        whoItsFor: body.whoItsFor,
-        faq: body.faq,
-        extraContent: body.extraContent,
-        isFeatured: body.isFeatured,
-        teamId: body.teamId
-      }
-    })
-
-    await tx.trainingPlanPublicSampleWeek.deleteMany({
-      where: { planId: id }
-    })
-
-    if (sampleWeekIds.length > 0) {
-      await tx.trainingPlanPublicSampleWeek.createMany({
-        data: sampleWeekIds.map((weekId) => ({
-          planId: id,
-          weekId
-        }))
+  const updated = await prisma
+    .$transaction(async (tx) => {
+      const plan = await tx.trainingPlan.update({
+        where: { id },
+        data: {
+          visibility: body.visibility,
+          accessState: body.accessState,
+          slug,
+          primarySport: body.primarySport,
+          sportSubtype: body.sportSubtype,
+          skillLevel: body.skillLevel,
+          planLanguage: body.planLanguage,
+          daysPerWeek: body.daysPerWeek,
+          weeklyVolumeBand: body.weeklyVolumeBand,
+          goalLabel: body.goalLabel,
+          equipmentTags: body.equipmentTags,
+          publicHeadline: body.publicHeadline,
+          publicDescription: body.publicDescription,
+          methodology: body.methodology,
+          whoItsFor: body.whoItsFor,
+          faq: body.faq,
+          extraContent: body.extraContent,
+          isFeatured: body.isFeatured,
+          teamId: body.teamId
+        }
       })
-    }
 
-    return plan
-  })
+      await tx.trainingPlanPublicSampleWeek.deleteMany({
+        where: { planId: id }
+      })
+
+      if (sampleWeekIds.length > 0) {
+        await tx.trainingPlanPublicSampleWeek.createMany({
+          data: sampleWeekIds.map((weekId) => ({
+            planId: id,
+            weekId
+          }))
+        })
+      }
+
+      return plan
+    })
+    .catch((error: any) => {
+      if (error?.code === 'P2002') {
+        throw createError({ statusCode: 409, message: 'That plan slug is already in use.' })
+      }
+      throw error
+    })
 
   return { success: true, plan: updated, sampleWeekIds }
 })

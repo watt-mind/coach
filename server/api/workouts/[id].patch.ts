@@ -196,10 +196,12 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // If type, date, or load changed, recalculate fueling plans
+    // If type, date, load or energy (calories, duration) changed, recalculate fueling plans
     const hasCriticalChange =
       (type && type !== workout.type) ||
       (date && new Date(date).getTime() !== workout.date.getTime()) ||
+      (calories !== undefined && calories !== workout.calories) ||
+      (durationSec !== undefined && durationSec !== workout.durationSec) ||
       (trainingLoad !== undefined && trainingLoad !== workout.trainingLoad) ||
       (tss !== undefined && tss !== workout.tss)
 

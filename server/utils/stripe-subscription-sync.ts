@@ -96,15 +96,23 @@ export function stripeSyncTime() {
 /**
  * Store what Stripe reports as the user's subscription (null: none left) and recompute their
  * access from all providers. Next to a current subscription only the rows in `endedIds` are
- * expired. Rows written by a webhook after `syncedAt` are kept.
+ * expired. Rows written by a webhook after `syncedAt` are kept. `others` are further
+ * subscriptions that Stripe shows as paid; the highest tier wins.
  */
 export async function recordStripeSubscription(
   userId: string,
   state: StripeProviderState | null,
   syncedAt: Date,
   endedIds: string[] = [],
-  paymentSettled = false
+  paymentSettled = false,
+  others: { state: StripeProviderState; paymentSettled: boolean }[] = []
 ) {
+  for (const other of others) {
+    await upsertProviderSubscription(
+      { userId, ...other.state, lastEventAt: syncedAt },
+      { supersede: false, paymentSettled: other.paymentSettled }
+    )
+  }
   if (!state || endedIds.length > 0) {
     await prisma.providerSubscription.updateMany({
       where: {
@@ -154,8 +162,10 @@ export function previewStripeSubscription(
   >,
   rows: ProviderSubscription[],
   state: StripeProviderState | null,
-  endedIds: string[] = []
+  endedIds: string[] = [],
+  others: StripeProviderState[] = []
 ) {
+  const otherIds = others.map((item) => item.externalId)
   const isOtherSubscription = (row: ProviderSubscription) =>
     state !== null &&
     row.externalId.startsWith('sub_') &&
@@ -164,7 +174,12 @@ export function previewStripeSubscription(
   const expected = {
     ...canonicalSubscriptionFields(
       projectProviderSubscriptions([
-        ...rows.filter((row) => row.provider !== 'STRIPE' || isOtherSubscription(row)),
+        ...rows.filter(
+          (row) =>
+            row.provider !== 'STRIPE' ||
+            (isOtherSubscription(row) && !otherIds.includes(row.externalId))
+        ),
+        ...others,
         ...(state ? [state] : [])
       ])
     ),

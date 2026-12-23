@@ -7,6 +7,7 @@ import type {
   SubscriptionTier
 } from '@prisma/client'
 import {
+  isProviderSubscriptionEntitled,
   pickStripeSubscriptionId,
   projectProviderSubscriptions,
   providerSubscriptionExternalId
@@ -136,6 +137,37 @@ async function writeCanonicalSubscription(tx: Prisma.TransactionClient, userId: 
   return projection
 }
 
+/**
+ * After the Stripe subscription `endedId` ended: keep the user's id when it names another one that
+ * is not known to be over, otherwise point it at one that still pays, or clear it.
+ */
+export async function releaseStripeSubscriptionId(userId: string, endedId: string) {
+  await withUserLock(userId, async (tx) => {
+    const { stripeSubscriptionId: currentId } = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { stripeSubscriptionId: true }
+    })
+    const others = await tx.providerSubscription.findMany({
+      where: { userId, provider: 'STRIPE', externalId: { not: endedId, startsWith: 'sub_' } },
+      orderBy: { createdAt: 'desc' }
+    })
+    if (currentId && currentId !== endedId) {
+      const current = others.find((row) => row.externalId === currentId)
+      const isOver =
+        current &&
+        ['EXPIRED', 'REVOKED'].includes(current.status) &&
+        // Refunded, but still renewing in Stripe.
+        current.rawStatus !== STRIPE_REFUNDED_STATUS
+      if (!isOver) return
+    }
+    const paid = others.find((row) => isProviderSubscriptionEntitled(row))
+    await tx.user.update({
+      where: { id: userId },
+      data: { stripeSubscriptionId: paid?.externalId ?? null }
+    })
+  })
+}
+
 async function logProviderCollision(
   userId: string,
   projection: ReturnType<typeof projectProviderSubscriptions>
@@ -257,6 +289,20 @@ export async function upsertProviderSubscription(
   })
   if (projection) await logProviderCollision(input.userId, projection)
   return result
+}
+
+/** Tier of a store or Stripe plan already recorded for this user, to end it without its mapping. */
+export async function findRecordedTier(
+  userId: string,
+  provider: SubscriptionProvider,
+  externalId: string | null
+): Promise<SubscriptionTier | null> {
+  if (!externalId) return null
+  const row = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider, externalId } },
+    select: { userId: true, tier: true }
+  })
+  return row?.userId === userId ? row.tier : null
 }
 
 /**

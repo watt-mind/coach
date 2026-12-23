@@ -9,6 +9,7 @@ import {
   drainClaimedWebhookLogs,
   handleMainTaskFailure,
   processPolarWebhookJob,
+  queueGarminAdminRetry,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
@@ -601,5 +602,26 @@ describe('Main task worker failure reporting', () => {
 
     expect(capture).toHaveBeenCalledTimes(4)
     expect(job).toEqual(before)
+  })
+})
+
+describe('Garmin admin event retry', () => {
+  const events = { deregistrations: [{ userId: 'garmin-1' }], userPermissionsChange: [] }
+
+  it('queues the events alone, delayed and with backoff', async () => {
+    const add = vi.fn()
+    await queueGarminAdminRetry({ add }, events, 'log-1')
+
+    expect(add).toHaveBeenCalledExactlyOnceWith(
+      'garmin-webhook',
+      { provider: 'garmin', payload: events, logId: 'log-1', adminRetry: true },
+      { delay: 300_000, attempts: 4, backoff: { type: 'exponential', delay: 600_000 } }
+    )
+  })
+
+  it('keeps the original job going when the queue is unavailable', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const add = vi.fn().mockRejectedValue(new Error('down'))
+    await expect(queueGarminAdminRetry({ add }, events)).resolves.toBeUndefined()
   })
 })

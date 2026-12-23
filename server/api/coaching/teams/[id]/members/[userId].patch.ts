@@ -38,6 +38,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Team roles cannot be changed while acting as an athlete'
+    })
+  }
   const teamId = getRouterParam(event, 'id')
   const targetUserId = getRouterParam(event, 'userId')
   const body = await readBody(event)

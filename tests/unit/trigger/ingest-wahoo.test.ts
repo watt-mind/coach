@@ -136,7 +136,10 @@ describe('Wahoo FIT ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     files = [{ ...foreignFile, fileData: Buffer.from(bytes) }]
-    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'integration-b' } as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      id: 'integration-b',
+      ingestWorkouts: true
+    } as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
     vi.mocked(fetchWahooWorkouts).mockResolvedValue({ workouts: [workout], total: 1 })
     // Model query filtering and persisted writes so a global hash lookup really
@@ -246,5 +249,26 @@ describe('Wahoo FIT ownership', () => {
       { externalId: '42' }
     )
     expect(calculateWorkoutStress).toHaveBeenCalledWith('summary-b', 'user-b')
+  })
+})
+
+describe('Wahoo workout import setting', () => {
+  const payload = { userId: 'user-1', startDate: '2026-01-01', endDate: '2026-01-02' }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      id: 'integration-1',
+      ingestWorkouts: false
+    } as any)
+  })
+
+  it('imports nothing when workout import is switched off', async () => {
+    const result = await ingestWahooTask.run(payload)
+
+    expect(result).toMatchObject({ success: true, counts: { workouts: 0 } })
+    expect(fetchWahooWorkouts).not.toHaveBeenCalled()
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
   })
 })

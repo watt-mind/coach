@@ -949,6 +949,8 @@ OUTPUT JSON matching the schema.`
     let lastAiOutputForRetry: any = null
     let totals: { distance: number; duration: number; tss: number } | null = null
     const actualModelUsed = 'flash'
+    // A run takes one unit of the allowance, so only its first successful call is counted.
+    let hasCountedCall = false
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const aiStartedAt = Date.now()
@@ -970,7 +972,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, counted: !hasCountedCall }
           )
           lastAiOutputForRetry = draft
           console.log('[AdjustStructuredWorkout] Compact draft generated', {
@@ -991,10 +993,11 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, counted: !hasCountedCall }
           )) as any
           lastAiOutputForRetry = structure
         }
+        hasCountedCall = true
         const aiDurationMs = Date.now() - aiStartedAt
         logStage('ai-structure-generated', {
           aiDurationMs,

@@ -2,6 +2,11 @@ import { createError } from 'h3'
 import { prisma } from './db'
 import { stripe } from './stripe'
 import { isLifetimeSubscriber, stripeBillingResetData } from './lifetime-subscription'
+import {
+  getActiveStoreSubscriptions,
+  recomputeCanonicalSubscription
+} from './provider-subscriptions'
+import { stripeSyncTime } from './stripe-subscription-sync'
 
 type BillingUser = {
   id: string
@@ -21,6 +26,19 @@ type EnsureStripeCustomerOptions = {
 
 function isRecoverableStripeCustomerError(error: any) {
   return error?.type === 'StripeInvalidRequestError' || error?.code === 'resource_missing'
+}
+
+/** False when Stripe does not know the customer, or only reports that it was deleted. */
+async function stripeCustomerExists(customerId: string) {
+  try {
+    const customer = await stripe.customers.retrieve(customerId)
+    return !customer.deleted
+  } catch (error: any) {
+    if (!isRecoverableStripeCustomerError(error)) {
+      throw error
+    }
+    return false
+  }
 }
 
 async function listCandidateCustomersByEmail(email: string) {
@@ -69,29 +87,39 @@ export async function ensureStripeCustomerForUser(
   let customerId = user.stripeCustomerId ?? null
 
   if (customerId) {
-    try {
-      await stripe.customers.retrieve(customerId)
+    if (await stripeCustomerExists(customerId)) {
       return {
         customerId,
         source: 'existing'
       }
-    } catch (error: any) {
-      if (!isRecoverableStripeCustomerError(error)) {
-        throw error
-      }
-
-      const existingUser = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { subscriptionStatus: true }
-      })
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: stripeBillingResetData(
-          isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
-        )
-      })
     }
+
+    const existingUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { subscriptionStatus: true }
+    })
+    // A plan from an app store does not end with the Stripe customer.
+    const hasStorePlan = (await getActiveStoreSubscriptions(user.id)).length > 0
+
+    // Stripe ends a deleted customer's plans. Its event may be late or lost, and is ignored once
+    // the customer is unlinked, so end the stored ones first.
+    await prisma.providerSubscription.updateMany({
+      where: { userId: user.id, provider: 'STRIPE', status: { notIn: ['EXPIRED', 'REVOKED'] } },
+      data: {
+        status: 'EXPIRED',
+        rawStatus: 'ENDED_IN_STRIPE',
+        entitlementEnd: null,
+        autoRenew: false,
+        lastEventAt: stripeSyncTime()
+      }
+    })
+    await prisma.user.update({
+      where: { id: user.id },
+      data: stripeBillingResetData(
+        hasStorePlan || isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
+      )
+    })
+    if (hasStorePlan) await recomputeCanonicalSubscription(user.id)
   }
 
   const existingCustomer = (await listCandidateCustomersByEmail(user.email))[0]

@@ -14,6 +14,7 @@ const model = vi.hoisted(() => {
   const state = {
     runs: [] as any[],
     used: 0,
+    logged: [] as any[],
     denials: [] as any[],
     revisions: new Map<string, number>()
   }
@@ -47,7 +48,7 @@ const model = vi.hoisted(() => {
       }
     },
     workoutStructureGenerationRun: {
-      count: async ({ where }: any) => {
+      findMany: async ({ where }: any) => {
         await tick()
         const [started, created] = where.OR
         return state.runs.filter(
@@ -57,7 +58,7 @@ const model = vi.hoisted(() => {
             (run.startedAt
               ? isNew(run.startedAt, started.startedAt.gte)
               : isNew(run.createdAt, created.createdAt.gte))
-        ).length
+        )
       },
       updateMany: async ({ where, data }: any) => {
         for (const run of state.runs) {
@@ -78,6 +79,14 @@ const model = vi.hoisted(() => {
         state.runs.push(run)
         return run
       }
+    },
+    llmUsage: {
+      findMany: async ({ where }: any) =>
+        state.logged.filter((usage) =>
+          where.OR.some(
+            (run: any) => run.entityId === usage.entityId && usage.createdAt >= run.createdAt.gte
+          )
+        )
     },
     quotaDenial: { create: async ({ data }: any) => state.denials.push(data) },
     $queryRaw: async (sql: TemplateStringsArray) => {
@@ -167,6 +176,7 @@ beforeEach(() => {
   vi.mocked(dispatchTask).mockResolvedValue({ id: 'task-1' } as any)
   state.runs = []
   state.denials = []
+  state.logged = []
   state.used = LIMIT - 1
 })
 
@@ -237,6 +247,20 @@ describe('structure generation allowance', () => {
     state.runs = [run({ plannedWorkoutId: 'pw-1' }), run({ id: 'run-2' })]
     await expect(generate('pw-1')).rejects.toMatchObject({ statusCode: 429 })
     expect(state.runs.map((item) => item.status)).toEqual(['RUNNING', 'RUNNING'])
+  })
+
+  it('does not count a run twice once its usage is logged', async () => {
+    // The usage row of the run is already part of `used`, and the run is still saving.
+    state.used = LIMIT - 1
+    state.runs = [run()]
+    state.logged = [{ entityId: 'pw-old', createdAt: new Date(Date.now() + 1000) }]
+    await expect(generate('pw-1')).resolves.toMatchObject({ success: true })
+  })
+
+  it('still holds a unit for a run that follows an earlier logged one', async () => {
+    state.runs = [run()]
+    state.logged = [{ entityId: 'pw-old', createdAt: new Date(Date.now() - 60_000) }]
+    await expect(generate('pw-1')).rejects.toMatchObject({ statusCode: 429 })
   })
 
   it('lets parallel requests through while allowance is left', async () => {

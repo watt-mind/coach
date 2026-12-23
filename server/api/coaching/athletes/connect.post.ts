@@ -38,6 +38,7 @@ defineRouteMeta({
       },
       400: { description: 'Invalid code or request' },
       401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' },
       429: { description: 'Too many attempts' }
     }
   }
@@ -45,6 +46,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Athletes cannot be connected while acting as an athlete'
+    })
+  }
   enforceInviteRedemptionRateLimit(event, user.id)
 
   const { code } = await readBody(event)

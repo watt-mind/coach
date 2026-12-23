@@ -6,6 +6,7 @@ import { runDeleteUserAccount } from '../../../../../server/utils/services/accou
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   deleteUser: vi.fn(),
+  deleteGroups: vi.fn(),
   redactUsage: vi.fn(),
   transaction: vi.fn(),
   lockUser: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
+    athleteGroup: { deleteMany: mocks.deleteGroups },
     $queryRaw: mocks.lockUser,
     $transaction: mocks.transaction
   }
@@ -215,6 +217,16 @@ describe('runDeleteUserAccount and Stripe', () => {
     expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
   })
 
+  it("deletes the groups of the user's teams before the teams go with the account", async () => {
+    await runDeleteUserAccount({ userId: 'user-1' })
+
+    // Only team groups of owned teams match; private groups have no team.
+    expect(mocks.deleteGroups).toHaveBeenCalledWith({ where: { team: { ownerId: 'user-1' } } })
+    expect(mocks.deleteGroups.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.deleteUser.mock.invocationCallOrder[0]!
+    )
+  })
+
   it('deletes when the subscriptions are already over or gone', async () => {
     userHas({ providerSubscriptions: [{ externalId: 'sub_gone' }] })
     stripeHas([
@@ -276,10 +288,11 @@ describe('runDeleteUserAccount and AI usage', () => {
   })
 
   it('clears the content in one transaction with the deletion', async () => {
-    const steps = ['lock', 'redact', 'delete']
-    mocks.lockUser.mockReturnValue(steps[0])
+    const steps = ['lock user', 'redact', 'lock teams', 'delete groups', 'delete']
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[2])
     mocks.redactUsage.mockReturnValue(steps[1])
-    mocks.deleteUser.mockReturnValue(steps[2])
+    mocks.deleteGroups.mockReturnValue(steps[3])
+    mocks.deleteUser.mockReturnValue(steps[4])
 
     await run()
 

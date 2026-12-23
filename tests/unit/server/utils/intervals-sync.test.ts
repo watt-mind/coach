@@ -76,6 +76,27 @@ describe('intervals-sync helpers', () => {
     })
   })
 
+  it('takes back an event whose workout was replaced while it was published', async () => {
+    const { autoUploadPlannedWorkoutToIntervalsIfEnabled } =
+      await import('../../../../server/utils/intervals-sync')
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 555 } as any)
+    vi.mocked(prisma.plannedWorkout.update).mockRejectedValueOnce(
+      Object.assign(new Error('Record to update not found'), { code: 'P2025' })
+    )
+
+    await expect(
+      autoUploadPlannedWorkoutToIntervalsIfEnabled({
+        id: 'gone',
+        userId: 'user-1',
+        externalId: 'ai_gen_1',
+        date: new Date('2026-03-16'),
+        title: 'Ride'
+      } as any)
+    ).resolves.toMatchObject({ attempted: true })
+
+    expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['555'])
+  })
+
   it('recreates the workout when an Intervals update returns 404', async () => {
     const { syncPlannedWorkoutToIntervals } =
       await import('../../../../server/utils/intervals-sync')

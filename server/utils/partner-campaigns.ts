@@ -324,7 +324,7 @@ export async function redeemPartnerCampaign(
     const activeGrant = await getActivePromotionalGrant(user.id, now)
     const entitlements = getUserEntitlements({
       ...user,
-      promotionalGrantTier: activeGrant?.tier ?? existingRedemption.grantedTier
+      promotionalGrantTier: activeGrant?.tier ?? null
     })
 
     return {

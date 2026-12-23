@@ -10,7 +10,124 @@ function toNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function parseFluidMlFromQuantity(quantity: string): number {
+/** Matches any of the words (or their plurals) as whole words. */
+function wordPattern(words: string[]): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'u')
+}
+
+const BEVERAGE_WORDS = wordPattern([
+  'water',
+  'coffee',
+  'espresso',
+  'americano',
+  'cappuccino',
+  'latte',
+  'mocha',
+  'macchiato',
+  'frappuccino',
+  'frappe',
+  'cold brew',
+  'tea',
+  'chai',
+  'matcha',
+  'rooibos',
+  'kombucha',
+  'kefir',
+  'milk',
+  'milkshake',
+  'shake',
+  'smoothie',
+  'juice',
+  'oj',
+  'lemonade',
+  'horchata',
+  'soda',
+  'cola',
+  'coke',
+  'pepsi',
+  'sprite',
+  'fanta',
+  'ale',
+  'tonic',
+  'seltzer',
+  'drink',
+  'beverage',
+  'electrolyte',
+  'isotonic',
+  'gatorade',
+  'powerade',
+  'liquid iv',
+  'nuun',
+  'red bull',
+  'cocoa',
+  'hot chocolate',
+  'broth',
+  'soup',
+  'beer',
+  'lager',
+  'ipa',
+  'stout',
+  'wine',
+  'prosecco',
+  'champagne',
+  'cider',
+  'cocktail',
+  'margarita',
+  'vodka',
+  'whisky',
+  'whiskey',
+  'gin',
+  'rum'
+])
+
+// Foods whose name mentions a drink without being one
+const SOLID_FOOD_WORDS = wordPattern([
+  'bar',
+  'cake',
+  'cookie',
+  'candy',
+  'cheese',
+  'chestnut',
+  'bean',
+  'powder',
+  'milk chocolate',
+  'steak',
+  'sauce',
+  'vinegar',
+  'braised',
+  'marinated',
+  'rubbed',
+  'battered',
+  'in water',
+  'in broth',
+  'ice cream',
+  'bread',
+  'dumpling',
+  'cracker',
+  'pudding',
+  'mochi',
+  'nib',
+  'rib',
+  'brat',
+  'chew',
+  'tablet'
+])
+
+/**
+ * A plain "oz" is a weight unless the item is a drink. The names are English only: athletes using
+ * the other app languages log drinks in millilitres.
+ */
+function isBeverage(item: Record<string, any>): boolean {
+  if (item.entryType === 'HYDRATION') return true
+  // What a drink is made with does not make it solid: "tea with milk powder"
+  const name = String(item.name || '')
+    .toLowerCase()
+    .split(/ with /)[0]!
+  if (SOLID_FOOD_WORDS.test(name)) return false
+  return BEVERAGE_WORDS.test(name)
+}
+
+function parseFluidMlFromQuantity(quantity: string, beverage: boolean): number {
   const normalized = quantity.toLowerCase()
   const match = normalized.match(
     /\b(\d+(?:\.\d+)?)\s*(ml|l|oz|fl\s?oz|liter|liters|litre|litres|milliliter|milliliters|millilitre|millilitres|ounce|ounces)\b/
@@ -37,6 +154,7 @@ function parseFluidMlFromQuantity(quantity: string): number {
     unit === 'litres'
   )
     return value * 1000
+  if (!beverage && !unit.startsWith('fl')) return 0
   return value * OUNCE_TO_ML
 }
 
@@ -63,8 +181,9 @@ function parseFluidMlFromAmountAndUnit(item: Record<string, any>): number {
     unit === 'litres'
   )
     return amount * 1000
-  if (unit === 'oz' || unit === 'fl oz' || unit === 'floz' || unit === 'ounce' || unit === 'ounces')
-    return amount * OUNCE_TO_ML
+  if (unit === 'fl oz' || unit === 'floz') return amount * OUNCE_TO_ML
+  if (unit === 'oz' || unit === 'ounce' || unit === 'ounces')
+    return isBeverage(item) ? amount * OUNCE_TO_ML : 0
 
   return 0
 }
@@ -80,9 +199,13 @@ function inferFluidMl(item: Record<string, any>): number {
   if (fromAmountUnit > 0) return fromAmountUnit
 
   const quantity = String(item.quantity || '')
-  const fromQuantity = quantity ? parseFluidMlFromQuantity(quantity) : 0
+  const fromQuantity = quantity ? parseFluidMlFromQuantity(quantity, isBeverage(item)) : 0
   return fromQuantity
 }
+
+const NON_ALCOHOLIC_PATTERN = /non-alcoholic|alcohol free|(?<![\d.])0\.0(?![\d.])/
+const ALCOHOL_WORDS = wordPattern(['beer', 'wine', 'vodka', 'whisky', 'whiskey', 'gin', 'rum'])
+const COFFEE_TEA_WORDS = wordPattern(['coffee', 'espresso', 'tea', 'cappuccino', 'latte'])
 
 function inferHydrationFactor(item: Record<string, any>): number {
   if (item.entryType === 'HYDRATION') return 1
@@ -94,45 +217,9 @@ function inferHydrationFactor(item: Record<string, any>): number {
   if (!name) return 1
 
   // Non-alcoholic beverages still hydrate well, but not as much as plain water.
-  if (
-    name.includes('non-alcoholic') ||
-    name.includes('alcohol free') ||
-    name.includes('0.0%') ||
-    name.includes('0.0')
-  ) {
-    return 0.85
-  }
-
-  if (
-    name.includes('beer') ||
-    name.includes('wine') ||
-    name.includes('vodka') ||
-    name.includes('whisky') ||
-    name.includes('whiskey') ||
-    name.includes('gin') ||
-    name.includes('rum')
-  ) {
-    return 0.5
-  }
-
-  if (
-    name.includes('coffee') ||
-    name.includes('espresso') ||
-    name.includes('tea') ||
-    name.includes('cappuccino') ||
-    name.includes('latte')
-  ) {
-    return 0.9
-  }
-
-  if (
-    name.includes('water') ||
-    name.includes('electrolyte') ||
-    name.includes('sports drink') ||
-    name.includes('isotonic')
-  ) {
-    return 1
-  }
+  if (NON_ALCOHOLIC_PATTERN.test(name)) return 0.85
+  if (ALCOHOL_WORDS.test(name)) return 0.5
+  if (COFFEE_TEA_WORDS.test(name)) return 0.9
 
   return 1
 }

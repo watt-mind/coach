@@ -421,6 +421,9 @@ describe('generate structured workout FTP handling', () => {
 
     expect(prompts()).toHaveLength(2)
     expect(prompts()[1]).toContain('FTP is unknown')
+    // The corrective retry belongs to the same run, which takes one unit of the allowance.
+    const counted = mocks.generateStructuredAnalysis.mock.calls.map((call) => call[3].counted)
+    expect(counted).toEqual([true, false])
     // The export needs a power value, so the effort is stored as a share of FTP.
     expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
     expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })

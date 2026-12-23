@@ -7,6 +7,8 @@ export const ACCOUNT_DEACTIVATED_EVENT = 'account_deactivated'
 
 export type PeerContext = {
   userId?: string
+  /** Signed-in account when it is viewing as `userId`. */
+  actorId?: string
   /** `null` = unrestricted (session / API key). */
   scopes?: string[] | null
   /** Pending `authenticate` request, so later messages wait for its result. */
@@ -44,7 +46,10 @@ export function sendToUserLocal(userId: string, data: any) {
   let deliveredCount = 0
 
   for (const [peer, ctx] of peerContext.entries()) {
-    if (ctx.userId === userId && peerCanReceive(ctx, data)) {
+    // Deactivation also closes the sockets this account opened while viewing as someone else.
+    const isTarget =
+      ctx.userId === userId || (data?.type === ACCOUNT_DEACTIVATED_EVENT && ctx.actorId === userId)
+    if (isTarget && peerCanReceive(ctx, data)) {
       try {
         peer.send(message)
         deliveredCount += 1

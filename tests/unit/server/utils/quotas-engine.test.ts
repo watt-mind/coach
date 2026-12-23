@@ -151,14 +151,14 @@ describe('unified recurring report quota (CW-846)', () => {
 
       const [userId, operation, window] = params
       expect(userId).toBe('user-1')
-      expect(operation).toBe('unified_report_generation')
+      expect(operation).toEqual(['unified_report_generation'])
       expect(window).toBe('30 days')
 
       const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
       const matching = rows.filter(
         (row) =>
           row.userId === userId &&
-          row.operation === operation &&
+          operation.includes(row.operation) &&
           row.success === true &&
           row.counted === true &&
           row.createdAt >= cutoff
@@ -259,4 +259,16 @@ describe('unified recurring report quota (CW-846)', () => {
     const status = await checkQuota('user-1', 'unified_report_generation')
     expect(status).toMatchObject({ allowed: true, used: 0, limit: 1 })
   })
+
+  it.each(['generate_structured_workout', 'adjust_structured_workout'])(
+    'counts %s rows against the structure allowance',
+    async (operation) => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 0 }] as any)
+
+      const { getQuotaStatus } = await import('../../../../server/utils/quotas/engine')
+      await getQuotaStatus('user-1', 'generate_structured_workout')
+
+      expect(vi.mocked(prisma.$queryRaw).mock.calls[0]![2]).toContain(operation)
+    }
+  )
 })

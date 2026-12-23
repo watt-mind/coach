@@ -1143,9 +1143,14 @@
       invites.value = (data as any[]) || []
       invitesError.value = false
       return true
-    } catch (e) {
-      console.error(e)
+    } catch (e: any) {
       invites.value = []
+      // Invite codes are withheld while acting as an athlete, so there is nothing to retry.
+      if (e?.statusCode === 403) {
+        invitesError.value = false
+        return true
+      }
+      console.error(e)
       invitesError.value = true
       return false
     }

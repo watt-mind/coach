@@ -1,4 +1,5 @@
 import { buildPublicCoachPath, buildPublicCoachStartPath } from '../../shared/public-presence'
+import { buildCoachProof } from './public-join'
 
 export function getCoachStartCoverImage(profile: any) {
   return (profile?.media || []).find((item: any) => item.kind === 'cover') || null
@@ -63,6 +64,7 @@ export function buildCoachStartExperience(input: {
   const { user, profile, viewer } = input
   const coverImage = getCoachStartCoverImage(profile)
   const startPage = buildResolvedCoachStartPage(profile)
+  const shows = (type: string) => startPage.sections.some((section: any) => section.type === type)
 
   return {
     coach: {
@@ -76,12 +78,18 @@ export function buildCoachStartExperience(input: {
       profileUrl: buildPublicCoachPath(profile?.settings?.slug),
       startUrl: buildPublicCoachStartPath(profile?.settings?.slug)
     },
-    startPage,
-    proof: {
-      specialties: profile?.settings?.specialties || [],
-      credentials: profile?.settings?.credentials || [],
-      testimonial: profile?.testimonials?.[0] || null
+    // Section content is stored beside the sections, so hidden sections need it removed too.
+    // The form stays: the request endpoint requires its answers either way.
+    startPage: {
+      ...startPage,
+      introBody: shows('intro') ? startPage.introBody : null,
+      steps: shows('expectations') ? startPage.steps : [],
+      faq: shows('faq') ? startPage.faq : [],
+      trustNote: shows('proof') ? startPage.trustNote : null
     },
+    proof: shows('proof')
+      ? buildCoachProof(profile)
+      : { specialties: [], credentials: [], testimonial: null },
     viewer: {
       isOwner: Boolean(viewer?.isOwner),
       isAuthenticated: Boolean(viewer?.isAuthenticated),

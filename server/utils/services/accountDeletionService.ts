@@ -277,6 +277,10 @@ export async function runDeleteUserAccount(payload: {
     await prisma.$transaction([
       prisma.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`,
       prisma.llmUsage.updateMany({ where: { userId }, data: REDACTED_LLM_USAGE }),
+      // The owned teams go with the user, and their groups go too, as when a team is deleted.
+      // The lock holds off groups being added to those teams meanwhile.
+      prisma.$queryRaw`SELECT "id" FROM "Team" WHERE "ownerId" = ${userId} FOR UPDATE`,
+      prisma.athleteGroup.deleteMany({ where: { team: { ownerId: userId } } }),
       prisma.user.delete({ where: { id: userId } })
     ])
 

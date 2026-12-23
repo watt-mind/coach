@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeFluidFields } from '../../../../../server/utils/nutrition/totals'
+import { MEAL_LINKED_WATER_ML } from '../../../../../server/utils/nutrition/hydration'
+import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals
+} from '../../../../../server/utils/nutrition/totals'
 
 // CW-586: normalizeFluidFields spreads its argument. Spreading a string explodes
 // it into character-indexed keys - {...'pasta'} => {0:'p',1:'a',...} - which then
@@ -51,5 +56,73 @@ describe('normalizeFluidFields input guard (CW-586)', () => {
     expect(result.name).toBe('Water')
     expect(result.fluidMl).toBe(500)
     expect(result.hydrationContributionMl).toBe(500)
+  })
+})
+
+describe('ounces and beverages (CW-960)', () => {
+  it.each([
+    { name: 'Chicken breast', quantity: '6 oz' },
+    { name: 'Chicken breast', amount: 8, unit: 'oz' },
+    { name: 'Steak', amount: 8, unit: 'ounces' },
+    { name: 'Milk chocolate', quantity: '2 oz' },
+    { name: 'Tuna in water', quantity: '5 oz' },
+    { name: 'Watermelon', quantity: '10 oz' },
+    { name: 'Whey protein powder', quantity: '1 oz' },
+    { name: 'Salmon with white wine', quantity: '6 oz' },
+    { name: 'Coffee ice cream', quantity: '6 oz' }
+  ])('gives no fluid to solid food %o', (item) => {
+    expect(normalizeFluidFields(item)).toMatchObject({ fluidMl: 0, hydrationContributionMl: 0 })
+  })
+
+  it.each([
+    { name: 'Water', quantity: '8 oz' },
+    { name: 'Black coffee', amount: 8, unit: 'oz' },
+    { name: 'Chocolate milk', quantity: '8 ounces' },
+    { name: 'Broth', quantity: '8 fl oz' },
+    { entryType: 'HYDRATION', amount: 8, unit: 'oz' }
+  ])('keeps fluid for %o', (item) => {
+    expect(normalizeFluidFields(item).fluidMl).toBe(237)
+  })
+
+  it.each('Diet Coke|Red Bull|Ginger ale|IPA|Kefir|Bone broth|Tea with milk powder'.split('|'))(
+    'keeps fluid for 12 oz of %s',
+    (name) => {
+      expect(normalizeFluidFields({ name, amount: 12, unit: 'oz' }).fluidMl).toBe(355)
+    }
+  )
+
+  it('drops fluid stored for solid food when its ounces are edited', () => {
+    const stored = { name: 'Chicken breast', amount: 8, unit: 'oz', water_ml: 237, fluidMl: 237 }
+
+    expect(applyItemEdit(stored, { amount: 6 }).fluidMl).toBe(0)
+  })
+
+  it('keeps the meal water allowance for a meal of ounce-weighed food', () => {
+    const totals = recalculateNutritionTotals({
+      dinner: [{ name: 'Chicken breast', quantity: '6 oz' }]
+    })
+
+    expect(totals.waterMl).toBe(MEAL_LINKED_WATER_ML)
+  })
+
+  it('re-derives a drink when its ounce amount is edited', () => {
+    const stored = normalizeFluidFields({ name: 'Water', amount: 8, unit: 'oz' })
+
+    expect(applyItemEdit(stored, { amount: 16 }).fluidMl).toBe(473)
+  })
+})
+
+describe('hydration factor words (CW-1092)', () => {
+  it.each([
+    ['Ginger tea', 0.9],
+    ['Drumstick', 1],
+    ['Steak', 1],
+    ['Water with 10.0g collagen', 1],
+    ['Gin and tonic', 0.5],
+    ['Two beers', 0.5],
+    ['Beer 0.0%', 0.85],
+    ['Lattes', 0.9]
+  ])('rates %s at %d', (name, factor) => {
+    expect(normalizeFluidFields({ name, water_ml: 100 }).hydrationFactor).toBe(factor)
   })
 })

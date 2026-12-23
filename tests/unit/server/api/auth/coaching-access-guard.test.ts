@@ -23,22 +23,31 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: userFindUnique },
     teamInvite: { findUnique: () => stop() },
-    mobilePushDevice: { upsert: () => stop() }
+    mobilePushDevice: { upsert: () => stop(), deleteMany: () => stop() }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: {
     checkRelationship,
     createInvite: () => stop(),
-    getActiveInvite: () => stop()
+    getActiveInvite: () => stop(),
+    approveCoachingRequest: () => stop(),
+    connectAthleteWithCode: () => stop(),
+    createAthleteInviteForCoach: () => stop(),
+    getPendingAthleteInvitesForCoach: () => stop()
   }
 }))
 vi.mock('../../../../../server/utils/repositories/teamRepository', () => ({
-  teamRepository: { acceptInvite: () => stop() }
+  teamRepository: {
+    acceptInvite: () => stop(),
+    checkTeamAccess: () => stop(),
+    addAthleteToTeamByCoach: () => stop()
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/oauthRepository', () => ({
   oauthRepository: {
     createApp: () => stop(),
+    deleteApp: () => stop(),
     getApp: () => stop(),
     regenerateSecret: () => stop(),
     regenerateWebhookSecret: () => stop(),
@@ -54,6 +63,7 @@ vi.mock('../../../../../server/utils/invite-redemption-rate-limit', () => ({
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('readValidatedBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params?.[name])
 vi.stubGlobal('useRuntimeConfig', () => ({ public: {} }))
 vi.stubGlobal('createError', (err: any) =>
@@ -104,6 +114,62 @@ const routes = [
     'POST /api/mobile/devices',
     () => import(`${api}/mobile/devices.post`),
     { body: { token: 'ExponentPushToken[x]', platform: 'ios' } }
+  ],
+  [
+    'GET /api/coaching/teams/[id]/invites',
+    () => import(`${api}/coaching/teams/[id]/invites.get`),
+    { params: { id: 'team-1' } }
+  ],
+  [
+    'POST /api/coaching/teams/[id]/invites',
+    () => import(`${api}/coaching/teams/[id]/invites.post`),
+    { params: { id: 'team-1' }, body: { role: 'ATHLETE' } }
+  ],
+  [
+    'POST /api/coaching/teams/[id]/join-by-code',
+    () => import(`${api}/coaching/teams/[id]/join-by-code.post`),
+    { params: { id: 'team-1' }, body: { code: 'ABCDEFGH' } }
+  ],
+  [
+    'POST /api/coaching/teams/[id]/members/add',
+    () => import(`${api}/coaching/teams/[id]/members/add.post`),
+    { params: { id: 'team-1' }, body: { athleteId: '00000000-0000-4000-8000-000000000001' } }
+  ],
+  [
+    'PATCH /api/coaching/teams/[id]/members/[userId]',
+    () => import(`${api}/coaching/teams/[id]/members/[userId].patch`),
+    { params: { id: 'team-1', userId: 'user-2' }, body: { role: 'COACH' } }
+  ],
+  [
+    'POST /api/coaching/athletes/requests/[requestId]/approve',
+    () => import(`${api}/coaching/athletes/requests/[requestId]/approve.post`),
+    { params: { requestId: 'request-1' } }
+  ],
+  [
+    'POST /api/coaching/athletes/connect',
+    () => import(`${api}/coaching/athletes/connect.post`),
+    { body: { code: 'ABCDEFGH' } }
+  ],
+  ['GET /api/coaching/athletes/invites', () => import(`${api}/coaching/athletes/invites.get`), {}],
+  [
+    'POST /api/coaching/athletes/invites',
+    () => import(`${api}/coaching/athletes/invites.post`),
+    { body: {} }
+  ],
+  [
+    'POST /api/developer/apps/[id]/logo',
+    () => import(`${api}/developer/apps/[id]/logo.post`),
+    { params: { id: 'app-1' } }
+  ],
+  [
+    'DELETE /api/developer/apps/[id]',
+    () => import(`${api}/developer/apps/[id].delete`),
+    { params: { id: 'app-1' } }
+  ],
+  [
+    'DELETE /api/mobile/devices',
+    () => import(`${api}/mobile/devices.delete`),
+    { body: { token: 'ExponentPushToken[x]' } }
   ]
 ] as const
 

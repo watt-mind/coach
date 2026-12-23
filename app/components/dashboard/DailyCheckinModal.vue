@@ -526,13 +526,11 @@
 
   // Listeners
   onTaskCompleted('generate-daily-checkin', async (run) => {
-    // Refresh checkin data
-    await fetchToday()
-    if (checkin.value?.status === 'COMPLETED') {
-      localQuestions.value = checkin.value.questions || []
-      loadNotes(checkin.value.userNotes)
-      useCheckinStore().currentCheckin = checkin.value
-    } else if (checkin.value?.status === 'FAILED') {
+    // Silent, so it keeps an unsaved note and an entry opened from the history
+    const data = await fetchToday(true)
+    if (data?.status === 'COMPLETED') {
+      useCheckinStore().currentCheckin = data
+    } else if (data?.status === 'FAILED' && data.id === checkin.value?.id) {
       error.value = tr('daily_checkin_generation_failed', 'Generation failed')
     }
   })
@@ -557,6 +555,8 @@
       if (!silent) loading.value = true
       error.value = null
       const data = (await ($fetch as any)('/api/checkin/today')) as any
+      // A background refresh must not replace another entry the athlete has opened
+      if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
       if (data) {
         checkin.value = data
 
@@ -580,6 +580,7 @@
         // Generate if not found
         await generate(false)
       }
+      return data
     } catch (e: any) {
       if (!silent) error.value = e.message
     } finally {
@@ -618,7 +619,7 @@
           answers.value = {}
         }
       }
-      loadNotes('')
+      loadNotes(data.userNotes)
 
       refreshRuns()
     } catch (e: any) {

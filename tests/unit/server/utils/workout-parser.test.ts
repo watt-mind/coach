@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { applyTargetFormatPolicyToStep } from '../../../../trigger/utils/workout-targeting'
 import { WorkoutConverter } from '../../../../server/utils/workout-converter'
 import { WorkoutParser } from '../../../../server/utils/workout-parser'
 
@@ -48,7 +49,9 @@ describe('WorkoutParser', () => {
     })
 
     expect(steps[0]?.distance).toBe(400)
-    expect(steps[0]?.name).toBe('Easy Z1')
+    // "Z1 Pace" is a zone target and no longer part of the name
+    expect(steps[0]?.name).toBe('Easy')
+    expect(steps[0]?.pace).toEqual({ value: 1, units: 'pace_zone' })
   })
 
   it.each([
@@ -91,5 +94,98 @@ describe('WorkoutParser', () => {
     const text = WorkoutConverter.toIntervalsICU({ title: 'Ride', type: 'Ride', steps } as any)
 
     expect(WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })).toMatchObject(steps)
+  })
+
+  it.each([
+    ['power', { value: 2, units: 'power_zone' }, 'Ride'],
+    ['power', { range: { start: 2, end: 3 }, units: 'power_zone' }, 'Ride'],
+    ['heartRate', { value: 2, units: 'hr_zone' }, 'Run'],
+    ['pace', { value: 2, units: 'pace_zone' }, 'Run'],
+    ['pace', { value: 4, units: 'm/s' }, 'Run'],
+    ['pace', { range: { start: 4, end: 4.2 }, units: 'm/s' }, 'Run']
+  ] as const)('reads back a serialized %s target %j', (metric, target, type) => {
+    const steps = [{ type: 'Active', name: 'Z2 Endurance', durationSeconds: 600, [metric]: target }]
+    const text = WorkoutConverter.toIntervalsICU({ title: 't', type, steps } as any)
+    const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: type })
+
+    expect(step).toMatchObject({ name: 'Z2 Endurance', durationSeconds: 600, [metric]: target })
+    expect(step?.distance).toBeUndefined()
+  })
+
+  it('keeps a zone in front of the duration as part of the name', () => {
+    const [step] = WorkoutParser.parseIntervalsICU('- Z2 HR Endurance 10m Z3 HR Z2', {
+      workoutType: 'Run'
+    })
+
+    expect(step?.name).toBe('Z2 Endurance')
+    expect(step?.heartRate).toEqual({ value: 3, units: 'hr_zone' })
+    expect(step?.power).toEqual({ value: 2, units: 'power_zone' })
+  })
+
+  it('does not read an m/s pace written without a space as a duration or distance', () => {
+    const [step] = WorkoutParser.parseIntervalsICU('- 1km 4.00-4.20m/s', { workoutType: 'Run' })
+
+    expect(step?.distance).toBe(1000)
+    expect(step?.durationSeconds).toBeUndefined()
+    expect(step?.pace).toEqual({ range: { start: 4, end: 4.2 }, units: 'm/s' })
+  })
+
+  it('keeps the ramp of a watt range and both ends of a bpm range', () => {
+    const power = { range: { start: 150, end: 250 }, ramp: true, units: 'w' }
+    const text = WorkoutConverter.toIntervalsICU({
+      title: 't',
+      type: 'Ride',
+      steps: [{ type: 'Active', name: 'Build', durationSeconds: 600, power }]
+    } as any)
+
+    expect(WorkoutParser.parseIntervalsICU(text)[0]?.power).toEqual(power)
+    expect(WorkoutParser.parseIntervalsICU('- 10m 140-150bpm')[0]?.heartRate).toEqual({
+      range: { start: 140, end: 150 },
+      units: 'bpm'
+    })
+  })
+
+  // Saving the editor text runs the parsed steps through the athlete's target formats
+  const zones = [
+    { min: 100, max: 130 },
+    { min: 131, max: 150 }
+  ]
+  const paceZones = [
+    { min: 2, max: 2.9 },
+    { min: 3, max: 3.5 }
+  ]
+  it.each(['zone', 'percent'] as const)('keeps zone and m/s targets on save (%s)', (format) => {
+    const save = (step: any, thresholdPace: number) => {
+      applyTargetFormatPolicyToStep(
+        step,
+        {
+          heartRate: { mode: format === 'zone' ? 'zone' : 'percentLthr' },
+          pace: { mode: format === 'zone' ? 'zone' : 'percentPace' },
+          power: { mode: 'percentFtp' },
+          cadence: { mode: 'none' }
+        } as any,
+        {
+          ftp: 250,
+          lthr: 170,
+          maxHr: 190,
+          thresholdPace,
+          hrZones: zones,
+          powerZones: [],
+          paceZones
+        }
+      )
+      return step
+    }
+
+    const heartRate = save({ heartRate: { value: 2, units: 'hr_zone' } }, 4).heartRate
+    const pace = save({ pace: { value: 2, units: 'pace_zone' } }, 4).pace
+    if (format === 'zone') {
+      expect(heartRate).toEqual({ value: 2, units: 'hr_zone' })
+      expect(pace).toMatchObject({ range: { start: 3, end: 3.5 }, units: 'm/s' })
+    } else {
+      expect(heartRate).toMatchObject({ range: { start: 131 / 170, end: 150 / 170 } })
+      expect(pace).toMatchObject({ range: { start: 0.75, end: 0.875 }, units: 'Pace' })
+    }
+    expect(save({ pace: { value: 4, units: 'm/s' } }, 0).pace).toEqual({ value: 4, units: 'm/s' })
   })
 })

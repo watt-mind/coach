@@ -133,6 +133,14 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
   return null
 }
 
+/** Both are one allowance: every finished structure run takes a unit of it. */
+const STRUCTURE_USAGE_OPERATIONS = ['generate_structured_workout', 'adjust_structured_workout']
+
+/** The logged `LlmUsage` operations that count against the allowance of `operation`. */
+export function quotaUsageOperations(operation: string): string[] {
+  return STRUCTURE_USAGE_OPERATIONS.includes(operation) ? STRUCTURE_USAGE_OPERATIONS : [operation]
+}
+
 /**
  * Feature codes shared with API clients (mobile app, MCP) so a 429 identifies
  * *what* was limited without parsing operation names or English copy.
