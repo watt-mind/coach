@@ -16,7 +16,8 @@ const { prisma, repo, dispatchTask } = vi.hoisted(() => ({
     list: vi.fn(),
     cleanupWorkouts: vi.fn(),
     archiveAllExcept: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    activateDraft: vi.fn(async () => true)
   },
   dispatchTask: vi.fn()
 }))
@@ -74,7 +75,7 @@ describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
     await expect(call(ids)).rejects.toMatchObject({ statusCode: 400 })
 
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
-    expect(repo.update).not.toHaveBeenCalled()
+    expect(repo.activateDraft).not.toHaveBeenCalled()
     expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
     expect(dispatchTask).not.toHaveBeenCalled()
   })

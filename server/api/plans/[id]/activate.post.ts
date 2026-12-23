@@ -58,7 +58,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found' })
   }
 
+  // Archive the other active plans and cleanup their workouts
+  const archiveOtherPlans = async (fromDate: Date) => {
+    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
+    for (const p of activePlans.filter((p) => !p.isTemplate && p.id !== planId)) {
+      await trainingPlanRepository.cleanupWorkouts(userId, p.id, fromDate)
+    }
+
+    await trainingPlanRepository.archiveAllExcept(userId, planId)
+  }
+
   if (plan.status !== 'DRAFT' && !plan.isTemplate) {
+    // Finishes an activation that stopped before the previous plan was archived.
+    if (plan.status === 'ACTIVE') {
+      await archiveOtherPlans(plan.startDate ?? getUserLocalDate(await getUserTimezone(userId)))
+    }
     return { success: true, message: 'Plan is already active or archived' }
   }
 
@@ -87,21 +101,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
-  const plansToArchive = activePlans.filter((p) => !p.isTemplate && p.id !== planId)
-
-  // Archive existing active plans and cleanup their workouts
-  const archiveOtherPlans = async () => {
-    for (const p of plansToArchive) {
-      await trainingPlanRepository.cleanupWorkouts(userId, p.id, startDate)
-    }
-
-    await trainingPlanRepository.archiveAllExcept(userId, planId)
-  }
-
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
-    await archiveOtherPlans()
+    await archiveOtherPlans(startDate)
 
     const settingsByType = new Map<string, any>()
     for (const block of plan.blocks) {
@@ -213,25 +215,17 @@ export default defineEventHandler(async (event) => {
   }
 
   // 3. Activate existing DRAFT Plan
-  await trainingPlanRepository.update(planId, userId, {
-    status: 'ACTIVE',
-    ...(body?.startDate ? { startDate: startDate } : {})
-  })
-
-  // 3.5 Unlink Anchored Workouts
-  let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
-  if (anchorWorkoutIds.length > 0) {
-    anchorLinks = await prisma.plannedWorkout.findMany({
-      where: { id: { in: anchorWorkoutIds }, userId },
-      select: { id: true, trainingWeekId: true }
-    })
-    await prisma.plannedWorkout.updateMany({
-      where: { id: { in: anchorWorkoutIds }, userId },
-      data: { trainingWeekId: null }
-    })
+  const activated = await trainingPlanRepository.activateDraft(
+    planId,
+    userId,
+    body?.startDate ? { startDate } : {}
+  )
+  if (!activated) {
+    return { success: true, message: 'Plan is already active or archived' }
   }
 
   // 4. Trigger generation only after final activation/confirmation.
+  const requestedAt = new Date().toISOString()
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -242,7 +236,8 @@ export default defineEventHandler(async (event) => {
         // Only generate detailed intervals for the first week of the first block.
         triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
         // One activation takes one unit of the allowance, however many blocks it has.
-        countsTowardQuota: index === 0
+        countsTowardQuota: index === 0,
+        requestedAt
       },
       {
         tags: [`user:${userId}`],
@@ -250,26 +245,35 @@ export default defineEventHandler(async (event) => {
       }
     )
 
-  if (plan.blocks.length > 0) {
-    try {
-      await dispatchBlock(0)
-    } catch (error) {
-      // Nothing is queued: leave the draft as it was, and the current plan in place.
-      await trainingPlanRepository.update(planId, userId, {
-        status: 'DRAFT',
-        startDate: plan.startDate
+  let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
+  try {
+    // Unlink anchored workouts
+    if (anchorWorkoutIds.length > 0) {
+      anchorLinks = await prisma.plannedWorkout.findMany({
+        where: { id: { in: anchorWorkoutIds }, userId },
+        select: { id: true, trainingWeekId: true }
       })
-      for (const link of anchorLinks) {
-        await prisma.plannedWorkout.updateMany({
-          where: { id: link.id, userId },
-          data: { trainingWeekId: link.trainingWeekId }
-        })
-      }
-      throw error
+      await prisma.plannedWorkout.updateMany({
+        where: { id: { in: anchorWorkoutIds }, userId },
+        data: { trainingWeekId: null }
+      })
     }
-  }
 
-  await archiveOtherPlans()
+    if (plan.blocks.length > 0) await dispatchBlock(0)
+  } catch (error) {
+    // Nothing is queued: leave the draft as it was, and the current plan in place.
+    await trainingPlanRepository.update(planId, userId, {
+      status: 'DRAFT',
+      startDate: plan.startDate
+    })
+    for (const link of anchorLinks) {
+      await prisma.plannedWorkout.updateMany({
+        where: { id: link.id, userId },
+        data: { trainingWeekId: link.trainingWeekId }
+      })
+    }
+    throw error
+  }
 
   for (let i = 1; i < plan.blocks.length; i++) {
     try {
@@ -279,6 +283,10 @@ export default defineEventHandler(async (event) => {
       console.error(`Failed to queue generation for block ${plan.blocks[i]!.id}:`, error)
     }
   }
+
+  // Last, so that a failure here can't keep blocks from being queued. Activating again
+  // finishes it.
+  await archiveOtherPlans(startDate)
 
   return { success: true }
 })

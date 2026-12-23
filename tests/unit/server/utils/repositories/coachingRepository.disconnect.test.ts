@@ -6,7 +6,7 @@ type Row = Record<string, any>
 
 // Stands in for the database, so that several repository calls work on the same rows.
 const db = vi.hoisted(() => {
-  const state = { requests: [] as Row[], relationships: [] as Row[] }
+  const state = { requests: [] as Row[], relationships: [] as Row[], codeUpdates: [] as Row[] }
   const matches = (row: Row, where: Row) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
 
@@ -20,6 +20,8 @@ const db = vi.hoisted(() => {
       }
     },
     coachingRelationship: {
+      findUnique: async ({ where }: Row) =>
+        state.relationships.find((row) => matches(row, where.coachId_athleteId)) ?? null,
       upsert: async ({ where, create, update }: Row) => {
         const found = state.relationships.find((row) => matches(row, where.coachId_athleteId))
         if (found) return Object.assign(found, update)
@@ -40,7 +42,10 @@ const db = vi.hoisted(() => {
         status: 'PENDING',
         expiresAt: new Date(Date.now() + 60_000)
       }),
-      updateMany: async () => ({ count: 1 })
+      updateMany: async (args: Row) => {
+        state.codeUpdates.push(args)
+        return { count: 1 }
+      }
     },
     user: { findUnique: async () => ({ id: 'athlete', email: 'athlete@example.com' }) },
     $queryRaw: async () => [
@@ -72,6 +77,7 @@ describe('coaching requests when a pair connects or disconnects', () => {
   beforeEach(() => {
     db.state.requests = [request('old')]
     db.state.relationships = []
+    db.state.codeUpdates = []
   })
 
   it.each([
@@ -106,6 +112,20 @@ describe('coaching requests when a pair connects or disconnects', () => {
     expect(statusOf('other')).toBe('PENDING')
     await expect(coachingRepository.approveCoachingRequest('coach', 'old')).rejects.toThrow()
     expect(db.state.relationships).toEqual([])
+  })
+
+  it('ends an athlete code from before the pair connected', async () => {
+    const createdAt = new Date('2026-01-01T00:00:00Z')
+    db.state.relationships = [
+      { coachId: 'coach', athleteId: 'athlete', status: 'ACTIVE', createdAt }
+    ]
+    await coachingRepository.removeRelationship('coach', 'athlete')
+    expect(db.state.codeUpdates).toEqual([
+      {
+        where: { athleteId: 'athlete', status: 'PENDING', createdAt: { lt: createdAt } },
+        data: { status: 'EXPIRED' }
+      }
+    ])
   })
 
   it('approves a new request sent after the disconnect', async () => {

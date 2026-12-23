@@ -437,6 +437,11 @@ export const coachingRepository = {
         FOR UPDATE
       `
 
+      const relationship = await tx.coachingRelationship.findUnique({
+        where: { coachId_athleteId: { coachId, athleteId } },
+        select: { createdAt: true }
+      })
+
       const removed = await (tx as any).coachingRelationship.deleteMany({
         where: {
           coachId,
@@ -447,6 +452,15 @@ export const coachingRepository = {
       // Connecting again takes a new request from the athlete.
       if (removed.count > 0) {
         await closePendingCoachingRequests(tx, coachId, athleteId, 'CANCELLED')
+        // Also a code from before they connected; a newer one may be meant for another coach.
+        await tx.coachingInvite.updateMany({
+          where: {
+            athleteId,
+            status: 'PENDING',
+            createdAt: { lt: relationship?.createdAt ?? new Date() }
+          },
+          data: { status: 'EXPIRED' }
+        })
       }
 
       return removed

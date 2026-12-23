@@ -12,7 +12,8 @@ const { prisma, repo, dispatchTask, checkQuota } = vi.hoisted(() => ({
     list: vi.fn(),
     cleanupWorkouts: vi.fn(),
     archiveAllExcept: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    activateDraft: vi.fn()
   },
   dispatchTask: vi.fn(),
   checkQuota: vi.fn()
@@ -55,6 +56,8 @@ describe('plan activation generation quota', () => {
       startDate,
       blocks: [{ id: 'block-1' }, { id: 'block-2' }]
     })
+    repo.activateDraft.mockResolvedValue(true)
+    repo.cleanupWorkouts.mockResolvedValue({ count: 0 })
     repo.list.mockResolvedValue([{ id: 'old-plan', isTemplate: false }])
     prisma.plannedWorkout.findMany.mockResolvedValue([{ id: 'w1', trainingWeekId: 'week-1' }])
     checkQuota.mockResolvedValue({})
@@ -72,7 +75,7 @@ describe('plan activation generation quota', () => {
     })
 
     expect(checkQuota).toHaveBeenCalledWith('user-1', 'weekly_plan_generation')
-    expect(repo.update).not.toHaveBeenCalled()
+    expect(repo.activateDraft).not.toHaveBeenCalled()
     expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
     expect(dispatchTask).not.toHaveBeenCalled()
@@ -107,5 +110,26 @@ describe('plan activation generation quota', () => {
 
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
     expect(repo.archiveAllExcept).toHaveBeenCalled()
+  })
+
+  it('queues nothing for the second of two simultaneous requests', async () => {
+    repo.activateDraft.mockResolvedValue(false)
+
+    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+  })
+
+  it('queues every block when the old plan cannot be archived, and archives it on retry', async () => {
+    repo.cleanupWorkouts.mockRejectedValueOnce(new Error('database busy'))
+
+    await expect(activate({ body: {} })).rejects.toThrow('database busy')
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+
+    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'ACTIVE', startDate, blocks: [] })
+    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
+    expect(repo.cleanupWorkouts).toHaveBeenLastCalledWith('user-1', 'old-plan', startDate)
+    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1')
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
   })
 })

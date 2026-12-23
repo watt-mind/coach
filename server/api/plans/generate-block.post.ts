@@ -41,7 +41,8 @@ export default defineEventHandler(async (event) => {
     'generate-training-block',
     {
       userId,
-      blockId: blockId
+      blockId: blockId,
+      requestedAt: new Date().toISOString()
     },
     {
       tags: [`user:${userId}`]

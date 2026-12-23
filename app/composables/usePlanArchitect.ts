@@ -473,7 +473,8 @@ export function usePlanArchitect(planId: string) {
       description: source.description || '',
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
-      tss: isNote ? 0 : Number(source.tss) || 20,
+      // Without a TSS of its own, a structured session is estimated from its steps on save.
+      tss: isNote ? 0 : Number(source.tss) || (source.structuredWorkout ? 0 : 20),
       category: source.category || (isNote ? 'Note' : 'Workout'),
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null)
     }
