@@ -52,13 +52,16 @@ function clampConfidence(value: number) {
 }
 
 export function normalizeMemoryKey(input: string) {
-  return input
+  const key = input
     .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+  // Punctuation or emoji only: keep the content, so unrelated memories never
+  // share an empty key. Cut by code point to avoid splitting a surrogate pair.
+  return Array.from(key || input.trim())
     .slice(0, 120)
+    .join('')
 }
 
 export function inferMemoryCategory(content: string): UserMemoryCategory {

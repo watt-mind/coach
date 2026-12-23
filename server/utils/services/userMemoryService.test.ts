@@ -41,6 +41,46 @@ describe('userMemoryService helpers', () => {
     expect(normalizeMemoryKey('  I Prefer Morning Workouts!!  ')).toBe('i prefer morning workouts')
   })
 
+  it.each([
+    ['Chinese', '我喜欢早上训练', '我的膝盖有旧伤'],
+    ['Cyrillic', 'Я тренируюсь утром', 'У меня болит колено'],
+    ['emoji-only', '🚴', '🏊'],
+    ['accented', 'né', 'nó']
+  ])('keeps different %s memories under different keys (CW-897)', (_label, first, second) => {
+    const keys = [first, second].map(normalizeMemoryKey)
+
+    expect(keys.every(Boolean)).toBe(true)
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
+  it('keeps one record when a non-Latin memory is repeated (CW-897)', async () => {
+    const rows: any[] = []
+    prismaMocks.userMemoryFindFirst.mockImplementation(
+      async ({ where }: any) =>
+        rows.find((row) => row.normalizedKey === where.normalizedKey) ?? null
+    )
+    prismaMocks.userMemoryCreate.mockImplementation(async ({ data }: any) => {
+      const row = { id: `m${rows.length}`, ...data }
+      rows.push(row)
+      return row
+    })
+    prismaMocks.userMemoryUpdate.mockImplementation(async ({ where, data }: any) =>
+      Object.assign(
+        rows.find((row) => row.id === where.id),
+        data
+      )
+    )
+
+    for (const content of ['我喜欢早上训练', '我的膝盖有旧伤', '我喜欢早上训练。']) {
+      await userMemoryService.saveMemory(
+        'user_1',
+        buildMemoryCandidate({ content, source: 'USER_EXPLICIT' })
+      )
+    }
+
+    expect(rows.map((row) => row.content)).toEqual(['我喜欢早上训练。', '我的膝盖有旧伤'])
+  })
+
   it('builds sensitive memory candidates for injury-like content', () => {
     const candidate = buildMemoryCandidate({
       content: 'I have recurring knee pain after long runs.',
