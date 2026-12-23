@@ -32,6 +32,11 @@ interface PresetRequestBody {
   presetOptions?: Record<string, any>
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+const MAX_RANGE_DAYS = 20 * 366
+// Presets may look back further than the requested range (ACWR needs 28 extra days).
+const MAX_BUCKETS = MAX_RANGE_DAYS + 60
+
 const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316']
 
 export default defineEventHandler(async (event) => {
@@ -104,7 +109,17 @@ function resolveTimeRange(timeRange?: PresetRequestBody['timeRange']) {
   const endDate = timeRange?.endDate ? new Date(timeRange.endDate) : new Date()
   const startDate = timeRange?.startDate
     ? new Date(timeRange.startDate)
-    : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000)
+    : new Date(endDate.getTime() - 90 * DAY_MS)
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid time range dates' })
+  }
+  if (startDate > endDate) {
+    throw createError({ statusCode: 400, statusMessage: 'Start date must not be after end date' })
+  }
+  if (endDate.getTime() - startDate.getTime() > MAX_RANGE_DAYS * DAY_MS) {
+    throw createError({ statusCode: 400, statusMessage: 'Time range is too long' })
+  }
 
   return { startDate, endDate }
 }
@@ -126,32 +141,29 @@ function toWeekKey(date: Date | string) {
   return toDayKey(startOfUtcWeek(date))
 }
 
-function buildDailyBuckets(startDate: Date, endDate: Date) {
+function buildBuckets(firstDay: Date, lastDay: Date, stepDays: number) {
   const buckets: string[] = []
-  const cursor = new Date(startDate)
-  cursor.setUTCHours(0, 0, 0, 0)
+  const cursor = new Date(firstDay)
 
-  while (cursor <= endDate) {
+  while (cursor <= lastDay) {
+    if (buckets.length >= MAX_BUCKETS) {
+      throw createError({ statusCode: 400, statusMessage: 'Time range is too long' })
+    }
     buckets.push(toDayKey(cursor))
-    cursor.setUTCDate(cursor.getUTCDate() + 1)
+    cursor.setUTCDate(cursor.getUTCDate() + stepDays)
   }
 
   return buckets
 }
 
+function buildDailyBuckets(startDate: Date, endDate: Date) {
+  const firstDay = new Date(startDate)
+  firstDay.setUTCHours(0, 0, 0, 0)
+  return buildBuckets(firstDay, endDate, 1)
+}
+
 function buildWeeklyBuckets(startDate: Date, endDate: Date) {
-  const buckets: string[] = []
-  const cursor = startOfUtcWeek(startDate)
-  const finalKey = toWeekKey(endDate)
-
-  while (true) {
-    const key = toDayKey(cursor)
-    buckets.push(key)
-    if (key === finalKey) break
-    cursor.setUTCDate(cursor.getUTCDate() + 7)
-  }
-
-  return buckets
+  return buildBuckets(startOfUtcWeek(startDate), startOfUtcWeek(endDate), 7)
 }
 
 function addToBucket(map: Map<string, number>, key: string, amount: number) {
