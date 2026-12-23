@@ -121,6 +121,29 @@ describe('plan publication team authorization', () => {
     expect(prisma.teamMember.findFirst).not.toHaveBeenCalled()
     expect(prisma.trainingPlanPublicSampleWeek.deleteMany).toHaveBeenCalled()
   })
+  const writtenSlug = () => vi.mocked(prisma.trainingPlan.update).mock.calls[0]![0].data.slug
+
+  it('leaves a custom slug alone on a visibility-only save', async () => {
+    plan.slug = 'My_Custom-Slug'
+    await handler({ visibility: 'PUBLIC', teamId: null })
+    expect(writtenSlug()).toBeUndefined()
+  })
+  it('normalizes a slug that is sent', async () => {
+    await handler({ visibility: 'PUBLIC', slug: 'New Link' })
+    expect(writtenSlug()).toBe('new-link')
+  })
+  it('makes a slug from the name only for a plan without one', async () => {
+    plan.slug = null
+    plan.name = 'Base Block'
+    await handler({ visibility: 'PUBLIC' })
+    expect(writtenSlug()).toBe('base-block')
+  })
+  it('reports a slug that another plan has', async () => {
+    vi.mocked(prisma.trainingPlan.update).mockRejectedValue({ code: 'P2002' })
+    await expect(handler({ visibility: 'PUBLIC', slug: 'taken' })).rejects.toMatchObject({
+      statusCode: 409
+    })
+  })
   it('preserves required metadata validation', async () => {
     await expect(handler({ visibility: 'PUBLIC', publicDescription: '' })).rejects.toMatchObject({
       statusCode: 400
