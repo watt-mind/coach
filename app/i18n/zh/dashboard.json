@@ -431,7 +431,7 @@
   "monthly_comparison_smooth_help": "图表使用曲线插值",
   "monthly_comparison_targets": "月度目标",
   "monthly_comparison_target_tss": "TSS 目标（分）",
-  "monthly_comparison_target_distance": "距离目标（公里）",
+  "monthly_comparison_target_distance": "距离目标（{unit}）",
   "monthly_comparison_target_duration": "时长目标（小时）",
   "monthly_comparison_target_placeholder": "例如 {value}",
   "monthly_comparison_visual_options": "显示选项",
