@@ -10,15 +10,19 @@ vi.mock('../../../server/utils/structure-generation-run-lifecycle', () => ({
 }))
 
 describe('task failure report (CW-614)', () => {
+  let failureHandler: (event: object) => Promise<void>
+
   beforeAll(async () => {
     vi.stubEnv('SENTRY_ENABLED', 'true')
     vi.stubEnv('SENTRY_DSN', 'https://key@sentry.example/1')
     await import('../../../trigger/init')
+    // Vitest clears mock calls before each test, so keep the handler itself.
+    failureHandler = onFailure.mock.calls[0]![0]
   })
 
   const report = async (error: Error) => {
     vi.mocked(Sentry.captureException).mockClear()
-    await onFailure.mock.calls[0]![0]({ payload: {}, error, ctx: { run: {} } })
+    await failureHandler({ payload: {}, error, ctx: { run: {} } })
     return vi.mocked(Sentry.captureException).mock.calls[0]![1] as { tags?: object }
   }
 
