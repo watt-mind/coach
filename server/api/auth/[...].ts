@@ -15,6 +15,16 @@ import {
 import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
+import { accountNotLinkedPath, evaluateProviderSignIn } from '../../utils/auth-account-linking'
+
+async function currentEvent() {
+  try {
+    const { useEvent } = await import('nitropack/runtime')
+    return useEvent()
+  } catch {
+    return null
+  }
+}
 
 async function tryAttributeReferralDuringAuth(userId: string) {
   try {
@@ -34,6 +44,18 @@ adapter.linkAccount = (account: any) => {
     delete sanitizedAccount.athlete
   }
   return originalLinkAccount!(sanitizedAccount)
+}
+const originalGetUserByEmail = adapter.getUserByEmail
+adapter.getUserByEmail = async (email: string) => {
+  // next-auth only looks a user up by email when it found no session itself. A sign-in
+  // allowed because of a session must therefore never continue here.
+  const event = await currentEvent()
+  if (event?.context.providerLinkNeedsSession) {
+    const error = new Error('Provider account can only be linked to the signed-in user')
+    error.name = 'AccountNotLinkedError'
+    throw error
+  }
+  return originalGetUserByEmail!(email)
 }
 const originalDeleteSession = adapter.deleteSession
 adapter.deleteSession = (async (sessionToken: string) => {
@@ -284,21 +306,15 @@ export default NuxtAuthHandler({
     error: '/login'
   },
   callbacks: {
-    async signIn({ user }: any) {
-      const existingUser = user?.id
-        ? await prisma.user.findUnique({
-            where: { id: user.id },
-            select: {
-              deactivatedAt: true
-            }
-          })
-        : null
+    async signIn({ user, account, profile }: any) {
+      const event = await currentEvent()
+      const decision = await evaluateProviderSignIn({ user, account, profile }, event)
 
-      if (existingUser?.deactivatedAt) {
-        // Redirect (string) so the login page can show a deactivated message.
-        return '/login?error=deactivated'
-      }
+      // Redirect (string) so the login page can show a message.
+      if (decision === 'deactivated') return '/login?error=deactivated'
+      if (decision === 'refuse') return accountNotLinkedPath(event)
 
+      if (decision === 'allow-with-session') event!.context.providerLinkNeedsSession = true
       return true
     },
     async session({ session, user }: any) {
