@@ -493,6 +493,103 @@ describe('nutritionPlanService', () => {
     })
   })
 
+  describe('meal session identity', () => {
+    const windowFor = (id: string, startTime: string) => ({
+      type: 'PRE_WORKOUT',
+      windowKey: 'PRE_WORKOUT#1',
+      plannedWorkoutIds: [id],
+      startTime,
+      endTime: startTime
+    })
+    const savedForA = {
+      windowType: 'PRE_WORKOUT#1',
+      scheduledAt: new Date('2026-02-15T06:00:00.000Z'),
+      targetJson: { plannedWorkoutIds: ['a'] }
+    }
+
+    it('does not hand a meal to the session that took over its ordinal', () => {
+      const windowB = windowFor('b', '2026-02-15T06:00:00.000Z')
+
+      expect(nutritionPlanService.matchPlanMealToWindow(savedForA, windowB)).toBe(false)
+      expect(metabolicService.matchPlanMealToWindow(savedForA, windowB, 'UTC')).toBe(false)
+    })
+
+    it('keeps a meal with its session when the time changes', () => {
+      expect(
+        nutritionPlanService.matchPlanMealToWindow(
+          savedForA,
+          windowFor('a', '2026-02-15T08:00:00.000Z')
+        )
+      ).toBe(true)
+    })
+
+    it('matches a legacy meal without session ids only at its scheduled time', () => {
+      for (const windowType of ['PRE_WORKOUT', 'PRE_WORKOUT#1']) {
+        const legacy = { windowType, scheduledAt: new Date('2026-02-15T06:00:00.000Z') }
+
+        expect(
+          nutritionPlanService.matchPlanMealToWindow(
+            legacy,
+            windowFor('a', '2026-02-15T06:00:00.000Z')
+          )
+        ).toBe(true)
+        expect(
+          nutritionPlanService.matchPlanMealToWindow(
+            legacy,
+            windowFor('b', '2026-02-15T16:00:00.000Z')
+          )
+        ).toBe(false)
+      }
+    })
+
+    it('stores the session ids when locking against a bare window type', async () => {
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)
+      vi.mocked(prisma.nutrition.findUnique).mockResolvedValue({
+        id: 'nutrition-1',
+        fuelingPlan: { windows: [windowFor('a', '2026-02-15T06:00:00.000Z')] }
+      } as any)
+      vi.mocked(prisma.nutritionPlanMeal.upsert).mockResolvedValue({ id: 'meal-1' } as any)
+
+      await nutritionPlanService.lockMeal('user-1', '2026-02-15', 'PRE_WORKOUT', {
+        title: 'Oats',
+        totals: { carbs: 60 }
+      })
+
+      const args = vi.mocked(prisma.nutritionPlanMeal.upsert).mock.calls[0]![0] as any
+      expect(args.create.targetJson.plannedWorkoutIds).toEqual(['a'])
+      expect(args.update.targetJson.plannedWorkoutIds).toEqual(['a'])
+    })
+
+    it('leaves a meal saved for a removed session alone when the draft is regenerated', async () => {
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
+        id: 'plan-1',
+        startDate: new Date('2026-02-09T00:00:00.000Z'),
+        meals: [{ ...savedForA, id: 'meal-a', date: new Date('2026-02-15T00:00:00.000Z') }]
+      } as any)
+      vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
+      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
+        fuelingPlan: { windows: [windowFor('b', '2026-02-15T16:00:00.000Z')] }
+      } as any)
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({} as any)
+
+      const day = new Date('2026-02-15T00:00:00.000Z')
+      await nutritionPlanService.generateDraftPlan('user-1', day, day)
+
+      expect(prisma.nutritionPlanMeal.update).not.toHaveBeenCalled()
+      expect(prisma.nutritionPlanMeal.upsert).not.toHaveBeenCalled()
+    })
+
+    it('keeps naming the planned session after it is completed', () => {
+      const [context] = metabolicService.resolveDayWorkoutContexts(
+        [{ id: 'done', plannedWorkoutId: 'a', date: new Date('2026-02-15T06:00:00.000Z') }],
+        [],
+        'UTC'
+      )
+
+      expect(context.plannedWorkoutId).toBe('a')
+    })
+  })
+
   describe('window keys', () => {
     it('prefers an explicit window key over the bare type', () => {
       expect(

@@ -1,6 +1,6 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import { dailyBaseWindowKey } from '../../../shared/window-keys'
+import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -122,6 +122,7 @@ export const metabolicService = {
 
   matchPlanMealToWindow(planMeal: any, window: any, timezone: string) {
     if (!planMeal || !window) return false
+    if (!mealMatchesWindowSession(planMeal, window)) return false
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
@@ -1274,6 +1275,8 @@ export const metabolicService = {
         source: completed.source || 'completed',
         date: completed.date,
         startTime: completed.date,
+        // Windows keep naming the planned session once it is completed.
+        plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
         intensity: completed.intensity || 0.6,
         calories: completed.calories,
