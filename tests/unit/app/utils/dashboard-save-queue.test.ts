@@ -62,4 +62,17 @@ describe('createDashboardSaveQueue', () => {
     expect(save).toHaveBeenCalledTimes(2)
     expect(queue.get('a')).toBeUndefined()
   })
+
+  it('removes a draft only if it is still the latest edit', () => {
+    const { queue } = setup()
+    const first = draft('a', ['1'])
+    const second = draft('a', ['1', '2'])
+    queue.add(first)
+    queue.add(second)
+
+    queue.remove(first)
+    expect(queue.get('a')).toBe(second)
+    queue.remove(second)
+    expect(queue.get('a')).toBeUndefined()
+  })
 })

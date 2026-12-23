@@ -20,6 +20,10 @@ export function createDashboardSaveQueue({ save, refresh, onError }: DashboardSa
   const drafts = new Map<string, DashboardDraft>()
   let running: Promise<void> | null = null
 
+  function remove(draft: DashboardDraft) {
+    if (drafts.get(draft.id) === draft) drafts.delete(draft.id)
+  }
+
   async function saveDrafts() {
     const attempted = new Set<DashboardDraft>()
     const nextDraft = () => [...drafts.values()].find((draft) => !attempted.has(draft))
@@ -40,7 +44,7 @@ export function createDashboardSaveQueue({ save, refresh, onError }: DashboardSa
       if (saved.length) await refresh()
 
       for (const draft of saved) {
-        if (drafts.get(draft.id) === draft) drafts.delete(draft.id)
+        remove(draft)
       }
     }
   }
@@ -57,6 +61,7 @@ export function createDashboardSaveQueue({ save, refresh, onError }: DashboardSa
   return {
     add: (draft: DashboardDraft) => void drafts.set(draft.id, draft),
     get: (id: string | null | undefined) => (id ? drafts.get(id) : undefined),
+    remove,
     flush
   }
 }

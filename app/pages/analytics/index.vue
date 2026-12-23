@@ -324,7 +324,7 @@
 
   const creatingDashboard = ref(false)
   async function createDashboard() {
-    if (!newDashboardName.value) return
+    if (!newDashboardName.value || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
       const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
@@ -466,6 +466,8 @@
 
     const name = renameDashboardName.value.trim()
     const draft = saveQueue.get(dashboard.id)
+    // A pending save may go out while the rename is running, so it needs the new name too
+    if (draft) draft.name = name
 
     try {
       await $fetch<any, string & {}>('/api/analytics/dashboards', {
@@ -481,10 +483,12 @@
       const laterDraft = saveQueue.get(dashboard.id)
       if (laterDraft) laterDraft.name = name
       await refreshDashboards()
+      if (draft) saveQueue.remove(draft)
       isRenameDashboardModalOpen.value = false
       toast.add({ title: 'Dashboard renamed', color: 'success' })
     } catch (error) {
       console.error(error)
+      if (draft) draft.name = dashboard.name
       toast.add({ title: 'Failed to rename dashboard', color: 'error' })
     }
   }
