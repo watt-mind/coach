@@ -1,5 +1,5 @@
 import type { Job, JobsOptions, Queue } from 'bullmq'
-import { Worker } from 'bullmq'
+import { UnrecoverableError, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 import chalk from 'chalk'
 import http from 'http'
@@ -26,6 +26,7 @@ import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
+import { isAbortTaskError } from '../../server/utils/task-retry'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
@@ -486,7 +487,8 @@ export async function processMainTaskJob(
     return result
   } catch (error) {
     const configuredAttempts = typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-    const isFinalAttempt = job.attemptsMade + 1 >= configuredAttempts
+    const isAbort = isAbortTaskError(error)
+    const isFinalAttempt = isAbort || job.attemptsMade + 1 >= configuredAttempts
     if (userId) {
       await publishTaskRunUpdateEvent(userId, taskId, runId, {
         status: isFinalAttempt ? 'FAILED' : 'REATTEMPTING',
@@ -500,7 +502,8 @@ export async function processMainTaskJob(
         console.warn('[TaskWorker] Failed to publish failure event:', publishError)
       )
     }
-    throw error
+    // BullMQ only skips the remaining attempts for its own error type.
+    throw isAbort ? new UnrecoverableError((error as Error).message) : error
   }
 }
 

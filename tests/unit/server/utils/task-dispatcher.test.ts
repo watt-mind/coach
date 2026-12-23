@@ -339,3 +339,19 @@ describe('Task Dispatcher Framework', () => {
     expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Aborted child tasks', () => {
+  it('does not retry an awaited child task that aborted', async () => {
+    vi.resetAllMocks()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'inline')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    const error = Object.assign(new Error('nothing to do'), { name: 'AbortTaskRunError' })
+    vi.mocked(executeRegisteredTask).mockRejectedValue(error)
+
+    await expect(
+      dispatchTaskAndWait('ingest-strava', {}, { retry: { maxAttempts: 3 } })
+    ).resolves.toEqual({ ok: false, error })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
+  })
+})

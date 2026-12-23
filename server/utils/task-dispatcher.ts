@@ -4,6 +4,7 @@ import type { Job, JobsOptions } from 'bullmq'
 import { mainTaskQueue } from './queue'
 import { executeRegisteredTask, getCurrentTaskExecution, hasTaskHandler } from './task-registry'
 import { isRunFresh, safeTriggerTask } from './trigger-check'
+import { isAbortTaskError } from './task-retry'
 import taskManifest from './task-manifest.json' with { type: 'json' }
 
 export type TaskQueueDriver = 'trigger' | 'redis' | 'inline'
@@ -355,7 +356,11 @@ export async function dispatchTaskAndWait<T = unknown>(
         })
         return { ok: true, output: output as T }
       } catch (error) {
-        if (attemptNumber === maxAttempts || parentExecution?.signal?.aborted) {
+        if (
+          attemptNumber === maxAttempts ||
+          parentExecution?.signal?.aborted ||
+          isAbortTaskError(error)
+        ) {
           return { ok: false, error }
         }
         const factor = definition?.retry?.factor || 2
