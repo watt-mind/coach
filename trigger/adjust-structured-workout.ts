@@ -35,6 +35,7 @@ import {
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { normalizeSwimStructure } from '../server/utils/swim-structure'
 import { normalizeStructuredStrengthWorkout } from '../server/utils/strength-exercise-library'
+import { stripUnsupportedVideoUrls } from './utils/strip-unsupported-video-urls'
 import {
   applyStrengthLibraryDefaultsToWorkout,
   validateStrengthStructuredWorkout
@@ -1056,7 +1057,7 @@ OUTPUT JSON matching the schema.`
       const rawStrengthStructure = isStrength ? JSON.parse(JSON.stringify(structure || {})) : null
 
       if (isStrength) {
-        structure = normalizeStructuredStrengthWorkout(structure)
+        structure = normalizeStructuredStrengthWorkout(stripUnsupportedVideoUrls(structure))
         const applyStrengthLibraryDefaults =
           (workout.user as any)?.featureFlags?.structuredWorkout?.strength?.applyLibraryDefaults !==
           false
