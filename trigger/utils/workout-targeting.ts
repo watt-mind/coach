@@ -9,6 +9,7 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
 export type StepIntent =
@@ -401,7 +402,8 @@ export function applyStepIntentGuard(
 
 export function resolveWorkoutTargeting(
   sportSettings: any,
-  override?: WorkoutTargetingOverride | null
+  override?: WorkoutTargetingOverride | null,
+  workoutType?: string | null
 ) {
   const mergedTargetPolicy = {
     ...(sportSettings?.targetPolicy || {}),
@@ -432,6 +434,14 @@ export function resolveWorkoutTargeting(
     override?.loadPreference || sportSettings?.loadPreference
   )
   const targetFormatPolicy = normalizeTargetFormatPolicy(mergedTargetFormatPolicy)
+
+  // Swim exports reject power, so it is never a swim target.
+  if (normalizeWorkoutSport(workoutType) === 'swim') {
+    targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter((metric) => metric !== 'power')
+    if (targetPolicy.primaryMetric === 'power') {
+      targetPolicy.primaryMetric = targetPolicy.fallbackOrder[0]!
+    }
+  }
 
   // Keep explicit single-value targeting authoritative across save/regenerate flows.
   if (targetPolicy.defaultTargetStyle === 'value') {
@@ -854,6 +864,9 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
 }
 
 export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+  // A policy without power (swim) forbids it, even if the model returned it or mixing is allowed.
+  if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
+
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))
     .map((metric) => metric as TargetStepMetric)
