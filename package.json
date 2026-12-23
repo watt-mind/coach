@@ -227,7 +227,8 @@
     "esbuild",
     "msgpackr-extract",
     "prisma",
-    "unrs-resolver"
+    "unrs-resolver",
+    "vue-demi"
   ],
   "overrides": {
     "ai": "$ai",
