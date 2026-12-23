@@ -819,34 +819,43 @@ export const workoutStreamRepository = {
   },
 
   /**
-   * Watts-only bulk read for aggregate power analytics.
+   * Power and time bulk read for aggregate power analytics.
    *
    * findManyByWorkoutIds() always fetches the REQUIRED_V2_SELECT baseline so
    * hasUsableStreamData() can decide V2-vs-V1, which means ~6 parallel series
    * per workout. Curve endpoints scan up to two years of workouts at once and
-   * only ever look at `watts`, so the baseline is the dominant cost there.
-   * This reads a single column and decides the V1 fallback from the presence
-   * of a non-empty watts series, which is the only signal that matters here.
+   * only need `watts` and its `time` axis, so the baseline is the dominant cost
+   * there. This reads those two columns and decides the V1 fallback from the
+   * presence of a non-empty watts series, which is the only signal that matters.
    *
    * Workouts with no power data are simply absent from the returned map.
    */
-  async findWattsByWorkoutIds(workoutIds: string[]): Promise<Map<string, number[]>> {
-    const result = new Map<string, number[]>()
+  async findWattsByWorkoutIds(
+    workoutIds: string[]
+  ): Promise<Map<string, { watts: number[]; time: number[] | null }>> {
+    const result = new Map<string, { watts: number[]; time: number[] | null }>()
+    type PowerRow = { workoutId: string; watts: unknown; time: unknown }
+    const collect = (records: PowerRow[]) => {
+      for (const record of records) {
+        if (Array.isArray(record.watts) && record.watts.length > 0) {
+          result.set(record.workoutId, {
+            watts: record.watts as number[],
+            time: Array.isArray(record.time) ? (record.time as number[]) : null
+          })
+        }
+      }
+    }
     if (workoutIds.length === 0) return result
 
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
 
     const v2Chunks = await Promise.all(
       chunks.map((chunk) =>
-        readV2Chunk(chunk, { workoutId: true, watts: true }, 'findWattsByWorkoutIds')
+        readV2Chunk(chunk, { workoutId: true, watts: true, time: true }, 'findWattsByWorkoutIds')
       )
     )
 
-    for (const record of v2Chunks.flat() as Array<{ workoutId: string; watts: unknown }>) {
-      if (Array.isArray(record.watts) && record.watts.length > 0) {
-        result.set(record.workoutId, record.watts as number[])
-      }
-    }
+    collect(v2Chunks.flat() as PowerRow[])
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
@@ -856,7 +865,7 @@ export const workoutStreamRepository = {
         prisma.workoutStream
           .findMany({
             where: { workoutId: { in: chunk } },
-            select: { workoutId: true, watts: true }
+            select: { workoutId: true, watts: true, time: true }
           })
           .catch((error) => {
             logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
@@ -865,11 +874,7 @@ export const workoutStreamRepository = {
       )
     )
 
-    for (const record of v1Chunks.flat() as Array<{ workoutId: string; watts: unknown }>) {
-      if (Array.isArray(record.watts) && record.watts.length > 0) {
-        result.set(record.workoutId, record.watts as number[])
-      }
-    }
+    collect(v1Chunks.flat() as PowerRow[])
 
     return result
   },

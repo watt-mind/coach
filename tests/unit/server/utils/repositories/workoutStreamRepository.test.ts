@@ -416,7 +416,7 @@ describe('workoutStreamRepository', () => {
       expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
     })
 
-    it('reads watts from WorkoutStreamV2 and selects only the watts column', async () => {
+    it('reads watts from WorkoutStreamV2 and selects only the watts and time columns', async () => {
       workoutStreamV2.findMany.mockResolvedValue([
         { workoutId: 'workout-1', watts: [100, 110, 120] }
       ])
@@ -425,9 +425,9 @@ describe('workoutStreamRepository', () => {
 
       expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-1'] } },
-        select: { workoutId: true, watts: true }
+        select: { workoutId: true, watts: true, time: true }
       })
-      expect(watts.get('workout-1')).toEqual([100, 110, 120])
+      expect(watts.get('workout-1')).toEqual({ watts: [100, 110, 120], time: null })
       // V2 covered every ID, so the legacy table is never touched.
       expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
     })
@@ -451,11 +451,11 @@ describe('workoutStreamRepository', () => {
 
       expect(prisma.workoutStream.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-empty-v2', 'workout-v1-only'] } },
-        select: { workoutId: true, watts: true }
+        select: { workoutId: true, watts: true, time: true }
       })
-      expect(watts.get('workout-v2')).toEqual([200])
-      expect(watts.get('workout-empty-v2')).toEqual([150])
-      expect(watts.get('workout-v1-only')).toEqual([175])
+      expect(watts.get('workout-v2')).toEqual({ watts: [200], time: null })
+      expect(watts.get('workout-empty-v2')).toEqual({ watts: [150], time: null })
+      expect(watts.get('workout-v1-only')).toEqual({ watts: [175], time: null })
     })
 
     it('omits workouts that have no power data in either table', async () => {
