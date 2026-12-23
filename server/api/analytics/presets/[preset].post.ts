@@ -370,6 +370,7 @@ async function buildComplianceChart(
     const buckets = buildDailyBuckets(startDate, endDate)
     const historyStart = new Date(startDate.getTime() - 28 * 24 * 60 * 60 * 1000)
     const workoutHistoryBuckets = buildDailyBuckets(historyStart, endDate)
+    const historyIndexByDay = new Map(workoutHistoryBuckets.map((day, index) => [day, index]))
     const workouts = await prisma.workout.findMany({
       where: {
         userId: { in: userIds },
@@ -402,8 +403,8 @@ async function buildComplianceChart(
       return {
         label: userIds.length > 1 ? `Athlete ${idx + 1}` : 'ACWR',
         data: buckets.map((day) => {
-          const dayIdx = history.findIndex((h) => h.date === day)
-          if (dayIdx < 0) return null
+          const dayIdx = historyIndexByDay.get(day)
+          if (dayIdx === undefined) return null
 
           // Acute: 7-day average
           const acuteSlice = history.slice(Math.max(0, dayIdx - 6), dayIdx + 1)
