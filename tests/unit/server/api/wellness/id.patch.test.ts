@@ -288,6 +288,29 @@ describe('PATCH /api/wellness/:id', () => {
     }
   )
 
+  it.each([
+    ['a changed input', { sleepHours: 3 }, true],
+    ['an unchanged input', { sleepHours: 8 }, false],
+    ['a note', { comments: 'note' }, false]
+  ])('resets stored analysis for %s only when needed', async (_label, body, reset) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-03-04'),
+      sleepHours: 8,
+      aiAnalysisStatus: 'COMPLETED'
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body } as any)
+
+    const data: any = vi.mocked(prisma.wellness.update).mock.calls[0]?.[0].data ?? {}
+    expect(data.aiAnalysisStatus).toBe(reset ? 'NOT_STARTED' : undefined)
+    expect('aiAnalysisJson' in data).toBe(reset)
+    expect('aiAnalyzedAt' in data).toBe(reset)
+  })
+
   it('does not retire another user’s measurements', async () => {
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ userId: 'other' } as any)
     const handler = await getHandler()

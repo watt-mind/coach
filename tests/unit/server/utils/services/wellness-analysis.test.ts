@@ -441,3 +441,92 @@ describe('analyzeWellness sleep duration', () => {
     expect(generateStructuredAnalysisMock).not.toHaveBeenCalled()
   })
 })
+
+describe('analyzeWellness publication of superseded runs', () => {
+  const snapshot = {
+    id: 'wellness-1',
+    date: new Date('2026-03-09T00:00:00.000Z'),
+    sleepHours: 8,
+    rawJson: null,
+    history: [],
+    aiAnalysisStatus: 'PROCESSING'
+  }
+  const userEdit = {
+    ...snapshot,
+    sleepHours: 3,
+    aiAnalysisStatus: 'NOT_STARTED',
+    history: [{ source: 'manual_edit', changedFields: ['sleepHours'] }]
+  }
+  const run = async () => {
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+    return analyzeWellness('wellness-1', 'user-1')
+  }
+  const checkin = async () =>
+    (await import('../../../../../server/utils/services/checkin-service'))
+      .triggerDailyCheckinIfNeeded
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    historyMock.mockResolvedValue([])
+    prismaUserFindUnique.mockResolvedValue({ language: 'English' })
+    checkQuotaMock.mockResolvedValue(undefined)
+    prismaWellnessUpdate.mockResolvedValue({})
+    prismaWellnessFindUnique.mockReset().mockResolvedValueOnce(snapshot)
+    generateStructuredAnalysisMock.mockResolvedValue({ status: 'READY' })
+  })
+
+  it('publishes and checks in when inputs are unchanged', async () => {
+    prismaWellnessFindUnique.mockResolvedValue({ ...snapshot, comments: 'note' })
+
+    expect(await run()).toMatchObject({ success: true })
+    expect(prismaWellnessUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ aiAnalysisStatus: 'COMPLETED' })
+      })
+    )
+    expect(await checkin()).toHaveBeenCalled()
+  })
+
+  it('leaves a record edited during the model call alone', async () => {
+    prismaWellnessFindUnique.mockResolvedValue(userEdit)
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+    expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+    expect(await checkin()).not.toHaveBeenCalled()
+  })
+
+  it('releases PROCESSING when a sync changed the inputs', async () => {
+    prismaWellnessFindUnique.mockResolvedValue({ ...snapshot, sleepHours: 3 })
+
+    await run()
+
+    expect(prismaWellnessUpdate).toHaveBeenCalledTimes(1)
+    expect(prismaWellnessUpdate.mock.calls[0]![0].data).toEqual({
+      aiAnalysisStatus: 'NOT_STARTED'
+    })
+  })
+
+  it('re-checks when the record changes while publishing', async () => {
+    prismaWellnessFindUnique.mockResolvedValueOnce(snapshot).mockResolvedValue(userEdit)
+    prismaWellnessUpdate.mockRejectedValueOnce({ code: 'P2025' })
+
+    expect(await run()).toMatchObject({ success: false })
+    expect(prismaWellnessUpdate).toHaveBeenCalledTimes(1)
+    expect(await checkin()).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['inputs were edited', userEdit],
+    [
+      'a newer run published',
+      { ...snapshot, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }
+    ]
+  ])('does not record a failure after %s', async (_label, current) => {
+    prismaWellnessFindUnique.mockResolvedValue(current)
+    generateStructuredAnalysisMock.mockRejectedValue(new Error('model down'))
+
+    await expect(run()).rejects.toThrow('model down')
+    expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+  })
+})
