@@ -498,7 +498,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Answer directly when tools are not needed.
 - Do not invent tool outputs or claim actions that were not executed.`,
-    contextFlags: ['time'],
+    contextFlags: ['time', 'date_context'],
     approvalToolNames: [],
     priority: 10
   }
@@ -700,6 +700,98 @@ export function getDirectTimeQuestionSkillSelection(messages: any[]): ChatSkillS
     extractMemories: false,
     reason:
       "Direct question about the current time; force get_current_time so the reply uses the athlete's configured timezone instead of an inferred time.",
+    usedFallback: false,
+    source: 'fallback'
+  }
+}
+
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
+const RELATIVE_DAY = `(?:today|tonight|tomorrow|yesterday|(?:the )?day (?:before yesterday|after tomorrow)|(?:(?:this|next|last|this past|this coming) )?${WEEKDAY}|\\d+ days (?:ago|from now)|in \\d+ days)`
+
+/**
+ * Each pattern must cover a whole clause, so that "what day is my long run?" is left to the
+ * router, which can attach the workout and planning tools.
+ */
+const DIRECT_DATE_QUESTION_PATTERNS = [
+  // English
+  `what(?:'s| is|s| was| will be) (?:the |today's )?date(?: today)?(?: (?:of |on )?${RELATIVE_DAY})?`,
+  `what(?:'s| is|s| was) ${RELATIVE_DAY}'s date`,
+  `(?:what|which) (?:day|date)(?: of the (?:week|month))? (?:is|was|will) (?:it |be )?(?:today|${RELATIVE_DAY})`,
+  `(?:what|which) (?:day|date)(?: of the (?:week|month))? is it(?: ${RELATIVE_DAY})?`,
+  `today's date`,
+  `when (?:is|was) (?:last|next|this) ${WEEKDAY}`,
+  // Hungarian
+  '(?:milyen nap|hányadika|mi a (?:mai )?dátum)(?: (?:van|volt|lesz))?(?: (?:ma|tegnap|holnap|(?:múlt|elmúlt|jövő) \\p{L}+))?',
+  // German
+  '(?:welcher tag|welches datum|der wievielte) (?:ist|war|haben wir)(?: (?:es|heute|gestern|morgen|(?:letzten|nächsten) \\p{L}+))?',
+  'den wievielten haben wir(?: heute)?',
+  'was ist (?:das heutige datum|das datum(?: heute| von heute)?)',
+  // Spanish
+  '(?:qué|que) (?:día|dia|fecha) (?:es|fue|era)(?: (?:hoy|ayer|mañana|el \\p{L}+ pasado))?',
+  '(?:a )?(?:qué|que) (?:día|dia|fecha) estamos(?: hoy)?',
+  'cuál es la fecha(?: de hoy)?',
+  // French
+  "quel jour (?:sommes[- ]nous|on est|est[- ]on|est-ce)(?: aujourd'hui)?",
+  "(?:on est|nous sommes) quel jour(?: aujourd'hui)?",
+  "quelle date (?:sommes[- ]nous|on est)(?: aujourd'hui)?",
+  "quelle (?:est|était) la date(?: d'aujourd'hui| d'hier| de \\p{L}+ dernier)?",
+  // Italian
+  'che (?:giorno|data) (?:è|era)(?: (?:oggi|ieri|domani|\\p{L}+ scors[oa]))?',
+  'quanti ne abbiamo(?: oggi)?',
+  'qual è la data(?: di oggi)?',
+  // Dutch
+  '(?:welke (?:dag|datum) (?:is|was)(?: het)?|wat is de datum|de hoeveelste is het)(?: (?:vandaag|gisteren|van vandaag|(?:afgelopen|vorige) \\p{L}+))?',
+  // Russian
+  '(?:какое сегодня число|какой сегодня день(?: недели)?|какая сегодня дата)',
+  '(?:какое число|какой день(?: недели)?) (?:было|был|будет) (?:вчера|завтра|в прошл(?:ый|ую|ое) \\p{L}+)',
+  // Japanese
+  '(?:今日|昨日|明日|先週の.曜日)は?(?:何日|何曜日|何月何日)(?:ですか|だっけ|でしたか)?',
+  '今日の日付(?:は|を教えて(?:ください)?)?',
+  // Chinese
+  '(?:今天|昨天|明天|上(?:个)?(?:周|星期|礼拜).)(?:是)?(?:几号|几月几[号日]|星期几|周几|礼拜几|什么日期)(?:呢|啊|了)?'
+].map(
+  (pattern) =>
+    new RegExp(
+      `^(?:(?:hey|hi|ok|okay|so|and|also|please|can you tell me|do you know|tell me) )*${pattern}(?: (?:again|please|now))?$`,
+      'iu'
+    )
+)
+
+const GREETING_CLAUSE_PATTERN =
+  /^(?:hi|hey|hello|ok|okay|so|thanks|thank you|please|szia|hallo|hola|salut|bonjour|ciao)(?: coach)?$/i
+
+/**
+ * Whether the message asks for a calendar date and nothing else. A message that also asks for
+ * something else is left to the router, so that it keeps the tools for that request.
+ */
+export function looksLikeDirectDateQuestion(text: string) {
+  const clauses = splitIntoClauses(
+    text
+      .normalize('NFC')
+      .replace(/’/g, "'")
+      .replace(/[¿¡]/g, '')
+      .replace(/[？。！]/g, '?')
+  ).filter((clause) => !GREETING_CLAUSE_PATTERN.test(clause))
+
+  return (
+    clauses.length > 0 &&
+    clauses.every((clause) => DIRECT_DATE_QUESTION_PATTERNS.some((pattern) => pattern.test(clause)))
+  )
+}
+
+/** The date counterpart of getDirectTimeQuestionSkillSelection. */
+export function getDirectDateQuestionSkillSelection(messages: any[]): ChatSkillSelection | null {
+  if (!looksLikeDirectDateQuestion(getLatestUserText(messages))) {
+    return null
+  }
+
+  return {
+    skillIds: ['general_chat'],
+    confidence: 1,
+    useTools: true,
+    extractMemories: false,
+    reason:
+      'Direct question about a calendar date; attach resolve_temporal_reference so the date is not computed by the model.',
     usedFallback: false,
     source: 'fallback'
   }
@@ -1333,6 +1425,21 @@ export async function classifyChatSkills(
     return directTimeQuestion
   }
 
+  const directDateQuestion = getDirectDateQuestionSkillSelection(params.messages)
+  if (directDateQuestion) {
+    await logRouterUsage({
+      userId: params.userId,
+      turnId: params.turnId,
+      provider: 'internal',
+      model: 'direct_date_question_guard',
+      success: true,
+      promptPreview: getLatestUserText(params.messages) || '(direct date question)',
+      responsePreview: JSON.stringify(directDateQuestion),
+      durationMs: 0
+    })
+    return directDateQuestion
+  }
+
   const prompt = buildRouterPrompt(params)
   const startedAt = Date.now()
   const google = createGeminiProvider()
@@ -1474,8 +1581,10 @@ export function composeSkillInstructions(
       context.useTools && contextFlags.includes('time')
         ? `\n\n## Time Tool Usage (CRITICAL)
 
-- The athlete is asking about the current time or "now". Call \`get_current_time\` and answer using its returned \`local_formatted\` value and \`timezone\` field.
-- Do not infer, guess, or compute the time yourself, and never assume UTC. Always ground the answer in what the tool returns.`
+- The athlete is asking about the current time or a calendar date.
+- For the time, today's date or "now", call \`get_current_time\` and answer using its returned \`local_formatted\` value and \`timezone\` field.
+- For any other day (e.g. "last Tuesday"), call \`resolve_temporal_reference\` with the phrase in English, or with \`offset_days\`, and use its \`resolved_date\`.
+- Do not infer, guess, or compute the time or date yourself, and never assume UTC. Always ground the answer in what the tool returns.`
         : ''
 
     return `${baseInstruction}\n\n${CHAT_SKILL_MANIFESTS.general_chat.instructionFragment}${timeToolInstruction}`

@@ -3,7 +3,9 @@ import { z } from 'zod/v3'
 import {
   adjustCalendarDate,
   resolveRelativeDateReference,
-  buildInvalidCalendarDateResult
+  buildInvalidCalendarDateResult,
+  formatDateUTC,
+  getUserLocalDate
 } from '../date'
 
 export const temporalTools = (_userId: string, timezone: string) => ({
@@ -67,9 +69,10 @@ export const temporalTools = (_userId: string, timezone: string) => ({
         }
       }
 
-      const adjusted = adjustCalendarDate(base_date || '', offset_days || 0)
+      const baseDate = base_date || formatDateUTC(getUserLocalDate(timezone), 'yyyy-MM-dd')
+      const adjusted = adjustCalendarDate(baseDate, offset_days || 0)
       if (!adjusted.success) {
-        return buildInvalidCalendarDateResult('base_date', base_date || '', {
+        return buildInvalidCalendarDateResult('base_date', baseDate, {
           reference,
           base_date,
           offset_days
