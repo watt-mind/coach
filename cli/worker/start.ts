@@ -288,6 +288,53 @@ export async function drainClaimedWebhookLogs(
   }
 }
 
+/** Resolve the athlete of a Polar webhook and start a sync for them. */
+export async function processPolarWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+  const { type, payload, logId } = job.data
+
+  console.log(
+    chalk.cyan(`[PolarJob ${job.id}]`) + ` Processing Polar event ${type} (LogID: ${logId})`
+  )
+
+  try {
+    // Polar sends a PING when the webhook is created. It has no user and nothing to sync.
+    if (type === 'PING' || payload?.event === 'PING') {
+      if (logId) await updateWebhookStatus(logId, 'PROCESSED', 'Ping received')
+      return { handled: true, message: 'Ping received' }
+    }
+
+    const externalUserId = payload?.user_id
+    const integration = externalUserId
+      ? await prisma.integration.findFirst({
+          where: { provider: 'polar', externalUserId: externalUserId.toString() }
+        })
+      : null
+
+    if (!integration) {
+      const message = externalUserId ? 'User not found' : 'Missing user_id'
+      console.warn(`[PolarJob ${job.id}] No user found for polar payload`)
+      if (logId) await updateWebhookStatus(logId, 'IGNORED', message)
+      return { handled: false, message }
+    }
+
+    // The task syncs everything Polar has for the athlete, so the event details are not needed.
+    const { userId } = integration
+    await dispatchTask(
+      'ingest-polar',
+      { userId },
+      { concurrencyKey: userId, tags: [`user:${userId}`] }
+    )
+
+    console.log(chalk.green(`[PolarJob ${job.id}] Triggered sync for user ${userId}`))
+    if (logId) await updateWebhookStatus(logId, 'PROCESSED', 'Triggered sync')
+    return { handled: true }
+  } catch (error: any) {
+    console.error(chalk.red(`[PolarJob ${job.id}] Failed:`), error)
+    if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
+    throw error
+  }
+}
+
 export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   const message = err?.message || 'Unknown error'
   if (message === 'job stalled more than allowable limit') return
@@ -769,44 +816,7 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'polar') {
-          const { type, payload, headers, userId, logId } = job.data
-
-          console.log(
-            chalk.cyan(`[PolarJob ${job.id}]`) + ` Processing Polar event ${type} (LogID: ${logId})`
-          )
-
-          try {
-            // Trigger ingest-polar task for the user
-            // Polar webhook payload might contain specific data URLs, but we usually sync everything
-            // Or we could be smarter. The payload has `url`?
-            // "Webhook payload contains event type ... and possible url related to event."
-            // But our ingestPolarTask calls syncUser which lists everything.
-            // That's safer but maybe heavier.
-            // For now, triggering full sync is fine.
-
-            // Wait, we need to pass userId. It's in the job data.
-            await dispatchTask(
-              'ingest-polar',
-              {
-                userId
-              },
-              {
-                concurrencyKey: userId,
-                tags: [`user:${userId}`]
-              }
-            )
-
-            console.log(chalk.green(`[PolarJob ${job.id}] Triggered sync for user ${userId}`))
-
-            if (logId) {
-              await updateWebhookStatus(logId, 'PROCESSED', 'Triggered sync')
-            }
-            return { handled: true }
-          } catch (error: any) {
-            console.error(chalk.red(`[PolarJob ${job.id}] Failed:`), error)
-            if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
-            throw error
-          }
+          return await processPolarWebhookJob(job)
         }
 
         if (provider === 'strava') {
