@@ -24,6 +24,21 @@ function mapStatus(type: string): EmailDeliveryStatus | null {
   }
 }
 
+const BEFORE_SENT: EmailDeliveryStatus[] = ['QUEUED', 'SENDING', 'FAILED']
+
+/**
+ * The statuses each event may replace. Resend does not deliver events in order, so an event
+ * only moves a delivery forward, and success never replaces a bounce or complaint.
+ */
+const REPLACEABLE_STATUSES: Partial<Record<EmailDeliveryStatus, EmailDeliveryStatus[]>> = {
+  SENT: BEFORE_SENT,
+  DELIVERED: [...BEFORE_SENT, 'SENT'],
+  OPENED: [...BEFORE_SENT, 'SENT', 'DELIVERED'],
+  CLICKED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED'],
+  BOUNCED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED', 'CLICKED'],
+  COMPLAINED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED', 'CLICKED', 'BOUNCED']
+}
+
 export const ResendService = {
   /**
    * Process a Resend webhook event from the background worker.
@@ -55,7 +70,7 @@ export const ResendService = {
       throw new DeliveryNotYetRecordedError(emailId)
     }
 
-    const updateData: any = { status }
+    const updateData: any = {}
     const timestamp = new Date(createdAt)
 
     // Helper to update user status
@@ -130,9 +145,15 @@ export const ResendService = {
         break
     }
 
+    // The time of the event is kept even when the delivery is already further along.
     await prisma.emailDelivery.update({
       where: { id: delivery.id },
       data: updateData
+    })
+    // One conditional write, so that events processed at the same time cannot overtake it.
+    await prisma.emailDelivery.updateMany({
+      where: { id: delivery.id, status: { in: REPLACEABLE_STATUSES[status] } },
+      data: { status }
     })
 
     return { handled: true, message: `Updated email delivery ${delivery.id} to status ${status}` }
