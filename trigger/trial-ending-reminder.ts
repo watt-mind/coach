@@ -4,15 +4,21 @@ import { QUOTA_REGISTRY } from '../server/utils/quotas/registry'
 import { formatUserDate } from '../server/utils/date'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
+// Trials ending in two UTC days, plus those ending tomorrow so a run missed or failed on the
+// previous day is caught up. Trials ending today or earlier are never included.
 function getTrialEndingWindow(now = new Date()) {
-  const targetDay = new Date(now)
-  targetDay.setUTCDate(targetDay.getUTCDate() + 2)
-  targetDay.setUTCHours(0, 0, 0, 0)
+  const windowStart = new Date(now)
+  windowStart.setUTCDate(windowStart.getUTCDate() + 1)
+  windowStart.setUTCHours(0, 0, 0, 0)
 
-  const windowEnd = new Date(targetDay)
-  windowEnd.setUTCDate(windowEnd.getUTCDate() + 1)
+  const windowEnd = new Date(windowStart)
+  windowEnd.setUTCDate(windowEnd.getUTCDate() + 2)
 
-  return { windowStart: targetDay, windowEnd }
+  return { windowStart, windowEnd }
+}
+
+function getReminderKey(userId: string, trialEndsAt: Date) {
+  return `trial-ending:${userId}:${trialEndsAt.toISOString().slice(0, 10)}`
 }
 
 async function getWeeklyUsageSummary(userId: string) {
@@ -88,12 +94,24 @@ export const trialEndingReminderCron = task({
       windowEnd: windowEnd.toISOString()
     })
 
+    const existingDeliveries = await prisma.emailDelivery.findMany({
+      where: {
+        idempotencyKey: {
+          in: users.flatMap((user) =>
+            user.trialEndsAt ? [getReminderKey(user.id, user.trialEndsAt)] : []
+          )
+        }
+      },
+      select: { idempotencyKey: true }
+    })
+    const existingKeys = new Set(existingDeliveries.map((delivery) => delivery.idempotencyKey))
+
     let dispatchedCount = 0
     let failedCount = 0
     let skippedCount = 0
 
     for (const user of users) {
-      if (!user.trialEndsAt) {
+      if (!user.trialEndsAt || existingKeys.has(getReminderKey(user.id, user.trialEndsAt))) {
         skippedCount++
         continue
       }
@@ -106,7 +124,7 @@ export const trialEndingReminderCron = task({
           userId: user.id,
           templateKey: 'TrialEndingSoon',
           eventKey: `TRIAL_ENDING_${trialEndKey}`,
-          idempotencyKey: `trial-ending:${user.id}:${trialEndKey}`,
+          idempotencyKey: getReminderKey(user.id, user.trialEndsAt),
           audience: 'ENGAGEMENT',
           subject: 'Your Coach Watts performance trial ends soon',
           props: {
@@ -127,17 +145,17 @@ export const trialEndingReminderCron = task({
       }
     }
 
+    // Fail the run so the configured retries happen. Re-dispatching the successful users is safe:
+    // every email carries a per-user, per-trial idempotency key.
     if (failedCount > 0) {
-      logger.warn('Trial ending reminder cron completed with partial failures', {
-        count: users.length,
-        dispatchedCount,
-        failedCount,
-        skippedCount
-      })
+      throw new Error(
+        `Trial ending reminder failed for ${failedCount} of ${users.length} users ` +
+          `(${dispatchedCount} dispatched, ${skippedCount} skipped)`
+      )
     }
 
     return {
-      success: failedCount === 0,
+      success: true,
       count: users.length,
       dispatchedCount,
       failedCount,
