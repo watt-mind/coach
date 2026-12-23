@@ -2,7 +2,7 @@ import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
 import { prisma } from '../db'
-import { createUserNotification } from '../notifications'
+import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
@@ -272,7 +272,11 @@ export const metabolicService = {
     date: Date,
     startingGlycogen: number,
     startingFluid: number,
-    policy: { includePlannedWorkouts: boolean; synthesizeMealsIfUnlogged: boolean },
+    policy: {
+      includePlannedWorkouts: boolean
+      synthesizeMealsIfUnlogged: boolean
+      expectOpenMeals?: boolean
+    },
     currentTime: Date = new Date()
   ): Promise<{
     points: any[]
@@ -329,7 +333,8 @@ export const metabolicService = {
         startingGlycogenPercentage: startingGlycogen,
         startingFluidDeficit: startingFluid,
         crossDayMeals: simulationMeals,
-        now: currentTime
+        now: currentTime,
+        expectOpenMeals: policy.expectOpenMeals
       }
     )
 
@@ -784,6 +789,27 @@ export const metabolicService = {
       startingGlycogen: lastPoint.level,
       startingFluid: Math.max(0, lastPoint.fluidDeficit)
     }
+  },
+
+  /**
+   * Glycogen to expect on the morning of `date`, asked the evening before. Unlike
+   * `getMetabolicStateForDate`, it assumes that the athlete still eats this evening's meals.
+   */
+  async getExpectedStartingGlycogen(userId: string, date: Date, now: Date = new Date()) {
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+
+    const state = await this.getMetabolicStateForDate(userId, dayBefore, 1)
+    const { points } = await this.simulateDayCore(
+      userId,
+      dayBefore,
+      state.startingGlycogen,
+      state.startingFluid,
+      { includePlannedWorkouts: true, synthesizeMealsIfUnlogged: true, expectOpenMeals: true },
+      now
+    )
+
+    return points[points.length - 1]?.level ?? state.startingGlycogen
   },
 
   /**
@@ -2013,10 +2039,12 @@ export const metabolicService = {
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
+    const day = isToday ? 'today' : 'tomorrow'
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
-    const created = await prisma.$transaction(async (tx) => {
+    // The log entry and the notification are saved together, so a failed run can be repeated.
+    const notification = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fueling-alert:${userId}:${dateKey}`}))`
 
       const alreadyLogged = await tx.auditLog.findFirst({
@@ -2029,7 +2057,7 @@ export const metabolicService = {
           ]
         }
       })
-      if (alreadyLogged) return false
+      if (alreadyLogged) return null
 
       await tx.auditLog.create({
         data: {
@@ -2045,17 +2073,18 @@ export const metabolicService = {
           }
         }
       })
-      return true
+      return insertUserNotification(
+        userId,
+        {
+          title: 'Low fuel before a hard session',
+          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day} at ${morningHardWorkout.startTime}. Eat carbohydrates before you start.`,
+          icon: 'i-heroicons-bolt',
+          link: '/nutrition'
+        },
+        tx
+      )
     })
-    if (!created) return
-
-    const day = isToday ? 'today' : 'tomorrow'
-    await createUserNotification(userId, {
-      title: 'Low fuel before a hard session',
-      message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day} at ${morningHardWorkout.startTime}. Eat carbohydrates before you start.`,
-      icon: 'i-heroicons-bolt',
-      link: '/nutrition'
-    })
+    if (notification) await pushUserNotification(notification)
   },
 
   /**

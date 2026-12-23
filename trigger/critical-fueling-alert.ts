@@ -37,9 +37,10 @@ export const criticalFuelingAlertCron = task({
         if (formatUserTime(now, timezone).slice(0, 2) !== ALERT_HOUR) continue
 
         const tomorrow = new Date(getUserLocalDate(timezone).getTime() + DAY_MS)
-        const { startingGlycogen } = await metabolicService.getMetabolicStateForDate(
+        const startingGlycogen = await metabolicService.getExpectedStartingGlycogen(
           userId,
-          tomorrow
+          tomorrow,
+          now
         )
         await metabolicService.checkCriticalAlerts(userId, startingGlycogen, tomorrow)
         checked++

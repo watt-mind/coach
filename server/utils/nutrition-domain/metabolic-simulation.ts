@@ -82,6 +82,9 @@ export function resolveGlycogenCapacityG(settings: any): number {
 export const MIN_ASSUMED_INTAKE_SCALE = 0.3
 export const MAX_ASSUMED_INTAKE_SCALE = 1.25
 
+/** How close to a meal slot a logged item must be to stand for that meal. */
+const MEAL_LOG_WINDOW_MS = 2 * 60 * 60 * 1000
+
 /** Gut absorption ceiling per 15 minute interval (~90g/hr). */
 export const INTERVAL_CARB_ABSORPTION_CAP_G = 22.5
 
@@ -449,6 +452,11 @@ export function calculateEnergyTimeline(
     startingFluidDeficit?: number
     crossDayMeals?: any[]
     now?: Date
+    /**
+     * Count a slot of the last two hours or later that has no meal logged yet as still to be
+     * eaten in full, also when a snack or a late lunch was logged shortly before it.
+     */
+    expectOpenMeals?: boolean
   } = {}
 ): EnergyPoint[] {
   const { dateStr, dayStart } = resolveSimulationStartTime(nutritionRecord.date, timezone)
@@ -524,6 +532,7 @@ export function calculateEnergyTimeline(
         if (mealTime && !isNaN(mealTime.getTime())) {
           actualMeals.push({
             time: mealTime,
+            mealType: type,
             name: item.name || item.product_name,
             totalCarbs: item.carbs || 0,
             totalKcal:
@@ -628,9 +637,16 @@ export function calculateEnergyTimeline(
     const windowStartTime = cand.time
     const hasPassed = windowStartTime < now
 
-    const hasRealLog = actualMeals.some(
-      (m) => Math.abs(m.time.getTime() - windowStartTime.getTime()) < 2 * 60 * 60 * 1000
-    )
+    const isExpected =
+      Boolean(options.expectOpenMeals) &&
+      windowStartTime.getTime() >= now.getTime() - MEAL_LOG_WINDOW_MS
+
+    const hasRealLog = actualMeals.some((m) => {
+      const msBefore = windowStartTime.getTime() - m.time.getTime()
+      if (Math.abs(msBefore) >= MEAL_LOG_WINDOW_MS) return false
+      const isEarlierMeal = ['breakfast', 'lunch', 'snacks'].includes(m.mealType)
+      return !(isExpected && isEarlierMeal && msBefore > 30 * 60 * 1000)
+    })
 
     const hasBetterSynthetic = sortedCandidates.some(
       (other) =>
@@ -653,7 +669,8 @@ export function calculateEnergyTimeline(
 
       // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
       // expenditure so an unlogged day neither fills nor empties the tank.
-      let mealCarbs = isProjected ? cand.targetCarbs : cand.targetCarbs * assumedIntakeScale
+      const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
+      let mealCarbs = isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale
       const currentTankPct = (currentGrams / C_cap) * 100
 
       // Front-loading is planning advice - "you are low, eat early" - so it only applies to slots
@@ -675,7 +692,7 @@ export function calculateEnergyTimeline(
         name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
         totalCarbs: mealCarbs,
         totalKcal: mealCarbs * 4,
-        totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedIntakeScale),
+        totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
         profile: cand.profile,
         isSynthetic: true,
         provenance
