@@ -1,5 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -906,17 +907,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Generating athlete profile with Gemini')
 
     // Generate structured profile
-    const profileJson = await generateStructuredAnalysis<any>(
-      prompt,
-      athleteProfileSchema,
-      aiSettings.aiModelPreference,
-      {
+    const generateProfile = () =>
+      generateStructuredAnalysis<any>(prompt, athleteProfileSchema, aiSettings.aiModelPreference, {
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
         entityId: reportId
-      }
-    )
+      })
+
+    // The model sometimes loops inside one string and returns truncated JSON. One more attempt
+    // only: each is bounded by the 240s request timeout and both must fit in `maxDuration`.
+    const profileJson = await generateProfile().catch((error) => {
+      if (!NoObjectGeneratedError.isInstance(error)) throw error
+      logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
+      return generateProfile()
+    })
 
     logger.log('Athlete profile generated successfully', {
       scores: profileJson.athlete_scores
