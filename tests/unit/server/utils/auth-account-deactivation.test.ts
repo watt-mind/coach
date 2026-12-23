@@ -8,9 +8,11 @@ const oAuthAuthCodeDeleteMany = vi.fn()
 const apiKeyDeleteMany = vi.fn()
 const logAction = vi.fn()
 const sendToUser = vi.fn()
+const transaction = vi.fn()
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: (...args: unknown[]) => transaction(...args),
     user: {
       findUnique: (...args: unknown[]) => findUnique(...args),
       update: (...args: unknown[]) => userUpdate(...args)
@@ -61,6 +63,7 @@ describe('deactivateAccount credential revocation', () => {
     oAuthAuthCodeDeleteMany.mockResolvedValue({ count: 1 })
     apiKeyDeleteMany.mockResolvedValue({ count: 1 })
     logAction.mockResolvedValue(undefined)
+    transaction.mockImplementation((operations: Promise<unknown>[]) => Promise.all(operations))
   })
 
   it('revokes sessions, OAuth tokens/auth codes, and API keys on deactivation', async () => {
@@ -103,29 +106,62 @@ describe('deactivateAccount credential revocation', () => {
     expect(result).toMatchObject({ success: true, message: 'Account deactivated' })
   })
 
-  it('does not revoke credentials again when already deactivated', async () => {
+  const deleteMocks = [
+    ['sessions', sessionDeleteMany],
+    ['OAuth tokens', oAuthTokenDeleteMany],
+    ['auth codes', oAuthAuthCodeDeleteMany],
+    ['API keys', apiKeyDeleteMany]
+  ] as const
+  const load = () => import('../../../../server/utils/services/accountDeactivationService')
+  const options = { userId: 'user-1', actor: { id: 'admin-1' } }
+
+  it.each(deleteMocks)('fails as a whole when deleting %s fails', async (_name, deleteMany) => {
+    deleteMany.mockRejectedValue(new Error('db down'))
+    const { deactivateAccount } = await load()
+
+    await expect(deactivateAccount(options)).rejects.toThrow('db down')
+    // The account update shares one transaction with every deletion.
+    expect(transaction).toHaveBeenCalledTimes(1)
+    expect(transaction.mock.calls[0]![0]).toHaveLength(5)
+    expect(logAction).not.toHaveBeenCalled()
+  })
+
+  it('revokes leftover credentials when already deactivated', async () => {
     const deactivatedAt = new Date('2026-07-01T00:00:00.000Z')
-    findUnique.mockResolvedValue({
-      id: 'user-1',
-      email: 'user@example.com',
-      deactivatedAt
-    })
+    findUnique.mockResolvedValue({ id: 'user-1', email: 'user@example.com', deactivatedAt })
+    const { deactivateAccount } = await load()
 
-    const { deactivateAccount } =
-      await import('../../../../server/utils/services/accountDeactivationService')
-
-    const result = await deactivateAccount({
-      userId: 'user-1',
-      actor: { id: 'admin-1' }
-    })
-
-    expect(result).toMatchObject({
+    expect(await deactivateAccount(options)).toMatchObject({
       success: true,
       alreadyDeactivated: true,
       deactivatedAt
     })
     expect(userUpdate).not.toHaveBeenCalled()
-    expect(oAuthTokenDeleteMany).not.toHaveBeenCalled()
-    expect(apiKeyDeleteMany).not.toHaveBeenCalled()
+    for (const [, deleteMany] of deleteMocks) {
+      expect(deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } })
+    }
+  })
+
+  it('revokes leftover credentials together with the reactivation', async () => {
+    findUnique.mockResolvedValue({ id: 'user-1', deactivatedAt: new Date() })
+    const { reactivateAccount } = await load()
+
+    expect(await reactivateAccount(options)).toMatchObject({ message: 'Account reactivated' })
+    expect(transaction).toHaveBeenCalledTimes(1)
+    expect(transaction.mock.calls[0]![0]).toHaveLength(5)
+    expect(userUpdate).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { deactivatedAt: null, deactivationReason: null }
+    })
+    for (const [, deleteMany] of deleteMocks) {
+      expect(deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } })
+    }
+  })
+
+  it('keeps the credentials of an account that is already active', async () => {
+    const { reactivateAccount } = await load()
+
+    expect(await reactivateAccount(options)).toMatchObject({ alreadyActive: true })
+    expect(transaction).not.toHaveBeenCalled()
   })
 })

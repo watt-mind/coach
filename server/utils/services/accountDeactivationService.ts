@@ -22,6 +22,16 @@ interface ReactivateAccountOptions {
   event?: H3Event
 }
 
+/** Deletes all credential material so pre-existing tokens/keys cannot be reused. */
+function revokeCredentials(userId: string) {
+  return [
+    prisma.session.deleteMany({ where: { userId } }),
+    prisma.oAuthToken.deleteMany({ where: { userId } }),
+    prisma.oAuthAuthCode.deleteMany({ where: { userId } }),
+    prisma.apiKey.deleteMany({ where: { userId } })
+  ]
+}
+
 export async function deactivateAccount(options: DeactivateAccountOptions) {
   const { userId, actor, reason, event } = options
 
@@ -42,6 +52,9 @@ export async function deactivateAccount(options: DeactivateAccountOptions) {
   }
 
   if (user.deactivatedAt) {
+    // Accounts deactivated earlier may still hold credentials.
+    await prisma.$transaction(revokeCredentials(userId))
+
     return {
       success: true,
       alreadyDeactivated: true,
@@ -52,27 +65,17 @@ export async function deactivateAccount(options: DeactivateAccountOptions) {
 
   const deactivatedAt = new Date()
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      deactivatedAt,
-      deactivationReason: reason?.trim() || null
-    }
-  })
-
-  // Invalidate all credential material so pre-existing tokens/keys cannot be reused.
-  await prisma.session.deleteMany({
-    where: { userId }
-  })
-  await prisma.oAuthToken.deleteMany({
-    where: { userId }
-  })
-  await prisma.oAuthAuthCode.deleteMany({
-    where: { userId }
-  })
-  await prisma.apiKey.deleteMany({
-    where: { userId }
-  })
+  // All or nothing: a failed deletion must not leave the account marked as deactivated.
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        deactivatedAt,
+        deactivationReason: reason?.trim() || null
+      }
+    }),
+    ...revokeCredentials(userId)
+  ])
 
   // Best effort: open sockets also check the account before each chat message.
   try {
@@ -128,13 +131,17 @@ export async function reactivateAccount(options: ReactivateAccountOptions) {
     }
   }
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      deactivatedAt: null,
-      deactivationReason: null
-    }
-  })
+  // Credentials from before the deactivation must not work again.
+  await prisma.$transaction([
+    ...revokeCredentials(userId),
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        deactivatedAt: null,
+        deactivationReason: null
+      }
+    })
+  ])
 
   await logAction({
     userId,
