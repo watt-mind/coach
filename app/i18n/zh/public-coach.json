@@ -84,5 +84,18 @@
   "success_message": "你的申请正在等待教练批准。教练审核后即可继续。",
   "go_home": "前往首页",
   "log_in": "登录",
-  "not_now": "暂不"
+  "not_now": "暂不",
+  "join_default_headline": "加入 {coach}",
+  "join_default_intro": "创建账户或登录，在 Coach Watts 中与这位教练建立联系。",
+  "join_default_cta": "加入这位教练",
+  "join_default_welcome_title": "加入意味着什么",
+  "join_default_welcome_body": "你将在 Coach Watts 中加入这位教练，让沟通、计划和训练信息保持关联。",
+  "join_default_trust_title": "为什么可以放心加入",
+  "join_default_trust_note": "你将在 Coach Watts 中加入这位教练，并从那里继续。",
+  "join_default_unavailable": "这位教练目前没有有效的公开加入链接。你仍可先创建 Coach Watts 账户，稍后再加入。",
+  "start_default_headline": "跟随 {coach} 开始",
+  "start_default_intro": "了解这位教练的工作方式，回答几个问题，然后提交指导申请。",
+  "start_default_intro_body": "用此页面介绍你的执教方式、明确期望，并收集足够的信息来决定与谁合作。",
+  "start_default_trust_note": "此申请会直接发送给教练，以便在开始之前判断双方是否合适。",
+  "start_default_form_intro": "简单回答几个问题，让教练了解你需要哪些帮助。"
 }

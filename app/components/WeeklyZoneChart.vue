@@ -12,6 +12,9 @@
     <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">
       <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
       <p class="max-w-md mx-auto text-gray-500">{{ t('zone_chart_empty') }}</p>
+      <p v-if="!hasPowerZones" class="max-w-md mx-auto mt-2 text-gray-500">
+        {{ t('zone_chart_power_zones_missing') }}
+      </p>
       <p v-if="!hasHrZones" class="max-w-md mx-auto mt-2 text-gray-500">
         {{ t('zone_chart_hr_zones_missing') }}
       </p>
@@ -127,7 +130,8 @@
     hr: Boolean(data.value?.weeks?.some((w) => w.hrZones.some((v) => v > 0)))
   }))
 
-  // Without zones, threshold or max heart rate, recordings can't be sorted into zones.
+  // Without zones, FTP, threshold or max heart rate, recordings can't be sorted into zones.
+  const hasPowerZones = computed(() => Boolean(data.value?.zoneLabels?.power?.length))
   const hasHrZones = computed(() => Boolean(data.value?.zoneLabels?.hr?.length))
 
   // Power first, unless only heart rate was recorded and the athlete has not chosen.
@@ -136,7 +140,9 @@
   )
 
   const noDataKey = computed(() => {
-    if (selectedType.value === 'power') return 'zone_chart_no_power'
+    if (selectedType.value === 'power') {
+      return hasPowerZones.value ? 'zone_chart_no_power' : 'zone_chart_power_zones_missing'
+    }
     return hasHrZones.value ? 'zone_chart_no_hr' : 'zone_chart_hr_zones_missing'
   })
 

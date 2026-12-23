@@ -48,7 +48,7 @@ async function main() {
   })
 
   // Check what FTP the repository returns for this date
-  const historicalFtp = await userRepository.getFtpForDate(workout.userId, workout.date)
+  const historicalFtp = await userRepository.findFtpForDate(workout.userId, workout.date)
   console.log(`UserRepository determined Historical FTP for this date: ${historicalFtp}W`)
 
   // Run the calculation logic

@@ -74,6 +74,7 @@
   "power_curve_explainer_summary": "This chart shows your best sustainable power at different durations, from short sprints to long efforts. The solid line is your selected period and the dashed line is your best over the last two years, or over the selected period if that is longer.",
   "zone_chart_empty": "No time in zones for this period. This chart needs workouts recorded with second-by-second power or heart rate; manual or summary-only entries are not counted.",
   "zone_chart_hr_zones_missing": "Heart rate zones need your maximum or threshold heart rate. Set one in your sport settings.",
+  "zone_chart_power_zones_missing": "Power zones need your FTP. Set it in your sport settings.",
   "zone_chart_no_power": "No power recordings in this period. Switch to Heart Rate, or sync workouts recorded with a power meter.",
   "zone_chart_no_hr": "No heart rate recordings in this period. Switch to Power, or sync workouts recorded with a heart rate monitor."
 }

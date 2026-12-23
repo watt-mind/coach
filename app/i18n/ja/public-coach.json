@@ -84,5 +84,18 @@
   "success_message": "リクエストはコーチの承認待ちです。確認されると次に進めます。",
   "go_home": "ホームページへ",
   "log_in": "ログイン",
-  "not_now": "今はしない"
+  "not_now": "今はしない",
+  "join_default_headline": "{coach} のもとに参加",
+  "join_default_intro": "アカウントを作成するかログインして、Coach Watts でこのコーチとつながりましょう。",
+  "join_default_cta": "このコーチのもとに参加",
+  "join_default_welcome_title": "参加するとどうなるか",
+  "join_default_welcome_body": "Coach Watts でこのコーチのもとに参加すると、やり取り、プラン、トレーニング情報がすべてつながります。",
+  "join_default_trust_title": "安心して参加できる理由",
+  "join_default_trust_note": "Coach Watts でこのコーチのもとに参加し、そこから続けられます。",
+  "join_default_unavailable": "このコーチには現在有効な公開参加リンクがありません。Coach Watts のアカウントを作成し、後から参加することもできます。",
+  "start_default_headline": "{coach} と始める",
+  "start_default_intro": "このコーチの指導方法を確認し、いくつかの質問に答えて、コーチングを申し込みましょう。",
+  "start_default_intro_body": "このページでは、指導方法を紹介し、期待することを伝え、誰と取り組むかを判断するための情報を集めましょう。",
+  "start_default_trust_note": "このリクエストはコーチに直接届き、開始前に相性を判断してもらえます。",
+  "start_default_form_intro": "どのようなサポートが必要かコーチに伝わるよう、簡単な質問に答えてください。"
 }

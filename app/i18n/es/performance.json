@@ -73,6 +73,7 @@
   "workout_technical_title": "Técnico",
   "zone_chart_empty": "No hay tiempo en zonas en este periodo. Este gráfico necesita entrenamientos con potencia o frecuencia cardíaca registradas segundo a segundo; las entradas manuales o solo resumidas no cuentan.",
   "zone_chart_hr_zones_missing": "Las zonas de frecuencia cardíaca necesitan tu frecuencia máxima o de umbral. Indica una en los ajustes de deporte.",
+  "zone_chart_power_zones_missing": "Las zonas de potencia necesitan tu FTP. Indícalo en los ajustes de deporte.",
   "zone_chart_no_power": "No hay datos de potencia en este periodo. Cambia a frecuencia cardíaca o sincroniza entrenamientos con medidor de potencia.",
   "zone_chart_no_hr": "No hay datos de frecuencia cardíaca en este periodo. Cambia a potencia o sincroniza entrenamientos con pulsómetro."
 }

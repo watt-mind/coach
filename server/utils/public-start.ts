@@ -12,39 +12,28 @@ export function getVisibleStartSections(profile: any) {
 }
 
 export function buildResolvedCoachStartPage(profile: any) {
-  const settings = profile?.settings || {}
   const startPage = profile?.startPage || {}
   const startSettings = startPage.settings || {}
 
   return {
     enabled: startPage.enabled !== false,
     settings: {
-      headline:
-        startSettings.headline ||
-        `Start with ${settings.displayName || settings.coachingBrand || 'this coach'}`,
-      intro:
-        startSettings.intro ||
-        'Learn how this coach works, answer a few intake questions, and send a coaching request.',
       // Left empty when the coach has not written their own, so the page can translate them.
+      headline: startSettings.headline || null,
+      intro: startSettings.intro || null,
       submitLabel: startSettings.submitLabel || null,
       loginLabel: startSettings.loginLabel || null,
       successTitle: startSettings.successTitle || null,
       successMessage: startSettings.successMessage || null
     },
     sections: getVisibleStartSections(profile),
-    introBody:
-      startPage.introBody ||
-      'Use this page to introduce how you coach, set expectations, and collect enough context to decide who you want to work with.',
+    introBody: startPage.introBody || null,
     steps: Array.isArray(startPage.steps) ? startPage.steps : [],
     faq: Array.isArray(startPage.faq) ? startPage.faq : [],
-    trustNote:
-      startPage.trustNote ||
-      'This request goes directly to the coach so they can decide whether the fit is right before starting together.',
+    trustNote: startPage.trustNote || null,
     form: {
-      title: startPage.form?.title || 'Request coaching',
-      intro:
-        startPage.form?.intro ||
-        'Share a few quick answers so the coach knows what you need help with.',
+      title: startPage.form?.title || null,
+      intro: startPage.form?.intro || null,
       fields: Array.isArray(startPage.form?.fields) ? startPage.form.fields : []
     }
   }
@@ -69,6 +58,8 @@ export function buildCoachStartExperience(input: {
     coach: {
       id: user.id,
       name: profile?.settings?.displayName || user.name || user.email,
+      // Used in default headlines: only a name the coach chose for their public page.
+      headlineName: profile?.settings?.displayName || profile?.settings?.coachingBrand || null,
       image: user.image || null,
       brand: profile?.settings?.coachingBrand || null,
       headline: profile?.settings?.headline || null,

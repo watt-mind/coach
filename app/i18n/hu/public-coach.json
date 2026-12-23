@@ -84,5 +84,18 @@
   "success_message": "A kérésed az edző jóváhagyására vár. Amint átnézte, folytathatod.",
   "go_home": "Ugrás a kezdőlapra",
   "log_in": "Bejelentkezés",
-  "not_now": "Most nem"
+  "not_now": "Most nem",
+  "join_default_headline": "Csatlakozz hozzá: {coach}",
+  "join_default_intro": "Hozd létre a fiókod vagy jelentkezz be, hogy kapcsolódj ehhez az edzőhöz a Coach Wattsban.",
+  "join_default_cta": "Csatlakozom ehhez az edzőhöz",
+  "join_default_welcome_title": "Mit jelent a csatlakozás",
+  "join_default_welcome_body": "A Coach Wattsban csatlakozol ehhez az edzőhöz, így a kommunikáció, a tervek és az edzésadataid egy helyen maradnak.",
+  "join_default_trust_title": "Miért csatlakozhatsz nyugodtan",
+  "join_default_trust_note": "A Coach Wattsban ehhez az edzőhöz csatlakozol, és onnan folytatod.",
+  "join_default_unavailable": "Ennek az edzőnek most nincs aktív nyilvános csatlakozási linkje. A Coach Watts-fiókodat így is létrehozhatod, és később csatlakozhatsz.",
+  "start_default_headline": "Kezdj vele: {coach}",
+  "start_default_intro": "Ismerd meg, hogyan dolgozik ez az edző, válaszolj néhány kérdésre, és küldj edzői kérést.",
+  "start_default_intro_body": "Ezen az oldalon mutasd be, hogyan dolgozol, tisztázd az elvárásokat, és gyűjts elég információt ahhoz, hogy eldöntsd, kivel szeretnél együtt dolgozni.",
+  "start_default_trust_note": "A kérés közvetlenül az edzőhöz kerül, aki a közös munka előtt eldöntheti, hogy összeilletek-e.",
+  "start_default_form_intro": "Válaszolj néhány rövid kérdésre, hogy az edző tudja, miben kérsz segítséget."
 }

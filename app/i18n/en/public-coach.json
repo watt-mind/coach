@@ -84,5 +84,18 @@
   "success_message": "Your request is now pending coach approval. You will be able to continue once the coach reviews it.",
   "go_home": "Go to homepage",
   "log_in": "Log in",
-  "not_now": "Not now"
+  "not_now": "Not now",
+  "join_default_headline": "Join {coach}",
+  "join_default_intro": "Create your account or log in to connect with this coach inside Coach Watts.",
+  "join_default_cta": "Join this coach",
+  "join_default_welcome_title": "What joining means",
+  "join_default_welcome_body": "You are joining this coach inside Coach Watts so your communication, plans, and training context all stay connected.",
+  "join_default_trust_title": "Why join with confidence",
+  "join_default_trust_note": "You will join under this coach inside Coach Watts and continue from there.",
+  "join_default_unavailable": "This coach does not have an active public join link right now. You can still create your account on Coach Watts and join later.",
+  "start_default_headline": "Start with {coach}",
+  "start_default_intro": "Learn how this coach works, answer a few intake questions, and send a coaching request.",
+  "start_default_intro_body": "Use this page to introduce how you coach, set expectations, and collect enough context to decide who you want to work with.",
+  "start_default_trust_note": "This request goes directly to the coach so they can decide whether the fit is right before starting together.",
+  "start_default_form_intro": "Share a few quick answers so the coach knows what you need help with."
 }

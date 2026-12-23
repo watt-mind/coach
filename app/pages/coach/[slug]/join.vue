@@ -53,6 +53,7 @@
   type CoachJoinExperience = {
     coach: {
       name: string
+      headlineName?: string | null
       image?: string | null
       brand?: string | null
       headline?: string | null
@@ -60,14 +61,14 @@
       profileUrl?: string | null
     }
     joinPage: {
-      headline: string
-      intro: string
-      ctaLabel: string
-      welcomeTitle: string
+      headline?: string | null
+      intro?: string | null
+      ctaLabel?: string | null
+      welcomeTitle?: string | null
       welcomeBody?: string | null
-      trustTitle: string
-      trustNote: string
-      unavailableMessage: string
+      trustTitle?: string | null
+      trustNote?: string | null
+      unavailableMessage?: string | null
       steps: Array<{ id: string; title: string; description: string }>
       faq: Array<{ id: string; question: string; answer: string }>
     }
@@ -114,7 +115,7 @@
 
   const joinExperience = computed((): CoachJoinExperience | null => {
     const join = joinPayload.value?.join
-    if (!join?.coach?.name || !join.joinPage?.headline || !join.proof) return null
+    if (!join?.coach?.name || !join.joinPage || !join.proof) return null
     return join
   })
 

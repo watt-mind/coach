@@ -52,4 +52,21 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
       expect.objectContaining({ select: expect.objectContaining({ userId: true }) })
     )
   })
+  it("asks for an FTP instead of assuming one for W' balance", async () => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      date: new Date('2026-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: null } as any)
+
+    const result = await (handler as any)({
+      body: {
+        analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', field: 'w_balance' }
+      }
+    })
+
+    expect(result.unsupportedReason).toContain('Set an FTP')
+  })
 })

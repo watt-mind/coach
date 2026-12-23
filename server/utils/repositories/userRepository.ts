@@ -37,13 +37,8 @@ export const userRepository = {
    * 1. Look for a workout on or before the given date that has a recorded FTP.
    * 2. If found, use that workout's FTP (snapshot).
    * 3. If not found (e.g. date is before first workout), use the current user FTP.
-   * 4. Fallback to default (e.g. 200W) if nothing is set.
+   * 4. Return null if nothing is set; an assumed FTP would produce a made-up load.
    */
-  async getFtpForDate(userId: string, date: Date): Promise<number> {
-    return (await this.findFtpForDate(userId, date)) ?? 200
-  },
-
-  /** Like getFtpForDate, but null instead of an assumed value when no FTP is known. */
   async findFtpForDate(userId: string, date: Date): Promise<number | null> {
     // 1. Try to find the most recent workout before or on this date with an FTP
     const workout = await prisma.workout.findFirst({

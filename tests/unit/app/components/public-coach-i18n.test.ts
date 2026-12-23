@@ -57,6 +57,20 @@ describe('public coach pages translations (CW-540)', () => {
     expect(keys.filter((key) => !(key in messages('en')))).toEqual([])
   })
 
+  it('translates the texts the coach has not written (CW-1160)', async () => {
+    const joinPage = { steps: [], faq: [] }
+    const mount = (headlineName: string | null) =>
+      mountSuspended(CoachJoinPage, {
+        props: { ...props, coach: { ...props.coach, headlineName }, joinPage }
+      })
+
+    const text = (await mount('Jane')).text()
+    expect(text).toContain('[join_default_headline]')
+    expect(text).toContain('[join_default_welcome_body]')
+    expect(text).toContain('[join_default_trust_note]')
+    expect((await mount(null)).find('h1').text()).toBe('[join_badge]')
+  })
+
   it('translates the page chrome and leaves the coach copy alone', async () => {
     const wrapper = await mountSuspended(CoachJoinPage, { props })
     const text = wrapper.text()

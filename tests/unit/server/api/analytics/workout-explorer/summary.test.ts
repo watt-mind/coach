@@ -134,6 +134,17 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(mmp.annotations[0].label).toBe('FTP 220W')
   })
 
+  it('asks for an FTP instead of assuming one for surges', async () => {
+    state.settings = { athlete: { ftp: null } }
+
+    const surges = await run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'surge_cost_profile'
+    })
+
+    expect(surges).toMatchObject({ datasets: [], unsupportedReason: 'Set an FTP to see surges.' })
+  })
+
   it('denies an unrelated viewer before reading any settings', async () => {
     state.settings = { athlete: settings(220, 150) }
 

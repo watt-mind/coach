@@ -94,10 +94,10 @@
 
               <div class="space-y-3">
                 <h1 class="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                  {{ startExperience.startPage.settings.headline }}
+                  {{ startExperience.startPage.settings.headline || defaultHeadline }}
                 </h1>
                 <p class="max-w-2xl text-base leading-7 text-slate-300">
-                  {{ startExperience.startPage.settings.intro }}
+                  {{ startExperience.startPage.settings.intro || t('start_default_intro') }}
                 </p>
               </div>
 
@@ -238,6 +238,10 @@
       }
     }
     return value
+  })
+  const defaultHeadline = computed(() => {
+    const coach = startExperience.value?.coach?.headlineName
+    return coach ? t.value('start_default_headline', { coach }) : t.value('start_eyebrow')
   })
   const viewer = computed(
     () => (data.value as any)?.viewer || { isOwner: false, isAuthenticated: false }
@@ -522,7 +526,7 @@
     if (section.type === 'intro') {
       return renderTextSection(
         section.headline || section.title || t.value('welcome'),
-        startExperience.value?.startPage?.introBody,
+        startExperience.value?.startPage?.introBody || t.value('start_default_intro_body'),
         section.intro
       )
     }
@@ -567,7 +571,10 @@
         testimonial: null
       }
       const eyebrow = section.content?.eyebrow || t.value('trust')
-      const trustBody = section.content?.body || startExperience.value?.startPage?.trustNote
+      const trustBody =
+        section.content?.body ||
+        startExperience.value?.startPage?.trustNote ||
+        t.value('start_default_trust_note')
       return h('section', { class: sectionGradientClass }, [
         h(
           'div',
@@ -959,7 +966,9 @@
           section.title ||
           startExperience.value?.startPage?.form?.title ||
           t.value('request_coaching'),
-        section.intro || startExperience.value?.startPage?.form?.intro
+        section.intro ||
+          startExperience.value?.startPage?.form?.intro ||
+          t.value('start_default_form_intro')
       ),
       h('div', { class: 'mt-5 space-y-4' }, [
         ...fields.map((field: any) =>

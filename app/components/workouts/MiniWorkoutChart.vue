@@ -577,7 +577,7 @@
   }
 
   function getHeartRateReference() {
-    return Number(effectiveSportSettings.value?.lthr || 0) || 200
+    return Number(effectiveSportSettings.value?.lthr || 0) || 0
   }
 
   function getPowerReference() {
@@ -806,6 +806,9 @@
     const units = String(normalized.units || '')
       .trim()
       .toLowerCase()
+
+    // Without a threshold heart rate, the step is drawn at its default height.
+    if (['bpm', 'hr_zone', 'zone'].includes(units) && !getHeartRateReference()) return null
 
     if (units === 'bpm') {
       if (normalized.range) {
