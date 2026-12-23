@@ -32,7 +32,8 @@ function scrubSentryData<T>(value: T, seen = new WeakMap<object, unknown>(), dep
 
   // Sentry turns these into short labels itself, and a copy would not work as one.
   const isBrowserObject =
-    (value as unknown) === window || value instanceof Node || value instanceof Event
+    typeof window !== 'undefined' &&
+    ((value as unknown) === window || value instanceof Node || value instanceof Event)
   if (isBrowserObject) return value
   if (depth >= MAX_SCRUB_DEPTH) return (Array.isArray(value) ? '[Array]' : '[Object]') as T
 
