@@ -7,15 +7,16 @@ export const trainingBlockRepository = {
     options: {
       include?: T
       select?: Prisma.TrainingBlockSelect
-    } = {}
+    } = {},
+    tx: Prisma.TransactionClient = prisma
   ) {
     if (options.select) {
-      return prisma.trainingBlock.findUnique({
+      return tx.trainingBlock.findUnique({
         where: { id },
         select: options.select
       })
     }
-    return prisma.trainingBlock.findUnique({
+    return tx.trainingBlock.findUnique({
       where: { id },
       include: options.include
     }) as unknown as Promise<Prisma.TrainingBlockGetPayload<{ include: T }> | null>

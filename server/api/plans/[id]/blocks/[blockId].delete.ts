@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Shift subsequent blocks backward
-    await shiftPlanDates(planId!, existingBlock.order, deltaDays)
+    await shiftPlanDates(planId!, existingBlock.order, deltaDays, tx)
 
     // 3. Decrement order for subsequent blocks
     await trainingBlockRepository.updateMany(
