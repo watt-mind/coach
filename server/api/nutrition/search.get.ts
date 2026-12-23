@@ -17,7 +17,8 @@ defineRouteMeta({
       {
         name: 'limit',
         in: 'query',
-        schema: { type: 'integer', default: 10 }
+        description: 'Clamped to 1-50.',
+        schema: { type: 'integer', default: 10, minimum: 1, maximum: 50 }
       }
     ]
   }
@@ -37,7 +38,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const limit = limitRaw ? parseInt(limitRaw as string, 10) : 10
+  const requested = parseInt(limitRaw as string, 10)
+  const limit = Number.isNaN(requested) ? 10 : Math.min(Math.max(requested, 1), 50)
   const items = await nutritionDatabaseService.searchFoodDatabase(q, limit)
 
   // Drop items the database has no energy or macro data for. Their zeros are

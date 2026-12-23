@@ -217,4 +217,16 @@ describe('GET /api/wellness/trend', () => {
       expect.objectContaining({ weight: 68, spO2: 98, systolic: 115, stress: 0, mood: 7 })
     ])
   })
+
+  it.each([
+    ['2026-03-11', '2026-03-05'],
+    ['2016-01-01', '2026-03-11']
+  ])('rejects a reversed or oversized range (%s to %s)', async (startDate, endDate) => {
+    const handler = await getHandler()
+
+    await expect(handler({ query: { startDate, endDate } } as any)).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(wellnessRepository.getForUser).not.toHaveBeenCalled()
+  })
 })
