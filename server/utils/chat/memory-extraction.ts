@@ -14,7 +14,11 @@ const memoryCandidateSchema = z.object({
   category: z.enum(['PREFERENCE', 'GOAL', 'CONSTRAINT', 'PROFILE', 'COMMUNICATION', 'TEMPORARY']),
   confidence: z.number().min(0).max(1).default(0.5),
   sensitive: z.boolean().default(false),
-  rationale: z.string().max(200).optional()
+  rationale: z.string().max(200).optional(),
+  restatesId: z
+    .string()
+    .optional()
+    .describe('Id of the existing memory that already states this same prohibition')
 })
 
 const memoryExtractionSchema = z.object({
@@ -22,9 +26,16 @@ const memoryExtractionSchema = z.object({
   candidates: z.array(memoryCandidateSchema).max(6).default([])
 })
 
-function formatExistingMemoryList(memories: Array<{ scope: string; content: string }>) {
+type ExistingMemory = { id?: string; scope: 'GLOBAL' | 'ROOM'; content: string }
+
+function formatExistingMemoryList(memories: ExistingMemory[]) {
   if (!memories.length) return '(none)'
-  return memories.map((memory) => `- [${memory.scope}] ${memory.content}`).join('\n')
+  return memories
+    .map((memory) => {
+      const id = memory.id ? ` (id: ${memory.id})` : ''
+      return `- [${memory.scope}]${id} ${memory.content}`
+    })
+    .join('\n')
 }
 
 function formatConversation(messages: Array<{ role: string; content: string }>) {
@@ -38,7 +49,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
   roomId?: string | null
   turnId?: string | null
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>
-  existingMemories?: Array<{ scope: 'GLOBAL' | 'ROOM'; content: string }>
+  existingMemories?: ExistingMemory[]
   modelId?: string
   operation?: string
   entityType?: string
@@ -80,6 +91,10 @@ Do not save:
 - facts already present in the existing memory list unless the new turn clearly updates them
 - verbose paraphrases; write concise canonical memory statements
 
+When the user repeats, in other words or another language, something they already told you never
+to do, return it with "restatesId" set to that memory's id. Set it only when both forbid the same
+thing about the same subject. If either one covers anything the other does not, leave it empty.
+
 Choose scope carefully:
 - GLOBAL: applies across chats
 - ROOM: only relevant to this chat thread
@@ -111,6 +126,11 @@ ${formatConversation(normalizedMessages)}`
           confidence: candidate.confidence,
           sensitive: candidate.sensitive,
           source: 'AUTO',
+          restatesMemoryId: input.existingMemories?.some(
+            (memory) => memory.id === candidate.restatesId
+          )
+            ? candidate.restatesId
+            : null,
           metadata: {
             extraction: 'llm',
             rationale: candidate.rationale || null

@@ -19,11 +19,17 @@ export type MemoryCandidate = {
   sensitive: boolean
   pinned?: boolean
   metadata?: Record<string, any>
+  /** An existing memory that states the same instruction in other words. */
+  restatesMemoryId?: string | null
 }
 
 const ACTIVE_MEMORY_STATUS: UserMemoryStatus = 'ACTIVE'
 const PROMPT_GLOBAL_LIMIT = 8
 const PROMPT_ROOM_LIMIT = 4
+/** Prohibitions may take more than the usual global slots, so that none is dropped (CW-609). */
+const PROMPT_PROHIBITION_LIMIT = 20
+/** Slots kept for other global memories however many prohibitions there are. */
+const PROMPT_MIN_OTHER_LIMIT = 4
 
 /**
  * How long a TEMPORARY memory stays eligible for the prompt.
@@ -100,6 +106,22 @@ export function inferMemoryCategory(content: string): UserMemoryCategory {
   return 'TEMPORARY'
 }
 
+const PROHIBITION_CATEGORIES: ReadonlySet<UserMemoryCategory> = new Set<UserMemoryCategory>([
+  'PREFERENCE',
+  'CONSTRAINT',
+  'COMMUNICATION'
+])
+
+// English, French, German, Spanish, Italian and Hungarian. A memory that is missed here is only
+// ranked and saved like any other.
+const PROHIBITION_PATTERN =
+  /(?<!\p{L})(never|do not|don['’]t|must not|not allowed|forbidden|no longer|interdit\p{L}*|jamais|ne (plus|pas)|niemals|nie|verboten|nunca|prohibid[oa]|vietato|mai più|soha|tilos)(?!\p{L})/iu
+
+/** An instruction about something the coach must not do. */
+export function isProhibitionMemory(memory: { category: UserMemoryCategory; content: string }) {
+  return PROHIBITION_CATEGORIES.has(memory.category) && PROHIBITION_PATTERN.test(memory.content)
+}
+
 export function isSensitiveMemoryContent(content: string) {
   return /\b(injury|injured|pain|medical|health|surgery|illness|allergy|menstru|pregnan|anxiety|depression)\b/i.test(
     content
@@ -152,6 +174,7 @@ export function buildMemoryCandidate(input: {
   sensitive?: boolean
   pinned?: boolean
   metadata?: Record<string, any>
+  restatesMemoryId?: string | null
 }): MemoryCandidate {
   const content = input.content.trim()
   const category = input.category || inferMemoryCategory(content)
@@ -166,7 +189,8 @@ export function buildMemoryCandidate(input: {
     source: input.source,
     sensitive,
     pinned: !!input.pinned,
-    metadata: input.metadata || {}
+    metadata: input.metadata || {},
+    ...(input.restatesMemoryId ? { restatesMemoryId: input.restatesMemoryId } : {})
   }
 }
 
@@ -207,18 +231,32 @@ class UserMemoryService {
     options: { touchConfirmedAt?: boolean } = {}
   ) {
     const now = new Date()
-    const existing = await prisma.userMemory.findFirst({
+    const sameOwner = {
+      userId,
+      scope: candidate.scope,
+      roomId: candidate.scope === 'ROOM' ? candidate.roomId || null : null
+    }
+    const exact = await prisma.userMemory.findFirst({
       where: {
-        userId,
+        ...sameOwner,
         normalizedKey: candidate.normalizedKey,
-        scope: candidate.scope,
-        ...(candidate.scope === 'ROOM' ? { roomId: candidate.roomId || null } : { roomId: null }),
         status: {
           in: ['ACTIVE', 'ARCHIVED']
         }
       },
       orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
     })
+
+    // A reworded prohibition replaces the one it repeats. Both must read as prohibitions, so a
+    // wrong match cannot overwrite any other kind of memory.
+    let restated: UserMemory | null = null
+    if (!exact && candidate.restatesMemoryId && isProhibitionMemory(candidate)) {
+      const match = await prisma.userMemory.findFirst({
+        where: { ...sameOwner, id: candidate.restatesMemoryId, status: ACTIVE_MEMORY_STATUS }
+      })
+      if (match && isProhibitionMemory(match)) restated = match
+    }
+    const existing = exact || restated
 
     const data: Prisma.UserMemoryUncheckedCreateInput = {
       userId,
@@ -244,9 +282,19 @@ class UserMemoryService {
       }
     }
 
+    // Wording the athlete saved themselves is not replaced by an automatic extraction.
+    if (restated && candidate.source === 'AUTO' && restated.source !== 'AUTO') {
+      const memory = await prisma.userMemory.update({
+        where: { id: restated.id },
+        data: { lastConfirmedAt: now }
+      })
+      return { memory, created: false, updated: true }
+    }
+
     const memory = await prisma.userMemory.update({
       where: { id: existing.id },
       data: {
+        ...(restated ? { normalizedKey: candidate.normalizedKey, lastConfirmedAt: now } : {}),
         content: candidate.content,
         category: candidate.category,
         confidence: Math.max(existing.confidence, candidate.confidence),
@@ -257,7 +305,16 @@ class UserMemoryService {
         roomId: candidate.scope === 'ROOM' ? candidate.roomId || null : null,
         metadata: {
           ...(((existing.metadata as any) || {}) ?? {}),
-          ...candidate.metadata
+          ...candidate.metadata,
+          // Kept so that a wrong match can be undone.
+          ...(restated
+            ? {
+                previousContents: [
+                  ...((restated.metadata as any)?.previousContents || []),
+                  restated.content
+                ]
+              }
+            : {})
         } as Prisma.InputJsonValue,
         ...(options.touchConfirmedAt ? { lastConfirmedAt: now } : {})
       }
@@ -421,15 +478,18 @@ class UserMemoryService {
     const promptEligible = (memories: UserMemory[]) =>
       memories.filter((memory) => !isStaleTemporaryMemory(memory, now))
 
-    const globalMemories = promptEligible(
+    const rankedGlobal = promptEligible(
       await this.listMemories({
         userId: params.userId,
         scope: 'GLOBAL',
         roomId: null
       })
-    )
-      .sort((left, right) => rankMemory(right) - rankMemory(left))
-      .slice(0, PROMPT_GLOBAL_LIMIT)
+    ).sort((left, right) => rankMemory(right) - rankMemory(left))
+    const prohibitions = rankedGlobal.filter(isProhibitionMemory).slice(0, PROMPT_PROHIBITION_LIMIT)
+    const others = rankedGlobal
+      .filter((memory) => !isProhibitionMemory(memory))
+      .slice(0, Math.max(PROMPT_MIN_OTHER_LIMIT, PROMPT_GLOBAL_LIMIT - prohibitions.length))
+    const globalMemories = [...prohibitions, ...others]
 
     const roomMemories = params.roomId
       ? promptEligible(

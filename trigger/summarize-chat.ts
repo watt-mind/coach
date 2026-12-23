@@ -216,6 +216,7 @@ export const summarizeChatTask = task({
         roomId,
         messages: extractionMessages,
         existingMemories: existingMemories.map((memory) => ({
+          id: memory.id,
           scope: memory.scope,
           content: memory.content
         })),
