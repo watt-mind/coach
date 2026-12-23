@@ -135,4 +135,56 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       prisma
     )
   })
+
+  it('moves dates to follow the order written in the transaction', async () => {
+    const block = (id: string, startDate: string) => ({
+      id,
+      startDate: new Date(startDate),
+      durationWeeks: 2,
+      weeks: [{ id: `week-${id}` }]
+    })
+    const a = block('block-attacker-a', '2026-01-05T00:00:00.000Z')
+    const b = block('block-attacker-b', '2026-01-19T00:00:00.000Z')
+    const tx = { $executeRawUnsafe: vi.fn() }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(tx))
+    // Only the transaction client sees the uncommitted order.
+    vi.mocked(trainingBlockRepository.list).mockImplementation((async (
+      _planId: string,
+      _options: unknown,
+      client: unknown
+    ) => (client === tx ? [b, a] : [a, b])) as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'plan-attacker' },
+      body: {
+        blocks: [
+          { id: b.id, order: 0 },
+          { id: a.id, order: 1 }
+        ]
+      }
+    } as any)
+
+    expect(trainingBlockRepository.update).toHaveBeenCalledWith(
+      b.id,
+      { startDate: new Date('2026-01-05T00:00:00.000Z') },
+      tx
+    )
+    expect(trainingBlockRepository.update).toHaveBeenCalledWith(
+      a.id,
+      { startDate: new Date('2026-01-19T00:00:00.000Z') },
+      tx
+    )
+    const shifts = tx.$executeRawUnsafe.mock.calls.map(([sql, id]) => [
+      /"(TrainingWeek|PlannedWorkout)"/.exec(sql)![1],
+      /interval '(-?\d+) days'/.exec(sql)![1],
+      id
+    ])
+    expect(shifts).toEqual([
+      ['TrainingWeek', '-14', b.id],
+      ['PlannedWorkout', '-14', [`week-${b.id}`]],
+      ['TrainingWeek', '14', a.id],
+      ['PlannedWorkout', '14', [`week-${a.id}`]]
+    ])
+  })
 })

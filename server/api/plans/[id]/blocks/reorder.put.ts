@@ -55,12 +55,17 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Fetch reordered blocks to recalculate dates
-    const updatedBlocks = await trainingBlockRepository.list(planId!, {
-      orderBy: { order: 'asc' },
-      include: {
-        weeks: { orderBy: { weekNumber: 'asc' } }
-      }
-    })
+    // Read through the transaction so the new order is visible.
+    const updatedBlocks = await trainingBlockRepository.list(
+      planId!,
+      {
+        orderBy: { order: 'asc' },
+        include: {
+          weeks: { orderBy: { weekNumber: 'asc' } }
+        }
+      },
+      tx
+    )
 
     const currentCursor = new Date(plan.startDate!)
 
