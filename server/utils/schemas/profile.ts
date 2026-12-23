@@ -13,6 +13,15 @@ function finiteNumberOrNull(value: unknown) {
   return value
 }
 
+function isSupportedTimezone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const profileUpdateSchema = z.object({
   // Basic Settings
   name: z.preprocess(emptyStringToNull, z.string().min(2).nullable().optional()),
@@ -37,7 +46,10 @@ export const profileUpdateSchema = z.object({
   city: z.string().nullable().optional(),
   state: z.string().nullable().optional(),
   country: z.string().nullable().optional(),
-  timezone: z.string().nullable().optional(),
+  timezone: z.preprocess(
+    emptyStringToNull,
+    z.string().refine(isSupportedTimezone, 'Unsupported timezone').nullable().optional()
+  ),
   publicAuthorSlug: z.string().max(80).nullable().optional(),
   publicDisplayName: z.string().max(120).nullable().optional(),
   publicBio: z.string().max(4000).nullable().optional(),
