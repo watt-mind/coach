@@ -23,6 +23,9 @@ export default defineEventHandler(async (event) => {
     status: dbStatus === 'connected' ? 'ok' : 'error',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
+    commit: process.env.COMMIT_SHA || null,
+    // Which copy of a blue-green deployment answers (scripts/deploy/release.ts).
+    release: process.env.RELEASE_SERVICE?.match(/-(blue|green)$/)?.[1] ?? null,
     checks: {
       database: {
         status: dbStatus,

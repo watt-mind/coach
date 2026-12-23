@@ -1,0 +1,327 @@
+/**
+ * Blue-green releases of the web app (docs/04-guides/deployment.md).
+ *
+ *   node scripts/deploy/release.ts release <commit>
+ *   node scripts/deploy/release.ts rollback
+ *   node scripts/deploy/release.ts status
+ *
+ * Runs on Node 24 without dependencies, so the release job needs no install.
+ */
+import { appendFileSync } from 'node:fs'
+import https from 'node:https'
+import { pathToFileURL } from 'node:url'
+import { CHECK_HEADER, PRIORITY, parseConfig } from './config.ts'
+import type { Active, Color, ReleaseConfig } from './config.ts'
+import { Dokploy, readSettings, sleep } from './dokploy.ts'
+
+export interface Answer {
+  status: number
+  body: string
+}
+/** Asks the site for a page: from one copy if a color is given, otherwise as a visitor. */
+export type Ask = (path: string, color?: Color) => Promise<Answer>
+
+export interface Timing {
+  pollMs: number
+  startMs: number
+  switchMs: number
+  watchMs: number
+  drainMs: number
+}
+
+const other = (color: Color): Color => (color === 'blue' ? 'green' : 'blue')
+const isColor = (value: string | undefined): value is Color => value === 'blue' || value === 'green'
+const key = (color: Color, name: string) => `${color.toUpperCase()}_${name}`
+
+export function settingsFor(active: Active, workerTag: string): Record<string, string> {
+  const priority = (color: Color) => (active === color ? PRIORITY.active : PRIORITY.idle)
+  return {
+    ACTIVE_COLOR: active,
+    BLUE_PRIORITY: priority('blue'),
+    GREEN_PRIORITY: priority('green'),
+    WORKER_TAG: workerTag
+  }
+}
+
+/** The tag is `sha-<commit>`, or a branch name for the version from before the conversion. */
+const commitOf = (tag: string | undefined) => tag?.match(/^sha-([0-9a-f]{40})$/)?.[1]
+
+function parseHealth(answer: Answer) {
+  try {
+    const { status, commit, release } = JSON.parse(answer.body)
+    return { ok: answer.status === 200 && status === 'ok', commit, release }
+  } catch {
+    return { ok: false, commit: undefined, release: undefined }
+  }
+}
+
+export class Release {
+  private readonly dokploy: Pick<Dokploy, 'read' | 'apply'>
+  private readonly ask: Ask
+  private readonly timing: Timing
+  private readonly log: (line: string) => void
+
+  constructor(
+    dokploy: Pick<Dokploy, 'read' | 'apply'>,
+    ask: Ask,
+    timing: Timing,
+    log: (line: string) => void = console.log
+  ) {
+    this.dokploy = dokploy
+    this.ask = ask
+    this.timing = timing
+    this.log = log
+  }
+
+  private async state() {
+    const stack = await this.dokploy.read()
+    const settings = readSettings(stack.env)
+    const active = settings.ACTIVE_COLOR
+    if (!isColor(active) && active !== 'legacy') {
+      throw new Error(
+        'The stack is not converted to blue-green yet: run the "prepare" action first.'
+      )
+    }
+    if (stack.composeStatus === 'running') {
+      throw new Error('Another deployment is running in Dokploy. Try again when it has finished.')
+    }
+    return { settings, active: active as Active }
+  }
+
+  async status() {
+    const { settings, active } = await this.state()
+    this.log(`Active: ${active}`)
+    for (const color of ['blue', 'green'] as const) {
+      this.log(
+        `  ${color}: ${settings[key(color, 'TAG')]}, copies: ${settings[key(color, 'REPLICAS')]}`
+      )
+    }
+    this.log(`  worker: ${settings.WORKER_TAG}`)
+  }
+
+  async release(commit: string) {
+    if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`Not a full commit id: ${commit}`)
+    const { settings, active } = await this.state()
+    const target = isColor(active) ? other(active) : 'blue'
+    return this.moveTo(target, `sha-${commit}`, active, settings)
+  }
+
+  async rollback() {
+    const { settings, active } = await this.state()
+    if (!isColor(active)) throw new Error('There is no release to roll back.')
+    const target = other(active)
+    const tag = settings[key(target, 'TAG')]
+    if (commitOf(tag)) return this.moveTo(target, tag!, active, settings)
+
+    if (!settings.LEGACY_TAG) throw new Error('There is no previous version.')
+    this.log('Going back to the version from before the conversion.')
+    await this.dokploy.apply(settingsFor('legacy', settings.LEGACY_TAG), 'Rollback to legacy')
+    if (
+      !(await this.until((health) => health.ok && !isColor(health.release), this.timing.switchMs))
+    ) {
+      throw new Error('ATTENTION: the version from before the conversion does not answer.')
+    }
+    await this.stop(active)
+    return { commit: undefined, previous: commitOf(settings[key(active, 'TAG')]) }
+  }
+
+  private async moveTo(
+    target: Color,
+    tag: string,
+    active: Active,
+    settings: Record<string, string>
+  ) {
+    const commit = commitOf(tag)!
+    // After a failure the copy gets its old version back, so a rollback never picks the broken one.
+    const giveUp = () => this.stop(target, { [key(target, 'TAG')]: settings[key(target, 'TAG')]! })
+    this.log(`Visitors get ${active}. Starting ${commit} as ${target}.`)
+    try {
+      await this.dokploy.apply(
+        {
+          [key(target, 'TAG')]: tag,
+          [key(target, 'REPLICAS')]: '1',
+          [key(target, 'PRIORITY')]: PRIORITY.idle
+        },
+        `Start ${target} ${commit.slice(0, 7)}`
+      )
+      await this.checkCopy(target, commit)
+    } catch (error) {
+      await giveUp()
+      throw new Error(`${message(error)} Visitors were not affected: they still get ${active}.`, {
+        cause: error
+      })
+    }
+
+    this.log(`${target} passed its checks. Moving visitors and the worker to it.`)
+    const serves = (health: ReturnType<typeof parseHealth>) =>
+      health.ok && health.commit === commit && health.release === target
+    try {
+      await this.dokploy.apply(
+        settingsFor(target, tag),
+        `Switch to ${target} ${commit.slice(0, 7)}`
+      )
+      if (!(await this.until(serves, this.timing.switchMs, undefined, true))) {
+        throw new Error(`Visitors did not get ${target}.`)
+      }
+      await this.watch()
+    } catch (error) {
+      this.log(`${message(error)} Going back to ${active}.`)
+      await this.dokploy.apply(settingsFor(active, settings.WORKER_TAG!), `Back to ${active}`)
+      const back = await this.until(
+        (health) =>
+          health.ok && (isColor(active) ? health.release === active : !isColor(health.release)),
+        this.timing.switchMs
+      )
+      if (!back)
+        throw new Error(`ATTENTION: visitors could not be moved back to ${active}.`, {
+          cause: error
+        })
+      await giveUp()
+      throw new Error(`The release of ${commit} failed. Visitors get ${active} again.`, {
+        cause: error
+      })
+    }
+
+    this.log(`Visitors get ${target} (${commit}).`)
+    if (isColor(active)) {
+      await sleep(this.timing.drainMs)
+      await this.stop(active)
+    }
+    return {
+      commit,
+      previous: commitOf(isColor(active) ? settings[key(active, 'TAG')] : settings.LEGACY_TAG)
+    }
+  }
+
+  /** An idle copy uses about 1 GB of memory, so it does not keep running. A rollback starts it again. */
+  private async stop(color: Color, changes: Record<string, string> = {}) {
+    this.log(`Stopping ${color}.`)
+    try {
+      await this.dokploy.apply({ ...changes, [key(color, 'REPLICAS')]: '0' }, `Stop ${color}`)
+    } catch (error) {
+      this.log(`${color} could not be stopped. It gets no visitors. ${message(error)}`)
+    }
+  }
+
+  private async checkCopy(color: Color, commit: string) {
+    const ready = await this.until(
+      (health) => health.ok && health.commit === commit && health.release === color,
+      this.timing.startMs,
+      color
+    )
+    if (!ready) throw new Error(`${color} did not become healthy with commit ${commit}.`)
+    const page = await this.ask('/login', color)
+    if (page.status !== 200 || !page.body.includes('__nuxt')) {
+      throw new Error(`The login page of ${color} does not work (HTTP ${page.status}).`)
+    }
+  }
+
+  /**
+   * True once three answers in a row are right. With `failFast`, false once three in a
+   * row fail: right after the switch the old version still answers, but an error is final.
+   */
+  private async until(
+    right: (health: ReturnType<typeof parseHealth>) => boolean,
+    timeoutMs: number,
+    color?: Color,
+    failFast = false
+  ) {
+    const deadline = Date.now() + timeoutMs
+    let inARow = 0
+    let failed = 0
+    while (Date.now() < deadline) {
+      const answer = await this.ask('/api/health', color).catch(() => null)
+      const health = answer && parseHealth(answer)
+      inARow = health && right(health) ? inARow + 1 : 0
+      failed = health?.ok ? 0 : failed + 1
+      if (inARow === 3) return true
+      if (failFast && failed === 3) return false
+      await sleep(this.timing.pollMs)
+    }
+    return false
+  }
+
+  /** One slow answer is no reason to go back, three in a row are. */
+  private async watch() {
+    const deadline = Date.now() + this.timing.watchMs
+    let failed = 0
+    while (Date.now() < deadline) {
+      const answer = await this.ask('/api/health').catch(() => null)
+      failed = answer && parseHealth(answer).ok ? 0 : failed + 1
+      if (failed === 3) throw new Error('The site stopped answering after the switch.')
+      await sleep(this.timing.pollMs)
+    }
+  }
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+export function askSite(config: ReleaseConfig): Ask {
+  const host = config.hosts[0]!
+  return (path, color) =>
+    new Promise((resolve, reject) => {
+      const request = https.get(
+        {
+          host: config.connectTo ?? host,
+          servername: host,
+          path,
+          // A new connection each time: a kept one could hide a problem from the checks.
+          agent: false,
+          timeout: 10_000,
+          headers: {
+            host,
+            'user-agent': 'coach-watts-release-check',
+            ...(color ? { [CHECK_HEADER]: color } : {})
+          }
+        },
+        (response) => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on('data', (chunk) => (body += chunk))
+          response.on('end', () => resolve({ status: response.statusCode ?? 0, body }))
+          response.on('error', reject)
+        }
+      )
+      request.on('timeout', () => request.destroy(new Error('timeout')))
+      request.on('error', reject)
+    })
+}
+
+async function main() {
+  const config = parseConfig(process.env.RELEASE_CONFIG)
+  const apiKey = process.env.DOKPLOY_API_KEY
+  if (!apiKey) throw new Error('DOKPLOY_API_KEY is not set for this GitHub environment.')
+
+  const release = new Release(
+    new Dokploy({ url: config.dokployUrl, apiKey, composeId: config.composeId }),
+    askSite(config),
+    {
+      pollMs: 2_000,
+      startMs: 10 * 60_000,
+      switchMs: 2 * 60_000,
+      watchMs: 30_000,
+      drainMs: (config.drainSeconds ?? 60) * 1_000
+    }
+  )
+
+  const [action, commit] = process.argv.slice(2)
+  if (action === 'status') return release.status()
+  if (action !== 'release' && action !== 'rollback') {
+    throw new Error('Use: release <commit>, rollback or status.')
+  }
+  const result =
+    action === 'release' ? await release.release(commit ?? '') : await release.rollback()
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `commit=${result.commit ?? ''}\nprevious=${result.previous ?? ''}\n`
+    )
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(`::error::${message(error)}`)
+    process.exitCode = 1
+  })
+}

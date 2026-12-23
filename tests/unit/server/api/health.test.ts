@@ -43,6 +43,17 @@ describe('GET /api/health', () => {
     expect(result.error).toBeUndefined()
   })
 
+  it('reports the commit and which copy answers', async () => {
+    queryRaw.mockResolvedValue([{ '?column?': 1 }])
+    vi.stubEnv('COMMIT_SHA', 'abc123')
+    vi.stubEnv('RELEASE_SERVICE', 'some-stack_app-green')
+
+    const handler = await getHandler()
+    expect(await handler({} as any)).toMatchObject({ commit: 'abc123', release: 'green' })
+
+    vi.unstubAllEnvs()
+  })
+
   it('sanitizes database errors in the 503 response and logs the full error', async () => {
     const sensitiveError = new Error(
       "Can't reach database server at `db.internal.example:5432` with password=supersecret"
