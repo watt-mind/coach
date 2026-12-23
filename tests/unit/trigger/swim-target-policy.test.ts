@@ -127,6 +127,18 @@ describe.each([
     }
     expect(validateCanonicalForDestination(structure, 'Swim', 'intervals')).toEqual([])
   })
+
+  it('skips pace as the replacement when the athlete has no swim threshold pace', async () => {
+    mocks.sportSettings.mockReset().mockResolvedValue({ lthr: 150, targetPolicy: powerFirst })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    const structure = mocks.templateUpdate.mock.calls[0]![0].data.structuredWorkout
+    for (const step of flatten(structure.steps)) {
+      expect(step.power).toBeUndefined()
+      expect(step.primaryTarget).toBe('heartRate')
+    }
+  })
 })
 
 describe('sport-specific target policy (CW-619)', () => {

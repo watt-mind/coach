@@ -1372,6 +1372,15 @@ export const metabolicService = {
   },
 
   /**
+   * Recalculates and saves the fueling plan of the user's local day that contains a completed
+   * workout. `Workout.date` is an instant, while `calculateFuelingPlanForDate` takes a calendar day.
+   */
+  async refreshFuelingPlanForWorkout(userId: string, workoutDate: Date) {
+    const localDate = getUserLocalDate(await getUserTimezone(userId), workoutDate)
+    return this.calculateFuelingPlanForDate(userId, localDate, { persist: true })
+  },
+
+  /**
    * Computes a daily fueling plan synchronously.
    * Optional persistence keeps backward compatibility while enabling real-time on-demand generation.
    *

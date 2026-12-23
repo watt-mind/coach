@@ -42,7 +42,7 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn()
+    refreshFuelingPlanForWorkout: vi.fn()
   }
 }))
 

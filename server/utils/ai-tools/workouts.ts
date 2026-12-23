@@ -741,9 +741,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         try {
           if (await isNutritionTrackingEnabled(userId)) {
-            await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
           }
         } catch (err) {
           console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)

@@ -110,10 +110,13 @@ export default defineEventHandler(async (event) => {
 
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        const targetDate = new Date(updatedWorkout?.date || plannedWorkout.date)
-        await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-          persist: true
-        })
+        if (updatedWorkout) {
+          await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
+        } else {
+          await metabolicService.calculateFuelingPlanForDate(userId, plannedWorkout.date, {
+            persist: true
+          })
+        }
       }
     } catch (err) {
       console.error('[PlannedWorkoutComplete] Failed to trigger regeneration:', err)

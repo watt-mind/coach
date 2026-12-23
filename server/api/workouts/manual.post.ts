@@ -130,9 +130,7 @@ export default defineEventHandler(async (event) => {
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-          persist: true
-        })
+        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
       }
     } catch (err) {
       console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)

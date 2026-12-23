@@ -439,7 +439,11 @@ export function resolveWorkoutTargeting(
   if (normalizeWorkoutSport(workoutType) === 'swim') {
     targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter((metric) => metric !== 'power')
     if (targetPolicy.primaryMetric === 'power') {
-      targetPolicy.primaryMetric = targetPolicy.fallbackOrder[0]!
+      // Pace can only be normalized against a threshold pace.
+      targetPolicy.primaryMetric =
+        targetPolicy.fallbackOrder.find(
+          (metric) => metric !== 'pace' || Number(sportSettings?.thresholdPace) > 0
+        ) || 'rpe'
     }
   }
 

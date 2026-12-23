@@ -871,7 +871,8 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
       'formatDateUTC',
       'getStartOfLocalDateUTC',
       'getEndOfLocalDateUTC',
-      'getTimestampDateKey'
+      'getTimestampDateKey',
+      'getUserLocalDate'
     ] as const) {
       vi.mocked(dateModule[name] as any).mockImplementation(actual[name])
     }
@@ -912,6 +913,18 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
 
     expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
     expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+  })
+
+  it.each(cases)('refreshes the local day of a %s %s', async (timezone, instant) => {
+    const dateModule = await import('../../../../../server/utils/date')
+    vi.mocked(dateModule.getUserTimezone).mockResolvedValue(timezone)
+    const calculate = vi
+      .spyOn(metabolicService, 'calculateFuelingPlanForDate')
+      .mockResolvedValue({ success: true } as any)
+
+    await metabolicService.refreshFuelingPlanForWorkout(userId, new Date(instant))
+
+    expect(calculate).toHaveBeenCalledWith(userId, day, { persist: true })
   })
 
   it.each(cases)('batched: counts a %s %s on the local day', async (timezone, instant) => {
