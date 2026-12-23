@@ -203,7 +203,7 @@ Workflow: [`.github/workflows/e2e.yml`](../../.github/workflows/e2e.yml)
 
 - **Triggers**:
   - `workflow_dispatch` (Manual: Actions → **E2E** → Run workflow)
-  - `pull_request` targeting `master` branch
+  - `pull_request` targeting `develop` or `master`
   - `pull_request` labeled with `run-e2e`
-- **Runner**: Self-hosted runner `mac-mini-e2e` with label `e2e`.
+- **Runner**: GitHub-hosted `ubuntu-latest`.
 - **Artifacts**: HTML reports and trace logs are retained for 14 days on workflow completion.

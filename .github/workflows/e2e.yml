@@ -2,8 +2,8 @@ name: E2E
 
 # Runs on:
 # 1. Manual trigger (workflow_dispatch) with options for ref, with_lighthouse, or lighthouse_only
-# 2. Pull Requests targeting `master` (runs E2E + Lighthouse)
-# 3. Pull Requests labeled with `run-e2e` or `run-lighthouse`
+# 2. Pull Requests targeting `develop` (E2E) or `master` (E2E + Lighthouse)
+# 3. Pull Requests labeled `run-e2e` (other base branches) or `run-lighthouse` (adds Lighthouse)
 on:
   workflow_dispatch:
     inputs:
@@ -64,6 +64,7 @@ jobs:
        github.event.label.name == 'run-lighthouse') &&
       (github.event_name == 'workflow_dispatch' ||
        github.base_ref == 'master' ||
+       github.base_ref == 'develop' ||
        contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
        contains(github.event.pull_request.labels.*.name, 'run-lighthouse'))
 
