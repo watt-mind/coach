@@ -3,6 +3,7 @@ import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
 } from '../../../utils/intervals'
+import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -12,7 +13,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const now = new Date()
+  // PlannedWorkout.date is a calendar date, so the cutoff is the athlete's local day.
+  const today = getUserLocalDate(await getUserTimezone(userId))
 
   // Fetch user's Intervals integration
   const integration = await prisma.integration.findUnique({
@@ -30,7 +32,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId,
       date: {
-        gt: now
+        gt: today
       },
       managedBy: 'COACH_WATTS'
     }
@@ -58,7 +60,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId,
       date: {
-        gt: now
+        gt: today
       },
       managedBy: 'COACH_WATTS'
     }
@@ -71,9 +73,11 @@ export default defineEventHandler(async (event) => {
 
   if (integration) {
     try {
-      const startDate = now
-      const endDate = new Date(now)
-      endDate.setDate(endDate.getDate() + 180) // Check next 6 months
+      // The remote range is inclusive, so start tomorrow to keep today's events
+      const startDate = new Date(today)
+      startDate.setUTCDate(startDate.getUTCDate() + 1)
+      const endDate = new Date(today)
+      endDate.setUTCDate(endDate.getUTCDate() + 180) // Check next 6 months
 
       const remoteEvents = await fetchIntervalsPlannedWorkouts(integration, startDate, endDate)
 
@@ -115,6 +119,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
+    count: localDeleteResult.count,
     localCount: localDeleteResult.count,
     remoteOrphanCount: remoteDeleteCount
   }

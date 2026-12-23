@@ -50,25 +50,28 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const userId = (session.user as any).id
+  const userId: string = (session.user as any).id
 
   // 1. Clear Workout AI Analysis
-  const workoutsUpdate = await workoutRepository.updateMany(userId, {
-    aiAnalysis: null,
-    aiAnalysisJson: Prisma.DbNull,
-    aiAnalysisStatus: 'NOT_STARTED',
-    aiAnalyzedAt: null,
-    overallScore: null,
-    technicalScore: null,
-    effortScore: null,
-    pacingScore: null,
-    executionScore: null,
-    overallQualityExplanation: null,
-    technicalExecutionExplanation: null,
-    effortManagementExplanation: null,
-    pacingStrategyExplanation: null,
-    executionConsistencyExplanation: null
-  })
+  const workoutsUpdate = await workoutRepository.updateMany(
+    { userId },
+    {
+      aiAnalysis: null,
+      aiAnalysisJson: Prisma.DbNull,
+      aiAnalysisStatus: 'NOT_STARTED',
+      aiAnalyzedAt: null,
+      overallScore: null,
+      technicalScore: null,
+      effortScore: null,
+      pacingScore: null,
+      executionScore: null,
+      overallQualityExplanation: null,
+      technicalExecutionExplanation: null,
+      effortManagementExplanation: null,
+      pacingStrategyExplanation: null,
+      executionConsistencyExplanation: null
+    }
+  )
 
   // 2. Delete Activity Recommendations
   // Since we don't have a bulk delete in the repo yet, we'll use prisma but the pattern is established.

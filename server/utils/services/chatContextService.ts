@@ -7,12 +7,9 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
-import {
-  formatPromptDistance,
-  formatPromptHeight,
-  formatPromptWeight
-} from '../ai-prompt-format'
+import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -79,7 +76,7 @@ export async function buildAthleteContext(
         userId,
         status: 'ACTIVE'
       },
-      orderBy: { priority: 'desc' },
+      orderBy: { createdAt: 'asc' },
       select: {
         id: true,
         type: true,
@@ -139,7 +136,11 @@ export async function buildAthleteContext(
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
-  const currentGoals = filterGoalsForContext(activeGoals, userTimezone, todayDate)
+  const currentGoals = filterGoalsForContext(
+    sortGoalsByPriority(activeGoals),
+    userTimezone,
+    todayDate
+  )
 
   // 2. Fetch Recent Activity Data (Last 7 Days)
   const sevenDaysAgo = new Date(todayDate)

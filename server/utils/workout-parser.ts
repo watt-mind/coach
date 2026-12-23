@@ -128,16 +128,17 @@ export const WorkoutParser = {
       }
     }
 
-    // 3. Extract Duration: "10m", "30s", "1h"
-    const intervalsDurationMatch = text.match(/\b(\d+)([hms])\b/gi)
+    // 3. Extract Duration: "10m", "30s", "1h", and compound tokens such as "1h15m"
+    const intervalsDurationMatch = text.match(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?|\d+s)\b/gi)
     if (intervalsDurationMatch) {
       let totalSeconds = 0
       intervalsDurationMatch.forEach((match) => {
-        const val = parseInt(match.slice(0, -1), 10)
-        const unit = match.slice(-1).toLowerCase()
-        if (unit === 'h') totalSeconds += val * 3600
-        if (unit === 'm') totalSeconds += val * 60
-        if (unit === 's') totalSeconds += val
+        for (const [, amount, unit] of match.matchAll(/(\d+)([hms])/gi)) {
+          const val = parseInt(amount || '0', 10)
+          if (unit?.toLowerCase() === 'h') totalSeconds += val * 3600
+          else if (unit?.toLowerCase() === 'm') totalSeconds += val * 60
+          else totalSeconds += val
+        }
         text = text.replace(match, '').trim()
       })
       step.durationSeconds = totalSeconds
@@ -185,9 +186,20 @@ export const WorkoutParser = {
       }
     }
 
-    // Absolute values: "200w", "150bpm"
-    const wattMatch = text.match(/(\d+)w/i)
-    if (wattMatch) {
+    // Absolute values: "200w", "200-220w", "150bpm"
+    const wattRangeMatch = text.match(/(ramp\s+)?(\d+)\s*-\s*(\d+)\s*w\b/i)
+    const wattMatch = wattRangeMatch ? null : text.match(/(\d+)w/i)
+    if (wattRangeMatch) {
+      step.power = {
+        range: {
+          start: parseInt(wattRangeMatch[2] || '0', 10),
+          end: parseInt(wattRangeMatch[3] || '0', 10)
+        },
+        ramp: Boolean(wattRangeMatch[1]),
+        units: 'w'
+      }
+      text = text.replace(wattRangeMatch[0], '').trim()
+    } else if (wattMatch) {
       step.power = { value: parseInt(wattMatch[1] || '0', 10), units: 'w' }
       text = text.replace(wattMatch[0] || '', '').trim()
     }
@@ -291,7 +303,9 @@ export const WorkoutParser = {
       }
 
       if (step.power) {
-        if (step.power.range) {
+        if (step.power.range && step.power.units === 'w') {
+          line += `${step.power.ramp ? 'ramp ' : ''}${step.power.range.start}-${step.power.range.end}w `
+        } else if (step.power.range) {
           line += `${step.power.ramp ? 'ramp ' : ''}${Math.round(step.power.range.start * 100)}-${Math.round(step.power.range.end * 100)}% `
         } else if (step.power.value) {
           if (step.power.units === 'w') line += `${step.power.value}w `

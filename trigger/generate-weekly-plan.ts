@@ -30,6 +30,7 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { buildWorkoutCleanupQuery } from '../server/utils/plans/cleanup'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -334,7 +335,7 @@ export async function runGenerateWeeklyPlan(payload: {
         userId,
         status: 'ACTIVE'
       },
-      orderBy: { priority: 'desc' },
+      orderBy: { createdAt: 'asc' },
       select: {
         id: true,
         type: true,
@@ -387,7 +388,11 @@ export async function runGenerateWeeklyPlan(payload: {
     throw new Error('User not found')
   }
 
-  const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, alignedWeekStart)
+  const activeGoals = filterGoalsForContext(
+    sortGoalsByPriority(rawActiveGoals),
+    timezone,
+    alignedWeekStart
+  )
 
   // Calculate Age
   const userAge = calculateAge(user?.dob)

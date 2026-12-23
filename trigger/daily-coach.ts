@@ -18,14 +18,12 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { dispatchTask } from '../server/utils/task-dispatcher'
-import {
-  formatPromptHeight,
-  formatPromptWeight
-} from '../server/utils/ai-prompt-format'
+import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 
 const suggestionSchema = {
   type: 'object',
@@ -154,7 +152,7 @@ export const dailyCoachTask = task({
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -170,7 +168,11 @@ export const dailyCoachTask = task({
         where: { userId_channel: { userId, channel: 'EMAIL' } }
       })
     ])
-    const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayDateOnly)
+    const activeGoals = filterGoalsForContext(
+      sortGoalsByPriority(rawActiveGoals),
+      timezone,
+      todayDateOnly
+    )
     const priorHrvValues = recentWellness
       .filter((metric) => metric.date.getTime() < todayDateOnly.getTime())
       .map((metric) => metric.hrv)

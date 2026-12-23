@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { WorkoutConverter } from '../../../../server/utils/workout-converter'
 import { WorkoutParser } from '../../../../server/utils/workout-parser'
 
 describe('WorkoutParser', () => {
@@ -48,5 +49,47 @@ describe('WorkoutParser', () => {
 
     expect(steps[0]?.distance).toBe(400)
     expect(steps[0]?.name).toBe('Easy Z1')
+  })
+
+  it.each([
+    ['1h15m', 4500],
+    ['1m30s', 90],
+    ['1h10m30s', 4230],
+    ['1h', 3600],
+    ['90s', 90]
+  ])('parses the duration token %s', (token, seconds) => {
+    const [step] = WorkoutParser.parseIntervalsICU(`- Endurance ${token} 65%`)
+
+    expect(step?.durationSeconds).toBe(seconds)
+    expect(step?.name).toBe('Endurance')
+    expect(step?.power).toMatchObject({ value: 0.65, units: '%' })
+  })
+
+  it('parses watt ranges', () => {
+    const [step] = WorkoutParser.parseIntervalsICU('- Tempo 20m 200-220w 90rpm')
+
+    expect(step?.name).toBe('Tempo')
+    expect(step?.cadence).toBe(90)
+    expect(step?.power).toEqual({ range: { start: 200, end: 220 }, ramp: false, units: 'w' })
+  })
+
+  it('reads back the text the Intervals serializer writes', () => {
+    const steps = [
+      {
+        type: 'Active',
+        name: 'Endurance',
+        durationSeconds: 4500,
+        power: { value: 180, units: 'w' }
+      },
+      {
+        type: 'Active',
+        name: 'Tempo',
+        durationSeconds: 90,
+        power: { range: { start: 200, end: 220 }, units: 'w' }
+      }
+    ]
+    const text = WorkoutConverter.toIntervalsICU({ title: 'Ride', type: 'Ride', steps } as any)
+
+    expect(WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })).toMatchObject(steps)
   })
 })

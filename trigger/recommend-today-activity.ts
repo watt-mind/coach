@@ -25,6 +25,7 @@ import { metabolicService } from '../server/utils/services/metabolicService'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -327,7 +328,7 @@ export async function runRecommendTodayActivity(payload: {
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -434,7 +435,11 @@ export async function runRecommendTodayActivity(payload: {
         endDate: today
       })
     ])
-    const activeGoals = filterGoalsForContext(rawActiveGoals, userTimezone, today)
+    const activeGoals = filterGoalsForContext(
+      sortGoalsByPriority(rawActiveGoals),
+      userTimezone,
+      today
+    )
 
     // Identify primary workout for linking (DB only allows 1:1) and logic fallback
     const primaryPlannedWorkout = plannedWorkouts[0] || null
