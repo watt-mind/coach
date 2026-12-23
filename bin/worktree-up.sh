@@ -184,24 +184,38 @@ ensure_db_container
 # invite the next reader to assume coverage that was not there.
 assert_safe_db "$DB_TEMPLATE"
 
+# A template that is merely behind is still cloned: the migrate step below
+# applies the difference. Only a divergent one is refused.
 TEMPLATE_USABLE=0
+TEMPLATE_BEHIND=0
 if db_exists "$DB_TEMPLATE"; then
-  if check_db_migrations "$WT" "$DB_TEMPLATE"; then
-    TEMPLATE_USABLE=1
-  else
+  TEMPLATE_STATUS=0
+  check_db_migrations "$WT" "$DB_TEMPLATE" || TEMPLATE_STATUS=$?
+  if [[ "$TEMPLATE_STATUS" -eq 2 ]]; then
     warn "template $DB_TEMPLATE does not match prisma/migrations/ — refusing to clone it"
     list_migrations "never applied to the template:" "$MIG_MISSING"
     list_migrations "applied but not in git (phantom \`migrate dev --name\` migrations):" "$MIG_EXTRA"
     warn "  refresh it with: bin/worktree-warm.sh --rebuild"
     warn "  continuing from an empty database instead — correct, just slower"
+  else
+    TEMPLATE_USABLE=1
+    if [[ "$TEMPLATE_STATUS" -eq 1 ]]; then
+      TEMPLATE_BEHIND="$(printf '%s\n' "$MIG_MISSING" | wc -l | tr -d ' ')"
+    fi
   fi
+else
+  warn "no template database $DB_TEMPLATE — build one with: bin/worktree-warm.sh"
 fi
 
 FRESH_DB=0
 if db_exists "$DB"; then
   info "database $DB already exists"
 elif [[ "$TEMPLATE_USABLE" -eq 1 ]]; then
-  info "creating $DB from template $DB_TEMPLATE (migration history verified)"
+  if [[ "$TEMPLATE_BEHIND" -gt 0 ]]; then
+    info "creating $DB from template $DB_TEMPLATE, which is $TEMPLATE_BEHIND migration(s) behind this branch"
+  else
+    info "creating $DB from template $DB_TEMPLATE (migration history verified)"
+  fi
   create_db "$DB" "$DB_TEMPLATE"
   FRESH_DB=1
 else
@@ -284,7 +298,7 @@ $(info "ready")
   bin/worktree-dev.sh           # dev server on $PORT — NOT bare 'pnpm dev', which
                                 # ignores .env's PORT and binds 3099, the main checkout's
 
-  apply migrations that landed on $BASE_BRANCH:
+  apply this branch's migrations (merge $BASE_BRANCH first to get newer ones):
     pnpm exec prisma migrate deploy
   new migration (never 'prisma migrate dev --name' in automation — it prompts and invents migrations):
     pnpm exec prisma migrate dev --name my_change     # interactive shells only

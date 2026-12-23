@@ -65,7 +65,7 @@ Rules:
 
 - **Start the dev server with `bin/worktree-dev.sh`, never bare `pnpm dev`.** `nuxt.config.ts` pins `devServer.port: 3099` and Nuxt's CLI resolves the port before `.env` is read, so `pnpm dev` inside a worktree silently binds the _main checkout's_ port. `bin/worktree-dev.sh` exports the allocated `NUXT_PORT` and execs `pnpm dev` (extra arguments are passed through).
 - **Never hand-edit `.env`.** `worktree-up.sh` regenerates the database/port keys on every run and carries everything else over, so re-running is always safe. Keys you add yourself survive a refresh.
-- **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; to pick up migrations that landed on `develop`, just re-run it.
+- **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; re-running it applies the migrations present in the worktree's branch. Merging `develop` into the branch, to get newer ones, is a separate step.
 - **Re-run `bin/worktree-up.sh <TICKET>` whenever you are unsure** — it is idempotent and never touches uncommitted work.
 - **Tear down with `bin/worktree-down.sh <TICKET>`** after the PR merges: it drops the database and removes the worktree, and refuses if there are uncommitted changes or unpushed commits (`--force` overrides, `--delete-branch` also deletes the branch).
 - If `worktree-up.sh` reports a divergent database (history rows not in `prisma/migrations/`), do not patch it by hand — recreate it with the commands the error prints.

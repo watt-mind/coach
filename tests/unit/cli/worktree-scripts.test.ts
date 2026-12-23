@@ -1,0 +1,185 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+/**
+ * Runs the real bin/worktree-*.sh scripts in a throwaway repository with a
+ * local origin. `docker` and `pnpm` are stubs: a "database" is a file holding
+ * its applied migration names.
+ */
+
+const REPO_ROOT = resolve(__dirname, '../../..')
+const TEMPLATE = 'watts_wt_template'
+
+const DOCKER_STUB = `#!/usr/bin/env bash
+db_dir="$STUB_STATE/db"
+case "$1" in
+  info) exit 0 ;;
+  ps) echo watts-postgres; exit 0 ;;
+esac
+[[ "$*" == *pg_isready* ]] && exit 0
+# An interactive exec reads the caller's stdin.
+[[ "$2" == "-i" ]] && cat >/dev/null
+db=""
+prev=""
+for arg in "$@"; do
+  [[ "$prev" == "-d" ]] && db="$arg"
+  prev="$arg"
+done
+sql="$prev"
+echo "sql $sql" >>"$STUB_STATE/log"
+quoted() { printf '%s' "$sql" | cut -d'"' -f"$1"; }
+case "$sql" in
+  "SELECT 1 FROM pg_database"*)
+    name="\${sql#*datname=\\'}"
+    [[ -f "$db_dir/\${name%\\'}" ]] && echo 1
+    exit 0 ;;
+  "CREATE DATABASE"*TEMPLATE*)
+    [[ -n "\${STUB_FAIL_CLONE:-}" ]] && exit 1
+    cp "$db_dir/$(quoted 4)" "$db_dir/$(quoted 2)" ;;
+  "CREATE DATABASE"*) : >"$db_dir/$(quoted 2)" ;;
+  "DROP DATABASE"*) rm -f "$db_dir/$(quoted 2)" ;;
+  "ALTER DATABASE"*) mv "$db_dir/$(quoted 2)" "$db_dir/$(quoted 4)" ;;
+  "SELECT migration_name"*) cat "$db_dir/$db" ;;
+esac
+`
+
+const PNPM_STUB = `#!/usr/bin/env bash
+echo "pnpm $* CI=\${CI:-unset}" >>"$STUB_STATE/log"
+case "$*" in
+  install*) mkdir -p node_modules ;;
+  "exec prisma migrate deploy")
+    [[ -n "\${STUB_FAIL_MIGRATE:-}" ]] && exit 1
+    name="\${DATABASE_URL##*/}"
+    ls prisma/migrations >"$STUB_STATE/db/\${name%%\\?*}" ;;
+  "exec nuxt prepare") mkdir -p .nuxt && touch .nuxt/tsconfig.json ;;
+esac
+`
+
+let root: string
+let main: string
+let env: NodeJS.ProcessEnv
+
+function write(path: string, content: string) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+}
+
+function setDb(name: string, migrations: string[]) {
+  write(join(root, 'state/db', name), migrations.map((m) => `${m}\n`).join(''))
+}
+
+function readDb(name: string) {
+  const file = join(root, 'state/db', name)
+  return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : null
+}
+
+function stubLog() {
+  const file = join(root, 'state/log')
+  return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []
+}
+
+function run(script: string, args: string[] = [], extraEnv: NodeJS.ProcessEnv = {}) {
+  const result = spawnSync('bash', [join(main, 'bin', script), ...args], {
+    cwd: main,
+    env: { ...env, ...extraEnv },
+    encoding: 'utf8',
+    input: ''
+  })
+  return { status: result.status, output: `${result.stdout}${result.stderr}` }
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'worktree-scripts-'))
+  main = join(root, 'main')
+
+  env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^(CW_|GIT_|DATABASE_URL|CI$)/.test(key))
+  )
+  Object.assign(env, {
+    PATH: `${join(root, 'stubs')}:${process.env.PATH}`,
+    STUB_STATE: join(root, 'state'),
+    CW_WT_ROOT: join(root, 'wt'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'worktree-test',
+    GIT_AUTHOR_EMAIL: 'worktree-test@example.com',
+    GIT_COMMITTER_NAME: 'worktree-test',
+    GIT_COMMITTER_EMAIL: 'worktree-test@example.com'
+  })
+
+  mkdirSync(join(root, 'state/db'), { recursive: true })
+  for (const [name, body] of [
+    ['docker', DOCKER_STUB],
+    ['pnpm', PNPM_STUB]
+  ] as const) {
+    write(join(root, 'stubs', name), body)
+    chmodSync(join(root, 'stubs', name), 0o755)
+  }
+
+  cpSync(join(REPO_ROOT, 'bin'), join(main, 'bin'), { recursive: true })
+  write(join(main, 'prisma/migrations/001_init/migration.sql'), '')
+  write(join(main, 'prisma/migrations/002_more/migration.sql'), '')
+  write(join(main, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n')
+  write(join(main, 'package.json'), '{}\n')
+  write(join(main, 'nuxt.config.ts'), '\n')
+  write(join(main, 'scripts/seed-dev-user.ts'), '\n')
+  write(join(main, '.gitignore'), 'node_modules\n.nuxt\n.env\n')
+
+  git(root, 'init', '--quiet', '--bare', '--initial-branch=develop', 'origin.git')
+  git(main, 'init', '--quiet', '--initial-branch=develop')
+  git(main, 'add', '-A')
+  git(main, 'commit', '--quiet', '-m', 'initial')
+  git(main, 'remote', 'add', 'origin', join(root, 'origin.git'))
+  git(main, 'push', '--quiet', 'origin', 'develop')
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('worktree-up.sh template database', () => {
+  it('clones a template that is behind and applies the missing migrations', () => {
+    setDb(TEMPLATE, ['001_init'])
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'])
+
+    expect(status, output).toBe(0)
+    expect(output).toContain('1 migration(s) behind')
+    expect(stubLog()).toContain(`sql CREATE DATABASE "watts_wt_cw_101" TEMPLATE "${TEMPLATE}"`)
+    expect(readDb('watts_wt_cw_101')).toEqual(['001_init', '002_more'])
+  })
+
+  it('refuses a template with migrations that are not in git', () => {
+    setDb(TEMPLATE, ['001_init', '999_phantom'])
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'])
+
+    expect(status, output).toBe(0)
+    expect(stubLog().filter((line) => line.includes('TEMPLATE "'))).toEqual([])
+    expect(readDb('watts_wt_cw_101')).toEqual(['001_init', '002_more'])
+  })
+
+  it('says how to build a missing template', () => {
+    const { status, output } = run('worktree-up.sh', ['CW-101'])
+
+    expect(status, output).toBe(0)
+    expect(output).toContain(`no template database ${TEMPLATE}`)
+    expect(output).toContain('bin/worktree-warm.sh')
+  })
+})
