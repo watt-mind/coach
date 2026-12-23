@@ -388,8 +388,9 @@ export default defineEventHandler(async (event) => {
         stats.max_power = Math.max(...vals)
       }
       if (hasHr && !stats.avg_heartrate) {
-        const vals = hrStream!.slice(startIdx, endIdx + 1)
-        stats.avg_heartrate = vals.reduce((a, b) => a + b, 0) / vals.length
+        // 0 means the sensor sent no reading
+        const vals = hrStream!.slice(startIdx, endIdx + 1).filter((hr) => hr > 0)
+        if (vals.length) stats.avg_heartrate = vals.reduce((a, b) => a + b, 0) / vals.length
       }
       if (velocityStream && !stats.avg_pace) {
         const vals = velocityStream!.slice(startIdx, endIdx + 1)

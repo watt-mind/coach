@@ -37,4 +37,14 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(metrics.elevationGain).toBe(0)
     expect(metrics.vam).toBeNull()
   })
+
+  it('leaves heart-rate sensor gaps out of the average', () => {
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time: [0, 10, 20, 30], heartrate: [150, 0, 0, 150] },
+      0,
+      3
+    )
+
+    expect(metrics.averageHr).toBe(150)
+  })
 })

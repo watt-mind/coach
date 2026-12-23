@@ -1389,17 +1389,13 @@ export function calculateHeartRateRecovery(
 
   let recoveryIdx = -1
 
-  for (let i = maxIdx; i < times.length; i++) {
+  for (let i = maxIdx + 1; i < times.length; i++) {
+    // 0 means the sensor sent no reading
+    if (!(hrValues[i]! > 0)) continue
+    // If the readings end before 60s, this stays the last one
+    recoveryIdx = i
     const currentTime = times[i]
-    if (currentTime !== undefined && currentTime >= targetTime) {
-      recoveryIdx = i
-      break
-    }
-  }
-
-  // If workout ended before 60s, take last value
-  if (recoveryIdx === -1 && maxIdx < times.length - 1) {
-    recoveryIdx = times.length - 1
+    if (currentTime !== undefined && currentTime >= targetTime) break
   }
 
   if (recoveryIdx !== -1) {
