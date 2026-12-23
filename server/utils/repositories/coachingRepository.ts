@@ -93,6 +93,19 @@ async function getCoachInviteWithCoachByCode(code: string) {
   }
 }
 
+/** Close the open requests of a pair whose connection was made or ended some other way. */
+async function closePendingCoachingRequests(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string,
+  status: 'APPROVED' | 'CANCELLED'
+) {
+  await tx.coachingRequest.updateMany({
+    where: { coachId, athleteId, status: 'PENDING' },
+    data: { status, reviewedAt: new Date() }
+  })
+}
+
 export const coachingRepository = {
   // --- Relationship Management ---
 
@@ -415,11 +428,28 @@ export const coachingRepository = {
   },
 
   async removeRelationship(coachId: string, athleteId: string) {
-    return (prisma as any).coachingRelationship.deleteMany({
-      where: {
-        coachId,
-        athleteId
+    return await prisma.$transaction(async (tx) => {
+      // Waits for a review in progress, so a relationship it creates is removed here too.
+      await tx.$queryRaw`
+        SELECT "id" FROM "CoachingRequest"
+        WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId} AND "status" = 'PENDING'
+        ORDER BY "id"
+        FOR UPDATE
+      `
+
+      const removed = await (tx as any).coachingRelationship.deleteMany({
+        where: {
+          coachId,
+          athleteId
+        }
+      })
+
+      // Connecting again takes a new request from the athlete.
+      if (removed.count > 0) {
+        await closePendingCoachingRequests(tx, coachId, athleteId, 'CANCELLED')
       }
+
+      return removed
     })
   },
 
@@ -950,6 +980,8 @@ export const coachingRepository = {
     }
 
     return await prisma.$transaction(async (tx) => {
+      await closePendingCoachingRequests(tx, invite.coachId, athleteId, 'APPROVED')
+
       const relationship = await (tx as any).coachingRelationship.upsert({
         where: {
           coachId_athleteId: {
@@ -1012,6 +1044,8 @@ export const coachingRepository = {
       if (claimed.count === 0) {
         throw new Error('Invalid or expired invite code')
       }
+
+      await closePendingCoachingRequests(tx, coachId, invite.athleteId, 'APPROVED')
 
       const relationship = await (tx as any).coachingRelationship.upsert({
         where: {
