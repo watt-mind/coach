@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recoverStaleEmailDeliveriesCron } from '../../../trigger/recover-stale-email-deliveries'
 import { EmailDeliveryService } from '../../../server/utils/services/emailDeliveryService'
 
-const db = vi.hoisted(() => ({ rows: [] as any[] }))
+const db = vi.hoisted(() => ({ rows: [] as any[], suppressed: false }))
 const send = vi.hoisted(() => vi.fn())
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -22,6 +22,8 @@ vi.mock('../../../server/utils/db', () => {
   const write = (row: any, data: any) => Object.assign(row, { updatedAt: new Date() }, data)
   return {
     prisma: {
+      user: { findUnique: async () => null },
+      emailSuppression: { findFirst: async () => (db.suppressed ? { id: 's1' } : null) },
       emailDelivery: {
         findUnique: async ({ where }: any) => {
           const row = db.rows.find((item) => matches(item, where))
@@ -76,6 +78,7 @@ describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
     vi.stubEnv('DISABLE_EMAILS', '')
     vi.spyOn(console, 'error').mockImplementation(() => {})
     db.rows = []
+    db.suppressed = false
     // The provider returns the first result again for a key it already accepted.
     const accepted = new Map<string, string>()
     send.mockReset().mockImplementation(async (_email: any, { idempotencyKey }: any) => {
@@ -99,6 +102,16 @@ describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
       { idempotencyKey: row.id }
     )
     expect(row).toMatchObject({ status: 'SENT', providerMessageId: 'provider-0' })
+  })
+
+  it('does not send again to an address that has since been suppressed', async () => {
+    const row = seed(15 * MINUTE)
+    db.suppressed = true
+
+    await expect(run()).resolves.toMatchObject({ sent: 0, failed: 0 })
+
+    expect(send).not.toHaveBeenCalled()
+    expect(row).toMatchObject({ status: 'SUPPRESSED' })
   })
 
   it('stores the original result when the provider had already accepted the email', async () => {

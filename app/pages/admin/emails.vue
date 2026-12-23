@@ -54,15 +54,19 @@
     }
 
     try {
-      await $fetch<any, string & {}>(`/api/admin/emails/${row.id}/send`, {
+      const result = await $fetch<any, string & {}>(`/api/admin/emails/${row.id}/send`, {
         method: 'POST'
       })
 
-      toast.add({
-        title: 'Success',
-        description: 'Email sent successfully via Resend',
-        color: 'success'
-      })
+      toast.add(
+        result.success
+          ? {
+              title: 'Success',
+              description: 'Email sent successfully via Resend',
+              color: 'success'
+            }
+          : { title: 'Not sent', description: result.data?.errorMessage, color: 'warning' }
+      )
       if (options?.closeModal && selectedEmail.value?.id === row.id) {
         isPreviewOpen.value = false
       }

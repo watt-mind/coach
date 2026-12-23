@@ -85,14 +85,19 @@
 
     sendingEmailIds.value.push(deliveryId)
     try {
-      await $fetch<any, string & {}>(`/api/admin/emails/${deliveryId}/send`, {
+      const result = await $fetch<any, string & {}>(`/api/admin/emails/${deliveryId}/send`, {
         method: 'POST'
       })
-      toast.add({
-        title: 'Success',
-        description: 'Email sent successfully via Resend',
-        color: 'success'
-      })
+
+      toast.add(
+        result.success
+          ? {
+              title: 'Success',
+              description: 'Email sent successfully via Resend',
+              color: 'success'
+            }
+          : { title: 'Not sent', description: result.data?.errorMessage, color: 'warning' }
+      )
       await refresh()
     } catch (error: any) {
       toast.add({
