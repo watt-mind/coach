@@ -1303,7 +1303,10 @@ function createIntervalObj(
   cadenceValues?: number[],
   hrRefs?: HrZoneRefs
 ): Interval {
-  const segmentValues = values.slice(startIdx, endIdx + 1)
+  const allValues = values.slice(startIdx, endIdx + 1)
+  // A heart rate of 0 means the sensor sent no reading
+  const segmentValues = metricType === 'heartrate' ? allValues.filter((hr) => hr > 0) : allValues
+  const hasReadings = segmentValues.length > 0
   const sum = segmentValues.reduce((a, b) => a + (b || 0), 0)
   const avg = sum / segmentValues.length
   const max = Math.max(...segmentValues.map((v) => v || 0))
@@ -1320,7 +1323,7 @@ function createIntervalObj(
   if (metricType === 'power' && threshold) {
     // `threshold` is the athlete's FTP here, which IS the power zone reference.
     intensity_zone = resolveZoneNumber(avg, calculatePowerZones(threshold))
-  } else if (metricType === 'heartrate') {
+  } else if (metricType === 'heartrate' && hasReadings) {
     // HR zones do NOT come from `threshold`: for heartrate that argument is the
     // final work bar in bpm (CW-383), a segmentation bar rather than a zone
     // reference. Zones come from the athlete's profile LTHR/max HR, handed in
@@ -1341,7 +1344,9 @@ function createIntervalObj(
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
-    ...(metricType === 'heartrate' ? { avg_heartrate: avg, max_heartrate: max } : {}),
+    ...(metricType === 'heartrate' && hasReadings
+      ? { avg_heartrate: avg, max_heartrate: max }
+      : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),
     ...(avgCadence !== undefined
       ? {
@@ -1389,17 +1394,13 @@ export function calculateHeartRateRecovery(
 
   let recoveryIdx = -1
 
-  for (let i = maxIdx; i < times.length; i++) {
+  for (let i = maxIdx + 1; i < times.length; i++) {
+    // 0 means the sensor sent no reading
+    if (!(hrValues[i]! > 0)) continue
+    // If the readings end before 60s, this stays the last one
+    recoveryIdx = i
     const currentTime = times[i]
-    if (currentTime !== undefined && currentTime >= targetTime) {
-      recoveryIdx = i
-      break
-    }
-  }
-
-  // If workout ended before 60s, take last value
-  if (recoveryIdx === -1 && maxIdx < times.length - 1) {
-    recoveryIdx = times.length - 1
+    if (currentTime !== undefined && currentTime >= targetTime) break
   }
 
   if (recoveryIdx !== -1) {

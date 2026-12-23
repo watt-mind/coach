@@ -98,8 +98,13 @@ export const polarService = {
       // but might need some tweaking if it returns null
       if (!normalized) continue
 
-      await workoutRepository.create(normalized)
-      count++
+      try {
+        await workoutRepository.create(normalized)
+        count++
+      } catch (error) {
+        // Written since the check above (overlapping sync, or a repeated id): already imported.
+        if ((error as { code?: string } | null)?.code !== 'P2002') throw error
+      }
     }
     return count
   },

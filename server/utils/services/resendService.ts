@@ -1,5 +1,6 @@
 import type { EmailDeliveryStatus } from '@prisma/client'
 import { prisma } from '../db'
+import { DeliveryNotYetRecordedError } from '../integration-errors'
 
 /**
  * Maps Resend webhook event types to internal EmailDeliveryStatus
@@ -51,7 +52,7 @@ export const ResendService = {
       // Depending on the timing, the webhook might arrive before the 'send' task
       // has finished writing the providerMessageId to the database.
       // BullMQ will retry this task if we throw an error.
-      throw new Error(`Delivery not found for id: ${emailId}, will retry`)
+      throw new DeliveryNotYetRecordedError(emailId)
     }
 
     const updateData: any = { status }

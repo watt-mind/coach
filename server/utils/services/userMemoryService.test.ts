@@ -41,6 +41,46 @@ describe('userMemoryService helpers', () => {
     expect(normalizeMemoryKey('  I Prefer Morning Workouts!!  ')).toBe('i prefer morning workouts')
   })
 
+  it.each([
+    ['Chinese', '我喜欢早上训练', '我的膝盖有旧伤'],
+    ['Cyrillic', 'Я тренируюсь утром', 'У меня болит колено'],
+    ['emoji-only', '🚴', '🏊'],
+    ['accented', 'né', 'nó']
+  ])('keeps different %s memories under different keys (CW-897)', (_label, first, second) => {
+    const keys = [first, second].map(normalizeMemoryKey)
+
+    expect(keys.every(Boolean)).toBe(true)
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
+  it('keeps one record when a non-Latin memory is repeated (CW-897)', async () => {
+    const rows: any[] = []
+    prismaMocks.userMemoryFindFirst.mockImplementation(
+      async ({ where }: any) =>
+        rows.find((row) => row.normalizedKey === where.normalizedKey) ?? null
+    )
+    prismaMocks.userMemoryCreate.mockImplementation(async ({ data }: any) => {
+      const row = { id: `m${rows.length}`, ...data }
+      rows.push(row)
+      return row
+    })
+    prismaMocks.userMemoryUpdate.mockImplementation(async ({ where, data }: any) =>
+      Object.assign(
+        rows.find((row) => row.id === where.id),
+        data
+      )
+    )
+
+    for (const content of ['我喜欢早上训练', '我的膝盖有旧伤', '我喜欢早上训练。']) {
+      await userMemoryService.saveMemory(
+        'user_1',
+        buildMemoryCandidate({ content, source: 'USER_EXPLICIT' })
+      )
+    }
+
+    expect(rows.map((row) => row.content)).toEqual(['我喜欢早上训练。', '我的膝盖有旧伤'])
+  })
+
   it('builds sensitive memory candidates for injury-like content', () => {
     const candidate = buildMemoryCandidate({
       content: 'I have recurring knee pain after long runs.',
@@ -119,5 +159,43 @@ describe('userMemoryService prompt composition', () => {
     expect(result.roomBlock).toContain('## This Chat Memory')
     expect(result.roomBlock).toContain('This chat is focused on marathon tapering.')
     expect(prismaMocks.userMemoryUpdateMany).toHaveBeenCalled()
+  })
+
+  it('expires a TEMPORARY memory that is used daily but never reconfirmed (CW-1018)', async () => {
+    const start = new Date('2026-03-01T08:00:00Z')
+    const row = {
+      id: 'temp_1',
+      category: 'TEMPORARY',
+      content: 'Legs are sore this week.',
+      confidence: 0.9,
+      pinned: false,
+      updatedAt: start,
+      lastConfirmedAt: null,
+      lastUsedAt: null as Date | null
+    }
+    prismaMocks.userMemoryFindMany.mockImplementation(async () => [{ ...row }])
+    // Like Prisma's @updatedAt: every write advances it unless a value is given.
+    prismaMocks.userMemoryUpdateMany.mockImplementation(async ({ data }: any) => {
+      Object.assign(row, { updatedAt: new Date() }, data)
+      return { count: 1 }
+    })
+
+    vi.useFakeTimers()
+    try {
+      const included: boolean[] = []
+      for (let day = 1; day <= 31; day++) {
+        vi.setSystemTime(start.getTime() + day * 24 * 60 * 60 * 1000)
+        const { globalBlock } = await userMemoryService.composePromptMemoryBlock({
+          userId: 'user_1'
+        })
+        included.push(globalBlock.includes(row.content))
+      }
+
+      expect(included).toEqual([...Array(30).fill(true), false])
+      expect(row.lastUsedAt).toEqual(new Date('2026-03-31T08:00:00Z'))
+      expect(row.updatedAt).toEqual(start)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

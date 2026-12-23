@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
@@ -423,5 +424,75 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
 
     expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
+  const plan = {
+    id: 'plan-1',
+    userId: 'coach-1',
+    isTemplate: true,
+    blocks: [
+      {
+        id: 'block-1',
+        weeks: [
+          {
+            id: 'week-1',
+            workouts: [{ id: 'workout-1', structuredWorkout: { steps: [{ name: 'Warmup' }] } }]
+          }
+        ]
+      }
+    ]
+  }
+
+  const save = async (workout: Record<string, unknown>) =>
+    (await getHandler())({
+      params: { id: 'plan-1' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-1',
+            weeks: [{ ...baseBlockPayload.weeks[0], id: 'week-1', workouts: [workout] }]
+          }
+        ]
+      }
+    } as any)
+
+  const note = {
+    ...baseBlockPayload.weeks[0]!.workouts[0],
+    id: 'workout-1',
+    type: 'Note',
+    category: 'Note',
+    durationSec: 0,
+    tss: 0
+  }
+  const updatedData = () => vi.mocked(prisma.plannedWorkout.update).mock.calls[0]![0].data
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(plan as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+  })
+
+  it('clears the old prescription when a structured workout becomes a note', async () => {
+    await save({ ...note, structuredWorkout: null })
+
+    expect(updatedData()).toMatchObject({
+      type: 'Note',
+      structuredWorkout: Prisma.JsonNull,
+      structureHash: null,
+      distanceMeters: null,
+      workIntensity: null
+    })
+  })
+
+  it('keeps the saved structure when the request omits it', async () => {
+    const { structuredWorkout: _omitted, ...withoutStructure } = note
+
+    await save(withoutStructure)
+
+    expect(updatedData()).not.toHaveProperty('structuredWorkout')
   })
 })

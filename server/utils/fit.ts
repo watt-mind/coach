@@ -194,50 +194,49 @@ const recordSpeed = (record: any) => record.enhanced_speed ?? record.speed
 const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altitude
 
 /**
- * Extract time-series streams from FIT records
+ * Extract time-series streams from FIT records.
+ *
+ * Every timestamped record adds one element to each stream, so an index means the same
+ * moment in all of them. A field that is absent from the whole file stays an empty stream.
  */
 export function extractFitStreams(records: any[]) {
-  const streams: FitStreams = {
-    time: [],
-    distance: [],
-    velocity: [], // pace/speed
-    heartrate: [],
-    cadence: [],
-    watts: [],
-    altitude: [],
-    latlng: [],
-    grade: [],
-    moving: [],
-    leftRightBalance: [],
-    targetPower: []
+  // Only include records with timestamps
+  const samples = records.filter((record: any) => record.timestamp)
+
+  // Gaps become 0, matching the workoutStreamRepository sanitizers.
+  const zeroFilled = (read: (record: any) => number | undefined): number[] => {
+    const values = samples.map(read)
+    return values.some((value) => value != null) ? values.map((value) => value ?? 0) : []
   }
 
-  records.forEach((record: any) => {
-    // Only include records with timestamps
-    if (!record.timestamp) return
+  // Gaps repeat the previous value; leading gaps take the first known one.
+  const carried = <T>(read: (record: any) => T | undefined): T[] => {
+    const values = samples.map(read)
+    const first = values.find((value) => value != null)
+    if (first == null) return []
 
-    // Base time/distance
-    if (record.elapsed_time !== undefined) streams.time.push(record.elapsed_time)
-    if (record.distance !== undefined) streams.distance.push(record.distance)
+    let last: T = first
+    return values.map((value) => (last = value ?? last))
+  }
 
-    // Metrics
-    const speed = recordSpeed(record)
-    const altitude = recordAltitude(record)
-    if (speed !== undefined) streams.velocity.push(speed)
-    if (record.heart_rate !== undefined) streams.heartrate.push(record.heart_rate)
-    if (record.cadence !== undefined) streams.cadence.push(record.cadence)
-    if (record.power !== undefined) streams.watts.push(record.power)
-    if (altitude !== undefined) streams.altitude.push(altitude)
-    if (record.grade !== undefined) streams.grade.push(record.grade)
-    if (record.left_right_balance !== undefined)
-      streams.leftRightBalance.push(record.left_right_balance)
-    if (record.target_power !== undefined) streams.targetPower.push(record.target_power)
-
-    // GPS
-    if (record.position_lat && record.position_long) {
-      streams.latlng.push([record.position_lat, record.position_long])
-    }
-  })
+  const streams: FitStreams = {
+    time: carried((record) => record.elapsed_time),
+    distance: carried((record) => record.distance),
+    velocity: zeroFilled(recordSpeed), // pace/speed
+    heartrate: zeroFilled((record) => record.heart_rate),
+    cadence: zeroFilled((record) => record.cadence),
+    watts: zeroFilled((record) => record.power),
+    altitude: carried(recordAltitude),
+    latlng: carried<[number, number]>((record) =>
+      record.position_lat && record.position_long
+        ? [record.position_lat, record.position_long]
+        : undefined
+    ),
+    grade: zeroFilled((record) => record.grade),
+    moving: [],
+    leftRightBalance: zeroFilled((record) => record.left_right_balance),
+    targetPower: zeroFilled((record) => record.target_power)
+  }
 
   // Fill in missing streams if possible
   const numRecords = streams.time.length

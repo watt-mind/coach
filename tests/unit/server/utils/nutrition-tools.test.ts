@@ -14,6 +14,7 @@ import {
   normalizeFoodItem
 } from '../../../../server/utils/services/nutritionDatabaseService'
 import { extractFluidIntakeMl } from '../../../../server/utils/nutrition/hydration'
+import { normalizeFluidFields } from '../../../../server/utils/nutrition/totals'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -378,6 +379,68 @@ describe('nutrition chat tools', () => {
       ]
     })
     expect(result.totals.water_ml).toBe(750)
+  })
+
+  it.each([
+    ['an increase', { water_ml: 750 }, 750],
+    ['a decrease', { water_ml: 250 }, 250],
+    ['another nutrient only', { calories: 10 }, 500]
+  ])('keeps a stored drink consistent after %s', async (_label, change, expected) => {
+    const tools = nutritionTools(userId, timezone, aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      snacks: [
+        normalizeFluidFields({
+          id: 'item-1',
+          name: 'Water',
+          calories: 0,
+          water_ml: 500,
+          logged_at: '2026-03-10T14:00:00.000Z'
+        })
+      ]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.update).mockImplementation(
+      async (_id: string, data: any) => (row = { ...row, ...data })
+    )
+
+    const result = await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      updates: [{ item_id: 'item-1', ...change }]
+    })
+
+    expect(row.snacks[0]).toMatchObject({
+      ...change,
+      water_ml: expected,
+      fluidMl: expected,
+      hydrationContributionMl: expected
+    })
+    expect(row.waterMl).toBe(expected)
+    expect(result.totals.water_ml).toBe(expected)
+  })
+
+  it.each([
+    ['a macro-only correction', { calories: 700 }, '2026-01-11T04:00:00Z'],
+    ['a new HH:mm time', { logged_at: '19:30' }, '2026-01-11T03:30:00.000Z']
+  ])('keeps an evening item on its day after %s', async (_label, change, expected) => {
+    const tools = nutritionTools(userId, 'America/Los_Angeles', aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      dinner: [{ id: 'item-1', name: 'Pasta', logged_at: '2026-01-11T04:00:00Z' }]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.update).mockImplementation(
+      async (_id: string, data: any) => (row = { ...row, ...data })
+    )
+
+    await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-01-10',
+      meal_type: 'dinner',
+      updates: [{ item_id: 'item-1', ...change }]
+    })
+
+    expect(row.dinner[0].logged_at).toBe(expected)
   })
 })
 

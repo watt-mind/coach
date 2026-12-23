@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { z } from 'zod/v3'
@@ -96,6 +97,13 @@ export default defineEventHandler(async (event) => {
   const ownedWorkoutIds = new Set(
     plan.blocks.flatMap((b: any) =>
       b.weeks.flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
+    )
+  )
+  const structuredWorkoutIds = new Set(
+    plan.blocks.flatMap((b: any) =>
+      b.weeks.flatMap((w: any) =>
+        w.workouts.filter((wo: any) => wo.structuredWorkout).map((wo: any) => wo.id as string)
+      )
     )
   )
   const isPersistedId = (value?: string) => Boolean(value && !value.startsWith('temp-'))
@@ -251,8 +259,17 @@ export default defineEventHandler(async (event) => {
                 preservePlannedDuration: woData.durationSec
               })
             : null
-          const canonicalStructure = canonicalWrite?.canonical || null
-          const structureFields = canonicalWrite?.data || {}
+          // An explicit null clears the saved prescription; an omitted structure keeps it
+          const clearsStructure =
+            woData.structuredWorkout === null && structuredWorkoutIds.has(woData.id)
+          const structureFields = clearsStructure
+            ? {
+                structuredWorkout: Prisma.JsonNull,
+                structureHash: null,
+                distanceMeters: null,
+                workIntensity: null
+              }
+            : canonicalWrite?.data || {}
           if (woData.id && !woData.id.startsWith('temp-')) {
             // id already verified against this plan's workouts
             await tx.plannedWorkout.update({
@@ -267,7 +284,7 @@ export default defineEventHandler(async (event) => {
                 durationSec: woData.durationSec,
                 tss: woData.tss,
                 category: woData.category,
-                ...(canonicalStructure ? structureFields : {}),
+                ...structureFields,
                 modifiedLocally: true // Explicitly set if updating
               }
             })
@@ -286,7 +303,7 @@ export default defineEventHandler(async (event) => {
                 durationSec: woData.durationSec,
                 tss: woData.tss,
                 category: woData.category,
-                ...(canonicalStructure ? structureFields : {}),
+                ...structureFields,
                 managedBy: 'COACH_WATTS',
                 modifiedLocally: true
               }

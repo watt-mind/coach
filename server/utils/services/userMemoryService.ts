@@ -52,13 +52,16 @@ function clampConfidence(value: number) {
 }
 
 export function normalizeMemoryKey(input: string) {
-  return input
+  const key = input
     .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+  // Punctuation or emoji only: keep the content, so unrelated memories never
+  // share an empty key. Cut by code point to avoid splitting a surrogate pair.
+  return Array.from(key || input.trim())
     .slice(0, 120)
+    .join('')
 }
 
 export function inferMemoryCategory(content: string): UserMemoryCategory {
@@ -440,19 +443,18 @@ class UserMemoryService {
           .slice(0, PROMPT_ROOM_LIMIT)
       : []
 
-    if (globalMemories.length > 0 || roomMemories.length > 0) {
-      const usedAt = new Date()
-      await prisma.userMemory.updateMany({
-        where: {
-          id: {
-            in: [...globalMemories, ...roomMemories].map((memory) => memory.id)
-          }
-        },
-        data: {
-          lastUsedAt: usedAt
-        }
-      })
-    }
+    // updatedAt marks when a fact was last written and drives TEMPORARY expiry,
+    // so it is passed back unchanged to stop Prisma advancing it on usage. The
+    // filter on it keeps a concurrent edit from being rolled back.
+    const usedAt = new Date()
+    await Promise.all(
+      [...globalMemories, ...roomMemories].map(({ id, updatedAt }) =>
+        prisma.userMemory.updateMany({
+          where: { id, updatedAt },
+          data: { lastUsedAt: usedAt, updatedAt }
+        })
+      )
+    )
 
     return {
       globalBlock: globalMemories.length
