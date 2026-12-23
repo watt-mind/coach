@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   markMovedPlannedWorkouts,
@@ -21,12 +21,22 @@ const tx = vi.hoisted(() => {
   const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
 
   return {
+    plannedWorkout: {
+      findMany: vi.fn(async ({ where }: any) =>
+        db.workouts.filter(
+          (w) =>
+            where.trainingWeekId.in.includes(w.trainingWeekId) &&
+            w.date >= where.date.gte &&
+            !w.completed
+        )
+      )
+    },
     // Applies the reflow UPDATEs to the in-memory rows, whichever column selects them.
     $executeRawUnsafe: vi.fn(async (sql: string, param: any) => {
       const days = Number(/interval '(-?\d+) days'/.exec(sql)![1])
       if (sql.includes('UPDATE "PlannedWorkout"')) {
         for (const workout of db.workouts) {
-          if (param.includes(workout.trainingWeekId)) workout.date = addDays(workout.date, days)
+          if (param.includes(workout.id)) workout.date = addDays(workout.date, days)
         }
         return
       }
@@ -44,6 +54,11 @@ const tx = vi.hoisted(() => {
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: { $transaction: (fn: any) => fn(tx) }
+}))
+
+vi.mock('../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
 }))
 
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
@@ -116,7 +131,12 @@ function seedPlan(durations: Record<string, number>) {
         volumeTargetMinutes: 300,
         isRecovery: false
       })
-      db.workouts.push({ trainingWeekId: weekId, date: day(offset + 1), managedBy: 'COACH_WATTS' })
+      db.workouts.push({
+        id: `${weekId}-workout`,
+        trainingWeekId: weekId,
+        date: day(offset + 1),
+        managedBy: 'COACH_WATTS'
+      })
       offset += 7
     }
   })
@@ -168,11 +188,16 @@ function expectContiguousPlan(totalWeeks: number) {
 describe('planService.replanStructure', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.useFakeTimers({ now: PLAN_START, toFake: ['Date'] })
     db.plan = null
     db.blocks = []
     db.weeks = []
     db.workouts = []
     db.nextId = 0
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('places extension weeks once when an extended block also moves later', async () => {
@@ -185,7 +210,7 @@ describe('planService.replanStructure', () => {
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(6)
     expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'user-1', {
-      trainingWeekId: { in: ['b-w1', 'b-w2'] }
+      id: { in: ['b-w1-workout', 'b-w2-workout'] }
     })
     expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-1', ['workout-1'])
   })
@@ -228,6 +253,29 @@ describe('planService.replanStructure', () => {
     expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['a-w1', 'a-w2'])
     expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['b-w2'])
     expect(processQueuedRemovals).toHaveBeenCalledExactlyOnceWith(3)
+  })
+
+  it('keeps the dates of completed and past workouts in a moved week', async () => {
+    seedPlan({ a: 1, b: 3 })
+    // b starts on 2026-01-12, with workouts on the 13th, 20th and 27th.
+    vi.setSystemTime(new Date('2026-01-14T12:00:00.000Z'))
+    db.workouts.find((w) => w.id === 'b-w2-workout').completed = true
+
+    await replan(['a', 2], ['b', 3])
+
+    expect(weekStarts('b')).toEqual(['2026-01-19', '2026-01-26', '2026-02-02'])
+    expect(workoutDates('b')).toEqual(['2026-01-13', '2026-01-20', '2026-02-03'])
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'user-1', {
+      id: { in: ['b-w3-workout'] }
+    })
+  })
+
+  it('refuses a change that would move upcoming workouts into the past', async () => {
+    seedPlan({ a: 2, b: 1 })
+    vi.setSystemTime(new Date('2026-01-19T12:00:00.000Z'))
+
+    await expect(replan(['b', 1])).rejects.toMatchObject({ statusCode: 409 })
+    expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
   })
 
   it('leaves existing dates alone when the block start is unchanged', async () => {
