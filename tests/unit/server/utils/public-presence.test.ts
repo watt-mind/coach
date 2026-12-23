@@ -316,4 +316,26 @@ describe('public presence utilities', () => {
 
     expect(profile.sections.find((section) => section.type === 'links')).toBeUndefined()
   })
+
+  describe.each([
+    ['athlete', 'websiteUrl', normalizeAthletePublicProfile],
+    ['coach', 'websiteUrl', normalizeCoachPublicProfile],
+    ['coach', 'ctaUrl', normalizeCoachPublicProfile]
+  ])('%s %s', (_role, field, normalize) => {
+    const save = (value?: string | null) =>
+      normalize({ settings: { headline: 'New headline', [field]: value } }).settings as any
+
+    it.each(['', '  ', null])('is cleared by %j and keeps the other edits', (value) => {
+      expect(save(value)).toMatchObject({ headline: 'New headline', [field]: null })
+    })
+
+    it('keeps a valid URL and an omitted value', () => {
+      expect(save('https://example.com')[field]).toBe('https://example.com')
+      expect(save(undefined)[field]).toBeUndefined()
+    })
+
+    it('rejects an invalid URL', () => {
+      expect(() => save('not a url')).toThrow(`settings.${field}: Invalid url`)
+    })
+  })
 })
