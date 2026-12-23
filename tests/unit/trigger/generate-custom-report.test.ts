@@ -37,8 +37,7 @@ vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 
 vi.mock('../../../server/utils/date', () => ({
-  getUserTimezone: vi.fn().mockResolvedValue('UTC'),
-  formatUserDate: vi.fn(() => '2026-03-10')
+  formatDateUTC: vi.fn(() => '2026-03-10')
 }))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({

@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { getTimestampDateKey, getUserTimezone } from '../../utils/date'
 
 defineRouteMeta({
   openAPI: {
@@ -142,8 +143,9 @@ export default defineEventHandler(async (event) => {
       delete group.durations
     })
   } else if (groupBy === 'date') {
+    const timezone = await getUserTimezone(user.id)
     usageData.forEach((usage: any) => {
-      const key = usage.createdAt.toISOString().split('T')[0]
+      const key = getTimestampDateKey(usage.createdAt, timezone)
       if (!groupedData[key]) {
         groupedData[key] = {
           date: key,

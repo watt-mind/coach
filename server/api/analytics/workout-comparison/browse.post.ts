@@ -2,14 +2,22 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
 import { prisma } from '../../../utils/db'
+import {
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC,
+  getUserTimezone,
+  isValidCalendarDate
+} from '../../../utils/date'
+
+const calendarDate = z.string().refine(isValidCalendarDate, 'Expected a YYYY-MM-DD date')
 
 const schema = z.object({
   search: z.string().optional(),
   athleteIds: z.array(z.string()).optional(),
   type: z.string().optional(),
   source: z.string().optional(),
-  startDate: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
-  endDate: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
+  startDate: calendarDate.optional(),
+  endDate: calendarDate.optional(),
   limit: z.number().int().min(1).max(200).optional()
 })
 
@@ -27,6 +35,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const filters = result.data
+  const timezone = filters.startDate || filters.endDate ? await getUserTimezone(user.id) : 'UTC'
   const coachedAthletes = await coachingRepository.getAthletesForCoach(user.id).catch(() => [])
   const accessibleAthletes = coachedAthletes.map((relationship: any) => relationship.athlete)
   const accessibleUserIds = Array.from(
@@ -49,8 +58,10 @@ export default defineEventHandler(async (event) => {
       ...(filters.startDate || filters.endDate
         ? {
             date: {
-              ...(filters.startDate ? { gte: filters.startDate } : {}),
-              ...(filters.endDate ? { lte: filters.endDate } : {})
+              ...(filters.startDate
+                ? { gte: getStartOfLocalDateUTC(timezone, filters.startDate) }
+                : {}),
+              ...(filters.endDate ? { lte: getEndOfLocalDateUTC(timezone, filters.endDate) } : {})
             }
           }
         : {}),

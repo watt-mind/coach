@@ -4,7 +4,8 @@ import { teamRepository } from '../../../../server/utils/repositories/teamReposi
 import {
   assertAnalyticsScopeAccess,
   assertWorkoutComparisonAccess,
-  getAccessibleWorkout
+  getAccessibleWorkout,
+  resolveAccessibleWorkoutIds
 } from '../../../../server/utils/analyticsScope'
 
 const { findMany, findUnique, findFirst, userFindUnique } = vi.hoisted(() => ({
@@ -203,5 +204,30 @@ describe('analytics athlete privacy across shared guards', () => {
   it('preserves self scope', async () => {
     await assertAnalyticsScopeAccess('viewer', { target: 'self' })
     expect(coachingRepository.checkRelationship).not.toHaveBeenCalled()
+  })
+})
+
+describe('analyticsScope.resolveAccessibleWorkoutIds', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(coachingRepository.checkRelationship).mockResolvedValue(false)
+    vi.mocked(teamRepository.getTeamsForUser).mockResolvedValue([])
+  })
+
+  it('keeps the order and drops missing and unreadable workouts', async () => {
+    findMany.mockResolvedValue([
+      { id: 'foreign', userId: 'other', isDuplicate: false, duplicateOf: null },
+      { id: 'copy', userId: 'me', isDuplicate: true, duplicateOf: 'original' },
+      { id: 'mine', userId: 'me', isDuplicate: false, duplicateOf: null }
+    ])
+
+    await expect(
+      resolveAccessibleWorkoutIds('me', ['mine', 'deleted', 'foreign', 'copy', 'mine'])
+    ).resolves.toEqual(['mine', 'original'])
+  })
+
+  it('accepts an empty selection', async () => {
+    await expect(resolveAccessibleWorkoutIds('me', [])).resolves.toEqual([])
+    expect(findMany).not.toHaveBeenCalled()
   })
 })

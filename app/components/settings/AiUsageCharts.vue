@@ -118,7 +118,7 @@
 
 <script setup lang="ts">
   const loading = ref(true)
-  const { formatDate } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const chartContainer = ref<HTMLElement | null>(null)
 
   // Tooltip State
@@ -260,14 +260,14 @@
   }
 
   function formatDateLabel(dateStr: string): string {
-    const formatted = formatDate(dateStr, 'MMM d')
-    const today = formatDate(new Date(), 'MMM d')
-    const yesterday = formatDate(new Date(Date.now() - 86400000), 'MMM d')
+    // The days are calendar days in the user's timezone, grouped by the API
+    const today = getUserLocalDate()
+    const daysAgo = Math.round((today.getTime() - new Date(dateStr).getTime()) / 86400000)
 
-    if (formatted === today) return 'Today'
-    if (formatted === yesterday) return 'Yesterday'
+    if (daysAgo === 0) return 'Today'
+    if (daysAgo === 1) return 'Yesterday'
 
-    return formatted
+    return formatDateUTC(dateStr, 'MMM d')
   }
 
   function formatNumber(num: number | null | undefined): string {

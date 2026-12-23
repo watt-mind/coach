@@ -1,10 +1,10 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
-import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
+import { resolveAccessibleWorkoutIds } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 
 const schema = z.object({
-  workoutIds: z.array(z.string().min(1)).min(1)
+  workoutIds: z.array(z.string().min(1))
 })
 
 export default defineEventHandler(async (event) => {
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workoutIds = await assertWorkoutComparisonAccess(user.id, result.data.workoutIds)
+  const workoutIds = await resolveAccessibleWorkoutIds(user.id, result.data.workoutIds)
 
   const workouts = await prisma.workout.findMany({
     where: { id: { in: workoutIds } },

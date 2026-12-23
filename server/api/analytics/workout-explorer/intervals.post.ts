@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
 
 const schema = z.object({
   analysis: z.object({
@@ -11,28 +12,6 @@ const schema = z.object({
     field: z.enum(['avgPower', 'avgHr', 'duration', 'distance']).default('avgPower')
   })
 })
-
-function toLapArray(lapSplits: unknown) {
-  return Array.isArray(lapSplits) ? lapSplits : []
-}
-
-function getLapMetric(split: any, field: 'avgPower' | 'avgHr' | 'duration' | 'distance') {
-  const candidates =
-    field === 'avgPower'
-      ? [split.avgPower, split.avg_power, split.averageWatts, split.average_watts]
-      : field === 'avgHr'
-        ? [split.avgHr, split.avg_hr, split.averageHr, split.average_heartrate]
-        : field === 'duration'
-          ? [split.duration, split.elapsedTime, split.elapsed_time, split.movingTime]
-          : [split.distance, split.distanceMeters, split.distance_meters]
-
-  for (const candidate of candidates) {
-    const value = Number(candidate)
-    if (!Number.isNaN(value)) return value
-  }
-
-  return null
-}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
@@ -66,8 +45,8 @@ export default defineEventHandler(async (event) => {
 
   const workout = await attachStreamToWorkout(workoutRecord)
 
-  const splits = toLapArray(workout.streams?.lapSplits)
-  if (splits.length === 0) {
+  const values = getLapMetricValues(workout.streams, analysis.field)
+  if (values.length === 0) {
     return {
       labels: [],
       datasets: [],
@@ -75,7 +54,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const values = splits.map((split) => getLapMetric(split, analysis.field))
   const labels = Array.from({ length: values.length }, (_, index) => `Lap ${index + 1}`)
   const athleteLabel = workout.user?.name || workout.user?.email || 'Athlete'
 

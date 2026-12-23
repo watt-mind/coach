@@ -4,7 +4,12 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { getUserTimezone, getStartOfDaysAgoUTC, formatUserDate } from '../server/utils/date'
+import {
+  getUserTimezone,
+  getStartOfDaysAgoUTC,
+  formatDateUTC,
+  formatUserDate
+} from '../server/utils/date'
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -145,7 +150,7 @@ ${nutrition
     const proteinPct = totalMacros > 0 ? (((n.protein || 0) / totalMacros) * 100).toFixed(0) : 0
     const carbsPct = totalMacros > 0 ? (((n.carbs || 0) / totalMacros) * 100).toFixed(0) : 0
     const fatPct = totalMacros > 0 ? (((n.fat || 0) / totalMacros) * 100).toFixed(0) : 0
-    return `- ${formatUserDate(n.date, timezone)}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
+    return `- ${formatDateUTC(n.date)}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
   })
   .join('\n')}
 

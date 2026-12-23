@@ -104,6 +104,37 @@ export async function assertWorkoutComparisonAccess(userId: string, workoutIds: 
   return assertWorkoutSelectionAccess(userId, workoutIds, 2)
 }
 
+/**
+ * Resolve the workouts of a saved selection that still exist and are still readable.
+ * Unlike the assert variants this drops the others, since a selection can outlive them.
+ */
+export async function resolveAccessibleWorkoutIds(
+  userId: string,
+  workoutIds: string[]
+): Promise<string[]> {
+  const requestedIds = Array.from(new Set(workoutIds.filter(Boolean)))
+  if (requestedIds.length === 0) return []
+
+  const workouts = await prisma.workout.findMany({
+    where: { id: { in: requestedIds } },
+    select: { id: true, userId: true, isDuplicate: true, duplicateOf: true }
+  })
+
+  const accessByAthlete = new Map<string, boolean>()
+  for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
+    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(userId, athleteId))
+  }
+
+  const byId = new Map(workouts.map((workout) => [workout.id, workout]))
+  const resolvedIds = requestedIds.flatMap((id) => {
+    const workout = byId.get(id)
+    if (!workout || !accessByAthlete.get(workout.userId)) return []
+    return [workout.isDuplicate && workout.duplicateOf ? workout.duplicateOf : id]
+  })
+
+  return Array.from(new Set(resolvedIds))
+}
+
 export async function assertSingleWorkoutAccess(
   userId: string,
   workoutId: string

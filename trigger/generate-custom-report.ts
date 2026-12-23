@@ -10,7 +10,7 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { userReportsQueue } from './queues'
-import { getUserTimezone, formatUserDate } from '../server/utils/date'
+import { formatDateUTC } from '../server/utils/date'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -52,13 +52,13 @@ export const customReportAnalysisSchema = buildReportAnalysisSchema({
   extraMetricsSummaryKeys: ['total_calories', 'avg_protein_g', 'avg_carbs_g', 'avg_fat_g']
 })
 
-function buildNutritionSummary(nutritionDays: any[], timezone: string): string {
+function buildNutritionSummary(nutritionDays: any[]): string {
   if (nutritionDays.length === 0) return 'No nutrition data available'
 
   return nutritionDays
     .map((day) => {
-      const date = formatUserDate(day.date, timezone)
-      return `${date}: ${Math.round(day.calories || 0)} cal | P: ${Math.round(day.proteinG || 0)}g | C: ${Math.round(day.carbsG || 0)}g | F: ${Math.round(day.fatG || 0)}g`
+      const date = formatDateUTC(day.date)
+      return `${date}: ${Math.round(day.calories || 0)} cal | P: ${Math.round(day.protein || 0)}g | C: ${Math.round(day.carbs || 0)}g | F: ${Math.round(day.fat || 0)}g`
     })
     .join('\n')
 }
@@ -68,8 +68,7 @@ function buildCustomPrompt(
   workouts: any[],
   nutrition: any[],
   metrics: any[],
-  user: any,
-  timezone: string
+  user: any
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -85,7 +84,9 @@ function buildCustomPrompt(
     const itemType = config.dataType === 'workouts' ? 'workouts' : 'nutrition days'
     timeframeDesc = `last ${config.count} ${itemType}`
   } else if (config.timeframeType === 'range') {
-    timeframeDesc = `${formatUserDate(new Date(config.startDate), timezone)} to ${formatUserDate(new Date(config.endDate), timezone)}`
+    timeframeDesc = `${config.startDate} to ${config.endDate}`
+  } else if (config.timeframeType === 'ytd') {
+    timeframeDesc = 'the year to date'
   }
 
   const focusAreaPrompts: Record<string, string> = {
@@ -118,7 +119,7 @@ USER PROFILE:
 
   if (config.dataType === 'nutrition' || config.dataType === 'both') {
     prompt += `\nNUTRITION DATA:\n`
-    prompt += buildNutritionSummary(nutrition, timezone) + '\n'
+    prompt += buildNutritionSummary(nutrition) + '\n'
   }
 
   if (metrics.length > 0) {
@@ -165,8 +166,6 @@ export const generateCustomReportTask = task({
     })
 
     try {
-      const timezone = await getUserTimezone(userId)
-
       // Fetch user profile
       const user = await prisma.user.findUnique({
         where: { id: userId },
@@ -197,6 +196,12 @@ export const generateCustomReportTask = task({
 
       logger.log('Fetching data', { startDate, endDate, dataType: config.dataType })
 
+      // Nutrition and wellness are stored per calendar day, workouts by timestamp
+      const dayRange =
+        config.timeframeType === 'range'
+          ? { startDate: new Date(config.startDate), endDate: new Date(config.endDate) }
+          : { startDate, endDate }
+
       // Fetch data based on config
       let workouts: any[] = []
       let nutrition: any[] = []
@@ -218,23 +223,24 @@ export const generateCustomReportTask = task({
           orderBy: { date: 'desc' }
         }
 
-        if (config.timeframeType === 'count' && config.count) {
-          options.limit = config.count
+        const maxWorkouts = config.timeframeType === 'count' ? config.count : undefined
+        const filterByType = config.workoutTypes?.length > 0
+
+        if (maxWorkouts && !filterByType) {
+          options.limit = maxWorkouts
         }
 
-        const allWorkouts = await workoutRepository.getForUser(userId, options)
+        workouts = await workoutRepository.getForUser(userId, options)
 
-        if (config.workoutTypes && config.workoutTypes.length > 0) {
-          workouts = allWorkouts.filter((w) => config.workoutTypes.includes(w.type))
-        } else {
-          workouts = allWorkouts
+        if (filterByType) {
+          workouts = workouts.filter((w) => config.workoutTypes.includes(w.type))
+          if (maxWorkouts) workouts = workouts.slice(0, maxWorkouts)
         }
       }
 
       if (config.dataType === 'nutrition' || config.dataType === 'both') {
         const options: any = {
-          startDate,
-          endDate,
+          ...dayRange,
           orderBy: { date: 'desc' }
         }
 
@@ -247,8 +253,7 @@ export const generateCustomReportTask = task({
 
       // Always fetch metrics for recovery context
       metrics = await wellnessRepository.getForUser(userId, {
-        startDate,
-        endDate,
+        ...dayRange,
         orderBy: { date: 'desc' }
       })
 
@@ -269,7 +274,7 @@ export const generateCustomReportTask = task({
       }
 
       // Build custom prompt based on config
-      const prompt = buildCustomPrompt(config, workouts, nutrition, metrics, user, timezone)
+      const prompt = buildCustomPrompt(config, workouts, nutrition, metrics, user)
 
       logger.log('Generating structured report with Gemini')
 

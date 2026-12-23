@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { userFindMany, dispatchTask, loggerError, loggerWarn, loggerLog } = vi.hoisted(() => ({
+const {
+  userFindMany,
+  dispatchTask,
+  loggerError,
+  loggerWarn,
+  loggerLog,
+  finalizeDay,
+  checkCriticalAlerts,
+  getByDate
+} = vi.hoisted(() => ({
+  finalizeDay: vi.fn(),
+  checkCriticalAlerts: vi.fn(),
+  getByDate: vi.fn(),
   userFindMany: vi.fn(),
   dispatchTask: vi.fn(),
   loggerError: vi.fn(),
@@ -22,13 +34,15 @@ vi.mock('../../../server/utils/task-dispatcher', () => ({
 
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn(),
-  getUserLocalDate: vi.fn()
+  getUserLocalDate: vi.fn(() => new Date('2026-07-28T00:00:00Z'))
 }))
 
 vi.mock('../../../server/utils/services/metabolicService', () => ({
-  metabolicService: {
-    finalizeDay: vi.fn()
-  }
+  metabolicService: { finalizeDay, checkCriticalAlerts }
+}))
+
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getByDate }
 }))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -85,5 +99,33 @@ describe('finalizeDailyNutritionCron', () => {
       dispatchedCount: 2,
       failedCount: 1
     })
+  })
+})
+
+describe('finalizeDailyNutritionTask', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+  })
+
+  it('closes the local day that has ended and alerts for the new one', async () => {
+    getByDate.mockResolvedValue({ endingGlycogenPercentage: 12 })
+
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-27'))
+    expect(getByDate).toHaveBeenCalledWith('user-1', day('2026-07-27'))
+    expect(checkCriticalAlerts).toHaveBeenCalledWith('user-1', 12, day('2026-07-28'))
+  })
+
+  it('closes exactly the requested day', async () => {
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1', date: '2026-07-20' })
+
+    expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-20'))
+    expect(checkCriticalAlerts).not.toHaveBeenCalled()
   })
 })

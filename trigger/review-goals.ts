@@ -9,6 +9,7 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
+  formatStoredDay,
   formatUserDate
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -427,7 +428,7 @@ Start Value: ${g.startValue || 'N/A'}
 Current Value: ${effectiveCurrentValue || 'N/A'} (Note: Using latest profile data for analysis)
 Target Value: ${g.targetValue || 'N/A'}
 Progress: ${progressPct !== null ? progressPct + '%' : 'N/A'}
-Target Date: ${g.targetDate ? formatUserDate(g.targetDate, timezone) : 'N/A'}
+Target Date: ${g.targetDate ? formatStoredDay(g.targetDate, timezone) : 'N/A'}
 Days to Target: ${daysToTarget !== null ? daysToTarget : 'N/A'}
 Days Active: ${daysActive}
 AI Context: ${g.aiContext || 'N/A'}`

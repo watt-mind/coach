@@ -12,6 +12,7 @@ import {
   formatUserDate,
   getUserLocalDate,
   formatDateUTC,
+  formatStoredDay,
   calculateAge
 } from '../server/utils/date'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
@@ -278,7 +279,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     const validDays = []
     const loopDate = new Date(weekStart)
 
-    const todayStr = formatUserDate(userLocalToday, timezone)
+    const todayStr = formatDateUTC(userLocalToday)
 
     // Iterate through exactly 7 days
     for (let d = 0; d < 7; d++) {
@@ -328,7 +329,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       ? goal.events
           .map((e: any) => `- ${e.title}: ${formatDateUTC(e.date)} (${e.type || 'Race'})`)
           .join('\n')
-      : `- Primary Event Date: ${formatUserDate(goal.eventDate || block.plan.targetDate || new Date(), timezone)}`
+      : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
   const allowedTypes = (block.plan as any).activityTypes || ['Ride']
   const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'
@@ -391,7 +392,7 @@ CURRENT BLOCK CONTEXT:
 - Primary Focus: ${block.primaryFocus}
 - Duration: ${block.durationWeeks} weeks
 - Global Timeline: Weeks ${globalWeekStart}-${globalWeekEnd} of ${totalPlanWeeks}
-- Start Date: ${formatUserDate(block.startDate, timezone)}
+- Start Date: ${formatDateUTC(block.startDate)}
 - Progression Logic: ${block.progressionLogic || 'Standard linear progression'}
 - Recovery Week: Week ${block.recoveryWeekIndex || block.plan.recoveryRhythm} is a recovery week.
 
