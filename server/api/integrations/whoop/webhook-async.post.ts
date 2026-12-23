@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { logWebhookRequest } from '../../../utils/webhook-logger'
+import { readVerifiedWhoopWebhook } from '../../../utils/whoop-webhook-auth'
 
 defineRouteMeta({
   openAPI: {
@@ -18,30 +19,28 @@ defineRouteMeta({
       }
     },
     responses: {
-      200: { description: 'OK' }
+      200: { description: 'OK' },
+      400: { description: 'Invalid JSON' },
+      401: { description: 'Unauthorized' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event)
-  const headers = getRequestHeaders(event)
+  const { body, headers } = await readVerifiedWhoopWebhook(event)
 
-  try {
-    // Log the request to SQL with status PENDING for the worker poller to pick up
-    await logWebhookRequest({
-      provider: 'whoop',
-      eventType: body?.type || 'UNKNOWN',
-      payload: body,
-      headers,
-      status: 'PENDING'
-    })
-  } catch (error: any) {
-    console.error('[Whoop Webhook Async] Failed to log request:', error)
-    throw createError({
-      statusCode: 500,
-      statusMessage: 'Internal Server Error'
-    })
+  // Log Receipt - set status to PENDING for the worker poller to pick up
+  const logged = await logWebhookRequest({
+    provider: 'whoop',
+    eventType: body?.type || 'UNKNOWN',
+    payload: body,
+    headers,
+    status: 'PENDING'
+  })
+
+  // Only acknowledge a stored event, so that WHOOP sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 500, statusMessage: 'Internal Server Error' })
   }
 
   return 'OK'
