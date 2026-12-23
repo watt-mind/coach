@@ -58,6 +58,11 @@ describe('GET /api/nutrition/grocery', () => {
     expect(nutritionPlanService.getGroceryList).not.toHaveBeenCalled()
   })
 
+  it.each(['2026-02-30', '2026-01-01junk'])('rejects the date %s', async (start) => {
+    await expect(get({ start })).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionPlanService.getGroceryList).not.toHaveBeenCalled()
+  })
+
   it('still rejects a malformed start date', async () => {
     await expect(get({ start: 'nonsense' })).rejects.toMatchObject({ statusCode: 400 })
   })

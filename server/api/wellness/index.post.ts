@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
@@ -189,7 +190,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Ensure date is UTC midnight for wellness
-  const parsedDate = new Date(date)
+  const parsedDate = parseIsoDateOrTimestamp(date)
+  if (!parsedDate) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
+  }
   const targetDate = new Date(
     Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
   )

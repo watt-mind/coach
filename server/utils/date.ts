@@ -214,6 +214,23 @@ export function parseCalendarDate(dateStr: string): Date | null {
   return formatDateUTC(parsed, 'yyyy-MM-dd') === dateStr ? parsed : null
 }
 
+const ISO_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/i
+
+/**
+ * Parse `YYYY-MM-DD` or an ISO 8601 timestamp. Unlike `new Date`, an impossible calendar day or
+ * trailing text gives null instead of rolling over or being ignored.
+ */
+export function parseIsoDateOrTimestamp(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+
+  const day = ISO_TIMESTAMP_RE.exec(value)?.[1]
+  if (!day || !parseCalendarDate(day)) return null
+
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
 export function isValidCalendarDate(dateStr: string): boolean {
   return parseCalendarDate(dateStr) !== null
 }

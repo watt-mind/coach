@@ -4,6 +4,7 @@ import {
   getEndOfDayUTC,
   getStartOfDayUTC,
   parseCalendarDate,
+  parseIsoDateOrTimestamp,
   resolveRelativeDateReference
 } from './date'
 
@@ -79,5 +80,30 @@ describe('day bounds', () => {
   it('keeps DST-aware bounds for a valid timezone', () => {
     expect(getStartOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-28T23:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-29T21:59:59.999Z')
+  })
+})
+
+describe('parseIsoDateOrTimestamp', () => {
+  it.each([
+    ['2028-02-29', '2028-02-29T00:00:00.000Z'],
+    ['2026-03-09T23:30:00Z', '2026-03-09T23:30:00.000Z'],
+    ['2026-03-09T23:30:00.123456+00:00', '2026-03-09T23:30:00.123Z'],
+    ['2026-03-09T23:30:00-05:00', '2026-03-10T04:30:00.000Z'],
+    ['2026-03-09 08:15+0100', '2026-03-09T07:15:00.000Z']
+  ])('reads %s', (value, iso) => {
+    expect(parseIsoDateOrTimestamp(value)?.toISOString()).toBe(iso)
+  })
+
+  it.each([
+    '2026-02-30',
+    '2027-02-29',
+    '2026-02-30T10:00:00Z',
+    '2026-01-01junk',
+    '2026-01-01T10:00:00Zjunk',
+    '2026-01-01T99:00:00Z',
+    'March 1 2026',
+    ''
+  ])('rejects %j', (value) => {
+    expect(parseIsoDateOrTimestamp(value)).toBeNull()
   })
 })

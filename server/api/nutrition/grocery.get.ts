@@ -1,14 +1,13 @@
+import { parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 
 function parseDateOnlyUtc(value: string, field: string, timeSuffix = 'T00:00:00.000Z') {
-  const dateOnly = value.slice(0, 10)
-  const parsed = new Date(`${dateOnly}${timeSuffix}`)
-  if (Number.isNaN(parsed.getTime())) {
+  if (!parseIsoDateOrTimestamp(value)) {
     throw createError({ statusCode: 400, message: `Invalid ${field}: ${value}` })
   }
-  return parsed
+  return new Date(`${value.slice(0, 10)}${timeSuffix}`)
 }
 
 export default defineEventHandler(async (event) => {
