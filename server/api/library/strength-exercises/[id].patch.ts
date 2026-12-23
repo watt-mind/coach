@@ -64,6 +64,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: error.message })
   }
 
+  // The normaliser drops empty strings, which Prisma reads as "keep". A field
+  // sent explicitly empty was cleared by the user, so store null.
+  const isCleared = (value?: string) => value !== undefined && !value.trim()
+  for (const field of ['intent', 'movementPattern', 'notes', 'videoUrl'] as const) {
+    if (isCleared(validation.data[field])) normalized[field] = null
+  }
+  if (isCleared(validation.data.defaultRest)) {
+    normalized.defaultRest = null
+    // Still set when a set row overrides the rest.
+    normalized.rest ??= null
+  }
+
   const item = await (prisma as any).strengthExerciseLibraryItem.update({
     where: { id },
     data: normalized

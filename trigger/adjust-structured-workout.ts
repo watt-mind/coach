@@ -790,7 +790,7 @@ export async function runAdjustStructuredWorkout(
       targetFormatPolicy: configuredFormatPolicy,
       loadPreference,
       priorityText
-    } = resolveWorkoutTargeting(sportSettings, payload?.targetingOverride || null)
+    } = resolveWorkoutTargeting(sportSettings, payload?.targetingOverride || null, workout.type)
     logStage('loaded-sport-settings', {
       hasSettings: Boolean(sportSettings),
       hasHrZones: Boolean((sportSettings?.hrZones as any)?.length),

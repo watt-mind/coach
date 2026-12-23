@@ -410,4 +410,103 @@ describe('sendEmailTask', () => {
     // meaningful in production.
     expect(sendEmailTask.id).toBe('send-email')
   })
+
+  describe('retries under a cooldown (CW-903)', () => {
+    const payload = {
+      ...mockPayload,
+      templateKey: 'WorkoutAnalysisReady',
+      audience: 'ENGAGEMENT' as const,
+      props: { workoutTitle: 'Ride' }
+    }
+    const options = { runId: 'run_1' }
+    let rows: any[]
+
+    // Applies the parts of a Prisma `where` the cooldown query uses, including SQL's rule that
+    // `not` never matches a null column.
+    const matches = (row: any, where: any): boolean =>
+      Object.entries(where).every(([field, condition]: [string, any]) => {
+        if (field === 'OR') return condition.some((branch: any) => matches(row, branch))
+        if (condition === null || typeof condition !== 'object') return row[field] === condition
+        if ('in' in condition) return condition.in.includes(row[field])
+        if ('not' in condition) return row[field] !== null && row[field] !== condition.not
+        return row[field] >= condition.gte
+      })
+
+    const otherDelivery = (idempotencyKey: string | null) => ({
+      id: 'delivery-other',
+      userId: 'user-123',
+      templateKey: 'ThresholdUpdateDetected',
+      status: 'SENT',
+      createdAt: new Date(),
+      idempotencyKey
+    })
+
+    let send: ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+      rows = []
+      vi.restoreAllMocks()
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+      vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.emailDelivery.findFirst).mockImplementation((async ({ where }: any) => {
+        return rows.find((row) => matches(row, where)) || null
+      }) as any)
+      vi.mocked(prisma.emailDelivery.findUnique).mockImplementation((async ({ where }: any) => {
+        return rows.find((row) => matches(row, where)) || null
+      }) as any)
+      vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => {
+        if (rows.some((row) => row.idempotencyKey === data.idempotencyKey)) {
+          throw { code: 'P2002', meta: { target: ['idempotencyKey'] } }
+        }
+        const row = { id: `delivery-${rows.length}`, createdAt: new Date(), ...data }
+        rows.push(row)
+        return row
+      }) as any)
+      send = vi.fn(async (id: string) => {
+        const row = rows.find((entry) => entry.id === id)
+        row.status = 'SENT'
+        return row
+      })
+      vi.spyOn(EmailDeliveryService, 'dispatch').mockImplementation(send as any)
+    })
+
+    it('dispatches its own queued delivery after a lock error on the first attempt', async () => {
+      send.mockRejectedValueOnce(new Error('could not take the send lock'))
+      await expect(EmailDeliveryService.runSendEmail(payload, options)).rejects.toThrow('send lock')
+      expect(rows).toMatchObject([{ status: 'QUEUED' }])
+
+      const result = await EmailDeliveryService.runSendEmail(payload, options)
+
+      expect(result).toEqual({ success: true, deliveryId: 'delivery-0', status: 'SENT' })
+      expect(rows).toHaveLength(1)
+    })
+
+    it('skips a retry whose own delivery was already sent', async () => {
+      await EmailDeliveryService.runSendEmail(payload, options)
+
+      const result = await EmailDeliveryService.runSendEmail(payload, options)
+
+      expect(result).toMatchObject({ skipped: true, reason: 'Duplicate' })
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['another key', 'trigger-run:run_0'],
+      ['a null key', null]
+    ])('is still suppressed by a recent delivery with %s', async (_name, key) => {
+      rows.push(otherDelivery(key))
+
+      await expect(EmailDeliveryService.runSendEmail(payload, options)).resolves.toBeUndefined()
+      expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
+    })
+
+    it('keeps the cooldown unchanged without a key or run id', async () => {
+      rows.push(otherDelivery(null))
+
+      await expect(EmailDeliveryService.runSendEmail(payload)).resolves.toBeUndefined()
+      expect(vi.mocked(prisma.emailDelivery.findFirst).mock.calls[0]![0]!.where).not.toHaveProperty(
+        'OR'
+      )
+    })
+  })
 })

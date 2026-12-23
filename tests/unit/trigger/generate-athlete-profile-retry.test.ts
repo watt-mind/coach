@@ -1,0 +1,113 @@
+import { NoObjectGeneratedError } from 'ai'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-profile'
+
+const mocks = vi.hoisted(() => ({
+  generate: vi.fn(),
+  reportUpdate: vi.fn(),
+  userUpdate: vi.fn()
+}))
+
+vi.mock('../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: mocks.generate,
+  buildWorkoutSummary: () => ''
+}))
+
+vi.mock('../../../server/utils/db', () => {
+  const empty = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) }
+  const report = {
+    ...empty,
+    findUnique: vi.fn(async () => ({ id: 'report-1' })),
+    update: mocks.reportUpdate
+  }
+  return {
+    prisma: {
+      report,
+      user: { findUnique: vi.fn(async () => ({ id: 'user-1' })), update: mocks.userUpdate },
+      plannedWorkout: empty,
+      activityRecommendation: empty,
+      goal: empty,
+      weeklyTrainingPlan: empty,
+      trainingPlan: empty,
+      $transaction: vi.fn(async (fn) => fn({ report, user: { update: mocks.userUpdate } }))
+    }
+  }
+})
+
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn(async () => []) }
+}))
+vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { getForUser: vi.fn(async () => []) }
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: vi.fn(async () => []) }
+}))
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn(async () => []) }
+}))
+vi.mock('../../../server/utils/training-metrics', () => ({
+  generateTrainingContext: vi.fn(async () => ({ summary: {}, loadTrend: {} })),
+  formatTrainingContextForPrompt: () => ''
+}))
+vi.mock('../../../server/utils/services/checkin-service', () => ({
+  getCheckinHistoryContext: vi.fn(async () => '')
+}))
+vi.mock('../../../server/utils/ai-user-settings', () => ({
+  getUserAiSettings: vi.fn(async () => ({ aiPersona: 'Supportive', aiModelPreference: 'flash' }))
+}))
+vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: vi.fn(async () => ({ value: 70 })) }
+}))
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../trigger/recommend-today-activity', () => ({ recommendTodayActivityTask: {} }))
+
+const unusable = () =>
+  new NoObjectGeneratedError({
+    message: 'No object generated: could not parse the response.',
+    response: {} as any,
+    usage: {} as any,
+    finishReason: 'length'
+  })
+
+const run = () => runGenerateAthleteProfile({ userId: 'user-1', reportId: 'report-1' })
+const statuses = () => mocks.reportUpdate.mock.calls.map((call) => call[0].data.status)
+
+describe('athlete profile generation retry (CW-1052)', () => {
+  beforeEach(() => {
+    mocks.generate.mockReset()
+    mocks.reportUpdate.mockReset()
+    mocks.userUpdate.mockReset()
+  })
+
+  it('completes the report when the second attempt succeeds', async () => {
+    mocks.generate.mockRejectedValueOnce(unusable()).mockResolvedValueOnce({ athlete_scores: {} })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(statuses()).toEqual(['PROCESSING', 'COMPLETED'])
+  })
+
+  it('fails the task and report after two unusable responses', async () => {
+    mocks.generate.mockRejectedValue(unusable())
+
+    await expect(run()).rejects.toThrow('could not parse')
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+
+  it('does not retry other errors', async () => {
+    mocks.generate.mockRejectedValue(new Error('upstream unavailable'))
+
+    await expect(run()).rejects.toThrow('upstream unavailable')
+
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+    expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+})

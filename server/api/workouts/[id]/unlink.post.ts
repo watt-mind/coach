@@ -99,9 +99,7 @@ export default defineEventHandler(async (event) => {
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-          persist: true
-        })
+        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
       }
     } catch (err) {
       console.error('[WorkoutUnlink] Failed to trigger regeneration:', err)

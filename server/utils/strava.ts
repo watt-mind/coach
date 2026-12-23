@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
   token_type: string
@@ -47,7 +48,7 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('Strava token refresh failed:', errorText)
+    console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
     throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
   }
 
@@ -205,7 +206,7 @@ export async function fetchStravaActivities(
 
     if (!response.ok) {
       const errorText = await response.text()
-      console.error('Strava API Error Response:', errorText)
+      console.error('Strava API Error Response:', excerptUpstreamBody(errorText))
       throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
     }
 
@@ -244,7 +245,8 @@ export async function fetchStravaActivityDetails(
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Strava API error: ${response.status} ${errorText}`)
+    console.error('Strava API error:', excerptUpstreamBody(errorText))
+    throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()
@@ -275,7 +277,8 @@ export async function fetchStravaAthlete(
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Strava API error: ${response.status} ${errorText}`)
+    console.error('Strava API error:', excerptUpstreamBody(errorText))
+    throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()
@@ -534,7 +537,10 @@ export async function createStravaSubscription(callbackUrl: string, verifyToken:
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to create Strava subscription: ${response.status} ${errorText}`)
+    console.error('Failed to create Strava subscription:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to create Strava subscription: ${response.status} ${response.statusText}`
+    )
   }
 
   return await response.json()
@@ -559,7 +565,10 @@ export async function listStravaSubscriptions() {
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to list Strava subscriptions: ${response.status} ${errorText}`)
+    console.error('Failed to list Strava subscriptions:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to list Strava subscriptions: ${response.status} ${response.statusText}`
+    )
   }
 
   return await response.json()
@@ -586,7 +595,10 @@ export async function deleteStravaSubscription(id: number) {
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to delete Strava subscription: ${response.status} ${errorText}`)
+    console.error('Failed to delete Strava subscription:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to delete Strava subscription: ${response.status} ${response.statusText}`
+    )
   }
 
   return true

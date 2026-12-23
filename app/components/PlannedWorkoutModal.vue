@@ -1214,7 +1214,8 @@
         body: {
           title: manualWorkout.value.title,
           type: props.plannedWorkout.type || 'Activity',
-          date: props.plannedWorkout.date,
+          // Planned dates are calendar days; send the day so the server applies the user's timezone.
+          date: formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd'),
           durationSec,
           distanceMeters,
           tss: manualWorkout.value.tss ? parseFloat(manualWorkout.value.tss) : null,

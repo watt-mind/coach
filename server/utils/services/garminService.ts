@@ -1,5 +1,6 @@
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
+import { writeSyncStatus } from '../integration-sync-status'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -341,10 +342,20 @@ export function extractGarminBodyBatteryScore(record: Record<string, unknown> | 
  * Outcome of a `startBackfill` run (CW-95).
  * - `no-integration`: the user has no Garmin integration, nothing was requested.
  * - `failed`: every backfill request failed.
+ * - `history-not-shared`: every request was rejected because the user did not grant
+ *   historical data export, which no retry can change (CW-1051).
  * - `partial`: at least one type succeeded and at least one failed.
  * - `success`: every type was accepted by Garmin.
  */
-export type GarminBackfillStatus = 'success' | 'partial' | 'failed' | 'no-integration'
+export type GarminBackfillStatus =
+  'success' | 'partial' | 'failed' | 'no-integration' | 'history-not-shared'
+
+export const GARMIN_HISTORY_NOT_SHARED_MESSAGE =
+  'Historical data was not shared by Garmin. To import your history, allow Historical Data for this app in Garmin Connect, then disconnect and reconnect Garmin here.'
+
+function isHistoryPermissionFailure({ error }: GarminBackfillTypeFailure): boolean {
+  return error.includes('(412)') && error.includes('HISTORICAL_DATA_EXPORT')
+}
 
 export interface GarminBackfillTypeFailure {
   type: GarminBackfillType
@@ -604,8 +615,13 @@ export const GarminService = {
       }
     }
 
-    const status: GarminBackfillStatus =
+    let status: GarminBackfillStatus =
       failed.length === 0 ? 'success' : requested.length === 0 ? 'failed' : 'partial'
+
+    if (status === 'failed' && failed.every(isHistoryPermissionFailure)) {
+      status = 'history-not-shared'
+      await writeSyncStatus(integration.id, { errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+    }
 
     return { status, requested, failed }
   },
@@ -1389,21 +1405,24 @@ export const GarminService = {
           console.log(
             `[GarminService] Direct REST pull restricted by Garmin for user ${userId}. Initiating asynchronous backfill...`
           )
-          await this.startBackfill(userId)
+          const backfill = await this.startBackfill(userId)
+          const historyNotShared = backfill.status === 'history-not-shared'
 
           await prisma.integration.update({
             where: { id: integration.id },
             data: {
               syncStatus: 'SUCCESS',
               lastSyncAt: new Date(),
-              errorMessage:
-                'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+              // `undefined` keeps the explanation `startBackfill` just wrote.
+              errorMessage: historyNotShared
+                ? undefined
+                : 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
             }
           })
 
           return {
             success: true,
-            backfillTriggered: true,
+            backfillTriggered: !historyNotShared,
             counts: {
               dailies: 0,
               sleeps: 0,

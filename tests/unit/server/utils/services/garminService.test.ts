@@ -1069,6 +1069,48 @@ describe('CW-99: concurrent Garmin OAuth callback race', () => {
   })
 })
 
+describe('CW-1051: runIngestGarmin when historical data was not shared', () => {
+  it('does not overwrite the explanation with "backfill requested"', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: {}
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    vi.spyOn(GarminService, 'startBackfill').mockResolvedValue({
+      status: 'history-not-shared',
+      requested: [],
+      failed: []
+    })
+
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    for (const fetcher of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics',
+      'fetchGarminActivities'
+    ] as const) {
+      vi.spyOn(fetchers, fetcher).mockRejectedValue(new Error('InvalidPullTokenException'))
+    }
+
+    const result = await GarminService.runIngestGarmin({ userId: 'user-123' })
+
+    expect(result.backfillTriggered).toBe(false)
+    const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
+    expect(finalWrite.data.syncStatus).toBe('SUCCESS')
+    expect(finalWrite.data.errorMessage).toBeUndefined()
+
+    vi.restoreAllMocks()
+  })
+})
+
 describe('CW-95: GarminService.startBackfill result reporting', () => {
   const BACKFILL_TYPES = [
     'activities',

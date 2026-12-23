@@ -183,15 +183,11 @@ export default defineEventHandler(async (event) => {
     if (hasCriticalChange) {
       try {
         if (await isNutritionTrackingEnabled(userId)) {
-          await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-            persist: true
-          })
+          await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
 
           // If date changed, also refresh the new date
           if (date && new Date(date).getTime() !== workout.date.getTime()) {
-            await metabolicService.calculateFuelingPlanForDate(userId, new Date(date), {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, new Date(date))
           }
         }
       } catch (err) {

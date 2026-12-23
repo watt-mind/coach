@@ -2,6 +2,7 @@ import './init'
 import { task, logger } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
+import { integrationDisconnectedResult } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { ingestStravaStreamsForWorkout } from './utils/strava-stream-ingestion'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -37,7 +38,10 @@ export async function runIngestStravaStreams(payload: IngestStreamsPayload) {
   })
 
   if (!integration) {
-    throw new Error('Strava integration not found')
+    logger.log('Strava integration not found for user; skipping ingestion', {
+      userId: payload.userId
+    })
+    return integrationDisconnectedResult('Strava', payload)
   }
 
   if (

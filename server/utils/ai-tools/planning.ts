@@ -1617,9 +1617,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           await workoutRepository.delete(args.workout_id, userId)
 
           try {
-            await metabolicService.calculateFuelingPlanForDate(userId, existingWorkout.date, {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, existingWorkout.date)
           } catch (recalcError) {
             console.error(
               '[PlanningTools] Failed to regenerate fueling plan after completed workout delete:',

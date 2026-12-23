@@ -9,6 +9,7 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
 export type StepIntent =
@@ -401,7 +402,8 @@ export function applyStepIntentGuard(
 
 export function resolveWorkoutTargeting(
   sportSettings: any,
-  override?: WorkoutTargetingOverride | null
+  override?: WorkoutTargetingOverride | null,
+  workoutType?: string | null
 ) {
   const mergedTargetPolicy = {
     ...(sportSettings?.targetPolicy || {}),
@@ -432,6 +434,17 @@ export function resolveWorkoutTargeting(
     override?.loadPreference || sportSettings?.loadPreference
   )
   const targetFormatPolicy = normalizeTargetFormatPolicy(mergedTargetFormatPolicy)
+
+  // Swim exports reject power, and pace needs a threshold pace, so neither is a swim target then.
+  if (normalizeWorkoutSport(workoutType) === 'swim') {
+    const hasThresholdPace = Number(sportSettings?.thresholdPace) > 0
+    targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter(
+      (metric) => metric !== 'power' && (metric !== 'pace' || hasThresholdPace)
+    )
+    if (!targetPolicy.fallbackOrder.includes(targetPolicy.primaryMetric)) {
+      targetPolicy.primaryMetric = targetPolicy.fallbackOrder[0]!
+    }
+  }
 
   // Keep explicit single-value targeting authoritative across save/regenerate flows.
   if (targetPolicy.defaultTargetStyle === 'value') {
@@ -854,6 +867,10 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
 }
 
 export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+  // A metric missing from the policy (swim) is forbidden, even if the model returned it.
+  if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
+  if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
+
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))
     .map((metric) => metric as TargetStepMetric)

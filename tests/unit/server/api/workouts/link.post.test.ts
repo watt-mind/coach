@@ -44,7 +44,7 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn()
+    refreshFuelingPlanForWorkout: vi.fn()
   }
 }))
 
@@ -88,7 +88,7 @@ describe('POST /api/workouts/[id]/link', () => {
     })
 
     expect(prisma.$transaction).not.toHaveBeenCalled()
-    expect(metabolicService.calculateFuelingPlanForDate).not.toHaveBeenCalled()
+    expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
   })
 
   it('links an unlinked workout without touching any previous plan', async () => {
@@ -282,10 +282,9 @@ describe('POST /api/workouts/[id]/link', () => {
       where: { id: 'planned-1' },
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
-    expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(
+    expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalledWith(
       'user-1',
-      new Date(sameDay),
-      { persist: true }
+      new Date(sameDay)
     )
   })
 
@@ -354,7 +353,7 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(2)
     expect(isNutritionTrackingEnabled).not.toHaveBeenCalled()
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(metabolicService.calculateFuelingPlanForDate).not.toHaveBeenCalled()
+    expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
   })
   it.each(['missing', 'foreign'])('rejects a %s target before mutation', async (kind) => {
     const handler = await getHandler()
@@ -495,7 +494,7 @@ describe('POST /api/workouts/[id]/link', () => {
       return result
     })
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
-    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockImplementation(async () => {
+    vi.mocked(metabolicService.refreshFuelingPlanForWorkout).mockImplementation(async () => {
       expect(committed).toBe(true)
       throw new Error('refresh failed')
     })
@@ -506,6 +505,6 @@ describe('POST /api/workouts/[id]/link', () => {
       } as any)
     ).resolves.toEqual({ success: true })
     expect(tx.workout.update).toHaveBeenCalledTimes(1)
-    expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledTimes(1)
+    expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalledTimes(1)
   })
 })

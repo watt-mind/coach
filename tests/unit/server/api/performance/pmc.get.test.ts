@@ -105,4 +105,42 @@ describe('GET /api/performance/pmc', () => {
     expect(result.summary.currentATL).toBe(72.9)
     expect(result.summary.currentTSB).toBe(-14)
   })
+
+  const requestedStartDate = async (query: Record<string, unknown>) => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2026-03-09T00:00:00Z'))
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([])
+
+    await handler({ query } as any)
+
+    return vi.mocked(calculatePMCForDateRange).mock.calls[0]![0].toISOString().slice(0, 10)
+  }
+
+  const daysBefore = (days: number) =>
+    new Date(Date.UTC(2026, 2, 9 - days)).toISOString().slice(0, 10)
+
+  it.each([
+    [{ days: '2000000' }, daysBefore(3650)],
+    [{ days: '3650' }, daysBefore(3650)],
+    [{}, daysBefore(90)],
+    [{ days: 'YTD' }, '2026-01-01']
+  ])('resolves %j to start date %s', async (query, expected) => {
+    expect(await requestedStartDate(query)).toBe(expected)
+  })
+
+  it.each(['0', '-5', '1.5', '30abc', 'abc', '', [['7', '30']]])(
+    'rejects days=%j before any repository call',
+    async (days) => {
+      const handler = await getHandler()
+
+      await expect(handler({ query: { days } } as any)).rejects.toMatchObject({ statusCode: 400 })
+      expect(getUserTimezone).not.toHaveBeenCalled()
+      expect(prisma.user.findUnique).not.toHaveBeenCalled()
+      expect(getCurrentFitnessSummary).not.toHaveBeenCalled()
+    }
+  )
 })

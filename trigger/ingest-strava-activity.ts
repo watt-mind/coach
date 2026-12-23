@@ -3,6 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchStravaActivityDetails, normalizeStravaActivity } from '../server/utils/strava'
 import { prisma } from '../server/utils/db'
+import { integrationDisconnectedResult } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
@@ -41,7 +42,8 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
   })
 
   if (!integration) {
-    throw new Error('Strava integration not found for user')
+    logger.log('Strava integration not found for user; skipping ingestion', { userId })
+    return integrationDisconnectedResult('Strava', { userId })
   }
 
   if (

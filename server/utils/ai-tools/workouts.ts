@@ -9,7 +9,8 @@ import {
   formatUserDate,
   formatDateUTC,
   getStartOfLocalDateUTC,
-  getEndOfLocalDateUTC
+  getEndOfLocalDateUTC,
+  parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -586,7 +587,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         if (feel !== undefined) updateData.feel = feel
 
         if (date !== undefined) {
-          const parsedDate = new Date(date)
+          const parsedDate = parseWorkoutInstant(date, timezone)
           if (Number.isNaN(parsedDate.getTime())) {
             return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
           }
@@ -701,7 +702,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       rpe,
       planned_workout_id
     }) => {
-      const parsedDate = new Date(date)
+      const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
       }
@@ -741,9 +742,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         try {
           if (await isNutritionTrackingEnabled(userId)) {
-            await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
           }
         } catch (err) {
           console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)

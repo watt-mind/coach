@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
 defineRouteMeta({
   openAPI: {
@@ -83,7 +84,7 @@ export default defineEventHandler(async (event) => {
 
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text()
-      console.error('Strava token exchange failed:', errorText)
+      console.error('Strava token exchange failed:', excerptUpstreamBody(errorText))
       throw new Error('Failed to exchange authorization code')
     }
 
