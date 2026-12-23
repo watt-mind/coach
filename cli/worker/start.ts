@@ -1,4 +1,4 @@
-import type { Job, Queue } from 'bullmq'
+import type { Job, JobsOptions, Queue } from 'bullmq'
 import { Worker } from 'bullmq'
 import IORedis from 'ioredis'
 import chalk from 'chalk'
@@ -251,6 +251,15 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
 }
 
 /**
+ * Strava events are confirmed through its API before they are applied. When Strava gives
+ * no answer the job fails, so it is retried after 5, 10, 20 and 40 minutes.
+ */
+export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
+}
+
+/**
  * Enqueue an already-claimed batch of webhook logs.
  *
  * The claim flips the whole batch to QUEUED up front, so this function owns the
@@ -271,7 +280,11 @@ export async function drainClaimedWebhookLogs(
     const { queueJobName, jobData } = buildWebhookJob(log)
 
     try {
-      await queue.add(queueJobName, jobData)
+      if (log.provider === 'strava') {
+        await queue.add(queueJobName, jobData, STRAVA_WEBHOOK_JOB_OPTIONS)
+      } else {
+        await queue.add(queueJobName, jobData)
+      }
     } catch (addErr) {
       for (const stranded of claimedLogs.slice(i)) {
         try {

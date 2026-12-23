@@ -430,6 +430,21 @@ describe('Webhook poller batch drain', () => {
     expect(released).toEqual([])
   })
 
+  it('retries only Strava jobs, starting after 5 minutes', async () => {
+    const { client } = makeReleaseClient()
+    const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
+    const [strava, other] = makeLogs(2)
+    other!.provider = 'garmin'
+
+    await drainClaimedWebhookLogs(client, queue, [strava!, other!])
+
+    expect(queue.add.mock.calls[0]![2]).toEqual({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 300_000 }
+    })
+    expect(queue.add.mock.calls[1]![2]).toBeUndefined()
+  })
+
   it('releases the failing row AND the whole unenqueued remainder', async () => {
     // Regression: the batch is already flipped to QUEUED by the claim, and we
     // abandon the loop on error. Releasing only the row that threw stranded
