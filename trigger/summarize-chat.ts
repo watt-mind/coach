@@ -73,18 +73,38 @@ export const summarizeChatTask = task({
       )
     }
 
-    if (messages.length === 0) {
+    const formatConversation = (list: typeof messages) =>
+      list
+        .map((m) => `${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`)
+        .join('\n\n')
+
+    let hasEnoughContextForRename =
+      messages.length >= TITLE_MIN_MESSAGES || estimatedNewTokens >= TITLE_MIN_TOKENS
+    let titleContext = formatConversation(messages)
+
+    // A requested rename must run on what was already summarized too, not only on what is new.
+    if (forceRename && !hasEnoughContextForRename) {
+      const recent = await prisma.chatMessage.findMany({
+        where: { roomId },
+        orderBy: { createdAt: 'desc' },
+        take: 50
+      })
+      titleContext = [
+        metadata.historySummary ? `Summary so far: ${metadata.historySummary}` : '',
+        formatConversation(recent.reverse())
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+      hasEnoughContextForRename = Boolean(titleContext)
+    }
+
+    if (messages.length === 0 && !(forceRename && hasEnoughContextForRename)) {
       logger.info(`No new messages to process in room ${roomId}`)
       return { success: true, reason: 'up_to_date' }
     }
 
     // 2. Format messages for the AI
-    const conversationText = messages
-      .map((m) => {
-        const role = m.senderId === 'ai_agent' ? 'Assistant' : 'User'
-        return `${role}: ${m.content}`
-      })
-      .join('\n\n')
+    const conversationText = formatConversation(messages)
 
     const extractionMessages = messages
       .map((message) => ({
@@ -151,15 +171,13 @@ export const summarizeChatTask = task({
     }
 
     let newTitle = null
-    const hasEnoughContextForRename =
-      messages.length >= TITLE_MIN_MESSAGES || estimatedNewTokens >= TITLE_MIN_TOKENS
     if (shouldRename && hasEnoughContextForRename) {
       logger.info(`Generating title for room ${roomId}`)
       const { text: title, usage: titleUsage } = await generateText({
         model: google('gemini-flash-lite-latest'),
         instructions:
           'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
-        prompt: conversationText
+        prompt: titleContext
       })
       newTitle = title.trim().replace(/^"|"$/g, '')
 
@@ -187,19 +205,26 @@ export const summarizeChatTask = task({
       })
     }
 
-    const existingMemories = await userMemoryService.listMemories({ userId })
-    const memoryExtraction = await extractMemoryCandidatesFromConversation({
-      userId,
-      roomId,
-      messages: extractionMessages,
-      existingMemories: existingMemories.map((memory) => ({
-        scope: memory.scope,
-        content: memory.content
-      })),
-      operation: 'summarize-chat-memory',
-      entityType: 'ChatRoom',
-      entityId: roomId
-    })
+    // Memories only come from new messages
+    let memoryCandidates: Awaited<
+      ReturnType<typeof extractMemoryCandidatesFromConversation>
+    >['candidates'] = []
+    if (messages.length > 0) {
+      const existingMemories = await userMemoryService.listMemories({ userId })
+      const memoryExtraction = await extractMemoryCandidatesFromConversation({
+        userId,
+        roomId,
+        messages: extractionMessages,
+        existingMemories: existingMemories.map((memory) => ({
+          scope: memory.scope,
+          content: memory.content
+        })),
+        operation: 'summarize-chat-memory',
+        entityType: 'ChatRoom',
+        entityId: roomId
+      })
+      memoryCandidates = memoryExtraction.candidates
+    }
 
     // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile
     const written = await prisma.$transaction(async (tx) => {
@@ -260,10 +285,10 @@ export const summarizeChatTask = task({
       return { success: false, reason: 'conversation_changed' }
     }
 
-    if (memoryExtraction.candidates.length > 0) {
+    if (memoryCandidates.length > 0) {
       await userMemoryService.saveMemoryCandidates({
         userId,
-        candidates: memoryExtraction.candidates
+        candidates: memoryCandidates
       })
     }
 
