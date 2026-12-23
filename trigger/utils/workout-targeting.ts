@@ -435,15 +435,14 @@ export function resolveWorkoutTargeting(
   )
   const targetFormatPolicy = normalizeTargetFormatPolicy(mergedTargetFormatPolicy)
 
-  // Swim exports reject power, so it is never a swim target.
+  // Swim exports reject power, and pace needs a threshold pace, so neither is a swim target then.
   if (normalizeWorkoutSport(workoutType) === 'swim') {
-    targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter((metric) => metric !== 'power')
-    if (targetPolicy.primaryMetric === 'power') {
-      // Pace can only be normalized against a threshold pace.
-      targetPolicy.primaryMetric =
-        targetPolicy.fallbackOrder.find(
-          (metric) => metric !== 'pace' || Number(sportSettings?.thresholdPace) > 0
-        ) || 'rpe'
+    const hasThresholdPace = Number(sportSettings?.thresholdPace) > 0
+    targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter(
+      (metric) => metric !== 'power' && (metric !== 'pace' || hasThresholdPace)
+    )
+    if (!targetPolicy.fallbackOrder.includes(targetPolicy.primaryMetric)) {
+      targetPolicy.primaryMetric = targetPolicy.fallbackOrder[0]!
     }
   }
 
@@ -868,8 +867,9 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
 }
 
 export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
-  // A policy without power (swim) forbids it, even if the model returned it or mixing is allowed.
+  // A metric missing from the policy (swim) is forbidden, even if the model returned it.
   if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
+  if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
 
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))

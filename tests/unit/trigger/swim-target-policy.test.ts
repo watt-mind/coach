@@ -128,14 +128,26 @@ describe.each([
     expect(validateCanonicalForDestination(structure, 'Swim', 'intervals')).toEqual([])
   })
 
-  it('skips pace as the replacement when the athlete has no swim threshold pace', async () => {
-    mocks.sportSettings.mockReset().mockResolvedValue({ lthr: 150, targetPolicy: powerFirst })
+  it.each([
+    ['strict power-first', {}],
+    ['flexible power-first', { strictPrimary: false }],
+    ['mixed targets', { strictPrimary: false, allowMixedTargetsPerStep: true }],
+    ['pace-first', { primaryMetric: 'pace' }]
+  ])('uses no pace without a swim threshold pace (%s)', async (_case, overrides) => {
+    mocks.sportSettings
+      .mockReset()
+      .mockResolvedValue({ lthr: 150, targetPolicy: { ...powerFirst, ...overrides } })
+    const paced = structuredClone(swim) as any
+    paced.steps[0].pace = { value: 0.9, units: 'Pace' }
+    paced.steps[0].primaryTarget = 'pace'
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(paced))
 
     await expect(run()).resolves.toMatchObject({ success: true })
 
     const structure = mocks.templateUpdate.mock.calls[0]![0].data.structuredWorkout
     for (const step of flatten(structure.steps)) {
       expect(step.power).toBeUndefined()
+      expect(step.pace).toBeUndefined()
       expect(step.primaryTarget).toBe('heartRate')
     }
   })

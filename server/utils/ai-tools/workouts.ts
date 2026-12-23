@@ -9,7 +9,8 @@ import {
   formatUserDate,
   formatDateUTC,
   getStartOfLocalDateUTC,
-  getEndOfLocalDateUTC
+  getEndOfLocalDateUTC,
+  parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -701,7 +702,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       rpe,
       planned_workout_id
     }) => {
-      const parsedDate = new Date(date)
+      const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
       }

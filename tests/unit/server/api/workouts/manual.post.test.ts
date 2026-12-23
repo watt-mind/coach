@@ -46,6 +46,11 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'America/New_York')
+}))
+
 const getHandler = async () =>
   (await import('../../../../../server/api/workouts/manual.post')).default
 
@@ -108,5 +113,18 @@ describe('POST /api/workouts/manual', () => {
         completionStatus: 'COMPLETED'
       }
     })
+  })
+
+  it.each([
+    ['a calendar day at local noon', '2026-12-23', '2026-12-23T17:00:00.000Z'],
+    ['a date-time unchanged', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z']
+  ])('stores %s', async (_name, date, stored) => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(stored) })
+
+    await handler({ context: {}, body: { ...body, date } } as any)
+
+    expect(workoutRepositoryMock.create.mock.calls[0]![0].date).toEqual(new Date(stored))
   })
 })
