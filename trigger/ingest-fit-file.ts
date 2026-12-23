@@ -13,6 +13,7 @@ import {
   extractFitExtrasMeta
 } from '../server/utils/fit'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { createUserNotification } from '../server/utils/notifications'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -20,6 +21,36 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../server/utils/pacing'
+
+/**
+ * Result for a file that holds no usable activity. Parsing the same bytes again cannot
+ * succeed, so this resolves instead of throwing: a throw would be retried and reported.
+ */
+async function rejectFitFile(
+  { userId, source }: { userId: string; source?: string },
+  fitFile: { id: string; filename: string },
+  reason: string
+) {
+  logger.warn('Rejected unreadable FIT file', { fitFileId: fitFile.id, reason })
+
+  const message = `"${fitFile.filename}" could not be imported because it contains no readable activity data.`
+
+  // Wahoo sends the same file again on every sync, so only uploads notify.
+  if (source !== 'wahoo') {
+    try {
+      await createUserNotification(userId, {
+        title: 'Workout file not imported',
+        message,
+        icon: 'i-heroicons-exclamation-triangle',
+        link: '/workouts/upload'
+      })
+    } catch (error) {
+      logger.error('Failed to notify about a rejected FIT file', { error, fitFileId: fitFile.id })
+    }
+  }
+
+  return { success: false, message, filename: fitFile.filename }
+}
 
 export const ingestFitFile = task({
   id: 'ingest-fit-file',
@@ -32,6 +63,7 @@ export const ingestFitFile = task({
     rawJson?: any
     oauthAppId?: string
     externalId?: string
+    source?: string
   }) => {
     const {
       userId,
@@ -62,10 +94,19 @@ export const ingestFitFile = task({
     try {
       // Parse file content
       logger.log(`Parsing FIT file: ${fitFile.filename}`)
-      const fitData = await parseFitFile(Buffer.from(fitFile.fileData))
+      let fitData: Awaited<ReturnType<typeof parseFitFile>>
+      try {
+        fitData = await parseFitFile(Buffer.from(fitFile.fileData))
+      } catch (error) {
+        return await rejectFitFile(
+          payload,
+          fitFile,
+          error instanceof Error ? error.message : String(error)
+        )
+      }
 
       // Get main session
-      let session = fitData.sessions[0]
+      let session = fitData.sessions?.[0]
       if (!session) {
         if (fitData.records && fitData.records.length > 0) {
           logger.log('No session data found in FIT file, attempting to reconstruct from records')
@@ -74,7 +115,11 @@ export const ingestFitFile = task({
       }
 
       if (!session) {
-        throw new Error('No session data found in FIT file and could not reconstruct from records')
+        return await rejectFitFile(
+          payload,
+          fitFile,
+          'No session data found in FIT file and could not reconstruct from records'
+        )
       }
 
       // Normalize to workout
