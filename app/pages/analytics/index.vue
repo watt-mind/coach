@@ -208,9 +208,26 @@
     { immediate: true }
   )
 
+  const saving = ref(false)
+  const saveQueue = createDashboardSaveQueue({
+    save: (draft) =>
+      $fetch<any, string & {}>('/api/analytics/dashboards', { method: 'POST', body: draft }),
+    refresh: refreshDashboards,
+    onError: (error) => {
+      console.error('Failed to save dashboard:', error)
+      toast.add({
+        title: 'Failed to save dashboard',
+        description:
+          (error as any)?.data?.message || 'Your changes could not be saved. Please try again.',
+        color: 'error'
+      })
+    }
+  })
+
   watch(
-    () => (activeDashboard.value as any)?.scope,
-    (scope) => {
+    () => [activeDashboard.value?.id, (activeDashboard.value as any)?.scope],
+    ([dashboardId, savedScope]) => {
+      const scope = saveQueue.get(dashboardId)?.scope ?? savedScope
       beginHydration('scope')
       analyticsLog('activeDashboard.scope changed', scope)
       activeScope.value = (scope as any) || { target: 'self' }
@@ -220,8 +237,10 @@
   )
 
   watch(
-    () => (activeDashboard.value as any)?.dateRange,
-    (dateRange) => {
+    () => [activeDashboard.value?.id, (activeDashboard.value as any)?.dateRange],
+    ([dashboardId, savedDateRange]) => {
+      const draft = saveQueue.get(dashboardId)
+      const dateRange = draft ? draft.dateRange : savedDateRange
       beginHydration('dateRange')
       analyticsLog('activeDashboard.dateRange changed', dateRange)
       activeDateRange.value = (dateRange as any) || null
@@ -260,7 +279,8 @@
 
   watch(
     () => activeDashboard.value?.layout,
-    (layout) => {
+    (savedLayout) => {
+      const layout = saveQueue.get(activeDashboard.value?.id)?.layout ?? savedLayout
       beginHydration('layout')
       analyticsLog('activeDashboard.layout changed', {
         dashboardId: activeDashboard.value?.id,
@@ -279,48 +299,32 @@
     { immediate: true, deep: true }
   )
 
-  const saving = ref(false)
   async function saveDashboard() {
-    if (saving.value) {
-      analyticsLog('saveDashboard skipped because save is already in progress')
-      return
-    }
     saving.value = true
     try {
-      const payload = {
-        id: activeDashboardId.value || undefined,
-        name: activeDashboard.value?.name || 'Main Dashboard',
-        layout: dashboardWidgets.value,
-        scope: normalizeScope(activeScope.value),
-        dateRange: normalizeDateRange(activeDateRange.value)
-      }
-      analyticsLog('saveDashboard request', payload)
-      const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: payload
-      })
-      analyticsLog('saveDashboard response', dashboard)
-      activeDashboardId.value = (dashboard as any).id
-      await refreshDashboards()
-      analyticsLog('refreshDashboards completed after save')
-    } catch (e) {
-      console.error('Failed to save dashboard:', e)
-      toast.add({
-        title: 'Failed to save dashboard',
-        description:
-          (e as any)?.data?.message || 'Your changes could not be saved. Please try again.',
-        color: 'error'
-      })
+      await saveQueue.flush()
     } finally {
-      setTimeout(() => {
-        saving.value = false
-      }, 500)
+      saving.value = false
     }
+  }
+
+  function queueSave() {
+    const dashboard = activeDashboard.value
+    if (!dashboard) return
+
+    saveQueue.add({
+      id: dashboard.id,
+      name: saveQueue.get(dashboard.id)?.name || dashboard.name,
+      layout: dashboardWidgets.value.map((widget) => ({ ...widget })),
+      scope: normalizeScope(activeScope.value),
+      dateRange: normalizeDateRange(activeDateRange.value)
+    })
+    debouncedSave()
   }
 
   const creatingDashboard = ref(false)
   async function createDashboard() {
-    if (!newDashboardName.value) return
+    if (!newDashboardName.value || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
       const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
@@ -356,12 +360,12 @@
         return
       }
 
-      if (!loadingDashboards.value && activeDashboardId.value && oldVal.length > 0) {
+      if (activeDashboardId.value && oldVal.length > 0) {
         analyticsLog('dashboardWidgets watcher triggered save', {
           widgetCount: newVal.length,
           previousCount: oldVal.length
         })
-        debouncedSave()
+        queueSave()
       }
     },
     { deep: true }
@@ -375,9 +379,9 @@
         return
       }
 
-      if (!loadingDashboards.value && activeDashboardId.value) {
+      if (activeDashboardId.value) {
         analyticsLog('activeScope watcher triggered save', normalizeScope(activeScope.value))
-        debouncedSave()
+        queueSave()
       }
     },
     { deep: true }
@@ -391,12 +395,12 @@
         return
       }
 
-      if (!loadingDashboards.value && activeDashboardId.value) {
+      if (activeDashboardId.value) {
         analyticsLog(
           'activeDateRange watcher triggered save',
           normalizeDateRange(activeDateRange.value)
         )
-        debouncedSave()
+        queueSave()
       }
     },
     { deep: true }
@@ -461,17 +465,7 @@
     if (!dashboard) return
 
     try {
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          name: renameDashboardName.value.trim(),
-          layout: dashboard.layout || [],
-          scope: (dashboard as any).scope || { target: 'self' },
-          dateRange: (dashboard as any).dateRange || null
-        }
-      })
-      await refreshDashboards()
+      await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
       toast.add({ title: 'Dashboard renamed', color: 'success' })
     } catch (error) {
