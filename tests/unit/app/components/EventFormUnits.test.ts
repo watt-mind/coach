@@ -52,4 +52,30 @@ describe('EventForm with miles', () => {
     const body = fetchMock.mock.calls.find((call) => call[0] === '/api/events/event-1')?.[1].body
     expect(body).toMatchObject({ distance: 100, elevation: 1000 })
   })
+  it('keeps decimals of the distance when the field loses focus', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+    const wrapper = mount(EventForm, {
+      props: { initialData: { id: 'event-1', date: '2026-10-15T00:00:00.000Z', distance: 100 } },
+      global: {
+        stubs: {
+          UForm: { template: '<form><slot /></form>' },
+          UFormField: { props: ['label'], template: '<div :data-label="label"><slot /></div>' },
+          UInput: true,
+          USelect: true,
+          UCheckbox: true,
+          UTextarea: true,
+          UButton: true
+        }
+      }
+    })
+    const input = wrapper.find<HTMLInputElement>('[data-label="Distance (mi)"] input')
+    expect(input.element.value).toBe('62.14')
+
+    await input.trigger('blur')
+    expect(input.element.value).toBe('62.14')
+
+    await input.setValue('26.2')
+    await input.trigger('blur')
+    expect(input.element.value).toBe('26.2')
+  })
 })

@@ -295,6 +295,7 @@
                   v-model="form.startValue"
                   size="xl"
                   placeholder="90.0"
+                  :step="0.1"
                   class="w-full"
                 />
               </UFormField>
@@ -309,6 +310,7 @@
                   v-model="form.targetValue"
                   size="xl"
                   placeholder="85.0"
+                  :step="0.1"
                   class="w-full"
                 />
               </UFormField>

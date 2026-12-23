@@ -509,6 +509,14 @@
   )
 
   // Initialize state from props
+  // The profile can arrive after the workout: show its values in the unit of the label.
+  watch(units, () => {
+    if (!props.workout) return
+    state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
+    state.elevationGain =
+      elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+  })
+
   watch(
     () => props.workout,
     (newWorkout) => {

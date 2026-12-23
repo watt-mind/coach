@@ -87,6 +87,7 @@
         <UFormField :label="`Distance (${distanceUnit})`" name="distance">
           <UInputNumber
             v-model="state.distance"
+            :step-snapping="false"
             :placeholder="String(distanceInputValue(138, units))"
             class="w-full"
           />
