@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
+import { buildTemplateStructureWriteData } from '../../../../../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../../../../../server/utils/db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -487,6 +488,24 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
       workIntensity: null
     })
   })
+
+  it.each([
+    ['update', 'workout-1', 85, 85],
+    ['create', 'temp-1', 85, 85],
+    ['update', 'workout-1', 0, 60],
+    ['create', 'temp-1', null, 60]
+  ])(
+    'on %s of a structured workout stores TSS for an entered %s %s',
+    async (op, id, tss, saved) => {
+      vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 60 } } as any)
+      vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+
+      await save({ ...note, id, type: 'Ride', category: 'Workout', tss, structuredWorkout: {} })
+
+      const write = op === 'update' ? prisma.plannedWorkout.update : prisma.plannedWorkout.create
+      expect(vi.mocked(write).mock.calls[0]![0].data.tss).toBe(saved)
+    }
+  )
 
   it('keeps the saved structure when the request omits it', async () => {
     const { structuredWorkout: _omitted, ...withoutStructure } = note
