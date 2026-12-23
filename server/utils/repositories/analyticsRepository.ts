@@ -152,6 +152,14 @@ function normalizeNumber(value: unknown) {
   return Number.isNaN(number) ? null : number
 }
 
+/** A missing average/min/max is a gap; an empty sum or count is zero. */
+function toSeriesValue(
+  value: unknown,
+  aggregation: AnalyticsQueryOptions['metrics'][number]['aggregation']
+) {
+  return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
+}
+
 export const analyticsRepository = {
   async query(userId: string, options: AnalyticsQueryOptions) {
     if (options.comparison?.type === 'workouts') {
@@ -265,8 +273,11 @@ export const analyticsRepository = {
           options.metrics.length === 1
             ? athleteLabel
             : `${athleteLabel} · ${this.getMetricLabel(metric.field, metric.aggregation)}`,
-        data: labels.map(
-          (label) => Number((valuesByLabel.get(label) as any)?.[`metric_${metricIndex}`]) || 0
+        data: labels.map((label) =>
+          toSeriesValue(
+            (valuesByLabel.get(label) as any)?.[`metric_${metricIndex}`],
+            metric.aggregation
+          )
         )
       }))
     })
@@ -575,7 +586,7 @@ export const analyticsRepository = {
 
     const datasets = options.metrics.map((metric, index) => ({
       label: this.getMetricLabel(metric.field, metric.aggregation),
-      data: results.map((result) => Number(result[`metric_${index}`]) || 0)
+      data: results.map((result) => toSeriesValue(result[`metric_${index}`], metric.aggregation))
     }))
 
     return { labels, datasets }
