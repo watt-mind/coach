@@ -184,6 +184,15 @@ export function formatDateUTC(date: Date, formatStr: string = 'yyyy-MM-dd'): str
   return format(date, formatStr, { timeZone: 'UTC' })
 }
 
+/**
+ * Format a day kept in a plain timestamp column, such as `Goal.eventDate`.
+ * Some clients store UTC midnight and others the user's local midnight or end of day.
+ */
+export function formatStoredDay(date: Date, timezone: string): string {
+  const isUtcMidnight = date.getTime() % (24 * 60 * 60 * 1000) === 0
+  return formatUserDate(date, isUtcMidnight ? 'UTC' : timezone)
+}
+
 export function parseCalendarDate(dateStr: string): Date | null {
   if (!ISO_DATE_RE.test(dateStr)) return null
 

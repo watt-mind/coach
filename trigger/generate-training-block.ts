@@ -12,6 +12,7 @@ import {
   formatUserDate,
   getUserLocalDate,
   formatDateUTC,
+  formatStoredDay,
   calculateAge
 } from '../server/utils/date'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
@@ -328,7 +329,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       ? goal.events
           .map((e: any) => `- ${e.title}: ${formatDateUTC(e.date)} (${e.type || 'Race'})`)
           .join('\n')
-      : `- Primary Event Date: ${formatDateUTC(goal.eventDate || block.plan.targetDate || userLocalToday)}`
+      : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
   const allowedTypes = (block.plan as any).activityTypes || ['Ride']
   const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'

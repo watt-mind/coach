@@ -20,6 +20,7 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   formatDateUTC,
+  formatStoredDay,
   calculateAge
 } from '../server/utils/date'
 import {
@@ -613,7 +614,7 @@ ${activeGoals
     }
     if (daysToTarget) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent)
-      goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatDateUTC(g.eventDate!)} (${daysToEvent} days)`
+      goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
     if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
     return goalInfo
