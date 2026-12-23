@@ -347,3 +347,16 @@ describe('mergeYazioNutritionWithExisting', () => {
     )
   })
 })
+
+describe('mergeYazioNutritionWithExisting hydration total', () => {
+  it('keeps an item marked as covered by a SET hydration total', () => {
+    const item = { id: 'y1', source: 'yazio', name: 'Coffee', water_ml: 300 }
+
+    const merged = mergeYazioNutritionWithExisting(
+      { breakfast: [item] } as any,
+      { breakfast: [{ ...item, coveredByHydrationTotal: true }] } as any
+    )
+
+    expect(merged.breakfast?.[0]).toMatchObject({ coveredByHydrationTotal: true })
+  })
+})

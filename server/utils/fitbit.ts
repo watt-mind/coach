@@ -879,7 +879,7 @@ export function mergeFitbitNutritionWithExisting(
     snacks: []
   }
 
-  const preserveAlwaysKeys = new Set(['absorptionType', 'water_ml'])
+  const preserveAlwaysKeys = new Set(['absorptionType', 'water_ml', 'coveredByHydrationTotal'])
   const preserveIfMissingKeys = new Set(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'])
 
   for (const mealKey of mealKeys) {

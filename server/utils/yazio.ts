@@ -334,7 +334,8 @@ export function mergeYazioNutritionWithExisting(
       const mergedItem: any = {
         ...incomingItem,
         id: existing.id || incomingItem.id,
-        ...(preserveManualLoggedAt ? { logged_at: existingLoggedAt } : {})
+        ...(preserveManualLoggedAt ? { logged_at: existingLoggedAt } : {}),
+        ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {})
       }
 
       if (preserveFluidOverride) {
