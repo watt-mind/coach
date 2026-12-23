@@ -24,6 +24,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Team invite codes are not available while acting as an athlete'
+    })
+  }
   const teamId = getRouterParam(event, 'id')
 
   if (!teamId) {

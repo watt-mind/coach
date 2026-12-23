@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import handler from '../../../../server/api/websocket'
-import { peerContext } from '../../../../server/utils/ws-state'
+import {
+  ACCOUNT_DEACTIVATED_EVENT,
+  peerContext,
+  sendToUserLocal
+} from '../../../../server/utils/ws-state'
 
 const h = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -15,7 +19,10 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: { user: { findUnique: h.findUnique }, chatMessage: { update: vi.fn() } }
 }))
 vi.mock('../../../../server/utils/ws-auth', () => ({
-  verifyWsToken: (token: string) => (token === 'valid' ? { userId: 'user-1', scopes: null } : null),
+  verifyWsToken: (token: string) => {
+    if (token === 'acting') return { userId: 'user-1', scopes: null, actorId: 'coach-1' }
+    return token === 'valid' ? { userId: 'user-1', scopes: null } : null
+  },
   wsAuthHasScopes: () => true
 }))
 vi.mock('../../../../server/utils/realtime-bus', () => ({ publishRealtimeEvent: vi.fn() }))
@@ -41,13 +48,13 @@ const ws = handler as any
 const active = { deactivatedAt: null }
 const deactivated = { deactivatedAt: new Date() }
 
-function open() {
+function open(token = 'valid') {
   const peer = { send: vi.fn(), close: vi.fn() }
   ws.open(peer)
   const say = (data: unknown) => ws.message(peer, { text: () => JSON.stringify(data) })
   return {
     peer,
-    authenticate: () => say({ type: 'authenticate', token: 'valid' }),
+    authenticate: () => say({ type: 'authenticate', token }),
     chat: () => say({ type: 'chat_message', roomId: 'room-1', content: 'Hi' }),
     sent: () => peer.send.mock.calls.map(([text]) => JSON.parse(text))
   }
@@ -125,5 +132,39 @@ describe('websocket account state (CW-819)', () => {
     ws.close(socket.peer)
     await pending
     expect(peerContext.has(socket.peer)).toBe(false)
+  })
+
+  it('closes a socket opened while viewing as the user when the viewer is deactivated', async () => {
+    const socket = open('acting')
+    const own = open()
+    await socket.authenticate()
+    await own.authenticate()
+
+    sendToUserLocal('coach-1', { type: ACCOUNT_DEACTIVATED_EVENT })
+
+    expect(socket.peer.close).toHaveBeenCalled()
+    expect(own.peer.close).not.toHaveBeenCalled()
+  })
+
+  it("does not deliver the viewer's other events to that socket", async () => {
+    const socket = open('acting')
+    await socket.authenticate()
+    socket.peer.send.mockClear()
+
+    sendToUserLocal('coach-1', { type: 'run_update' })
+
+    expect(socket.peer.send).not.toHaveBeenCalled()
+  })
+
+  it.each(['authenticate', 'chat'])('refuses %s once the viewer is deactivated', async (stage) => {
+    const socket = open('acting')
+    const viewerDeactivated = async ({ where }: any) =>
+      where.id === 'coach-1' ? deactivated : active
+    if (stage === 'chat') await socket.authenticate()
+    h.findUnique.mockImplementation(viewerDeactivated)
+    await (stage === 'chat' ? socket.chat() : socket.authenticate())
+
+    expect(socket.peer.close).toHaveBeenCalled()
+    expect(h.createTurn).not.toHaveBeenCalled()
   })
 })

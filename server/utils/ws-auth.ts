@@ -14,12 +14,16 @@ type WsTokenPayload = {
    * Missing on legacy tokens is treated as `[]` (deny privileged ops).
    */
   scopes: string[] | null
+  /** Signed-in account when it is viewing as `sub` (coach or admin). */
+  act?: string
 }
 
 export type WsAuthResult = {
   userId: string
   /** `null` = unrestricted (session / API key). */
   scopes: string[] | null
+  /** Signed-in account when it is viewing as `userId`. */
+  actorId?: string
 }
 
 function getWsAuthSecret() {
@@ -32,8 +36,13 @@ function getWsAuthSecret() {
 
 /**
  * @param scopes - OAuth scopes to embed, or `null` for unrestricted session/API-key access.
+ * @param actorId - The signed-in account when it is viewing as `userId`.
  */
-export function generateWsToken(userId: string, scopes: string[] | null = null): string {
+export function generateWsToken(
+  userId: string,
+  scopes: string[] | null = null,
+  actorId?: string
+): string {
   const secret = getWsAuthSecret()
   if (!secret) {
     throw new Error('WS auth secret is not configured')
@@ -44,7 +53,8 @@ export function generateWsToken(userId: string, scopes: string[] | null = null):
     purpose: 'websocket_auth',
     exp: Date.now() + WS_TOKEN_TTL_MS,
     nonce: randomBytes(8).toString('hex'),
-    scopes
+    scopes,
+    ...(actorId ? { act: actorId } : {})
   }
 
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -87,7 +97,8 @@ export function verifyWsToken(token: string): WsAuthResult | null {
 
     return {
       userId: payload.sub,
-      scopes: scopes === null ? null : Array.isArray(scopes) ? scopes : []
+      scopes: scopes === null ? null : Array.isArray(scopes) ? scopes : [],
+      ...(payload.act ? { actorId: payload.act } : {})
     }
   } catch {
     return null
