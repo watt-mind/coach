@@ -368,7 +368,8 @@ export const teamRepository = {
 
   async createTeamInvite(
     teamId: string,
-    data: { email?: string; role: TeamRole; groupId?: string }
+    data: { email?: string; role: TeamRole; groupId?: string },
+    invitedById: string
   ) {
     if (data.groupId) {
       if (data.role !== 'ATHLETE') {
@@ -393,6 +394,7 @@ export const teamRepository = {
             email: data.email?.toLowerCase(),
             role: data.role,
             groupId: data.groupId,
+            invitedById,
             code: generateInviteCode(),
             expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
             status: 'PENDING'
