@@ -480,11 +480,31 @@ describe('metabolicService smoke coverage', () => {
       ['easy', { workIntensity: 0.5 }],
       ['short', { durationSec: 30 * 60 }],
       ['in the afternoon', { startTime: '15:00' }],
-      ['without a start time', { startTime: null }],
       ['already completed', { completed: true }],
       ['skipped', { completionStatus: 'SKIPPED' }]
     ])('does not alert for a session that is %s', async (_, overrides) => {
       planned(overrides)
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(alerts).toEqual([])
+    })
+
+    it('alerts for a session without a start time and names no time', async () => {
+      planned({ startTime: null })
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(insertUserNotification).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ message: expect.stringContaining('today. Eat') }),
+        expect.anything()
+      )
+    })
+
+    it('does not alert for a session without a start time once its default hour passed', async () => {
+      vi.mocked(formatUserTime).mockReturnValue('10:10')
+      planned({ startTime: null })
 
       await metabolicService.checkCriticalAlerts(userId, 10, day)
 
