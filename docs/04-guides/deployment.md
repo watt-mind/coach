@@ -137,7 +137,8 @@ For a short time the previous version runs on the new schema, and after a rollba
 
 Do `staging` first. For each environment:
 
-1. In GitHub, under Settings > Environments, add the secret `DOKPLOY_API_KEY` and the variable `RELEASE_CONFIG`:
+1. Create an API key in Dokploy with **rate limiting off**. A key made without that setting allows 10 requests a day, and one release needs far more. When they are used up, Dokploy answers 401.
+2. In GitHub, under Settings > Environments, add the secret `DOKPLOY_API_KEY` and the variable `RELEASE_CONFIG`:
 
    ```json
    {
@@ -156,9 +157,9 @@ Do `staging` first. For each environment:
 
    `checkMiddlewares` is for a site that only a private network may open: it lets the runner reach the check route, which shows nothing but the health page and the login page. Leave it out otherwise, and the check route gets the same middlewares as the site.
 
-2. Run the workflow with the action `prepare`. It adds both copies, stopped, next to the current service, which keeps serving. It also replaces the domains in Dokploy with labels in the stack file. **Don't add domains in Dokploy afterwards:** its routes would not have the same middlewares and TLS options.
-3. Release: push to the branch, or run the workflow with the action `release`.
-4. After the second release, run the action `finish`. It removes the old service. Until then, a rollback of the first release goes back to it.
+3. Run the workflow with the action `prepare`. It adds both copies, stopped, next to the current service, which keeps serving. It also replaces the domains in Dokploy with labels in the stack file. **Don't add domains in Dokploy afterwards:** its routes would not have the same middlewares and TLS options.
+4. Release: push to the branch, or run the workflow with the action `release`.
+5. After the second release, run the action `finish`. It removes the old service. Until then, a rollback of the first release goes back to it.
 
 ### Changing settings
 

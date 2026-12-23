@@ -54,6 +54,11 @@ export class Dokploy {
       signal: AbortSignal.timeout(60_000)
     })
     const endpoint = path.split('?')[0]
+    if (response.status === 401) {
+      throw new Error(
+        `Dokploy refused the API key (401 to ${endpoint}). It is wrong, or it has a rate limit and that is used up.`
+      )
+    }
     if (!response.ok) throw new Error(`Dokploy answered ${response.status} to ${endpoint}`)
     const text = await response.text()
     return text ? JSON.parse(text) : null
