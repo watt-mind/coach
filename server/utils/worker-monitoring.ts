@@ -27,7 +27,6 @@ type QueueCounts = {
   completed: number
   failed: number
   delayed: number
-  paused: number
 }
 
 type RedisMemoryStats = {
@@ -193,7 +192,7 @@ async function getRedisMemoryStats(): Promise<RedisMemoryStats> {
 
 async function getQueueSnapshot(queue: typeof webhookQueue, name: 'webhook' | 'ping' | 'streams') {
   const [counts, workers, isPaused] = await Promise.all([
-    queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed', 'paused'),
+    queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
     queue.getWorkers(),
     queue.isPaused()
   ])
@@ -205,8 +204,7 @@ async function getQueueSnapshot(queue: typeof webhookQueue, name: 'webhook' | 'p
       active: counts.active ?? 0,
       completed: counts.completed ?? 0,
       failed: counts.failed ?? 0,
-      delayed: counts.delayed ?? 0,
-      paused: counts.paused ?? 0
+      delayed: counts.delayed ?? 0
     },
     workers: workers.length,
     isPaused

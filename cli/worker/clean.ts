@@ -3,7 +3,7 @@ import chalk from 'chalk'
 import { webhookQueue, pingQueue, streamsQueue } from '../../server/utils/queue'
 import { prisma } from '../../server/utils/db'
 
-type QueueState = 'completed' | 'failed' | 'delayed' | 'wait' | 'active' | 'paused'
+type QueueState = 'completed' | 'failed' | 'delayed' | 'wait' | 'active'
 
 async function cleanQueue(
   queue: { clean: (grace: number, limit: number, type?: string) => Promise<string[]> },
