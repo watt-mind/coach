@@ -660,7 +660,11 @@
       emit('update:open', false)
       // Maybe toast success?
     } catch (e: any) {
-      // error
+      toast.add({
+        title: tr('daily_checkin_save_failed_toast', 'Unable to save check-in'),
+        description: e?.data?.message || e?.message || 'Please try again.',
+        color: 'error'
+      })
     } finally {
       submitting.value = false
     }
