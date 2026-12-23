@@ -128,3 +128,115 @@ describe('unreadable FIT files', () => {
     await expect(run()).rejects.toThrow('connection lost')
   })
 })
+
+describe('multisession FIT files', () => {
+  const session = (sport: string, from: number, seconds: number, distance: number) => ({
+    sport,
+    start_time: at(from),
+    total_elapsed_time: seconds,
+    total_timer_time: seconds,
+    total_distance: distance
+  })
+  const swim = session('swimming', 0, 100, 100)
+  const transition = session('transition', 100, 20, 10)
+  const bike = session('cycling', 120, 200, 2000)
+  const run_ = session('running', 320, 100, 300)
+
+  /** One record every ten seconds; the distance counts on or restarts with each session. */
+  function recordsOf(sessions: any[], cumulative: boolean) {
+    let before = 0
+    return sessions.flatMap((part) => {
+      const from = (part.start_time.getTime() - start) / 1000
+      const offset = cumulative ? before : 0
+      before += part.total_distance
+      return Array.from({ length: part.total_timer_time / 10 }, (_, i) => ({
+        timestamp: at(from + i * 10),
+        elapsed_time: from + i * 10,
+        distance: offset + (part.total_distance * (i + 1)) / (part.total_timer_time / 10),
+        heart_rate: 100 + i,
+        ...(part.sport === 'cycling' && { power: 200 })
+      }))
+    })
+  }
+  const all = [swim, transition, bike, run_]
+
+  it.each([true, false])(
+    'creates one workout per sport with its own streams (cumulative distance: %s)',
+    async (cumulative) => {
+      vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, cumulative)))
+
+      const result = await run()
+
+      const rows = [...db.workouts].sort((a, b) => a.date - b.date)
+      expect(rows.map((w) => [w.type, w.durationSec, w.distanceMeters])).toEqual([
+        ['Swimming', 100, 100],
+        ['Cycling', 200, 2000],
+        ['Running', 100, 300]
+      ])
+      const streams = rows.map((w) => db.streams.get(w.id))
+      expect(streams.map((s) => s.time.length)).toEqual([10, 20, 10])
+      expect(streams.map((s) => s.time[0])).toEqual([0, 0, 0])
+      expect(streams.map((s) => s.distance[0])).toEqual([10, 100, 30])
+      expect(streams.map((s) => s.distance.at(-1))).toEqual([100, 2000, 300])
+      expect(streams.map((s) => s.watts.length)).toEqual([0, 20, 0])
+      expect(streams.map((s) => s.extrasMeta.sessionSummary.sport)).toEqual([
+        'swimming',
+        'cycling',
+        'running'
+      ])
+      expect(result.workoutId).toBe(rows[0].id)
+      expect(db.files[0].workoutId).toBe(rows[0].id)
+    }
+  )
+
+  it.each([undefined, '42'])('updates the same workouts on a second run (id %s)', async (id) => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
+
+    await run({ externalId: id })
+    const ids = db.workouts.map((w) => w.externalId)
+    await run({ externalId: id })
+
+    const base = id ?? `fit_${start}_race_fit`
+    expect(ids.sort()).toEqual([base, `${base}_session_2`, `${base}_session_3`])
+    expect(db.workouts).toHaveLength(3)
+  })
+
+  it('keeps the id of the whole file when it starts with a transition', async () => {
+    const parts = [session('transition', 0, 20, 10), session('running', 20, 100, 300)]
+    vi.mocked(parseFitFile).mockResolvedValue(fit(parts, recordsOf(parts, true)))
+
+    await run()
+
+    expect(db.workouts).toMatchObject([{ type: 'Running', externalId: `fit_${start}_race_fit` }])
+  })
+
+  it('links the file only after every session is stored', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
+    const { workoutStreamRepository } =
+      await import('../../../server/utils/repositories/workoutStreamRepository')
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValueOnce(new Error('connection lost'))
+
+    await expect(run()).rejects.toThrow('connection lost')
+    expect(db.files[0].workoutId).toBeNull()
+  })
+
+  it('keeps every record of a single-session file, also outside the session range', async () => {
+    const records = recordsOf([swim, bike], true)
+    vi.mocked(parseFitFile).mockResolvedValue(fit([swim], records))
+
+    await run()
+
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Swimming' }])
+    const streams = db.streams.get(db.workouts[0].id)
+    expect(streams.time).toEqual(records.map((record) => record.elapsed_time))
+    expect(streams.distance).toEqual(records.map((record) => record.distance))
+  })
+
+  it('still rebuilds a workout from records alone', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([], recordsOf([swim], true)))
+
+    await run()
+
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Activity' }])
+  })
+})
