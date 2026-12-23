@@ -15,6 +15,7 @@ WORKDIR /app
 # Stage 1: Install dependencies
 FROM base AS deps
 COPY package.json pnpm-lock.yaml .npmrc* pnpm-workspace.yaml* ./
+COPY patches ./patches/
 COPY prisma ./prisma/
 COPY prisma.config.ts ./
 # Native modules are installed from published prebuilt binaries ONLY. Compiling

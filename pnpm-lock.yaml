@@ -9,6 +9,10 @@ overrides:
   hono@4: ^4.13.26
   mysql2@3: ^3.24.7
   effect@3: ^3.22.1
+  next: '-'
+
+patchedDependencies:
+  next-auth@4.24.15: 3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875
 
 importers:
   .:
@@ -19,9 +23,6 @@ importers:
       '@ai-sdk/vue':
         specifier: ^4.0.18
         version: 4.0.18(vue@3.5.48(typescript@5.9.3))(zod@4.6.7)
-      '@auth/core':
-        specifier: ^0.34.3
-        version: 0.34.3
       '@google-cloud/storage':
         specifier: ^9.1.0
         version: 9.1.0(supports-color@10.2.2)
@@ -45,7 +46,7 @@ importers:
         version: 2.0.0-beta.3
       '@next-auth/prisma-adapter':
         specifier: ^1.0.7
-        version: 1.0.7(@prisma/client@7.10.1(prisma@7.10.1(@types/node@24.10.4)(@types/react@19.2.18)(better-sqlite3@12.11.1)(magicast@0.3.5)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(typescript@5.9.3))(next-auth@4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1))
+        version: 1.0.7(@prisma/client@7.10.1(prisma@7.10.1(@types/node@24.10.4)(@types/react@19.2.18)(better-sqlite3@12.11.1)(magicast@0.3.5)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(typescript@5.9.3))(next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))
       '@nuxt/content':
         specifier: ^3.15.0
         version: 3.17.0(@electric-sql/pglite@0.4.3)(@nuxt/schema@4.7.1)(@oxc-project/types@0.163.0)(@valibot/to-json-schema@1.7.1(valibot@1.4.2(typescript@5.9.3)))(better-sqlite3@12.11.1)(confbox@0.3.2)(dotenv@17.2.3)(esbuild@0.28.2)(giget@3.3.0)(magic-string@1.4.5)(magicast@0.3.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@5.9.3))(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
@@ -81,7 +82,7 @@ importers:
         version: 10.64.0(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/exporter-trace-otlp-http@0.218.0(@opentelemetry/api@1.9.1))(@opentelemetry/instrumentation@0.220.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(magicast@0.3.5)(nuxt@4.7.1(b7873fa81135019c98a755e0f7d68cc8))(pinia@3.0.4(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(rollup@4.71.1)(supports-color@10.2.2)(vue@3.5.48(typescript@5.9.3))
       '@sidebase/nuxt-auth':
         specifier: ^1.4.0
-        version: 1.4.0(@electric-sql/pglite@0.4.3)(@nuxt/schema@4.7.1)(@parcel/watcher@2.5.6)(acorn@8.17.0)(better-sqlite3@12.11.1)(confbox@0.2.4)(dotenv@17.2.3)(giget@3.3.0)(ioredis@5.11.1(supports-color@10.2.2))(jiti@1.21.7)(magic-string@1.4.5)(mlly@1.8.2)(mysql2@3.27.0(@types/node@24.10.4))(next-auth@4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(oxc-parser@0.154.0)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)))(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
+        version: 1.4.0(@electric-sql/pglite@0.4.3)(@nuxt/schema@4.7.1)(@parcel/watcher@2.5.6)(acorn@8.17.0)(better-sqlite3@12.11.1)(confbox@0.2.4)(dotenv@17.2.3)(giget@3.3.0)(ioredis@5.11.1(supports-color@10.2.2))(jiti@1.21.7)(magic-string@1.4.5)(mlly@1.8.2)(mysql2@3.27.0(@types/node@24.10.4))(next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(oxc-parser@0.154.0)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)))(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
       '@stefanobartoletti/nuxt-social-share':
         specifier: ^3.1.0
         version: 3.1.0(magicast@0.3.5)
@@ -203,8 +204,8 @@ importers:
         specifier: ^2.3.0
         version: 2.3.0(@vueuse/core@14.3.0(vue@3.5.48(typescript@5.9.3)))(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(vue@3.5.48(typescript@5.9.3))
       next-auth:
-        specifier: 4.21.1
-        version: 4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
+        specifier: 4.24.15
+        version: 4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
       nuxt:
         specifier: ^4.5.0
         version: 4.7.1(b7873fa81135019c98a755e0f7d68cc8)
@@ -571,23 +572,6 @@ packages:
       {
         integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==
       }
-
-  '@auth/core@0.34.3':
-    resolution:
-      {
-        integrity: sha512-jMjY/S0doZnWYNV90x0jmU3B+UcrsfGYnukxYrRbj0CVvGI/MX3JbHsxSrx2d4mbnXaUsqJmAcDfoQWA6r0lOw==
-      }
-    peerDependencies:
-      '@simplewebauthn/browser': ^9.0.1
-      '@simplewebauthn/server': ^9.0.2
-      nodemailer: ^7
-    peerDependenciesMeta:
-      '@simplewebauthn/browser':
-        optional: true
-      '@simplewebauthn/server':
-        optional: true
-      nodemailer:
-        optional: true
 
   '@babel/code-frame@7.29.7':
     resolution:
@@ -2845,97 +2829,6 @@ packages:
     peerDependencies:
       '@prisma/client': '>=2.26.0 || >=3'
       next-auth: ^4
-
-  '@next/env@13.5.11':
-    resolution:
-      {
-        integrity: sha512-fbb2C7HChgM7CemdCY+y3N1n8pcTKdqtQLbC7/EQtPdLvlMUT9JX/dBYl8MMZAtYG4uVMyPFHXckb68q/NRwqg==
-      }
-
-  '@next/swc-darwin-arm64@13.5.9':
-    resolution:
-      {
-        integrity: sha512-pVyd8/1y1l5atQRvOaLOvfbmRwefxLhqQOzYo/M7FQ5eaRwA1+wuCn7t39VwEgDd7Aw1+AIWwd+MURXUeXhwDw==
-      }
-    engines: { node: '>= 10' }
-    cpu: [arm64]
-    os: [darwin]
-
-  '@next/swc-darwin-x64@13.5.9':
-    resolution:
-      {
-        integrity: sha512-DwdeJqP7v8wmoyTWPbPVodTwCybBZa02xjSJ6YQFIFZFZ7dFgrieKW4Eo0GoIcOJq5+JxkQyejmI+8zwDp3pwA==
-      }
-    engines: { node: '>= 10' }
-    cpu: [x64]
-    os: [darwin]
-
-  '@next/swc-linux-arm64-gnu@13.5.9':
-    resolution:
-      {
-        integrity: sha512-wdQsKsIsGSNdFojvjW3Ozrh8Q00+GqL3wTaMjDkQxVtRbAqfFBtrLPO0IuWChVUP2UeuQcHpVeUvu0YgOP00+g==
-      }
-    engines: { node: '>= 10' }
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@next/swc-linux-arm64-musl@13.5.9':
-    resolution:
-      {
-        integrity: sha512-6VpS+bodQqzOeCwGxoimlRoosiWlSc0C224I7SQWJZoyJuT1ChNCo+45QQH+/GtbR/s7nhaUqmiHdzZC9TXnXA==
-      }
-    engines: { node: '>= 10' }
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@next/swc-linux-x64-gnu@13.5.9':
-    resolution:
-      {
-        integrity: sha512-XxG3yj61WDd28NA8gFASIR+2viQaYZEFQagEodhI/R49gXWnYhiflTeeEmCn7Vgnxa/OfK81h1gvhUZ66lozpw==
-      }
-    engines: { node: '>= 10' }
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@next/swc-linux-x64-musl@13.5.9':
-    resolution:
-      {
-        integrity: sha512-/dnscWqfO3+U8asd+Fc6dwL2l9AZDl7eKtPNKW8mKLh4Y4wOpjJiamhe8Dx+D+Oq0GYVjuW0WwjIxYWVozt2bA==
-      }
-    engines: { node: '>= 10' }
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@next/swc-win32-arm64-msvc@13.5.9':
-    resolution:
-      {
-        integrity: sha512-T/iPnyurOK5a4HRUcxAlss8uzoEf5h9tkd+W2dSWAfzxv8WLKlUgbfk+DH43JY3Gc2xK5URLuXrxDZ2mGfk/jw==
-      }
-    engines: { node: '>= 10' }
-    cpu: [arm64]
-    os: [win32]
-
-  '@next/swc-win32-ia32-msvc@13.5.9':
-    resolution:
-      {
-        integrity: sha512-BLiPKJomaPrTAb7ykjA0LPcuuNMLDVK177Z1xe0nAem33+9FIayU4k/OWrtSn9SAJW/U60+1hoey5z+KCHdRLQ==
-      }
-    engines: { node: '>= 10' }
-    cpu: [ia32]
-    os: [win32]
-
-  '@next/swc-win32-x64-msvc@13.5.9':
-    resolution:
-      {
-        integrity: sha512-/72/dZfjXXNY/u+n8gqZDjI6rxKMpYsgBBYNZKWOQw0BpBF7WCnPflRy3ZtvQ2+IYI3ZH2bPyj7K+6a6wNk90Q==
-      }
-    engines: { node: '>= 10' }
-    cpu: [x64]
-    os: [win32]
 
   '@nodable/entities@3.1.0':
     resolution:
@@ -5838,12 +5731,6 @@ packages:
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
 
-  '@swc/helpers@0.5.2':
-    resolution:
-      {
-        integrity: sha512-E4KcWTpoLHqwPHLxidpOqQbcrZVgi0rsmmZXUle1jXmJfuIf/UWpczUJ7MZZ5tlxytgJXyp0w4PGkkeLiuIdZw==
-      }
-
   '@swc/helpers@0.5.24':
     resolution:
       {
@@ -6478,12 +6365,6 @@ packages:
     resolution:
       {
         integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==
-      }
-
-  '@types/cookie@0.6.0':
-    resolution:
-      {
-        integrity: sha512-4Kh9a6B2bQciAhf7FSuMRRkUWecJgJu9nPnx3yzpsfXX/c50REIqpHY4C82bXP90qrLtXtkDxTZosYO3UpOwlA==
       }
 
   '@types/d3-array@3.0.3':
@@ -8457,13 +8338,6 @@ packages:
       }
     engines: { node: '>=18' }
 
-  busboy@1.6.0:
-    resolution:
-      {
-        integrity: sha512-8SFQbg/0hQ9xy3UNTB0YEnsNBbWfhf7RtnzpL7TkBiTBRfrQ9Fxcnz7VJsleJpyp6rVLvXiuORqjlHi5q+PYuA==
-      }
-    engines: { node: '>=10.16.0' }
-
   bytes@3.1.2:
     resolution:
       {
@@ -8891,12 +8765,6 @@ packages:
       }
     engines: { node: '>=22.1.0' }
 
-  client-only@0.0.1:
-    resolution:
-      {
-        integrity: sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==
-      }
-
   cliui@6.0.0:
     resolution:
       {
@@ -9220,20 +9088,6 @@ packages:
       {
         integrity: sha512-NXdYc3dLr47pBkpUCHtKSwIOQXLVn8dZEuywboCOJY/osA0wFSLlSawr3KN8qXJEyX66FcONTH8EIlVuK0yyFA==
       }
-
-  cookie@0.5.0:
-    resolution:
-      {
-        integrity: sha512-YZ3GUyn/o8gfKJlnlX7g7xq4gyO6OSuhGPKaaGssGB2qgDUS0gPgtTvoyZLTt9Ab6dC4hfc9dV5arkvc/OCmrw==
-      }
-    engines: { node: '>= 0.6' }
-
-  cookie@0.6.0:
-    resolution:
-      {
-        integrity: sha512-U71cyTamuh1CRNCfpGY6to28lxvNwPG4Guz/EVjgf3Jmzv0vlDp1atT9eS5dDjMYHucpHbWns6Lwf3BKz6svdw==
-      }
-    engines: { node: '>= 0.6' }
 
   cookie@0.7.2:
     resolution:
@@ -11304,12 +11158,6 @@ packages:
         integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==
       }
     engines: { node: '>=10.13.0' }
-
-  glob-to-regexp@0.4.1:
-    resolution:
-      {
-        integrity: sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==
-      }
 
   glob@13.0.7:
     resolution:
@@ -13836,36 +13684,20 @@ packages:
       }
     engines: { node: ^12.20.0 || ^14.13.1 || >=16.0.0 }
 
-  next-auth@4.21.1:
+  next-auth@4.24.15:
     resolution:
       {
-        integrity: sha512-NYkU4jAPSVxWhCblE8dDFAnKM7kOoO/QEobQ0RoEVP9Wox99A3PKHwOAsWhSg8ahJG/iKIWk2Bo1xHvsS4R39Q==
+        integrity: sha512-NnjYtjrSOAx/TIVFGTX4IfI/9yHnNpi4B7FuLUwuV20v2Zxgr2OGP/YN0ynJuI7y8QOnTBPitfOdEXZrVvhIuA==
       }
     peerDependencies:
-      next: ^12.2.5 || ^13
-      nodemailer: ^6.6.5
-      react: ^17.0.2 || ^18
-      react-dom: ^17.0.2 || ^18
+      '@auth/core': 0.34.3
+      nodemailer: ^7.0.7
+      react: ^17.0.2 || ^18 || ^19
+      react-dom: ^17.0.2 || ^18 || ^19
     peerDependenciesMeta:
+      '@auth/core':
+        optional: true
       nodemailer:
-        optional: true
-
-  next@13.5.11:
-    resolution:
-      {
-        integrity: sha512-WUPJ6WbAX9tdC86kGTu92qkrRdgRqVrY++nwM+shmWQwmyxt4zhZfR59moXSI4N8GDYCBY3lIAqhzjDd4rTC8Q==
-      }
-    engines: { node: '>=16.14.0' }
-    hasBin: true
-    peerDependencies:
-      '@opentelemetry/api': ^1.1.0
-      react: ^18.2.0
-      react-dom: ^18.2.0
-      sass: ^1.3.0
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      sass:
         optional: true
 
   nitropack@2.14.0:
@@ -14115,12 +13947,6 @@ packages:
       }
     engines: { node: '>=18' }
     hasBin: true
-
-  oauth4webapi@2.17.0:
-    resolution:
-      {
-        integrity: sha512-lbC0Z7uzAFNFyzEYRIC+pkSVvDHJTbEW+dYlSBAlCYDe6RxUkJ26bClhk8ocBZip1wfI9uKTe0fm4Ib4RHn6uQ==
-      }
 
   oauth@0.9.15:
     resolution:
@@ -15006,13 +14832,6 @@ packages:
         integrity: sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==
       }
 
-  postcss@8.4.31:
-    resolution:
-      {
-        integrity: sha512-PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==
-      }
-    engines: { node: ^10 || ^12 || >=14 }
-
   postcss@8.5.35:
     resolution:
       {
@@ -15076,14 +14895,6 @@ packages:
       }
     engines: { node: '>=20' }
 
-  preact-render-to-string@5.2.3:
-    resolution:
-      {
-        integrity: sha512-aPDxUn5o3GhWdtJtW0svRC2SS/l8D9MAgo2+AWml+BhDImb27ALf04Q2d+AHqUUOc6RdSXFIBVa2gxzgMKgtZA==
-      }
-    peerDependencies:
-      preact: '>=10'
-
   preact-render-to-string@5.2.6:
     resolution:
       {
@@ -15091,12 +14902,6 @@ packages:
       }
     peerDependencies:
       preact: '>=10'
-
-  preact@10.11.3:
-    resolution:
-      {
-        integrity: sha512-eY93IVpod/zG3uMF22Unl8h9KkrcKIRs2EGar8hwLZZDU1lkjph303V9HZBwufh2s736U6VXuhD109LYqPoffg==
-      }
 
   preact@10.29.8:
     resolution:
@@ -16567,13 +16372,6 @@ packages:
         integrity: sha512-76ORR0DO1o1hlKwTbi/DM3EXWGf3ZJYO8cXX5RJwnul2DEg2oyoZyjLNoQM8WsvZiFKCRfC1O0J7iCvie3RZmQ==
       }
 
-  streamsearch@1.1.0:
-    resolution:
-      {
-        integrity: sha512-Mcc5wHehp9aXz1ax6bZUyY5afg9u2rv5cqQI3mRrYkGC8rW2hM02jWuwjtL++LS5qinSyhj2QfLyNsuc+VsExg==
-      }
-    engines: { node: '>=10.0.0' }
-
   streamx@2.28.0:
     resolution:
       {
@@ -16752,22 +16550,6 @@ packages:
         integrity: sha512-fZtbhtvI9I48xDSywd/somNqgUHl2L2cstmXCCif0itOf96jeW18MBSyrLuNicYQVkvpOxkZtkzujiTJ9LW5Jw==
       }
     engines: { node: '>=10' }
-
-  styled-jsx@5.1.1:
-    resolution:
-      {
-        integrity: sha512-pW7uC1l4mBZ8ugbiZrcIsiIvVx1UmTfw7UkC3Um2tmfUq9Bhk8IiyEIPl6F8agHgjzku6j0xQEZbfA5uSgSaCw==
-      }
-    engines: { node: '>= 12.0.0' }
-    peerDependencies:
-      '@babel/core': '*'
-      babel-plugin-macros: '*'
-      react: '>= 16.8.0 || 17.x.x || ^18.0.0-0'
-    peerDependenciesMeta:
-      '@babel/core':
-        optional: true
-      babel-plugin-macros:
-        optional: true
 
   sucrase@3.35.1:
     resolution:
@@ -17941,6 +17723,13 @@ packages:
       }
     engines: { node: '>= 0.4.0' }
 
+  uuid@11.1.1:
+    resolution:
+      {
+        integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==
+      }
+    hasBin: true
+
   uuid@13.0.2:
     resolution:
       {
@@ -18411,13 +18200,6 @@ packages:
         integrity: sha512-3hu+tD8YzSLGuFYtPRb48vdhKMi0KQV5sn+uWr8+7dMEq/2G/dtLrdDinkLjqq5TIbIBjYJ4Ax/n3YiaW7QM8A==
       }
     engines: { node: 20 || >=22 }
-
-  watchpack@2.4.0:
-    resolution:
-      {
-        integrity: sha512-Lcvm7MGST/4fup+ifyKi2hjyIAwcdI4HRgtvTpIUxBRhB+RFtUh8XtDOxUfctVCnhVi+QQj49i91OyvzkJl6cg==
-      }
-    engines: { node: '>=10.13.0' }
 
   web-namespaces@2.0.1:
     resolution:
@@ -19080,16 +18862,6 @@ snapshots:
       lru-cache: 11.5.3
 
   '@asamuzakjp/nwsapi@2.3.9': {}
-
-  '@auth/core@0.34.3':
-    dependencies:
-      '@panva/hkdf': 1.2.1
-      '@types/cookie': 0.6.0
-      cookie: 0.6.0
-      jose: 5.10.0
-      oauth4webapi: 2.17.0
-      preact: 10.11.3
-      preact-render-to-string: 5.2.3(preact@10.11.3)
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -20434,39 +20206,10 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@next-auth/prisma-adapter@1.0.7(@prisma/client@7.10.1(prisma@7.10.1(@types/node@24.10.4)(@types/react@19.2.18)(better-sqlite3@12.11.1)(magicast@0.3.5)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(typescript@5.9.3))(next-auth@4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1))':
+  '@next-auth/prisma-adapter@1.0.7(@prisma/client@7.10.1(prisma@7.10.1(@types/node@24.10.4)(@types/react@19.2.18)(better-sqlite3@12.11.1)(magicast@0.3.5)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(typescript@5.9.3))(next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))':
     dependencies:
       '@prisma/client': 7.10.1(prisma@7.10.1(@types/node@24.10.4)(@types/react@19.2.18)(better-sqlite3@12.11.1)(magicast@0.3.5)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(typescript@5.9.3)
-      next-auth: 4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
-
-  '@next/env@13.5.11': {}
-
-  '@next/swc-darwin-arm64@13.5.9':
-    optional: true
-
-  '@next/swc-darwin-x64@13.5.9':
-    optional: true
-
-  '@next/swc-linux-arm64-gnu@13.5.9':
-    optional: true
-
-  '@next/swc-linux-arm64-musl@13.5.9':
-    optional: true
-
-  '@next/swc-linux-x64-gnu@13.5.9':
-    optional: true
-
-  '@next/swc-linux-x64-musl@13.5.9':
-    optional: true
-
-  '@next/swc-win32-arm64-msvc@13.5.9':
-    optional: true
-
-  '@next/swc-win32-ia32-msvc@13.5.9':
-    optional: true
-
-  '@next/swc-win32-x64-msvc@13.5.9':
-    optional: true
+      next-auth: 4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
 
   '@nodable/entities@3.1.0': {}
 
@@ -23042,7 +22785,7 @@ snapshots:
 
   '@shikijs/vscode-textmate@10.1.0': {}
 
-  '@sidebase/nuxt-auth@1.4.0(@electric-sql/pglite@0.4.3)(@nuxt/schema@4.7.1)(@parcel/watcher@2.5.6)(acorn@8.17.0)(better-sqlite3@12.11.1)(confbox@0.2.4)(dotenv@17.2.3)(giget@3.3.0)(ioredis@5.11.1(supports-color@10.2.2))(jiti@1.21.7)(magic-string@1.4.5)(mlly@1.8.2)(mysql2@3.27.0(@types/node@24.10.4))(next-auth@4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(oxc-parser@0.154.0)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)))(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))':
+  '@sidebase/nuxt-auth@1.4.0(@electric-sql/pglite@0.4.3)(@nuxt/schema@4.7.1)(@parcel/watcher@2.5.6)(acorn@8.17.0)(better-sqlite3@12.11.1)(confbox@0.2.4)(dotenv@17.2.3)(giget@3.3.0)(ioredis@5.11.1(supports-color@10.2.2))(jiti@1.21.7)(magic-string@1.4.5)(mlly@1.8.2)(mysql2@3.27.0(@types/node@24.10.4))(next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(oxc-parser@0.154.0)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)))(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))':
     dependencies:
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.7.1)(confbox@0.2.4)(dotenv@17.2.3)(giget@3.3.0)(jiti@1.21.7)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.5.1)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)))
       defu: 6.1.7
@@ -23053,7 +22796,7 @@ snapshots:
       scule: 1.3.0
       ufo: 1.6.4
     optionalDependencies:
-      next-auth: 4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
+      next-auth: 4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -23150,10 +22893,6 @@ snapshots:
       espree: 10.4.0
       estraverse: 5.3.0
       picomatch: 4.0.7
-
-  '@swc/helpers@0.5.2':
-    dependencies:
-      tslib: 2.9.1
 
   '@swc/helpers@0.5.24': {}
 
@@ -23604,8 +23343,6 @@ snapshots:
     dependencies:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
-
-  '@types/cookie@0.6.0': {}
 
   '@types/d3-array@3.0.3': {}
 
@@ -24972,10 +24709,6 @@ snapshots:
     dependencies:
       run-applescript: 7.1.0
 
-  busboy@1.6.0:
-    dependencies:
-      streamsearch: 1.1.0
-
   bytes@3.1.2: {}
 
   c12@1.11.2(magicast@0.3.5):
@@ -25271,8 +25004,6 @@ snapshots:
 
   clickable-path@0.1.1: {}
 
-  client-only@0.0.1: {}
-
   cliui@6.0.0:
     dependencies:
       string-width: 4.2.3
@@ -25453,10 +25184,6 @@ snapshots:
   cookie-es@3.1.1: {}
 
   cookie-signature@1.0.7: {}
-
-  cookie@0.5.0: {}
-
-  cookie@0.6.0: {}
 
   cookie@0.7.2: {}
 
@@ -26813,8 +26540,6 @@ snapshots:
   glob-parent@6.0.2:
     dependencies:
       is-glob: 4.0.3
-
-  glob-to-regexp@0.4.1: {}
 
   glob@13.0.7:
     dependencies:
@@ -28552,46 +28277,19 @@ snapshots:
     dependencies:
       type-fest: 2.19.0
 
-  next-auth@4.21.1(next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1))(react-dom@19.2.8(react@18.3.1))(react@18.3.1):
+  next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.2.8(react@18.3.1))(react@18.3.1):
     dependencies:
       '@babel/runtime': 7.28.4
       '@panva/hkdf': 1.2.1
-      cookie: 0.5.0
+      cookie: 0.7.2
       jose: 4.15.9
-      next: 13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1)
       oauth: 0.9.15
       openid-client: 5.7.1
       preact: 10.29.8(preact-render-to-string@5.2.6)
       preact-render-to-string: 5.2.6(preact@10.29.8)
       react: 18.3.1
       react-dom: 19.2.8(react@18.3.1)
-      uuid: 8.3.2
-
-  next@13.5.11(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(react-dom@19.2.8(react@18.3.1))(react@18.3.1):
-    dependencies:
-      '@next/env': 13.5.11
-      '@swc/helpers': 0.5.2
-      busboy: 1.6.0
-      caniuse-lite: 1.0.30001835
-      postcss: 8.4.31
-      react: 18.3.1
-      react-dom: 19.2.8(react@18.3.1)
-      styled-jsx: 5.1.1(@babel/core@7.29.7(supports-color@10.2.2))(react@18.3.1)
-      watchpack: 2.4.0
-    optionalDependencies:
-      '@next/swc-darwin-arm64': 13.5.9
-      '@next/swc-darwin-x64': 13.5.9
-      '@next/swc-linux-arm64-gnu': 13.5.9
-      '@next/swc-linux-arm64-musl': 13.5.9
-      '@next/swc-linux-x64-gnu': 13.5.9
-      '@next/swc-linux-x64-musl': 13.5.9
-      '@next/swc-win32-arm64-msvc': 13.5.9
-      '@next/swc-win32-ia32-msvc': 13.5.9
-      '@next/swc-win32-x64-msvc': 13.5.9
-      '@opentelemetry/api': 1.9.1
-    transitivePeerDependencies:
-      - '@babel/core'
-      - babel-plugin-macros
+      uuid: 11.1.1
 
   nitropack@2.14.0(@electric-sql/pglite@0.4.3)(@parcel/watcher@2.5.6)(acorn@8.17.0)(better-sqlite3@12.11.1)(ioredis@5.11.1(supports-color@10.2.2))(mysql2@3.27.0(@types/node@24.10.4))(oxc-parser@0.154.0)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(vite@8.4.5(@types/node@24.10.4)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)):
     dependencies:
@@ -29028,8 +28726,6 @@ snapshots:
       citty: 0.2.2
       pathe: 2.0.3
       tinyexec: 1.6.0
-
-  oauth4webapi@2.17.0: {}
 
   oauth@0.9.15: {}
 
@@ -29552,12 +29248,6 @@ snapshots:
 
   postcss-value-parser@4.2.0: {}
 
-  postcss@8.4.31:
-    dependencies:
-      nanoid: 3.3.20
-      picocolors: 1.1.1
-      source-map-js: 1.3.0
-
   postcss@8.5.35:
     dependencies:
       nanoid: 3.3.20
@@ -29582,17 +29272,10 @@ snapshots:
 
   powershell-utils@0.2.1: {}
 
-  preact-render-to-string@5.2.3(preact@10.11.3):
-    dependencies:
-      preact: 10.11.3
-      pretty-format: 3.8.0
-
   preact-render-to-string@5.2.6(preact@10.29.8):
     dependencies:
       preact: 10.29.8(preact-render-to-string@5.2.6)
       pretty-format: 3.8.0
-
-  preact@10.11.3: {}
 
   preact@10.29.8(preact-render-to-string@5.2.6):
     optionalDependencies:
@@ -30642,8 +30325,6 @@ snapshots:
 
   stream-shift@1.0.3: {}
 
-  streamsearch@1.1.0: {}
-
   streamx@2.28.0:
     dependencies:
       events-universal: 1.0.1
@@ -30747,13 +30428,6 @@ snapshots:
     dependencies:
       '@tokenizer/token': 0.3.0
       peek-readable: 4.1.0
-
-  styled-jsx@5.1.1(@babel/core@7.29.7(supports-color@10.2.2))(react@18.3.1):
-    dependencies:
-      client-only: 0.0.1
-      react: 18.3.1
-    optionalDependencies:
-      '@babel/core': 7.29.7(supports-color@10.2.2)
 
   sucrase@3.35.1:
     dependencies:
@@ -31583,6 +31257,8 @@ snapshots:
 
   utils-merge@1.0.1: {}
 
+  uuid@11.1.1: {}
+
   uuid@13.0.2: {}
 
   uuid@8.3.2: {}
@@ -31946,11 +31622,6 @@ snapshots:
       xml-name-validator: 5.0.0
 
   walk-up-path@4.0.0: {}
-
-  watchpack@2.4.0:
-    dependencies:
-      glob-to-regexp: 0.4.1
-      graceful-fs: 4.2.11
 
   web-namespaces@2.0.1: {}
 

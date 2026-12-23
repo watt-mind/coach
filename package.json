@@ -2,7 +2,6 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.29",
     "@ai-sdk/vue": "^4.0.18",
-    "@auth/core": "^0.34.3",
     "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",
@@ -63,7 +62,7 @@
     "leaflet": "^1.9.4",
     "marked": "^17.0.1",
     "motion-v": "^2.3.0",
-    "next-auth": "4.21.1",
+    "next-auth": "4.24.15",
     "nuxt": "^4.5.0",
     "nuxt-api-shield": "^1.0.0",
     "nuxt-gtag": "^4.1.0",

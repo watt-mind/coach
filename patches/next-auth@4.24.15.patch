@@ -1,0 +1,28 @@
+diff --git a/core/index.js b/core/index.js
+index 6cddfd301ea12b4d05b62a8be3d68167a5985893..7899fec5f75785f8fc491c913a6b4f554e819052 100644
+--- a/core/index.js
++++ b/core/index.js
+@@ -45,7 +45,7 @@ async function toInternalRequest(req) {
+     headers
+   } = req;
+   const host = (_headers$xForwarded2 = headers === null || headers === void 0 ? void 0 : headers["x-forwarded-host"]) !== null && _headers$xForwarded2 !== void 0 ? _headers$xForwarded2 : headers === null || headers === void 0 ? void 0 : headers.host;
+-  req.origin = (0, _detectOrigin.detectOrigin)(host, headers === null || headers === void 0 ? void 0 : headers["x-forwarded-proto"]);
++  req.origin = req.host ? req.host : (0, _detectOrigin.detectOrigin)(host, headers === null || headers === void 0 ? void 0 : headers["x-forwarded-proto"]);
+   return req;
+ }
+ async function AuthHandler(params) {
+diff --git a/package.json b/package.json
+index 3b0334c905920f8ba21001e28c9ed2bac4365624..e30e2f0418cd99e22c60ffc0f4c18106c2353c91 100644
+--- a/package.json
++++ b/package.json
+@@ -31,6 +31,10 @@
+       "types": "./index.d.ts",
+       "default": "./index.js"
+     },
++    "./core": {
++      "types": "./core/index.d.ts",
++      "default": "./core/index.js"
++    },
+     "./adapters": {
+       "types": "./adapters.d.ts"
+     },
