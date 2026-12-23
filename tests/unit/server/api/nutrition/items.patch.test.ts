@@ -361,6 +361,12 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(data.waterMl).toBe(250)
     })
 
+    it('keeps the volume when the new unit gives none', async () => {
+      const data = await edit({ amount: 1, unit: 'cup' })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+
     it('keeps a volume that amount and unit do not describe', async () => {
       const data = await edit({ amount: 2 }, { ...water, amount: 1, unit: 'glass' })
       expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })

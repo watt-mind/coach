@@ -54,16 +54,16 @@ function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
   const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
   const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
 
-  // A volume that amount and unit never described (e.g. 1 glass = 250 ml) is kept as it is
-  const describesFluid = ({ amount, unit }: Record<string, any>) =>
-    normalizeFluidFields({ amount, unit }).fluidMl > 0
+  // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
+  const describesFluid =
+    merged.amount != null && normalizeFluidFields({ amount: 1, unit: merged.unit }).fluidMl > 0
 
   if (waterChanged) {
     const { fluidMl, waterMl, ...rest } = merged
     return normalizeFluidFields(rest)
   }
 
-  if ((amountChanged || unitChanged) && (describesFluid(stored) || describesFluid(merged))) {
+  if ((amountChanged || unitChanged) && describesFluid) {
     const { fluidMl, water_ml, waterMl, hydrationFactor, hydrationContributionMl, ...rest } = merged
     return normalizeFluidFields(rest)
   }
