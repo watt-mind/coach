@@ -486,7 +486,7 @@ describe('buildWorkoutAnalysisPrompt', () => {
       facts
     )
 
-    expect(prompt).toContain('**Fallback Rule**: No preferred metric')
+    expect(prompt).toContain('**Fallback Rule**: No metric can lead this ride')
     expect(prompt).not.toContain('## Pace & Speed (Primary Metric)')
   })
 

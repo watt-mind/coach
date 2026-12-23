@@ -1766,6 +1766,8 @@ export const IntervalsService = {
             if (toNumberOrNull(activity.tss) !== null) deltaData.tss = activity.tss
             if (toNumberOrNull(activity.icu_training_load) !== null) {
               deltaData.trainingLoad = activity.icu_training_load
+              // The stored TSS came from the old load, and would keep the new one from counting.
+              deltaData.tss ??= activity.icu_training_load
             }
             if (toNumberOrNull(activity.icu_hrss) !== null) deltaData.hrLoad = activity.icu_hrss
             if (toNumberOrNull(activity.trimp) !== null)

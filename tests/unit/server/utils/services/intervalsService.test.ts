@@ -269,6 +269,24 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
   })
 
+  it('replaces the stored TSS when a thin payload only has a new load', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 50,
+      rawJson: {},
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 80 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: 80, tss: 80 })
+    )
+  })
+
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
 

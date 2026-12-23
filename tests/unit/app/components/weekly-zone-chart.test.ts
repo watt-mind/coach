@@ -6,14 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WeeklyZoneChart from '../../../../app/components/WeeklyZoneChart.vue'
 
-const state = vi.hoisted(() => ({ power: 0, hr: 0 }))
+const state = vi.hoisted(() => ({ power: 0, hr: 0, hrLabels: ['Z1'] }))
 
 mockNuxtImport('useFetch', () => () => ({
   data: ref({
     weeks: [
       { weekStart: '2026-12-14', powerZones: [state.power], hrZones: [state.hr], totalDuration: 1 }
     ],
-    zoneLabels: { power: ['Z1'], hr: ['Z1'] }
+    zoneLabels: { power: ['Z1'], hr: state.hrLabels }
   }),
   pending: ref(false),
   refresh: vi.fn()
@@ -32,6 +32,7 @@ describe('weekly zone chart without data (CW-595)', () => {
   beforeEach(() => {
     state.power = 0
     state.hr = 0
+    state.hrLabels = ['Z1']
   })
 
   it('explains an empty period instead of drawing blank axes', async () => {
@@ -47,6 +48,21 @@ describe('weekly zone chart without data (CW-595)', () => {
     const bar = wrapper.findComponent({ name: 'Bar' })
 
     expect(bar.props('data').datasets[0].data).toEqual([2.5])
+  })
+
+  it('asks for a threshold when heart rate zones are not set', async () => {
+    state.hrLabels = []
+    expect((await mount()).text()).toContain('[zone_chart_hr_zones_missing]')
+
+    state.power = 1
+    const wrapper = await mount()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Heart Rate')!
+      .trigger('click')
+
+    expect(wrapper.text()).toContain('[zone_chart_hr_zones_missing]')
+    expect(wrapper.text()).not.toContain('[zone_chart_no_hr]')
   })
 
   it('says so when the chosen metric has no recordings', async () => {

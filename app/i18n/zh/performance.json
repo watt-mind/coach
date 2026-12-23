@@ -72,6 +72,7 @@
   "workout_technical_full": "技术执行",
   "workout_technical_title": "技术的",
   "zone_chart_empty": "此时间段内没有区间时间。该图表需要逐秒记录功率或心率的训练；手动录入或仅有摘要的记录不计入。",
+  "zone_chart_hr_zones_missing": "心率区间需要你的最大心率或阈值心率。请在运动设置中填写其中一项。",
   "zone_chart_no_power": "此时间段内没有功率记录。请切换到心率，或同步使用功率计记录的训练。",
   "zone_chart_no_hr": "此时间段内没有心率记录。请切换到功率，或同步使用心率计记录的训练。"
 }
