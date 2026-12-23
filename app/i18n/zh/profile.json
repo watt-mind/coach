@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "登录链接",
   "basic_login_methods_linked": "已链接以进行数据同步",
   "basic_login_methods_not_connected": "未连接",
+  "basic_login_methods_reconnect": "未连接。请重新关联后再用于登录。",
   "basic_login_methods_title": "登录方式",
   "basic_personal_info_autodetect": "从应用自动检测",
   "basic_personal_info_description": "您的基本身份和联系方式。",

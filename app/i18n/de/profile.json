@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "Link zum Login",
   "basic_login_methods_linked": "Für Datensynchronisierung verknüpft",
   "basic_login_methods_not_connected": "Nicht verbunden",
+  "basic_login_methods_reconnect": "Nicht verbunden. Verknüpfen Sie die Methode erneut, um sich damit anzumelden.",
   "basic_login_methods_title": "Anmeldemethoden",
   "basic_personal_info_autodetect": "Automatisch aus Apps erkennen",
   "basic_personal_info_description": "Deine grundlegenden Identitäts- und Kontaktdaten.",

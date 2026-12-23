@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "Enlace para iniciar sesión",
   "basic_login_methods_linked": "Vinculado para sincronización de datos",
   "basic_login_methods_not_connected": "No conectado",
+  "basic_login_methods_reconnect": "No conectado. Vuelva a vincularlo para usarlo al iniciar sesión.",
   "basic_login_methods_title": "Métodos de inicio de sesión",
   "basic_personal_info_autodetect": "Detección automática desde aplicaciones",
   "basic_personal_info_description": "Su identidad básica y datos de contacto.",

@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "Link for Login",
   "basic_login_methods_linked": "Linked for data sync",
   "basic_login_methods_not_connected": "Not connected",
+  "basic_login_methods_reconnect": "Not connected. Link it again to use it for signing in.",
   "basic_login_methods_title": "Login Methods",
   "basic_personal_info_autodetect": "Auto-detect from Apps",
   "basic_personal_info_description": "Your basic identity and contact details.",

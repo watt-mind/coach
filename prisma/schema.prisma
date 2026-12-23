@@ -12,6 +12,7 @@ model User {
   email                              String                       @unique
   emailVerified                      DateTime?
   emailOwnershipConfirmed            Boolean? // null: account from before this was recorded
+  signInMethodsResetAt               DateTime? // earlier methods and connections no longer sign in on their own
   image                              String?
   createdAt                          DateTime                     @default(now())
   updatedAt                          DateTime                     @updatedAt

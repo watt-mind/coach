@@ -434,6 +434,9 @@
                   </span>
                 </p>
               </div>
+              <p v-else-if="method.needsReconnect" class="text-xs text-amber-500 font-medium">
+                {{ t('basic_login_methods_reconnect') }}
+              </p>
               <p v-else-if="method.isIntegrated" class="text-xs text-amber-500 font-medium">
                 {{ t('basic_login_methods_linked') }}
               </p>
@@ -605,6 +608,15 @@
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
     const integrations = props.modelValue?.integrations || []
+    const signInState = (provider: string) => {
+      const linked = accounts.filter((a: any) => a.provider === provider)
+      const active = linked.find((a: any) => !a.confirmationRequired)
+      return {
+        isConnected: Boolean(active),
+        needsReconnect: !active && linked.length > 0,
+        linkedAt: active?.createdAt
+      }
+    }
 
     return [
       {
@@ -612,27 +624,24 @@
         name: 'Google',
         icon: 'i-simple-icons-google',
         iconClass: 'text-gray-900 dark:text-white',
-        isConnected: accounts.some((a: any) => a.provider === 'google'),
-        isIntegrated: false, // Google is login-only for now
-        linkedAt: accounts.find((a: any) => a.provider === 'google')?.createdAt
+        ...signInState('google'),
+        isIntegrated: false // Google is login-only for now
       },
       {
         id: 'strava',
         name: 'Strava',
         icon: 'i-simple-icons-strava',
         iconClass: 'text-[#FC4C02]',
-        isConnected: accounts.some((a: any) => a.provider === 'strava'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'strava'),
-        linkedAt: accounts.find((a: any) => a.provider === 'strava')?.createdAt
+        ...signInState('strava'),
+        isIntegrated: integrations.some((i: any) => i.provider === 'strava')
       },
       {
         id: 'intervals',
         name: 'Intervals.icu',
         icon: 'i-heroicons-calendar-days',
         iconClass: 'text-primary',
-        isConnected: accounts.some((a: any) => a.provider === 'intervals'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'intervals'),
-        linkedAt: accounts.find((a: any) => a.provider === 'intervals')?.createdAt
+        ...signInState('intervals'),
+        isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
       }
     ]
   })

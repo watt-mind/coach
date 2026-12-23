@@ -95,7 +95,8 @@ export default defineEventHandler(async (event) => {
           select: {
             provider: true,
             providerAccountId: true,
-            createdAt: true
+            createdAt: true,
+            confirmationRequiredAt: true
           }
         },
         integrations: {
@@ -185,7 +186,11 @@ export default defineEventHandler(async (event) => {
         athletePublicPage: user.athletePublicPage,
         nutritionTrackingEnabled: user.nutritionTrackingEnabled,
         aiContext: user.aiContext,
-        accounts: user.accounts,
+        accounts: user.accounts.map(({ confirmationRequiredAt, ...account }) => ({
+          ...account,
+          // Refused at sign-in until the user connects it again from settings.
+          confirmationRequired: Boolean(confirmationRequiredAt)
+        })),
         integrations: user.integrations,
         sportSettings: sportSettings,
         personalBests: user.personalBests

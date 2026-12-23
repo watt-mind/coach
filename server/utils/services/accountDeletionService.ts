@@ -278,7 +278,12 @@ export async function runDeleteUserAccount(payload: {
     }
 
     // Invitations can have been sent to the address before the account existed.
-    const deliveries = { OR: [{ userId }, { userId: null, toEmail: user.email }] }
+    // The match without case is a LIKE pattern in Postgres, so its wildcards are escaped.
+    const toEmail = {
+      equals: user.email.replace(/[\\%_]/g, '\\$&'),
+      mode: 'insensitive' as const
+    }
+    const deliveries = { OR: [{ userId }, { userId: null, toEmail }] }
 
     // The lock keeps new usage and email rows of the user out until the account is gone.
     await prisma.$transaction([

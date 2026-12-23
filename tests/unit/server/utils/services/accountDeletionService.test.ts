@@ -323,11 +323,24 @@ describe('runDeleteUserAccount and AI usage', () => {
     })
   })
 
+  it('matches invitations whatever the case of the address, and only that address', async () => {
+    const user = await mocks.findUser()
+    mocks.findUser.mockResolvedValue({ ...user, email: 'an_ath%lete@example.com' })
+    await run()
+
+    const [, [content]] = mocks.updateDeliveries.mock.calls as any
+    expect(content.where.OR[1].toEmail).toEqual({
+      equals: 'an\\_ath\\%lete@example.com',
+      mode: 'insensitive'
+    })
+  })
+
   it('clears email deliveries but keeps what delivery reports and duplicate checks use', async () => {
     await run()
 
     const [[keys], [content]] = mocks.updateDeliveries.mock.calls as any
-    const owned = { OR: [{ userId: 'user-1' }, { userId: null, toEmail: 'athlete@example.com' }] }
+    const toEmail = { equals: 'athlete@example.com', mode: 'insensitive' }
+    const owned = { OR: [{ userId: 'user-1' }, { userId: null, toEmail }] }
     expect(keys.where.AND[0]).toEqual(owned)
     expect(keys.data).toEqual({ idempotencyKey: null })
     expect(content.where).toEqual(owned)
