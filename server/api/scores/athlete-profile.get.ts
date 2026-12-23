@@ -91,7 +91,8 @@ defineRouteMeta({
                     recoveryCapacity: { type: 'integer', nullable: true },
                     nutritionCompliance: { type: 'integer', nullable: true },
                     trainingConsistency: { type: 'integer', nullable: true },
-                    lastUpdated: { type: 'string', format: 'date-time', nullable: true }
+                    lastUpdated: { type: 'string', format: 'date-time', nullable: true },
+                    lastUpdateFailed: { type: 'boolean' }
                   }
                 }
               }
@@ -192,6 +193,14 @@ export default defineEventHandler(async (event) => {
     })
     .reverse()
 
+  // The scores only change when a profile generation succeeds, so a newer failed one leaves
+  // them out of date (CW-606).
+  const latestReport = await prisma.report.findFirst({
+    where: { userId: user.id, type: 'ATHLETE_PROFILE' },
+    orderBy: { createdAt: 'desc' },
+    select: { status: true }
+  })
+
   return {
     user: {
       id: user.id,
@@ -218,7 +227,8 @@ export default defineEventHandler(async (event) => {
       trainingConsistency: user.trainingConsistencyScore,
       trainingConsistencyExplanation: user.trainingConsistencyExplanation,
       trainingConsistencyExplanationJson: user.trainingConsistencyExplanationJson,
-      lastUpdated: user.profileLastUpdated
+      lastUpdated: user.profileLastUpdated,
+      lastUpdateFailed: latestReport?.status === 'FAILED'
     },
     history
   }

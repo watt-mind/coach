@@ -88,6 +88,7 @@
   "onboarding_description": "Készítsük fel a sikerre.",
   "onboarding_title": "Üdvözöljük a Coach Watts-nál!",
   "performance_scores_analysis_current": "Az elemzés {date} szerint aktuális",
+  "performance_scores_analysis_stale": "Az utolsó frissítés sikertelen. A pontszámok dátuma: {date}",
   "performance_scores_empty_message": "Hozd létre sportolói profilodat a teljesítménypontszámok megtekintéséhez.",
   "performance_scores_header": "Teljesítmény pontszámok",
   "performance_scores_load_badge": "Terhelés",

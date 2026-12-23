@@ -410,10 +410,16 @@
               class="size-12 text-gray-200 dark:text-gray-800 mb-4"
             />
             <h3 class="text-sm font-black uppercase tracking-widest text-gray-400">
-              No analysis available
+              {{
+                wellness.aiAnalysisStatus === 'FAILED' ? 'Analysis failed' : 'No analysis available'
+              }}
             </h3>
             <p class="text-xs text-gray-500 mt-2 mb-6 max-w-xs mx-auto">
-              No AI analysis has been performed for this day. Run the analysis to unlock insights.
+              {{
+                wellness.aiAnalysisStatus === 'FAILED'
+                  ? 'The last analysis did not finish. You can run it again.'
+                  : 'No AI analysis has been performed for this day. Run the analysis to unlock insights.'
+              }}
             </p>
             <UButton
               color="primary"

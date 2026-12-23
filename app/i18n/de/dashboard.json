@@ -88,6 +88,7 @@
   "onboarding_description": "Bereiten wir alles für Ihren Erfolg vor.",
   "onboarding_title": "Willkommen bei Coach Watts",
   "performance_scores_analysis_current": "Analyse aktuell vom {date}",
+  "performance_scores_analysis_stale": "Letzte Aktualisierung fehlgeschlagen. Werte vom {date}",
   "performance_scores_empty_message": "Erstelle dein Athletenprofil, um Leistungswerte zu sehen.",
   "performance_scores_header": "Performance-Scores",
   "performance_scores_load_badge": "Auslastung",

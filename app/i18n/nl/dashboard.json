@@ -88,6 +88,7 @@
   "onboarding_description": "Laten we je start tot een succes maken.",
   "onboarding_title": "Welkom bij Coach Watts",
   "performance_scores_analysis_current": "Analyse actueel op {date}",
+  "performance_scores_analysis_stale": "Laatste update mislukt. Scores van {date}",
   "performance_scores_empty_message": "Genereer je atleetprofiel om prestatiescores te zien.",
   "performance_scores_header": "Prestatiescores",
   "performance_scores_load_badge": "Belasting",
