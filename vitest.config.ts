@@ -20,6 +20,17 @@ export default defineVitestConfig({
         ) {
           return path.resolve(rootDir, 'tests/unit/mocks/fetch.ts')
         }
+      },
+      // Nuxt resolves its own `#build/*` modules before the hook above runs, so
+      // swap the contents of the ones that create the real `$fetch` instead.
+      transform(_code, id) {
+        const file = decodeURIComponent(id).match(
+          /#build\/(fetch(?:-global|-setup)?)(?:\.client|\.server)?\.mjs$/
+        )?.[1]
+        if (!file) return
+        if (file !== 'fetch') return { code: 'export {}', map: null }
+        const mock = JSON.stringify(path.resolve(rootDir, 'tests/unit/mocks/fetch.ts'))
+        return { code: `export * from ${mock}`, map: null }
       }
     }
   ],

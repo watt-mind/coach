@@ -17,6 +17,12 @@ allowBuilds:
   vue-demi: true
 overrides:
   ai: $ai
+  # Security floors for packages whose parent pins, or locks onto, a vulnerable
+  # release. Each stays within the major version the parent asks for. Drop an
+  # entry once the parent's own range picks up the fix.
+  hono@4: ^4.13.26
+  mysql2@3: ^3.24.7
+  effect@3: ^3.22.1
 minimumReleaseAgeExclude:
   - '@tiptap/extension-placeholder@3.29.1'
   - '@tiptap/extensions@3.29.1'
