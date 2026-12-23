@@ -536,6 +536,21 @@ describe('workoutTools', () => {
       })
     })
 
+    it("keeps a date without a time on that day in the user's timezone", async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1' } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
+      const nyTools = workoutTools(userId, 'America/New_York', {} as any)
+
+      await nyTools.update_workout.execute(
+        { workout_id: 'w1', date: '2026-12-20' },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
+        date: new Date('2026-12-20T17:00:00Z')
+      })
+    })
+
     it('does not route planned workout IDs through the completed workout tool', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
 
