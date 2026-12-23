@@ -110,6 +110,12 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // An unlink of either copy still applies when the merged activity has no plan
+      const autoLinkDisabledAt =
+        !primaryWorkout.plannedWorkoutId && !secondaryWorkout.plannedWorkoutId
+          ? (primaryWorkout.autoLinkDisabledAt ?? secondaryWorkout.autoLinkDisabledAt)
+          : null
+
       // Mark secondary as duplicate
       await tx.workout.update({
         where: { id: secondaryWorkoutId },
@@ -124,7 +130,8 @@ export default defineEventHandler(async (event) => {
         where: { id: primaryWorkoutId },
         data: {
           isDuplicate: false,
-          duplicateOf: null
+          duplicateOf: null,
+          ...(autoLinkDisabledAt ? { autoLinkDisabledAt } : {})
         }
       })
     })

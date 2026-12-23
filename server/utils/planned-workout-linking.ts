@@ -5,7 +5,7 @@ import { publishActivityEvent } from './activity-realtime'
 
 type WorkoutForPlannedLink = Pick<
   Workout,
-  'id' | 'userId' | 'date' | 'type' | 'durationSec' | 'plannedWorkoutId'
+  'id' | 'userId' | 'date' | 'type' | 'durationSec' | 'plannedWorkoutId' | 'autoLinkDisabledAt'
 >
 
 type PlannedWorkoutMatch = Pick<
@@ -23,6 +23,10 @@ function workoutTypeMatchesPlan(workoutType: string, planType: string) {
 export async function findMatchingPlannedWorkoutForWorkout(
   workout: WorkoutForPlannedLink
 ): Promise<PlannedWorkoutMatch | null> {
+  if (workout.autoLinkDisabledAt) {
+    return null
+  }
+
   const timezone = await getUserTimezone(workout.userId)
   const workoutDateKey = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
   const plannedDate = new Date(`${workoutDateKey}T00:00:00Z`)
@@ -113,11 +117,13 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         userId: workout.userId
       },
       select: {
-        plannedWorkoutId: true
+        plannedWorkoutId: true,
+        autoLinkDisabledAt: true
       }
     })
 
-    if (!currentWorkout || currentWorkout.plannedWorkoutId) {
+    // The athlete may have unlinked the activity since it was read.
+    if (!currentWorkout || currentWorkout.plannedWorkoutId || currentWorkout.autoLinkDisabledAt) {
       return false
     }
 
@@ -141,7 +147,8 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         id: workout.id,
         userId: workout.userId,
-        plannedWorkoutId: null
+        plannedWorkoutId: null,
+        autoLinkDisabledAt: null
       },
       data: {
         plannedWorkoutId: plannedWorkout.id
@@ -177,6 +184,29 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
   ])
 
   return { linked: true as const, plannedWorkoutId: plannedWorkout.id }
+}
+
+/**
+ * Links an activity to the plan its provider reports it as paired with, unless the athlete
+ * unlinked the activity. Call it after the activity is saved.
+ */
+export async function linkWorkoutToPairedPlannedWorkout(
+  userId: string,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
+  await prisma.$transaction(async (tx) => {
+    const workoutUpdate = await tx.workout.updateMany({
+      where: { id: workoutId, userId, autoLinkDisabledAt: null },
+      data: { plannedWorkoutId }
+    })
+    if (workoutUpdate.count !== 1) return
+
+    await tx.plannedWorkout.update({
+      where: { id: plannedWorkoutId },
+      data: { completed: true, completionStatus: 'COMPLETED' }
+    })
+  })
 }
 
 /**

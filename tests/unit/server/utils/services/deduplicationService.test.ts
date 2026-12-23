@@ -1059,3 +1059,32 @@ describe('deduplicationService merge transaction (CW-310)', () => {
     })
   })
 })
+
+describe('deduplicationService.mergeDuplicateGroup after an unlink', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('neither transfers nor matches a link, and keeps the unlink on the winner', async () => {
+    const unlinkedAt = new Date('2026-03-09T12:00:00Z')
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'duplicate-1',
+        plannedWorkoutId: 'planned-existing',
+        autoLinkDisabledAt: unlinkedAt,
+        streams: null
+      }
+    ] as any)
+    const match = vi.spyOn(deduplicationService, 'findProposedLink')
+    const group = buildGroup('best-1', 'duplicate-1')
+    group.workouts[0]!.plannedWorkoutId = null
+
+    await deduplicationService.mergeDuplicateGroup(group as any)
+
+    expect(match).not.toHaveBeenCalled()
+    expect(double.tx.plannedWorkout.update).not.toHaveBeenCalled()
+    const [{ data }] = double.workoutUpdate.mock.calls[0] as any
+    expect(data.autoLinkDisabledAt).toEqual(unlinkedAt)
+    expect(data).not.toHaveProperty('plannedWorkoutId')
+    match.mockRestore()
+  })
+})

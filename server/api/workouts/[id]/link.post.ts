@@ -130,8 +130,23 @@ export default defineEventHandler(async (event) => {
         await tx.workout.update({
           where: { id: workoutId },
           data: {
-            plannedWorkoutId: plannedWorkoutId
+            plannedWorkoutId: plannedWorkoutId,
+            autoLinkDisabledAt: null
           }
+        })
+
+        // Linking by hand also lifts an earlier unlink from merged copies of this activity
+        await tx.workout.updateMany({
+          where: {
+            userId,
+            OR: [
+              { duplicateOf: workoutId },
+              ...(currentWorkout.duplicateOf
+                ? [{ id: currentWorkout.duplicateOf }, { duplicateOf: currentWorkout.duplicateOf }]
+                : [])
+            ]
+          },
+          data: { autoLinkDisabledAt: null }
         })
 
         // Update planned workout status

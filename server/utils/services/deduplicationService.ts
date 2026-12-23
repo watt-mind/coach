@@ -612,12 +612,17 @@ export const deduplicationService = {
     // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
       where: { id: { in: group.toDelete } },
-      select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
+      select: {
+        id: true,
+        plannedWorkoutId: true,
+        autoLinkDisabledAt: true,
+        streams: { select: { id: true } }
+      }
     })
 
     // Collect planned workout IDs from duplicates
     const plannedWorkoutIds = duplicatesToDelete
-      .filter((w) => w.plannedWorkoutId)
+      .filter((w) => w.plannedWorkoutId && !w.autoLinkDisabledAt)
       .map((w) => w.plannedWorkoutId)
 
     // Get the best workout
@@ -682,6 +687,11 @@ export const deduplicationService = {
       }
     }
 
+    // An athlete's unlink of any copy applies to the activity as a whole
+    const autoLinkDisabledAt =
+      bestWorkout.autoLinkDisabledAt ??
+      duplicatesToDelete.find((w) => w.autoLinkDisabledAt)?.autoLinkDisabledAt
+
     // Special handling for plannedWorkoutId
     let plannedWorkoutToUpdateId: string | null = null
     if (!bestWorkout.plannedWorkoutId) {
@@ -692,6 +702,8 @@ export const deduplicationService = {
         })
         updates.plannedWorkoutId = plannedWorkoutIds[0]
         plannedWorkoutToUpdateId = plannedWorkoutIds[0] as string
+      } else if (autoLinkDisabledAt) {
+        updates.autoLinkDisabledAt = autoLinkDisabledAt
       } else {
         // Use shared logic to find matching planned workout
         const matchingPlanned = await this.findProposedLink(bestWorkout)

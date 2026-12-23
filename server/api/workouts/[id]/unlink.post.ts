@@ -66,13 +66,32 @@ export default defineEventHandler(async (event) => {
 
   try {
     await prisma.$transaction(async (tx) => {
-      // Unlink the workout
+      // Unlink the workout and keep automatic matching from linking it again
+      const autoLinkDisabledAt = new Date()
       await tx.workout.update({
         where: { id: workoutId },
         data: {
-          plannedWorkoutId: null
+          plannedWorkoutId: null,
+          autoLinkDisabledAt
         }
       })
+
+      // Merged copies are the same activity: they must not bring the link back
+      const copies = {
+        userId,
+        OR: [
+          { duplicateOf: workoutId },
+          ...(workout.duplicateOf
+            ? [{ id: workout.duplicateOf }, { duplicateOf: workout.duplicateOf }]
+            : [])
+        ],
+        id: { not: workoutId }
+      }
+      await tx.workout.updateMany({
+        where: { ...copies, plannedWorkoutId },
+        data: { plannedWorkoutId: null }
+      })
+      await tx.workout.updateMany({ where: copies, data: { autoLinkDisabledAt } })
 
       // Update planned workout status back to pending
       // But first check if ANY OTHER workout is linked to it (unlikely but possible in schema)

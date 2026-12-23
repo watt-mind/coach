@@ -106,7 +106,9 @@ export const deduplicateWorkoutsTask = task({
             const duplicatesToDelete = group.toDelete // these are just IDs in the group structure? No, group.workouts has full objects.
             const duplicateWorkouts = group.workouts.filter((w) => group.toDelete.includes(w.id))
 
-            const linkFromDuplicate = duplicateWorkouts.find((w) => w.plannedWorkoutId)
+            const linkFromDuplicate = duplicateWorkouts.find(
+              (w) => w.plannedWorkoutId && !w.autoLinkDisabledAt
+            )
 
             if (linkFromDuplicate) {
               // We don't have the title easily unless we fetch it, but we have the ID
@@ -116,7 +118,7 @@ export const deduplicateWorkoutsTask = task({
                 select: { id: true, title: true }
               })
               if (plan) proposedLink = plan
-            } else {
+            } else if (!group.workouts.some((w) => w.autoLinkDisabledAt)) {
               // Check for new link
               const plan = await deduplicationService.findProposedLink(bestWorkout)
               if (plan) {
