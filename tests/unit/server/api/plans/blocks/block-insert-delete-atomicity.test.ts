@@ -8,6 +8,7 @@ import { trainingPlanRepository } from '../../../../../../server/utils/repositor
 const { state, tx, globalClient } = vi.hoisted(() => {
   const state = { writes: [] as string[], committed: [] as string[], failOn: '' }
   const client = (log: (name: string) => void) => ({
+    $queryRaw: async () => [],
     $executeRawUnsafe: async (sql: string) => log(sql.match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: {
       findMany: async () => [{ id: 'block-b' }],
