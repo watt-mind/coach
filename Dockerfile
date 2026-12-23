@@ -7,8 +7,8 @@ ENV PNPM_CONFIG_IGNORE_SCRIPTS="false"
 ENV PNPM_CONFIG_ONLY_BUILT_DEPENDENCIES=""
 RUN corepack enable
 
-# Install system dependencies needed for native module builds
-RUN apt-get update -y && apt-get install -y python3 make g++ openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+# Needed at run time (Prisma, outbound TLS). The compiler toolchain is not: see `deps`.
+RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -55,6 +55,10 @@ ENV PNPM_CONFIG_SIDE_EFFECTS_CACHE="false"
 #
 # Never set this as the default.
 ARG ALLOW_NATIVE_SOURCE_BUILD=0
+# The toolchain is only installed for that case, and only in this stage (CW-647).
+RUN if [ "${ALLOW_NATIVE_SOURCE_BUILD}" = "1" ]; then \
+    apt-get update -y && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*; \
+  fi
 RUN --mount=type=cache,id=pnpm-v3,target=/pnpm/store <<'EOS'
 set -eu
 
