@@ -1091,7 +1091,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const replaced = candidates.filter((w) => !survivors.some((s) => s.id === w.id))
     if (linkAnchors) {
       await tx.plannedWorkout.updateMany({
-        where: { id: { in: anchorWorkoutIds } },
+        where: { id: { in: anchorWorkoutIds }, userId },
         data: { trainingWeekId: targetTrainingWeekId }
       })
     }

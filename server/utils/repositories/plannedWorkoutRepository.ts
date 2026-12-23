@@ -4,6 +4,23 @@ import { publishActivityEvent } from '../activity-realtime'
 
 export const plannedWorkoutRepository = {
   /**
+   * Throw 400 unless every client-sent ID is a planned workout of this user
+   */
+  async assertOwned(userId: string, ids: unknown) {
+    if (ids === undefined || ids === null) return
+    const isList = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
+    const unique = isList ? [...new Set(ids as string[])] : []
+    if (
+      !isList ||
+      (unique.length > 0 &&
+        (await prisma.plannedWorkout.count({ where: { id: { in: unique }, userId } })) !==
+          unique.length)
+    ) {
+      throw createError({ statusCode: 400, message: 'Invalid anchor workouts.' })
+    }
+  },
+
+  /**
    * Get a single planned workout by ID, ensuring it belongs to the user
    */
   async getById(
