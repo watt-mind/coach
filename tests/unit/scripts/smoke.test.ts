@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { writeSettings } from '../../../scripts/deploy/dokploy'
-import { Release } from '../../../scripts/deploy/release'
+import { Release, UnconfirmedSwitch } from '../../../scripts/deploy/release'
 import { assetsOf, checkSite } from '../../../scripts/deploy/smoke'
 import type { Answer } from '../../../scripts/deploy/smoke'
 
@@ -191,6 +191,34 @@ describe('the smoke test of a release', () => {
     const { env, release } = site({ blocked: () => true })
     await expect(release.release(NEW)).rejects.toThrow('Both versions keep running')
     expect(env).toMatchObject({ ACTIVE_COLOR: 'green', BLUE_REPLICAS: '1', GREEN_REPLICAS: '1' })
+  })
+
+  it.each(['release', 'rollback'] as const)(
+    'finishes a %s when Cloudflare stops every third question',
+    async (action) => {
+      let asked = 0
+      const { env, release } = site({ blocked: () => ++asked % 3 === 0 })
+      await release[action](NEW)
+      expect(env).toMatchObject(moved)
+    }
+  )
+
+  it('does not go back when Cloudflare lets the runner through too late', async () => {
+    const start = Date.now()
+    const { env, release } = site({ blocked: () => Date.now() - start < 28 })
+    const error = await release.release(NEW).catch((error) => error)
+    if (error) expect(error).toBeInstanceOf(UnconfirmedSwitch)
+    expect(env.ACTIVE_COLOR).toBe('green')
+  })
+
+  it('goes back for a dead worker even if Cloudflare stops some questions', async () => {
+    let asked = 0
+    const { env, release } = site({
+      deadWorker: NEW,
+      blocked: (path) => path.includes('deep') && ++asked % 3 === 0
+    })
+    await expect(release.release(NEW)).rejects.toThrow('Visitors get blue again')
+    expect(env).toMatchObject(wentBack)
   })
 
   it('asks nothing but the check routes when the site is private', async () => {

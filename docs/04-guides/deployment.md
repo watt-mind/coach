@@ -132,7 +132,7 @@ Every release runs it. It only reads, and it uses no account, so it does **not**
 
 The last two need a site that the runner may open, so they are skipped if `checkMiddlewares` is set. A rollback runs the same checks, but only warns.
 
-Checks that Cloudflare stops are listed as a warning and never make a release go back. If it even hides whether visitors have moved, the run fails and both versions keep running: look at the site yourself, and roll back if needed.
+Checks that Cloudflare stops are listed as a warning and never make a release go back. If it even hides whether visitors have moved, the run fails and both versions keep running. Look at the site yourself and do what the message of the run says: a rollback is right after an unconfirmed switch, but not after an unconfirmed way back.
 
 - **Now, without a release:** run the workflow with the action `status`.
 - **From your own computer**, which also works for a private site if you are on its network:

@@ -83,6 +83,9 @@ function parseHealth(answer: Answer) {
   }
 }
 
+/** Visitors were moved, but nothing could confirm it. */
+export class UnconfirmedSwitch extends Error {}
+
 export class Release {
   private readonly dokploy: Pick<Dokploy, 'read' | 'apply'>
   private readonly ask: Ask
@@ -227,6 +230,12 @@ export class Release {
           health.ok && (isColor(active) ? health.release === active : !isColor(health.release)),
         this.timing.switchMs
       )
+      if (back === 'blocked') {
+        throw new Error(
+          `ATTENTION: the release of ${commit} failed and visitors were moved back to ${active}, but Cloudflare stopped the check of that. Look at the site. Don't run "rollback" now: it leads to the failed version.`,
+          { cause: error }
+        )
+      }
       if (back !== 'right')
         throw new Error(`ATTENTION: visitors could not be moved back to ${active}.`, {
           cause: error
@@ -239,7 +248,7 @@ export class Release {
 
     if (switched === 'blocked') {
       // Nothing says that the new version is bad, or that visitors have left the previous one.
-      throw new Error(
+      throw new UnconfirmedSwitch(
         `ATTENTION: Cloudflare stopped the checks after the switch to ${target}, so it is not confirmed. Both versions keep running. Look at the site, and run the action "rollback" if it does not work.`
       )
     }
@@ -291,17 +300,21 @@ export class Release {
   private async checkWorker(commit: string, strict: boolean) {
     const deadline = Date.now() + this.timing.workerMs
     let blocked = false
+    let lastSeen = 0
     while (Date.now() < deadline) {
       const answer = await this.ask(DEEP_HEALTH).catch(() => null)
-      blocked = !!answer?.blocked
+      if (answer?.blocked) blocked = true
       const health = answer && parseDeepHealth(answer)
+      if (health) lastSeen = Date.now()
       if (health?.worker.commit === commit) return this.log('The worker runs the new version.')
       // Without Redis there are no background jobs. A version from before this check never tells.
       if (health?.redis === 'not_configured') return
       if (answer && !health && parseHealth(answer).ok) return
       await sleep(this.timing.pollMs)
     }
-    if (blocked) return this.warn('Cloudflare stopped the check of the worker.')
+    // Early answers only show that the worker had not changed yet.
+    const seenLate = lastSeen > deadline - this.timing.workerMs / 5
+    if (blocked && !seenLate) return this.warn('Cloudflare stopped the check of the worker.')
     this.fail(`The worker did not report that it runs ${commit}.`, strict)
   }
 
@@ -341,6 +354,7 @@ export class Release {
   /**
    * Right once three answers in a row are. With `failFast`, wrong once three in a row
    * fail: right after the switch the old version still answers, but an error is final.
+   * Blocked when Cloudflare kept it from finding out.
    */
   private async until(
     right: (health: ReturnType<typeof parseHealth>) => boolean,
@@ -351,18 +365,24 @@ export class Release {
     const deadline = Date.now() + timeoutMs
     let inARow = 0
     let failed = 0
-    let blocked = false
+    let lastBlocked = false
+    let everBlocked = false
     while (Date.now() < deadline) {
       const answer = await this.ask('/api/health', color).catch(() => null)
-      blocked = !!answer?.blocked
+      lastBlocked = !!answer?.blocked
+      if (lastBlocked) {
+        everBlocked = true
+        await sleep(this.timing.pollMs)
+        continue
+      }
       const health = answer && parseHealth(answer)
       inARow = health && right(health) ? inARow + 1 : 0
-      if (!blocked) failed = health?.ok ? 0 : failed + 1
+      failed = health?.ok ? 0 : failed + 1
       if (inARow === 3) return 'right'
       if (failFast && failed === 3) return 'wrong'
       await sleep(this.timing.pollMs)
     }
-    return blocked ? 'blocked' : 'wrong'
+    return lastBlocked || (everBlocked && inARow > 0) ? 'blocked' : 'wrong'
   }
 
   /** One slow answer is no reason to go back, three in a row are. */
@@ -419,10 +439,19 @@ async function main() {
   if (action !== 'release' && action !== 'rollback') {
     throw new Error('Use: release <commit>, rollback or status.')
   }
-  if (action === 'release') await release.release(commit ?? '')
-  else await release.rollback()
+  try {
+    if (action === 'release') await release.release(commit ?? '')
+    else await release.rollback()
+  } catch (error) {
+    // The new version probably serves, so its image needs the tag that keeps it.
+    if (error instanceof UnconfirmedSwitch) await reportImages(dokploy)
+    throw error
+  }
+  await reportImages(dokploy)
+}
 
-  // The release is done: a problem with this last question must not report it as failed.
+/** Visitors have moved: a problem with this last question must not report the release as failed. */
+async function reportImages(dokploy: Dokploy) {
   for (let attempt = 1; attempt <= 5; attempt++) {
     const stack = await dokploy.read().catch(() => null)
     if (stack) return writeOutputs(readSettings(stack.env))

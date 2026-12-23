@@ -194,7 +194,8 @@ jobs:
       # these keep the version that serves and the one a rollback needs. The
       # branch tag stays until `finish`, because the old service runs on it.
       - name: Tag the active and the previous image
-        if: steps.blue-green.outputs.commit != '' || steps.convert.outputs.commit != ''
+        # A failed release reports no commit, unless visitors have probably moved.
+        if: ${{ !cancelled() && (steps.blue-green.outputs.commit != '' || steps.convert.outputs.commit != '') }}
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           BRANCH_TAG: ${{ github.ref_name }}
