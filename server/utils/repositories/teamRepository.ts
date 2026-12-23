@@ -34,6 +34,23 @@ function sanitizeTeamMemberEmail(
   }
 }
 
+/**
+ * Adds a user as an ATHLETE, or reactivates an inactive membership as ATHLETE.
+ * An active member keeps their current role.
+ */
+async function joinAsAthlete(teamId: string, userId: string) {
+  await (prisma as any).teamMember.updateMany({
+    where: { teamId, userId, status: { not: 'ACTIVE' } },
+    data: { status: 'ACTIVE', role: 'ATHLETE' }
+  })
+
+  return await (prisma as any).teamMember.upsert({
+    where: { teamId_userId: { teamId, userId } },
+    update: {},
+    create: { teamId, userId, role: 'ATHLETE' }
+  })
+}
+
 export const teamRepository = {
   // --- Team Management ---
 
@@ -188,11 +205,7 @@ export const teamRepository = {
     if (!isCoaching) throw new Error('You must be coaching this athlete to add them directly')
 
     // 3. Add to team
-    return await (prisma as any).teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: athleteId } },
-      update: { status: 'ACTIVE', role: 'ATHLETE' },
-      create: { teamId, userId: athleteId, role: 'ATHLETE' }
-    })
+    return await joinAsAthlete(teamId, athleteId)
   },
 
   /**
@@ -208,11 +221,7 @@ export const teamRepository = {
     const relationship = await coachingRepository.connectAthleteWithCode(coachId, code)
 
     // 3. Add to team
-    return await (prisma as any).teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: relationship.athleteId } },
-      update: { status: 'ACTIVE', role: 'ATHLETE' },
-      create: { teamId, userId: relationship.athleteId, role: 'ATHLETE' }
-    })
+    return await joinAsAthlete(teamId, relationship.athleteId)
   },
 
   async checkTeamAccess(teamId: string, userId: string, roles?: TeamRole[]) {
