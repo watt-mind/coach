@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
-import { getJsonObject } from '../prisma-json'
+import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_HEARTBEAT_TIMEOUT_MS,
@@ -17,6 +17,8 @@ import {
 
 type PersistedRequestSnapshot = {
   messages: any[]
+  /** Set once the history was rebuilt for execution, so recovery reuses the same messages. */
+  historyResolvedAt?: string
   files?: any[]
   replyMessage?: any
   lastMessageId?: string
@@ -520,6 +522,32 @@ class ChatTurnService {
     })
   }
 
+  /**
+   * Rebuilds the history of a turn that is about to run, because the turns queued ahead of it may
+   * have finished after it was submitted. Returns null when the saved history has to be used: it
+   * was already rebuilt by an earlier attempt, or the triggering message no longer exists.
+   */
+  async resolveExecutionRequest(turn: {
+    roomId: string
+    userMessageId: string
+    metadata?: Prisma.JsonValue | null
+  }) {
+    const request = getJsonObject(this.getTurnMetadata(turn).request)
+    if (!request || request.historyResolvedAt) return null
+
+    const { messages: savedMessages, lastMessageId } = this.getRequestSnapshot(turn)
+    const triggerId = lastMessageId || turn.userMessageId
+    const history = await this.buildStableRequestMessages(turn.roomId, triggerId)
+    if (history.at(-1)?.id !== triggerId) return null
+
+    const savedTrigger = savedMessages.at(-1)
+    return toPrismaInputJsonValue({
+      ...request,
+      messages: savedTrigger?.id === triggerId ? [...history.slice(0, -1), savedTrigger] : history,
+      historyResolvedAt: new Date().toISOString()
+    })
+  }
+
   async buildStableRequestMessages(roomId: string, lastMessageId: string, limit = 25) {
     const roomMessages = await prisma.chatMessage.findMany({
       where: { roomId },
@@ -535,6 +563,7 @@ class ChatTurnService {
         turn: {
           select: {
             id: true,
+            userMessageId: true,
             metadata: true,
             status: true,
             failureReason: true,
@@ -545,7 +574,22 @@ class ChatTurnService {
       }
     })
 
-    const stableMessages = roomMessages.filter((message) => {
+    // A turn's answer belongs right after its own question, even when it was saved after later
+    // questions were already queued.
+    const indexById = new Map(roomMessages.map((message, index) => [message.id, index]))
+    const position = (message: (typeof roomMessages)[number]) =>
+      indexById.get(message.turn?.userMessageId ?? message.id) ?? indexById.get(message.id)!
+    const triggerPosition = indexById.get(lastMessageId)
+    const orderedMessages = roomMessages
+      .filter(
+        (message) =>
+          triggerPosition === undefined ||
+          message.id === lastMessageId ||
+          position(message) < triggerPosition
+      )
+      .sort((a, b) => position(a) - position(b))
+
+    const stableMessages = orderedMessages.filter((message) => {
       if (message.id === lastMessageId) {
         return true
       }

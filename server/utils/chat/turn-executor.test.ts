@@ -928,6 +928,51 @@ describe('executeChatTurn approval continuation', () => {
     expect(streamTextMock).not.toHaveBeenCalled()
   })
 
+  it('runs a queued turn with the answer the previous turn finished in the meantime', async () => {
+    const turnA = { id: 'turn-a', userMessageId: 'user-a', status: 'COMPLETED', metadata: {} }
+    const turnB = { id: 'turn-b', userMessageId: 'user-b', status: 'RECEIVED', metadata: {} }
+    const base = { files: null, metadata: {} }
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      { ...base, id: 'user-a', senderId: 'user-1', content: 'Create a workout', turn: turnA },
+      { ...base, id: 'answer-a', senderId: 'ai_agent', content: 'Created it.', turn: turnA },
+      { ...base, id: 'user-b', senderId: 'user-1', content: 'Move it to Friday', turn: turnB }
+    ])
+    const turn = {
+      ...(await prismaMock.chatTurn.findUnique()),
+      id: 'turn-b',
+      userMessageId: 'user-b',
+      metadata: {
+        request: {
+          content: 'Move it to Friday',
+          files: [{ url: 'https://files.test/b.png', mediaType: 'image/png' }],
+          messages: [
+            { id: 'user-b', role: 'user', parts: [{ type: 'text', text: 'Move it to Friday' }] }
+          ]
+        }
+      }
+    }
+    prismaMock.chatTurn.findUnique.mockResolvedValue(turn)
+
+    await expect(executeChatTurn('turn-b', 'run-1')).rejects.toThrow('model reached')
+
+    const modelInput = JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)
+    expect(modelInput.match(/Create a workout/g)).toHaveLength(1)
+    expect(modelInput.match(/Created it\./g)).toHaveLength(1)
+    expect(modelInput.match(/Move it to Friday/g)).toHaveLength(1)
+
+    const saved = vi.mocked(chatTurnService.tryStartExecution).mock.calls[0]?.[2]?.metadata as any
+    expect(saved.request.messages.map((message: any) => message.id)).toEqual([
+      'user-a',
+      'answer-a',
+      'user-b'
+    ])
+    expect(saved.request.files).toHaveLength(1)
+    // Later status updates of the same run must not put the old history back.
+    for (const call of vi.mocked(chatTurnService.updateStatusIfOwned).mock.calls) {
+      expect((call[3]?.metadata as any).request).toEqual(saved.request)
+    }
+  })
+
   it('does not execute an approval for a draft the user cancelled with a text reply', async () => {
     prismaMock.chatMessage.findFirst.mockResolvedValue({ id: 'user-2' })
 

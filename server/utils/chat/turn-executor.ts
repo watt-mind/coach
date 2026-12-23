@@ -799,6 +799,14 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   }
   const activeTurn = turn
 
+  // Saved together with the start of the execution below, so only the owning run stores it.
+  const resolvedRequest = await chatTurnService.resolveExecutionRequest(turn)
+  if (resolvedRequest) {
+    turn.metadata = chatTurnService.mergeTurnMetadata(turn, {
+      request: resolvedRequest
+    }) as typeof turn.metadata
+  }
+
   const requestSnapshot = chatTurnService.getRequestSnapshot(turn)
   const submittedMessages = Array.isArray(requestSnapshot.messages) ? requestSnapshot.messages : []
   const lastMessage = submittedMessages[submittedMessages.length - 1]
