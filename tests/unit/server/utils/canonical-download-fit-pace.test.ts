@@ -1,0 +1,68 @@
+import FitParser from 'fit-file-parser'
+import { describe, expect, it } from 'vitest'
+import { serializeCanonicalDownload } from '../../../../server/utils/canonical-workout-serializer'
+import { WorkoutConverter } from '../../../../server/utils/workout-converter'
+
+async function decode(type: string, steps: unknown[]) {
+  const file = serializeCanonicalDownload({
+    title: 'Intervals',
+    description: '',
+    format: 'fit',
+    ftp: 250,
+    structure: { steps },
+    workout: { type }
+  }) as Uint8Array
+  return parse(file)
+}
+
+async function parse(file: Uint8Array) {
+  const parser = new FitParser({ force: true })
+  return (await parser.parseAsync(Buffer.from(file) as any)) as any
+}
+
+describe('FIT download targets', () => {
+  it('writes a pace-only run as running with a speed window', async () => {
+    const fit = await decode('Run', [
+      {
+        type: 'Active',
+        durationSeconds: 300,
+        pace: { range: { start: 3, end: 3.5 }, units: 'm/s' }
+      }
+    ])
+    const step = fit.workout_step
+
+    expect(fit.workout.sport).toBe('running')
+    expect(step.target_type).toBe('speed')
+    // custom_target_speed_* are stored as millimetres per second
+    expect(step.custom_target_value_low).toBe(3000)
+    expect(step.custom_target_value_high).toBe(3500)
+    expect(step.duration_value).toBe(300_000)
+  })
+
+  it('writes an open target for a step without one', async () => {
+    const file = WorkoutConverter.toFIT({
+      title: 'Rest',
+      description: '',
+      type: 'Run',
+      steps: [{ type: 'Rest', durationSeconds: 60 }]
+    })
+    const step = (await parse(file)).workout_step
+
+    expect(step.target_type).toBe('open')
+    expect(step.custom_target_value_low).toBe(0)
+    expect(step.custom_target_value_high).toBe(0)
+  })
+
+  it('keeps a ride with power targets as cycling', async () => {
+    const fit = await decode('Ride', [
+      { type: 'Active', durationSeconds: 60, power: { value: 0.8, units: '%' } }
+    ])
+
+    expect(fit.workout.sport).toBe('cycling')
+    expect(fit.workout_step).toMatchObject({
+      target_type: 'power',
+      custom_target_value_low: 190,
+      custom_target_value_high: 210
+    })
+  })
+})

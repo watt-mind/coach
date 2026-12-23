@@ -3,6 +3,7 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -159,6 +160,21 @@ function downloadSeconds(step: WorkoutStep, thresholdPace: number | undefined) {
   })
 }
 
+// The pace target of a step as a speed window in m/s, if it can be expressed as one.
+function downloadSpeed(pace: WorkoutStep['pace']) {
+  if (pace?.units !== 'm/s') return null
+  const low = pace.range?.start ?? pace.value ?? 0
+  const high = pace.range?.end ?? pace.value ?? 0
+  return low > 0 && high > 0 ? { low: Math.min(low, high), high: Math.max(low, high) } : null
+}
+
+function fitSport(type: string | undefined) {
+  const sport = normalizeWorkoutSport(type)
+  if (sport === 'run') return 'running'
+  if (sport === 'swim') return 'swimming'
+  return 'cycling'
+}
+
 function assertHasPowerTargets(workout: WorkoutData) {
   const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
   if (workout.steps.some(hasPower)) return
@@ -270,7 +286,7 @@ export const WorkoutConverter = {
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
       wkt_name: workout.title.substring(0, 15), // Max chars often limited
-      sport: 'cycling',
+      sport: fitSport(workout.type),
       sub_sport: 'generic',
       num_valid_steps: steps.length
     })
@@ -289,12 +305,19 @@ export const WorkoutConverter = {
       // BUT for workout steps, we define intensity target.
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
-      let targetType: 'power' | 'heart_rate' | 'open' = 'power' // 4
+      let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
       let customTargetValueLow = 0
       let customTargetValueHigh = 0
 
-      // Check if HR based
-      if (!converted || (!power.value && !power.range && step.heartRate)) {
+      // Pace is used when the step has no power target that can be written.
+      const speed = step.power && converted ? null : downloadSpeed(step.pace)
+
+      if (speed) {
+        targetType = 'speed' // 0
+        // Raw FIT units: millimetres per second.
+        customTargetValueLow = Math.round(speed.low * 1000)
+        customTargetValueHigh = Math.round(speed.high * 1000)
+      } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
         // targetType = 'heart_rate'; // 1
 
         // HR values are typically BPM in FIT files, or % max HR?

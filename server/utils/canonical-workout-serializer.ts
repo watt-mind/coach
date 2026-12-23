@@ -87,6 +87,7 @@ function buildConverterWorkout(
   return {
     title: options.title,
     description: options.description,
+    type: options.type || options.workout?.type || undefined,
     ftp: exportContext.ftp ?? undefined,
     thresholdPace:
       Number(
