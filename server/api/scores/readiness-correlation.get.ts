@@ -4,7 +4,6 @@ import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import {
-  formatDateUTC,
   getStartOfYearUTC,
   getTimestampDateKey,
   getUserLocalDate,
@@ -100,7 +99,7 @@ export default defineEventHandler(async (event) => {
     endDate: getUserLocalDate(timezone, now),
     select: { date: true, recoveryScore: true, sleepScore: true }
   })
-  const wellnessByDate = new Map(wellness.map((day) => [formatDateUTC(day.date), day]))
+  const wellnessByDate = new Map(wellness.map((day) => [day.date.toISOString().slice(0, 10), day]))
 
   // 3. Correlate Data
   // We want to see if High Recovery leads to High Performance (e.g. TSS or Intensity)
