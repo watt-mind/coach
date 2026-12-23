@@ -414,23 +414,26 @@ export const oauthRepository = {
         throw new Error('Resource mismatch')
       }
 
-      if (oldToken.refreshTokenRotatedAt) {
-        await prisma.oAuthToken.deleteMany({
-          where: {
-            appId: oldToken.appId,
-            userId: oldToken.userId,
-            resource: oldToken.resource
-          }
-        })
+      const rejectReuse = async () => {
+        const where = {
+          appId: oldToken.appId,
+          userId: oldToken.userId,
+          resource: oldToken.resource
+        }
+        // The second delete sees a token that a concurrent refresh rotated in while the first waited.
+        await prisma.oAuthToken.deleteMany({ where })
+        await prisma.oAuthToken.deleteMany({ where })
         mcpMetrics.recordRefreshReuseDetected()
         throw new Error('Refresh token reuse detected')
       }
+
+      if (oldToken.refreshTokenRotatedAt) return rejectReuse()
 
       const crypto = await import('node:crypto')
       const accessToken = crypto.randomBytes(32).toString('hex')
       const nextRefreshToken = crypto.randomBytes(32).toString('hex')
 
-      return prisma.$transaction(async (tx) => {
+      const rotated = await prisma.$transaction(async (tx) => {
         const current = await tx.oAuthToken.findUnique({ where: { refreshToken } })
         if (!current) {
           return null
@@ -447,17 +450,7 @@ export const oauthRepository = {
           }
         })
 
-        if (claimed.count === 0) {
-          await tx.oAuthToken.deleteMany({
-            where: {
-              appId: current.appId,
-              userId: current.userId,
-              resource: current.resource
-            }
-          })
-          mcpMetrics.recordRefreshReuseDetected()
-          throw new Error('Refresh token reuse detected')
-        }
+        if (claimed.count === 0) return 'reused' as const
 
         const newToken = await tx.oAuthToken.create({
           data: {
@@ -475,6 +468,8 @@ export const oauthRepository = {
 
         return newToken
       })
+      // Revoked outside the transaction, because the rejection would roll it back.
+      return rotated === 'reused' ? rejectReuse() : rotated
     }
 
     const crypto = await import('node:crypto')
