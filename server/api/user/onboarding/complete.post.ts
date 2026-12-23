@@ -4,7 +4,7 @@ import { auditLogRepository } from '../../../utils/repositories/auditLogReposito
 import { prisma } from '../../../utils/db'
 
 export default defineEventHandler(async (event) => {
-  const user = await requireAuth(event)
+  const user = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
 
   const body = await readBody(event).catch(() => ({}))
   const valueType = typeof body?.valueType === 'string' ? body.valueType : 'dashboard_insight'
