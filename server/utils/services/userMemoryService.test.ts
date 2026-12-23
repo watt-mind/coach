@@ -9,8 +9,10 @@ const prismaMocks = vi.hoisted(() => ({
   chatRoomFindFirst: vi.fn()
 }))
 
-vi.mock('../db', () => ({
-  prisma: {
+vi.mock('../db', () => {
+  const prisma: any = {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(async (run: any) => run(prisma)),
     userMemory: {
       findMany: prismaMocks.userMemoryFindMany,
       findFirst: prismaMocks.userMemoryFindFirst,
@@ -22,7 +24,8 @@ vi.mock('../db', () => ({
       findFirst: prismaMocks.chatRoomFindFirst
     }
   }
-}))
+  return { prisma }
+})
 
 const { buildMemoryCandidate, normalizeMemoryKey, userMemoryService } =
   await import('./userMemoryService')

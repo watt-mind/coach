@@ -195,6 +195,11 @@ export function buildMemoryCandidate(input: {
 }
 
 class UserMemoryService {
+  /** Makes saves of one user's memories take turns, so that two cannot both insert the same one. */
+  async lockUserMemories(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`user-memory:${userId}`}))`
+  }
+
   async listMemories(params: {
     userId: string
     scope?: UserMemoryScope
@@ -230,7 +235,19 @@ class UserMemoryService {
     candidate: MemoryCandidate,
     options: { touchConfirmedAt?: boolean; tx?: Prisma.TransactionClient } = {}
   ) {
-    const db = options.tx || prisma
+    const write = async (tx: Prisma.TransactionClient) => {
+      await this.lockUserMemories(tx, userId)
+      return this.writeMemory(tx, userId, candidate, options)
+    }
+    return options.tx ? write(options.tx) : prisma.$transaction(write)
+  }
+
+  private async writeMemory(
+    db: Prisma.TransactionClient,
+    userId: string,
+    candidate: MemoryCandidate,
+    options: { touchConfirmedAt?: boolean }
+  ) {
     const now = new Date()
     const sameOwner = {
       userId,

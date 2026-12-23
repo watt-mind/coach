@@ -17,7 +17,11 @@ vi.mock('../../../server/utils/chat/memory-extraction', () => ({
   extractMemoryCandidatesFromConversation: vi.fn()
 }))
 vi.mock('../../../server/utils/services/userMemoryService', () => ({
-  userMemoryService: { listMemories: vi.fn(), saveMemoryCandidates: vi.fn() }
+  userMemoryService: {
+    listMemories: vi.fn(),
+    saveMemoryCandidates: vi.fn(),
+    lockUserMemories: vi.fn()
+  }
 }))
 vi.mock('../../../server/utils/db', () => {
   const client: any = {
