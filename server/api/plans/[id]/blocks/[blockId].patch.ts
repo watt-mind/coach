@@ -50,8 +50,8 @@ export default defineEventHandler(async (event) => {
   }
 
   return await prisma.$transaction(async (tx) => {
-    // Lock the block so overlapping resizes run one at a time, each from the latest duration
-    await tx.$queryRaw`SELECT "id" FROM "TrainingBlock" WHERE "id" = ${blockId} FOR UPDATE`
+    // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
+    await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
     const block = await trainingBlockRepository.getById(
       blockId!,

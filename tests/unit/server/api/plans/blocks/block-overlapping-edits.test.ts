@@ -104,3 +104,70 @@ describe('overlapping block edits', () => {
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 })
+
+// A database stand-in whose plan lock is held until the transaction ends.
+function planDatabase() {
+  const blocks = [
+    { id: 'block-a', order: 1, durationWeeks: 1, startDate: new Date('2027-01-04'), weeks: [] }
+  ] as any[]
+  let held = Promise.resolve()
+
+  vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => {
+    let release = () => {}
+    try {
+      return await fn({
+        $queryRaw: async (sql: TemplateStringsArray) => {
+          if (!sql.join('?').includes('"TrainingPlan"')) return []
+          const previous = held
+          held = new Promise<void>((resolve) => (release = resolve))
+          await previous
+          return []
+        },
+        trainingPlan: {
+          findFirst: async () => ({ id: 'plan-a', blocks: blocks.map((b) => ({ ...b })) })
+        },
+        trainingBlock: {
+          create: async ({ data }: any) => {
+            const created = { id: `block-${blocks.length + 1}`, ...data, weeks: [] }
+            blocks.push(created)
+            return created
+          }
+        },
+        trainingWeek: { create: async () => ({}) }
+      })
+    } finally {
+      release()
+    }
+  })
+  return blocks
+}
+
+const insert = async (order?: number) => {
+  const { default: handler } =
+    await import('../../../../../../server/api/plans/[id]/blocks/index.post')
+  return (handler as any)({
+    params: { id: 'plan-a' },
+    body: { name: 'New', type: 'BASE', primaryFocus: 'AEROBIC', durationWeeks: 1, order }
+  })
+}
+
+describe('block inserts', () => {
+  it('gives overlapping inserts consecutive orders and start dates', async () => {
+    const blocks = planDatabase()
+
+    await Promise.all([insert(), insert()])
+
+    expect(blocks.map((b) => [b.order, b.startDate.toISOString().slice(0, 10)])).toEqual([
+      [1, '2027-01-04'],
+      [2, '2027-01-11'],
+      [3, '2027-01-18']
+    ])
+  })
+
+  it.each([0, -1, 3])('returns 400 for order %i in a one-block plan', async (order) => {
+    const blocks = planDatabase()
+
+    await expect(insert(order)).rejects.toMatchObject({ statusCode: 400 })
+    expect(blocks).toHaveLength(1)
+  })
+})
