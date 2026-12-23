@@ -19,8 +19,7 @@ thresholdCheckCommand
 
     if (url) {
       const ref = parseWorkoutRef(url)
-      // An explicit --id wins over a link or argument that holds no UUID.
-      if (ref.workoutId !== url || !workoutId) workoutId = ref.workoutId
+      workoutId ||= ref.workoutId
 
       if (ref.isProd) {
         isProd = true

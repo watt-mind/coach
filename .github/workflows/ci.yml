@@ -106,6 +106,8 @@ jobs:
 
   security-checks:
     name: Security checks
+    # Not before a deploy: the merge queue has checked the same commit already.
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -113,14 +115,19 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The commit and its first parent, which is what it will be merged onto.
+          fetch-depth: 2
 
       - name: Lint the workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
-      - name: Check added packages for known vulnerabilities
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: .github/scripts/check-added-vulnerabilities.sh
+      - name: Setup pnpm
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - name: Check for added vulnerabilities
+        if: ${{ !cancelled() }}
+        run: .github/scripts/check-new-vulnerabilities.sh HEAD^1 HEAD
