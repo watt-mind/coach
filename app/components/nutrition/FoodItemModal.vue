@@ -313,20 +313,30 @@
 
   async function onDelete() {
     if (!confirm('Are you sure you want to delete this item?')) return
+    const original = props.initialData || {}
     loading.value = true
     try {
       await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
         method: 'PATCH',
         body: {
           action: 'delete',
-          mealType: state.value.mealType,
-          itemId: currentItemId.value
+          // The meal picker may have changed since the item was opened
+          mealType: original.mealType || original.meal || state.value.mealType,
+          ...(currentItemId.value
+            ? { itemId: currentItemId.value }
+            : { item: { name: original.name, calories: original.calories } })
         }
       })
       isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Delete error:', e)
+      toast.add({
+        title: 'Delete Failed',
+        description:
+          (e as any)?.data?.message || (e as any)?.message || 'Could not delete this food entry.',
+        color: 'error'
+      })
     } finally {
       loading.value = false
     }

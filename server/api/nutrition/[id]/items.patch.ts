@@ -195,6 +195,11 @@ export default defineEventHandler(async (event) => {
         updatedItems.splice(index, 1)
       }
     }
+
+    // Reporting success here would tell the athlete that the food is gone
+    if (updatedItems.length === currentItems.length) {
+      throw createError({ statusCode: 404, message: 'Item not found in this meal' })
+    }
   }
 
   // Build every field this mutation touches into a single payload: the meal
