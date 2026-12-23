@@ -1,5 +1,19 @@
-import { z } from 'zod'
+import { secretsMatch } from '../../utils/secret-compare'
 import { logWebhookRequest } from '../../utils/webhook-logger'
+
+let warnedAboutMissingSecret = false
+
+/** Garmin does not sign its pushes, so a secret in the endpoint URL can identify them. */
+function isAllowedKey(key: unknown): boolean {
+  const secret = process.env.GARMIN_WEBHOOK_SECRET
+  if (secret) return secretsMatch(key, secret)
+
+  if (!warnedAboutMissingSecret) {
+    warnedAboutMissingSecret = true
+    console.warn('[Garmin Webhook] GARMIN_WEBHOOK_SECRET is not set; pushes are not verified')
+  }
+  return true
+}
 
 // CW-90: this endpoint is the primary, preferred Garmin data channel per
 // partner guidance (Push/Ping over ad-hoc polling). trigger/ingest-garmin.ts
@@ -14,15 +28,21 @@ defineRouteMeta({
       'Handles Garmin Push API notifications. Data is stored in SQL and processed asynchronously by the worker.',
     responses: {
       200: { description: 'OK' },
+      401: { description: 'Missing or wrong key' },
       503: { description: 'Durable storage unavailable' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
+  // The key is never stored. `token` is something else: Garmin's pull token.
+  const { key, ...query } = getQuery(event)
+  if (!isAllowedKey(key)) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
+  }
+
   const payload = await readBody(event)
   const headers = getRequestHeaders(event)
-  const query = getQuery(event)
 
   try {
     // Garmin Push API sends lists of records (activities, sleeps, etc.)

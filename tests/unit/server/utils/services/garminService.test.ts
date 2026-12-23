@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../../../shared/garmin'
 import {
@@ -12,9 +12,12 @@ import {
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
+    $transaction: vi.fn(),
     integration: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
       upsert: vi.fn()
@@ -38,6 +41,134 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
     task: (config: any) => ({ id: config.id, run: config.run }),
     logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }
   }
+})
+
+const garminRow = (overrides = {}) => ({
+  id: 'int-1',
+  userId: 'user-1',
+  provider: 'garmin',
+  externalUserId: 'garmin-1',
+  accessToken: 'token-1',
+  refreshToken: 'refresh-1',
+  expiresAt: new Date(Date.now() + 86_400_000),
+  scope: 'PARTNER_WRITE ACTIVITY_EXPORT HEALTH_EXPORT',
+  ...overrides
+})
+const garminAnswers = (status: number, body: unknown = {}) =>
+  vi.fn(async () => new Response(JSON.stringify(body), { status }))
+
+describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
+  const { integration } = prismaMock
+  const deregister = { deregistrations: [{ userId: 'garmin-1' }] }
+  const permissions = { userPermissionsChange: [{ userId: 'garmin-1', permissions: ['FORGED'] }] }
+  const process = (payload: any) => GarminService.processWebhookEvent(payload)
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubEnv('GARMIN_CLIENT_ID', 'id')
+    vi.stubEnv('GARMIN_CLIENT_SECRET', 'secret')
+    integration.findMany.mockReset().mockResolvedValue([garminRow()])
+    integration.findUnique.mockReset().mockResolvedValue(garminRow())
+    integration.deleteMany.mockReset().mockResolvedValue({ count: 1 })
+    integration.updateMany.mockReset().mockResolvedValue({ count: 1 })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('ignores a deregistration while Garmin accepts the token', async () => {
+    vi.stubGlobal('fetch', garminAnswers(200, []))
+    await expect(process(deregister)).resolves.toMatchObject({
+      handled: false,
+      message: expect.stringContaining('1 deregistrations ignored')
+    })
+    expect(integration.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each([401, 403])('deletes the connection when Garmin answers %s', async (status) => {
+    vi.stubGlobal('fetch', garminAnswers(status, { message: 'revoked' }))
+    await expect(process(deregister)).resolves.toMatchObject({ handled: true })
+    expect(integration.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'int-1', accessToken: 'token-1' }
+    })
+  })
+
+  describe('with an expired token', () => {
+    beforeEach(() => {
+      const expired = garminRow({ expiresAt: new Date(0) })
+      integration.findUnique.mockResolvedValue(expired)
+      prismaMock.$transaction.mockImplementation(async (run: any) =>
+        run({ $queryRaw: vi.fn(), integration })
+      )
+    })
+
+    it.each([400, 401])('deletes when the refresh is rejected with %s', async (status) => {
+      vi.stubGlobal('fetch', garminAnswers(status, { error: 'invalid_grant' }))
+      await expect(process(deregister)).resolves.toMatchObject({ handled: true })
+      expect(integration.deleteMany).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      [503, {}],
+      [401, { error: 'invalid_client' }]
+    ])('keeps the connection when the refresh fails with %s %o', async (status, body) => {
+      vi.stubGlobal('fetch', garminAnswers(status, body))
+      await expect(process(deregister)).rejects.toThrow('not confirmed')
+      expect(integration.deleteMany).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    ['429', garminAnswers(429), '429'],
+    ['500', garminAnswers(500), '500'],
+    ['timeout', vi.fn(async () => Promise.reject(new Error('timed out'))), 'timed out']
+  ])('keeps the connection on %s and reports the reason', async (_name, fetchMock, reason) => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', fetchMock)
+    for (const payload of [deregister, permissions]) {
+      const result = expect(process(payload)).rejects.toThrow(reason)
+      await vi.runAllTimersAsync()
+      await result
+    }
+    expect(integration.deleteMany).not.toHaveBeenCalled()
+    expect(integration.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('checks again when the athlete reconnected during the check', async () => {
+    integration.deleteMany.mockResolvedValue({ count: 0 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: any) => {
+        const isOld = options.headers.Authorization === 'Bearer token-1'
+        integration.findUnique.mockResolvedValue(garminRow({ accessToken: 'token-2' }))
+        return new Response(isOld ? '{"message":"revoked"}' : '[]', { status: isOld ? 401 : 200 })
+      })
+    )
+    await expect(process(deregister)).resolves.toMatchObject({ handled: false })
+  })
+
+  it('stores what Garmin reports for a permission event and keeps OAuth scopes', async () => {
+    vi.stubGlobal('fetch', garminAnswers(200, ['HEALTH_EXPORT']))
+    await expect(process(permissions)).resolves.toMatchObject({ handled: true })
+    expect(integration.updateMany.mock.calls[0]![0]).toEqual({
+      where: { id: 'int-1' },
+      data: { scope: 'PARTNER_WRITE HEALTH_EXPORT' }
+    })
+  })
+
+  it('stores the summaries of a payload whose admin event is not confirmed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wellness = vi.spyOn(GarminService, 'processWellness').mockResolvedValue(undefined as any)
+    vi.stubGlobal('fetch', garminAnswers(500))
+    await expect(process({ ...deregister, dailies: [{ userId: 'garmin-1' }] })).rejects.toThrow(
+      'not confirmed'
+    )
+    expect(wellness).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('GarminService.extractPullToken', () => {
@@ -1142,14 +1273,16 @@ describe('CW-1051: runIngestGarmin when historical data was not shared', () => {
 describe('CW-1117: the missing-history explanation stays until reconnect', () => {
   it('is excluded when a permissions webhook clears messages', async () => {
     prismaMock.integration.updateMany.mockReset().mockResolvedValue({ count: 1 })
+    prismaMock.integration.findMany.mockResolvedValue([garminRow()])
+    prismaMock.integration.findUnique.mockResolvedValue(garminRow())
+    vi.stubGlobal('fetch', garminAnswers(200, ['ACTIVITY_EXPORT']))
 
-    await GarminService.processUserPermissionChanges([
-      { userId: 'garmin-1', permissions: ['ACTIVITY_EXPORT'] }
-    ])
+    await GarminService.processUserPermissionChanges([{ userId: 'garmin-1' }])
 
     const [scopeWrite, clearWrite] = prismaMock.integration.updateMany.mock.calls.map((c) => c[0])
     expect(scopeWrite.data).not.toHaveProperty('errorMessage')
     expect(clearWrite.where.errorMessage).toEqual({ not: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+    vi.unstubAllGlobals()
   })
 
   it('survives a later successful sync', async () => {

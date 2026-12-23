@@ -1,3 +1,4 @@
+import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { writeSyncStatus } from '../integration-sync-status'
@@ -15,10 +16,14 @@ import {
   fetchGarminHRV,
   fetchGarminSleeps,
   fetchGarminUserMetrics,
+  fetchGarminUserPermissions,
+  GarminAuthorizationRejectedError,
   buildGarminTimeSlices,
   isGarminDownloadTokenError,
+  reconcileGarminScopes,
   refreshGarminIntegrationPermissions,
   requestGarminBackfill,
+  serializeGarminScopes,
   type GarminBackfillType
 } from '../garmin'
 import {
@@ -382,6 +387,45 @@ export interface GarminBackfillResult {
   failed: GarminBackfillTypeFailure[]
 }
 
+/** The Garmin connections that the records of an admin event are about. */
+async function findIntegrationsOfRecords(records: any[]) {
+  const externalUserIds = Array.from(
+    new Set(
+      records
+        .map((record) => (typeof record?.userId === 'string' ? record.userId.trim() : ''))
+        .filter(Boolean)
+    )
+  )
+  if (externalUserIds.length === 0) return []
+
+  return prisma.integration.findMany({
+    where: { provider: 'garmin', externalUserId: { in: externalUserIds } }
+  })
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Throws when Garmin gives no clear answer. */
+async function deleteRejectedIntegration(integration: Integration) {
+  let current: Integration | null = integration
+  // A token stored during the check, by a refresh or a reconnect, has to be checked as well.
+  for (let attempt = 0; current && attempt < 3; attempt++) {
+    try {
+      await fetchGarminUserPermissions(current)
+      return 'ignored'
+    } catch (error) {
+      if (!(error instanceof GarminAuthorizationRejectedError)) throw error
+    }
+    const { count } = await prisma.integration.deleteMany({
+      where: { id: current.id, accessToken: current.accessToken }
+    })
+    if (count > 0) return 'deleted'
+    current = await prisma.integration.findUnique({ where: { id: current.id } })
+  }
+  if (!current) return 'deleted'
+  throw new Error('the connection kept changing')
+}
+
 export const GarminService = {
   /**
    * Process a single webhook payload (Push API).
@@ -423,21 +467,25 @@ export const GarminService = {
       userMetrics.length > 0 ||
       moveIQ.length > 0
 
-    let deregisteredCount = 0
-    let permissionUpdatedCount = 0
-
-    if (deregistrations.length > 0) {
-      deregisteredCount = await this.processDeregistrations(deregistrations)
-    }
-    if (userPermissionsChange.length > 0) {
-      permissionUpdatedCount = await this.processUserPermissionChanges(userPermissionsChange)
-    }
+    const { deleted, ignored, ...deregistration } =
+      await this.processDeregistrations(deregistrations)
+    const { updated, ...permissionChange } =
+      await this.processUserPermissionChanges(userPermissionsChange)
+    const failures = [...deregistration.failures, ...permissionChange.failures]
+    // Thrown only after the summaries of the same payload are stored.
+    const adminError =
+      failures.length > 0 ? new Error(`Garmin admin events: ${failures.join('; ')}`) : null
 
     if (!hasSummaryData) {
+      if (adminError) throw adminError
       if (deregistrations.length > 0 || userPermissionsChange.length > 0) {
         return {
-          handled: true,
-          message: `Processed Garmin admin events: ${deregisteredCount} deregistrations, ${permissionUpdatedCount} permission updates`
+          handled: ignored === 0 || deleted + updated > 0,
+          message:
+            `Processed Garmin admin events: ${deleted} deregistrations, ${updated} permission updates` +
+            (ignored > 0
+              ? `, ${ignored} deregistrations ignored because Garmin still accepts the connection`
+              : '')
         }
       }
       return { handled: false, message: 'No recognized Garmin summary/admin event in payload' }
@@ -517,6 +565,8 @@ export const GarminService = {
         await this.processUserMetrics(userId, userMetrics)
       }
 
+      if (adminError) throw adminError
+
       return {
         handled: true,
         message: `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`
@@ -527,45 +577,43 @@ export const GarminService = {
     }
   },
 
+  /**
+   * Garmin does not sign its events, so a deregistration is applied only when Garmin rejects the
+   * stored token. Without a clear answer the connection is kept.
+   */
   async processDeregistrations(records: any[]) {
-    const userIds = Array.from(
-      new Set(
-        records
-          .map((record) => (typeof record?.userId === 'string' ? record.userId.trim() : ''))
-          .filter(Boolean)
-      )
-    )
+    const result = { deleted: 0, ignored: 0, failures: [] as string[] }
 
-    if (userIds.length === 0) return 0
-
-    const result = await prisma.integration.deleteMany({
-      where: {
-        provider: 'garmin',
-        externalUserId: { in: userIds }
+    for (const integration of await findIntegrationsOfRecords(records)) {
+      try {
+        result[await deleteRejectedIntegration(integration)]++
+      } catch (error) {
+        result.failures.push(`deregistration not confirmed: ${errorText(error)}`)
       }
-    })
+    }
 
-    return result.count
+    return result
   },
 
+  /** The event is only a signal: the permissions that are stored come from Garmin. */
   async processUserPermissionChanges(records: any[]) {
-    let updatedCount = 0
+    const result = { updated: 0, failures: [] as string[] }
 
-    for (const record of records) {
-      const userId = typeof record?.userId === 'string' ? record.userId.trim() : ''
-      if (!userId) continue
+    for (const integration of await findIntegrationsOfRecords(records)) {
+      let permissions: string[]
+      try {
+        permissions = await fetchGarminUserPermissions(integration)
+      } catch (error) {
+        result.failures.push(`permissions not confirmed: ${errorText(error)}`)
+        continue
+      }
 
-      const permissions = Array.isArray(record?.permissions)
-        ? record.permissions.filter((permission: unknown) => typeof permission === 'string')
-        : []
-      const scope = permissions.length > 0 ? permissions.join(' ') : null
       const permissionsRemoved = permissions.length === 0
-
-      const where = { provider: 'garmin', externalUserId: userId }
-      const result = await prisma.integration.updateMany({
+      const where = { id: integration.id }
+      const { count } = await prisma.integration.updateMany({
         where,
         data: {
-          scope,
+          scope: serializeGarminScopes(reconcileGarminScopes(integration.scope, permissions)),
           ...(permissionsRemoved
             ? { errorMessage: 'Garmin permissions were removed by the user in Garmin Connect.' }
             : {})
@@ -579,10 +627,10 @@ export const GarminService = {
         })
       }
 
-      updatedCount += result.count
+      result.updated += count
     }
 
-    return updatedCount
+    return result
   },
 
   /**
