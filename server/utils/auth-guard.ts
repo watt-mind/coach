@@ -114,12 +114,12 @@ export async function requireAuth(
   }
 
   // 3. Try OAuth Bearer Token - Scoped access
-  const oauth = await validateOAuthToken(event)
-  if (oauth) {
-    ensureActiveUser(oauth.user)
+  const grant = await validateOAuthToken(event)
+  if (grant) {
+    ensureActiveUser(grant.user)
     if (
       options?.allowOAuth === false ||
-      (options?.allowOAuth === 'official' && !oauth.isOfficialApp) ||
+      (options?.allowOAuth === 'official' && !grant.isOfficialApp) ||
       (!options?.allowOAuth && !requiredScopes?.length)
     ) {
       throw createError({
@@ -129,7 +129,7 @@ export async function requireAuth(
     }
     // Check scopes if required
     if (requiredScopes && requiredScopes.length > 0) {
-      const hasScopes = requiredScopes.every((s) => oauth.scopes.includes(s))
+      const hasScopes = requiredScopes.every((s) => grant.scopes.includes(s))
       if (!hasScopes) {
         throw createError({
           statusCode: 403,
@@ -138,12 +138,12 @@ export async function requireAuth(
       }
     }
 
-    event.context.user = oauth.user
+    event.context.user = grant.user
     event.context.authType = 'oauth'
-    event.context.oauthAppId = oauth.appId
-    event.context.oauthScopes = oauth.scopes
+    event.context.oauthAppId = grant.appId
+    event.context.oauthScopes = grant.scopes
 
-    return oauth.user
+    return grant.user
   }
 
   throw createError({
