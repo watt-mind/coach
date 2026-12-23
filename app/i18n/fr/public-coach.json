@@ -81,5 +81,8 @@
   "choose_option": "Choisissez une option",
   "request_coaching": "Demander un coaching",
   "intake_empty": "Ajoutez quelques questions en mode édition pour que les athlètes puissent faire leur demande depuis cette page.",
-  "success_message": "Votre demande attend l'approbation du coach. Vous pourrez continuer après son examen."
+  "success_message": "Votre demande attend l'approbation du coach. Vous pourrez continuer après son examen.",
+  "go_home": "Aller à l'accueil",
+  "log_in": "Se connecter",
+  "not_now": "Pas maintenant"
 }

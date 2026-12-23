@@ -97,6 +97,9 @@
               >
                 {{ t('view_coach_page') }}
               </UButton>
+              <UButton v-if="session" to="/dashboard" color="neutral" variant="ghost" size="xl">
+                {{ t('not_now') }}
+              </UButton>
             </div>
 
             <div
@@ -140,7 +143,7 @@
               </div>
               <div class="mt-5 grid gap-4 md:grid-cols-3">
                 <div
-                  v-for="(step, index) in joinPage.steps"
+                  v-for="(step, index) in visibleSteps"
                   :key="step.id"
                   class="rounded-[1.2rem] border border-white/10 bg-black/20 p-4 sm:rounded-[1.4rem] sm:p-5"
                 >
@@ -292,6 +295,7 @@
   import { computed } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
+  import { buildDefaultCoachPublicProfile } from '~~/shared/public-presence'
 
   const props = defineProps<{
     coach: {
@@ -340,4 +344,18 @@
   const welcomeHtml = computed(() => renderSafeMarkdown(props.joinPage.welcomeBody || ''))
   const canJoinNow = computed(() => Boolean(props.activeInviteAvailable))
   const fallbackJoinUrl = computed(() => props.signupUrl)
+
+  // A signed-in visitor has an account already. Only the untouched default step is
+  // left out: a step the coach rewrote is their own copy.
+  const defaultAccountStep = buildDefaultCoachPublicProfile().joinPage.steps[0]!
+  const visibleSteps = computed(() =>
+    props.session
+      ? props.joinPage.steps.filter(
+          (step) =>
+            step.id !== defaultAccountStep.id ||
+            step.title !== defaultAccountStep.title ||
+            step.description !== defaultAccountStep.description
+        )
+      : props.joinPage.steps
+  )
 </script>

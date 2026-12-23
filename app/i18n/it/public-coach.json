@@ -81,5 +81,8 @@
   "choose_option": "Scegli un'opzione",
   "request_coaching": "Richiedi coaching",
   "intake_empty": "Aggiungi alcune domande in modalità di modifica affinché gli atleti possano fare richiesta da questa pagina.",
-  "success_message": "La tua richiesta è in attesa di approvazione. Potrai continuare dopo che il coach l'avrà esaminata."
+  "success_message": "La tua richiesta è in attesa di approvazione. Potrai continuare dopo che il coach l'avrà esaminata.",
+  "go_home": "Vai alla home",
+  "log_in": "Accedi",
+  "not_now": "Non ora"
 }

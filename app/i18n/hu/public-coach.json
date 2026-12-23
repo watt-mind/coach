@@ -81,5 +81,8 @@
   "choose_option": "Válassz egy lehetőséget",
   "request_coaching": "Edzői kérés",
   "intake_empty": "Adj hozzá néhány kérdést szerkesztő módban, hogy a sportolók közvetlenül innen jelentkezhessenek.",
-  "success_message": "A kérésed az edző jóváhagyására vár. Amint átnézte, folytathatod."
+  "success_message": "A kérésed az edző jóváhagyására vár. Amint átnézte, folytathatod.",
+  "go_home": "Ugrás a kezdőlapra",
+  "log_in": "Bejelentkezés",
+  "not_now": "Most nem"
 }

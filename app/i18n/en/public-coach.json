@@ -81,5 +81,8 @@
   "choose_option": "Choose an option",
   "request_coaching": "Request coaching",
   "intake_empty": "Add a few intake questions in edit mode so athletes can request coaching directly from this page.",
-  "success_message": "Your request is now pending coach approval. You will be able to continue once the coach reviews it."
+  "success_message": "Your request is now pending coach approval. You will be able to continue once the coach reviews it.",
+  "go_home": "Go to homepage",
+  "log_in": "Log in",
+  "not_now": "Not now"
 }

@@ -81,5 +81,8 @@
   "choose_option": "Option wählen",
   "request_coaching": "Coaching anfragen",
   "intake_empty": "Füge im Bearbeitungsmodus ein paar Fragen hinzu, damit Athleten direkt hier anfragen können.",
-  "success_message": "Deine Anfrage wartet auf die Freigabe durch den Coach. Sobald sie geprüft wurde, kannst du weitermachen."
+  "success_message": "Deine Anfrage wartet auf die Freigabe durch den Coach. Sobald sie geprüft wurde, kannst du weitermachen.",
+  "go_home": "Zur Startseite",
+  "log_in": "Anmelden",
+  "not_now": "Nicht jetzt"
 }

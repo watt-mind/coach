@@ -81,5 +81,8 @@
   "choose_option": "请选择",
   "request_coaching": "申请指导",
   "intake_empty": "在编辑模式中添加几个问题，让运动员可以直接在此页面申请。",
-  "success_message": "你的申请正在等待教练批准。教练审核后即可继续。"
+  "success_message": "你的申请正在等待教练批准。教练审核后即可继续。",
+  "go_home": "前往首页",
+  "log_in": "登录",
+  "not_now": "暂不"
 }

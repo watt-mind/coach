@@ -81,5 +81,8 @@
   "choose_option": "Kies een optie",
   "request_coaching": "Coaching aanvragen",
   "intake_empty": "Voeg in de bewerkmodus een paar vragen toe zodat atleten hier direct een aanvraag kunnen doen.",
-  "success_message": "Je aanvraag wacht op goedkeuring van de coach. Zodra die is beoordeeld, kun je verder."
+  "success_message": "Je aanvraag wacht op goedkeuring van de coach. Zodra die is beoordeeld, kun je verder.",
+  "go_home": "Naar de homepage",
+  "log_in": "Inloggen",
+  "not_now": "Niet nu"
 }
