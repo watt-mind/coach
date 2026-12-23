@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -109,8 +110,11 @@ describe('workoutTools', () => {
         }
       })
       expect(result).toEqual({
-        ...mockWorkout,
+        id: 'w1',
+        title: 'Hard Intervals',
+        type: 'Ride',
         date: expect.any(String),
+        plannedWorkout: null,
         streams: null
       })
     })
@@ -136,7 +140,9 @@ describe('workoutTools', () => {
         include: { trainingWeek: true }
       })
       expect(result).toEqual({
-        ...mockPlanned,
+        id: 'w1',
+        title: 'Planned Ride',
+        trainingWeek: { id: 'week-1' },
         isPlanned: true,
         date: expect.any(String)
       })
@@ -173,13 +179,122 @@ describe('workoutTools', () => {
       expect(prisma.workout.findFirst).toHaveBeenCalled()
       expect(result).toEqual({
         id: 'w1',
-        userId,
         date: expect.any(String),
         title: 'Hard Intervals',
         type: 'Ride',
+        plannedWorkout: null,
         streams: null,
         degraded: true
       })
+    })
+  })
+
+  describe('get_workout_details payload privacy', () => {
+    const SENTINEL = 'PROVIDER_SENTINEL'
+    const secrets = {
+      userId: SENTINEL,
+      externalId: SENTINEL,
+      rawJson: { token: SENTINEL },
+      shareToken: SENTINEL,
+      customMetrics: { provider: SENTINEL },
+      summaryPolyline: SENTINEL
+    }
+    const planned = {
+      ...secrets,
+      id: 'pw1',
+      date: new Date('2026-02-10T00:00:00Z'),
+      title: 'Planned Ride',
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 70,
+      workIntensity: 0.8,
+      structuredWorkout: { steps: [{ name: 'Warmup' }] },
+      pendingRemoteStructuredWorkout: { provider: SENTINEL },
+      trainingWeek: { id: 'week-1', focus: 'Threshold', provider: SENTINEL }
+    }
+    const completed = {
+      ...secrets,
+      id: 'w1',
+      date: new Date('2026-02-10T12:00:00Z'),
+      title: 'Hard Intervals',
+      type: 'Ride',
+      durationSec: 3500,
+      tss: 75,
+      intensity: 0.82,
+      notes: 'Felt strong',
+      plannedWorkout: planned
+    }
+    const run = (workout_id: string) =>
+      tools.get_workout_details.execute({ workout_id }, { toolCallId: '1', messages: [] })
+
+    it.each([
+      ['primary', false],
+      ['degraded', true]
+    ])('allowlists completed workouts on the %s path', async (_path, degraded) => {
+      if (degraded) {
+        vi.mocked(workoutRepository.getById).mockRejectedValue(new Error('boom'))
+        vi.mocked(prisma.workout.findFirst).mockResolvedValue(completed as any)
+      } else {
+        vi.mocked(workoutRepository.getById).mockResolvedValue(completed as any)
+      }
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+        ...completed,
+        streams: { avgPacePerKm: 300, latlng: SENTINEL, rawJson: SENTINEL }
+      } as any)
+
+      const result: any = await run('w1')
+
+      expect(JSON.stringify(result)).not.toContain(SENTINEL)
+      expect(JSON.stringify(result)).not.toContain('rawJson')
+      expect(result).toMatchObject({
+        title: 'Hard Intervals',
+        type: 'Ride',
+        date: '2026-02-10',
+        durationSec: 3500,
+        tss: 75,
+        intensity: 0.82,
+        notes: 'Felt strong',
+        streams: { avgPacePerKm: 300 },
+        plannedWorkout: {
+          date: '2026-02-10',
+          tss: 70,
+          workIntensity: 0.8,
+          structuredWorkout: { steps: [{ name: 'Warmup' }] }
+        }
+      })
+      expect(result.degraded).toBe(degraded ? true : undefined)
+      if (degraded) {
+        const query = vi.mocked(prisma.workout.findFirst).mock.calls[0]![0] as any
+        expect(query.select).not.toHaveProperty('rawJson')
+      }
+    })
+
+    it.each([
+      ['primary', false],
+      ['degraded', true]
+    ])('allowlists planned workouts on the %s path', async (_path, degraded) => {
+      if (degraded) {
+        vi.mocked(workoutRepository.getById).mockRejectedValue(new Error('boom'))
+        vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      } else {
+        vi.mocked(workoutRepository.getById).mockResolvedValue(null)
+      }
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+
+      const result: any = await run('pw1')
+
+      expect(JSON.stringify(result)).not.toContain(SENTINEL)
+      expect(JSON.stringify(result)).not.toContain('rawJson')
+      expect(result).toMatchObject({
+        title: 'Planned Ride',
+        date: '2026-02-10',
+        isPlanned: true,
+        durationSec: 3600,
+        workIntensity: 0.8,
+        structuredWorkout: { steps: [{ name: 'Warmup' }] },
+        trainingWeek: { focus: 'Threshold' }
+      })
+      expect(result.degraded).toBe(degraded ? true : undefined)
     })
   })
 
