@@ -15,6 +15,7 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
+  formatDateUTC,
   formatUserDate,
   getUserLocalDate,
   calculateAge
@@ -703,7 +704,7 @@ Recent sleep: ${recentWellness
         const analysis = w.aiAnalysisJson as any
         const status = analysis.status ? `[${analysis.status.toUpperCase()}]` : ''
         const summary = analysis.executive_summary || 'Analysis available'
-        return `${formatUserDate(w.date, timezone)}: ${status} ${summary}`
+        return `${formatDateUTC(w.date)}: ${status} ${summary}`
       })
       .slice(0, 10) // Limit to 10 most recent
       .join('\n')
@@ -715,10 +716,7 @@ Recent sleep: ${recentWellness
 
     // Build recent recommendations summary
     const recommendationsSummary = recentRecommendations
-      .map(
-        (r) =>
-          `${formatUserDate(r.date, timezone)}: ${r.recommendation.toUpperCase()} - ${r.reasoning}`
-      )
+      .map((r) => `${formatDateUTC(r.date)}: ${r.recommendation.toUpperCase()} - ${r.reasoning}`)
       .join('\n')
 
     // Build recent reports summary
@@ -750,7 +748,7 @@ Recent sleep: ${recentWellness
               }
               if (daysToTarget) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
-                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatUserDate(g.eventDate, timezone)} (${daysToEvent} days)`
+                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatDateUTC(g.eventDate)} (${daysToEvent} days)`
               if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
               return goalInfo
