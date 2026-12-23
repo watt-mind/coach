@@ -77,8 +77,10 @@ async function calculateHRSSFromHRStream(
   restingHR: number,
   lthr?: number
 ): Promise<number> {
-  // Calculate average HR
-  const avgHR = hrArray.reduce((a, b) => a + b, 0) / hrArray.length
+  // Calculate average HR; 0 means the sensor sent no reading
+  const readings = hrArray.filter((hr) => hr > 0)
+  if (readings.length === 0) return 0
+  const avgHR = readings.reduce((a, b) => a + b, 0) / readings.length
 
   // Use LTHR if provided, otherwise estimate as 90% of maxHR
   const thresholdHR = lthr || Math.round(maxHR * 0.9)
