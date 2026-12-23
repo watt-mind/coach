@@ -19,6 +19,12 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { getQuotaStatus } from '../quotas/engine'
+import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
+import {
+  getActualIntervalsForAnalysis,
+  getActualIntervalsSourceForAnalysis
+} from '../workout-analysis-facts'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -147,6 +153,46 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   }
 }
 
+// A zero average is an unmeasured channel, not a figure to quote
+function roundMeasured(value: number | null, decimals = 0) {
+  return value ? Number(value.toFixed(decimals)) : null
+}
+
+// The same interval set the workout analysis uses, so chat and analysis agree on each rep
+async function resolveDetailIntervals(userId: string, workout: Record<string, any>) {
+  try {
+    const sportSettings = await sportSettingsRepository.getForActivityType(
+      userId,
+      workout.type || ''
+    )
+    const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+    const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
+    let workRep = 0
+
+    return {
+      intervals: actual.map((interval, index) => ({
+        index: index + 1,
+        workRep: interval.classification === 'work' ? ++workRep : null,
+        type: interval.type,
+        classification: interval.classification,
+        startIndex: interval.startIndex,
+        endIndex: interval.endIndex,
+        durationSec: interval.durationSeconds,
+        avgPower: roundMeasured(interval.avgPower),
+        avgHr: roundMeasured(interval.avgHr),
+        avgSpeed: roundMeasured(interval.avgSpeed, 2),
+        intensityFactor: interval.intensity === null ? null : Number(interval.intensity.toFixed(2))
+      })),
+      intervalsSource: actual.length
+        ? getActualIntervalsSourceForAnalysis(workout, workout.plannedWorkout, refs)
+        : ('none' as const)
+    }
+  } catch (error) {
+    console.error('get_workout_details interval resolution failed', error)
+    return { intervals: [], intervalsSource: 'none' as const }
+  }
+}
+
 export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_recent_workouts: tool({
     description:
@@ -244,7 +290,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
   get_workout_details: tool({
     description:
-      'Get detailed metrics for a specific workout, including summary scores, planned targets, and metadata.',
+      'Get detailed metrics for a specific workout, including summary scores, planned targets, metadata and the executed intervals of a completed workout. Take figures for a part of a session (a rep, a set, a warmup) only from `intervals` (speed in m/s, `workRep` numbers the work reps). If `intervals` is empty or a value is null, say it is unavailable; never substitute a whole-session figure.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the workout to analyze')
     }),
@@ -271,7 +317,10 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         const workout = await attachStreamToWorkout(workoutRecord)
 
-        return toCompletedDetails(workout, timezone)
+        return {
+          ...toCompletedDetails(workout, timezone),
+          ...(await resolveDetailIntervals(userId, workout))
+        }
       } catch (error: any) {
         console.error('get_workout_details primary fetch failed', {
           workoutId: workout_id,
@@ -317,7 +366,13 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           // path had already failed. Same repository the primary path uses, so
           // both paths see the same generations of stream data.
           const withStreams = await attachStreamToWorkout(fallbackWorkout)
-          return { ...toCompletedDetails(withStreams, timezone), degraded: true }
+          // The degraded select has no provider laps, so no interval set is claimed here
+          return {
+            ...toCompletedDetails(withStreams, timezone),
+            intervals: [],
+            intervalsSource: 'none' as const,
+            degraded: true
+          }
         }
 
         const planned = await prisma.plannedWorkout.findFirst({
