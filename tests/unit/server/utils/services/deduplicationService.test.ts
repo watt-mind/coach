@@ -628,3 +628,56 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     )
   })
 })
+
+describe('deduplicationService with a changed winner (CW-798)', () => {
+  it.each([false, true])('leaves exactly one visible copy (winner hidden: %s)', async (hidden) => {
+    const base = {
+      type: 'Ride',
+      date: new Date('2026-03-09T10:00:00Z'),
+      durationSec: 3600,
+      plannedWorkoutId: 'planned-existing',
+      isDuplicate: false,
+      duplicateOf: null
+    }
+    const rows: Record<string, any>[] = [
+      { ...base, id: 'a', source: 'garmin', averageHr: 150 },
+      { ...base, id: 'b', source: 'strava' }
+    ]
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['a', 'b'] })
+    tx.workout.update = vi.fn(async ({ where, data }: any) =>
+      Object.assign(
+        rows.find((row) => row.id === where.id)!,
+        data
+      )
+    ) as any
+    const run = async () => {
+      const groups = deduplicationService.findDuplicateGroups(structuredClone(rows))
+      for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+      return groups.length
+    }
+
+    if (hidden) {
+      expect(await run()).toBe(1)
+      expect(rows[1]).toMatchObject({ isDuplicate: true, duplicateOf: 'a' })
+    }
+    Object.assign(rows[1]!, { averageHr: 150, averageWatts: 200, normalizedPower: 220 })
+
+    expect(await run()).toBe(1)
+    const resolved = [
+      expect.objectContaining({ id: 'a', isDuplicate: true, duplicateOf: 'b' }),
+      expect.objectContaining({ id: 'b', isDuplicate: false, duplicateOf: null })
+    ]
+    expect(rows).toEqual(resolved)
+    expect(await run()).toBe(0)
+    expect(rows).toEqual(resolved)
+  })
+
+  it('merges a group again when its winner is still hidden', () => {
+    const [winner, loser] = buildGroup('b', 'a').workouts
+    const groups = deduplicationService.findDuplicateGroups([
+      { ...winner, averageWatts: 200, isDuplicate: true, duplicateOf: 'a' },
+      { ...loser, isDuplicate: true, duplicateOf: 'b' }
+    ])
+    expect(groups).toMatchObject([{ bestWorkoutId: 'b', toDelete: ['a'] }])
+  })
+})

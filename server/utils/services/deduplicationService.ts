@@ -93,9 +93,10 @@ export const deduplicationService = {
 
         // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
         // This prevents re-surfacing resolved groups in the UI
-        const alreadyResolved = scoredWorkouts
-          .slice(1)
-          .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
+        // A hidden winner is not resolved: merging the group makes it visible again.
+        const alreadyResolved =
+          !bestWorkout.isDuplicate &&
+          scoredWorkouts.slice(1).every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
 
         if (!alreadyResolved) {
           groups.push({
@@ -449,7 +450,8 @@ export const deduplicationService = {
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
-    const updates: any = {}
+    // The winner may have been hidden as a duplicate by an earlier merge.
+    const updates: any = { isDuplicate: false, duplicateOf: null }
 
     // List of fields to check for merging
     const mergeFields = [
