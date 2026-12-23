@@ -1,4 +1,10 @@
 #!/bin/sh
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner || exit 1
+else
+  echo 'pre-commit: gitleaks is not installed, so secrets are only checked in CI (brew install gitleaks)' >&2
+fi
+
 # Keep recovery worktree-local: never use the repository-global stash.
 # exec also makes signal handling independent of Husky's sh -e wrapper.
 exec node --input-type=module <<'NODE'

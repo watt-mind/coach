@@ -95,8 +95,8 @@ For production, set the `NUXT_PUBLIC_SITE_URL` environment variable to your prod
 1. Ensure your `.env` file has valid WHOOP credentials:
 
    ```bash
-   WHOOP_CLIENT_ID=8e6b159b-f683-4b06-b1d0-fd866baeb35c
-   WHOOP_CLIENT_SECRET=ad268ca50130041489dedfd7cebaf7401fc9f027610e7c382ba7e83014baabfe
+   WHOOP_CLIENT_ID=your-client-id
+   WHOOP_CLIENT_SECRET=your-client-secret
    ```
 
 2. Make sure your WHOOP Developer Portal callback URL is set to:

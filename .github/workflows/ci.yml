@@ -103,3 +103,45 @@ jobs:
       - name: Run MCP server tests
         if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
         run: pnpm test:mcp
+
+  # Runs for documentation too: a secret can sit in any file.
+  security-checks:
+    name: Security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+      ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The secret scan reads every commit of the PR.
+          fetch-depth: 0
+
+      # Accepted findings are listed in .gitleaks.toml.
+      - name: Scan all files for secrets
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$GITLEAKS" dir --redact --no-banner .
+
+      # Catches a secret that one commit adds and a later one removes: it is public all the same.
+      - name: Scan the commits of the PR for secrets
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS" git --redact --no-banner --log-opts="${BASE}..${HEAD}" .
+
+      - name: Lint the workflows
+        if: ${{ !cancelled() }}
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
+
+      - name: Check added packages for known vulnerabilities
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: .github/scripts/check-added-vulnerabilities.sh

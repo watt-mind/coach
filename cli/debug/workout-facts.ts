@@ -10,6 +10,7 @@ import {
   getActualIntervalsForAnalysis,
   getPlannedWorkIntervalsForAnalysis
 } from '../../server/utils/workout-analysis-facts'
+import { parseWorkoutRef } from './workout-ref'
 
 function extractWorkoutId(input?: string) {
   if (!input) return null
@@ -51,7 +52,7 @@ const workoutFactsCommand = new Command('workout-facts')
   .option('--json', 'Print raw JSON payload')
   .action(async (url: string | undefined, options) => {
     const workoutId = options.id || extractWorkoutId(url)
-    const isProd = Boolean(options.prod || (url && url.includes('coachwatts.com')))
+    const isProd = Boolean(options.prod || (url && parseWorkoutRef(url).isProd))
 
     if (!workoutId) {
       console.error(chalk.red('Workout ID is required. Pass --id <uuid> or a workout URL.'))

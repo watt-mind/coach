@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholders in examples, docs and tests"
+regexTarget = "match"
+regexes = [
+  '''sk_test_e2e_placeholder''',
+  '''re_123456789''',
+  '''invalid-wrong-secret-12345''',
+  '''YOUR_TOKEN''',
+]

@@ -5,7 +5,8 @@
  * Usage: node scripts/test-intervals-events.js
  */
 
-const INTERVALS_API_KEY = '5z5u643ddzab85f5ou2itlxog'
+const INTERVALS_API_KEY = process.env.INTERVALS_API_KEY
+if (!INTERVALS_API_KEY) throw new Error('Set INTERVALS_API_KEY first.')
 const INTERVALS_ATHLETE_ID = 'i434414'
 
 async function testIntervalsEvents() {

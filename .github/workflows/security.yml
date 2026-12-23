@@ -4,12 +4,8 @@ on:
   push:
     branches: ['master', 'develop']
   pull_request:
-    branches: ['develop']
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '.gitignore'
-      - 'LICENSE'
+    branches: ['master', 'develop']
+  merge_group:
   schedule:
     - cron: '0 4 * * 1'
 
@@ -30,10 +26,8 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL Security Scan
-    # Dependabot PRs only bump package.json / pnpm-lock.yaml / action pins —
-    # nothing CodeQL's JS/TS source analysis looks at — so skip them instead of
-    # burning a runner slot per bump. The post-merge push scan still covers them.
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    # Runs on every PR, documentation and Dependabot included. A rule that needs
+    # CodeQL results would otherwise block the PRs that have none.
     # GitHub-hosted on purpose (CW-919): the scan was ~29% of this repo's
     # runner-seconds on the saturated self-hosted linux-container pool, and a
     # hosted VM is the right isolation for PR-controlled code. Standard hosted

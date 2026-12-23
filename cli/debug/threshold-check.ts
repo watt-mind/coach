@@ -2,6 +2,7 @@ import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
+import { parseWorkoutRef } from './workout-ref'
 
 const thresholdCheckCommand = new Command('threshold-check')
 
@@ -17,15 +18,11 @@ thresholdCheckCommand
     let isProd = options.prod
 
     if (url) {
-      // Match UUID in URL or argument
-      const uuidMatch = url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
-      if (uuidMatch) {
-        workoutId = uuidMatch[0]
-      } else if (!workoutId) {
-        workoutId = url
-      }
+      const ref = parseWorkoutRef(url)
+      // An explicit --id wins over a link or argument that holds no UUID.
+      if (ref.workoutId !== url || !workoutId) workoutId = ref.workoutId
 
-      if (url && url.includes('coachwatts.com')) {
+      if (ref.isProd) {
         isProd = true
         console.log(chalk.yellow('Detected coachwatts.com context. Forcing --prod mode.'))
       }

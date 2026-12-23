@@ -41,6 +41,7 @@ jobs:
           fi
           # Pages under content/ are Markdown the app renders, so they are code.
           # The API returns at most 300 files; a list that long is never docs-only.
+          # shellcheck disable=SC2016 # $files belongs to jq, not to the shell.
           CODE=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BASE}...${HEAD}" --jq '
             [.files[] | .filename, (.previous_filename // empty)] as $files
             | ($files | length) == 0 or (.files | length) >= 300 or ($files | any(

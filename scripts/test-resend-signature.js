@@ -1,6 +1,7 @@
 import { Webhook } from 'svix'
 
-const secret = 'whsec_TYrvGy9WoWSLcYg0srtdJqiLgiQBu71C'
+const secret = process.env.RESEND_WEBHOOK_SECRET
+if (!secret) throw new Error('Set RESEND_WEBHOOK_SECRET first.')
 const payload = JSON.stringify({ type: 'email.delivered', data: { email_id: 'test_id' } })
 const svixId = 'msg_' + Math.random().toString(36).substring(2)
 const svixTimestamp = new Date()
