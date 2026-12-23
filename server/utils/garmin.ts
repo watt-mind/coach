@@ -38,6 +38,8 @@ export const GARMIN_USER_PERMISSIONS = new Set([
 ])
 const GARMIN_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
 const GARMIN_TOKEN_REQUEST_TIMEOUT_MS = 10_000
+/** For all tries of one permissions request together. */
+const GARMIN_PERMISSIONS_TIMEOUT_MS = 30_000
 const GARMIN_TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
 
 export function parseGarminScope(scope: string | null | undefined): Set<string> {
@@ -158,6 +160,11 @@ export function hasGarminPermission(
   return false
 }
 
+/** Garmin answered that it no longer accepts the athlete's authorization. */
+export class GarminAuthorizationRejectedError extends Error {
+  override name = 'GarminAuthorizationRejectedError'
+}
+
 /**
  * Refreshes an expired Garmin access token
  */
@@ -232,7 +239,11 @@ export async function refreshGarminToken(integration: Integration): Promise<Inte
         }
 
         // Return the error so the transaction can commit the FAILED status before it is thrown.
-        return { errorMessage }
+        // `invalid_client` is about our own credentials, not about the athlete.
+        const rejected =
+          (response.status === 400 || response.status === 401) &&
+          errorBody?.error !== 'invalid_client'
+        return { errorMessage, rejected }
       }
 
       const tokenData: GarminTokenResponse = await response.json()
@@ -251,7 +262,8 @@ export async function refreshGarminToken(integration: Integration): Promise<Inte
   )
 
   if ('errorMessage' in result) {
-    throw new Error(`Failed to refresh Garmin token: ${result.errorMessage}`)
+    const message = `Failed to refresh Garmin token: ${result.errorMessage}`
+    throw result.rejected ? new GarminAuthorizationRejectedError(message) : new Error(message)
   }
 
   return result.integration
@@ -737,7 +749,8 @@ export async function fetchGarminUserPermissions(integration: Integration): Prom
     const response = await fetchWithRetry(url, {
       headers: {
         Authorization: `Bearer ${activeIntegration.accessToken}`
-      }
+      },
+      signal: AbortSignal.timeout(GARMIN_PERMISSIONS_TIMEOUT_MS)
     })
 
     if (response.ok) {
@@ -764,7 +777,10 @@ export async function fetchGarminUserPermissions(integration: Integration): Prom
       continue
     }
 
-    throw new Error(`Garmin permissions API error (${response.status}): ${errorMessage}`)
+    const message = `Garmin permissions API error (${response.status}): ${errorMessage}`
+    throw response.status === 401 || response.status === 403
+      ? new GarminAuthorizationRejectedError(message)
+      : new Error(message)
   }
 
   throw new Error('Garmin permissions API request failed after token refresh retry')

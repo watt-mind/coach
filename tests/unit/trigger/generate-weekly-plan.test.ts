@@ -306,6 +306,29 @@ describe('generateWeeklyPlan task', () => {
       }
     )
 
+    it('links anchored workouts within the plan owner only', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: compliantDays,
+        weekSummary: 's',
+        totalTSS: 100
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'protected', date: new Date('2026-03-17'), title: 'Keep', type: 'Ride' }
+      ] as any)
+
+      await runGenerateWeeklyPlan({
+        userId: 'user-1',
+        trainingWeekId: 'week-1',
+        anchorWorkoutIds: ['protected']
+      })
+
+      expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['protected'] }, userId: 'user-1' },
+        data: { trainingWeekId: 'week-1' }
+      })
+    })
+
     it('keeps existing workouts when no generated day can be saved', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({

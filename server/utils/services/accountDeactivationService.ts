@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import type { H3Event } from 'h3'
 import { prisma } from '../db'
 import { logAction } from '../audit'
+import { ACCOUNT_DEACTIVATED_EVENT, sendToUser } from '../ws-state'
 
 interface AccountDeactivationActor {
   id: string
@@ -72,6 +73,13 @@ export async function deactivateAccount(options: DeactivateAccountOptions) {
   await prisma.apiKey.deleteMany({
     where: { userId }
   })
+
+  // Best effort: open sockets also check the account before each chat message.
+  try {
+    await sendToUser(userId, { type: ACCOUNT_DEACTIVATED_EVENT })
+  } catch (error) {
+    console.error('Failed to announce account deactivation:', error)
+  }
 
   await logAction({
     userId,

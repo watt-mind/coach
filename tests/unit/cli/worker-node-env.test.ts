@@ -8,7 +8,7 @@ import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureNodeEnv } from '../../../cli/worker/node-env'
 
-const WARNING_FRAGMENT = '[cw:worker] NODE_ENV was not set'
+const WARNING_FRAGMENT = '[worker] NODE_ENV was not set'
 
 function readCliSource(): string {
   const cliPath = join(dirname(fileURLToPath(import.meta.url)), '../../../cli/worker/cli.ts')

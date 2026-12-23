@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
+import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
@@ -27,6 +28,8 @@ export default defineEventHandler(async (event) => {
   if (!blockId || !weekId) {
     throw createError({ statusCode: 400, message: 'Block ID and Week ID are required' })
   }
+
+  await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
 
   // Verify ownership
   const block = await prisma.trainingBlock.findFirst({

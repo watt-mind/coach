@@ -1,8 +1,8 @@
 /**
  * Guarantee the worker agrees with the web server about NODE_ENV (CW-611).
  *
- * `realtime-bus.ts` / `chat-realtime-bus.ts` only namespace their Redis pub/sub
- * channels per instance when `NODE_ENV === 'development'` (CW-516). A worker started
+ * `realtime-bus.ts` only namespaces its Redis pub/sub
+ * channel per instance when `NODE_ENV === 'development'` (CW-516). A worker started
  * with NODE_ENV unset therefore publishes to the unnamespaced `app:realtime` while the
  * dev server publishes and subscribes on `app:realtime:dev-db<n>-p<port>` — and the
  * events are dropped **silently, with no log**: the feature simply looks broken.
@@ -27,7 +27,7 @@ export function ensureNodeEnv(): void {
 
   process.env.NODE_ENV = 'development'
   console.warn(
-    "[cw:worker] NODE_ENV was not set — defaulting to 'development' so realtime/chat " +
+    "[worker] NODE_ENV was not set — defaulting to 'development' so realtime/chat " +
       'pub-sub channels resolve the same namespace as the dev server. Set NODE_ENV ' +
       'explicitly (or REALTIME_CHANNEL_NAMESPACE) if that is not what you want.'
   )

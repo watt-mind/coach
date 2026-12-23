@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
   // Verify the goal belongs to this user
   const existingGoal = await prisma.goal.findUnique({
     where: { id },
-    include: { events: true }
+    include: { events: { where: { userId } } }
   })
 
   if (!existingGoal) {

@@ -72,6 +72,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const anchorWorkoutIds = body?.anchorWorkoutIds || []
+  if (body?.anchorWorkoutIds) {
+    await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
+  }
 
   // 1. Archive existing active plans and cleanup their workouts
   const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
@@ -203,7 +206,7 @@ export default defineEventHandler(async (event) => {
   // 3.5 Unlink Anchored Workouts
   if (anchorWorkoutIds.length > 0) {
     await prisma.plannedWorkout.updateMany({
-      where: { id: { in: anchorWorkoutIds } },
+      where: { id: { in: anchorWorkoutIds }, userId },
       data: { trainingWeekId: null }
     })
   }

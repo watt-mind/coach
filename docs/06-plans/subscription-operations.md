@@ -31,6 +31,7 @@ For customer lookup, start with the stable Coach Watts user UUID in RevenueCat a
 
 - Collision: never cancel automatically. The highest valid tier is granted; help the athlete manage the unwanted provider and verify the next webhook/reconcile.
 - Cancellation: keep access through the paid entitlement end.
+- Stripe refund: a full refund of the payment for the current period ends access until Stripe shows a paid invoice again. Partial refunds, refunds of earlier periods and refunds of only an upgrade charge change nothing; after refunding an upgrade, also change the plan back in Stripe. The subscription keeps renewing, so also cancel it in Stripe when the athlete should not be charged again. The webhook endpoint must send `charge.refunded` and `invoice.payment_succeeded`.
 - Refund/revocation: confirm the provider event, then verify remaining valid providers still determine the highest tier.
 - Restore/transfer: authenticate the target Coach account first, restore in the app, and verify the canonical summary after reconciliation.
 - Rollback: set both server and mobile native-subscription acquisition flags false. Existing subscribers and webhook processing remain active.

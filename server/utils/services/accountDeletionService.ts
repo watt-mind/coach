@@ -7,6 +7,7 @@ import { deRegisterGarminUser } from '../garmin'
 import { getEmailTemplateDefinition } from '../email-template-registry'
 import { EmailDeliveryService } from './emailDeliveryService'
 import { getPriceProductId } from '../subscription-tier'
+import { REDACTED_LLM_USAGE } from '../llm-usage-redaction'
 
 type DeletionActorType = 'self' | 'admin'
 
@@ -272,9 +273,12 @@ export async function runDeleteUserAccount(payload: {
       }
     }
 
-    const deletedUser = await prisma.user.delete({
-      where: { id: userId }
-    })
+    // The lock keeps new usage rows of the user out until the account is gone.
+    await prisma.$transaction([
+      prisma.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`,
+      prisma.llmUsage.updateMany({ where: { userId }, data: REDACTED_LLM_USAGE }),
+      prisma.user.delete({ where: { id: userId } })
+    ])
 
     return {
       success: true,

@@ -1,6 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { defineEventHandler, sendRedirect, setCookie, createError } from 'h3'
-import crypto from 'uncrypto'
+import { generateOAuthState } from '../../../utils/oauth/state'
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event)
@@ -17,9 +17,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Generate a random state to prevent CSRF
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
+  const state = generateOAuthState()
 
   // Store state in a cookie for validation in callback
   setCookie(event, 'rouvy_oauth_state', state, {

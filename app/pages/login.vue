@@ -43,6 +43,16 @@
               {{ t('login.form_subtitle') }}
             </p>
 
+            <UAlert
+              v-if="accountNotLinked"
+              role="alert"
+              class="mt-6"
+              color="error"
+              variant="subtle"
+              icon="i-heroicons-exclamation-circle"
+              :description="t('login.error_account_not_linked')"
+            />
+
             <div class="mt-8 space-y-3">
               <UButton
                 v-if="appleSignInEnabled"
@@ -181,6 +191,7 @@
     auth: false
   })
 
+  const accountNotLinked = computed(() => route.query.error === 'OAuthAccountNotLinked')
   const callbackUrl = (route.query.callbackUrl as string) || '/dashboard'
 
   useSeoMeta({

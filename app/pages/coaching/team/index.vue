@@ -449,7 +449,11 @@
     try {
       const [coachesData, inviteData, teamsData] = await Promise.all([
         $fetch<any, string & {}>('/api/coaching/coaches'),
-        $fetch<any, string & {}>('/api/coaching/invite'),
+        // The invite code is withheld while acting as an athlete; load the rest of the page.
+        $fetch<any, string & {}>('/api/coaching/invite').catch((e) => {
+          if (e?.statusCode === 403) return { status: 'NONE' }
+          throw e
+        }),
         $fetch<any, string & {}>('/api/coaching/teams')
       ])
       coaches.value = coachesData as any[]
@@ -514,8 +518,8 @@
     try {
       invite.value = await $fetch<any, string & {}>('/api/coaching/invite', { method: 'POST' })
       toast.add({ title: 'Invite code generated!', color: 'success' })
-    } catch (e) {
-      toast.add({ title: 'Failed to generate code', color: 'error' })
+    } catch (e: any) {
+      toast.add({ title: e.data?.message || 'Failed to generate code', color: 'error' })
     } finally {
       generatingInvite.value = false
     }

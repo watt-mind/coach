@@ -42,6 +42,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Invitations cannot be accepted while acting as an athlete'
+    })
+  }
   enforceInviteRedemptionRateLimit(event, user.id)
   const code = getRouterParam(event, 'code')?.toUpperCase()
 

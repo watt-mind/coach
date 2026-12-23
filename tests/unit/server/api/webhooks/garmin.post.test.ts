@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', vi.fn())
@@ -155,5 +155,44 @@ describe('POST /api/webhooks/garmin (CW-836)', () => {
     finish({ id: 'log-1', provider: 'garmin', status: 'PENDING' })
     await expect(result).resolves.toEqual({ success: true })
     expect(webhookLogCreate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('POST /api/webhooks/garmin key (CW-13)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+    mockLogWebhookRequest.mockResolvedValue({ id: 'log-1' })
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+  const push = async (query: Record<string, unknown>) =>
+    (await getHandler())(buildEvent({ query }) as any)
+
+  it.each([{}, { key: '' }, { key: 'wrong' }, { key: ['right', 'right'] }, { token: 'right' }])(
+    'refuses %o without storing it',
+    async (query) => {
+      vi.stubEnv('GARMIN_WEBHOOK_SECRET', 'right')
+      await expect(push(query)).rejects.toMatchObject({ statusCode: 401 })
+      expect(mockLogWebhookRequest).not.toHaveBeenCalled()
+    }
+  )
+
+  it('stores a push with the right key, without the key', async () => {
+    vi.stubEnv('GARMIN_WEBHOOK_SECRET', 'right')
+    await expect(push({ key: 'right', token: 'pull' })).resolves.toEqual({ success: true })
+    expect(mockLogWebhookRequest.mock.calls[0]![0].query).toEqual({ token: 'pull' })
+  })
+
+  it('accepts pushes without a secret and warns once', async () => {
+    vi.stubEnv('GARMIN_WEBHOOK_SECRET', '')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await push({ token: 'pull' })
+    await push({ key: 'early', token: 'pull' })
+    expect(mockLogWebhookRequest).toHaveBeenCalledTimes(2)
+    expect(mockLogWebhookRequest.mock.calls[1]![0].query).toEqual({ token: 'pull' })
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })

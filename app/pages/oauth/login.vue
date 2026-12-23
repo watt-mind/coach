@@ -200,7 +200,7 @@
       case 'AccessDenied':
         return 'The provider cancelled the request. Try again or choose another provider.'
       case 'OAuthAccountNotLinked':
-        return 'This email already belongs to another sign-in method. Choose the provider you used before.'
+        return 'This email already belongs to another sign-in method. Choose the provider you used before, or Google or Apple with the same email.'
       case 'OAuthSignin':
       case 'OAuthCallback':
       case 'OAuthCreateAccount':

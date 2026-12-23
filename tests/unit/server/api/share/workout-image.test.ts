@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { imageGenerator } from '../../../../../server/utils/sharing/image-generator'
 import {
@@ -211,6 +211,45 @@ describe('GET /api/share/workouts/[token]/image', () => {
     await expect(handler({ params: { token: 'missing' } })).rejects.toMatchObject({
       message: 'Workout share link not found',
       statusCode: 404
+    })
+  })
+
+  describe.each(['hit', 'miss'])('cache lifetime on a cache %s', (cache) => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each([
+      [60_000, 'public, max-age=57'],
+      [2_999, 'no-store'],
+      [2 * 86_400_000, 'public, max-age=86400']
+    ])('a link valid for %i ms more gets %s', async (validForMs, header) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-07T00:00:00Z'))
+      const handler = await getHandler()
+      vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
+        token: 'share-123',
+        resourceType: 'WORKOUT',
+        resourceId: 'workout-1',
+        userId: 'user-1',
+        expiresAt: new Date(Date.now() + validForMs)
+      } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'workout-1' } as any)
+      // Both paths spend 2.001 s before the response is sent
+      const slowly = async (result: Buffer | null) => {
+        vi.advanceTimersByTime(2_001)
+        return result
+      }
+      vi.mocked(getCachedWorkoutImage).mockImplementation(() =>
+        cache === 'hit' ? slowly(Buffer.from('png')) : Promise.resolve(null)
+      )
+      vi.mocked(imageGenerator.generateWorkoutImage).mockImplementation(
+        async () => (await slowly(Buffer.from('png')))!
+      )
+
+      await handler({ params: { token: 'share-123' } })
+
+      expect(setResponseHeaderMock).toHaveBeenCalledWith(expect.anything(), 'Cache-Control', header)
     })
   })
 })

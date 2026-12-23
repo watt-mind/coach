@@ -23,5 +23,25 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // An unsubscribe-link suppression still blocks sending when the preference says otherwise.
+  // Report it, so the person can see it and opt back in.
+  if (!preferences.globalUnsubscribe) {
+    const user = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { email: true }
+    })
+    const suppression =
+      user &&
+      (await prisma.emailSuppression.findFirst({
+        where: {
+          email: user.email,
+          reason: 'MANUAL',
+          source: 'unsubscribe_page',
+          active: true
+        }
+      }))
+    if (suppression) return { ...preferences, globalUnsubscribe: true }
+  }
+
   return preferences
 })

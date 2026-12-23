@@ -51,6 +51,9 @@ async function joinAsAthlete(teamId: string, userId: string) {
   })
 }
 
+// Lowest to highest
+const TEAM_ROLES_BY_RANK: TeamRole[] = ['ATHLETE', 'COACH', 'ADMIN', 'OWNER']
+
 export const teamRepository = {
   // --- Team Management ---
 
@@ -460,9 +463,23 @@ export const teamRepository = {
         throw new Error('Invalid or expired invite code')
       }
 
+      // An invite may raise an active member's role but never lowers it. The condition is part
+      // of the write, so a concurrent role change can't be overwritten with a lower role.
+      await (tx as any).teamMember.updateMany({
+        where: {
+          teamId: invite.teamId,
+          userId,
+          OR: [
+            { status: { not: 'ACTIVE' } },
+            { role: { in: TEAM_ROLES_BY_RANK.slice(0, TEAM_ROLES_BY_RANK.indexOf(invite.role)) } }
+          ]
+        },
+        data: { role: invite.role, status: 'ACTIVE' }
+      })
+
       const membership = await (tx as any).teamMember.upsert({
         where: { teamId_userId: { teamId: invite.teamId, userId } },
-        update: { role: invite.role, status: 'ACTIVE' },
+        update: {},
         create: { teamId: invite.teamId, userId, role: invite.role }
       })
 

@@ -31,4 +31,10 @@ if (process.argv.length === 2) {
   process.argv.push('start')
 }
 
+if (process.argv[2] === 'start') {
+  const { assertInternalApiTokenConfigured, isInternalApiBootCheckEnabled } =
+    await import('../../server/utils/internal-api-token')
+  if (isInternalApiBootCheckEnabled()) assertInternalApiTokenConfigured({ service: 'worker' })
+}
+
 program.parse(process.argv)

@@ -104,4 +104,61 @@ describe('sendExpoPushToUser', () => {
       where: { token: { in: ['token-stale'] } }
     })
   })
+
+  const manyDevices = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `d${i}`, token: `token-${i}` }))
+
+  // Every batch reports its first device as gone and the rest as delivered.
+  const firstIsStale = async (_url: unknown, init?: RequestInit) =>
+    ({
+      ok: true,
+      json: async () => ({
+        data: JSON.parse(String(init?.body)).map((_: unknown, i: number) =>
+          i === 0
+            ? { status: 'error', details: { error: 'DeviceNotRegistered' } }
+            : { status: 'ok' }
+        )
+      })
+    }) as Response
+
+  const sentBatches = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => JSON.parse(String(init?.body)).map((m: any) => m.to))
+
+  it.each([
+    [100, [100], ['token-0']],
+    [101, [100, 1], ['token-0', 'token-100']]
+  ])('sends %i devices in batches of at most 100', async (count, sizes, stale) => {
+    isMobilePushTypeEnabled.mockResolvedValue(true)
+    findMany.mockResolvedValue(manyDevices(count))
+    vi.mocked(fetch).mockImplementation(firstIsStale)
+
+    await sendExpoPushToUser('user-1', { title: 'Ready', body: 'Go', type: 'COACH_MESSAGE' })
+
+    expect(sentBatches().map((batch) => batch.length)).toEqual(sizes)
+    expect(sentBatches().flat()).toEqual(manyDevices(count).map((device) => device.token))
+    expect(deleteMany).toHaveBeenCalledWith({ where: { token: { in: stale } } })
+  })
+
+  it.each(['HTTP', 'network'])('sends the other batches after a %s failure', async (kind) => {
+    isMobilePushTypeEnabled.mockResolvedValue(true)
+    findMany.mockResolvedValue(manyDevices(101))
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      if (kind === 'network') throw new TypeError('fetch failed')
+      return { ok: false, status: 500 } as Response
+    })
+    vi.mocked(fetch).mockImplementation(firstIsStale)
+
+    await expect(
+      sendExpoPushToUser('user-1', { title: 'Ready', body: 'Go', type: 'COACH_MESSAGE' })
+    ).resolves.toBeUndefined()
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(deleteMany).toHaveBeenCalledWith({ where: { token: { in: ['token-100'] } } })
+    expect(console.info).toHaveBeenCalledWith(
+      'Expo push send completed',
+      expect.objectContaining({ deviceCount: 101, pruned: 1, failedBatches: 1 })
+    )
+  })
 })

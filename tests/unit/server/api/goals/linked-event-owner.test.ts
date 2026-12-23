@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getRouterParam', () => 'plan-1')
+
+const { prisma, repo } = vi.hoisted(() => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    goal: { findUnique: vi.fn(), update: vi.fn() },
+    event: { create: vi.fn(), update: vi.fn() }
+  },
+  repo: { getActive: vi.fn(), getById: vi.fn() }
+}))
+vi.stubGlobal('prisma', prisma)
+
+vi.mock('../../../../../server/utils/db', () => ({ prisma }))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
+  trainingPlanRepository: repo
+}))
+vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: vi.fn(async () => ({ value: null })) }
+}))
+
+const ownEvents = { where: { userId: 'user-1' } }
+const api = '../../../../../server/api'
+
+describe("goal reads include only the goal owner's events", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    repo.getActive.mockResolvedValue(null)
+    repo.getById.mockResolvedValue({ id: 'plan-1', blocks: [] })
+  })
+
+  it('GET /api/goals', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', goals: [] })
+
+    await ((await import(`${api}/goals/index.get`)) as any).default({})
+
+    expect(prisma.user.findUnique.mock.calls[0]![0].include.goals.include.events).toEqual(ownEvents)
+  })
+
+  it('PATCH /api/goals/:id reads and edits own events only', async () => {
+    // The filtered read returns no event, so the details go into a new one.
+    prisma.goal.findUnique.mockResolvedValue({ id: 'goal-1', userId: 'user-1', events: [] })
+    prisma.event.create.mockResolvedValue({ id: 'new-event' })
+
+    await ((await import(`${api}/goals/[id].patch`)) as any).default({
+      context: { params: { id: 'goal-1' } },
+      body: { eventData: { title: 'Race', date: '2026-05-01' } }
+    })
+
+    expect(prisma.goal.findUnique.mock.calls[0]![0].include.events).toEqual(ownEvents)
+    expect(prisma.event.update).not.toHaveBeenCalled()
+    expect(prisma.event.create.mock.calls[0]![0].data.userId).toBe('user-1')
+  })
+
+  it.each([
+    ['active plan', () => import(`${api}/plans/active.get`), repo.getActive, 1],
+    ['plan by id', () => import(`${api}/plans/[id]/index.get`), repo.getById, 2]
+  ] as const)('%s', async (_name, load, read, optionsIndex) => {
+    await ((await load()) as any).default({}).catch(() => {})
+
+    expect(read.mock.calls[0]![optionsIndex].include.goal.include.events).toEqual(ownEvents)
+  })
+})

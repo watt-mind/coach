@@ -106,6 +106,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
           metric: true,
           targetDate: true,
           events: {
+            where: { userId },
             select: {
               title: true,
               date: true,

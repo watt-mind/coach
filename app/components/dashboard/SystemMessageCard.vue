@@ -59,7 +59,7 @@
             >
               {{ message.title }}
             </h3>
-            <!-- eslint-disable-next-line vue/no-v-html -->
+            <!-- eslint-disable vue/no-v-html -- system messages are written by admins -->
             <div
               class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
               :class="{
@@ -70,6 +70,7 @@
               }"
               v-html="parsedContent"
             ></div>
+            <!-- eslint-enable vue/no-v-html -->
           </div>
 
           <div

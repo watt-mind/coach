@@ -23,7 +23,7 @@ import {
   parseCalendarDate,
   buildInvalidCalendarDateResult
 } from '../../utils/date'
-import { checkQuota } from '../../utils/quotas/engine'
+import { checkQuota, isQuotaExceededError } from '../../utils/quotas/engine'
 import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targeting'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
@@ -1111,17 +1111,19 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           if (existingWorkout && hasRenderableStructure(existingWorkout.structuredWorkout)) {
             structureStatus = 'exists'
           } else {
-            const enqueue = await enqueuePlannedWorkoutStructureGeneration({
-              userId,
-              plannedWorkoutId: existingByExternalId.id,
-              targetingOverride: args.targeting_override || null
-            })
-            if (enqueue.status === 'queued') {
+            try {
+              const enqueue = await enqueuePlannedWorkoutStructureGeneration({
+                userId,
+                plannedWorkoutId: existingByExternalId.id,
+                targetingOverride: args.targeting_override || null,
+                quotaCheckedAtEnqueue: true
+              })
+              if (enqueue.status !== 'queued') throw new Error(enqueue.error)
               structureStatus = 'queued'
               runId = enqueue.runId
-            } else {
+            } catch (e) {
               structureStatus = 'failed'
-              structureError = enqueue.error
+              structureError = e instanceof Error ? e.message : String(e)
             }
           }
         }
@@ -1182,7 +1184,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
             userId,
             plannedWorkoutId: workout.id,
             targetingOverride: args.targeting_override || null,
-            source: 'chat'
+            source: 'chat',
+            quotaCheckedAtEnqueue: true
           })
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
@@ -1276,7 +1279,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
             userId,
             plannedWorkoutId: workout.id,
             targetingOverride: args.targeting_override || null,
-            source: 'chat'
+            source: 'chat',
+            quotaCheckedAtEnqueue: true
           })
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
@@ -1468,6 +1472,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           message: 'Workout adjustment started.'
         }
       } catch (e) {
+        if (isQuotaExceededError(e)) throw e
         console.error('Failed to trigger workout adjustment:', e)
         return { success: false, error: 'Failed to start adjustment task.' }
       }
@@ -1498,7 +1503,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           userId,
           plannedWorkoutId: workout_id,
           targetingOverride: targeting_override || null,
-          source: 'chat'
+          source: 'chat',
+          quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
         return {
@@ -1508,6 +1514,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           message: 'Structure regeneration started.'
         }
       } catch (e) {
+        if (isQuotaExceededError(e)) throw e
         return { success: false, error: 'Failed to trigger regeneration.' }
       }
     }

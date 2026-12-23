@@ -1,3 +1,4 @@
+import { generateOAuthState } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -34,8 +35,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Generate a random state parameter for CSRF protection
-  const state =
-    Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+  const state = generateOAuthState()
 
   // Store state in a secure cookie
   setCookie(event, 'polar_oauth_state', state, {

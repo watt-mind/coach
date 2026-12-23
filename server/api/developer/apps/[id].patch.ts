@@ -49,6 +49,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event)
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Developer apps cannot be changed while acting as an athlete'
+    })
+  }
   const userId = await getEffectiveUserId(event)
   const session = await getServerSession(event)
   const id = getRouterParam(event, 'id')

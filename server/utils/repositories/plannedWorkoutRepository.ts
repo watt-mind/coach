@@ -4,6 +4,25 @@ import { publishActivityEvent } from '../activity-realtime'
 
 export const plannedWorkoutRepository = {
   /**
+   * Throw 400 when a client-sent ID is another user's planned workout. IDs that no longer exist
+   * are fine: a sync may delete a workout while the athlete is choosing.
+   */
+  async assertOwned(userId: string, ids: unknown) {
+    if (ids === undefined || ids === null) return
+    const isList = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
+    const unique = isList ? [...new Set(ids as string[])] : []
+    if (
+      !isList ||
+      (unique.length > 0 &&
+        (await prisma.plannedWorkout.count({
+          where: { id: { in: unique }, userId: { not: userId } }
+        })) > 0)
+    ) {
+      throw createError({ statusCode: 400, message: 'Invalid anchor workouts.' })
+    }
+  },
+
+  /**
    * Get a single planned workout by ID, ensuring it belongs to the user
    */
   async getById(

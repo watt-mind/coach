@@ -1,5 +1,4 @@
-import { Prisma } from '@prisma/client'
-import type { SubscriptionTier } from '@prisma/client'
+import type { Prisma, SubscriptionTier } from '@prisma/client'
 import { prisma } from '../db'
 import type { QuotaOperation } from './registry'
 import {
@@ -85,18 +84,26 @@ export async function recordQuotaDenial(
   }
 }
 
+type QuotaCheckOptions = {
+  /** Read through this client, so that a check inside a transaction needs no second connection. */
+  client?: Prisma.TransactionClient
+  /** Allowance held by work that has started but not logged its usage yet. */
+  reserved?: number
+}
+
 /**
  * Get current usage and limit status for a user and operation
  */
 export async function getQuotaStatus(
   userId: string,
-  operation: string
+  operation: string,
+  { client = prisma, reserved = 0 }: QuotaCheckOptions = {}
 ): Promise<QuotaStatus | null> {
   try {
     const canonicalOp = mapOperationToQuota(operation)
     if (!canonicalOp) return null
 
-    const user = await prisma.user.findUnique({
+    const user = await client.user.findUnique({
       where: { id: userId },
       select: {
         subscriptionTier: true,
@@ -109,7 +116,7 @@ export async function getQuotaStatus(
 
     if (!user) return null
 
-    const activeGrant = await getActivePromotionalGrant(userId)
+    const activeGrant = await getActivePromotionalGrant(userId, undefined, client)
     const effectiveTier = resolveEffectiveTier({
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
@@ -130,7 +137,7 @@ export async function getQuotaStatus(
 
     if (isCalendarReset) {
       const startOfToday = getStartOfDayUTC(timezone)
-      usageCount = await prisma.$queryRaw`
+      usageCount = await client.$queryRaw`
         SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
         FROM "LlmUsage"
         WHERE "userId" = ${userId}
@@ -140,7 +147,7 @@ export async function getQuotaStatus(
           AND "createdAt" >= ${startOfToday}
       `
     } else {
-      usageCount = await prisma.$queryRaw`
+      usageCount = await client.$queryRaw`
         SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
         FROM "LlmUsage"
         WHERE "userId" = ${userId}
@@ -151,7 +158,7 @@ export async function getQuotaStatus(
       `
     }
 
-    const used = usageCount[0]?.count || 0
+    const used = (usageCount[0]?.count || 0) + reserved
     const remaining = Math.max(0, quotaDef.limit - used)
 
     // Estimate reset time
@@ -197,8 +204,12 @@ export async function getQuotaStatus(
 /**
  * Check if a user is allowed to perform an operation and throw if not
  */
-export async function checkQuota(userId: string, operation: string): Promise<QuotaStatus> {
-  const status = await getQuotaStatus(userId, operation)
+export async function checkQuota(
+  userId: string,
+  operation: string,
+  options: QuotaCheckOptions = {}
+): Promise<QuotaStatus> {
+  const status = await getQuotaStatus(userId, operation, options)
 
   if (!status) {
     // If no quota defined, we allow it but log it
@@ -233,6 +244,10 @@ export async function checkQuota(userId: string, operation: string): Promise<Quo
   }
 
   return status
+}
+
+export function isQuotaExceededError(error: unknown): boolean {
+  return (error as { quotaExceeded?: boolean } | null)?.quotaExceeded === true
 }
 
 /**

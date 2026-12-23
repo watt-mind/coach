@@ -5,11 +5,16 @@ import { stripe } from '../../utils/stripe'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
-import { upsertProviderSubscription } from '../../utils/provider-subscriptions'
+import {
+  STRIPE_REFUNDED_STATUS,
+  upsertProviderSubscription
+} from '../../utils/provider-subscriptions'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { applyChargeRefund, applyRefundHold } from '../../utils/stripe-refunds'
 import {
   hasOtherPaidStripeSubscription,
+  stripeSyncTime,
   toStripeProviderState
 } from '../../utils/stripe-subscription-sync'
 
@@ -33,7 +38,10 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
   }
   const tier = await resolveSubscriptionTier(firstItem, config, stripe)
 
-  const state = toStripeProviderState(subscription, tier)
+  const { state, paymentSettled } = await applyRefundHold(
+    stripe,
+    toStripeProviderState(subscription, tier)
+  )
   console.log(
     `Resolved tier '${tier}' for price '${firstItem.price.id}' product '${state.productId}'`
   )
@@ -53,7 +61,7 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
         ...(hasOtherPaid ? { status: 'EXPIRED' as const } : {}),
         lastEventAt: eventAt
       },
-      { supersede: !hasOtherPaid }
+      { supersede: !hasOtherPaid, paymentSettled }
     )
     if (result.stale) {
       console.log(`Skipping stale Stripe subscription event for user ${user.id}`)
@@ -173,6 +181,21 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
 }
 
 /**
+ * A payment can bring a refunded subscription back without changing the subscription itself.
+ */
+async function recheckRefundedSubscriptions(userId: string) {
+  const refunded = await prisma.providerSubscription.findMany({
+    where: { userId, provider: 'STRIPE', rawStatus: STRIPE_REFUNDED_STATUS }
+  })
+  for (const row of refunded) {
+    // This read is newer than the stored state, also when the clocks differ a little.
+    const readAt = new Date(Math.max(stripeSyncTime().getTime(), row.lastEventAt?.getTime() ?? 0))
+    const subscription = await stripe.subscriptions.retrieve(row.externalId)
+    if (subscription.status !== 'canceled') await handleSubscriptionChange(subscription, readAt)
+  }
+}
+
+/**
  * Handle checkout session completed (initial subscription)
  */
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session, eventAt: Date) {
@@ -289,6 +312,10 @@ export default defineEventHandler(async (event) => {
         await handleSubscriptionDeleted(stripeEvent.data.object as Stripe.Subscription, eventAt)
         break
 
+      case 'charge.refunded':
+        await applyChargeRefund(stripe, userId, stripeEvent.data.object as Stripe.Charge)
+        break
+
       case 'invoice.payment_failed': {
         const failedInvoice = stripeEvent.data.object as Stripe.Invoice
         console.log(`Payment failed for customer ${failedInvoice.customer}`)
@@ -325,6 +352,7 @@ export default defineEventHandler(async (event) => {
       case 'invoice.payment_succeeded': {
         const successInvoice = stripeEvent.data.object as Stripe.Invoice
         console.log(`Payment succeeded for customer ${successInvoice.customer}`)
+        await recheckRefundedSubscriptions(userId)
         if (successInvoice.billing_reason === 'subscription_cycle' && successInvoice.customer) {
           const user = await prisma.user.findUnique({
             where: { stripeCustomerId: successInvoice.customer as string }

@@ -1,3 +1,4 @@
+import { generateOAuthState } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Generate a random state for CSRF protection
-  const state = Math.random().toString(36).substring(2, 15)
+  const state = generateOAuthState()
 
   // Store state in a cookie (httpOnly, secure)
   setCookie(event, 'withings_oauth_state', state, {

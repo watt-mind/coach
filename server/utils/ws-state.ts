@@ -2,14 +2,29 @@ import { publishRealtimeEvent } from './realtime-bus'
 import { logRealtimeEvent } from './realtime-logger'
 import { wsAuthHasScopes } from './ws-auth'
 
+/** Sent when an account is deactivated; every peer of that user is then disconnected. */
+export const ACCOUNT_DEACTIVATED_EVENT = 'account_deactivated'
+
 export type PeerContext = {
   userId?: string
   /** `null` = unrestricted (session / API key). */
   scopes?: string[] | null
+  /** Pending `authenticate` request, so later messages wait for its result. */
+  authenticating?: Promise<void>
 }
 
 // Map to store peer authentication status
 export const peerContext = new Map<any, PeerContext>()
+
+/** Forgets who a peer belongs to and closes its socket. */
+export function disconnectPeer(peer: any) {
+  peerContext.delete(peer)
+  try {
+    peer.close(1008, 'Account unavailable')
+  } catch (e) {
+    console.error('Failed to close WS peer:', e)
+  }
+}
 
 function peerCanReceive(ctx: PeerContext, data: any): boolean {
   const type = typeof data?.type === 'string' ? data.type : ''
@@ -36,6 +51,7 @@ export function sendToUserLocal(userId: string, data: any) {
       } catch (e) {
         console.error(`Failed to send WS message to user ${userId}:`, e)
       }
+      if (data?.type === ACCOUNT_DEACTIVATED_EVENT) disconnectPeer(peer)
     }
   }
 

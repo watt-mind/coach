@@ -22,13 +22,16 @@ sends.
 
 1. Honor per-user preference gates (`isMobilePushTypeEnabled`).
 2. Load all registered device tokens for the user.
-3. POST a batch to Expo’s push API (with optional access-token header).
+3. POST the messages to Expo’s push API (with optional access-token header), in
+   batches of 100, which is Expo’s limit per request. A failed batch is logged and
+   the other batches are still sent.
 4. Parse per-device tickets:
    - `DeviceNotRegistered` → prune the token from `MobilePushDevice`.
    - Any other ticket error → structured `console.warn` with `userId`,
      `type`, `deviceId`, token suffix, Expo `error` code, and message.
 5. Emit a structured `send_completed` info log with
-   `deviceCount` / `ok` / `ticketErrors` / `pruned` / `receiptIdCount`.
+   `deviceCount` / `ok` / `ticketErrors` / `pruned` / `receiptIdCount` /
+   `failedBatches`.
 
 Domain callers keep best-effort semantics unless product later requires hard
 failure.

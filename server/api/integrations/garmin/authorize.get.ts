@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto'
+import { generateOAuthState } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { generateCodeVerifier, generateCodeChallenge } from '../../../utils/pkce'
 
@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
 
   const verifier = generateCodeVerifier()
   const challenge = generateCodeChallenge(verifier)
-  const state = randomBytes(32).toString('hex')
+  const state = generateOAuthState()
 
   // Store verifier and state in cookies to retrieve and validate in callback
   const cookieOpts = {

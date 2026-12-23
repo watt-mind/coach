@@ -40,7 +40,7 @@ describe('teamRepository.acceptInvite', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
-        teamMember: { upsert },
+        teamMember: { upsert, updateMany: vi.fn() },
         teamInvite: { updateMany }
       })
     )
@@ -70,7 +70,7 @@ describe('teamRepository.acceptInvite', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
-        teamMember: { upsert },
+        teamMember: { upsert, updateMany: vi.fn() },
         teamInvite: { updateMany }
       })
     )
@@ -112,5 +112,71 @@ describe('teamRepository.acceptInvite', () => {
     )
     expect(tx.teamMember.upsert).not.toHaveBeenCalled()
     expect(tx.athleteGroupMember.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('teamRepository.acceptInvite roles', () => {
+  const accept = async (inviteRole: string, current?: { role: string; status: string }) => {
+    let member: any = current && { ...current }
+    vi.mocked(prisma.teamInvite.findUnique).mockResolvedValue({
+      id: 'invite-4',
+      teamId: 'team-1',
+      email: null,
+      role: inviteRole,
+      groupId: null,
+      status: 'PENDING',
+      expiresAt: new Date(Date.now() + 60_000)
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ email: 'john@example.com' } as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
+      callback({
+        teamInvite: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+        teamMember: {
+          updateMany: vi.fn(async ({ where, data }: any) => {
+            const [inactive, lower] = where.OR
+            if (
+              member &&
+              (member.status !== inactive.status.not || lower.role.in.includes(member.role))
+            ) {
+              Object.assign(member, data)
+            }
+          }),
+          upsert: vi.fn(async ({ update, create }: any) => {
+            member = member ? Object.assign(member, update) : { status: 'ACTIVE', ...create }
+            return member
+          })
+        }
+      })
+    )
+    return teamRepository.acceptInvite('user-1', 'CODE')
+  }
+
+  it.each([
+    ['OWNER', 'ATHLETE'],
+    ['OWNER', 'ADMIN'],
+    ['ADMIN', 'COACH'],
+    ['COACH', 'ATHLETE']
+  ])('keeps an active %s who accepts a %s invite', async (role, inviteRole) => {
+    await expect(accept(inviteRole, { role, status: 'ACTIVE' })).resolves.toMatchObject({
+      role,
+      status: 'ACTIVE'
+    })
+  })
+
+  it.each([
+    ['ATHLETE', 'COACH'],
+    ['COACH', 'ADMIN']
+  ])('raises an active %s to %s', async (role, inviteRole) => {
+    await expect(accept(inviteRole, { role, status: 'ACTIVE' })).resolves.toMatchObject({
+      role: inviteRole
+    })
+  })
+
+  it('gives an inactive or new member the invited role', async () => {
+    await expect(accept('ATHLETE', { role: 'ADMIN', status: 'INACTIVE' })).resolves.toMatchObject({
+      role: 'ATHLETE',
+      status: 'ACTIVE'
+    })
+    await expect(accept('COACH')).resolves.toMatchObject({ role: 'COACH', status: 'ACTIVE' })
   })
 })

@@ -31,7 +31,7 @@ const INSTANCE_ID = process.env.HOSTNAME || randomUUID()
  * worktree (`REDIS_URL` database index + dev server port), so no change to the
  * worktree scripts is required.
  */
-function resolveChannelNamespace(): string {
+export function resolveChannelNamespace(): string {
   const explicit = process.env.REALTIME_CHANNEL_NAMESPACE?.trim()
   if (explicit) return explicit
 
@@ -54,6 +54,7 @@ const REALTIME_CHANNEL = CHANNEL_NAMESPACE
   ? `${REALTIME_CHANNEL_BASE}:${CHANNEL_NAMESPACE}`
   : REALTIME_CHANNEL_BASE
 
+let hasLoggedChannel = false
 let publisher: IORedis | null = null
 let publisherRetryAt = 0
 let publisherRetryDelay = 250
@@ -103,6 +104,14 @@ function logDisabledOnce() {
 function createRedisClient(name: string) {
   if (!REDIS_URL) {
     throw new Error('REDIS_URL is not configured')
+  }
+
+  // Processes that resolve different channels drop each other's events silently.
+  if (!hasLoggedChannel) {
+    hasLoggedChannel = true
+    console.info(
+      `[Realtime] pub/sub channel ${REALTIME_CHANNEL} (NODE_ENV=${process.env.NODE_ENV || 'unset'})`
+    )
   }
 
   const client = new IORedis(REDIS_URL, {

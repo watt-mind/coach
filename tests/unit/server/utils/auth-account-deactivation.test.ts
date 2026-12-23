@@ -7,6 +7,7 @@ const oAuthTokenDeleteMany = vi.fn()
 const oAuthAuthCodeDeleteMany = vi.fn()
 const apiKeyDeleteMany = vi.fn()
 const logAction = vi.fn()
+const sendToUser = vi.fn()
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -31,6 +32,11 @@ vi.mock('../../../../server/utils/db', () => ({
 
 vi.mock('../../../../server/utils/audit', () => ({
   logAction: (...args: unknown[]) => logAction(...args)
+}))
+
+vi.mock('../../../../server/utils/ws-state', () => ({
+  ACCOUNT_DEACTIVATED_EVENT: 'account_deactivated',
+  sendToUser: (...args: unknown[]) => sendToUser(...args)
 }))
 
 vi.mock('h3', () => ({
@@ -82,6 +88,19 @@ describe('deactivateAccount credential revocation', () => {
       success: true,
       message: 'Account deactivated'
     })
+  })
+
+  it('announces the deactivation, and succeeds when that fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    sendToUser.mockRejectedValue(new Error('bus down'))
+    const { deactivateAccount } =
+      await import('../../../../server/utils/services/accountDeactivationService')
+
+    const result = await deactivateAccount({ userId: 'user-1', actor: { id: 'admin-1' } })
+
+    expect(sendToUser).toHaveBeenCalledWith('user-1', { type: 'account_deactivated' })
+    expect(logAction).toHaveBeenCalled()
+    expect(result).toMatchObject({ success: true, message: 'Account deactivated' })
   })
 
   it('does not revoke credentials again when already deactivated', async () => {

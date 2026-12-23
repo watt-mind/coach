@@ -36,6 +36,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
     if (to.path === '/terms' || to.path === '/privacy') return
 
+    // Confirming a sign-in from the app may be about another account than this one.
+    if (to.path === '/auth/handoff') return
+
     if (to.path === '/join' || to.path.startsWith('/join/')) return
 
     const redirect = buildConsentGateRedirect(to.fullPath)

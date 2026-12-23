@@ -1,4 +1,9 @@
-import type { PartnerCampaign, PartnerCampaignRedemption, SubscriptionTier } from '@prisma/client'
+import type {
+  PartnerCampaign,
+  PartnerCampaignRedemption,
+  Prisma,
+  SubscriptionTier
+} from '@prisma/client'
 import { prisma } from './db'
 import { maxSubscriptionTier, resolveEffectiveTier } from '../../shared/effective-tier'
 import { normalizeSlug } from '../../shared/slug'
@@ -211,9 +216,10 @@ export async function listBrowsablePartnerCampaigns(now = new Date()) {
 
 export async function getActivePromotionalGrant(
   userId: string,
-  now = new Date()
+  now = new Date(),
+  client: Prisma.TransactionClient = prisma
 ): Promise<ActivePromotionalGrant | null> {
-  const redemption = await prisma.partnerCampaignRedemption.findFirst({
+  const redemption = await client.partnerCampaignRedemption.findFirst({
     where: {
       userId,
       endsAt: { gt: now }

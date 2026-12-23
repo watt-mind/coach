@@ -6,6 +6,7 @@ import type Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
+import { applyRefundHold } from '../../utils/stripe-refunds'
 import {
   endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
@@ -98,12 +99,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
-  const state = toStripeProviderState(current, tier)
+  const { state, paymentSettled } = await applyRefundHold(
+    stripe,
+    toStripeProviderState(current, tier)
+  )
   await recordStripeSubscription(
     user.id,
     state,
     syncedAt,
-    endedStripeSubscriptionIds(subscriptions.data)
+    endedStripeSubscriptionIds(subscriptions.data),
+    paymentSettled
   )
 
   const setStartedAt = !user.subscriptionStartedAt && isProviderSubscriptionEntitled(state)

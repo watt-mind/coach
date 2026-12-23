@@ -19,7 +19,7 @@ vi.mock('../../../../server/utils/chat/turn-runner', () => ({ getChatTurnRunner:
 
 const notification = { type: 'notification_new', notification: { title: 'Private workout' } }
 function peer(scopes: PeerContext['scopes'], userId = 'user-1') {
-  const socket = { send: vi.fn() }
+  const socket = { send: vi.fn(), close: vi.fn() }
   peerContext.set(socket, { userId, scopes })
   return socket
 }
@@ -98,5 +98,25 @@ describe('WebSocket notification delivery', () => {
       'local_deliver',
       expect.objectContaining({ deliveredCount: 1 })
     )
+  })
+})
+
+describe('account deactivation (CW-819)', () => {
+  it('disconnects every socket of that user only', () => {
+    const own = [peer([]), peer(null)]
+    // A socket that is already broken must not keep its identity.
+    own[0]!.send.mockImplementation(() => {
+      throw new Error('gone')
+    })
+    const other = peer(null, 'user-2')
+
+    sendToUserLocal('user-1', { type: 'account_deactivated' })
+
+    for (const socket of own) {
+      expect(socket.close).toHaveBeenCalledTimes(1)
+      expect(peerContext.has(socket)).toBe(false)
+    }
+    expect(other.close).not.toHaveBeenCalled()
+    expect(peerContext.has(other)).toBe(true)
   })
 })

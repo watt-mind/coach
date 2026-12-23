@@ -42,7 +42,7 @@ export function toStripeProviderState(subscription: Stripe.Subscription, tier: S
       '(unknown-product)',
     tier,
     status: mapStripeStatus(subscription),
-    rawStatus: subscription.status,
+    rawStatus: subscription.status as string,
     entitlementEnd: getSubscriptionEntitlementEnd(subscription),
     autoRenew: !subscription.cancel_at_period_end,
     environment: subscription.livemode ? ('PRODUCTION' as const) : ('SANDBOX' as const)
@@ -102,7 +102,8 @@ export async function recordStripeSubscription(
   userId: string,
   state: StripeProviderState | null,
   syncedAt: Date,
-  endedIds: string[] = []
+  endedIds: string[] = [],
+  paymentSettled = false
 ) {
   if (!state || endedIds.length > 0) {
     await prisma.providerSubscription.updateMany({
@@ -123,7 +124,10 @@ export async function recordStripeSubscription(
     })
   }
   if (state) {
-    const { stale } = await upsertProviderSubscription({ userId, ...state, lastEventAt: syncedAt })
+    const { stale } = await upsertProviderSubscription(
+      { userId, ...state, lastEventAt: syncedAt },
+      { paymentSettled }
+    )
     if (stale) {
       await recomputeCanonicalSubscription(userId)
       return
@@ -169,13 +173,14 @@ export function previewStripeSubscription(
   const liveRows = rows.filter(
     (row) => row.provider === 'STRIPE' && !ENDED.includes(row.status) && !isOtherSubscription(row)
   )
-  const rowMatches = state
-    ? liveRows.length === 1 &&
-      liveRows[0]!.externalId === state.externalId &&
-      liveRows[0]!.tier === state.tier &&
-      liveRows[0]!.status === state.status &&
-      sameDate(liveRows[0]!.entitlementEnd, state.entitlementEnd)
-    : liveRows.length === 0
+  const rowMatches =
+    state && !ENDED.includes(state.status)
+      ? liveRows.length === 1 &&
+        liveRows[0]!.externalId === state.externalId &&
+        liveRows[0]!.tier === state.tier &&
+        liveRows[0]!.status === state.status &&
+        sameDate(liveRows[0]!.entitlementEnd, state.entitlementEnd)
+      : liveRows.length === 0
 
   return {
     expected,

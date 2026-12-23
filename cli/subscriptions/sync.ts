@@ -6,6 +6,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
+import { applyRefundHold } from '../../server/utils/stripe-refunds'
 import {
   endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
@@ -122,12 +123,15 @@ const syncCommand = new Command('sync')
           })
 
           const current = findCurrentStripeSubscription(subscriptions.data)
-          const state = current
-            ? toStripeProviderState(
-                current,
-                await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
+          const { state, paymentSettled } = current
+            ? await applyRefundHold(
+                stripe,
+                toStripeProviderState(
+                  current,
+                  await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
+                )
               )
-            : null
+            : { state: null, paymentSettled: false }
           const endedIds = endedStripeSubscriptionIds(subscriptions.data)
           const { expected, hasMismatch } = previewStripeSubscription(
             u,
@@ -154,7 +158,7 @@ const syncCommand = new Command('sync')
             })
 
             if (fix) {
-              await recordStripeSubscription(u.id, state, syncedAt, endedIds)
+              await recordStripeSubscription(u.id, state, syncedAt, endedIds, paymentSettled)
               fixCount++
             }
           } else {
