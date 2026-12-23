@@ -706,7 +706,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   })
 
   if (import.meta.client) {
-    nuxtApp.hook('app:mounted', () => {
+    // Only once hydration has finished: running Tolgee or applying the profile
+    // language earlier changes translations under the server-rendered markup.
+    // `app:mounted` is too early, because the layout is async and hydrates later.
+    onNuxtReady(() => {
       void tolgee.run().then(() => {
         // Re-apply after run() in case LanguageStorage restored a previous locale
         if (langFromQuery && tolgee.getLanguage() !== langFromQuery) {
