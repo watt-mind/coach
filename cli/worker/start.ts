@@ -29,6 +29,7 @@ import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
+import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 export async function registerScheduledTasks(
   queue: {
@@ -319,6 +320,9 @@ export const startCommand = new Command('start')
       Sentry.init({
         dsn: process.env.SENTRY_DSN,
         environment: process.env.NODE_ENV || 'development',
+        dataCollection: SENTRY_DATA_COLLECTION,
+        // Streamed spans have no limit of 1,000 per transaction, and we already send many.
+        traceLifecycle: 'static',
         tracesSampleRate: 0.2
       })
       console.log(chalk.green('✔ Sentry error tracking initialized for worker'))

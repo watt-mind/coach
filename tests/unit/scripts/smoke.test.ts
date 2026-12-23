@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writeSettings } from '../../../scripts/deploy/dokploy'
 import { Release, UnconfirmedSwitch } from '../../../scripts/deploy/release'
 import { assetsOf, checkSite } from '../../../scripts/deploy/smoke'
@@ -55,6 +55,7 @@ function site(faults: Faults = {}, host: string | undefined = HOST) {
       apply: async (changes) => void Object.assign(env, changes)
     },
     async (path, color) => {
+      vi.setSystemTime(Date.now() + 1)
       const copy = color ?? env.ACTIVE_COLOR!
       const commit = env[`${copy.toUpperCase()}_TAG`]!.replace('sha-', '')
       if (!color && commit === NEW && faults.blocked?.(path)) {
@@ -95,6 +96,10 @@ const wentBack = { ACTIVE_COLOR: 'blue', GREEN_REPLICAS: '0', WORKER_TAG: `sha-$
 const moved = { ACTIVE_COLOR: 'green', BLUE_REPLICAS: '0', WORKER_TAG: `sha-${NEW}` }
 
 describe('the smoke test of a release', () => {
+  // Every question takes one millisecond, so a slow machine can't use up the short limits.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
+  afterEach(() => void vi.useRealTimers())
+
   it('lets a good version through without a warning', async () => {
     const { env, log, release } = site()
     await release.release(NEW)

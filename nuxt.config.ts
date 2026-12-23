@@ -496,10 +496,17 @@ export default defineNuxtConfig({
     enabled: sentryEnabled,
     org: process.env.SENTRY_ORG || 'watt-mind',
     project: process.env.SENTRY_PROJECT || 'coach-watts-web',
-    sourceMapsUploadOptions: {
-      enabled: !!process.env.SENTRY_AUTH_TOKEN,
-      telemetry: false
-    }
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    telemetry: false,
+    // Only needed for tracing, and the server reports errors only.
+    buildTimeInstrumentation: false,
+    // Source maps and releases go to Sentry only when a token is set.
+    ...(process.env.SENTRY_AUTH_TOKEN
+      ? {}
+      : {
+          sourcemaps: { injectDebugIds: false },
+          release: { create: false, finalize: false, inject: false }
+        })
   },
 
   // SOURCEMAP=false is for throwaway builds (E2E): no client or server maps.
