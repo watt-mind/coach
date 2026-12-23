@@ -161,7 +161,7 @@ To prevent API costs, rate-limiting, external latency, and non-deterministic res
   - `adjust_structured_workout.json` — Adjusted structured workout plan step definitions.
   - `analyze_plan_adherence.json` — Workout adherence metrics, summary, deviations, and recommendations.
   - `generate_training_block.json` — Multi-week training block goals, focus keys, and week structures.
-  - `weekly_plan.json` — Multi-day periodized training plan workouts and TSS distribution.
+  - `weekly_plan_generation.json` — Weekly plan days. `{{today}}` in any fixture becomes the current UTC date.
   - `athlete_profile.json` — Fitness CTL/ATL/TSB, strengths, and recovery capacity.
   - `nutrition_analysis.json` — Macro compliance, data completeness, and quality scores.
   - `default_structured.json` — Fallback fixture for unlisted AI operations.
