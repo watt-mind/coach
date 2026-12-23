@@ -351,6 +351,21 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       }
     })
 
+    it.each([
+      ['past_due', 'PRO'],
+      ['unpaid', 'FREE'],
+      ['incomplete', 'FREE'],
+      ['incomplete_expired', 'FREE'],
+      ['paused', 'FREE']
+    ])('resolves a %s subscription with a future period to %s', async (status, tier) => {
+      await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), status })
+
+      const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data as any
+      const provider = vi.mocked(upsertProviderSubscription).mock.calls[0]![0]
+      expect(resolveEffectiveTier({ ...data, now: new Date((itemEnd - 1) * 1000) })).toBe(tier)
+      expect(provider.entitlementEnd).toEqual(data.subscriptionPeriodEnd)
+    })
+
     it('keeps a scheduled cancellation paid until the item period ends', async () => {
       await deliver('customer.subscription.updated', {
         ...withPeriods(itemEnd),

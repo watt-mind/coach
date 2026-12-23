@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { getSubscriptionPeriodEnd } from '../../../../server/utils/stripe-subscription-period'
+import {
+  getSubscriptionEntitlementEnd,
+  getSubscriptionPeriodEnd
+} from '../../../../server/utils/stripe-subscription-period'
 
 const subscription = (itemEnds: (number | undefined)[], rootEnd?: number) =>
   ({
@@ -28,4 +31,21 @@ describe('getSubscriptionPeriodEnd', () => {
   ])('returns null with an %s', (_name, input) => {
     expect(getSubscriptionPeriodEnd(input)).toBeNull()
   })
+})
+
+describe('getSubscriptionEntitlementEnd', () => {
+  const end = 1793601449
+
+  it.each(['active', 'trialing', 'past_due', 'canceled'])('keeps the period of %s', (status) => {
+    expect(getSubscriptionEntitlementEnd({ ...subscription([end]), status })).toEqual(
+      new Date(end * 1000)
+    )
+  })
+
+  it.each(['unpaid', 'incomplete', 'incomplete_expired', 'paused'])(
+    'gives no paid period to %s',
+    (status) => {
+      expect(getSubscriptionEntitlementEnd({ ...subscription([end], end), status })).toBeNull()
+    }
+  )
 })

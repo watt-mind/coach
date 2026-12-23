@@ -7,7 +7,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 import { getPriceProductId, resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { upsertProviderSubscription } from '../../utils/provider-subscriptions'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
 
 /**
  * Map Stripe subscription status to internal status
@@ -52,7 +52,7 @@ async function handleSubscriptionChange(subscription: Stripe.Subscription, event
   console.log(`Resolved tier '${tier}' for price '${firstItem.price.id}' product '${productId}'`)
 
   const status = mapStripeStatus(subscription)
-  const periodEnd = getSubscriptionPeriodEnd(subscription)
+  const periodEnd = getSubscriptionEntitlementEnd(subscription)
   const startedAt = new Date(subscription.created * 1000)
   const matchingUsers = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
   const providerStatus =

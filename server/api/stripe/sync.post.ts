@@ -5,7 +5,7 @@ import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
 import type Stripe from 'stripe'
 import { getPriceProductId, resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
 
 function mapStripeStatus(subscription: Stripe.Subscription): SubscriptionStatus {
   if (subscription.cancel_at_period_end) {
@@ -113,7 +113,7 @@ export default defineEventHandler(async (event) => {
     const firstItem = activeSub.items.data[0]
     const priceId = firstItem?.price?.id
     const productId = getPriceProductId((firstItem?.price?.product as any) ?? null)
-    const periodEnd = getSubscriptionPeriodEnd(activeSub)
+    const periodEnd = getSubscriptionEntitlementEnd(activeSub)
     const startedAt = new Date(activeSub.created * 1000)
 
     // Check if we need to update startedAt

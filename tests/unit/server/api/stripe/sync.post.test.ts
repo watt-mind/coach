@@ -83,6 +83,30 @@ describe('POST /api/stripe/sync period end', () => {
     )
   })
 
+  it.each([
+    ['past_due', new Date(itemEnd * 1000)],
+    ['incomplete', null]
+  ])('stores the end of paid access for a %s subscription', async (status, expected) => {
+    vi.mocked(stripe.subscriptions.list).mockResolvedValue({
+      data: [
+        {
+          id: 'sub_coach',
+          status,
+          created: 1780000000,
+          cancel_at_period_end: false,
+          items: { data: [{ current_period_end: itemEnd, price: { id: 'price_coach' } }] }
+        }
+      ]
+    } as any)
+
+    await sync()
+
+    expect(vi.mocked(prisma.user.update).mock.calls[0]![0].data).toMatchObject({
+      subscriptionStatus: 'PAST_DUE',
+      subscriptionPeriodEnd: expected
+    })
+  })
+
   it('requires an authenticated session', async () => {
     vi.mocked(getServerSession).mockResolvedValue(null as any)
 
