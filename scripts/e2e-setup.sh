@@ -21,6 +21,21 @@ APP_HASH=$( {
 APP_HASH=${APP_HASH:-latest}
 IMAGE_TAG="coach-e2e-app:${APP_HASH}"
 
+COMPOSE=(docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml)
+
+# E2E_HOST_BUILD=1 (CI): build .output here and mount this checkout into the
+# containers instead of building an image. See docker-compose.e2e.host-build.yml.
+if [ "${E2E_HOST_BUILD:-}" = "1" ]; then
+  COMPOSE+=(-f docker-compose.e2e.host-build.yml)
+fi
+
+build_on_host() {
+  # `nuxt build`, not `pnpm build`: the latter regenerates the Prisma client that
+  # e2e:db:prepare is importing at the same time. Postinstall already generated it.
+  echo "=> Building the app on the host"
+  SOURCEMAP=false COMMIT_SHA=e2e NODE_OPTIONS=--max-old-space-size=8192 pnpm exec nuxt build
+}
+
 build_image() {
   if docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
     echo "=> Reusing existing Docker image $IMAGE_TAG (app source unchanged)"
@@ -44,16 +59,20 @@ build_image() {
     .
 }
 
-# The image build doesn't depend on the database, so run it alongside
-# infra startup + migrate/seed instead of after them.
-build_image > >(sed -u 's/^/[image] /') 2>&1 &
+# The build doesn't depend on the database, so run it alongside infra startup +
+# migrate/seed instead of after them.
+if [ "${E2E_HOST_BUILD:-}" = "1" ]; then
+  build_on_host > >(sed -u 's/^/[build] /') 2>&1 &
+else
+  build_image > >(sed -u 's/^/[build] /') 2>&1 &
+fi
 BUILD_PID=$!
 
 pnpm e2e:up:infra
 pnpm e2e:db:prepare
 
 if ! wait "$BUILD_PID"; then
-  echo "=> e2e app image build failed"
+  echo "=> e2e app build failed"
   exit 1
 fi
 
@@ -61,9 +80,9 @@ fi
 # retag :local between our build and `up`, which would swap the app under us.
 export E2E_APP_IMAGE="$IMAGE_TAG"
 
-if ! docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml up -d --wait app-e2e; then
+if ! "${COMPOSE[@]}" up -d --wait app-e2e; then
   echo "=> e2e stack failed to become healthy; dumping worker/app logs"
-  docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs worker-e2e 2>&1 || true
-  docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs app-e2e 2>&1 || true
+  "${COMPOSE[@]}" logs worker-e2e 2>&1 || true
+  "${COMPOSE[@]}" logs app-e2e 2>&1 || true
   exit 1
 fi

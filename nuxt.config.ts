@@ -208,6 +208,8 @@ export default defineNuxtConfig({
 
   nitro: {
     compressPublicAssets: true,
+    // Gzipping every server chunk just to print its size takes ~10s.
+    logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
@@ -494,7 +496,9 @@ export default defineNuxtConfig({
     }
   },
 
+  // SOURCEMAP=false is for throwaway builds (E2E): no client or server maps.
   sourcemap: {
+    server: process.env.SOURCEMAP !== 'false',
     client: process.env.SOURCEMAP === 'false' ? false : 'hidden'
   },
 

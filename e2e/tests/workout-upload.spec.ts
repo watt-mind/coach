@@ -7,6 +7,8 @@ import { createE2ePrisma } from '../helpers/db.ts'
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/coach_wattz_e2e'
 
+const UPLOADED_FILENAMES = ['e2e-endurance-test-ride.fit', 'e2e-duplicate-check.fit']
+
 test.describe('Workout Upload & FIT Ingestion Suite', () => {
   test.describe.configure({ mode: 'serial' })
 
@@ -26,8 +28,15 @@ test.describe('Workout Upload & FIT Ingestion Suite', () => {
 
   test.afterAll(async () => {
     if (athleteId && prisma) {
-      await prisma.workout.deleteMany({ where: { userId: athleteId } })
-      await prisma.fitFile.deleteMany({ where: { userId: athleteId } })
+      // Only this spec's own uploads: other specs share this athlete and run at
+      // the same time, so a blanket delete removes workouts they are asserting on.
+      const uploads = await prisma.fitFile.findMany({
+        where: { userId: athleteId, filename: { in: UPLOADED_FILENAMES } },
+        select: { id: true, workoutId: true }
+      })
+      const workoutIds = uploads.flatMap((file) => (file.workoutId ? [file.workoutId] : []))
+      await prisma.fitFile.deleteMany({ where: { id: { in: uploads.map((file) => file.id) } } })
+      await prisma.workout.deleteMany({ where: { id: { in: workoutIds } } })
     }
     if (cleanupPool) {
       await cleanupPool.end()

@@ -1,0 +1,24 @@
+# Overlay for docker-compose.e2e.yml: run the app and worker from this checkout
+# instead of from the app-e2e image. scripts/e2e-setup.sh adds it when
+# E2E_HOST_BUILD=1, after building .output on the host.
+#
+# For CI, where every run starts on a fresh VM and has already installed
+# node_modules: building and exporting the image repeated that install and took
+# about 4 of the job's 10 minutes. Linux only, since the native modules in
+# node_modules must match the container.
+services:
+  app-e2e:
+    image: node:24-slim
+    build: !reset null
+    working_dir: /app
+    # Not start.sh: its `prisma migrate deploy` needs openssl, which the slim image
+    # lacks, and e2e:db:prepare has already applied the migrations.
+    command: ['node', '.output/server/index.mjs']
+    volumes:
+      - .:/app
+
+  worker-e2e:
+    image: node:24-slim
+    working_dir: /app
+    volumes:
+      - .:/app

@@ -34,6 +34,14 @@ export default defineVitestConfig({
     environment: 'node',
     pool: 'threads',
     globals: true,
+    // Unbundled, date-fns is ~300 ES modules that every isolated test file loads
+    // again (~1s each). Prebundling cut the full run by about 30%.
+    deps: {
+      optimizer: {
+        ssr: { enabled: true, include: ['date-fns', 'date-fns-tz'] },
+        client: { enabled: true, include: ['date-fns', 'date-fns-tz'] }
+      }
+    },
     hookTimeout: 180_000,
     testTimeout: 30_000,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.claude/**'],
