@@ -62,6 +62,7 @@ const {
   stripAssistantToolOutputsWhenCanonicalToolMessagesExist
 } = await import('./turn-executor')
 const { chatTurnService } = await import('../services/chatTurnService')
+const { sendToUser } = await import('../ws-state')
 
 beforeEach(() => {
   dispatchTaskMock.mockReset()
@@ -447,6 +448,18 @@ describe('buildApprovedContinuationConfirmation', () => {
     expect(result).toContain('125g protein')
     expect(result).toContain('77g fat')
     expect(result).toContain('2150ml water')
+  })
+
+  it('never confirms a failed result', () => {
+    expect(
+      buildApprovedContinuationConfirmation('update_workout_notes', { error: 'Workout not found' })
+    ).toBe("I couldn't complete update workout notes: Workout not found")
+    expect(
+      buildApprovedContinuationConfirmation('create_template', {
+        success: false,
+        message: 'Template has unresolved target units.'
+      })
+    ).toContain('Template has unresolved target units.')
   })
 
   it('falls back to a generic completion message', () => {
@@ -926,6 +939,95 @@ describe('executeChatTurn approval continuation', () => {
 
     expect(executeToolMock).toHaveBeenCalledTimes(1)
     expect(streamTextMock).not.toHaveBeenCalled()
+  })
+
+  it('runs a queued turn with the answer the previous turn finished in the meantime', async () => {
+    const turnA = { id: 'turn-a', userMessageId: 'user-a', status: 'COMPLETED', metadata: {} }
+    const turnB = { id: 'turn-b', userMessageId: 'user-b', status: 'RECEIVED', metadata: {} }
+    const base = { files: null, metadata: {} }
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      { ...base, id: 'user-a', senderId: 'user-1', content: 'Create a workout', turn: turnA },
+      { ...base, id: 'answer-a', senderId: 'ai_agent', content: 'Created it.', turn: turnA },
+      { ...base, id: 'user-b', senderId: 'user-1', content: 'Move it to Friday', turn: turnB }
+    ])
+    const turn = {
+      ...(await prismaMock.chatTurn.findUnique()),
+      id: 'turn-b',
+      userMessageId: 'user-b',
+      metadata: {
+        request: {
+          content: 'Move it to Friday',
+          files: [{ url: 'https://files.test/b.png', mediaType: 'image/png' }],
+          messages: [
+            { id: 'user-b', role: 'user', parts: [{ type: 'text', text: 'Move it to Friday' }] }
+          ]
+        }
+      }
+    }
+    prismaMock.chatTurn.findUnique.mockResolvedValue(turn)
+
+    await expect(executeChatTurn('turn-b', 'run-1')).rejects.toThrow('model reached')
+
+    const modelInput = JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)
+    expect(modelInput.match(/Create a workout/g)).toHaveLength(1)
+    expect(modelInput.match(/Created it\./g)).toHaveLength(1)
+    expect(modelInput.match(/Move it to Friday/g)).toHaveLength(1)
+
+    const saved = vi.mocked(chatTurnService.tryStartExecution).mock.calls[0]?.[2]?.metadata as any
+    expect(saved.request.messages.map((message: any) => message.id)).toEqual([
+      'user-a',
+      'answer-a',
+      'user-b'
+    ])
+    expect(saved.request.files).toHaveLength(1)
+    // Later status updates of the same run must not put the old history back.
+    for (const call of vi.mocked(chatTurnService.updateStatusIfOwned).mock.calls) {
+      expect((call[3]?.metadata as any).request).toEqual(saved.request)
+    }
+  })
+
+  it('fails the turn at once when its history cannot be read', async () => {
+    vi.spyOn(chatTurnService, 'resolveExecutionRequest').mockRejectedValue(new Error('db down'))
+    const updateStatus = vi.spyOn(chatTurnService, 'updateStatus').mockResolvedValue({} as any)
+
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('db down')
+
+    expect(updateStatus).toHaveBeenCalledWith(
+      'turn-2',
+      'FAILED',
+      expect.objectContaining({ failureReason: 'Chat turn failed before execution.' })
+    )
+    expect(sendToUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ turnId: 'turn-2', status: 'FAILED', quotaExceeded: false })
+    )
+    expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
+  })
+
+  it('reports why an approved change was not made', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    executeToolMock.mockResolvedValue({ success: false, error: 'Planned workout not found.' })
+
+    await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+    const answers = vi
+      .mocked(chatTurnService.updateAssistantDraft)
+      .mock.calls.map(([draft]) => draft.content)
+    expect(answers.at(-1)).toBe(
+      "I couldn't complete delete planned workout: Planned workout not found."
+    )
+  })
+
+  it('fails the turn when an approved change throws', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    executeToolMock.mockRejectedValue(new Error('database down'))
+
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('database down')
+
+    expect(chatTurnService.updateAssistantDraft).not.toHaveBeenCalled()
+    expect(prismaMock.chatTurn.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) })
+    )
   })
 
   it('does not execute an approval for a draft the user cancelled with a text reply', async () => {

@@ -162,6 +162,7 @@ async function loadTriggerModules() {
     import('../../trigger/recalculate-training-load'),
     import('../../trigger/recommend-nutrition-meal'),
     import('../../trigger/recommend-today-activity'),
+    import('../../trigger/recover-stale-email-deliveries'),
     import('../../trigger/review-goals'),
     import('../../trigger/schedule-onboarding-drip'),
     import('../../trigger/send-email'),

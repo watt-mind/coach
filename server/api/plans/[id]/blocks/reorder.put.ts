@@ -2,6 +2,12 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
+import { isIntervalsEventId } from '../../../../utils/intervals'
+import {
+  isPlannedWorkoutSyncEnabled,
+  queueMovedPlannedWorkouts
+} from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
 
 const reorderSchema = z.object({
@@ -44,7 +50,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return await prisma.$transaction(async (tx) => {
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const syncEnabled = await isPlannedWorkoutSyncEnabled(user.id)
+
+  const movedPublishedIds = await prisma.$transaction(async (tx) => {
+    const publishedIds: string[] = []
+
     // 1. Update Orders (scoped to this plan)
     for (const b of blocks) {
       await trainingBlockRepository.updateMany(
@@ -55,12 +66,17 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Fetch reordered blocks to recalculate dates
-    const updatedBlocks = await trainingBlockRepository.list(planId!, {
-      orderBy: { order: 'asc' },
-      include: {
-        weeks: { orderBy: { weekNumber: 'asc' } }
-      }
-    })
+    // Read through the transaction so the new order is visible.
+    const updatedBlocks = await trainingBlockRepository.list(
+      planId!,
+      {
+        orderBy: { order: 'asc' },
+        include: {
+          weeks: { orderBy: { weekNumber: 'asc' } }
+        }
+      },
+      tx
+    )
 
     const currentCursor = new Date(plan.startDate!)
 
@@ -86,22 +102,58 @@ export default defineEventHandler(async (event) => {
           block.id
         )
 
-        // Update workouts
+        // Update workouts. Completed and past ones keep the date they had.
         const weekIds = block.weeks.map((w) => w.id)
-        if (weekIds.length > 0) {
+        const workouts = weekIds.length
+          ? await tx.plannedWorkout.findMany({
+              where: {
+                trainingWeekId: { in: weekIds },
+                date: { gte: today },
+                OR: [{ completed: false }, { completed: null }],
+                completionStatus: { not: 'COMPLETED' },
+                completedWorkouts: { none: {} }
+              },
+              select: { id: true, date: true, externalId: true }
+            })
+          : []
+        // Workouts moved into the past would stay there, also when the order is changed back.
+        const earliest = new Date(today)
+        earliest.setUTCDate(earliest.getUTCDate() - deltaDays)
+        if (workouts.some((w) => w.date < earliest)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This order would move upcoming workouts into the past.'
+          })
+        }
+        if (workouts.length > 0) {
           await tx.$executeRawUnsafe(
             `UPDATE "PlannedWorkout"
              SET "date" = "date" + interval '${interval}'
-             WHERE "trainingWeekId" = ANY($1)`,
-            weekIds
+             WHERE "id" = ANY($1)`,
+            workouts.map((w) => w.id)
           )
         }
+        publishedIds.push(
+          ...workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
+        )
       }
 
       // Move cursor forward by block duration
       currentCursor.setUTCDate(currentCursor.getUTCDate() + block.durationWeeks * 7)
     }
 
-    return { success: true }
+    // An import must not remove or move back these workouts before Intervals has the new dates.
+    if (syncEnabled && publishedIds.length > 0) {
+      await tx.plannedWorkout.updateMany({
+        where: { id: { in: publishedIds } },
+        data: { syncStatus: 'PENDING', modifiedLocally: true }
+      })
+    }
+
+    return publishedIds
   })
+
+  if (syncEnabled) await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+
+  return { success: true }
 })

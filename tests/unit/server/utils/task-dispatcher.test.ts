@@ -3,6 +3,7 @@ import { runs } from '@trigger.dev/sdk/v3'
 import {
   cancelTaskRun,
   dispatchTask,
+  dispatchTaskAndWait,
   getTaskDriver,
   getTaskStatus,
   isTaskRunningForUser,
@@ -10,7 +11,11 @@ import {
   parseTaskRunId
 } from '../../../../server/utils/task-dispatcher'
 import { mainTaskQueue } from '../../../../server/utils/queue'
-import { executeRegisteredTask, hasTaskHandler } from '../../../../server/utils/task-registry'
+import {
+  executeRegisteredTask,
+  getCurrentTaskExecution,
+  hasTaskHandler
+} from '../../../../server/utils/task-registry'
 import * as triggerCheck from '../../../../server/utils/trigger-check'
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -317,5 +322,20 @@ describe('Task Dispatcher Framework', () => {
         reason: 'ALREADY_RUNNING'
       })
     })
+  })
+
+  it('does not retry an awaited child task once its parent is past the deadline', async () => {
+    process.env.TASK_QUEUE_DRIVER = 'redis'
+    const error = new Error('Too late')
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({
+      taskId: 'parent',
+      signal: AbortSignal.abort(error)
+    })
+    vi.mocked(executeRegisteredTask).mockRejectedValue(error)
+
+    await expect(
+      dispatchTaskAndWait('ingest-strava', {}, { retry: { maxAttempts: 3 } })
+    ).resolves.toEqual({ ok: false, error })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
   })
 })

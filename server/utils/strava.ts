@@ -92,6 +92,49 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
   return updatedIntegration
 }
 
+/** Tells a rejected token apart from rejected app credentials, which leave the grant in place. */
+function isStravaTokenRejection(status: number, body: string): boolean {
+  if (status === 401) return !/"resource"\s*:\s*"Application"|invalid_client/i.test(body)
+  return status === 400 && /invalid_token|invalid_grant|(Access|Refresh)Token/i.test(body)
+}
+
+/**
+ * Asks Strava to revoke the authorization behind these tokens. Never throws; returns whether the
+ * authorization is gone, which is also true when Strava no longer accepts the token.
+ */
+export async function revokeStravaAuthorization(
+  integration: Pick<Integration, 'id' | 'accessToken' | 'refreshToken'>
+): Promise<boolean> {
+  const clientId = process.env.STRAVA_CLIENT_ID
+  const clientSecret = process.env.STRAVA_CLIENT_SECRET
+  const token = integration.refreshToken || integration.accessToken
+
+  if (!clientId || !clientSecret || !token) {
+    console.error('Strava revoke skipped, missing credentials for integration:', integration.id)
+    return false
+  }
+
+  try {
+    const response = await fetch('https://www.strava.com/oauth/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok || isStravaTokenRejection(response.status, await response.text())) return true
+    console.error(`Strava revoke failed (${response.status}) for integration:`, integration.id)
+  } catch (error) {
+    console.error(
+      `Strava revoke failed (${error instanceof Error ? error.name : 'unknown'}) for integration:`,
+      integration.id
+    )
+  }
+  return false
+}
+
 /**
  * Checks if a token is expired or about to expire (within 5 minutes)
  */

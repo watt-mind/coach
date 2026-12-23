@@ -1541,3 +1541,103 @@ describe('CW-95: garmin-backfill task surfaces backfill status to the platform',
     vi.restoreAllMocks()
   })
 })
+
+describe('Garmin power metrics do not depend on delivery order (CW-837)', () => {
+  const summary = {
+    summaryId: '555',
+    activityName: 'Evening ride',
+    activityType: 'CYCLING',
+    startTimeInSeconds: 1700000000,
+    durationInSeconds: 1800
+  }
+  const file = { activityId: 555, callbackURL: 'https://apis.garmin.com/file?id=555&token=t' }
+  const power = { averageWatts: 200, maxWatts: 500, normalizedPower: 220 }
+  let row: Record<string, any> | null
+  let fit: Record<string, any>
+  let streamUpsert: ReturnType<typeof vi.spyOn>
+
+  const steps = {
+    summary: () => GarminService.processActivities('user-1', [summary], { id: 'int-1' }),
+    fit: () => GarminService.processActivityFiles('user-1', [file], { id: 'int-1' })
+  }
+
+  beforeEach(async () => {
+    row = null
+    let hasFile = false
+    const session = {
+      start_time: new Date(1700000000000),
+      total_timer_time: 1800,
+      sport: 'cycling',
+      avg_power: 200,
+      max_power: 500,
+      normalized_power: 220
+    }
+    fit = { sessions: [session], records: [] }
+    prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
+    Object.assign(prismaMock, {
+      workout: {
+        findFirst: vi.fn(async () => row),
+        findUnique: vi.fn(async () => row),
+        update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
+      },
+      fitFile: {
+        findUnique: vi.fn(async () => (hasFile ? { id: 'file-1' } : null)),
+        upsert: vi.fn(async () => {
+          hasFile = true
+        })
+      }
+    })
+
+    const garmin = await import('../../../../../server/utils/garmin')
+    vi.spyOn(garmin, 'fetchGarminActivityFileByCallbackUrl').mockResolvedValue(Buffer.from('fit'))
+    const fitModule = await import('../../../../../server/utils/fit')
+    vi.spyOn(fitModule, 'parseFitFile').mockImplementation(async () => fit as any)
+    const { workoutRepository } =
+      await import('../../../../../server/utils/repositories/workoutRepository')
+    vi.spyOn(workoutRepository, 'upsert').mockImplementation((async (...args: any[]) => {
+      const defined = Object.entries(args[4]).filter(([, value]) => value !== undefined)
+      row = Object.assign(row ?? { id: 'workout-1' }, Object.fromEntries(defined))
+      return { record: row, isNew: false }
+    }) as any)
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockImplementation(async () => hasFile)
+    streamUpsert = vi.spyOn(workoutStreamRepository, 'upsert').mockResolvedValue({} as any)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    [['summary', 'fit', 'fit', 'summary']],
+    [['fit', 'summary', 'fit']]
+  ] as (keyof typeof steps)[][][])('stores them for %s', async (order) => {
+    for (const step of order) await steps[step]()
+
+    expect(row).toMatchObject({
+      ...power,
+      id: 'workout-1',
+      externalId: '555',
+      source: 'garmin',
+      title: 'Evening ride',
+      date: new Date(1700000000000)
+    })
+    expect(streamUpsert).toHaveBeenCalledTimes(1)
+    // The parsed file is released once it has been stored.
+    expect(fit.sessions).toHaveLength(0)
+  })
+
+  it('keeps existing power when the FIT file has none', async () => {
+    await steps.summary()
+    Object.assign(row!, power)
+    fit.sessions[0] = { sport: 'cycling', total_timer_time: 1800, avg_power: 0 }
+    await steps.fit()
+    expect(row).toMatchObject({ ...power, title: 'Evening ride' })
+  })
+
+  it('adds no power values when neither side has any', async () => {
+    await steps.summary()
+    fit.sessions[0] = { sport: 'cycling', total_timer_time: 1800 }
+    await steps.fit()
+    expect(Object.keys(row!)).not.toEqual(expect.arrayContaining(['averageWatts']))
+    expect(row).not.toHaveProperty('normalizedPower')
+  })
+})

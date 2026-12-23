@@ -12,7 +12,7 @@ import {
 } from '../server/utils/date'
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
-import { registerTaskHandler } from '../server/utils/task-registry'
+import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
 
 interface TrendAnalysisSection {
   executive_summary: string
@@ -315,8 +315,13 @@ async function calculateWorkoutSummary(userId: string, period: number, timezone:
 
 type GenerateScoreExplanationsPayload = { userId: string; force?: boolean }
 
-export async function runGenerateScoreExplanations(payload: GenerateScoreExplanationsPayload) {
+export async function runGenerateScoreExplanations(
+  payload: GenerateScoreExplanationsPayload,
+  context?: { runId?: string }
+) {
   const { userId, force } = payload
+  // A failed period is skipped, but nothing more may start once the task's deadline has passed.
+  const stopAtDeadline = () => getCurrentTaskExecution()?.signal?.throwIfAborted()
 
   logger.log('='.repeat(60))
   logger.log('🎯 GENERATING SCORE EXPLANATIONS (BATCHED)')
@@ -399,6 +404,7 @@ export async function runGenerateScoreExplanations(payload: GenerateScoreExplana
       }
       logger.log(`  ✅ ${period}d Nutrition Batch Complete`)
     } catch (error) {
+      stopAtDeadline()
       logger.error(`  ❌ ${period}d Nutrition Batch Failed:`, { error })
       results.failed += NUTRITION_METRICS.length
     }
@@ -472,17 +478,21 @@ export async function runGenerateScoreExplanations(payload: GenerateScoreExplana
       }
       logger.log(`  ✅ ${period}d Workout Batch Complete`)
     } catch (error) {
+      stopAtDeadline()
       logger.error(`  ❌ ${period}d Workout Batch Failed:`, { error })
       results.failed += WORKOUT_METRICS.length
     }
   }
 
   // --- TRIGGER RECOMMENDATIONS ---
+  stopAtDeadline()
   logger.log('\n🚀 Triggering Recommendation Generation...')
   await dispatchTask(
     'generate-recommendations',
     { userId },
     {
+      // A retry of this run must not start the recommendations again.
+      ...(context?.runId && { id: `score-explanations:${context.runId}` }),
       concurrencyKey: userId,
       tags: [`user:${userId}`]
     }
@@ -499,7 +509,9 @@ registerTaskHandler('generate-score-explanations', runGenerateScoreExplanations)
 
 export const generateScoreExplanationsTask = task({
   id: 'generate-score-explanations',
-  maxDuration: 600,
+  // Up to 8 AI calls in a row, each bounded by the 240s request timeout.
+  maxDuration: 2100,
   queue: userReportsQueue,
-  run: runGenerateScoreExplanations
+  run: (payload: GenerateScoreExplanationsPayload, { ctx }) =>
+    runGenerateScoreExplanations(payload, { runId: ctx.run.id })
 })

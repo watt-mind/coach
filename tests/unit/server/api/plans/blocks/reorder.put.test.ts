@@ -4,6 +4,10 @@ import { requireAuth } from '../../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../../server/utils/db'
 import { trainingPlanRepository } from '../../../../../../server/utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
+import {
+  isPlannedWorkoutSyncEnabled,
+  queueMovedPlannedWorkouts
+} from '../../../../../../server/utils/planned-workout-service'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params?.[name])
@@ -37,6 +41,16 @@ vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', (
     updateMany: vi.fn(),
     list: vi.fn()
   }
+}))
+
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  isPlannedWorkoutSyncEnabled: vi.fn(),
+  queueMovedPlannedWorkouts: vi.fn()
+}))
+
+vi.mock('../../../../../../server/utils/date', () => ({
+  getUserTimezone: vi.fn(async () => 'UTC'),
+  getUserLocalDate: vi.fn(() => new Date('2026-01-01T00:00:00.000Z'))
 }))
 
 const getHandler = async () => {
@@ -134,5 +148,132 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       { order: 1 },
       prisma
     )
+  })
+
+  it.each([true, false])('moves dates to follow the new order (sync on: %s)', async (syncOn) => {
+    vi.mocked(isPlannedWorkoutSyncEnabled).mockResolvedValue(syncOn)
+    const block = (id: string, startDate: string) => ({
+      id,
+      startDate: new Date(startDate),
+      durationWeeks: 2,
+      weeks: [{ id: `week-${id}` }]
+    })
+    const a = block('block-attacker-a', '2026-01-05T00:00:00.000Z')
+    const b = block('block-attacker-b', '2026-01-19T00:00:00.000Z')
+    const tx = {
+      $executeRawUnsafe: vi.fn(),
+      plannedWorkout: {
+        findMany: vi.fn(async ({ where }: any) => {
+          const weekId = where.trainingWeekId.in[0]
+          return [
+            { id: `published-${weekId}`, externalId: '101', date: new Date('2026-01-20') },
+            { id: `local-${weekId}`, externalId: 'ai_gen_1', date: new Date('2026-01-20') }
+          ]
+        }),
+        updateMany: vi.fn()
+      }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => {
+      const result = await fn(tx)
+      expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
+      return result
+    })
+    // Only the transaction client sees the uncommitted order.
+    vi.mocked(trainingBlockRepository.list).mockImplementation((async (
+      _planId: string,
+      _options: unknown,
+      client: unknown
+    ) => (client === tx ? [b, a] : [a, b])) as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'plan-attacker' },
+      body: {
+        blocks: [
+          { id: b.id, order: 0 },
+          { id: a.id, order: 1 }
+        ]
+      }
+    } as any)
+
+    expect(trainingBlockRepository.update).toHaveBeenCalledWith(
+      b.id,
+      { startDate: new Date('2026-01-05T00:00:00.000Z') },
+      tx
+    )
+    expect(trainingBlockRepository.update).toHaveBeenCalledWith(
+      a.id,
+      { startDate: new Date('2026-01-19T00:00:00.000Z') },
+      tx
+    )
+    const shifts = tx.$executeRawUnsafe.mock.calls.map(([sql, id]) => [
+      /"(TrainingWeek|PlannedWorkout)"/.exec(sql)![1],
+      /interval '(-?\d+) days'/.exec(sql)![1],
+      id
+    ])
+    expect(shifts).toEqual([
+      ['TrainingWeek', '-14', b.id],
+      ['PlannedWorkout', '-14', [`published-week-${b.id}`, `local-week-${b.id}`]],
+      ['TrainingWeek', '14', a.id],
+      ['PlannedWorkout', '14', [`published-week-${a.id}`, `local-week-${a.id}`]]
+    ])
+
+    // Completed and past workouts stay where they are.
+    expect(tx.plannedWorkout.findMany.mock.calls[0]![0].where).toEqual({
+      trainingWeekId: { in: [`week-${b.id}`] },
+      date: { gte: new Date('2026-01-01T00:00:00.000Z') },
+      OR: [{ completed: false }, { completed: null }],
+      completionStatus: { not: 'COMPLETED' },
+      completedWorkouts: { none: {} }
+    })
+
+    const published = [`published-week-${b.id}`, `published-week-${a.id}`]
+    if (syncOn) {
+      expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: published } },
+        data: { syncStatus: 'PENDING', modifiedLocally: true }
+      })
+      expect(queueMovedPlannedWorkouts).toHaveBeenCalledWith('attacker-1', published)
+    } else {
+      expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+      expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
+    }
+  })
+
+  it.each([
+    ['2026-01-14', 409],
+    ['2026-01-15', undefined]
+  ])('moves a workout on %s two weeks earlier (error: %s)', async (date, statusCode) => {
+    const block = (id: string, startDate: string) => ({
+      id,
+      startDate: new Date(startDate),
+      durationWeeks: 2,
+      weeks: [{ id: `week-${id}` }]
+    })
+    const tx = {
+      $executeRawUnsafe: vi.fn(),
+      plannedWorkout: {
+        findMany: vi.fn(async ({ where }: any) =>
+          where.trainingWeekId.in[0] === 'week-block-attacker-b'
+            ? [{ id: 'w', externalId: null, date: new Date(date) }]
+            : []
+        ),
+        updateMany: vi.fn()
+      }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(tx))
+    vi.mocked(trainingBlockRepository.list).mockResolvedValue([
+      block('block-attacker-b', '2026-01-19T00:00:00.000Z'),
+      block('block-attacker-a', '2026-01-05T00:00:00.000Z')
+    ] as any)
+
+    const handler = await getHandler()
+    const result = handler({
+      params: { id: 'plan-attacker' },
+      body: { blocks: [{ id: 'block-attacker-b', order: 0 }] }
+    } as any)
+
+    if (statusCode) await expect(result).rejects.toMatchObject({ statusCode })
+    else await expect(result).resolves.toEqual({ success: true })
   })
 })

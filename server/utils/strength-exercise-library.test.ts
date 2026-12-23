@@ -213,3 +213,34 @@ describe('strength exercise library utils', () => {
     })
   })
 })
+
+describe('exercise-only strength routines', () => {
+  const convert = (exercise: Record<string, unknown>) =>
+    normalizeStructuredStrengthBlocks(undefined, [{ name: 'Back Squat', ...exercise }])[0]!.steps[0]
+
+  it('keeps every set row and the sent load mode without a set count', () => {
+    const step = convert({
+      loadMode: 'weight_lb',
+      setRows: [
+        { value: '5', loadValue: '135' },
+        { value: '5', loadValue: '155' },
+        { value: '3', loadValue: '175' }
+      ]
+    })
+
+    expect(step.loadMode).toBe('weight_lb')
+    expect(step.setRows.map((row: any) => [row.value, row.loadValue])).toEqual([
+      ['5', '135'],
+      ['5', '155'],
+      ['3', '175']
+    ])
+  })
+
+  it('still expands a summary-only exercise and infers its load mode', () => {
+    const step = convert({ sets: 3, reps: '8', weight: '60 kg' })
+
+    expect(step.loadMode).toBe('weight_kg')
+    expect(step.setRows).toHaveLength(3)
+    expect(step.setRows[2]).toMatchObject({ value: '8', loadValue: '60 kg' })
+  })
+})

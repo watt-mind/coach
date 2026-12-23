@@ -64,7 +64,7 @@ async function reserveIdempotencyKey(params: {
   tokenId: string
   toolName: string
   idempotencyKey: string
-}) {
+}): Promise<McpToolCallResult | null> {
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
   try {
     await prisma.mcpIdempotencyKey.create({
@@ -161,19 +161,13 @@ export async function executeMcpTool(
   const argsHash = hashArgs(args)
 
   if (policy.mutates && idempotencyKey) {
-    const cachedHash = await reserveIdempotencyKey({
+    const cachedResult = await reserveIdempotencyKey({
       appId: ctx.appId,
       tokenId: ctx.tokenId,
       toolName,
       idempotencyKey
     })
-    if (cachedHash) {
-      try {
-        return JSON.parse(cachedHash)
-      } catch {
-        return mcpSuccessResult({ idempotentReplay: true })
-      }
-    }
+    if (cachedResult) return cachedResult
   }
 
   const audit = await prisma.mcpToolExecution.create({

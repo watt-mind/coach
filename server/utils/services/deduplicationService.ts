@@ -7,6 +7,8 @@ export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
   bestWorkoutId: string
   toDelete: string[]
+  /** The winner is a copy of a visible workout outside the group, so merging must not show it. */
+  keepWinnerHidden?: boolean
 }
 
 export interface MergeDuplicateGroupResult {
@@ -41,6 +43,18 @@ function isSameFitFile(w1: any, w2: any): boolean {
   return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
 }
 
+/** Follows duplicate links to the visible workout that stands for this one, if there is one. */
+function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
+  const seen = new Set<string>()
+  let current = workout
+  while (current?.isDuplicate) {
+    if (seen.has(current.id)) return undefined
+    seen.add(current.id)
+    current = workoutsById.get(current.duplicateOf)
+  }
+  return current
+}
+
 export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts.
@@ -49,6 +63,7 @@ export const deduplicationService = {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
     const legs = this.assignFitLegs(workouts)
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -89,19 +104,29 @@ export const deduplicationService = {
         scoredWorkouts.sort((a, b) => b.completenessScore - a.completenessScore)
 
         const bestWorkout = scoredWorkouts[0]
-        const toDelete = scoredWorkouts.slice(1).map((w) => w.id)
+        // The user may have merged the winner into a workout that is not in this group.
+        const primary = findVisiblePrimary(bestWorkout, workoutsById)
+        const keepWinnerHidden =
+          Boolean(primary) && !scoredWorkouts.some((w) => w.id === primary.id)
+        const toDelete = scoredWorkouts
+          .slice(1)
+          .filter((w) => !keepWinnerHidden || findVisiblePrimary(w, workoutsById) !== primary)
+          .map((w) => w.id)
 
         // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
         // This prevents re-surfacing resolved groups in the UI
-        const alreadyResolved = scoredWorkouts
-          .slice(1)
-          .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
+        // A hidden winner is not resolved: merging the group makes it visible again.
+        const alreadyResolved = keepWinnerHidden
+          ? toDelete.length === 0
+          : !bestWorkout.isDuplicate &&
+            scoredWorkouts.slice(1).every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
 
         if (!alreadyResolved) {
           groups.push({
             workouts: scoredWorkouts,
             bestWorkoutId: bestWorkout.id,
-            toDelete
+            toDelete,
+            ...(keepWinnerHidden ? { keepWinnerHidden } : {})
           })
         }
       }
@@ -449,7 +474,8 @@ export const deduplicationService = {
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
-    const updates: any = {}
+    // The winner may have been hidden as a duplicate by an earlier merge.
+    const updates: any = group.keepWinnerHidden ? {} : { isDuplicate: false, duplicateOf: null }
 
     // List of fields to check for merging
     const mergeFields = [

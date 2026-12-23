@@ -9,7 +9,7 @@ import {
   parseInternalAuthFailureReason
 } from '../internal-api-token'
 import { resolveEmailSubject } from '../email-i18n'
-import type { EmailAudience, EmailDeliveryStatus } from '@prisma/client'
+import type { EmailAudience, EmailDelivery, EmailDeliveryStatus } from '@prisma/client'
 
 /**
  * Statuses that mean Resend already accepted/processed the send. A delivery
@@ -26,6 +26,23 @@ const ALREADY_DISPATCHED_STATUSES: EmailDeliveryStatus[] = [
   'UNSUBSCRIBED',
   'SUPPRESSED'
 ]
+
+/** A `SENDING` row not updated for this long belongs to a worker that died. */
+const STALE_SENDING_MS = 15 * 60 * 1000
+
+/**
+ * Oldest delivery that may be sent again automatically. Resend deduplicates an idempotency key for
+ * 24 hours; after that a second send of an email it already accepted would reach the recipient.
+ */
+const STALE_SENDING_RETRY_MAX_AGE_MS = 23 * 60 * 60 * 1000
+
+/** `errorCode` of an interrupted delivery that is too old to be sent again automatically. */
+export const STALE_SENDING_EXPIRED = 'STALE_SENDING_EXPIRED'
+
+const STALE_RECOVERY_BATCH_SIZE = 50
+
+/** Pause between recovered emails: Resend accepts two requests per second by default. */
+const STALE_RECOVERY_SEND_INTERVAL_MS = 600
 
 /**
  * Resend error codes that indicate a permanent, non-retryable failure
@@ -125,6 +142,70 @@ export function isEmailDeliveryIdempotencyKeyConflict(dbError: any): boolean {
   return Array.isArray(fields) && fields.includes('idempotencyKey')
 }
 
+/** Network errors, rate limits and provider faults are worth another try, a rejected email is not. */
+function isRetryableDispatchError(error: unknown) {
+  return error instanceof EmailDispatchError ? error.retryable : true
+}
+
+/**
+ * Sends a delivery with a body that the caller has claimed (`SENDING`) and stores the result. With
+ * `keepRetryable` a failure that may pass leaves it `SENDING`, for the next recovery to pick up.
+ */
+async function sendClaimedDelivery(
+  resend: NonNullable<ReturnType<typeof getResend>>,
+  delivery: EmailDelivery,
+  { keepRetryable = false } = {}
+) {
+  try {
+    const from =
+      delivery.fromEmail || process.env.MAIL_FROM_ADDRESS || 'Coach Watts <onboarding@resend.dev>'
+
+    const response = await resend.emails.send(
+      {
+        from,
+        to: delivery.toEmail,
+        subject: delivery.subject,
+        html: delivery.htmlBody!,
+        text: delivery.textBody || undefined,
+        replyTo: delivery.replyToEmail || undefined
+      },
+      // Keyed by our own delivery id: if this exact dispatch attempt is
+      // retried (e.g. the response was lost after Resend already accepted
+      // the email), Resend will not send a second copy.
+      { idempotencyKey: delivery.id }
+    )
+
+    if (response.error) {
+      throw classifyResendError(response.error)
+    }
+
+    // 2. Success
+    return await prisma.emailDelivery.update({
+      where: { id: delivery.id },
+      data: {
+        status: 'SENT',
+        providerMessageId: response.data?.id,
+        sentAt: new Date(),
+        errorCode: null,
+        errorMessage: null
+      }
+    })
+  } catch (error: any) {
+    console.error(`[EmailDeliveryService] Dispatch failed for ${delivery.id}:`, error)
+
+    // 3. Mark as FAILED
+    await prisma.emailDelivery.update({
+      where: { id: delivery.id },
+      data: {
+        ...(keepRetryable && isRetryableDispatchError(error) ? {} : { status: 'FAILED' as const }),
+        errorMessage: error.message
+      }
+    })
+
+    throw error
+  }
+}
+
 export const EmailDeliveryService = {
   /**
    * Dispatches a queued or failed email delivery record via Resend.
@@ -170,53 +251,70 @@ export const EmailDeliveryService = {
       throw new Error('Email is already being sent or state changed')
     }
 
-    try {
-      const from =
-        delivery.fromEmail || process.env.MAIL_FROM_ADDRESS || 'Coach Watts <onboarding@resend.dev>'
+    return await sendClaimedDelivery(resend, delivery)
+  },
 
-      const response = await resend.emails.send(
-        {
-          from,
-          to: delivery.toEmail,
-          subject: delivery.subject,
-          html: delivery.htmlBody,
-          text: delivery.textBody || undefined,
-          replyTo: delivery.replyToEmail || undefined
-        },
-        // Keyed by our own delivery id: if this exact dispatch attempt is
-        // retried (e.g. the response was lost after Resend already accepted
-        // the email), Resend will not send a second copy.
-        { idempotencyKey: deliveryId }
-      )
+  /**
+   * Finishes deliveries whose worker died between claiming them and storing the result. Resend may
+   * already have accepted them, so they are sent again only while it still deduplicates their key.
+   */
+  async recoverStaleDeliveries() {
+    const now = Date.now()
+    const staleBefore = new Date(now - STALE_SENDING_MS)
+    const expiredBefore = new Date(now - STALE_SENDING_RETRY_MAX_AGE_MS)
+    const stale = { status: 'SENDING' as const, updatedAt: { lte: staleBefore } }
 
-      if (response.error) {
-        throw classifyResendError(response.error)
+    const { count: expired } = await prisma.emailDelivery.updateMany({
+      where: { ...stale, createdAt: { lte: expiredBefore } },
+      data: {
+        status: 'FAILED',
+        errorCode: STALE_SENDING_EXPIRED,
+        errorMessage:
+          'Sending was interrupted and it is unknown whether the email went out. It is too old to be sent again automatically.'
+      }
+    })
+
+    const deliveries = await prisma.emailDelivery.findMany({
+      where: { ...stale, createdAt: { gt: expiredBefore }, htmlBody: { not: null } },
+      orderBy: { createdAt: 'asc' },
+      take: STALE_RECOVERY_BATCH_SIZE
+    })
+    let sent = 0
+    let failed = 0
+    if (deliveries.length > 0) {
+      const resend = getResend()
+      if (!resend) {
+        throw new Error('Resend is not configured (RESEND_API_KEY missing)')
       }
 
-      // 2. Success
-      return await prisma.emailDelivery.update({
-        where: { id: deliveryId },
-        data: {
-          status: 'SENT',
-          providerMessageId: response.data?.id,
-          sentAt: new Date(),
-          errorMessage: null
+      for (const [index, delivery] of deliveries.entries()) {
+        if (index > 0) {
+          await new Promise((resolve) => setTimeout(resolve, STALE_RECOVERY_SEND_INTERVAL_MS))
         }
-      })
-    } catch (error: any) {
-      console.error(`[EmailDeliveryService] Dispatch failed for ${deliveryId}:`, error)
 
-      // 3. Mark as FAILED
-      await prisma.emailDelivery.update({
-        where: { id: deliveryId },
-        data: {
-          status: 'FAILED',
-          errorMessage: error.message
+        // The new `updatedAt` makes a concurrent recovery miss the row. Its age is checked again
+        // because earlier sends in this loop take time.
+        const claim = await prisma.emailDelivery.updateMany({
+          where: {
+            id: delivery.id,
+            ...stale,
+            createdAt: { gt: new Date(Date.now() - STALE_SENDING_RETRY_MAX_AGE_MS) }
+          },
+          data: { status: 'SENDING', updatedAt: new Date(), errorMessage: null }
+        })
+        if (claim.count === 0) continue
+
+        try {
+          await sendClaimedDelivery(resend, delivery, { keepRetryable: true })
+          sent++
+        } catch {
+          // Logged and stored on the row.
+          failed++
         }
-      })
-
-      throw error
+      }
     }
+
+    return { expired, sent, failed }
   },
 
   async runSendEmail(
@@ -446,6 +544,17 @@ export const EmailDeliveryService = {
           }
         }
 
+        if (existing.errorCode === STALE_SENDING_EXPIRED) {
+          // It may have gone out already; only an admin may send it again.
+          return {
+            success: false,
+            deliveryId: existing.id,
+            skipped: true,
+            reason: STALE_SENDING_EXPIRED,
+            status: existing.status
+          }
+        }
+
         // The earlier attempt for this run never actually succeeded
         // (QUEUED/SENDING/FAILED) - resume dispatch against that same row
         // instead of silently reporting success.
@@ -464,9 +573,7 @@ export const EmailDeliveryService = {
       const sent = await EmailDeliveryService.dispatch(delivery.id)
       return { success: true, deliveryId: sent.id, status: 'SENT' }
     } catch (dispatchError: any) {
-      const retryable = dispatchError instanceof EmailDispatchError ? dispatchError.retryable : true
-
-      if (!retryable) {
+      if (!isRetryableDispatchError(dispatchError)) {
         // Permanent failure (invalid recipient, malformed content, bad
         // config) - retrying would just fail the same way again, so report
         // it without throwing (no Trigger.dev retry).

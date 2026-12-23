@@ -36,6 +36,7 @@ import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
+import { getToolResultError } from './tool-execution'
 import {
   classifyChatSkills,
   composeSkillInstructions,
@@ -324,6 +325,11 @@ export function findApprovedToolContinuation(messages: any[]) {
 }
 
 export function buildApprovedContinuationConfirmation(toolName: string, result: any) {
+  const error = getToolResultError(result)
+  if (error) {
+    return `I couldn't complete ${toolName.replaceAll('_', ' ')}: ${error}`
+  }
+
   const baseMessage =
     typeof result?.message === 'string' && result.message.trim().length > 0
       ? result.message.trim()
@@ -416,7 +422,7 @@ function getToolResultPayload(toolResult: any) {
 
 function isSuccessfulToolResult(toolResult: any) {
   const payload = getToolResultPayload(toolResult)
-  return !!payload && !payload.error && payload.success !== false
+  return !!payload && !getToolResultError(payload)
 }
 
 export function hasSuccessfulMutatingToolResult(toolResults: any[]) {
@@ -799,6 +805,40 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   }
   const activeTurn = turn
 
+  const failBeforeExecution = async (reason: string, quotaExceeded = false) => {
+    const finishedAt = new Date()
+
+    await chatTurnService
+      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
+        finishedAt,
+        failureReason: reason
+      })
+      .catch(() => null)
+
+    await sendToUser(turn.userId, {
+      type: 'chat_turn_status',
+      roomId: turn.roomId,
+      turnId: turn.id,
+      status: CHAT_TURN_STATUS.FAILED,
+      reason: 'turn_failed',
+      failureReason: reason,
+      quotaExceeded
+    }).catch(() => null)
+  }
+
+  // Saved together with the start of the execution below, so only the owning run stores it.
+  const resolvedRequest = await chatTurnService
+    .resolveExecutionRequest(turn)
+    .catch(async (error: unknown) => {
+      await failBeforeExecution('Chat turn failed before execution.')
+      throw error
+    })
+  if (resolvedRequest) {
+    turn.metadata = chatTurnService.mergeTurnMetadata(turn, {
+      request: resolvedRequest
+    }) as typeof turn.metadata
+  }
+
   const requestSnapshot = chatTurnService.getRequestSnapshot(turn)
   const submittedMessages = Array.isArray(requestSnapshot.messages) ? requestSnapshot.messages : []
   const lastMessage = submittedMessages[submittedMessages.length - 1]
@@ -868,24 +908,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         : error instanceof Error
           ? error.message
           : 'Chat turn failed before execution.'
-    const finishedAt = new Date()
-
-    await chatTurnService
-      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
-        finishedAt,
-        failureReason: reason
-      })
-      .catch(() => null)
-
-    await sendToUser(turn.userId, {
-      type: 'chat_turn_status',
-      roomId: turn.roomId,
-      turnId: turn.id,
-      status: CHAT_TURN_STATUS.FAILED,
-      reason: 'turn_failed',
-      failureReason: reason,
-      quotaExceeded: error?.statusCode === 429
-    }).catch(() => null)
+    await failBeforeExecution(reason, error?.statusCode === 429)
 
     throw error
   }

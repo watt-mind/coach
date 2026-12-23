@@ -509,8 +509,11 @@
     updatedStep.type = localType.value
     updatedStep.reps = localReps.value
     updatedStep.cadence = localCadence.value
-    updatedStep.durationSeconds = localDurationMin.value * 60
-    updatedStep.duration = updatedStep.durationSeconds
+    // The input holds rounded minutes, so only a changed value may overwrite the seconds.
+    if (localDurationMin.value !== (props.step._durationMin || 0)) {
+      updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)
+      updatedStep.duration = updatedStep.durationSeconds
+    }
 
     // Internal state for editor
     updatedStep._durationMin = localDurationMin.value

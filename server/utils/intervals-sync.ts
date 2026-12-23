@@ -458,7 +458,7 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
     }
 
     // Attempt sync
-    const payload = hydrateQueuedSyncPayload(queueItem.payload)
+    let payload = hydrateQueuedSyncPayload(queueItem.payload)
 
     if (queueItem.entityType === 'planned_workout') {
       switch (queueItem.operation) {
@@ -510,10 +510,40 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
           break
       }
     } else if (queueItem.entityType === 'racing_event') {
+      if (queueItem.operation !== 'DELETE') {
+        // The event may have been edited or deleted since the operation was queued.
+        payload = await prisma.event.findUnique({ where: { id: queueItem.entityId } })
+        if (!payload) {
+          const superseded = await prisma.syncQueue.updateMany({
+            where: claimWhere,
+            data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+          })
+          return superseded.count > 0
+        }
+      }
       switch (queueItem.operation) {
-        case 'CREATE':
-          await createIntervalsEvent(integration, payload)
+        case 'CREATE': {
+          const created = await createIntervalsEvent(integration, payload)
+          const externalId = String(created?.id ?? '')
+          if (!isIntervalsEventId(externalId)) {
+            throw new Error('Intervals.icu returned no event ID')
+          }
+          try {
+            await prisma.event.update({
+              where: { id: queueItem.entityId },
+              data: { externalId, source: 'intervals' }
+            })
+          } catch (error) {
+            // Nothing local points at the new event, and the retry creates another one.
+            try {
+              await deleteIntervalsEvent(integration, externalId)
+            } catch (cleanupError) {
+              console.error(`Failed to take back Intervals.icu event ${externalId}:`, cleanupError)
+            }
+            throw error
+          }
           break
+        }
         case 'UPDATE':
           if (isIntervalsEventId(payload.externalId)) {
             await updateIntervalsEvent(integration, payload.externalId, payload)

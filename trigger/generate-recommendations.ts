@@ -486,7 +486,12 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
   logger.log('🕵️ Running Deduplication Check')
 
   // Fetch fresh active recommendations (including newly created ones)
-  const freshActiveRecs = await recommendationRepository.getActive(userId)
+  // From here on a failure must not fail the run: everything is saved, and a retry would add another
+  // batch of recommendations.
+  const freshActiveRecs = await recommendationRepository.getActive(userId).catch((error) => {
+    logger.warn('Could not load recommendations for deduplication', { userId, error })
+    return []
+  })
   const createdNewRecommendations = (new_recommendations?.length || 0) > 0
 
   if (freshActiveRecs.length > 1 && createdNewRecommendations) {
@@ -516,31 +521,35 @@ JSON object with 'ids_to_dismiss' array (string IDs). If no duplicates or only p
       required: ['ids_to_dismiss']
     }
 
-    const dedupResponse = await generateStructuredAnalysis<{ ids_to_dismiss: string[] }>(
-      dedupPrompt,
-      dedupSchema,
-      aiSettings.aiModelPreference,
-      {
-        userId,
-        operation: 'deduplicate_recommendations',
-        entityType: 'RecommendationBatch'
+    try {
+      const dedupResponse = await generateStructuredAnalysis<{ ids_to_dismiss: string[] }>(
+        dedupPrompt,
+        dedupSchema,
+        aiSettings.aiModelPreference,
+        {
+          userId,
+          operation: 'deduplicate_recommendations',
+          entityType: 'RecommendationBatch'
+        }
+      )
+
+      let { ids_to_dismiss } = dedupResponse
+
+      // Safety: filter out any pinned items from dismissal, just in case AI missed instructions
+      const pinnedIds = new Set(freshActiveRecs.filter((r) => r.isPinned).map((r) => r.id))
+      ids_to_dismiss = ids_to_dismiss.filter((id) => !pinnedIds.has(id))
+
+      if (ids_to_dismiss && ids_to_dismiss.length > 0) {
+        await recommendationRepository.updateMany(userId, ids_to_dismiss, {
+          status: 'DISMISSED',
+          completedAt: new Date()
+        })
+        logger.log(`Sweep completed: Dismissed ${ids_to_dismiss.length} redundant recommendations`)
+      } else {
+        logger.log('✨ No redundant items found (or all kept due to focus)')
       }
-    )
-
-    let { ids_to_dismiss } = dedupResponse
-
-    // Safety: filter out any pinned items from dismissal, just in case AI missed instructions
-    const pinnedIds = new Set(freshActiveRecs.filter((r) => r.isPinned).map((r) => r.id))
-    ids_to_dismiss = ids_to_dismiss.filter((id) => !pinnedIds.has(id))
-
-    if (ids_to_dismiss && ids_to_dismiss.length > 0) {
-      await recommendationRepository.updateMany(userId, ids_to_dismiss, {
-        status: 'DISMISSED',
-        completedAt: new Date()
-      })
-      logger.log(`Sweep completed: Dismissed ${ids_to_dismiss.length} redundant recommendations`)
-    } else {
-      logger.log('✨ No redundant items found (or all kept due to focus)')
+    } catch (error) {
+      logger.warn('Deduplication failed, keeping all recommendations', { userId, error })
     }
   } else {
     logger.log('Skipping deduplication sweep (no new recommendations created this run)')
@@ -560,7 +569,8 @@ registerTaskHandler('generate-recommendations', runGenerateRecommendations)
 
 export const generateRecommendationsTask = task({
   id: 'generate-recommendations',
-  maxDuration: 300,
+  // Two AI calls in a row, each bounded by the 240s request timeout.
+  maxDuration: 600,
   queue: userReportsQueue,
   run: runGenerateRecommendations
 })

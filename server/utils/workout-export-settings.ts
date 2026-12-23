@@ -1,6 +1,7 @@
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
 
 export type PlannedWorkoutExportSource = {
+  type?: string | null
   lastGenerationSettingsSnapshot?: unknown
   createdFromSettingsSnapshot?: unknown
   structuredWorkout?: unknown

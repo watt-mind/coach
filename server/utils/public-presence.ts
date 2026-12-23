@@ -37,6 +37,14 @@ function parseOrThrow<T>(schema: z.ZodSchema<T>, input: unknown, fallback: strin
   return result.data
 }
 
+/** Editors send an emptied field as a blank string, which clears the link. */
+const clearableUrlSchema = z
+  .string()
+  .refine((value) => !value.trim() || z.string().url().safeParse(value).success, 'Invalid url')
+  .transform((value) => (value.trim() ? value : null))
+  .nullable()
+  .optional()
+
 const publicSocialLinkSchema = z.object({
   label: z.string().trim().min(1).max(60),
   url: z.string().url()
@@ -283,8 +291,8 @@ export const coachPublicProfileSchema = z.object({
     headline: z.string().max(200).nullable().optional(),
     coachingBrand: z.string().max(160).nullable().optional(),
     location: z.string().max(160).nullable().optional(),
-    websiteUrl: z.string().url().nullable().optional(),
-    ctaUrl: z.string().url().nullable().optional(),
+    websiteUrl: clearableUrlSchema,
+    ctaUrl: clearableUrlSchema,
     bio: z.string().max(4000).nullable().optional(),
     visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
     socialLinks: z.array(publicSocialLinkSchema).max(6).default([]),
@@ -309,7 +317,7 @@ export const athletePublicProfileSchema = z.object({
     displayName: z.string().max(120).nullable().optional(),
     headline: z.string().max(200).nullable().optional(),
     location: z.string().max(160).nullable().optional(),
-    websiteUrl: z.string().url().nullable().optional(),
+    websiteUrl: clearableUrlSchema,
     bio: z.string().max(4000).nullable().optional(),
     visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
     socialLinks: z.array(publicSocialLinkSchema).max(6).default([]),

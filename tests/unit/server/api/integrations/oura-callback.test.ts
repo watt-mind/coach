@@ -63,7 +63,7 @@ describe('Oura OAuth callback scope persistence (CW-217)', () => {
     vi.stubGlobal('prisma', prismaMock)
 
     vi.mocked(getServerSession).mockResolvedValue({
-      user: { email: 'athlete@example.com' }
+      user: { id: 'user-1', email: 'athlete@example.com' }
     } as any)
 
     vi.mocked(fetchOuraPersonalInfo).mockResolvedValue({
@@ -98,7 +98,7 @@ describe('Oura OAuth callback scope persistence (CW-217)', () => {
     const handler = await getCallbackHandler()
     const event: any = {
       query: { code: 'auth-code', state: 'oauth-state' },
-      cookies: { oura_oauth_state: 'oauth-state' },
+      cookies: { oura_oauth_state: 'oauth-state', oura_oauth_user: 'user-1' },
       deletedCookies: []
     }
 
@@ -131,7 +131,7 @@ describe('Oura OAuth callback scope persistence (CW-217)', () => {
     const handler = await getCallbackHandler()
     const event: any = {
       query: { code: 'auth-code', state: 'oauth-state' },
-      cookies: { oura_oauth_state: 'oauth-state' },
+      cookies: { oura_oauth_state: 'oauth-state', oura_oauth_user: 'user-1' },
       deletedCookies: []
     }
 

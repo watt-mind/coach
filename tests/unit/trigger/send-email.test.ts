@@ -273,6 +273,28 @@ describe('sendEmailTask', () => {
     expect(result).toEqual({ success: true, deliveryId: 'delivery-failed', status: 'SENT' })
   })
 
+  it('should not resend a duplicate whose interrupted send is too old (CW-1021)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailDelivery.create).mockRejectedValue({
+      code: 'P2002',
+      meta: { target: ['idempotencyKey'] }
+    })
+    vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue({
+      id: 'delivery-expired',
+      status: 'FAILED',
+      errorCode: 'STALE_SENDING_EXPIRED'
+    } as any)
+    const dispatchSpy = vi.spyOn(EmailDeliveryService, 'dispatch')
+    dispatchSpy.mockClear()
+
+    const result = await EmailDeliveryService.runSendEmail(mockPayload, { runId: 'run_1' })
+
+    expect(result).toMatchObject({ success: false, skipped: true, reason: 'STALE_SENDING_EXPIRED' })
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
   it('should default the idempotency key to the Trigger.dev run id when the caller does not supply one', async () => {
     // Same scenario as above, but relying on the runId fallback (as
     // trigger/send-email.ts passes ctx.run.id) instead of an explicit

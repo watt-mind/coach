@@ -70,8 +70,12 @@ export async function executeRegisteredTask(
   if (!handler) {
     throw new Error(`[TaskRegistry] No handler registered for task: ${taskId}`)
   }
-  return await executionStorage.run(
+  context?.signal?.throwIfAborted()
+  const result = await executionStorage.run(
     { taskId, runId: context?.runId, signal: context?.signal },
     () => handler(payload, context)
   )
+  // A handler that ran past its deadline did not succeed, even when it ignored the signal.
+  context?.signal?.throwIfAborted()
+  return result
 }

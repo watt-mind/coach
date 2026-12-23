@@ -8,6 +8,7 @@ import {
   createWebhookClaimFailureTracker,
   drainClaimedWebhookLogs,
   handleMainTaskFailure,
+  processMainTaskJob,
   processPolarWebhookJob,
   queueGarminAdminRetry,
   registerScheduledTasks,
@@ -25,8 +26,10 @@ import {
   IntegrationAuthError,
   IntegrationProviderError
 } from '../../../server/utils/integration-errors'
+import { registerTaskHandler } from '../../../server/utils/task-registry'
 
-const { dispatchTask, findIntegration, updateWebhookStatus } = vi.hoisted(() => ({
+const { dispatchTask, findIntegration, publishRunUpdate, updateWebhookStatus } = vi.hoisted(() => ({
+  publishRunUpdate: vi.fn().mockResolvedValue(undefined),
   dispatchTask: vi.fn(),
   findIntegration: vi.fn(),
   updateWebhookStatus: vi.fn()
@@ -34,6 +37,9 @@ const { dispatchTask, findIntegration, updateWebhookStatus } = vi.hoisted(() => 
 vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   dispatchTask
+}))
+vi.mock('../../../server/utils/task-run-events', () => ({
+  publishTaskRunUpdateEvent: publishRunUpdate
 }))
 vi.mock('../../../server/utils/webhook-logger', () => ({
   logWebhookRequest: vi.fn(),
@@ -602,6 +608,82 @@ describe('Main task worker failure reporting', () => {
 
     expect(capture).toHaveBeenCalledTimes(4)
     expect(job).toEqual(before)
+  })
+})
+
+describe('Main task worker deadline', () => {
+  const handler = vi.fn()
+  registerTaskHandler('test-deadline', handler)
+
+  const makeJob = (attemptsMade = 0, maxDuration: number | undefined = 2) =>
+    ({
+      id: 'job-1',
+      name: 'test-deadline',
+      timestamp: 0,
+      attemptsMade,
+      opts: { attempts: 2 },
+      data: { payload: {}, options: { maxDuration, tags: ['user:user-1'] } }
+    }) as unknown as Job
+  const runNow = (_key: string | undefined, _limit: number, work: () => Promise<any>) => work()
+  const publishedStatuses = () => publishRunUpdate.mock.calls.map((call) => call[3].status)
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    handler.mockReset()
+    publishRunUpdate.mockClear()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    [0, 'REATTEMPTING'],
+    [1, 'FAILED']
+  ])('reports attempt %i that ends after its deadline as %s', async (attemptsMade, status) => {
+    handler.mockImplementation(async () => {
+      await sleep(3_000)
+      return 'late'
+    })
+
+    const run = processMainTaskJob(makeJob(attemptsMade), runNow)
+    const failed = expect(run).rejects.toThrow('Task test-deadline exceeded its time limit of 2s')
+    await vi.advanceTimersByTimeAsync(3_000)
+    await failed
+
+    expect(publishedStatuses()).toEqual(['EXECUTING', status])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('completes a task that ends in time and clears its timer', async () => {
+    handler.mockResolvedValue('done')
+
+    await expect(processMainTaskJob(makeJob(), runNow)).resolves.toBe('done')
+
+    expect(publishedStatuses()).toEqual(['EXECUTING', 'COMPLETED'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('clears the timer when the task fails', async () => {
+    handler.mockRejectedValue(new Error('boom'))
+
+    await expect(processMainTaskJob(makeJob(), runNow)).rejects.toThrow('boom')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not count the wait for a free slot', async () => {
+    handler.mockResolvedValue('done')
+
+    const run = processMainTaskJob(makeJob(), async (_key, _limit, work) => {
+      await sleep(5_000)
+      return work()
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await expect(run).resolves.toBe('done')
   })
 })
 

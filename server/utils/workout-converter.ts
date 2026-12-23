@@ -3,6 +3,7 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -159,6 +160,34 @@ function downloadSeconds(step: WorkoutStep, thresholdPace: number | undefined) {
   })
 }
 
+// The pace target of a step as a speed window in m/s, if it can be expressed as one.
+function downloadSpeed(pace: WorkoutStep['pace']) {
+  if (pace?.units !== 'm/s') return null
+  const low = pace.range?.start ?? pace.value ?? 0
+  const high = pace.range?.end ?? pace.value ?? 0
+  if (!(low > 0 && high > 0)) return null
+  // A single pace becomes a window of 2% on each side, like the window around a power value.
+  if (low === high) return { low: low * 0.98, high: high * 1.02 }
+  return { low: Math.min(low, high), high: Math.max(low, high) }
+}
+
+// FIT reads a power target of 0-1000 as a percentage of FTP and anything above as watts + 1000.
+const FIT_WATTS_OFFSET = 1000
+
+// A window from 0 to 0 stays 0 (0% of FTP); 1000 itself would mean ten times the FTP.
+function fitPowerWindow(low: number, high: number) {
+  if (low <= 0 && high <= 0) return { low: 0, high: 0 }
+  const encode = (watts: number) => FIT_WATTS_OFFSET + Math.max(1, Math.round(watts))
+  return { low: encode(low), high: encode(high) }
+}
+
+function fitSport(type: string | undefined) {
+  const sport = normalizeWorkoutSport(type)
+  if (sport === 'run') return 'running'
+  if (sport === 'swim') return 'swimming'
+  return 'cycling'
+}
+
 function assertHasPowerTargets(workout: WorkoutData) {
   const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
   if (workout.steps.some(hasPower)) return
@@ -270,7 +299,7 @@ export const WorkoutConverter = {
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
       wkt_name: workout.title.substring(0, 15), // Max chars often limited
-      sport: 'cycling',
+      sport: fitSport(workout.type),
       sub_sport: 'generic',
       num_valid_steps: steps.length
     })
@@ -280,21 +309,26 @@ export const WorkoutConverter = {
       // Safely access power
       const converted = downloadPower(step.power, workout.ftp, true)
       const power = converted || { value: 0, range: undefined }
-      const isRamp = !!power.range
 
       // Target Value: Power
-      // 1000 = 100% FTP?
       // According to FIT SDK, 'power' steps typically use:
       // target_type: 'power_3s' or 'power_10s' or 'power_30s' or 'power_lap'
       // BUT for workout steps, we define intensity target.
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
-      let targetType: 'power' | 'heart_rate' | 'open' = 'power' // 4
+      let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
       let customTargetValueLow = 0
       let customTargetValueHigh = 0
 
-      // Check if HR based
-      if (!converted || (!power.value && !power.range && step.heartRate)) {
+      // Pace is used when the step has no power target that can be written.
+      const speed = step.power && converted ? null : downloadSpeed(step.pace)
+
+      if (speed) {
+        targetType = 'speed' // 0
+        // Raw FIT units: millimetres per second.
+        customTargetValueLow = Math.round(speed.low * 1000)
+        customTargetValueHigh = Math.round(speed.high * 1000)
+      } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
         // targetType = 'heart_rate'; // 1
 
         // HR values are typically BPM in FIT files, or % max HR?
@@ -308,16 +342,13 @@ export const WorkoutConverter = {
         targetType = 'open' // 2
       } else {
         // Power has already been converted to absolute watts.
-        if (isRamp && power.range) {
-          customTargetValueLow = Math.round(power.range.start ?? 0)
-          customTargetValueHigh = Math.round(power.range.end ?? 0)
-        } else {
-          // Steady: Low and High define the zone window.
-          // Usually target - 5% to target + 5%
-          const val = power.value || 0
-          customTargetValueLow = val === 0 ? 0 : Math.round(val - 10)
-          customTargetValueHigh = val === 0 ? 0 : Math.round(val + 10)
-        }
+        // A steady target becomes a window of 10 W on each side.
+        const val = power.value || 0
+        const target = power.range
+          ? fitPowerWindow(power.range.start ?? 0, power.range.end ?? 0)
+          : fitPowerWindow(val && val - 10, val && val + 10)
+        customTargetValueLow = target.low
+        customTargetValueHigh = target.high
       }
 
       const seconds = step.durationSeconds || step.duration || 0
@@ -330,7 +361,6 @@ export const WorkoutConverter = {
         // Raw FIT units: centimetres for distance, milliseconds for time.
         duration_value: byDistance ? Math.round(step.distance! * 100) : seconds * 1000,
         target_type: targetType,
-        // Let's use raw Watts.
         custom_target_value_low: customTargetValueLow,
         custom_target_value_high: customTargetValueHigh,
 

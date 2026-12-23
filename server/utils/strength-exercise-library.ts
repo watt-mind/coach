@@ -466,8 +466,11 @@ export function normalizeStructuredStrengthExercises(exercises: unknown) {
 }
 
 function normalizeLegacyExerciseToStep(input: any, index: number) {
-  const legacySets = normalizePositiveInt(input?.sets) || 1
-  const prescriptionMode = inferLegacyPrescriptionMode(input)
+  // Sent set rows decide the count; `sets` only expands a summary-only exercise.
+  const legacySets = input?.setRows?.length ? undefined : normalizePositiveInt(input?.sets) || 1
+  const prescriptionMode = normalizePrescriptionMode(
+    input?.prescriptionMode || inferLegacyPrescriptionMode(input)
+  )
   const starterValue = inferLegacyValue(input, prescriptionMode)
   const starterLoad = normalizeOptionalString(input?.weight) || ''
 
@@ -475,8 +478,8 @@ function normalizeLegacyExerciseToStep(input: any, index: number) {
     id: input?.id || input?._id || createId('step', index),
     name: String(input?.name || '').trim(),
     prescriptionMode,
-    loadMode: inferLoadMode(input?.weight),
-    defaultRest: normalizeOptionalString(input?.rest),
+    loadMode: normalizeLoadMode(input?.loadMode || inferLoadMode(input?.weight)),
+    defaultRest: normalizeOptionalString(input?.defaultRest || input?.rest),
     showRestColumn: false,
     setRows: normalizeStrengthSetRows(input?.setRows, legacySets, {
       value: starterValue,

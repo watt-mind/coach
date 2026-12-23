@@ -1,3 +1,4 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { subscribeFitbitWebhooks } from '../../../utils/fitbit-subscriptions'
 
@@ -38,18 +39,7 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?fitbit_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'fitbit_oauth_state')
-  const startedByUserId = getCookie(event, 'fitbit_oauth_user')
-  deleteCookie(event, 'fitbit_oauth_state')
-  deleteCookie(event, 'fitbit_oauth_user')
-
-  if (
-    !state ||
-    !storedState ||
-    state !== storedState ||
-    !startedByUserId ||
-    startedByUserId !== session.user.id
-  ) {
+  if (!finishOAuthConnection(event, 'fitbit', session.user.id, state)) {
     console.error('Fitbit OAuth state mismatch')
     return sendRedirect(event, '/settings?fitbit_error=invalid_state')
   }

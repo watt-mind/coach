@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
-import { getJsonObject } from '../prisma-json'
+import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_HEARTBEAT_TIMEOUT_MS,
@@ -17,6 +17,8 @@ import {
 
 type PersistedRequestSnapshot = {
   messages: any[]
+  /** Set once the history was rebuilt for execution, so recovery reuses the same messages. */
+  historyResolvedAt?: string
   files?: any[]
   replyMessage?: any
   lastMessageId?: string
@@ -127,13 +129,17 @@ class ChatTurnService {
   async enqueueTurn(turnId: string, userId: string) {
     const runId = `app:${userId}:${turnId}:${Date.now()}`
 
-    const turn = await prisma.chatTurn.update({
-      where: { id: turnId },
+    // A worker can claim the turn as soon as it is saved as QUEUED. Its claim must stay in place.
+    await prisma.chatTurn.updateMany({
+      where: { id: turnId, status: CHAT_TURN_STATUS.QUEUED },
       data: {
         runId,
-        status: CHAT_TURN_STATUS.QUEUED,
         lastHeartbeatAt: new Date()
       }
+    })
+    const turn = await prisma.chatTurn.findUniqueOrThrow({
+      where: { id: turnId },
+      select: { id: true, status: true }
     })
 
     return {
@@ -153,6 +159,9 @@ class ChatTurnService {
       CHAT_TURN_STATUS.WAITING_FOR_TOOLS
     ] as const
 
+    // Rooms whose row another transaction holds right now; the next poll tries them again.
+    const lockedRoomIds: string[] = []
+
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         // Step 1: find all rooms that currently have an active turn
@@ -164,10 +173,11 @@ class ChatTurnService {
         const blockedRoomIds = activeTurnRooms.map((t) => t.roomId)
 
         // Step 2: find the oldest queued turn in an unblocked room
+        const skippedRoomIds = [...blockedRoomIds, ...lockedRoomIds]
         const candidate = await prisma.chatTurn.findFirst({
           where: {
             status: CHAT_TURN_STATUS.QUEUED,
-            ...(blockedRoomIds.length > 0 ? { roomId: { notIn: blockedRoomIds } } : {})
+            ...(skippedRoomIds.length > 0 ? { roomId: { notIn: skippedRoomIds } } : {})
           },
           orderBy: [{ createdAt: 'asc' }]
         })
@@ -189,26 +199,48 @@ class ChatTurnService {
           return null
         }
 
-        // Step 3: CAS-claim the candidate (guards against concurrent workers)
-        const claimRunId = `app-worker:${workerId}:${candidate.id}:${Date.now()}`
-        const claimed = await prisma.chatTurn.updateMany({
-          where: {
-            id: candidate.id,
-            status: CHAT_TURN_STATUS.QUEUED
-          },
-          data: {
-            status: CHAT_TURN_STATUS.RECEIVED,
-            runId: claimRunId,
-            lastHeartbeatAt: new Date()
+        // Step 3: claim under the room's row lock. Workers claiming in the same room take turns, and
+        // the checks below run after the lock is held, so they see a claim that was just committed.
+        const claimed = await prisma.$transaction(async (tx) => {
+          const lockedRooms = await tx.$queryRaw<
+            { id: string }[]
+          >`SELECT "id" FROM "ChatRoom" WHERE "id" = ${candidate.roomId} FOR UPDATE SKIP LOCKED`
+          if (lockedRooms.length === 0) {
+            lockedRoomIds.push(candidate.roomId)
+            return null
           }
+
+          const activeTurn = await tx.chatTurn.findFirst({
+            where: { roomId: candidate.roomId, status: { in: [...blockingStatuses] } },
+            select: { id: true }
+          })
+          if (activeTurn) return null
+
+          const nextTurn = await tx.chatTurn.findFirst({
+            where: { roomId: candidate.roomId, status: CHAT_TURN_STATUS.QUEUED },
+            orderBy: [{ createdAt: 'asc' }],
+            select: { id: true }
+          })
+          if (!nextTurn) return null
+
+          const { count } = await tx.chatTurn.updateMany({
+            where: {
+              id: nextTurn.id,
+              status: CHAT_TURN_STATUS.QUEUED
+            },
+            data: {
+              status: CHAT_TURN_STATUS.RECEIVED,
+              runId: `app-worker:${workerId}:${nextTurn.id}:${Date.now()}`,
+              lastHeartbeatAt: new Date()
+            }
+          })
+          if (count === 0) return null
+
+          return await tx.chatTurn.findUnique({ where: { id: nextTurn.id } })
         })
 
-        if (claimed.count > 0) {
-          return await prisma.chatTurn.findUnique({
-            where: { id: candidate.id }
-          })
-        }
-        // Another worker claimed it first — retry with fresh state
+        if (claimed) return claimed
+        // Another worker got there first — retry with fresh state
       } catch (err: any) {
         console.error(`[ChatTurnService] Error in claimNextQueuedTurn attempt ${attempt}:`, {
           code: err?.code,
@@ -520,6 +552,32 @@ class ChatTurnService {
     })
   }
 
+  /**
+   * Rebuilds the history of a turn that is about to run, because the turns queued ahead of it may
+   * have finished after it was submitted. Returns null when the saved history has to be used: it
+   * was already rebuilt by an earlier attempt, or the triggering message no longer exists.
+   */
+  async resolveExecutionRequest(turn: {
+    roomId: string
+    userMessageId: string
+    metadata?: Prisma.JsonValue | null
+  }) {
+    const request = getJsonObject(this.getTurnMetadata(turn).request)
+    if (!request || request.historyResolvedAt) return null
+
+    const { messages: savedMessages, lastMessageId } = this.getRequestSnapshot(turn)
+    const triggerId = lastMessageId || turn.userMessageId
+    const history = await this.buildStableRequestMessages(turn.roomId, triggerId)
+    if (history.at(-1)?.id !== triggerId) return null
+
+    const savedTrigger = savedMessages.at(-1)
+    return toPrismaInputJsonValue({
+      ...request,
+      messages: savedTrigger?.id === triggerId ? [...history.slice(0, -1), savedTrigger] : history,
+      historyResolvedAt: new Date().toISOString()
+    })
+  }
+
   async buildStableRequestMessages(roomId: string, lastMessageId: string, limit = 25) {
     const roomMessages = await prisma.chatMessage.findMany({
       where: { roomId },
@@ -535,6 +593,7 @@ class ChatTurnService {
         turn: {
           select: {
             id: true,
+            userMessageId: true,
             metadata: true,
             status: true,
             failureReason: true,
@@ -545,7 +604,22 @@ class ChatTurnService {
       }
     })
 
-    const stableMessages = roomMessages.filter((message) => {
+    // A turn's answer belongs right after its own question, even when it was saved after later
+    // questions were already queued.
+    const indexById = new Map(roomMessages.map((message, index) => [message.id, index]))
+    const position = (message: (typeof roomMessages)[number]) =>
+      indexById.get(message.turn?.userMessageId ?? message.id) ?? indexById.get(message.id)!
+    const triggerPosition = indexById.get(lastMessageId)
+    const orderedMessages = roomMessages
+      .filter(
+        (message) =>
+          triggerPosition === undefined ||
+          message.id === lastMessageId ||
+          position(message) < triggerPosition
+      )
+      .sort((a, b) => position(a) - position(b))
+
+    const stableMessages = orderedMessages.filter((message) => {
       if (message.id === lastMessageId) {
         return true
       }
