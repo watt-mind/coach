@@ -845,7 +845,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       )
       const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
       const refs = {
-        ftp: Number(existing.user?.ftp || sportSettings?.ftp || 250),
+        ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
         lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
         maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
         thresholdPace: Number(sportSettings?.thresholdPace || 0),
@@ -957,7 +957,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         )
         const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
         const refs = {
-          ftp: Number(existing.user?.ftp || sportSettings?.ftp || 250),
+          ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
           lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
           maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
           thresholdPace: Number(sportSettings?.thresholdPace || 0),

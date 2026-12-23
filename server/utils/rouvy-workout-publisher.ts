@@ -51,7 +51,7 @@ export async function publishPlannedWorkoutToRouvy(workoutId: string, userId: st
       zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
       workout,
       liveSportSettings: sportSettings,
-      liveUserFtp: workout.user?.ftp || 250,
+      liveUserFtp: workout.user?.ftp,
       format: 'zwo'
     }) as string
   } catch (error: any) {

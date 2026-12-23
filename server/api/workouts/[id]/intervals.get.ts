@@ -183,7 +183,7 @@ export default defineEventHandler(async (event) => {
   const hasHr = !!(hrStream && hrStream.length > 0)
   const hasCadence = !!(cadenceStream && cadenceStream.length > 0)
 
-  const calculationFtp = workout.ftp || sportSettings?.ftp || user?.ftp || 250
+  const calculationFtp = workout.ftp || sportSettings?.ftp || user?.ftp || null
   // Threshold pace is stored in m/s (same convention as calculatePaceZones), so it can be
   // handed to the detection engine directly as the pace work/recovery reference.
   const calculationThresholdPace = Number(sportSettings?.thresholdPace || 0) || undefined
@@ -337,10 +337,11 @@ export default defineEventHandler(async (event) => {
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
-  const surges = hasWatts ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
+  const surges =
+    hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
 
   let wPrime = null
-  if (hasWatts) {
+  if (hasWatts && calculationFtp) {
     try {
       wPrime = calculateWPrimeBalance(wattsStream!, time, calculationFtp, 20000)
     } catch {
@@ -358,7 +359,7 @@ export default defineEventHandler(async (event) => {
   }
 
   let quadrants = null
-  if (hasWatts && hasCadence) {
+  if (hasWatts && hasCadence && calculationFtp) {
     try {
       quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, calculationFtp)
     } catch {
@@ -439,7 +440,8 @@ export default defineEventHandler(async (event) => {
       let cumulativeTime = 0
       planned.steps.forEach((step: any) => {
         const duration = step.durationSeconds || step.duration || 0
-        const avg_power = step.power?.value ? step.power.value * calculationFtp : undefined
+        const avg_power =
+          step.power?.value && calculationFtp ? step.power.value * calculationFtp : undefined
 
         plannedIntervals.push({
           type: step.type || 'WORK',

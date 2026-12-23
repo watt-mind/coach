@@ -86,7 +86,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         refs: {
-          ftp: Number(structureSettings?.ftp || 250),
+          ftp: Number(structureSettings?.ftp || 0),
           lthr: Number(structureSettings?.lthr || 0),
           maxHr: Number(structureSettings?.maxHr || 0),
           thresholdPace: Number(structureSettings?.thresholdPace || 0)
@@ -197,7 +197,7 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       : null
   const { targetPolicy } = resolveWorkoutTargeting(structureSettings || {})
   const refs = {
-    ftp: Number(structureSettings?.ftp || 250),
+    ftp: Number(structureSettings?.ftp || 0),
     lthr: Number(structureSettings?.lthr || 0),
     maxHr: Number(structureSettings?.maxHr || 0),
     thresholdPace: Number(structureSettings?.thresholdPace || 0)

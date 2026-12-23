@@ -81,7 +81,9 @@
                 >
                   Calculation FTP
                 </div>
-                <div class="text-2xl font-black">{{ data.audit?.calculationFtp }}W</div>
+                <div class="text-2xl font-black">
+                  {{ data.audit?.calculationFtp ? `${data.audit.calculationFtp}W` : '-' }}
+                </div>
               </template>
             </UCard>
             <UCard :ui="{ body: 'p-4' }">

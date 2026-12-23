@@ -251,8 +251,8 @@ export default defineEventHandler(async (event) => {
     : null
 
   // Try to use workout-specific FTP if available, else user profile FTP
-  // Fallback to 250 for display if both are missing (can be refined later)
-  const calculationFtp = workout.ftp || (workout as any).user?.ftp || 250
+  // Power-model metrics are left out when both are missing
+  const calculationFtp = workout.ftp || (workout as any).user?.ftp || null
 
   const surges =
     hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
