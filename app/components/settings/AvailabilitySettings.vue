@@ -58,8 +58,24 @@
     day.slots.sort((a: any, b: any) => (a.startTime || '0').localeCompare(b.startTime || '0'))
   }
 
+  // Records without slots keep their stored windows and access, so those are only
+  // reset when the athlete empties a day themselves.
+  const restDayFlags = {
+    morning: false,
+    afternoon: false,
+    evening: false,
+    gymAccess: false,
+    bikeAccess: false,
+    indoorOnly: false
+  }
+
   function removeSlot(day: any, index: number) {
     day.slots.splice(index, 1)
+    if (day.slots.length === 0) Object.assign(day, restDayFlags)
+  }
+
+  function clearDay(day: any) {
+    Object.assign(day, restDayFlags, { slots: [] })
   }
 
   function copyToWeekdays(day: any) {
@@ -68,6 +84,7 @@
       if (weekdayIndices.includes(d.dayOfWeek) && d.dayOfWeek !== day.dayOfWeek) {
         d.slots = JSON.parse(JSON.stringify(day.slots))
         d.notes = day.notes
+        for (const flag of Object.keys(restDayFlags)) d[flag] = day[flag]
       }
     })
   }
@@ -75,6 +92,7 @@
   function save() {
     const dataToSave = availability.value.map((day) => {
       const slots = day.slots || []
+      if (slots.length === 0) return { ...day }
       return {
         ...day,
         morning: slots.some((s: any) => parseInt((s.startTime || '0').split(':')[0]) < 12),
@@ -91,7 +109,7 @@
             ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'].includes(t)
           )
         ),
-        indoorOnly: slots.every((s: any) => s.indoorOnly) && slots.length > 0
+        indoorOnly: slots.every((s: any) => s.indoorOnly)
       }
     })
     emit('save', dataToSave)
@@ -239,7 +257,7 @@
                     label: 'Clear Day',
                     icon: 'i-heroicons-trash',
                     color: 'error',
-                    onSelect: () => (day.slots = [])
+                    onSelect: () => clearDay(day)
                   }
                 ]
               ]"
@@ -302,7 +320,7 @@
                     label: 'Clear Day',
                     icon: 'i-heroicons-trash',
                     color: 'error',
-                    onSelect: () => (day.slots = [])
+                    onSelect: () => clearDay(day)
                   }
                 ]
               ]"
