@@ -162,12 +162,14 @@
   const previewMode = ref<'desktop' | 'mobile'>('desktop')
   const editableProfile = ref<any>(null)
   let ownerDraftLoaded = false
+  let draftRequest = 0
   const saving = ref(false)
   const uploading = ref(false)
 
   watch(
     [ownerMode, viewer, publicProfile],
     async () => {
+      const request = ++draftRequest
       if (!ownerMode.value) {
         ownerDraftLoaded = false
         editableProfile.value = publicProfile.value ? structuredClone(publicProfile.value) : null
@@ -177,14 +179,18 @@
       if (viewer.value?.isOwner) {
         // The public copy leaves out hidden sections, so saving it would erase their content.
         if (!ownerDraftLoaded) editableProfile.value = null
+        // The session cookie is not forwarded from the server render.
+        if (import.meta.server) return
         try {
           const response = await $fetch<any, string & {}>(privateEndpoint.value)
+          if (request !== draftRequest) return
           editableProfile.value = structuredClone((response as any).profile)
           ownerDraftLoaded = true
           if (props.role === 'coach' && (response as any).availablePlans && data.value) {
             ;(data.value as any).plans = (response as any).availablePlans
           }
         } catch (error: any) {
+          if (request !== draftRequest) return
           toast.add({
             title: 'Could not load your page',
             description: formatPublicPresenceApiError(error, 'Reload the page to edit it.'),
