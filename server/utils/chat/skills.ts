@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
+import { shortenText } from '../llm-text-limits'
 
 export const CHAT_SKILL_IDS = [
   'support',
@@ -144,12 +145,13 @@ const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
 const skillSelectionSchema = z.object({
-  skillIds: z.array(z.enum(CHAT_SKILL_IDS)).max(3).default(['general_chat']),
+  // Lengths are trimmed after the call: a bound here would reject the whole route.
+  skillIds: z.array(z.enum(CHAT_SKILL_IDS)).default(['general_chat']),
   confidence: z.number().min(0).max(1).default(0.5),
   useTools: z.boolean().default(false),
   extractMemories: z.boolean().default(false),
-  memoryReason: z.string().max(240).optional(),
-  reason: z.string().max(240).optional()
+  memoryReason: z.string().optional(),
+  reason: z.string().optional()
 })
 
 const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
@@ -808,7 +810,9 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
           CHAT_SKILL_IDS.includes(skillId as ChatSkillId)
         )
       : []
-  )
+  ).slice(0, 3)
+  const memoryReason = raw?.memoryReason && shortenText(raw.memoryReason, 240)
+  const reason = raw?.reason && shortenText(raw.reason, 240)
 
   const confidence = Number.isFinite(raw?.confidence) ? Number(raw?.confidence) : 0
   const useTools = !!raw?.useTools
@@ -824,8 +828,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
       confidence,
       useTools: false,
       extractMemories,
-      memoryReason: raw?.memoryReason,
-      reason: raw?.reason,
+      memoryReason,
+      reason,
       usedFallback: false,
       source: 'router' as const
     }
@@ -837,8 +841,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
       confidence,
       useTools: false,
       extractMemories: confidence >= ROUTER_CONFIDENCE_THRESHOLD ? extractMemories : false,
-      memoryReason: raw?.memoryReason,
-      reason: raw?.reason || 'Low-confidence or empty router result.',
+      memoryReason,
+      reason: reason || 'Low-confidence or empty router result.',
       usedFallback: true,
       source: 'fallback' as const
     }
@@ -849,8 +853,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
     confidence,
     useTools,
     extractMemories,
-    memoryReason: raw?.memoryReason,
-    reason: raw?.reason,
+    memoryReason,
+    reason,
     usedFallback: false,
     source: 'router' as const
   }

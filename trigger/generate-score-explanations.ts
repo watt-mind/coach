@@ -35,8 +35,8 @@ const WORKOUT_METRICS = ['overall', 'technical', 'effort', 'pacing', 'execution'
 // Cache expiration: explanations are valid for 24 hours
 const EXPIRATION_HOURS = 24
 
-// `maxLength` only declares intent: @ai-sdk/google strips it and nothing validates
-// the response. The `description` wording is what reaches the model (CW-652).
+// @ai-sdk/google strips `maxLength`, so the `description` wording is what reaches the
+// model (CW-652). Far longer text is shortened after the call (`llm-text-limits.ts`).
 const metricSchema = {
   type: 'object',
   properties: {

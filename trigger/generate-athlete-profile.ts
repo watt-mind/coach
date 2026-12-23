@@ -53,29 +53,11 @@ import {
 // `AI_JSONParseError: Unterminated string in JSON`, discarding the entire
 // otherwise-complete analysis. Sentry COACH-WATTS-WEB-12.
 //
-// READ THIS BEFORE TRUSTING `maxLength` HERE.
-//
-// The `maxLength` keys below are **declarative intent only — nothing enforces
-// them at either end**:
-//
-//   1. `simplifySchemaForGemini` (`server/utils/gemini-provider.ts`) removes them before
-//      the request is sent, and Google documents `maxLength` as ignored anyway.
-//   2. Nothing validates the response locally either. `generateStructuredAnalysis`
-//      (`server/utils/gemini.ts`) calls `generateObject` with
-//      `schema: jsonSchema(schema)` and no `validate` option, so there is no
-//      post-parse length check.
-//
-// **The `description` text is the entire working mitigation.** The provider
-// *does* forward `description`, so wording like "a heading, not a sentence or a
-// paragraph (max 80 characters)" is what actually steers the model. Treat those
-// strings as load-bearing prompt content: if you shorten or genericise them you
-// remove the only thing standing between this task and the crash above.
-//
-// The `maxLength` keys are kept deliberately, as machine-readable intent, as the
-// thing the schema-walk regression test pins, and so the bounds are already
-// correct if/when real enforcement lands (post-parse truncation or a `validate`
-// fn — tracked separately, since `generateStructuredAnalysis` is shared by ~45
-// call sites). Keep them accurate; just do not mistake them for a guarantee.
+// `simplifySchemaForGemini` strips `maxLength` before the request is sent, so the
+// `description` text is what steers the model. Treat those strings as
+// load-bearing prompt content. `generateStructuredAnalysis` shortens a field
+// that comes back far longer than its `maxLength` (`llm-text-limits.ts`), which
+// cannot rescue a response already cut off mid-JSON.
 //
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.

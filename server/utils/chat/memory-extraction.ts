@@ -4,17 +4,19 @@ import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { prisma } from '../db'
+import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
 import { buildMemoryCandidate, type MemoryCandidate } from '../services/userMemoryService'
 
 const MEMORY_EXTRACTION_MODEL_ID = 'gemini-flash-lite-latest'
 
+// No upper bounds here: one overlong value would reject the whole extraction. Trimmed below.
 const memoryCandidateSchema = z.object({
-  content: z.string().min(1).max(400),
+  content: z.string().min(1),
   scope: z.enum(['GLOBAL', 'ROOM']).default('GLOBAL'),
   category: z.enum(['PREFERENCE', 'GOAL', 'CONSTRAINT', 'PROFILE', 'COMMUNICATION', 'TEMPORARY']),
   confidence: z.number().min(0).max(1).default(0.5),
   sensitive: z.boolean().default(false),
-  rationale: z.string().max(200).optional(),
+  rationale: z.string().optional(),
   restatesId: z
     .string()
     .optional()
@@ -23,7 +25,7 @@ const memoryCandidateSchema = z.object({
 
 const memoryExtractionSchema = z.object({
   shouldExtract: z.boolean().default(false),
-  candidates: z.array(memoryCandidateSchema).max(6).default([])
+  candidates: z.array(memoryCandidateSchema).default([])
 })
 
 type ExistingMemory = { id?: string; scope: 'GLOBAL' | 'ROOM'; content: string }
@@ -115,9 +117,10 @@ ${formatConversation(normalizedMessages)}`
 
     const candidates = (object.candidates || [])
       .filter((candidate) => candidate.confidence >= 0.75)
+      .slice(0, 6)
       .map((candidate) =>
         buildMemoryCandidate({
-          content: candidate.content,
+          content: shortenText(candidate.content, 400 * LLM_TEXT_LIMIT_HEADROOM),
           scope: candidate.scope as UserMemoryScope,
           roomId: candidate.scope === 'ROOM' ? input.roomId || null : null,
           category: candidate.category as UserMemoryCategory,
@@ -131,7 +134,9 @@ ${formatConversation(normalizedMessages)}`
             : null,
           metadata: {
             extraction: 'llm',
-            rationale: candidate.rationale || null
+            rationale: candidate.rationale
+              ? shortenText(candidate.rationale, 200 * LLM_TEXT_LIMIT_HEADROOM)
+              : null
           }
         })
       )
