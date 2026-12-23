@@ -1984,13 +1984,18 @@ export const metabolicService = {
 
     const planned = await plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
 
+    const timezone = await getUserTimezone(userId)
+    const localNow = formatUserTime(new Date(), timezone)
+
     // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
+    // The nightly run is on the previous evening west of UTC: a session that has passed is no alert.
     const morningHardWorkout = planned.find(
       (workout) =>
         !workout.completed &&
         workout.completionStatus !== 'SKIPPED' &&
         !!workout.startTime &&
         Number(workout.startTime.split(':')[0]) < 10 &&
+        workout.startTime.padStart(5, '0') > localNow &&
         (workout.workIntensity ?? 0) >= 0.85 &&
         (workout.durationSec ?? 0) >= 45 * 60
     )

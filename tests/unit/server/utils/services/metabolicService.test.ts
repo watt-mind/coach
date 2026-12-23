@@ -412,6 +412,7 @@ describe('metabolicService smoke coverage', () => {
         .mockResolvedValue([{ ...hardMorningWorkout, ...overrides }] as any)
 
     beforeEach(() => {
+      vi.mocked(formatUserTime).mockReturnValue('02:10')
       alerts = []
       queue = Promise.resolve()
       ;(prisma as any).$transaction = vi.fn((run: any) => {
@@ -464,6 +465,15 @@ describe('metabolicService smoke coverage', () => {
       ['skipped', { completionStatus: 'SKIPPED' }]
     ])('does not alert for a session that is %s', async (_, overrides) => {
       planned(overrides)
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(alerts).toEqual([])
+    })
+
+    it('does not alert for a session that has passed', async () => {
+      vi.mocked(formatUserTime).mockReturnValue('18:10')
+      planned()
 
       await metabolicService.checkCriticalAlerts(userId, 10, day)
 
