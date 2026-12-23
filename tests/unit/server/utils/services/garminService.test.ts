@@ -412,6 +412,13 @@ describe('extractGarminBodyBatteryScore (documented Garmin Health API fields)', 
 })
 
 describe('extractGarminReadinessScore', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])(
+    'keeps a readiness of %i out of 100 at the low end of the scale',
+    (trainingReadinessScore) => {
+      expect(extractGarminReadinessScore({ trainingReadinessScore })).toBe(1)
+    }
+  )
+
   it('normalizes Garmin training readiness scores into the app readiness scale', () => {
     expect(
       extractGarminReadinessScore({

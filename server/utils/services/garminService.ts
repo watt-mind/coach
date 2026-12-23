@@ -38,7 +38,7 @@ import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-dedupli
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
 import { bodyMeasurementService } from './bodyMeasurementService'
-import { normalizeReadinessScore, normalizeStressScoreForStorage } from '../wellness'
+import { normalizeStressScoreForStorage } from '../wellness'
 import { parseCalendarDate } from '../date'
 import crypto from 'crypto'
 
@@ -233,7 +233,8 @@ export function extractGarminReadinessScore(record: Record<string, unknown> | nu
 
   if (readiness === null) return null
 
-  return normalizeReadinessScore(clampPercentage(readiness))
+  // Garmin always reports a percentage, so 10 means 10/100 and not 10/10.
+  return Math.max(1, Math.round(clampPercentage(readiness) / 10))
 }
 
 /**
