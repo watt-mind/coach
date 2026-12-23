@@ -280,6 +280,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
   const plan = {
     id: 'plan-1',
     userId: 'coach-1',
+    isTemplate: true,
     blocks: [
       {
         id: 'block-1',
@@ -399,6 +400,18 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     })
     expect(prisma.trainingWeek.deleteMany).not.toHaveBeenCalled()
     expect(prisma.trainingBlock.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('keeps the workouts of a removed week when the plan is active', async () => {
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+      ...plan,
+      isTemplate: false
+    } as any)
+
+    await save([block('block-1', [week('week-1', [])])])
+
+    expect(deletedIds(prisma.plannedWorkout)).toEqual(['workout-1'])
+    expect(deletedIds(prisma.trainingWeek)).toEqual(['week-2', 'week-3'])
   })
 
   it('rejects a workout listed in two weeks before changing anything', async () => {
