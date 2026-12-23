@@ -97,6 +97,9 @@ export function useTrainingPlanFolders(
   })
 
   async function refreshFolders() {
+    // The browser loads the folders: a server-side $fetch carries no session or act-as cookie.
+    if (import.meta.server) return
+
     loading.value = true
     // The signed-in cookie is not forwarded here on the server, so load in the browser.
     if (import.meta.server) return

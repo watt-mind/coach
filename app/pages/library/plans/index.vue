@@ -615,11 +615,15 @@
         }
       }),
     {
+      // A server-side $fetch carries no session or act-as cookie, and the server does not
+      // know the stored source and folder.
+      server: false,
       watch: [librarySource, selectedTab, selectedScope]
     }
   )) as any
 
-  const loading = computed(() => status.value === 'pending')
+  // `idle` until the browser starts the first request.
+  const loading = computed(() => status.value === 'idle' || status.value === 'pending')
 
   const planItems = computed(() => {
     if (Array.isArray(plans.value)) return plans.value
