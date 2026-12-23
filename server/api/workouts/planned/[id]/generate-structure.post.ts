@@ -1,6 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
-import { checkQuota } from '../../../../utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../../../../utils/quotas/engine'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 
 export default defineEventHandler(async (event) => {
@@ -22,7 +22,6 @@ export default defineEventHandler(async (event) => {
       date: true,
       user: {
         select: {
-          subscriptionTier: true,
           isAdmin: true,
           timezone: true
         }
@@ -53,7 +52,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Subscription Limit Check
-  if (workout.user.subscriptionTier === 'FREE') {
+  if ((await resolveEffectiveTierForUser(workout.userId)) === 'FREE') {
     const { getUserLocalDate } = await import('../../../../utils/date')
     const timezone = workout.user.timezone || 'UTC'
     const today = getUserLocalDate(timezone)

@@ -13,7 +13,10 @@ import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
 import { resolveEffectiveTier } from '../../../shared/effective-tier'
 import { getActivePromotionalGrant } from '../partner-campaigns'
 
-async function resolveEffectiveTierForUser(userId: string): Promise<SubscriptionTier | null> {
+/** The tier that counts for limits: paid plan, trial and promotional grant, highest wins. */
+export async function resolveEffectiveTierForUser(
+  userId: string
+): Promise<SubscriptionTier | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
