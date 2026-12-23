@@ -86,6 +86,8 @@ function getNutrientVal(
   return undefined
 }
 
+const KJ_PER_KCAL = 4.184
+
 export function normalizeFoodItem(item: any): FoodItem {
   if (!item || typeof item !== 'object') return item
 
@@ -134,17 +136,31 @@ export function normalizeFoodItem(item: any): FoodItem {
     'carbohydrate'
   ])
   const rawFat = findVal(['fat_g', 'fat', 'fats', 'fat_100g', 'fats_100g'])
-  const rawCalories = findVal([
-    'calories_kcal',
-    'calories',
-    'energy_kcal',
-    'energy-kcal_100g',
-    'energy-kcal',
-    'energy_kcal_100g',
-    'energy_100g',
-    'energy',
-    'kcal'
-  ])
+  // Open Food Facts states `energy`, `energy_100g` and `energy-kj*` in kilojoules.
+  const findKilojouleEnergy = (): number | undefined => {
+    for (const src of sources) {
+      const kj = getNutrientVal(src, ['energy-kj_100g', 'energy-kj', 'energy_kj_100g', 'energy_kj'])
+      if (kj !== undefined) return Math.round(kj / KJ_PER_KCAL)
+
+      const energy = getNutrientVal(src, ['energy_100g', 'energy'])
+      if (energy !== undefined) {
+        const unit = String(src.energy_unit ?? item.energy_unit ?? '').toLowerCase()
+        return unit === 'kcal' ? energy : Math.round(energy / KJ_PER_KCAL)
+      }
+    }
+    return undefined
+  }
+
+  const rawCalories =
+    findVal([
+      'calories_kcal',
+      'calories',
+      'energy_kcal',
+      'energy-kcal_100g',
+      'energy-kcal',
+      'energy_kcal_100g',
+      'kcal'
+    ]) ?? findKilojouleEnergy()
 
   const protein = rawProtein ?? 0
   const carbs = rawCarbs ?? 0

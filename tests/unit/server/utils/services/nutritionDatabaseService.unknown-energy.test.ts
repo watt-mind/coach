@@ -61,3 +61,41 @@ describe('normalizeFoodItem energy provenance (CW-591)', () => {
     expect(item.nutrients_per_100g.carbs_g).toBe(66.3)
   })
 })
+
+describe('normalizeFoodItem energy units (CW-884)', () => {
+  const calories = (nutriments: Record<string, unknown>) =>
+    normalizeFoodItem({ name: 'Item', nutriments }).nutrients_per_100g.calories_kcal
+
+  it.each(['energy_100g', 'energy', 'energy-kj_100g', 'energy-kj'])(
+    'converts kilojoules in %s',
+    (key) => {
+      expect(calories({ [key]: 418.4 })).toBe(100)
+    }
+  )
+
+  it('prefers an explicit kcal field over kilojoules', () => {
+    expect(calories({ energy_100g: 418.4, 'energy-kcal_100g': 99 })).toBe(99)
+  })
+
+  it('prefers explicit kcal from a later source', () => {
+    const item = normalizeFoodItem({
+      name: 'Item',
+      nutriments: { energy_100g: 418.4 },
+      calories: 99
+    })
+
+    expect(item.nutrients_per_100g.calories_kcal).toBe(99)
+  })
+
+  it('does not convert when energy_unit is kcal', () => {
+    expect(calories({ energy_100g: 418.4, energy_unit: 'kcal' })).toBe(418.4)
+    expect(calories({ energy: 250, energy_unit: 'KCAL' })).toBe(250)
+  })
+
+  it('marks a kilojoule-only item as having nutrition data', () => {
+    const item = normalizeFoodItem({ name: 'Item', energy_100g: 418.4 })
+
+    expect(item.has_nutrition_data).toBe(true)
+    expect(item.nutrients_per_100g.calories_kcal).toBe(100)
+  })
+})
