@@ -2,6 +2,19 @@ import { Storage } from '@google-cloud/storage'
 
 const BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'coach-wattz-public-assets'
 
+// Never logs the parse error: its message can quote part of the key.
+const readCredentials = () => {
+  if (!process.env.GCS_KEY_JSON) return undefined
+  try {
+    return JSON.parse(process.env.GCS_KEY_JSON)
+  } catch {
+    console.warn(
+      'GCS_KEY_JSON is not valid JSON; ignoring it. Set it to the key file contents on one line, or unset it.'
+    )
+    return undefined
+  }
+}
+
 // Initialize storage client
 const getStorage = () => {
   const options: any = {
@@ -9,12 +22,9 @@ const getStorage = () => {
   }
 
   // In production, we prefer environment variable for secrets
-  if (process.env.GCS_KEY_JSON) {
-    try {
-      options.credentials = JSON.parse(process.env.GCS_KEY_JSON)
-    } catch (e) {
-      console.error('Failed to parse GCS_KEY_JSON', e)
-    }
+  const credentials = readCredentials()
+  if (credentials) {
+    options.credentials = credentials
   } else if (process.env.NODE_ENV === 'development') {
     // In development, try to load from local file
     // The library handles keyFilename resolution relative to cwd
