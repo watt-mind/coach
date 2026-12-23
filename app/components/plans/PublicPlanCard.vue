@@ -78,9 +78,9 @@
         </div>
 
         <div class="ml-auto flex items-center gap-4">
-          <NuxtLink
-            v-if="coachPath"
-            :to="coachPath"
+          <component
+            :is="coachPath ? NuxtLink : 'div'"
+            :to="coachPath || undefined"
             class="flex items-center gap-2.5 transition-colors hover:text-primary"
           >
             <div class="text-right hidden sm:block">
@@ -95,7 +95,7 @@
               size="sm"
               class="border border-default/60"
             />
-          </NuxtLink>
+          </component>
 
           <UButton
             :to="planPath"
@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+  import { NuxtLink } from '#components'
   import { computed } from 'vue'
   import {
     buildPublicCoachPath,

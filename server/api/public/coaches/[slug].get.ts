@@ -54,6 +54,8 @@ export default defineEventHandler(async (event) => {
             select: {
               name: true,
               image: true,
+              visibility: true,
+              coachProfileEnabled: true,
               publicAuthorSlug: true,
               publicDisplayName: true,
               publicBio: true,
