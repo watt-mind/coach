@@ -1,9 +1,20 @@
 /** Longest recording interval over which a power sample is held until the next one. */
 const MAX_HELD_GAP_SEC = 10
 
+/** False when the clock never advances or jumps back for more than a few samples. */
+function hasUsableClock(time: number[]): boolean {
+  let latest = -Infinity
+  let behind = 0
+  for (const value of time) {
+    if (value < latest) behind++
+    else latest = value
+  }
+  return latest > time[0]! && behind <= time.length * 0.01
+}
+
 /**
  * Rebuilds a 1 Hz power series. A sample holds until the next one when they are
- * at most MAX_HELD_GAP_SEC apart; longer gaps are 0 W. Without a matching `time`
+ * at most MAX_HELD_GAP_SEC apart; longer gaps are 0 W. Without a usable `time`
  * stream each sample is taken as one second.
  */
 function resamplePower(
@@ -11,7 +22,7 @@ function resamplePower(
   time: number[] | null | undefined,
   maxZeroRun: number
 ): number[] {
-  if (!Array.isArray(time) || time.length !== watts.length) {
+  if (!Array.isArray(time) || time.length !== watts.length || !hasUsableClock(time)) {
     return watts.map((value) => value || 0)
   }
 

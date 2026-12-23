@@ -481,7 +481,7 @@ function sanitizePowerWithoutFtp(steps: any, readTopLevel: boolean): number {
       .trim()
       .toLowerCase()
     const isZone = units.includes('zone') || units.startsWith('z')
-    const isRelative = /%|pct|ftp|relative/.test(units)
+    const isRelative = /%|pct|percent|ftp|relative/.test(units)
     const isWatts =
       units === 'w' || units === 'watts' || (!isZone && !isRelative && Math.max(...values) > 3)
 
@@ -1201,12 +1201,12 @@ OUTPUT JSON matching the schema.`
           ensureTargetObject('power')
 
           const hasNoPower = !step.power || (step.power.value === undefined && !step.power.range)
-          // Without an FTP, a step prescribed by RPE (or a repeat wrapper) gets no default power.
-          const leavePowerUnset =
-            !ftp && hasNoPower && (typeof step.rpe === 'number' || step.steps?.length > 0)
-          if (leavePowerUnset) {
+          if (!ftp && hasNoPower && step.steps?.length > 0) {
             delete step.power
-            if (typeof step.rpe === 'number') step.primaryTarget = 'rpe'
+          } else if (!ftp && hasNoPower && typeof step.rpe === 'number') {
+            // RPE stays the target; exports need a relative power, on the RPE 10 = 100% scale.
+            step.power = { value: Math.min(10, Math.max(1, step.rpe)) / 10, units: '%' }
+            step.primaryTarget = 'rpe'
           } else if (hasNoPower) {
             if (step.type === 'Warmup') step.power = { value: 0.5, units: '%' }
             else if (step.type === 'Rest') step.power = { value: 0.45, units: '%' }

@@ -1,40 +1,10 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import type { PlannedWorkout, PlannedWorkoutPublishTarget, Prisma } from '@prisma/client'
+import type { PlannedWorkout } from '@prisma/client'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { formatDateUTC, getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
-
-type WorkoutSnapshot = PlannedWorkout & { publishTargets: PlannedWorkoutPublishTarget[] }
-
-/** Puts back snapshot workouts that a generation removed without saving a new schedule. */
-async function restoreMissingWorkouts(snapshot: WorkoutSnapshot[]): Promise<number> {
-  if (snapshot.length === 0) return 0
-
-  const remaining = await prisma.plannedWorkout.findMany({
-    where: { id: { in: snapshot.map((w) => w.id) } },
-    select: { id: true }
-  })
-  const remainingIds = new Set(remaining.map((w) => w.id))
-  const missing = snapshot.filter((w) => !remainingIds.has(w.id))
-  if (missing.length === 0) return 0
-
-  const workouts = missing.map(({ publishTargets, ...workout }) => ({
-    // createMany rejects a plain null for JSON columns, so leave null columns out.
-    ...Object.fromEntries(Object.entries(workout).filter(([, value]) => value !== null)),
-    syncStatus: workout.syncStatus
-  })) as Prisma.PlannedWorkoutCreateManyInput[]
-
-  await prisma.$transaction([
-    prisma.plannedWorkout.createMany({ data: workouts, skipDuplicates: true }),
-    prisma.plannedWorkoutPublishTarget.createMany({
-      data: missing.flatMap((w) => w.publishTargets),
-      skipDuplicates: true
-    })
-  ])
-  return missing.length
-}
 
 export async function runAdaptTrainingPlan(payload: {
   planId: string
@@ -76,12 +46,10 @@ export async function runAdaptTrainingPlan(payload: {
     where: {
       userId,
       OR: [{ date: { gte: weekStart, lte: weekEnd } }, { trainingWeekId: currentWeek.id }]
-    },
-    include: { publishTargets: true }
+    }
   })
   const isReplaceable = (w: PlannedWorkout) =>
     w.date > today && w.completed === false && w.managedBy === 'COACH_WATTS'
-  const replaceable = existing.filter(isReplaceable)
   const anchorWorkoutIds = existing.filter((w) => !isReplaceable(w)).map((w) => w.id)
 
   const firstDay = formatDateUTC(new Date(today.getTime() + 86400000))
@@ -101,7 +69,8 @@ export async function runAdaptTrainingPlan(payload: {
     }
   )
 
-  // Judge the result by what was saved, not by what the run reported.
+  // Judge the result by what was saved, not by what the run reported. The generator
+  // removes old workouts only together with saving new ones.
   const workoutsCreated = await prisma.plannedWorkout.count({
     where: {
       userId,
@@ -112,10 +81,8 @@ export async function runAdaptTrainingPlan(payload: {
   })
 
   if (workoutsCreated === 0) {
-    const restored = await restoreMissingWorkouts(replaceable)
     logger.error('Week recalculation saved no workouts', {
       trainingWeekId: currentWeek.id,
-      restored,
       result: run.ok ? run.output : String(run.error)
     })
     throw new Error(

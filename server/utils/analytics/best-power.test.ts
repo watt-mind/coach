@@ -55,4 +55,19 @@ describe('calculateBestPowers', () => {
     expect(calculateBestPowers([], [], [5])).toEqual([0])
     expect(calculateBestPowers(null, null, [5])).toEqual([0])
   })
+
+  it.each([
+    ['never advances', () => 0],
+    ['restarts halfway', (i: number) => (i < 60 ? i : i - 60)],
+    ['has one corrupt high value', (i: number) => (i === 5 ? 1e9 : i)]
+  ])('counts samples as seconds when the clock %s', (_name, clock) => {
+    const watts = Array.from({ length: 120 }, (_, i) => (i < 60 ? 100 : 300))
+    expect(
+      calculateBestPowers(
+        watts,
+        watts.map((_, i) => clock(i)),
+        [60, 120]
+      )
+    ).toEqual([300, 200])
+  })
 })

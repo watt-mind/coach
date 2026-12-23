@@ -6,6 +6,7 @@ import {
   buildSportSpecificInstructions
 } from '../../../trigger/utils/structure-generation-prompt'
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
+import { WorkoutConverter } from '../../../server/utils/workout-converter'
 import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -420,11 +421,34 @@ describe('generate structured workout FTP handling', () => {
 
     expect(prompts()).toHaveLength(2)
     expect(prompts()[1]).toContain('FTP is unknown')
-    expect(savedMain().power).toBeUndefined()
-    expect(savedMain().primaryTarget).toBe('rpe')
+    // The export needs a power value, so the effort is stored as a share of FTP.
+    expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
+    expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })
     expect(JSON.stringify(saved().structuredWorkout.steps)).not.toMatch(/"w(atts)?"/)
     // 600s at 0.5, 900s at RPE 6, 300s at 0.4
     expect(saved().tss).toBe(15)
+  })
+
+  it('exports an RPE-only step at its effort level, not at 0 W, without an FTP', async () => {
+    returns(ride(active({ rpe: 6 })))
+    await run()
+
+    const zwo = WorkoutConverter.toZWO({
+      title: 'Ride',
+      description: '',
+      type: 'Ride',
+      steps: saved().structuredWorkout.steps
+    } as any)
+    expect(zwo).toContain('Power="0.6')
+    expect(zwo).not.toMatch(/Power(Low|High)?="0(\.0+)?"/)
+  })
+
+  it('reads "percent" units as relative without an FTP', async () => {
+    returns(ride(active({ power: { value: 80, units: 'percent' } })))
+    await run()
+
+    expect(prompts()).toHaveLength(1)
+    expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
   })
 
   it('never converts percent targets through watts, whatever the sport settings ask for', async () => {

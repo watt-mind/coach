@@ -22,7 +22,6 @@ vi.mock('../../../server/utils/db', () => ({
       createMany: vi.fn(),
       deleteMany: vi.fn()
     },
-    plannedWorkoutPublishTarget: { createMany: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -54,7 +53,6 @@ const workout = (id: string, date: string, overrides: Record<string, unknown> = 
   trainingWeekId: 'week-1',
   syncStatus: null,
   structuredWorkout: null,
-  publishTargets: [],
   ...overrides
 })
 
@@ -62,9 +60,7 @@ const workout = (id: string, date: string, overrides: Record<string, unknown> = 
 const existing = [
   workout('past-missed', '2026-03-16'),
   workout('today', '2026-03-18'),
-  workout('future-ai', '2026-03-19', {
-    publishTargets: [{ id: 'target-1', plannedWorkoutId: 'future-ai', provider: 'intervals' }]
-  }),
+  workout('future-ai', '2026-03-19'),
   workout('future-completed', '2026-03-20', { completed: true }),
   workout('future-user', '2026-03-21', { managedBy: 'USER' }),
   workout('future-ai-2', '2026-03-22')
@@ -128,31 +124,10 @@ describe('adapt-training-plan task', () => {
   ])('fails without touching workouts when generation %s', async (_, result, message) => {
     vi.mocked(dispatchTaskAndWait).mockResolvedValue(result as any)
     vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
-    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
-      { id: 'future-ai' },
-      { id: 'future-ai-2' }
-    ] as any)
 
     await expect(runAdaptTrainingPlan(payload)).rejects.toThrow(message)
     expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
     expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
-  })
-
-  it('restores workouts the generator removed without saving a replacement', async () => {
-    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
-    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'future-ai-2' }] as any)
-
-    await expect(runAdaptTrainingPlan(payload)).rejects.toThrow('kept')
-
-    const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
-    expect(data).toHaveLength(1)
-    expect(data[0]).toMatchObject({ id: 'future-ai', externalId: 'ext-future-ai' })
-    expect(data[0]).not.toHaveProperty('structuredWorkout')
-    expect(data[0]).not.toHaveProperty('publishTargets')
-    expect(prisma.plannedWorkoutPublishTarget.createMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({ id: 'target-1' })],
-      skipDuplicates: true
-    })
   })
 
   it('does not generate on the last day of the week', async () => {

@@ -120,8 +120,9 @@ describe('adjust structured workout FTP handling', () => {
 
     expect(prompts()).toHaveLength(2)
     expect(prompts()[1]).toContain('FTP is unknown')
-    expect(savedMain().power).toBeUndefined()
-    expect(savedMain().primaryTarget).toBe('rpe')
+    // The export needs a power value, so the effort is stored as a share of FTP.
+    expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
+    expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })
     expect(JSON.stringify(saved().structuredWorkout.steps)).not.toMatch(/"w(atts)?"/)
     // 600s at 0.5, 900s at RPE 6, 300s at 0.4
     expect(saved().tss).toBe(15)
