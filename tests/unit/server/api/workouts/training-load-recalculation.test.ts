@@ -47,7 +47,9 @@ vi.mock('../../../../../server/utils/db', () => {
       })),
       updateMany: vi.fn(),
       delete: vi.fn(async ({ where }) => {
+        const row = db.workouts.find((w) => w.id === where.id)
         db.workouts = db.workouts.filter((w) => w.id !== where.id)
+        return row
       })
     }
   }
