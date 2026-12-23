@@ -1,15 +1,33 @@
 import { prisma } from '../db'
+import { shouldIngestActivities } from '../integration-settings'
+import { secretsMatch } from '../secret-compare'
+import { dispatchTask } from '../task-dispatcher'
 import { normalizeWahooWorkout } from '../wahoo'
+
+const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+// One run reads the whole workout list, so repeated events join the waiting run. The delay
+// must not be shorter than the key lifetime, or a run could miss an event that joined it.
+const SYNC_DELAY = '2m'
+
+let warnedAboutMissingKey = false
 
 /**
  * Process a webhook event from Wahoo.
+ *
+ * With `WAHOO_WEBHOOK_KEY` the event is verified and its workout is saved directly. Without
+ * it the event is only a signal to fetch recent workouts from Wahoo.
  */
 export async function processWahooWebhookEvent(payload: any) {
   const { event_type, webhook_token, user, workout_summary } = payload
 
-  // Verify webhook token if configured
   const expectedToken = process.env.WAHOO_WEBHOOK_KEY
-  if (expectedToken && webhook_token !== expectedToken) {
+  if (!expectedToken && !warnedAboutMissingKey) {
+    warnedAboutMissingKey = true
+    console.warn(
+      '[WahooService] WAHOO_WEBHOOK_KEY is not set: events start a sync instead of being saved directly'
+    )
+  }
+  if (expectedToken && !secretsMatch(webhook_token, expectedToken)) {
     console.error('[WahooService] Invalid webhook token')
     return { handled: false, message: 'Invalid webhook token' }
   }
@@ -31,6 +49,37 @@ export async function processWahooWebhookEvent(payload: any) {
 
     if (!integration) {
       return { handled: false, message: `No integration found for Wahoo user ${user.id}` }
+    }
+
+    if (
+      !shouldIngestActivities(
+        'wahoo',
+        integration.ingestWorkouts,
+        integration.settings as Record<string, any> | null
+      )
+    ) {
+      return { handled: true, message: 'Wahoo workout ingestion disabled' }
+    }
+
+    if (!expectedToken) {
+      const { userId } = integration
+      const now = Date.now()
+      await dispatchTask(
+        'ingest-wahoo',
+        {
+          userId,
+          startDate: new Date(now - SYNC_WINDOW_MS).toISOString(),
+          endDate: new Date(now).toISOString()
+        },
+        {
+          idempotencyKey: `wahoo-webhook:${userId}`,
+          idempotencyKeyTTL: SYNC_DELAY,
+          delay: SYNC_DELAY,
+          concurrencyKey: userId,
+          tags: [`user:${userId}`]
+        }
+      )
+      return { handled: true, message: 'Triggered sync' }
     }
 
     // Reconstruct the WahooWorkout object as expected by normalizeWahooWorkout
