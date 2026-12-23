@@ -37,6 +37,11 @@
   // Debounce search
   const searchDebounced = refDebounced(search, 500)
 
+  // Start from the first page when a filter changes
+  watch([searchDebounced, feedback, operation, model, status, userId], () => {
+    page.value = 1
+  })
+
   // Fetch Data
   const { data, pending, refresh } = await useFetch('/api/admin/ai/logs', {
     query: computed(() => ({
