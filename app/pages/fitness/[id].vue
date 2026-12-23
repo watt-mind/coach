@@ -860,6 +860,7 @@
 
       // Update status and start polling
       wellness.value.aiAnalysisStatus = result.status || 'PROCESSING'
+      wellness.value.updatedAt = new Date().toISOString()
       refreshRuns()
 
       toast.add({

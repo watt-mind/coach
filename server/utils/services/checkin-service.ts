@@ -185,6 +185,8 @@ export async function runGenerateDailyCheckin(
   let { checkinId } = payload
   const source: DailyCheckinSource = payload.source ?? 'user'
 
+  let previousQuestions: Prisma.JsonValue = []
+
   try {
     // Redis/BullMQ JSON payloads revive Dates as ISO strings.
     const parsedDate = date ? new Date(date) : null
@@ -198,7 +200,6 @@ export async function runGenerateDailyCheckin(
     }
 
     // The questions this run replaces. Once they differ, someone else has written the row.
-    let previousQuestions: Prisma.JsonValue = []
     if (checkinId) {
       if (
         isRetryAttempt(context) &&
@@ -566,9 +567,14 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     }
   } catch (error: any) {
     if (checkinId) {
-      await dailyCheckinRepository.updateIfStatus(checkinId, getOwnedAnalysisStatuses(context), {
-        status: getFailedAttemptStatus(error, context)
-      })
+      // Reading today's check-in can meanwhile have marked this run as failed, or shown the
+      // previous questions again.
+      await dailyCheckinRepository.updateIfStatus(
+        checkinId,
+        [...new Set([...getOwnedAnalysisStatuses(context), ...ANALYSIS_RESULT_STATUSES])],
+        { status: getFailedAttemptStatus(error, context) },
+        previousQuestions
+      )
     }
     throw error
   }

@@ -16,6 +16,14 @@ export function getOwnedAnalysisStatuses(context?: TaskAttemptContext): string[]
     : ['NOT_STARTED', 'PENDING', 'PROCESSING', 'FAILED']
 }
 
+/**
+ * Statuses an attempt may start from. PENDING counts for a retry too: the first attempt may have
+ * failed before it could write to the database, and nothing else would pick the row up again.
+ */
+export function getStartableAnalysisStatuses(context?: TaskAttemptContext): string[] {
+  return [...new Set([...getOwnedAnalysisStatuses(context), 'PENDING'])]
+}
+
 /** A result is dropped when another run has completed the row or is queued to do so. */
 export const ANALYSIS_RESULT_STATUSES = ['NOT_STARTED', 'PROCESSING', 'FAILED']
 

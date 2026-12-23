@@ -27,6 +27,7 @@ import {
   ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
+  getStartableAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
 
@@ -93,7 +94,7 @@ export async function runWorkoutAnalysis(
   try {
     if (
       isRetryAttempt(context) &&
-      !(await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
+      !(await workoutRepository.updateAnalysis(workoutId, getStartableAnalysisStatuses(context), {
         aiAnalysisStatus: 'PROCESSING'
       }))
     ) {

@@ -1071,6 +1071,7 @@
       // Update status and start polling
       if (wellnessData.value) {
         wellnessData.value.aiAnalysisStatus = result.status || 'PROCESSING'
+        wellnessData.value.updatedAt = new Date().toISOString()
       }
       refreshRuns()
 

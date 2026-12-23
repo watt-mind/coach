@@ -23,6 +23,7 @@ import {
   ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
+  getStartableAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
 
@@ -279,9 +280,13 @@ export async function runAnalyzeNutrition(
   try {
     if (
       isRetryAttempt(context) &&
-      !(await nutritionRepository.updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context), {
-        aiAnalysisStatus: 'PROCESSING'
-      }))
+      !(await nutritionRepository.updateAnalysis(
+        nutritionId,
+        getStartableAnalysisStatuses(context),
+        {
+          aiAnalysisStatus: 'PROCESSING'
+        }
+      ))
     ) {
       logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
       return SUPERSEDED_RUN_RESULT

@@ -34,10 +34,18 @@ export default defineEventHandler(async (event) => {
     return { status: 'PROCESSING' }
   }
 
-  await prisma.wellness.update({
-    where: { id: wellnessId },
+  // Of two requests at the same time, only one starts a run.
+  const claimed = await prisma.wellness.updateMany({
+    where: {
+      id: wellnessId,
+      aiAnalysisStatus: wellness.aiAnalysisStatus,
+      ...(wellness.aiAnalysisStatus === 'PROCESSING' && { updatedAt: wellness.updatedAt })
+    },
     data: { aiAnalysisStatus: 'PROCESSING' }
   })
+  if (claimed.count === 0) {
+    return { status: 'PROCESSING' }
+  }
 
   try {
     const handle = await dispatchTask(

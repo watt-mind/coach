@@ -1,8 +1,10 @@
 import { expect, it, vi } from 'vitest'
 
-const { tx, reset } = vi.hoisted(() => ({
-  tx: { workout: { findMany: vi.fn(), deleteMany: vi.fn() } },
-  reset: vi.fn()
+const { tx } = vi.hoisted(() => ({
+  tx: {
+    workout: { findMany: vi.fn(), deleteMany: vi.fn() },
+    plannedWorkout: { updateMany: vi.fn() }
+  }
 }))
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user' } })
@@ -15,9 +17,6 @@ vi.mock('../../../../server/utils/db', () => ({
     $transaction: async (run: any) => run(tx)
   }
 }))
-vi.mock('../../../../server/utils/planned-workout-linking', () => ({
-  resetPlanWithoutActivities: reset
-}))
 
 it('resets the linked planned workouts after wiping the activities', async () => {
   vi.stubGlobal('defineRouteMeta', vi.fn())
@@ -29,11 +28,8 @@ it('resets the linked planned workouts after wiping the activities', async () =>
 
   await expect((handler as any)({})).resolves.toMatchObject({ counts: { workouts: 3 } })
 
-  expect(reset.mock.calls).toEqual([
-    [tx, 'p1'],
-    [tx, 'p2']
-  ])
-  expect(tx.workout.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
-    reset.mock.invocationCallOrder[0]!
-  )
+  expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+    where: { userId: 'user', id: { in: ['p1', 'p2'] } },
+    data: { completed: false, completionStatus: 'PENDING' }
+  })
 })

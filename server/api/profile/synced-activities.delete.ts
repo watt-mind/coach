@@ -1,6 +1,5 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { Prisma } from '@prisma/client'
 
 defineRouteMeta({
@@ -65,16 +64,17 @@ export default defineEventHandler(async (event) => {
       const linked = await tx.workout.findMany({
         where: { userId, plannedWorkoutId: { not: null } },
         select: { plannedWorkoutId: true },
-        distinct: ['plannedWorkoutId'],
-        orderBy: { plannedWorkoutId: 'asc' }
+        distinct: ['plannedWorkoutId']
       })
       const deleted = await tx.workout.deleteMany({ where: { userId } })
-      for (const { plannedWorkoutId } of linked) {
-        await resetPlanWithoutActivities(tx, plannedWorkoutId)
-      }
+      // No activity is left, so none of these plans can still be completed.
+      await tx.plannedWorkout.updateMany({
+        where: { userId, id: { in: linked.map((workout) => workout.plannedWorkoutId!) } },
+        data: { completed: false, completionStatus: 'PENDING' }
+      })
       return deleted
     },
-    // An athlete can have years of linked plans, each reset on its own.
+    // An athlete can have years of activities.
     { timeout: 60_000 }
   )
 
