@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const syncedAt = stripeSyncTime()
+  let syncedAt = stripeSyncTime()
   let customerId: string
   let source: 'existing' | 'reattached' | 'created'
 
@@ -70,6 +70,9 @@ export default defineEventHandler(async (event) => {
 
     throw error
   }
+
+  // Replacing a deleted customer ends its stored plans, so what is read next must count as newer.
+  syncedAt = stripeSyncTime()
 
   // Fetch subscriptions from Stripe
   const subscriptions = await stripe.subscriptions.list({

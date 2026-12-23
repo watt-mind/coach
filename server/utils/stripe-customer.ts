@@ -101,14 +101,8 @@ export async function ensureStripeCustomerForUser(
     // A plan from an app store does not end with the Stripe customer.
     const hasStorePlan = (await getActiveStoreSubscriptions(user.id)).length > 0
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: stripeBillingResetData(
-        hasStorePlan || isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
-      )
-    })
     // Stripe ends a deleted customer's plans. Its event may be late or lost, and is ignored once
-    // the customer is unlinked, so end the stored ones here.
+    // the customer is unlinked, so end the stored ones first.
     await prisma.providerSubscription.updateMany({
       where: { userId: user.id, provider: 'STRIPE', status: { notIn: ['EXPIRED', 'REVOKED'] } },
       data: {
@@ -118,6 +112,12 @@ export async function ensureStripeCustomerForUser(
         autoRenew: false,
         lastEventAt: stripeSyncTime()
       }
+    })
+    await prisma.user.update({
+      where: { id: user.id },
+      data: stripeBillingResetData(
+        hasStorePlan || isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
+      )
     })
     if (hasStorePlan) await recomputeCanonicalSubscription(user.id)
   }
