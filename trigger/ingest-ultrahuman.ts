@@ -3,6 +3,10 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchUltrahumanDaily, normalizeUltrahumanWellness } from '../server/utils/ultrahuman'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
@@ -36,14 +40,14 @@ export const ingestUltrahumanTask = task({
     })
 
     if (!integration) {
-      throw new Error('Ultrahuman integration not found for user')
+      logger.log('Ultrahuman integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
     }
 
     // Update sync status
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
+    }
 
     try {
       const start = new Date(startDate)
@@ -111,13 +115,10 @@ export const ingestUltrahumanTask = task({
       )
 
       // Update sync status
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -142,13 +143,14 @@ export const ingestUltrahumanTask = task({
       }
 
       logger.error('[Ultrahuman Ingest] Error ingesting data', { error })
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error instanceof Error ? error.message : 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
       throw error
     }
   }

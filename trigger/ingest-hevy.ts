@@ -2,6 +2,10 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchHevyWorkouts,
@@ -34,20 +38,22 @@ export const ingestHevyTask = task({
       }
     })
 
-    if (!integration || !integration.accessToken) {
-      throw new Error('Hevy integration not found or missing API key')
+    if (!integration) {
+      logger.log('Hevy integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
+    }
+
+    if (!integration.accessToken) {
+      throw new Error('Hevy integration is missing an API key')
     }
 
     const settings = (integration.settings as Record<string, any> | null) || {}
 
     if (!shouldIngestActivities('hevy', integration.ingestWorkouts, settings)) {
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -69,10 +75,9 @@ export const ingestHevyTask = task({
     let newWorkouts = 0
 
     // Update status
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
+    }
 
     try {
       while (keepFetching) {
@@ -235,13 +240,10 @@ export const ingestHevyTask = task({
       }
 
       // Success
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -254,13 +256,14 @@ export const ingestHevyTask = task({
     } catch (error: any) {
       console.error('Hevy Sync Error:', error)
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error.message || 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
 
       throw error
     }
