@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { prisma } from '../../../../utils/db'
+import { plannedWorkoutRepository } from '../../../../utils/repositories/plannedWorkoutRepository'
 import { getServerSession } from '../../../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -24,6 +25,8 @@ export default defineEventHandler(async (event) => {
   if (!workout || workout.userId !== (session.user as any).id) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
+
+  await plannedWorkoutRepository.assertTrainingWeekOwned(workout.userId, trainingWeekId)
 
   // Update
   await prisma.plannedWorkout.update({

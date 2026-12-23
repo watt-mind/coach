@@ -75,6 +75,12 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     throw createError({ statusCode: 400, message: 'Date and title are required' })
   }
 
+  const trainingWeekId =
+    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
+  if (trainingWeekId) {
+    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
+  }
+
   const forcedDate = normalizePlannedWorkoutDate(body.date)
   const structureSettings = body.structuredWorkout
     ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
@@ -160,9 +166,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     completed: false,
     syncStatus,
     managedBy: 'USER',
-    ...(typeof body.trainingWeekId === 'string' && body.trainingWeekId
-      ? { trainingWeekId: body.trainingWeekId }
-      : {}),
+    ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
     rawJson: intervalsWorkout || {}
   })
