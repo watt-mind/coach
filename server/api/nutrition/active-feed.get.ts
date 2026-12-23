@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
-import { getUserTimezone, getUserLocalDate, getStartOfLocalDateUTC } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate, buildZonedDateTimeFromUtcDate } from '../../utils/date'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
 
@@ -72,10 +72,8 @@ export default defineEventHandler(async (event) => {
           let loggedAt: Date | null = null
           if (typeof timeVal === 'string' && /^\d{1,2}:\d{2}$/.test(timeVal)) {
             // It's a HH:mm string, anchor it to the record's date
-            const [h, m] = timeVal.split(':').map(Number)
-            const recordDateStr = new Date(record.date).toISOString().split('T')[0]
-            const baseDate = getStartOfLocalDateUTC(timezone, recordDateStr!)
-            loggedAt = new Date(baseDate.getTime() + ((h || 0) * 3600 + (m || 0) * 60) * 1000)
+            const recordDate = new Date(record.date)
+            loggedAt = buildZonedDateTimeFromUtcDate(recordDate, timeVal, timezone)
           } else if (timeVal) {
             loggedAt = new Date(timeVal)
           }
