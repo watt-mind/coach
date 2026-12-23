@@ -5,6 +5,7 @@ import {
   normalizeIntervalsPlannedWorkout,
   fetchIntervalsActivity,
   fetchIntervalsWorkouts,
+  fetchIntervalsPlannedWorkouts,
   fetchIntervalsActivityStreams
 } from '../../../../../server/utils/intervals'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -36,7 +37,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
-    workoutStream: { upsert: vi.fn() }
+    workoutStream: { upsert: vi.fn() },
+    event: { deleteMany: vi.fn() }
   }
 }))
 
@@ -690,5 +692,117 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     // 130/150 land in DEFAULT Z2 (121-145 is Z2; 146-160 is Z3).
     expect(payload.hrZoneTimes).toEqual([0, 1, 1, 0, 0])
     expect(payload.powerZoneTimes).toEqual([1, 0, 0, 0, 0])
+  })
+})
+
+describe('a race changed into a regular workout on Intervals (CW-840)', () => {
+  type StoredEvent = Record<string, any>
+  let events: StoredEvent[]
+  const race = (fields: StoredEvent = {}): StoredEvent => ({
+    userId: 'user-1',
+    source: 'intervals',
+    externalId: '12345',
+    priority: 'A',
+    syncStatus: 'SYNCED',
+    ...fields
+  })
+  const matches = (row: StoredEvent, where: StoredEvent): boolean =>
+    Object.entries(where).every(([key, value]) => {
+      if (key === 'OR') return value.some((option: StoredEvent) => matches(row, option))
+      if (value && typeof value === 'object' && 'not' in value) return row[key] !== value.not
+      if (value && typeof value === 'object' && 'in' in value) return value.in.includes(row[key])
+      return row[key] === value
+    })
+
+  const item = (category: string) => ({
+    id: 12345,
+    name: 'Sunday ride',
+    type: 'Ride',
+    category,
+    start_date_local: '2026-07-13T08:00:00'
+  })
+  const imports: [string, (category: string) => Promise<unknown>][] = [
+    [
+      'full sync',
+      (category) => {
+        vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([item(category)] as any)
+        return IntervalsService.syncPlannedWorkouts(
+          'user-1',
+          new Date('2026-07-01'),
+          new Date('2026-07-31')
+        )
+      }
+    ],
+    [
+      'CALENDAR_UPDATED',
+      (category) =>
+        IntervalsService.processWebhookEvent('user-1', 'CALENDAR_UPDATED', {
+          events: [item(category)]
+        })
+    ]
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    events = []
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'i-1', settings: null } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.upsert).mockResolvedValue({ id: 'pw-1' } as any)
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({
+      externalId: '12345',
+      title: 'Sunday ride',
+      date: new Date('2026-07-13T08:00:00Z'),
+      type: 'Ride',
+      userId: 'user-1'
+    } as any)
+    ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
+    ;(prisma as any).event = {
+      findMany: vi.fn(async () => []),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        events = events.filter((row) => !matches(row, where))
+      }),
+      upsert: vi.fn(async ({ where, update, create }: any) => {
+        const row = events.find((e) => matches(e, where.userId_source_externalId))
+        if (row) Object.assign(row, update)
+        else events.push(create)
+      })
+    }
+  })
+
+  it.each(imports)('%s removes only the matching race and keeps the workout', async (_, run) => {
+    const others = [
+      race({ userId: 'user-2' }),
+      race({ source: 'strava' }),
+      race({ source: null, externalId: null }),
+      race({ externalId: '999' })
+    ]
+    events = [race(), ...others]
+
+    await run('WORKOUT')
+    await run('WORKOUT')
+
+    expect(events).toEqual(others)
+    expect(prisma.plannedWorkout.upsert).toHaveBeenCalledTimes(2)
+    expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each(imports)('%s keeps events that Coach Watts itself sends as a workout', async (_, run) => {
+    // No priority is published as WORKOUT; a pending edit has not reached Intervals yet.
+    events = [race({ priority: null }), race({ syncStatus: 'PENDING' })]
+    await run('WORKOUT')
+    expect(events).toHaveLength(2)
+  })
+
+  it.each(imports)('%s keeps a race that changes priority', async (_, run) => {
+    events = [race()]
+    for (const [category, priority] of [
+      ['RACE_B', 'B'],
+      ['RACE_C', 'C'],
+      ['EVENT', null],
+      ['RACE_A', 'A']
+    ]) {
+      await run(category!)
+      expect(events).toEqual([expect.objectContaining({ externalId: '12345', priority })])
+    }
   })
 })

@@ -363,6 +363,24 @@ function isIncompleteStravaIntervalsActivity(activity: any): boolean {
   )
 }
 
+/**
+ * Remove the racing event left behind when its Intervals item became a regular workout.
+ *
+ * Events without a priority are published to Intervals as WORKOUT, and unsynced local edits are
+ * not on Intervals yet, so for both of these WORKOUT does not mean the race is gone.
+ */
+async function deleteFormerRacingEvent(userId: string, externalId: string) {
+  await prisma.event.deleteMany({
+    where: {
+      userId,
+      source: 'intervals',
+      externalId,
+      priority: { not: null },
+      OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
+    }
+  })
+}
+
 export const IntervalsService = {
   /**
    * Get athlete profile from Intervals.icu
@@ -1409,6 +1427,8 @@ export const IntervalsService = {
 
         await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
         eventsUpserted++
+      } else if (category === 'WORKOUT') {
+        await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
       }
     }
 
@@ -2079,6 +2099,8 @@ export const IntervalsService = {
                 planned.id.toString(),
                 eventData
               )
+            } else if (category === 'WORKOUT') {
+              await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
             }
           }
         }
