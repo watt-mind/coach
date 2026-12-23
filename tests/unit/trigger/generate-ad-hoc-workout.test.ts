@@ -2,10 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
-const h = vi.hoisted(() => ({ enqueue: vi.fn(), create: vi.fn() }))
+const h = vi.hoisted(() => ({
+  enqueue: vi.fn(),
+  create: vi.fn(),
+  find: vi.fn(),
+  dispatched: vi.fn(),
+  upload: vi.fn()
+}))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
-  logger: { log: vi.fn() },
+  logger: { log: vi.fn(), warn: vi.fn() },
   task: (config: unknown) => config
 }))
 vi.mock('../../../trigger/init', () => ({}))
@@ -18,7 +24,8 @@ vi.mock('../../../server/utils/db', () => ({
     user: { findUnique: vi.fn() },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
-    plannedWorkout: { create: h.create }
+    plannedWorkout: { create: h.create, findUnique: h.find },
+    workoutStructureGenerationRun: { findFirst: h.dispatched }
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -40,7 +47,7 @@ vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
   enqueuePlannedWorkoutStructureGeneration: h.enqueue
 }))
 vi.mock('../../../server/utils/intervals-sync', () => ({
-  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn()
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: h.upload
 }))
 vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 
@@ -67,5 +74,61 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
       structure_error: 'Quota exceeded'
     })
     expect(h.create).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ad-hoc workout retries (CW-849)', () => {
+  const rows = new Map<string, any>()
+  const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
+  const attempt = (runId: string) => runGenerateAdHocWorkout(payload, { runId })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    rows.clear()
+    h.find.mockImplementation(async ({ where }) => rows.get(where.id) ?? null)
+    h.create.mockImplementation(async ({ data }) => {
+      const id = data.id ?? `pw-${rows.size}`
+      if (rows.has(id)) throw new Error('Unique constraint failed')
+      rows.set(id, { ...data, id })
+      return rows.get(id)
+    })
+    h.enqueue.mockResolvedValue({ status: 'queued', runId: 'structure-run' })
+    h.dispatched.mockResolvedValue(null)
+  })
+
+  it('reuses the saved workout without generating or uploading again', async () => {
+    h.enqueue.mockRejectedValueOnce(new Error('interrupted'))
+    await expect(attempt('run-a')).rejects.toThrow('interrupted')
+
+    const retry = await attempt('run-a')
+
+    expect(retry).toMatchObject({ success: true, structure_generation: 'queued' })
+    expect(rows.size).toBe(1)
+    expect(retry.plannedWorkoutId).toBe([...rows.keys()][0])
+    expect(h.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replace a structure run that was already dispatched', async () => {
+    await attempt('run-a')
+    h.dispatched.mockResolvedValue({ triggerRunId: 'structure-run' })
+
+    await expect(attempt('run-a')).resolves.toMatchObject({ run_id: 'structure-run' })
+    expect(h.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the workout when the upload throws', async () => {
+    h.upload.mockRejectedValueOnce(new Error('lookup failed'))
+
+    await expect(attempt('run-a')).resolves.toMatchObject({ success: true })
+    expect(rows.size).toBe(1)
+  })
+
+  it('saves one workout for overlapping attempts and one per separate request', async () => {
+    const [first, second] = await Promise.all([attempt('run-a'), attempt('run-a')])
+    expect(second.plannedWorkoutId).toBe(first.plannedWorkoutId)
+    expect(h.upload).toHaveBeenCalledTimes(1)
+
+    await attempt('run-b')
+    expect(rows.size).toBe(2)
   })
 })

@@ -1,4 +1,5 @@
 import './init'
+import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
@@ -70,8 +71,29 @@ interface AdHocWorkoutSuggestion {
 
 type GenerateAdHocWorkoutPayload = { userId: string; date: Date | string; preferences?: any }
 
-export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPayload) {
+/**
+ * A primary key that every attempt of one run agrees on. The uploader replaces `externalId`, so only
+ * the id can tell that an earlier attempt already saved the workout. The requested date is included
+ * because a queue that was reset can hand out the same run id again.
+ */
+function workoutIdForRun({ userId, date }: GenerateAdHocWorkoutPayload, runId: string) {
+  const hex = createHash('sha256')
+    .update(JSON.stringify(['ad-hoc', userId, date, runId]))
+    .digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+export async function runGenerateAdHocWorkout(
+  payload: GenerateAdHocWorkoutPayload,
+  execution?: { runId?: string }
+) {
   const { userId, date, preferences } = payload
+
+  const workoutId = execution?.runId ? workoutIdForRun(payload, execution.runId) : undefined
+  const findSaved = async () =>
+    workoutId ? prisma.plannedWorkout.findUnique({ where: { id: workoutId } }) : null
+  // A retry: the workout is saved, and its upload may have reached the provider already.
+  if (await findSaved()) return finishStructureGeneration(userId, workoutId!)
 
   const timezone = await getUserTimezone(userId)
   // Calculate today based on user's timezone date string forced to UTC midnight
@@ -228,51 +250,84 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
   )
 
   // Create Planned Workout
-  const plannedWorkout = await prisma.plannedWorkout.create({
-    data: {
-      userId,
-      date: today, // Correctly aligned to user's local day start (UTC)
-      title: suggestion.title,
-      description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
-        Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0
-          ? `Execution Cues: ${suggestion.executionCues.join(' | ')}\n`
-          : ''
-      }\nReasoning: ${suggestion.reasoningText}`,
-      type: suggestion.type,
-      durationSec: suggestion.durationMinutes * 60,
-      tss: suggestion.targetTss,
-      syncStatus: 'LOCAL_ONLY', // Mark as local initially
-      externalId: `adhoc-${userId}-${Date.now()}`, // Generate unique external ID
-      managedBy: 'COACH_WATTS'
-    }
-  })
+  const workoutData = {
+    id: workoutId,
+    userId,
+    date: today, // Correctly aligned to user's local day start (UTC)
+    title: suggestion.title,
+    description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
+      Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0
+        ? `Execution Cues: ${suggestion.executionCues.join(' | ')}\n`
+        : ''
+    }\nReasoning: ${suggestion.reasoningText}`,
+    type: suggestion.type,
+    durationSec: suggestion.durationMinutes * 60,
+    tss: suggestion.targetTss,
+    syncStatus: 'LOCAL_ONLY', // Mark as local initially
+    externalId: `adhoc-${userId}-${Date.now()}`, // Generate unique external ID
+    managedBy: 'COACH_WATTS'
+  }
+  let plannedWorkout
+  try {
+    plannedWorkout = await prisma.plannedWorkout.create({ data: workoutData })
+  } catch (error) {
+    // Another attempt of this run, or a create whose reply got lost, has saved it.
+    if (!(await findSaved())) throw error
+    return finishStructureGeneration(userId, workoutId!)
+  }
 
   logger.log('Created planned workout', { id: plannedWorkout.id })
 
-  await autoUploadPlannedWorkoutToIntervalsIfEnabled({
-    id: plannedWorkout.id,
-    userId,
-    externalId: plannedWorkout.externalId,
-    date: plannedWorkout.date,
-    startTime: plannedWorkout.startTime,
-    title: plannedWorkout.title,
-    description: plannedWorkout.description,
-    type: plannedWorkout.type,
-    durationSec: plannedWorkout.durationSec,
-    tss: plannedWorkout.tss,
-    managedBy: plannedWorkout.managedBy
+  try {
+    await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+      id: plannedWorkout.id,
+      userId,
+      externalId: plannedWorkout.externalId,
+      date: plannedWorkout.date,
+      startTime: plannedWorkout.startTime,
+      title: plannedWorkout.title,
+      description: plannedWorkout.description,
+      type: plannedWorkout.type,
+      durationSec: plannedWorkout.durationSec,
+      tss: plannedWorkout.tss,
+      managedBy: plannedWorkout.managedBy
+    })
+  } catch (error) {
+    // The workout is saved, and the provider may have accepted it: do not fail into another upload.
+    logger.warn('Ad-hoc workout upload outcome unknown', {
+      plannedWorkoutId: plannedWorkout.id,
+      error
+    })
+  }
+
+  return finishStructureGeneration(userId, plannedWorkout.id)
+}
+
+async function finishStructureGeneration(userId: string, plannedWorkoutId: string) {
+  // A retry must not replace a run that was already dispatched, which would use another quota unit.
+  const dispatched = await prisma.workoutStructureGenerationRun.findFirst({
+    where: { plannedWorkoutId, userId, triggerRunId: { not: null } },
+    select: { triggerRunId: true }
   })
+  if (dispatched) {
+    return {
+      success: true,
+      plannedWorkoutId,
+      structure_generation: 'queued',
+      run_id: dispatched.triggerRunId
+    }
+  }
 
   // Trigger Structure Generation. The revision prevents any older job from
   // replacing this newly requested structure.
   const queued = await enqueuePlannedWorkoutStructureGeneration({
     userId,
-    plannedWorkoutId: plannedWorkout.id,
+    plannedWorkoutId,
     source: 'ad-hoc',
     // Reserves the unit now, so that concurrent requests cannot share the last one.
     quotaCheckedAtEnqueue: true
   }).catch((error: unknown) => {
-    // The workout exists already, so a retry of this task would create a second one.
+    // The workout exists already, and a retry cannot add allowance.
     if (!isQuotaExceededError(error)) throw error
     return { status: 'failed' as const, error: (error as Error).message }
   })
@@ -280,7 +335,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
   if (queued.status === 'failed') {
     return {
       success: true,
-      plannedWorkoutId: plannedWorkout.id,
+      plannedWorkoutId,
       structure_generation: 'failed',
       structure_error: queued.error
     }
@@ -288,7 +343,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
 
   return {
     success: true,
-    plannedWorkoutId: plannedWorkout.id,
+    plannedWorkoutId,
     structure_generation: 'queued',
     run_id: queued.runId
   }
@@ -299,5 +354,6 @@ registerTaskHandler('generate-ad-hoc-workout', runGenerateAdHocWorkout)
 export const generateAdHocWorkoutTask = task({
   id: 'generate-ad-hoc-workout',
   maxDuration: 300,
-  run: runGenerateAdHocWorkout
+  run: (payload: GenerateAdHocWorkoutPayload, { ctx }) =>
+    runGenerateAdHocWorkout(payload, { runId: ctx.run.id })
 })
