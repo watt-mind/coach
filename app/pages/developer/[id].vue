@@ -296,7 +296,7 @@
                 <UInput
                   :model-value="
                     generatedWebhookSecret ||
-                    (app.webhookSecret ? '••••••••••••••••••••••••••••••••' : '')
+                    (app.hasWebhookSecret ? '••••••••••••••••••••••••••••••••' : '')
                   "
                   placeholder="No secret generated yet"
                   readonly
@@ -304,22 +304,19 @@
                   class="flex-1 font-mono"
                 />
                 <UButton
-                  v-if="generatedWebhookSecret || app.webhookSecret"
+                  v-if="generatedWebhookSecret"
                   icon="i-heroicons-clipboard"
                   color="neutral"
                   variant="ghost"
                   @click="
                     () => {
-                      void copyToClipboard(
-                        generatedWebhookSecret || app.webhookSecret,
-                        'Webhook Secret'
-                      )
+                      void copyToClipboard(generatedWebhookSecret, 'Webhook Secret')
                     }
                   "
                 />
                 <UButton
-                  :label="app.webhookSecret ? 'Regenerate' : 'Generate Secret'"
-                  :icon="app.webhookSecret ? 'i-heroicons-arrow-path' : 'i-heroicons-plus'"
+                  :label="app.hasWebhookSecret ? 'Regenerate' : 'Generate Secret'"
+                  :icon="app.hasWebhookSecret ? 'i-heroicons-arrow-path' : 'i-heroicons-plus'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -328,6 +325,12 @@
                     }
                   "
                 />
+              </div>
+              <div
+                v-if="generatedWebhookSecret"
+                class="mt-2 text-xs font-bold text-yellow-600 dark:text-yellow-400"
+              >
+                Make sure to copy this secret now! You won't be able to see it again.
               </div>
             </UFormField>
 
@@ -520,14 +523,14 @@
   <!-- Regenerate Webhook Secret Modal -->
   <UModal
     v-model:open="isRegenerateWebhookModalOpen"
-    :title="app?.webhookSecret ? 'Regenerate Webhook Secret' : 'Generate Webhook Secret'"
+    :title="app?.hasWebhookSecret ? 'Regenerate Webhook Secret' : 'Generate Webhook Secret'"
     description="Confirm the generation or regeneration of the webhook signing secret."
   >
     <template #body>
       <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-        Are you sure you want to {{ app?.webhookSecret ? 'regenerate' : 'generate' }} the webhook
+        Are you sure you want to {{ app?.hasWebhookSecret ? 'regenerate' : 'generate' }} the webhook
         secret?
-        <span v-if="app?.webhookSecret" class="text-red-500 font-bold"
+        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-bold"
           >The old secret will stop working immediately.</span
         >
       </p>
@@ -545,7 +548,7 @@
           "
         />
         <UButton
-          :label="app?.webhookSecret ? 'Regenerate' : 'Generate'"
+          :label="app?.hasWebhookSecret ? 'Regenerate' : 'Generate'"
           color="warning"
           :loading="regeneratingWebhook"
           @click="

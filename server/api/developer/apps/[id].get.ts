@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { toDeveloperApp } from '../../../utils/oauth/developer-app'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 
@@ -23,9 +24,12 @@ defineRouteMeta({
                 logoUrl: { type: 'string', nullable: true },
                 clientId: { type: 'string' },
                 redirectUris: { type: 'array', items: { type: 'string' } },
+                hasWebhookSecret: { type: 'boolean' },
                 isTrusted: { type: 'boolean' },
                 isOfficial: { type: 'boolean' },
                 isPublic: { type: 'boolean' },
+                isPublicClient: { type: 'boolean' },
+                registrationType: { type: 'string' },
                 createdAt: { type: 'string', format: 'date-time' },
                 updatedAt: { type: 'string', format: 'date-time' }
               }
@@ -59,5 +63,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'You do not own this application' })
   }
 
-  return app
+  return toDeveloperApp(app)
 })
