@@ -736,7 +736,11 @@
   const ghostPoints = ref<any[]>([])
   const loadingGhost = ref(false)
 
+  let latestGhostId = 0
+
   async function fetchGhostPoints() {
+    const ghostId = ++latestGhostId
+    loadingGhost.value = false
     const recommendationStore = useRecommendationStore()
     const mealRec = recommendationStore.todayRecommendation?.analysisJson?.meal_recommendation
     if (!mealRec || !nutrition.value) {
@@ -764,12 +768,12 @@
           absorptionType: mealRec.absorptionType
         }
       })
-      ghostPoints.value = points
+      if (ghostId === latestGhostId) ghostPoints.value = points
     } catch (e) {
       console.error('Failed to fetch ghost points:', e)
-      ghostPoints.value = []
+      if (ghostId === latestGhostId) ghostPoints.value = []
     } finally {
-      loadingGhost.value = false
+      if (ghostId === latestGhostId) loadingGhost.value = false
     }
   }
 
