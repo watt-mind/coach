@@ -92,9 +92,15 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
   return updatedIntegration
 }
 
+/** Tells a rejected token apart from rejected app credentials, which leave the grant in place. */
+function isStravaTokenRejection(status: number, body: string): boolean {
+  if (status === 401) return !/"resource"\s*:\s*"Application"|invalid_client/i.test(body)
+  return status === 400 && /invalid_token|invalid_grant|(Access|Refresh)Token/i.test(body)
+}
+
 /**
- * Asks Strava to revoke the authorization behind these tokens. Never throws: disconnecting must
- * work while Strava is unavailable. Strava also answers 200 for tokens it no longer knows.
+ * Asks Strava to revoke the authorization behind these tokens. Never throws; returns whether the
+ * authorization is gone, which is also true when Strava no longer accepts the token.
  */
 export async function revokeStravaAuthorization(
   integration: Pick<Integration, 'id' | 'accessToken' | 'refreshToken'>
@@ -118,7 +124,7 @@ export async function revokeStravaAuthorization(
       body: new URLSearchParams({ token }).toString(),
       signal: AbortSignal.timeout(5000)
     })
-    if (response.ok) return true
+    if (response.ok || isStravaTokenRejection(response.status, await response.text())) return true
     console.error(`Strava revoke failed (${response.status}) for integration:`, integration.id)
   } catch (error) {
     console.error(

@@ -458,7 +458,7 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
     }
 
     // Attempt sync
-    const payload = hydrateQueuedSyncPayload(queueItem.payload)
+    let payload = hydrateQueuedSyncPayload(queueItem.payload)
 
     if (queueItem.entityType === 'planned_workout') {
       switch (queueItem.operation) {
@@ -510,6 +510,17 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
           break
       }
     } else if (queueItem.entityType === 'racing_event') {
+      if (queueItem.operation !== 'DELETE') {
+        // The event may have been edited or deleted since the operation was queued.
+        payload = await prisma.event.findUnique({ where: { id: queueItem.entityId } })
+        if (!payload) {
+          const superseded = await prisma.syncQueue.updateMany({
+            where: claimWhere,
+            data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+          })
+          return superseded.count > 0
+        }
+      }
       switch (queueItem.operation) {
         case 'CREATE': {
           const created = await createIntervalsEvent(integration, payload)

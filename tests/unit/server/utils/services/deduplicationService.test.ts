@@ -680,4 +680,42 @@ describe('deduplicationService with a changed winner (CW-798)', () => {
     ])
     expect(groups).toMatchObject([{ bestWorkoutId: 'b', toDelete: ['a'] }])
   })
+
+  it.each(['new copy visible', 'copy already linked to the winner'])(
+    'keeps a winner hidden that the user merged into another workout (%s)',
+    async (state) => {
+      const linked = state !== 'new copy visible'
+      const base = { type: 'Ride', durationSec: 3600, plannedWorkoutId: 'planned-existing' }
+      const date = new Date('2026-03-09T10:00:00Z')
+      const rows: Record<string, any>[] = [
+        // Too far away in time to be grouped with the other two.
+        { ...base, id: 'x', source: 'fit_file', date: new Date('2026-03-09T16:20:00Z') },
+        { ...base, id: 'w', source: 'garmin', date, averageHr: 150 },
+        { ...base, id: 'l', source: 'strava', date }
+      ]
+      Object.assign(rows[0]!, { isDuplicate: false, duplicateOf: null })
+      Object.assign(rows[1]!, { isDuplicate: true, duplicateOf: 'x' })
+      Object.assign(rows[2]!, { isDuplicate: linked, duplicateOf: linked ? 'w' : null })
+      const { tx } = installTransactionDouble({ liveWorkoutIds: ['x', 'w', 'l'] })
+      tx.workout.update = vi.fn(async ({ where, data }: any) =>
+        Object.assign(
+          rows.find((row) => row.id === where.id)!,
+          data
+        )
+      ) as any
+      const run = async () => {
+        const groups = deduplicationService.findDuplicateGroups(structuredClone(rows))
+        for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+        return groups.length
+      }
+
+      expect(await run()).toBe(linked ? 0 : 1)
+      expect(rows).toMatchObject([
+        { id: 'x', isDuplicate: false, duplicateOf: null },
+        { id: 'w', isDuplicate: true, duplicateOf: 'x' },
+        { id: 'l', isDuplicate: true, duplicateOf: 'w' }
+      ])
+      expect(await run()).toBe(0)
+    }
+  )
 })

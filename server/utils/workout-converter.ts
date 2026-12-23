@@ -165,7 +165,10 @@ function downloadSpeed(pace: WorkoutStep['pace']) {
   if (pace?.units !== 'm/s') return null
   const low = pace.range?.start ?? pace.value ?? 0
   const high = pace.range?.end ?? pace.value ?? 0
-  return low > 0 && high > 0 ? { low: Math.min(low, high), high: Math.max(low, high) } : null
+  if (!(low > 0 && high > 0)) return null
+  // A single pace becomes a window of 2% on each side, like the window around a power value.
+  if (low === high) return { low: low * 0.98, high: high * 1.02 }
+  return { low: Math.min(low, high), high: Math.max(low, high) }
 }
 
 function fitSport(type: string | undefined) {

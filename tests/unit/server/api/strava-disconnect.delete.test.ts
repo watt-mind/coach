@@ -74,14 +74,34 @@ describe('DELETE /api/integrations/strava/disconnect (CW-797)', () => {
       () => fetchMock.mockResolvedValue(new Response('x', { status: 503 }))
     ],
     ['the network fails', () => fetchMock.mockRejectedValue(new Error('refresh-1 unreachable'))],
+    [
+      'Strava rejects the app credentials',
+      () =>
+        fetchMock.mockResolvedValue(
+          Response.json({ errors: [{ resource: 'Application', code: 'invalid' }] }, { status: 401 })
+        )
+    ],
     ['app credentials are missing', () => vi.stubEnv('STRAVA_CLIENT_SECRET', '')]
-  ])('still disconnects when %s, without logging tokens', async (_, arrange) => {
+  ])('keeps the connection for a retry when %s, without logging tokens', async (_, arrange) => {
     arrange()
+
+    await expect(disconnect()).rejects.toMatchObject({
+      statusCode: 502,
+      message: expect.stringContaining('try again')
+    })
+    expect(prisma.integration.delete).not.toHaveBeenCalled()
+    expect(logged).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/refresh-1|access-1|secret/)
+  })
+
+  it.each([
+    [401, { message: 'Authorization Error' }],
+    [400, { error: 'invalid_token' }]
+  ])('disconnects when Strava already rejects the token (%i)', async (status, body) => {
+    fetchMock.mockResolvedValue(Response.json(body, { status }))
 
     expect(await disconnect()).toMatchObject({ success: true })
     expect(prisma.integration.delete).toHaveBeenCalledTimes(1)
-    expect(logged).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/refresh-1|access-1|secret/)
   })
 
   it('contacts Strava only for a signed-in user with a connection', async () => {

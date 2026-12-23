@@ -39,6 +39,21 @@ describe('FIT download targets', () => {
     expect(step.duration_value).toBe(300_000)
   })
 
+  it('writes a window around a single pace', async () => {
+    const file = WorkoutConverter.toFIT({
+      title: 'Steady',
+      description: '',
+      type: 'Run',
+      steps: [{ type: 'Active', durationSeconds: 60, pace: { value: 4, units: 'm/s' } }]
+    })
+
+    expect((await parse(file)).workout_step).toMatchObject({
+      target_type: 'speed',
+      custom_target_value_low: 3920,
+      custom_target_value_high: 4080
+    })
+  })
+
   it('writes an open target for a step without one', async () => {
     const file = WorkoutConverter.toFIT({
       title: 'Rest',

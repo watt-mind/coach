@@ -6,7 +6,8 @@ import {
   isIntervalsEventId,
   cleanIntervalsDescription
 } from './intervals'
-import { syncPlannedWorkoutToIntervals } from './intervals-sync'
+import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
+import { dispatchTask } from './task-dispatcher'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -188,11 +189,86 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
 async function refreshFueling(userId: string, dates: Date[], action: string) {
   try {
     if (!(await isNutritionTrackingEnabled(userId))) return
-    for (const date of dates) {
-      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
-    }
   } catch (err) {
     console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
+    return
+  }
+  for (const date of dates) {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+    } catch (err) {
+      console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
+    }
+  }
+}
+
+/** Whether date changes of published workouts are sent to Intervals.icu. */
+export async function isPlannedWorkoutSyncEnabled(userId: string) {
+  const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  return Boolean(integration) && importPlannedWorkouts
+}
+
+/**
+ * Queues the Intervals.icu updates of published workouts whose dates were changed together.
+ * Call it after the change is committed; it never throws.
+ */
+export async function queueMovedPlannedWorkouts(userId: string, workoutIds: string[]) {
+  if (workoutIds.length === 0) return
+
+  try {
+    const workouts = await prisma.plannedWorkout.findMany({
+      where: { id: { in: workoutIds }, userId }
+    })
+    // The new updates carry the whole workout, so an older one must not be replayed after them.
+    await prisma.syncQueue.updateMany({
+      where: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: { in: workoutIds },
+        operation: 'UPDATE',
+        status: 'PENDING'
+      },
+      data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+    })
+
+    for (const workout of workouts) {
+      try {
+        await queueSyncOperation({
+          userId,
+          entityType: 'planned_workout',
+          entityId: workout.id,
+          operation: 'UPDATE',
+          structureRevision: workout.structureRevision,
+          payload: {
+            id: workout.id,
+            externalId: workout.externalId,
+            date: workout.date,
+            startTime: workout.startTime,
+            title: workout.title,
+            description: cleanIntervalsDescription(workout.description || ''),
+            type: workout.type,
+            durationSec: workout.durationSec,
+            tss: workout.tss,
+            workout_doc: await buildWorkoutDoc(userId, workout, {}),
+            managedBy: workout.managedBy
+          }
+        })
+      } catch (error) {
+        console.error(`Failed to queue the moved workout ${workout.id}:`, error)
+        await prisma.plannedWorkout.update({
+          where: { id: workout.id },
+          data: {
+            syncStatus: 'FAILED',
+            syncError: 'The new date could not be sent to Intervals.icu.'
+          }
+        })
+      }
+    }
+
+    // The periodic sync also processes the queue, so a failed dispatch only delays the updates.
+    await dispatchTask('process-sync-queue', {})
+  } catch (error) {
+    console.error('Failed to queue moved workouts for Intervals.icu:', error)
   }
 }
 

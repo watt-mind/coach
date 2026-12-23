@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
       updateMany: vi.fn().mockResolvedValue({ count: 1 })
     },
     event: {
+      findUnique: vi.fn(),
       update: vi.fn()
     }
   }
@@ -354,6 +355,8 @@ describe('retried racing event creation (CW-801)', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'integration-1' } as any)
     vi.mocked(prisma.event.update).mockReset()
+    vi.mocked(prisma.event.findUnique).mockReset()
+    vi.mocked(prisma.event.findUnique).mockResolvedValue(localEvent as any)
     vi.mocked(createIntervalsEvent).mockReset()
     vi.mocked(deleteIntervalsEvent).mockReset()
   })
@@ -380,6 +383,28 @@ describe('retried racing event creation (CW-801)', () => {
     await syncEventToIntervals('DELETE', stored, 'user-1')
     expect(updateIntervalsEvent).toHaveBeenCalledWith(expect.anything(), '777', stored)
     expect(deleteIntervalsEvent).toHaveBeenCalledWith(expect.anything(), '777')
+  })
+
+  it('sends the event as it is now, not as it was when queued', async () => {
+    const edited = { ...localEvent, title: 'A race', priority: 'A', date: new Date('2026-08-01') }
+    vi.mocked(prisma.event.findUnique).mockResolvedValue(edited as any)
+    vi.mocked(createIntervalsEvent).mockResolvedValue({ id: 777 } as any)
+
+    expect(await retry()).toBe(true)
+    expect(createIntervalsEvent).toHaveBeenCalledWith(expect.anything(), edited)
+
+    const synced = { ...edited, externalId: '777' }
+    vi.mocked(prisma.event.findUnique).mockResolvedValue(synced as any)
+    expect(await retry({ operation: 'UPDATE' })).toBe(true)
+    expect(updateIntervalsEvent).toHaveBeenCalledWith(expect.anything(), '777', synced)
+  })
+
+  it('does not create an event that was deleted while queued', async () => {
+    vi.mocked(prisma.event.findUnique).mockResolvedValue(null)
+
+    expect(await retry()).toBe(true)
+    expect(createIntervalsEvent).not.toHaveBeenCalled()
+    expect(queueStatuses()).toEqual(['SUPERSEDED'])
   })
 
   it.each([undefined, {}, { id: null }, { id: 'abc' }])(

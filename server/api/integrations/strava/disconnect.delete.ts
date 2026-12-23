@@ -22,7 +22,8 @@ defineRouteMeta({
         }
       },
       401: { description: 'Unauthorized' },
-      404: { description: 'Integration not found' }
+      404: { description: 'Integration not found' },
+      502: { description: 'Strava could not confirm the disconnect; try again' }
     }
   }
 })
@@ -65,7 +66,13 @@ export default defineEventHandler(async (event) => {
 
     // Nothing else depends on this authorization: a Strava account connects to one user only,
     // and signing in with Strava asks for a new authorization instead of using stored tokens.
-    await revokeStravaAuthorization(integration)
+    if (!(await revokeStravaAuthorization(integration))) {
+      // Keep the tokens: without them the authorization could not be revoked later.
+      throw createError({
+        statusCode: 502,
+        message: 'Strava could not confirm the disconnect. Please try again in a few minutes.'
+      })
+    }
 
     await prisma.integration.delete({
       where: { id: integration.id }
@@ -76,6 +83,7 @@ export default defineEventHandler(async (event) => {
       message: 'Strava disconnected successfully'
     }
   } catch (error: any) {
+    if (error?.statusCode === 502) throw error
     console.error('Failed to disconnect Strava:', error)
     throw createError({
       statusCode: 500,
