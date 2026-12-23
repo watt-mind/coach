@@ -7,7 +7,10 @@ import {
   getWritableLibraryOwnerId,
   parseLibraryScope
 } from '../../../utils/library-access'
-import { normalizeStrengthExerciseLibraryItem } from '../../../utils/strength-exercise-library'
+import {
+  MAX_STRENGTH_SETS,
+  normalizeStrengthExerciseLibraryItem
+} from '../../../utils/strength-exercise-library'
 
 const schema = z.object({
   title: z.string().min(1),
@@ -17,7 +20,7 @@ const schema = z.object({
   targetMuscleGroups: z.array(z.string()).optional(),
   notes: z.string().optional(),
   videoUrl: z.string().optional(),
-  sets: z.number().int().optional(),
+  sets: z.number().int().max(MAX_STRENGTH_SETS).optional(),
   reps: z.string().optional(),
   weight: z.string().optional(),
   duration: z.number().int().optional(),
@@ -26,7 +29,7 @@ const schema = z.object({
   prescriptionMode: z.string().optional(),
   loadMode: z.string().optional(),
   defaultRest: z.string().optional(),
-  setRows: z.array(z.any()).optional(),
+  setRows: z.array(z.any()).max(MAX_STRENGTH_SETS).optional(),
   ownerScope: z.enum(['athlete', 'coach']).optional()
 })
 
