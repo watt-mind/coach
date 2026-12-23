@@ -33,7 +33,6 @@ import {
 import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
-import { auditLogRepository } from '../repositories/auditLogRepository'
 
 interface FuelingWindow {
   type: string
@@ -1976,66 +1975,60 @@ export const metabolicService = {
     return statesByDate
   },
 
+  /**
+   * `date` is the athlete's local calendar day as UTC midnight, like `PlannedWorkout.date`.
+   */
   async checkCriticalAlerts(userId: string, startingGlycogen: number, date: Date) {
-    const dateKey = date.toISOString().split('T')[0]
+    const dateKey = date.toISOString().split('T')[0] as string
 
     // Only alert when glycogen is critically low before a hard morning session.
     if (!Number.isFinite(startingGlycogen) || startingGlycogen >= 20) return
 
-    const timezone = await getUserTimezone(userId)
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
-    const workouts = await workoutRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
-      includeDuplicates: false
-    })
+    const planned = await plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
 
-    const morningHardWorkout = (workouts || []).find((workout: any) => {
-      const start = workout?.startTime ? new Date(workout.startTime) : null
-      if (!start || Number.isNaN(start.getTime())) return false
-
-      const localTimeStr = formatUserTime(start, timezone, 'H:m')
-      const [h] = localTimeStr.split(':').map(Number)
-      const isMorning = (h ?? 24) < 10
-
-      const intensity =
-        workout?.intensityFactor ?? workout?.workIntensity ?? workout?.intensity ?? workout?.if ?? 0
-      const durationSec = Number(workout?.durationSec ?? workout?.duration ?? 0)
-      const isHard = Number(intensity) >= 0.85 && durationSec >= 45 * 60
-
-      return isMorning && isHard
-    })
+    // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
+    const morningHardWorkout = planned.find(
+      (workout) =>
+        !workout.completed &&
+        workout.completionStatus !== 'SKIPPED' &&
+        !!workout.startTime &&
+        Number(workout.startTime.split(':')[0]) < 10 &&
+        (workout.workIntensity ?? 0) >= 0.85 &&
+        (workout.durationSec ?? 0) >= 45 * 60
+    )
 
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
 
-    // De-dupe: avoid writing the same alert repeatedly if finalize runs often.
-    const recent = await prisma.auditLog.findMany({
-      where: {
-        userId,
-        action: 'CRITICAL_FUELING_ALERT',
-        createdAt: { gte: new Date(Date.now() - 1000 * 60 * 60 * 24) }
-      },
-      take: 25,
-      orderBy: { createdAt: 'desc' }
-    })
+    // One alert per athlete and day. The lock makes overlapping finalize runs take turns, so the
+    // check and the insert cannot interleave.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fueling-alert:${userId}:${dateKey}`}))`
 
-    const alreadyLogged = recent.some((log) => (log as any)?.metadata?.date === dateKey)
-    if (alreadyLogged) return
+      const alreadyLogged = await tx.auditLog.findFirst({
+        where: {
+          userId,
+          action: 'CRITICAL_FUELING_ALERT',
+          metadata: { path: ['date'], equals: dateKey }
+        }
+      })
+      if (alreadyLogged) return
 
-    await auditLogRepository.log({
-      userId,
-      action: 'CRITICAL_FUELING_ALERT',
-      resourceType: 'Nutrition',
-      resourceId: nutrition?.id ?? null,
-      metadata: {
-        date: dateKey,
-        startingGlycogen,
-        workoutId: morningHardWorkout?.id ?? null,
-        workoutTitle: morningHardWorkout?.title ?? null
-      }
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'CRITICAL_FUELING_ALERT',
+          resourceType: 'Nutrition',
+          resourceId: nutrition?.id ?? null,
+          metadata: {
+            date: dateKey,
+            startingGlycogen,
+            workoutId: morningHardWorkout.id,
+            workoutTitle: morningHardWorkout.title
+          }
+        }
+      })
     })
   },
 
