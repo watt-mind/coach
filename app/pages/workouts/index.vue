@@ -1819,6 +1819,15 @@
       legend: {
         display: false
       },
+      datalabels: {
+        display: (context: any) => context.dataset.label === 'Weekly Score',
+        color: theme.isDark.value ? '#94a3b8' : '#64748b',
+        align: 'top' as const,
+        anchor: 'end' as const,
+        offset: 4,
+        font: { size: 9, weight: 'bold' as const },
+        formatter: (value: any) => Math.round(value)
+      },
       tooltip: {
         backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
         titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
