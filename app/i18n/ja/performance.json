@@ -46,6 +46,7 @@
   "period_ytd": "年初来",
   "pmc_title": "PMC",
   "power_curve_title": "パワーカーブ",
+  "power_curve_explainer_summary": "短いスプリントから長時間の運動まで、各時間で維持できる最高パワーを示すグラフです。実線は選択した期間、破線は過去2年間（選択期間の方が長い場合はその期間）の自己ベストです。",
   "profile_click_detailed": "詳細な分析を見るにはクリックしてください",
   "profile_consistency_title": "トレーニングの一貫性",
   "profile_fitness_title": "現在のフィットネス",

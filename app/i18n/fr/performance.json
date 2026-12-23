@@ -46,6 +46,7 @@
   "period_ytd": "Depuis le début de l'année",
   "pmc_title": "PMC",
   "power_curve_title": "Courbe de puissance",
+  "power_curve_explainer_summary": "Ce graphique montre votre meilleure puissance soutenable sur différentes durées, des sprints courts aux efforts longs. La ligne continue représente la période choisie et la ligne pointillée votre meilleur niveau sur les deux dernières années, ou sur la période choisie si elle est plus longue.",
   "profile_click_detailed": "Cliquez pour une analyse détaillée",
   "profile_consistency_title": "Régularité de l'entraînement",
   "profile_fitness_title": "Forme actuelle",

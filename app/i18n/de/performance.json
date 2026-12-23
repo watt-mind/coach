@@ -46,6 +46,7 @@
   "period_ytd": "Seit Jahresbeginn",
   "pmc_title": "PMC",
   "power_curve_title": "Leistungskurve",
+  "power_curve_explainer_summary": "Dieses Diagramm zeigt deine beste haltbare Leistung über verschiedene Zeiträume, von kurzen Sprints bis zu langen Belastungen. Die durchgezogene Linie ist der gewählte Zeitraum, die gestrichelte dein Bestwert der letzten zwei Jahre bzw. des gewählten Zeitraums, falls dieser länger ist.",
   "profile_click_detailed": "Für detaillierte Analyse klicken",
   "profile_consistency_title": "Trainingskonsistenz",
   "profile_fitness_title": "Aktuelle Fitness",

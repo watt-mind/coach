@@ -46,6 +46,7 @@
   "period_ytd": "Év elejétől",
   "pmc_title": "PMC",
   "power_curve_title": "Teljesítménygörbe",
+  "power_curve_explainer_summary": "Ez a diagram a legjobb tartható teljesítményedet mutatja különböző időtartamokon, a rövid sprintektől a hosszú erőfeszítésekig. A folytonos vonal a kiválasztott időszak, a szaggatott pedig az elmúlt két év legjobbja, vagy a kiválasztott időszaké, ha az hosszabb.",
   "profile_click_detailed": "Kattintson a részletes elemzésért",
   "profile_consistency_title": "Edzési következetesség",
   "profile_fitness_title": "Jelenlegi fitnesz",

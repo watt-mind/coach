@@ -46,6 +46,7 @@
   "period_ytd": "El año hasta la fecha",
   "pmc_title": "Compañía Médica Privada",
   "power_curve_title": "Curva de potencia",
+  "power_curve_explainer_summary": "Este gráfico muestra tu mejor potencia sostenible en distintas duraciones, desde sprints cortos hasta esfuerzos largos. La línea continua es el periodo seleccionado y la discontinua es tu mejor marca de los últimos dos años, o del periodo seleccionado si es más largo.",
   "profile_click_detailed": "Haga clic para un análisis detallado",
   "profile_consistency_title": "Consistencia en el entrenamiento",
   "profile_fitness_title": "Estado físico actual",

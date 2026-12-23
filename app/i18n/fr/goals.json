@@ -1,18 +1,22 @@
 {
   "consistency_sub": "Créez des habitudes durables.",
   "consistency_title": "Cohérence",
+  "consistency_example": "Rouler 5 jours par semaine",
   "cta": "Commencer le suivi des objectifs",
   "description": "Qu'il s'agisse d'un podium, d'un objectif de puissance ou d'une perte de poids, Coach Watts vous permet de garder le cap grâce à un coaching adaptatif personnalisé.",
   "event_badge": "Échéance le 12 oct.",
+  "event_example": "Gran Fondo New York",
   "event_priority": "Haute priorité",
   "event_sub": "Atteignez votre pic de forme pour le jour de la course avec des blocs périodisés.",
   "event_title": "Préparation de l'événement",
   "headline": "Fixez des objectifs. Pulvérisez-les. Ne vous contentez pas de vous entraîner. Entraînez-vous avec un but.",
   "label": "OBJECTIFS",
   "perf_badge": "Objectif : 300W",
+  "perf_example": "Porter la FTP à 300 W",
   "perf_sub": "Intervalles structurés pour augmenter le seuil.",
   "perf_title": "Performance",
   "weight_badge": "-2,5kg restants",
+  "weight_example": "Atteindre 70 kg, mon poids de course",
   "weight_sub": "Les objectifs de nutrition s'adaptent à la charge d'entraînement, pas seulement aux calories.",
   "weight_title": "Poids"
 }

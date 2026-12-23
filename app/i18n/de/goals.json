@@ -1,18 +1,22 @@
 {
   "consistency_sub": "Baue Gewohnheiten auf, die bleiben.",
   "consistency_title": "Konsistenz",
+  "consistency_example": "5 Tage pro Woche Rad fahren",
   "cta": "Zielverfolgung starten",
   "description": "Egal ob Podiumsplatzierung, Leistungsziel oder Gewichtsverlust – Coach Watts hält dich mit personalisiertem, adaptivem Coaching auf Kurs.",
   "event_badge": "Fällig am 12. Okt.",
+  "event_example": "Gran Fondo New York",
   "event_priority": "Hohe Priorität",
   "event_sub": "Höchstform am Wettkampftag mit periodisierten Blöcken.",
   "event_title": "Event-Vorbereitung",
   "headline": "Ziele setzen. Ziele erreichen. Nicht nur trainieren. Trainiere zielgerichtet.",
   "label": "ZIELE",
   "perf_badge": "Ziel: 300W",
+  "perf_example": "FTP auf 300 W steigern",
   "perf_sub": "Strukturierte Intervalle zur Schwellenwertsteigerung.",
   "perf_title": "Performance",
   "weight_badge": "-2,5 kg bis zum Ziel",
+  "weight_example": "70 kg Wettkampfgewicht erreichen",
   "weight_sub": "Ernährungsziele passen sich der Trainingsbelastung an, nicht nur den Kalorien.",
   "weight_title": "Gewicht"
 }

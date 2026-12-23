@@ -12,15 +12,14 @@
             <UIcon name="i-lucide-waypoints" class="size-4.5" />
           </div>
           <p class="text-[10px] font-black uppercase tracking-[0.24em] text-amber-500/80">
-            Recovery Context Timeline
+            {{ t('recovery_context_timeline_label') }}
           </p>
         </div>
         <h3 class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
-          Events, check-ins, and imported context in one view
+          {{ t('recovery_context_timeline_title') }}
         </h3>
         <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-          Review the narrative behind recovery changes and open any item to inspect, edit, or
-          correlate it with your charts.
+          {{ t('recovery_context_timeline_description') }}
         </p>
       </div>
       <UButton
@@ -31,7 +30,7 @@
         size="xs"
         trailing-icon="i-lucide-arrow-right"
       >
-        View full history
+        {{ t('recovery_context_view_history') }}
       </UButton>
     </div>
 
@@ -46,10 +45,11 @@
           <UIcon name="i-lucide-archive" class="size-4" />
         </div>
         <div>
-          <p class="font-medium text-gray-900 dark:text-white">Nothing logged in this range yet</p>
+          <p class="font-medium text-gray-900 dark:text-white">
+            {{ t('recovery_context_timeline_empty_title') }}
+          </p>
           <p class="mt-1 leading-relaxed">
-            When a sick day, poor sleep, fatigue report, or daily check-in lands here, this timeline
-            becomes the quickest way to explain chart anomalies.
+            {{ t('recovery_context_timeline_empty_description') }}
           </p>
         </div>
       </div>
@@ -69,10 +69,17 @@
             </div>
             <div>
               <p class="text-sm font-semibold text-gray-900 dark:text-white">
-                {{ formatDateUTC(group.dateKey, 'EEEE, MMM d') }}
+                {{
+                  formatLocalizedDate(group.dateKey, {
+                    weekday: 'long',
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: 'UTC'
+                  })
+                }}
               </p>
               <p class="text-[10px] uppercase tracking-widest text-gray-400">
-                {{ group.items.length }} item{{ group.items.length === 1 ? '' : 's' }}
+                {{ t('recovery_context_item_count', { count: group.items.length }) }}
               </p>
             </div>
           </div>
@@ -87,7 +94,11 @@
               }
             "
           >
-            {{ expandedGroups.has(group.dateKey) ? 'Show less' : 'Show all' }}
+            {{
+              expandedGroups.has(group.dateKey)
+                ? t('recovery_context_show_less')
+                : t('recovery_context_show_all')
+            }}
           </UButton>
         </div>
 
@@ -136,13 +147,21 @@
 
             <div class="shrink-0 text-right">
               <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                {{ item.isRange ? formatDateUTC(item.endAt, 'MMM d') : formatTime(item.startAt) }}
+                {{
+                  item.isRange
+                    ? formatLocalizedDate(item.endAt, {
+                        month: 'short',
+                        day: 'numeric',
+                        timeZone: 'UTC'
+                      })
+                    : formatTime(item.startAt)
+                }}
               </p>
               <p
                 v-if="item.severity"
                 class="mt-1 text-[10px] uppercase tracking-widest text-gray-400"
               >
-                Severity {{ item.severity }}/10
+                {{ t('recovery_context_severity', { value: item.severity }) }}
               </p>
             </div>
           </button>
@@ -153,6 +172,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const props = withDefaults(
@@ -169,7 +190,9 @@
     select: [item: RecoveryContextItem]
   }>()
 
-  const { formatDateUTC, formatTime } = useFormat()
+  const { t } = useTranslate('dashboard')
+  const { formatTime } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const expandedGroups = ref(new Set<string>())
 
   const groupedItems = computed(() => {
@@ -203,9 +226,9 @@
   }
 
   function sourceLabel(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') return 'Imported'
-    if (sourceType === 'manual_event') return 'Manual event'
-    return 'Check-in'
+    if (sourceType === 'imported') return t.value('recovery_context_source_imported')
+    if (sourceType === 'manual_event') return t.value('recovery_context_source_manual_event')
+    return t.value('recovery_context_source_checkin')
   }
 
   function badgeColor(sourceType: RecoveryContextSourceType) {

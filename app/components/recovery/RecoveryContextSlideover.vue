@@ -14,7 +14,7 @@
                   <UIcon name="i-lucide-heart-handshake" class="size-5" />
                 </div>
                 <p class="text-[10px] font-black uppercase tracking-[0.24em] text-gray-400">
-                  Recovery Context
+                  {{ t('recovery_context_label') }}
                 </p>
               </div>
               <h2 class="mt-3 text-xl font-semibold text-gray-900 dark:text-white">
@@ -47,11 +47,11 @@
             <div class="flex flex-wrap items-center gap-2">
               <UBadge :color="badgeColor" variant="subtle">{{ selectedItem.origin }}</UBadge>
               <UBadge v-if="selectedItem.severity" color="warning" variant="subtle">
-                Severity {{ selectedItem.severity }}/10
+                {{ t('recovery_context_severity', { value: selectedItem.severity }) }}
               </UBadge>
             </div>
             <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
-              {{ selectedItem.description || 'No additional context provided.' }}
+              {{ selectedItem.description || t('recovery_context_no_details') }}
             </p>
           </div>
 
@@ -66,10 +66,9 @@
                   <UIcon name="i-lucide-cloud-download" class="size-4" />
                 </div>
                 <div>
-                  <p class="font-medium">Imported context is read-only here</p>
+                  <p class="font-medium">{{ t('recovery_context_imported_title') }}</p>
                   <p class="mt-1 leading-relaxed text-sky-800/80 dark:text-sky-200/80">
-                    This entry stays aligned with the connected source, so it can be viewed here but
-                    not edited locally.
+                    {{ t('recovery_context_imported_description') }}
                   </p>
                 </div>
               </div>
@@ -82,8 +81,7 @@
                 class="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 px-4 py-4 dark:border-gray-800 dark:bg-gray-900/40"
               >
                 <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-200">
-                  Log something that helps explain unusual recovery, sleep, HRV, RHR, or training
-                  response.
+                  {{ t('recovery_context_log_prompt') }}
                 </p>
               </div>
 
@@ -91,7 +89,7 @@
                 <label
                   class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
                 >
-                  What happened?
+                  {{ t('recovery_context_what_happened') }}
                 </label>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <button
@@ -152,16 +150,16 @@
                 <label
                   class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
                 >
-                  How much did it affect you?
+                  {{ t('recovery_context_how_much') }}
                 </label>
                 <div class="grid gap-3 sm:grid-cols-3">
                   <button
                     v-for="level in severityOptions"
-                    :key="level.label"
+                    :key="level.id"
                     type="button"
                     :class="[
                       'rounded-2xl border px-4 py-4 text-left transition',
-                      selectedSeverityLabel === level.label
+                      selectedSeverityId === level.id
                         ? 'border-primary-500 bg-primary-50 shadow-sm dark:bg-primary-950/30'
                         : 'border-gray-200 bg-white shadow-sm hover:border-primary-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900'
                     ]"
@@ -176,7 +174,7 @@
                         <div
                           :class="[
                             'flex size-8 items-center justify-center rounded-lg',
-                            selectedSeverityLabel === level.label
+                            selectedSeverityId === level.id
                               ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
                               : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300'
                           ]"
@@ -200,7 +198,7 @@
                 <label
                   class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
                 >
-                  When did this happen?
+                  {{ t('recovery_context_when') }}
                 </label>
                 <div class="mb-3 flex flex-wrap gap-2">
                   <UButton
@@ -225,8 +223,7 @@
                 <p
                   class="rounded-xl bg-gray-50 px-3 py-3 text-xs leading-relaxed text-gray-500 dark:bg-gray-900 dark:text-gray-400"
                 >
-                  Mild: noticeable but manageable. Moderate: clearly affecting recovery or training.
-                  Severe: strong impact, likely explains major disruption.
+                  {{ t('recovery_context_severity_help') }}
                 </p>
               </div>
 
@@ -234,17 +231,16 @@
                 <label
                   class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-600 dark:text-gray-300"
                 >
-                  Tell Coach Watts more
+                  {{ t('recovery_context_tell_more') }}
                 </label>
                 <UTextarea
                   v-model="journeyForm.description"
                   :rows="6"
                   class="w-full"
-                  placeholder="Describe symptoms, possible trigger, what changed, or anything unusual you noticed."
+                  :placeholder="t('recovery_context_description_placeholder')"
                 />
                 <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                  Examples: fever starting last night, restless sleep, heavy legs after travel,
-                  stomach discomfort during training.
+                  {{ t('recovery_context_description_examples') }}
                 </p>
               </div>
             </div>
@@ -262,8 +258,8 @@
                   <URadioGroup
                     v-model="question.answer"
                     :items="[
-                      { label: 'Yes', value: 'YES' },
-                      { label: 'No', value: 'NO' }
+                      { label: t('recovery_context_answer_yes'), value: 'YES' },
+                      { label: t('recovery_context_answer_no'), value: 'NO' }
                     ]"
                     orientation="horizontal"
                   />
@@ -273,13 +269,13 @@
                 <label
                   class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-600 dark:text-gray-300"
                 >
-                  Notes
+                  {{ t('recovery_context_notes') }}
                 </label>
                 <UTextarea
                   v-model="checkinForm.userNotes"
                   :rows="5"
                   class="w-full"
-                  placeholder="Add anything that will help explain your answers or how you felt today."
+                  :placeholder="t('recovery_context_notes_placeholder')"
                 />
               </div>
             </div>
@@ -291,7 +287,9 @@
         >
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex gap-2">
-              <UButton color="neutral" variant="outline" to="/fitness"> Open on Fitness </UButton>
+              <UButton color="neutral" variant="outline" to="/fitness">
+                {{ t('recovery_context_open_fitness') }}
+              </UButton>
               <UButton
                 v-if="canDelete"
                 color="error"
@@ -304,7 +302,7 @@
                   }
                 "
               >
-                Delete
+                {{ t('recovery_context_delete') }}
               </UButton>
             </div>
 
@@ -317,7 +315,7 @@
                     isOpen = false
                   }
                 "
-                >Close</UButton
+                >{{ t('recovery_context_close') }}</UButton
               >
               <UButton
                 v-if="canSave"
@@ -329,7 +327,9 @@
                   }
                 "
               >
-                {{ createMode ? 'Log event' : 'Save changes' }}
+                {{
+                  createMode ? t('recovery_context_log_event') : t('recovery_context_save_changes')
+                }}
               </UButton>
             </div>
           </div>
@@ -340,6 +340,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import type { RecoveryContextItem } from '~/types/recovery-context'
   import type { JourneyEventCategory, JourneyEventType } from '~/types/nutrition'
 
@@ -357,7 +359,9 @@
   }>()
 
   const toast = useToast()
-  const { formatDateTime, getUserLocalDate } = useFormat()
+  const { t } = useTranslate('dashboard')
+  const { getUserLocalDate, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)
   const selectedTimePreset = ref<'now' | 'earlier-today' | 'yesterday' | 'custom'>('now')
@@ -376,15 +380,21 @@
   const canDelete = computed(() => !!selectedItem.value?.deletable && !createMode.value)
 
   const title = computed(() => {
-    if (createMode.value) return 'Log recovery event'
-    return selectedItem.value?.label || 'Recovery Context'
+    if (createMode.value) return t.value('recovery_context_log_title')
+    return selectedItem.value?.label || t.value('recovery_context_label')
   })
 
   const subtitle = computed(() => {
-    if (createMode.value)
-      return 'Capture the context behind unusual recovery, sleep, biometrics, or training response.'
-    if (!selectedItem.value) return 'Review how this item affects your recovery context.'
-    return `${selectedItem.value.origin} • ${formatDateTime(selectedItem.value.startAt, 'MMM d, yyyy h:mm a')}`
+    if (createMode.value) return t.value('recovery_context_log_subtitle')
+    if (!selectedItem.value) return t.value('recovery_context_review_subtitle')
+    return `${selectedItem.value.origin} • ${formatLocalizedDate(selectedItem.value.startAt, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })}`
   })
 
   const badgeColor = computed(() => {
@@ -402,116 +412,119 @@
     eventType: JourneyEventType
   }
 
-  const journeyEventOptions: JourneyEventOption[] = [
+  const journeyEventOptions = computed<JourneyEventOption[]>(() => [
     {
       id: 'illness',
-      title: 'Illness / sick',
-      subtitle: 'Cold, fever, flu, feeling run down, or unexplained crash.',
+      title: t.value('recovery_context_option_illness_title'),
+      subtitle: t.value('recovery_context_option_illness_subtitle'),
       icon: 'i-lucide-thermometer',
       category: 'FATIGUE',
       eventType: 'WELLNESS_CHECK'
     },
     {
       id: 'injury',
-      title: 'Injury / pain',
-      subtitle: 'Pain, soreness, or something that may limit normal training.',
+      title: t.value('recovery_context_option_injury_title'),
+      subtitle: t.value('recovery_context_option_injury_subtitle'),
       icon: 'i-lucide-bandage',
       category: 'MUSCLE_PAIN',
       eventType: 'SYMPTOM'
     },
     {
       id: 'fatigue',
-      title: 'Fatigue / heavy legs',
-      subtitle: 'Low energy, unusually hard effort, flat legs, or poor readiness.',
+      title: t.value('recovery_context_option_fatigue_title'),
+      subtitle: t.value('recovery_context_option_fatigue_subtitle'),
       icon: 'i-lucide-battery-warning',
       category: 'FATIGUE',
       eventType: 'SYMPTOM'
     },
     {
       id: 'sleep',
-      title: 'Poor sleep',
-      subtitle: 'Short sleep, frequent wakeups, restless night, or poor sleep quality.',
+      title: t.value('recovery_context_option_sleep_title'),
+      subtitle: t.value('recovery_context_option_sleep_subtitle'),
       icon: 'i-lucide-moon-star',
       category: 'SLEEP',
       eventType: 'WELLNESS_CHECK'
     },
     {
       id: 'mood',
-      title: 'Mood / stress',
-      subtitle: 'Stress, anxiety, emotional strain, or feeling mentally off.',
+      title: t.value('recovery_context_option_mood_title'),
+      subtitle: t.value('recovery_context_option_mood_subtitle'),
       icon: 'i-lucide-cloud-lightning',
       category: 'MOOD',
       eventType: 'WELLNESS_CHECK'
     },
     {
       id: 'gi',
-      title: 'GI issues',
-      subtitle: 'Nausea, bloating, stomach discomfort, or gut problems during training.',
+      title: t.value('recovery_context_option_gi_title'),
+      subtitle: t.value('recovery_context_option_gi_subtitle'),
       icon: 'i-lucide-shell',
       category: 'GI_DISTRESS',
       eventType: 'SYMPTOM'
     },
     {
       id: 'cramping',
-      title: 'Cramping',
-      subtitle: 'Muscle cramping, tightness, or spasms affecting performance.',
+      title: t.value('recovery_context_option_cramping_title'),
+      subtitle: t.value('recovery_context_option_cramping_subtitle'),
       icon: 'i-lucide-zap',
       category: 'CRAMPING',
       eventType: 'SYMPTOM'
     },
     {
       id: 'dizziness',
-      title: 'Dizziness',
-      subtitle: 'Lightheadedness, dizziness, or feeling unstable.',
+      title: t.value('recovery_context_option_dizziness_title'),
+      subtitle: t.value('recovery_context_option_dizziness_subtitle'),
       icon: 'i-lucide-orbit',
       category: 'DIZZINESS',
       eventType: 'SYMPTOM'
     },
     {
       id: 'hunger',
-      title: 'Hunger / underfueled',
-      subtitle: 'Low energy from underfueling, hunger, or poor intake.',
+      title: t.value('recovery_context_option_hunger_title'),
+      subtitle: t.value('recovery_context_option_hunger_subtitle'),
       icon: 'i-lucide-utensils-crossed',
       category: 'HUNGER',
       eventType: 'SYMPTOM'
     },
     {
       id: 'note',
-      title: 'General recovery note',
-      subtitle: 'Anything unusual you want Coach Watts to remember or correlate.',
+      title: t.value('recovery_context_option_note_title'),
+      subtitle: t.value('recovery_context_option_note_subtitle'),
       icon: 'i-lucide-notebook-pen',
       category: 'FATIGUE',
       eventType: 'RECOVERY_NOTE'
     }
-  ]
+  ])
 
-  const severityOptions = [
+  const severityOptions = computed(() => [
     {
-      label: 'Mild',
+      id: 'mild',
+      label: t.value('recovery_context_level_mild'),
       value: 3,
       icon: 'i-lucide-leaf',
-      description: 'Noticeable but manageable.'
+      description: t.value('recovery_context_level_mild_description')
     },
     {
-      label: 'Moderate',
+      id: 'moderate',
+      label: t.value('recovery_context_level_moderate'),
       value: 6,
       icon: 'i-lucide-gauge',
-      description: 'Clearly affecting recovery or training.'
+      description: t.value('recovery_context_level_moderate_description')
     },
     {
-      label: 'Severe',
+      id: 'severe',
+      label: t.value('recovery_context_level_severe'),
       value: 9,
       icon: 'i-lucide-triangle-alert',
-      description: 'Strong impact, likely explains major disruption.'
+      description: t.value('recovery_context_level_severe_description')
     }
-  ] as const
+  ])
 
-  const timePresets = [
-    { id: 'now', label: 'Now' },
-    { id: 'earlier-today', label: 'Earlier today' },
-    { id: 'yesterday', label: 'Yesterday' },
-    { id: 'custom', label: 'Custom' }
-  ] as const
+  const timePresets = computed(() => [
+    { id: 'now' as const, label: t.value('recovery_context_time_now') },
+    { id: 'earlier-today' as const, label: t.value('recovery_context_time_earlier_today') },
+    { id: 'yesterday' as const, label: t.value('recovery_context_time_yesterday') },
+    { id: 'custom' as const, label: t.value('recovery_context_time_custom') }
+  ])
 
   const journeyForm = reactive({
     category: 'FATIGUE' as JourneyEventCategory,
@@ -579,16 +592,17 @@
 
   const selectedJourneyOption = computed(() => findJourneyOption())
 
-  const selectedSeverityLabel = computed(() => {
-    if (journeyForm.severity <= 4) return 'Mild'
-    if (journeyForm.severity <= 7) return 'Moderate'
-    return 'Severe'
+  const selectedSeverityId = computed(() => {
+    if (journeyForm.severity <= 4) return 'mild'
+    if (journeyForm.severity <= 7) return 'moderate'
+    return 'severe'
   })
 
   const eventTypeBadgeLabel = computed(() => {
-    if (journeyForm.eventType === 'RECOVERY_NOTE') return 'Logged as recovery note'
-    if (journeyForm.eventType === 'WELLNESS_CHECK') return 'Logged as wellness check'
-    return 'Logged as symptom'
+    if (journeyForm.eventType === 'RECOVERY_NOTE') return t.value('recovery_context_logged_note')
+    if (journeyForm.eventType === 'WELLNESS_CHECK')
+      return t.value('recovery_context_logged_wellness')
+    return t.value('recovery_context_logged_symptom')
   })
 
   function setLocalDateTime(baseDate: Date, hour: number, minute: number) {
@@ -598,14 +612,16 @@
   }
 
   function findJourneyOption() {
-    const exactMatch = journeyEventOptions.find(
+    const exactMatch = journeyEventOptions.value.find(
       (option) =>
         option.category === journeyForm.category && option.eventType === journeyForm.eventType
     )
 
     if (exactMatch) return exactMatch
 
-    return journeyEventOptions.find((option) => option.category === journeyForm.category) || null
+    return (
+      journeyEventOptions.value.find((option) => option.category === journeyForm.category) || null
+    )
   }
 
   function isJourneyOptionActive(option: JourneyEventOption) {
@@ -644,8 +660,8 @@
       if (createMode.value || isJourneyEvent.value) {
         if (!journeyForm.timestamp || isNaN(new Date(journeyForm.timestamp).getTime())) {
           toast.add({
-            title: 'Invalid time value',
-            description: 'Please select a valid date and time for the recovery event.',
+            title: t.value('recovery_context_invalid_time_title'),
+            description: t.value('recovery_context_invalid_time_description'),
             color: 'error'
           })
           saving.value = false
@@ -689,15 +705,18 @@
       }
 
       toast.add({
-        title: createMode.value ? 'Recovery event logged' : 'Recovery context updated',
+        title: createMode.value
+          ? t.value('recovery_context_toast_logged')
+          : t.value('recovery_context_toast_updated'),
         color: 'success'
       })
       emit('saved')
       isOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Unable to save changes',
-        description: error?.data?.message || error?.message || 'Please try again.',
+        title: t.value('recovery_context_toast_save_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {
@@ -707,7 +726,7 @@
 
   async function handleDelete() {
     if (!selectedItem.value) return
-    if (!window.confirm('Delete this recovery context entry?')) return
+    if (!window.confirm(t.value('recovery_context_delete_confirm'))) return
 
     deleting.value = true
 
@@ -726,15 +745,16 @@
       }
 
       toast.add({
-        title: 'Entry deleted',
+        title: t.value('recovery_context_toast_deleted'),
         color: 'success'
       })
       emit('deleted')
       isOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Unable to delete entry',
-        description: error?.data?.message || error?.message || 'Please try again.',
+        title: t.value('recovery_context_toast_delete_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {

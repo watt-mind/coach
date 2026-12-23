@@ -15,15 +15,14 @@
             <UIcon name="i-lucide-heart-handshake" class="size-4.5" />
           </div>
           <p class="text-[10px] font-black uppercase tracking-[0.24em] text-rose-500/80">
-            Recovery Context
+            {{ t('recovery_context_label') }}
           </p>
         </div>
         <h3 class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
-          What is shaping this period
+          {{ t('recovery_context_strip_title') }}
         </h3>
         <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-          Imported wellness, manual events, and check-ins that can explain unusual recovery, sleep,
-          HRV, RHR, or training response.
+          {{ t('recovery_context_strip_description') }}
         </p>
       </div>
       <div class="shrink-0">
@@ -68,10 +67,11 @@
           <UIcon name="i-lucide-notebook-pen" class="size-4" />
         </div>
         <div class="min-w-0 flex-1">
-          <p class="font-medium text-gray-900 dark:text-white">No recovery context active yet</p>
+          <p class="font-medium text-gray-900 dark:text-white">
+            {{ t('recovery_context_empty_title') }}
+          </p>
           <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-            Add a manual event or complete today’s check-in before generating insights so Coach
-            Watts can interpret unusual signals with the right context.
+            {{ t('recovery_context_empty_description') }}
           </p>
         </div>
       </div>
@@ -80,7 +80,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
+
+  const { t } = useTranslate('dashboard')
 
   defineProps<{
     items: RecoveryContextItem[]
@@ -91,9 +95,9 @@
   }>()
 
   function sourceLabel(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') return 'Imported'
-    if (sourceType === 'manual_event') return 'Manual'
-    return 'Check-in'
+    if (sourceType === 'imported') return t.value('recovery_context_source_imported')
+    if (sourceType === 'manual_event') return t.value('recovery_context_source_manual')
+    return t.value('recovery_context_source_checkin')
   }
 
   function chipClass(sourceType: RecoveryContextSourceType) {
