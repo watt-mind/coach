@@ -147,6 +147,30 @@ describe('GET /api/oauth/authorize', () => {
     expect(result.location).toContain('code=auth-code-123')
   })
 
+  it.each([
+    ['Cursor MCP', 'http://localhost:51234/callback', true],
+    ['Cursor MCP', 'http://user:pass@localhost:51234/callback', false],
+    ['Other app', 'http://localhost:51234/callback', false]
+  ])('checks an unlisted callback for %s: %s', async (name, redirectUri, allowed) => {
+    queryState.redirect_uri = redirectUri
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      name,
+      clientId: 'client-1',
+      redirectUris: ['http://localhost:8787/callback'],
+      isOfficial: false,
+      isPublicClient: true
+    })
+
+    const result = (await getHandler())({})
+    if (allowed) {
+      const { location } = await result
+      expect(new URL(location).searchParams.get('redirect_uri')).toBe(redirectUri)
+    } else {
+      await expect(result).rejects.toMatchObject({ statusCode: 400 })
+    }
+  })
+
   it('rejects a coaching session for official apps without redirecting', async () => {
     findUnique.mockResolvedValue({
       id: 'app-1',

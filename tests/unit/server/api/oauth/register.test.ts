@@ -112,6 +112,7 @@ describe('POST /api/oauth/register', () => {
     expect(registerPublicClient).not.toHaveBeenCalled()
     expect(result).toMatchObject({
       client_id: 'cursor-client',
+      redirect_uris: ['http://127.0.0.1:8765/callback'],
       token_endpoint_auth_method: 'none'
     })
   })
