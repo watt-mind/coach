@@ -18,6 +18,9 @@ import { getActivePromotionalGrant } from './partner-campaigns'
 
 export { pickStripeSubscriptionId, providerSubscriptionExternalId }
 
+/** `rawStatus` of a Stripe row whose current payment was refunded in full. */
+export const STRIPE_REFUNDED_STATUS = 'STRIPE_PAYMENT_REFUNDED'
+
 export const PRODUCT_MAPPING_DOC = 'docs/06-plans/subscription-operations.md'
 
 function csv(value: unknown): string[] {
@@ -209,20 +212,31 @@ type ProviderSubscriptionInput = {
   metadata?: Prisma.InputJsonValue
 }
 
-/** `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. */
+/**
+ * `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. A refunded Stripe
+ * row stays revoked unless `paymentSettled` says that Stripe shows a payment for it again.
+ */
 export async function upsertProviderSubscription(
   input: ProviderSubscriptionInput,
-  { supersede = true } = {}
+  { supersede = true, paymentSettled = false } = {}
 ): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
   const { projection, ...result } = await withUserLock(input.userId, async (tx) => {
     const externalId =
       input.provider === 'STRIPE'
         ? await resolveStripeExternalId(tx, input.userId, input.externalId)
         : input.externalId
-    const payload = { ...input, externalId }
     const existing = await tx.providerSubscription.findUnique({
-      where: { provider_externalId: { provider: payload.provider, externalId } }
+      where: { provider_externalId: { provider: input.provider, externalId } }
     })
+    const isRefundHeld =
+      input.provider === 'STRIPE' &&
+      existing?.rawStatus === STRIPE_REFUNDED_STATUS &&
+      !paymentSettled
+    const payload: ProviderSubscriptionInput = {
+      ...input,
+      externalId,
+      ...(isRefundHeld ? { status: 'REVOKED', rawStatus: STRIPE_REFUNDED_STATUS } : {})
+    }
     if (
       existing?.lastEventAt &&
       payload.lastEventAt &&

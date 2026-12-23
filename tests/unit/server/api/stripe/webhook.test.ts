@@ -297,7 +297,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     )
     expect(upsertProviderSubscription).toHaveBeenCalledWith(
       expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' }),
-      { supersede: true }
+      expect.objectContaining({ supersede: true })
     )
     expect(db.users[0]).toMatchObject({
       subscriptionTier: 'PRO',
