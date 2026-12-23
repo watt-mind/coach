@@ -1,5 +1,5 @@
+import { generateOAuthState } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
-import { randomBytes } from 'node:crypto'
 
 defineRouteMeta({
   openAPI: {
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Generate a random state for CSRF protection
-  const state = randomBytes(16).toString('hex')
+  const state = generateOAuthState()
   setCookie(event, 'ultrahuman_oauth_state', state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',

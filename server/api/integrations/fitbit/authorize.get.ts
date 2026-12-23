@@ -1,3 +1,4 @@
+import { generateOAuthState } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -35,8 +36,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const state =
-    Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+  const state = generateOAuthState()
 
   setCookie(event, 'fitbit_oauth_state', state, {
     httpOnly: true,
