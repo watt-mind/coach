@@ -23,7 +23,8 @@
   const loading = ref(true)
   const error = ref<string | null>(null)
   const joining = ref(false)
-  const autoAccepting = ref(false)
+  // Deliberately not reactive: one automatic attempt per visit, so a failure can't retrigger it.
+  let autoAcceptAttempted = false
   const brandedJoin = computed(
     () => invite.value?.type === 'ATHLETE_INVITE' && invite.value?.coachJoin
   )
@@ -93,17 +94,14 @@
   watchEffect(() => {
     if (
       import.meta.client &&
+      !autoAcceptAttempted &&
       session.value &&
       invite.value &&
       !loading.value &&
-      route.query.accept === '1' &&
-      !joining.value &&
-      !autoAccepting.value
+      route.query.accept === '1'
     ) {
-      autoAccepting.value = true
-      acceptJoin().finally(() => {
-        autoAccepting.value = false
-      })
+      autoAcceptAttempted = true
+      void acceptJoin()
     }
   })
 </script>

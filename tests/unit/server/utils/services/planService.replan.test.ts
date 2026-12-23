@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { planService } from '../../../../../server/utils/services/planService'
+
+// In-memory stand-in for the rows a replan reads and rewrites.
+const db = vi.hoisted(() => ({
+  plan: null as any,
+  blocks: [] as any[],
+  weeks: [] as any[],
+  workouts: [] as any[],
+  nextId: 0
+}))
+
+const tx = vi.hoisted(() => {
+  const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
+
+  return {
+    plannedWorkout: {
+      deleteMany: vi.fn(async ({ where }: any) => {
+        db.workouts = db.workouts.filter(
+          (w) => !where.trainingWeekId.in.includes(w.trainingWeekId) || w.managedBy === 'USER'
+        )
+      })
+    },
+    // Applies the reflow UPDATEs to the in-memory rows, whichever column selects them.
+    $executeRawUnsafe: vi.fn(async (sql: string, param: any) => {
+      const days = Number(/interval '(-?\d+) days'/.exec(sql)![1])
+      if (sql.includes('UPDATE "PlannedWorkout"')) {
+        for (const workout of db.workouts) {
+          if (param.includes(workout.trainingWeekId)) workout.date = addDays(workout.date, days)
+        }
+        return
+      }
+      for (const week of db.weeks) {
+        const matches = sql.includes('"blockId" = $1')
+          ? week.blockId === param
+          : param.includes(week.id)
+        if (!matches) continue
+        week.startDate = addDays(week.startDate, days)
+        week.endDate = addDays(week.endDate, days)
+      }
+    })
+  }
+})
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { $transaction: (fn: any) => fn(tx) }
+}))
+
+vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
+  trainingPlanRepository: {
+    getById: vi.fn(async () => db.plan),
+    update: vi.fn(async (_id: string, _userId: string, data: any) => Object.assign(db.plan, data))
+  }
+}))
+
+vi.mock('../../../../../server/utils/repositories/trainingBlockRepository', () => ({
+  trainingBlockRepository: {
+    create: vi.fn(async (data: any) => {
+      const block = { id: `block-${++db.nextId}`, ...data }
+      db.blocks.push(block)
+      return block
+    }),
+    update: vi.fn(async (id: string, data: any) => {
+      Object.assign(
+        db.blocks.find((b) => b.id === id),
+        data
+      )
+    }),
+    delete: vi.fn(async (id: string) => {
+      db.blocks = db.blocks.filter((b) => b.id !== id)
+      db.weeks = db.weeks.filter((w) => w.blockId !== id)
+    })
+  }
+}))
+
+vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () => ({
+  trainingWeekRepository: {
+    create: vi.fn(async (data: any) => {
+      db.weeks.push({ id: `week-${++db.nextId}`, ...data })
+    }),
+    deleteMany: vi.fn(async (where: any) => {
+      db.weeks = db.weeks.filter((w) => !where.id.in.includes(w.id))
+    })
+  }
+}))
+
+const PLAN_START = new Date('2026-01-05T00:00:00.000Z')
+const day = (offset: number) => new Date(PLAN_START.getTime() + offset * 86_400_000)
+const iso = (date: Date) => date.toISOString().slice(0, 10)
+
+/** Seeds contiguous blocks, one workout on the second day of every week. */
+function seedPlan(durations: Record<string, number>) {
+  let offset = 0
+  Object.entries(durations).forEach(([id, durationWeeks], index) => {
+    db.blocks.push({ id, order: index + 1, durationWeeks, startDate: day(offset) })
+    for (let n = 1; n <= durationWeeks; n++) {
+      const weekId = `${id}-w${n}`
+      db.weeks.push({
+        id: weekId,
+        blockId: id,
+        weekNumber: n,
+        startDate: day(offset),
+        endDate: day(offset + 6),
+        volumeTargetMinutes: 300,
+        isRecovery: false
+      })
+      db.workouts.push({ trainingWeekId: weekId, date: day(offset + 1), managedBy: 'COACH_WATTS' })
+      offset += 7
+    }
+  })
+  db.plan = {
+    id: 'plan-1',
+    startDate: PLAN_START,
+    recoveryRhythm: 4,
+    blocks: db.blocks.map((block) => ({
+      ...block,
+      weeks: db.weeks.filter((w) => w.blockId === block.id).map((w) => ({ ...w }))
+    }))
+  }
+}
+
+function replan(...blocks: Array<[id: string, durationWeeks: number]>) {
+  return planService.replanStructure(
+    'user-1',
+    'plan-1',
+    blocks.map(([id, durationWeeks], index) => ({
+      id,
+      name: id,
+      type: 'BASE',
+      primaryFocus: 'AEROBIC_ENDURANCE',
+      durationWeeks,
+      order: index + 1
+    }))
+  )
+}
+
+const weekStarts = (blockId: string) =>
+  db.weeks
+    .filter((w) => w.blockId === blockId)
+    .sort((a, b) => a.weekNumber - b.weekNumber)
+    .map((w) => iso(w.startDate))
+
+const workoutDates = (blockId: string) =>
+  db.workouts.filter((w) => w.trainingWeekId.startsWith(`${blockId}-`)).map((w) => iso(w.date))
+
+/** Every week starts seven days after the previous one, from the plan start. */
+function expectContiguousPlan(totalWeeks: number) {
+  const starts = db.weeks.map((w) => iso(w.startDate)).sort()
+  expect(starts).toEqual(Array.from({ length: totalWeeks }, (_, i) => iso(day(i * 7))))
+  for (const week of db.weeks) {
+    expect(week.endDate.getTime() - week.startDate.getTime()).toBe(6 * 86_400_000)
+  }
+  expect(iso(db.plan.targetDate)).toBe(iso(day(totalWeeks * 7)))
+}
+
+describe('planService.replanStructure', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.plan = null
+    db.blocks = []
+    db.weeks = []
+    db.workouts = []
+    db.nextId = 0
+  })
+
+  it('places extension weeks once when an extended block also moves later', async () => {
+    seedPlan({ a: 2, b: 2 })
+
+    await replan(['a', 3], ['b', 3])
+
+    expect(weekStarts('b')).toEqual(['2026-01-26', '2026-02-02', '2026-02-09'])
+    expect(workoutDates('b')).toEqual(['2026-01-27', '2026-02-03'])
+    expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
+    expectContiguousPlan(6)
+  })
+
+  it('places extension weeks once when an extended block moves earlier', async () => {
+    seedPlan({ a: 3, b: 2 })
+
+    await replan(['a', 2], ['b', 3])
+
+    expect(weekStarts('b')).toEqual(['2026-01-19', '2026-01-26', '2026-02-02'])
+    expect(workoutDates('b')).toEqual(['2026-01-20', '2026-01-27'])
+    expectContiguousPlan(5)
+  })
+
+  it('moves the remaining weeks of a block that shrinks and moves', async () => {
+    seedPlan({ a: 2, b: 3 })
+
+    await replan(['a', 3], ['b', 2])
+
+    expect(weekStarts('b')).toEqual(['2026-01-26', '2026-02-02'])
+    expect(workoutDates('b')).toEqual(['2026-01-27', '2026-02-03'])
+    expectContiguousPlan(5)
+  })
+
+  it('moves the blocks after a new block exactly once', async () => {
+    seedPlan({ a: 2, b: 2 })
+
+    await replan(['a', 2], ['new-1', 2], ['b', 3])
+
+    expect(weekStarts('b')).toEqual(['2026-02-02', '2026-02-09', '2026-02-16'])
+    expect(workoutDates('b')).toEqual(['2026-02-03', '2026-02-10'])
+    expectContiguousPlan(7)
+  })
+
+  it('leaves existing dates alone when the block start is unchanged', async () => {
+    seedPlan({ a: 2 })
+
+    await replan(['a', 3])
+
+    expect(tx.$executeRawUnsafe).not.toHaveBeenCalled()
+    expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
+    expectContiguousPlan(3)
+  })
+})

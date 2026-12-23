@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { parseFitFile, toFitParserArrayBuffer } from '../../../../server/utils/fit'
+import {
+  extractFitStreams,
+  parseFitFile,
+  reconstructSessionFromRecords,
+  toFitParserArrayBuffer
+} from '../../../../server/utils/fit'
 
 const { parseMock, FitParserMock } = vi.hoisted(() => {
   const parseMock = vi.fn((_content: ArrayBuffer, callback: (error: any, data: any) => void) => {
@@ -80,5 +85,56 @@ describe('parseFitFile', () => {
     expect(passed).not.toBe(slab)
     expect(passed.byteLength).toBe(20)
     expect(new Uint8Array(passed).every((b) => b === 0x22)).toBe(true)
+  })
+})
+
+describe('enhanced speed and altitude', () => {
+  const record = (second: number, fields: Record<string, number>) => ({
+    timestamp: new Date(Date.UTC(2026, 0, 1, 10, 0, second)),
+    elapsed_time: second,
+    distance: second * 10,
+    ...fields
+  })
+
+  const expectStreams = (records: any[]) => {
+    const streams = extractFitStreams(records)
+
+    expect(streams.velocity).toEqual([0.2, 5, 6])
+    expect(streams.altitude).toEqual([100, 101, 103])
+    expect(streams.grade).toEqual([0, 10, 20])
+    expect(streams.moving).toEqual([false, true, true])
+  }
+
+  it('reads records that carry only the enhanced fields', () => {
+    expectStreams([
+      record(0, { enhanced_speed: 0.2, enhanced_altitude: 100 }),
+      record(1, { enhanced_speed: 5, enhanced_altitude: 101 }),
+      record(2, { enhanced_speed: 6, enhanced_altitude: 103 })
+    ])
+  })
+
+  it('reads records that carry only the legacy fields', () => {
+    expectStreams([
+      record(0, { speed: 0.2, altitude: 100 }),
+      record(1, { speed: 5, altitude: 101 }),
+      record(2, { speed: 6, altitude: 103 })
+    ])
+  })
+
+  it('takes one sample per record from mixed records, preferring enhanced', () => {
+    expectStreams([
+      record(0, { speed: 0.2, altitude: 100 }),
+      record(1, { speed: 4, enhanced_speed: 5, altitude: 90, enhanced_altitude: 101 }),
+      record(2, { enhanced_speed: 6, altitude: 103 })
+    ])
+  })
+
+  it('averages enhanced speed when reconstructing a session from records', () => {
+    const session = reconstructSessionFromRecords([
+      record(0, { enhanced_speed: 4 }),
+      record(1, { speed: 6 })
+    ])
+
+    expect(session?.avg_speed).toBe(5)
   })
 })

@@ -188,6 +188,11 @@ export function extractFitExtrasMeta(fitData: FitData) {
   }
 }
 
+// fit-file-parser keys the wider FIT fields separately; same units as the legacy ones,
+// and absent when the file holds no valid value.
+const recordSpeed = (record: any) => record.enhanced_speed ?? record.speed
+const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altitude
+
 /**
  * Extract time-series streams from FIT records
  */
@@ -216,11 +221,13 @@ export function extractFitStreams(records: any[]) {
     if (record.distance !== undefined) streams.distance.push(record.distance)
 
     // Metrics
-    if (record.speed !== undefined) streams.velocity.push(record.speed)
+    const speed = recordSpeed(record)
+    const altitude = recordAltitude(record)
+    if (speed !== undefined) streams.velocity.push(speed)
     if (record.heart_rate !== undefined) streams.heartrate.push(record.heart_rate)
     if (record.cadence !== undefined) streams.cadence.push(record.cadence)
     if (record.power !== undefined) streams.watts.push(record.power)
-    if (record.altitude !== undefined) streams.altitude.push(record.altitude)
+    if (altitude !== undefined) streams.altitude.push(altitude)
     if (record.grade !== undefined) streams.grade.push(record.grade)
     if (record.left_right_balance !== undefined)
       streams.leftRightBalance.push(record.left_right_balance)
@@ -394,8 +401,9 @@ export function reconstructSessionFromRecords(records: any[]) {
       cadenceCount++
       if (record.cadence > maxCadence) maxCadence = record.cadence
     }
-    if (record.speed !== undefined) {
-      totalSpeed += record.speed
+    const speed = recordSpeed(record)
+    if (speed !== undefined) {
+      totalSpeed += speed
       speedCount++
     }
   })
