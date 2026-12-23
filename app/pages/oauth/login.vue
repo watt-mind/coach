@@ -177,6 +177,8 @@
 </template>
 
 <script setup lang="ts">
+  import { sanitizeCallbackUrl } from '#shared/safe-callback-url'
+
   const { status, data: authData, signIn } = useAuth()
   const route = useRoute()
   const toast = useToast()
@@ -217,7 +219,7 @@
   const loadingIntervals = ref(false)
   const app = ref<any>(null)
 
-  const callbackUrl = (route.query.callbackUrl as string) || '/dashboard'
+  const callbackUrl = sanitizeCallbackUrl(route.query.callbackUrl)
 
   // Extract client_id from callbackUrl if possible
   const clientId = computed(() => {
