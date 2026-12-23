@@ -805,8 +805,34 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   }
   const activeTurn = turn
 
+  const failBeforeExecution = async (reason: string, quotaExceeded = false) => {
+    const finishedAt = new Date()
+
+    await chatTurnService
+      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
+        finishedAt,
+        failureReason: reason
+      })
+      .catch(() => null)
+
+    await sendToUser(turn.userId, {
+      type: 'chat_turn_status',
+      roomId: turn.roomId,
+      turnId: turn.id,
+      status: CHAT_TURN_STATUS.FAILED,
+      reason: 'turn_failed',
+      failureReason: reason,
+      quotaExceeded
+    }).catch(() => null)
+  }
+
   // Saved together with the start of the execution below, so only the owning run stores it.
-  const resolvedRequest = await chatTurnService.resolveExecutionRequest(turn)
+  const resolvedRequest = await chatTurnService
+    .resolveExecutionRequest(turn)
+    .catch(async (error: unknown) => {
+      await failBeforeExecution('Chat turn failed before execution.')
+      throw error
+    })
   if (resolvedRequest) {
     turn.metadata = chatTurnService.mergeTurnMetadata(turn, {
       request: resolvedRequest
@@ -882,24 +908,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         : error instanceof Error
           ? error.message
           : 'Chat turn failed before execution.'
-    const finishedAt = new Date()
-
-    await chatTurnService
-      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
-        finishedAt,
-        failureReason: reason
-      })
-      .catch(() => null)
-
-    await sendToUser(turn.userId, {
-      type: 'chat_turn_status',
-      roomId: turn.roomId,
-      turnId: turn.id,
-      status: CHAT_TURN_STATUS.FAILED,
-      reason: 'turn_failed',
-      failureReason: reason,
-      quotaExceeded: error?.statusCode === 429
-    }).catch(() => null)
+    await failBeforeExecution(reason, error?.statusCode === 429)
 
     throw error
   }

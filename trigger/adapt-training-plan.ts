@@ -102,6 +102,6 @@ export async function runAdaptTrainingPlan(payload: {
 export const adaptTrainingPlanTask = task({
   id: 'adapt-training-plan',
   queue: userReportsQueue,
-  maxDuration: 600, // 10 minutes for plan adaptation
+  maxDuration: 1200, // Waits for generate-weekly-plan (up to 900s)
   run: runAdaptTrainingPlan
 })

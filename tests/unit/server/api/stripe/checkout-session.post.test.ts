@@ -84,7 +84,7 @@ function mockCheckoutLock() {
       return [{ locked: true }]
     }
     try {
-      return await run({ $queryRaw })
+      return await run({ $queryRaw, user: prisma.user })
     } finally {
       if (held) locks.delete(held)
     }
@@ -386,7 +386,7 @@ describe('POST /api/stripe/checkout-session duplicate subscriptions (CW-780)', (
     ['price_2', 'rejected']
   ])('opens one session when the lock did not hold (second price %s)', async (price, outcome) => {
     vi.mocked(prisma.$transaction).mockImplementation((async (run: any) =>
-      run({ $queryRaw: async () => [{ locked: true }] })) as any)
+      run({ $queryRaw: async () => [{ locked: true }], user: prisma.user })) as any)
 
     const results = await Promise.allSettled([checkout('price_1'), checkout(price)])
 
@@ -405,6 +405,37 @@ describe('POST /api/stripe/checkout-session duplicate subscriptions (CW-780)', (
     const results = await Promise.all([checkout(), checkout('price_1', 'user-2')])
 
     expect(new Set(results.map((result) => result.sessionId)).size).toBe(2)
+  })
+
+  it('limits how many checkouts of one process wait for Stripe at the same time', async () => {
+    const ids = ['user-1', 'user-2', 'user-3', 'user-4']
+    for (const id of ids) users[id] = { id, email: `${id}@example.com`, stripeCustomerId: id }
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    vi.mocked(ensureStripeCustomerForUser).mockImplementation((async (user: any) => {
+      await slow
+      return { customerId: user.stripeCustomerId }
+    }) as any)
+
+    const waiting = ids.slice(0, 3).map((id) => checkout('price_1', id))
+    await expect(checkout('price_1', 'user-4')).rejects.toMatchObject({ statusCode: 503 })
+    expect(prisma.$transaction).toHaveBeenCalledTimes(3)
+
+    answer()
+    await Promise.all(waiting)
+    await expect(checkout('price_1', 'user-4')).resolves.toMatchObject({ sessionId: 'cs_4' })
+  })
+
+  it('does not wait long for Stripe while it holds the lock', async () => {
+    await checkout()
+    await checkout('price_2')
+
+    const limits = expect.objectContaining({ timeout: 10_000, maxNetworkRetries: 1 })
+    const { list, create, expire } = stripe.checkout.sessions
+    expect(list).toHaveBeenCalledWith(expect.anything(), limits)
+    expect(create).toHaveBeenCalledWith(expect.anything(), limits)
+    expect(expire).toHaveBeenCalledWith('cs_1', {}, limits)
+    expect(stripe.subscriptions.list).toHaveBeenCalledWith(expect.anything(), limits)
   })
 
   it('refuses another checkout after one was paid, even before the subscription is listed', async () => {

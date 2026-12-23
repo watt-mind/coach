@@ -121,7 +121,7 @@
   },
   {
     "id": "adapt-training-plan",
-    "maxDuration": 600,
+    "maxDuration": 1200,
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -272,7 +272,7 @@
   },
   {
     "id": "generate-recommendations",
-    "maxDuration": 300,
+    "maxDuration": 600,
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -288,7 +288,7 @@
   },
   {
     "id": "generate-score-explanations",
-    "maxDuration": 600,
+    "maxDuration": 2100,
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -304,7 +304,7 @@
   },
   {
     "id": "generate-training-block",
-    "maxDuration": 600,
+    "maxDuration": 1200,
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -312,7 +312,7 @@
   },
   {
     "id": "generate-weekly-plan",
-    "maxDuration": 600,
+    "maxDuration": 900,
     "queue": {
       "name": "user-background",
       "concurrencyLimit": 5
@@ -498,7 +498,7 @@
   },
   {
     "id": "recommend-today-activity",
-    "maxDuration": 300,
+    "maxDuration": 600,
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5

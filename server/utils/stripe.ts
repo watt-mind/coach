@@ -6,7 +6,9 @@ const config = useRuntimeConfig()
 export const stripe = config.stripeSecretKey
   ? new Stripe(config.stripeSecretKey, {
       apiVersion: '2025-12-15.clover' as any,
-      typescript: true
+      typescript: true,
+      // The library's default is 80 seconds, longer than anyone waits for a page.
+      timeout: 20_000
     })
   : (new Proxy(
       {},

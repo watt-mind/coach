@@ -1162,7 +1162,8 @@ registerTaskHandler('generate-weekly-plan', runGenerateWeeklyPlan)
 
 export const generateWeeklyPlanTask = task({
   id: 'generate-weekly-plan',
-  maxDuration: 600,
+  // Up to two AI calls of 240s each, then one Intervals.icu upload per workout.
+  maxDuration: 900,
   queue: userBackgroundQueue,
   run: async (payload: {
     userId: string

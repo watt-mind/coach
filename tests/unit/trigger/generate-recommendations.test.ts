@@ -239,6 +239,62 @@ describe('runGenerateRecommendations — history column handling (CW-369)', () =
   })
 })
 
+describe('runGenerateRecommendations — deduplication after the writes (CW-850)', () => {
+  const run = async () => {
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+    return runGenerateRecommendations({ userId: USER_ID })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+    generateStructuredAnalysis.mockReset()
+    getActive.mockReset()
+    userFindUnique.mockResolvedValue({ name: 'Athlete', goals: [] })
+    trendFindMany.mockResolvedValue([])
+    workoutFindMany.mockResolvedValue([])
+    buildWorkoutSummary.mockReturnValue('None')
+    getActive.mockResolvedValue([
+      activeRecommendation(null),
+      { ...activeRecommendation(null), id: 'rec-2' }
+    ])
+    generateStructuredAnalysis.mockResolvedValueOnce({
+      new_recommendations: [{ title: 'New', description: 'New', priority: 'high' }],
+      updated_recommendations: [],
+      completed_recommendation_ids: [],
+      dismissed_recommendation_ids: []
+    })
+  })
+
+  it.each([
+    ['the AI call fails', () => generateStructuredAnalysis.mockRejectedValueOnce(new Error('x'))],
+    ['the answer is unusable', () => generateStructuredAnalysis.mockResolvedValueOnce({})],
+    [
+      'the list cannot be read',
+      () => getActive.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('x'))
+    ]
+  ])('keeps the saved recommendations when %s', async (_name, arrange) => {
+    arrange()
+
+    await expect(run()).resolves.toMatchObject({ success: true, new: 1 })
+
+    expect(createMany).toHaveBeenCalledTimes(1)
+    expect(updateMany).not.toHaveBeenCalled()
+  })
+
+  it('still dismisses duplicates', async () => {
+    generateStructuredAnalysis.mockResolvedValueOnce({ ids_to_dismiss: ['rec-2'] })
+
+    await run()
+
+    expect(updateMany).toHaveBeenCalledWith(
+      USER_ID,
+      ['rec-2'],
+      expect.objectContaining({ status: 'DISMISSED' })
+    )
+  })
+})
+
 describe('runGenerateRecommendations — trend analysisData shape handling (CW-640)', () => {
   beforeEach(() => {
     vi.clearAllMocks()

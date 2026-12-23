@@ -41,6 +41,9 @@ export const STALE_SENDING_EXPIRED = 'STALE_SENDING_EXPIRED'
 
 const STALE_RECOVERY_BATCH_SIZE = 50
 
+/** Pause between recovered emails: Resend accepts two requests per second by default. */
+const STALE_RECOVERY_SEND_INTERVAL_MS = 600
+
 /**
  * Resend error codes that indicate a permanent, non-retryable failure
  * (bad input, auth/config problems, malformed request). Retrying these would
@@ -139,10 +142,19 @@ export function isEmailDeliveryIdempotencyKeyConflict(dbError: any): boolean {
   return Array.isArray(fields) && fields.includes('idempotencyKey')
 }
 
-/** Sends a delivery with a body that the caller has claimed (`SENDING`) and stores the result. */
+/** Network errors, rate limits and provider faults are worth another try, a rejected email is not. */
+function isRetryableDispatchError(error: unknown) {
+  return error instanceof EmailDispatchError ? error.retryable : true
+}
+
+/**
+ * Sends a delivery with a body that the caller has claimed (`SENDING`) and stores the result. With
+ * `keepRetryable` a failure that may pass leaves it `SENDING`, for the next recovery to pick up.
+ */
 async function sendClaimedDelivery(
   resend: NonNullable<ReturnType<typeof getResend>>,
-  delivery: EmailDelivery
+  delivery: EmailDelivery,
+  { keepRetryable = false } = {}
 ) {
   try {
     const from =
@@ -185,7 +197,7 @@ async function sendClaimedDelivery(
     await prisma.emailDelivery.update({
       where: { id: delivery.id },
       data: {
-        status: 'FAILED',
+        ...(keepRetryable && isRetryableDispatchError(error) ? {} : { status: 'FAILED' as const }),
         errorMessage: error.message
       }
     })
@@ -275,7 +287,11 @@ export const EmailDeliveryService = {
         throw new Error('Resend is not configured (RESEND_API_KEY missing)')
       }
 
-      for (const delivery of deliveries) {
+      for (const [index, delivery] of deliveries.entries()) {
+        if (index > 0) {
+          await new Promise((resolve) => setTimeout(resolve, STALE_RECOVERY_SEND_INTERVAL_MS))
+        }
+
         // The new `updatedAt` makes a concurrent recovery miss the row. Its age is checked again
         // because earlier sends in this loop take time.
         const claim = await prisma.emailDelivery.updateMany({
@@ -289,7 +305,7 @@ export const EmailDeliveryService = {
         if (claim.count === 0) continue
 
         try {
-          await sendClaimedDelivery(resend, delivery)
+          await sendClaimedDelivery(resend, delivery, { keepRetryable: true })
           sent++
         } catch {
           // Logged and stored on the row.
@@ -557,9 +573,7 @@ export const EmailDeliveryService = {
       const sent = await EmailDeliveryService.dispatch(delivery.id)
       return { success: true, deliveryId: sent.id, status: 'SENT' }
     } catch (dispatchError: any) {
-      const retryable = dispatchError instanceof EmailDispatchError ? dispatchError.retryable : true
-
-      if (!retryable) {
+      if (!isRetryableDispatchError(dispatchError)) {
         // Permanent failure (invalid recipient, malformed content, bad
         // config) - retrying would just fail the same way again, so report
         // it without throwing (no Trigger.dev retry).

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import type Stripe from 'stripe'
 import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
@@ -14,13 +15,31 @@ const checkoutSessionSchema = z.object({
   cancelUrl: z.string().optional()
 })
 
-const LOCK_TIMEOUT_MS = 60_000
+const LOCK_TIMEOUT_MS = 30_000
+
+/** For Stripe calls made under the lock, which keeps a database connection busy. */
+const STRIPE_OPTIONS = { timeout: 10_000, maxNetworkRetries: 1 }
+
+/**
+ * A checkout takes up to two of this process's database connections (10 by default), also while it
+ * waits for Stripe. The limit leaves the rest to other requests when Stripe is slow.
+ */
+const MAX_CHECKOUTS_PER_PROCESS = 3
+let runningCheckouts = 0
 
 function checkoutBusyError() {
   return createError({
     statusCode: 409,
     message: 'A checkout is already being opened for your account. Please try again in a minute.',
     data: { code: 'CHECKOUT_IN_PROGRESS' }
+  })
+}
+
+function tooManyCheckoutsError() {
+  return createError({
+    statusCode: 503,
+    message: 'Checkout is busy right now. Please try again in a minute.',
+    data: { code: 'CHECKOUT_BUSY' }
   })
 }
 
@@ -38,16 +57,25 @@ function existingSubscriptionError() {
  * instead of queued, so that waiting requests cannot use up the database connections. `assertHeld`
  * throws once the transaction, and with it the lock, has timed out.
  */
-function withCheckoutLock<T>(userId: string, run: (assertHeld: () => Promise<unknown>) => T) {
-  return prisma.$transaction(
-    async (tx) => {
-      const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
+async function withCheckoutLock<T>(
+  userId: string,
+  run: (tx: Prisma.TransactionClient, assertHeld: () => Promise<unknown>) => Promise<T>
+) {
+  if (runningCheckouts >= MAX_CHECKOUTS_PER_PROCESS) throw tooManyCheckoutsError()
+  runningCheckouts++
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
         SELECT pg_try_advisory_xact_lock(hashtextextended(${`stripe-checkout:${userId}`}, 0)) AS "locked"`
-      if (!lock?.locked) throw checkoutBusyError()
-      return await run(() => tx.$queryRaw`SELECT 1`)
-    },
-    { maxWait: 5_000, timeout: LOCK_TIMEOUT_MS }
-  )
+        if (!lock?.locked) throw checkoutBusyError()
+        return await run(tx, () => tx.$queryRaw`SELECT 1`)
+      },
+      { maxWait: 5_000, timeout: LOCK_TIMEOUT_MS }
+    )
+  } finally {
+    runningCheckouts--
+  }
 }
 
 function hasEnded(subscription: Stripe.Subscription) {
@@ -57,7 +85,10 @@ function hasEnded(subscription: Stripe.Subscription) {
 /** Whether Stripe has a subscription for this user that has not ended, whatever is stored here. */
 async function hasStripeSubscription(customerId: string, knownIds: (string | null | undefined)[]) {
   // Without a status filter Stripe leaves out canceled subscriptions.
-  const { data } = await stripe.subscriptions.list({ customer: customerId, limit: 100 })
+  const { data } = await stripe.subscriptions.list(
+    { customer: customerId, limit: 100 },
+    STRIPE_OPTIONS
+  )
   if (data.some((subscription) => !hasEnded(subscription))) return true
 
   // The stored subscription may belong to an earlier customer.
@@ -65,7 +96,7 @@ async function hasStripeSubscription(customerId: string, knownIds: (string | nul
   for (const id of new Set(knownIds)) {
     if (!id || listedIds.includes(id)) continue
     try {
-      if (!hasEnded(await stripe.subscriptions.retrieve(id))) return true
+      if (!hasEnded(await stripe.subscriptions.retrieve(id, {}, STRIPE_OPTIONS))) return true
     } catch (error: any) {
       if (error?.code !== 'resource_missing') throw error
     }
@@ -75,10 +106,10 @@ async function hasStripeSubscription(customerId: string, knownIds: (string | nul
 
 async function expireCheckoutSession(sessionId: string) {
   try {
-    await stripe.checkout.sessions.expire(sessionId)
+    await stripe.checkout.sessions.expire(sessionId, {}, STRIPE_OPTIONS)
   } catch (error) {
     // Only an open session can be expired; it may have been paid or have expired just now.
-    const { status } = await stripe.checkout.sessions.retrieve(sessionId)
+    const { status } = await stripe.checkout.sessions.retrieve(sessionId, {}, STRIPE_OPTIONS)
     if (status === 'complete') throw existingSubscriptionError()
     if (status !== 'expired') throw error
   }
@@ -124,9 +155,9 @@ export default defineEventHandler(async (event) => {
   // Never let web checkout stack on top of an App Store / Play subscription.
   await assertNoActiveStoreSubscription(userId)
 
-  return await withCheckoutLock(userId, async (assertHeld) => {
+  return await withCheckoutLock(userId, async (tx, assertHeld) => {
     // Get or create Stripe customer
-    const user = await prisma.user.findUnique({
+    const user = await tx.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
@@ -145,12 +176,13 @@ export default defineEventHandler(async (event) => {
     }
 
     const { customerId } = await ensureStripeCustomerForUser(user)
+    await assertHeld()
 
     // Read before the subscriptions: a session that is paid in between shows up there.
-    const { data: sessions } = await stripe.checkout.sessions.list({
-      customer: customerId,
-      limit: 100
-    })
+    const { data: sessions } = await stripe.checkout.sessions.list(
+      { customer: customerId, limit: 100 },
+      STRIPE_OPTIONS
+    )
     const openSessions = sessions.filter(
       ({ mode, status }) => mode === 'subscription' && status === 'open'
     )
@@ -210,6 +242,7 @@ export default defineEventHandler(async (event) => {
           }
         },
         {
+          ...STRIPE_OPTIONS,
           // Guards against a request that outlived its lock: two requests that saw the same last
           // session get the same new one, or an error when they differ. Stripe also replays
           // failures, so the key changes every minute to let a retry through.

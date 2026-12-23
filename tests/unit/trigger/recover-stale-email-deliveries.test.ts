@@ -64,7 +64,11 @@ function seed(updatedAgo: number, createdAgo = updatedAgo) {
   return row
 }
 
-const run = () => (recoverStaleEmailDeliveriesCron as any).run()
+const run = async () => {
+  const result = (recoverStaleEmailDeliveriesCron as any).run()
+  await vi.runAllTimersAsync()
+  return result
+}
 
 describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
   beforeEach(() => {
@@ -139,12 +143,59 @@ describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
   it('continues after a failed send', async () => {
     const first = seed(HOUR)
     const second = seed(HOUR)
-    send.mockResolvedValueOnce({ data: null, error: { message: 'down', statusCode: 500 } })
+    send.mockResolvedValueOnce({ data: null, error: { message: 'bad', statusCode: 422 } })
 
     await expect(run()).resolves.toMatchObject({ sent: 1, failed: 1 })
 
-    expect(first).toMatchObject({ status: 'FAILED', errorMessage: 'down' })
+    expect(first).toMatchObject({ status: 'FAILED', errorMessage: 'bad' })
     expect(second.status).toBe('SENT')
+  })
+
+  it.each([
+    [
+      'a rate limit',
+      async () => ({ data: null, error: { message: 'slow down', statusCode: 429 } })
+    ],
+    [
+      'a provider fault',
+      async () => ({ data: null, error: { message: 'slow down', statusCode: 500 } })
+    ],
+    ['a network error', async () => Promise.reject(new Error('slow down'))]
+  ])('tries again in a later run after %s', async (_name, reply) => {
+    const row = seed(HOUR)
+    send.mockImplementationOnce(reply)
+
+    await expect(run()).resolves.toMatchObject({ sent: 0, failed: 1 })
+    expect(row).toMatchObject({ status: 'SENDING', errorMessage: 'slow down' })
+
+    vi.advanceTimersByTime(15 * MINUTE)
+    await expect(run()).resolves.toMatchObject({ sent: 1, failed: 0 })
+    expect(row).toMatchObject({ status: 'SENT', errorMessage: null })
+  })
+
+  it('stops trying after 23 hours', async () => {
+    const row = seed(HOUR, 23 * HOUR - MINUTE)
+    send.mockRejectedValue(new Error('down'))
+
+    await run()
+    vi.advanceTimersByTime(15 * MINUTE)
+    await run()
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(row).toMatchObject({ status: 'FAILED', errorCode: 'STALE_SENDING_EXPIRED' })
+  })
+
+  it('sends fewer than two emails per second', async () => {
+    const times: number[] = []
+    send.mockImplementation(async () => {
+      times.push(Date.now())
+      return { data: { id: 'provider' }, error: null }
+    })
+    for (let i = 0; i < 4; i++) seed(HOUR)
+
+    await expect(run()).resolves.toMatchObject({ sent: 4 })
+
+    times.slice(1).forEach((time, i) => expect(time - times[i]!).toBeGreaterThanOrEqual(500))
   })
 
   it('sends an expired delivery only by hand and keeps its mark when that fails', async () => {

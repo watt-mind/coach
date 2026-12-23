@@ -934,7 +934,8 @@ registerTaskHandler('generate-training-block', runGenerateTrainingBlock)
 export const generateTrainingBlockTask = task({
   id: 'generate-training-block',
   queue: userReportsQueue,
-  maxDuration: 600, // 10 minutes for complex block generation
+  // Up to two AI calls of 240s each, then Intervals.icu requests for every workout of the block.
+  maxDuration: 1200,
   run: (payload: {
     userId: string
     blockId: string

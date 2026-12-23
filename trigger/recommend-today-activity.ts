@@ -1228,7 +1228,8 @@ registerTaskHandler('recommend-today-activity', runRecommendTodayActivity)
 
 export const recommendTodayActivityTask = task({
   id: 'recommend-today-activity',
-  maxDuration: 300,
+  // Up to two AI calls in a row, each bounded by the 240s request timeout.
+  maxDuration: 600,
   queue: userReportsQueue,
   run: async (payload: {
     userId: string
