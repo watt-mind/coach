@@ -31,8 +31,10 @@ export default defineAppConfig({
     },
     dashboardNavbar: {
       slots: {
+        // A plain-text title has to be a block: `truncate` draws no ellipsis on the
+        // text of a flex container. Titles built from elements keep the flex row.
         title:
-          'flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-highlighted sm:text-base',
+          'flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-highlighted sm:text-base [&:not(:has(*))]:block',
         icon: 'hidden sm:block shrink-0 size-5 self-center me-1.5'
       }
     },
