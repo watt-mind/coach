@@ -49,6 +49,7 @@ interface WorkoutData {
   exercises?: any[]
   messages?: WorkoutMessage[]
   ftp?: number // Optional, for calculating absolute watts if needed
+  thresholdPace?: number // m/s, for estimating how long a distance step takes
   sportSettings?: {
     loadPreference?: string | null
     targetPolicy?: any
@@ -119,6 +120,7 @@ function expandRepeats(
     const current = {
       ...step,
       power: step.power || parent?.power,
+      pace: step.pace || parent?.pace,
       heartRate: step.heartRate || parent?.heartRate,
       cadence: step.cadence || parent?.cadence
     }
@@ -137,6 +139,24 @@ function expandRepeats(
     expanded.push(current)
   }
   return expanded
+}
+
+// ZWO, ERG and MRC are timed formats: a distance step needs a duration estimated from
+// its own pace target, or else from the threshold pace.
+function downloadSeconds(step: WorkoutStep, thresholdPace: number | undefined) {
+  const seconds = step.durationSeconds || step.duration || 0
+  if (seconds || !step.distance) return seconds
+
+  const pace = step.pace
+  const target = pace?.range ? (pace.range.start + pace.range.end) / 2 : pace?.value
+  const speed = (pace?.units === 'm/s' && target) || thresholdPace
+  if (speed) return Math.max(1, Math.round(step.distance / speed))
+
+  throw createError({
+    statusCode: 422,
+    message:
+      'This workout has distance steps and no pace to estimate their duration. Set your threshold pace, or use FIT instead.'
+  })
 }
 
 function assertHasPowerTargets(workout: WorkoutData) {
@@ -171,7 +191,7 @@ export const WorkoutConverter = {
     expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false)
-      const duration = step.durationSeconds || step.duration || 0
+      const duration = downloadSeconds(step, workout.thresholdPace)
       if (!power) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
         if (step.cadence) el.att('Cadence', String(step.cadence))
@@ -300,11 +320,15 @@ export const WorkoutConverter = {
         }
       }
 
+      const seconds = step.durationSeconds || step.duration || 0
+      const byDistance = !seconds && !!step.distance
+
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
         wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
-        duration_type: 'time', // 0
-        duration_value: (step.durationSeconds || step.duration || 0) * 1000, // ms
+        duration_type: byDistance ? 'distance' : 'time',
+        // Raw FIT units: centimetres for distance, milliseconds for time.
+        duration_value: byDistance ? Math.round(step.distance! * 100) : seconds * 1000,
         target_type: targetType,
         // Let's use raw Watts.
         custom_target_value_low: customTargetValueLow,
@@ -341,7 +365,7 @@ export const WorkoutConverter = {
     let currentTime = 0
 
     expandRepeats(workout.steps).forEach((step) => {
-      const durationMins = (step.durationSeconds || step.duration || 0) / 60
+      const durationMins = downloadSeconds(step, workout.thresholdPace) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power
@@ -389,7 +413,7 @@ export const WorkoutConverter = {
     let currentTime = 0
 
     expandRepeats(workout.steps).forEach((step) => {
-      const durationMins = (step.durationSeconds || step.duration || 0) / 60
+      const durationMins = downloadSeconds(step, workout.thresholdPace) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power
