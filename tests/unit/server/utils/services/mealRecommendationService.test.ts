@@ -257,6 +257,52 @@ describe('mealRecommendationService', () => {
     })
   })
 
+  describe('catalog ingredient screening', () => {
+    const smoothie = {
+      id: 'smoothie',
+      title: 'Recovery Smoothie',
+      absorptionType: 'RAPID',
+      dietaryBuckets: [],
+      constraintTags: ['high-protein', 'rapid-recovery'],
+      baseMacros: { carbs: 50, protein: 25, fat: 2, kcal: 320 },
+      ingredients: [{ item: 'Skim Milk', quantity: 250, unit: 'ml', isScalable: true }],
+      prepMinutes: 3
+    }
+    const toast = {
+      ...smoothie,
+      id: 'toast',
+      title: 'Jam Toast',
+      ingredients: [{ item: 'Strawberry Jam', quantity: 30, unit: 'g', isScalable: true }]
+    }
+
+    it.each(['foodAllergies', 'foodIntolerances', 'lifestyleExclusions'])(
+      'drops templates whose ingredients name one of the %s',
+      async (field) => {
+        vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([smoothie, toast] as any)
+
+        const options = await mealRecommendationService.selectFromCatalog(
+          {
+            targetContext: { windowProgress: [] },
+            constraints: {
+              dietaryProfile: [],
+              foodAllergies: [],
+              foodIntolerances: [],
+              lifestyleExclusions: [],
+              [field]: ['MILK']
+            },
+            athlete: { weightKg: 70 }
+          },
+          'MEAL',
+          'POST_WORKOUT',
+          { carbs: 50 }
+        )
+
+        expect(options.map((option: any) => option.id)).toEqual(['toast'])
+        expect(options[0].totals.carbs).toBe(50)
+      }
+    )
+  })
+
   describe('generateLlmRecommendation', () => {
     const baseContext = {
       targetContext: {

@@ -100,8 +100,8 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
 /**
  * Rejects an option whose ingredients name something the athlete cannot eat.
  *
- * The catalog path enforces constraints through tags, but the model only ever sees them as prose,
- * so its output is checked here rather than trusted.
+ * Catalog tags are mostly descriptive and the model only ever sees constraints as prose, so both
+ * catalog templates and model output are checked here rather than trusted.
  */
 function violatesConstraints(option: any, constraints: any): boolean {
   const banned: string[] = [
@@ -450,7 +450,7 @@ export const mealRecommendationService = {
             constraints.lifestyleExclusions.includes(tag) ||
             constraints.foodIntolerances.includes(tag)
         )
-        if (hasConflict) return null
+        if (hasConflict || violatesConstraints(template, constraints)) return null
 
         const violatesDietaryProfile =
           dietaryProfile.length > 0 &&
