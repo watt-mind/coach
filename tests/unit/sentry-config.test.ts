@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { NodeClient, defaultStackParser } from '@sentry/node'
+import { NodeClient, defaultStackParser, withStaticSpan } from '@sentry/node'
+import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 describe.each(['server', 'client'])('Sentry %s config', (side) => {
   it('scrubs error and full transaction envelopes, including encoded and duplicate keys', async () => {
@@ -12,6 +13,8 @@ describe.each(['server', 'client'])('Sentry %s config', (side) => {
     runInNewContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS }), {
       exports: {},
       require: () => ({
+        SENTRY_DATA_COLLECTION,
+        withStaticSpan,
         init,
         replayIntegration: () => ({}),
         consoleLoggingIntegration: () => ({})
@@ -22,7 +25,8 @@ describe.each(['server', 'client'])('Sentry %s config', (side) => {
       })
     })
     const options = init.mock.calls[0]![0]
-    expect(options.sendDefaultPii).toBe(false)
+    expect(options.dataCollection).toBe(SENTRY_DATA_COLLECTION)
+    expect(options.traceLifecycle).toBe('static')
     const envelopes: unknown[] = []
     const client = new NodeClient({
       ...options,

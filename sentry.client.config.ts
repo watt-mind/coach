@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nuxt'
+import { SENTRY_DATA_COLLECTION } from './shared/sentry-data-collection'
 
 // CW-601: same OAuth-credential scrubber as sentry.server.config.ts.
 // The client rarely sees callback URLs, but a throw during the redirect
@@ -9,23 +10,24 @@ import * as Sentry from '@sentry/nuxt'
 // `seen` maps each visited object to its copy, so a payload that refers back to itself ends
 // the walk, and MAX_SCRUB_DEPTH ends it for a very long chain. Sentry keeps fewer levels.
 const MAX_SCRUB_DEPTH = 15
+const SECRET_NAMES = /^(code|state|token|email|access_token|refresh_token|id_token|client_secret)$/i
+// Share links, plan access links and join codes give access to whoever has them.
+const SECRET_PATHS =
+  /(\/(?:share\/(?:(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\/)?|(?:training-)?plans\/access\/|join\/))(?!(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\b)[\w-]{4,}(?![\w.-])/g
 
 function scrubSentryData<T>(value: T, seen = new WeakMap<object, unknown>(), depth = 0): T {
   if (typeof value === 'string') {
-    return value.replace(
-      /(^|[?&;])([^=?&#;\s]+)=([^&#;\s]*)/g,
-      (match, separator: string, name: string) => {
+    return value
+      .replace(SECRET_PATHS, '$1[Filtered]')
+      .replace(/(^|[?&;])([^=?&#;\s]+)=([^&#;\s]*)/g, (match, separator: string, name: string) => {
         let decodedName: string
         try {
           decodedName = decodeURIComponent(name.replace(/\+/g, ' '))
         } catch {
           return match
         }
-        return /^(code|state|access_token|refresh_token|id_token|client_secret)$/i.test(decodedName)
-          ? `${separator}${name}=[Filtered]`
-          : match
-      }
-    ) as T
+        return SECRET_NAMES.test(decodedName) ? `${separator}${name}=[Filtered]` : match
+      }) as T
   }
   if (!value || typeof value !== 'object') return value
   if (seen.has(value)) return seen.get(value) as T
@@ -55,7 +57,7 @@ function scrubSentryData<T>(value: T, seen = new WeakMap<object, unknown>(), dep
   const copy: Record<string, unknown> = {}
   seen.set(value, copy)
   for (const [key, item] of entries) {
-    if (/^(code|state|access_token|refresh_token|id_token|client_secret)$/i.test(key)) {
+    if (SECRET_NAMES.test(key)) {
       copy[key] = '[Filtered]'
     } else if (depth === 0 && key === 'sdkProcessingMetadata') {
       // The SDK's own live objects, which it removes before sending.
@@ -76,17 +78,19 @@ if (!config.public.sentryEnabled || !config.public.sentryDsn) {
     dsn: config.public.sentryDsn as string,
     release: config.public.sentryRelease as string,
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
+    // The default since v11 sends spans on their own and skips
+    // `beforeSendTransaction`, which scrubs credentials below.
+    traceLifecycle: 'static',
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1.0,
     integrations: [
       Sentry.replayIntegration(),
       Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })
     ],
-    enableLogs: true,
     // CW-601: see sentry.server.config.ts — PII collection is not needed
     // for triage; turning it off is the stronger fix, scrubber stays as
     // defense-in-depth.
-    sendDefaultPii: false,
+    dataCollection: SENTRY_DATA_COLLECTION,
     debug: false,
     environment: process.env.NODE_ENV || 'development',
     ignoreErrors: [
@@ -106,9 +110,7 @@ if (!config.public.sentryEnabled || !config.public.sentryDsn) {
     beforeSendTransaction(event) {
       return scrubSentryData(event)
     },
-    beforeSendSpan(span) {
-      return scrubSentryData(span)
-    },
+    beforeSendSpan: Sentry.withStaticSpan((span) => scrubSentryData(span)),
     beforeSend(event) {
       const message = event.exception?.values?.[0]?.value || event.message || ''
       if (typeof message === 'string') {
