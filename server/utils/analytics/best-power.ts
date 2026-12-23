@@ -1,15 +1,21 @@
 /** Longest recording interval over which a power sample is held until the next one. */
 const MAX_HELD_GAP_SEC = 10
 
-/** False when the clock never advances or jumps back for more than a few samples. */
+/** False when the clock stands still or runs behind for more than a few samples. */
 function hasUsableClock(time: number[]): boolean {
   let latest = -Infinity
   let behind = 0
+  let stalled = 0
   for (const value of time) {
+    if (value > latest) {
+      latest = value
+      stalled = 0
+      continue
+    }
     if (value < latest) behind++
-    else latest = value
+    if (++stalled > MAX_HELD_GAP_SEC) return false
   }
-  return latest > time[0]! && behind <= time.length * 0.01
+  return behind <= time.length * 0.01
 }
 
 /**

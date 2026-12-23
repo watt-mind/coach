@@ -443,6 +443,15 @@ describe('generate structured workout FTP handling', () => {
     expect(zwo).not.toMatch(/Power(Low|High)?="0(\.0+)?"/)
   })
 
+  it('keeps heart rate as the main target of a step that also has an RPE', async () => {
+    returns(
+      ride(active({ rpe: 6, primaryTarget: 'heartRate', heartRate: { value: 0.8, units: 'LTHR' } }))
+    )
+    await run()
+
+    expect(savedMain().primaryTarget).toBe('heartRate')
+  })
+
   it('reads "percent" units as relative without an FTP', async () => {
     returns(ride(active({ power: { value: 80, units: 'percent' } })))
     await run()

@@ -1206,7 +1206,7 @@ OUTPUT JSON matching the schema.`
           } else if (!ftp && hasNoPower && typeof step.rpe === 'number') {
             // RPE stays the target; exports need a relative power, on the RPE 10 = 100% scale.
             step.power = { value: Math.min(10, Math.max(1, step.rpe)) / 10, units: '%' }
-            step.primaryTarget = 'rpe'
+            if (!step.heartRate || step.primaryTarget !== 'heartRate') step.primaryTarget = 'rpe'
           } else if (hasNoPower) {
             if (step.type === 'Warmup') step.power = { value: 0.5, units: '%' }
             else if (step.type === 'Rest') step.power = { value: 0.45, units: '%' }

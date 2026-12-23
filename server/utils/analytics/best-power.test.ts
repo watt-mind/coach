@@ -58,6 +58,7 @@ describe('calculateBestPowers', () => {
 
   it.each([
     ['never advances', () => 0],
+    ['freezes partway', (i: number) => Math.min(i, 59)],
     ['restarts halfway', (i: number) => (i < 60 ? i : i - 60)],
     ['has one corrupt high value', (i: number) => (i === 5 ? 1e9 : i)]
   ])('counts samples as seconds when the clock %s', (_name, clock) => {
