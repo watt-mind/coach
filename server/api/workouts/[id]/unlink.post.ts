@@ -79,7 +79,9 @@ export default defineEventHandler(async (event) => {
       const otherLinkedWorkouts = await tx.workout.count({
         where: {
           plannedWorkoutId: plannedWorkoutId,
-          id: { not: workoutId }
+          id: { not: workoutId },
+          // Merged-away duplicates keep their link but must not count as completions.
+          isDuplicate: false
         }
       })
 
