@@ -178,6 +178,7 @@ export interface WorkoutAnalysisFactsV2 {
     workIntervalHitRate: number | null
     recoveryHitRate: number | null
     cadenceHitRate: number | null
+    cadencePrescribed: boolean
     cadenceAssessable: boolean
     targetOvershootPct: number | null
     targetUndershootPct: number | null
@@ -4118,6 +4119,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: false,
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4160,6 +4162,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: false,
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4181,6 +4184,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: plannedSteps.some((step) => step.cadence !== null),
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4394,6 +4398,7 @@ function deriveAdherence(params: {
     cadenceHitRate,
     // Assessable means cadence was prescribed AND at least one prescribed step
     // could actually be measured — not merely that cadence was planned (CW-419).
+    cadencePrescribed: cadencePlanned.length > 0,
     cadenceAssessable: scorableCadenceSteps > 0,
     targetOvershootPct,
     targetUndershootPct,
@@ -4532,12 +4537,12 @@ function buildPromptDecisionsV2(facts: WorkoutAnalysisFactsV2): Record<string, P
   )
   set(
     'adherence.cadenceAssessable',
-    true,
-    // Always surfaced, including when false: a cadence-targeted plan ridden
+    facts.adherence.cadencePrescribed,
+    // Surfaced whenever cadence was prescribed, including when false: a cadence-targeted plan ridden
     // without a cadence sensor now yields `cadenceHitRate: null`, and the
     // narrative must be able to say "cadence was not assessable" instead of
     // silently dropping cadence or implying zero compliance (CW-419).
-    'The model must know whether cadence prescriptions could be assessed at all; false means cadence was not prescribed or not measured, never that the athlete ignored it.'
+    'The model must know whether cadence prescriptions could be assessed at all; false means prescribed cadence was not measured, never that the athlete ignored it.'
   )
   set(
     'adherence.targetOvershootPct',

@@ -184,7 +184,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       6. If actual intervals come from stream-detected fallback, treat them as the best available execution evidence rather than assuming the workout was unstructured.
       7. Cadence adherence is a first-class scoring dimension when cadence is prescribed. Score cadence directly using the detected cadence facts and actual interval cadence values, not the whole-workout average cadence alone.
       8. For steady cadence targets, treat +/- 5 rpm as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
-      9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed.
+      9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed and Cadence Assessable is Yes. Otherwise leave cadence out of the score and weight the other three proportionally; if it was prescribed, say it could not be assessed rather than that it was missed.
       10. "impact" should describe how the deviation affects the training stimulus (e.g. "Reduced aerobic benefit", "Excessive fatigue risk").
       
       OUTPUT JSON matching the schema.`

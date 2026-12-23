@@ -334,6 +334,42 @@ describe('cadence stability applicability rows (CW-532)', () => {
     )
   })
 
+  const cadenceTargetPlan = {
+    ...CADENCE_PLAN,
+    structuredWorkout: {
+      steps: CADENCE_PLAN.structuredWorkout.steps.map((step) => ({ ...step, cadence: 90 }))
+    }
+  }
+
+  const factsBlockFor = (withCadence: boolean, plannedWorkout: unknown) =>
+    buildAnalysisFactsPromptBlock(
+      buildWorkoutAnalysisFactsV2({
+        workout: buildCadenceStabilityWorkout(withCadence),
+        plannedWorkout,
+        sportSettings: { ftp: 280 }
+      } as any)
+    )
+
+  it('renders the cadence hit rate of a measured cadence-targeted plan (CW-520)', () => {
+    const block = factsBlockFor(true, cadenceTargetPlan)
+    expect(block).toMatch(/- Cadence Hit Rate: \d/)
+    expect(block).toContain('- Cadence Assessable: Yes')
+  })
+
+  it('says prescribed but unmeasured cadence could not be assessed (CW-520)', () => {
+    const block = factsBlockFor(false, cadenceTargetPlan)
+    expect(block).toContain(
+      '- Cadence Assessable: No (prescribed cadence could not be assessed; this is not a miss)'
+    )
+    expect(block).not.toContain('Cadence Hit Rate')
+  })
+
+  it('adds no cadence adherence row when the plan prescribes no cadence (CW-520)', () => {
+    const block = factsBlockFor(true, CADENCE_PLAN)
+    expect(block).not.toContain('Cadence Assessable')
+    expect(block).not.toContain('Cadence Hit Rate')
+  })
+
   it('omits the cadence-stability rows when the signal is applicable', () => {
     const facts = buildWorkoutAnalysisFactsV2({
       workout: buildCadenceStabilityWorkout(true),
