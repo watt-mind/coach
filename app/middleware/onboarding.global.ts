@@ -24,9 +24,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     | undefined
 
   if (user?.deactivatedAt) {
-    return signOut({
-      callbackUrl: '/login?error=deactivated'
-    }) as Promise<void>
+    return leaveDeactivatedSession(to, signOut)
   }
 
   const termsAccepted = !!user?.termsAcceptedAt

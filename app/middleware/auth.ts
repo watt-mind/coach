@@ -1,5 +1,3 @@
-const DEACTIVATED_LOGIN_PATH = '/login?error=deactivated'
-
 export default defineNuxtRouteMiddleware(async (to) => {
   const config = useRuntimeConfig()
 
@@ -24,8 +22,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     ?.deactivatedAt
 
   if (deactivatedAt) {
-    return signOut({
-      callbackUrl: DEACTIVATED_LOGIN_PATH
-    }) as Promise<void>
+    return leaveDeactivatedSession(to, signOut)
   }
 })
