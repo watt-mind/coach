@@ -502,6 +502,16 @@ export const metabolicService = {
       return Math.max(0, Math.min(1, absorbed / carbs))
     }
 
+    // Windows can overlap or touch, but each logged item is credited to only one of them.
+    const CREDIT_PRIORITY = ['INTRA_WORKOUT', 'PRE_WORKOUT', 'POST_WORKOUT', 'TRANSITION']
+    const creditRank = (type: string) => {
+      const rank = CREDIT_PRIORITY.indexOf(type)
+      return rank === -1 ? CREDIT_PRIORITY.length : rank
+    }
+    const windowsByCreditOrder = [...windows].sort(
+      (a, b) => creditRank(a.type) - creditRank(b.type) || a.start.getTime() - b.start.getTime()
+    )
+
     const loggedItems = meals.flatMap((meal) => {
       const mealItems =
         dayNutrition && Array.isArray((dayNutrition as any)[meal])
@@ -516,7 +526,8 @@ export const metabolicService = {
           const d = new Date(timeVal)
           if (!isNaN(d.getTime())) at = d
         }
-        return { ...item, at }
+        const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
+        return { ...item, at, creditedWindow }
       })
     })
 
@@ -538,7 +549,7 @@ export const metabolicService = {
 
     const windowProgress = windows.map((w: any) => {
       const actualCarbs = loggedItems
-        .filter((i: any) => i.at && i.at >= w.start && i.at <= w.end)
+        .filter((i: any) => i.creditedWindow === w)
         .reduce((sum: number, i: any) => sum + (i.carbs || 0), 0)
 
       const lockedMeal = plan?.meals.find(
@@ -561,7 +572,7 @@ export const metabolicService = {
         const maxCreditForWindow = Math.max(0, targetCarbs * capRatio)
 
         const weightedRecentCarbs = loggedItems
-          .filter((i: any) => i.at)
+          .filter((i: any) => i.at && !i.creditedWindow)
           .map((i: any) => {
             const carbs = Math.max(0, Number(i.carbs || 0))
             const atMs = (i.at as Date).getTime()

@@ -100,6 +100,8 @@ vi.mock('../../../../../server/utils/nutrition-domain', () => ({
   buildDayFuelingPlan: vi.fn(),
   selectRelevantWorkouts: vi.fn(),
   synthesizeRefills: vi.fn(),
+  getProfileForItem: vi.fn(),
+  getAbsorbedInInterval: vi.fn().mockReturnValue(0),
   ABSORPTION_PROFILES: {}
 }))
 
@@ -936,5 +938,83 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
 
     expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
     expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+  })
+})
+
+describe('getMealTargetContext window credit (CW-928)', () => {
+  const at = (time: string) => `2026-02-13T${time}:00.000Z`
+  const window = (type: string, start: string, end: string) => ({
+    type,
+    startTime: at(start),
+    endTime: at(end),
+    targetCarbs: 100
+  })
+
+  const progress = async (windows: ReturnType<typeof window>[], loggedAt: string) => {
+    vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
+      startingGlycogen: 80,
+      startingFluid: 0
+    })
+    vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
+      points: [],
+      dayNutrition: { carbs: 60, carbsGoal: 400, snacks: [{ carbs: 60, logged_at: at(loggedAt) }] },
+      liveStatus: { percentage: 80 }
+    } as any)
+    vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
+      summaryJson: { windows },
+      meals: []
+    } as any)
+
+    const context = await metabolicService.getMealTargetContext(
+      'user-123',
+      new Date(at('00:00')),
+      new Date(at('07:00'))
+    )
+    return context.windowProgress
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('credits an item in overlapping windows once, to the pre-workout one', async () => {
+    const result = await progress(
+      [
+        window('PRE_WORKOUT', '07:00', '08:00'),
+        window('INTRA_WORKOUT', '08:00', '09:00'),
+        window('POST_WORKOUT', '09:00', '10:00'),
+        window('PRE_WORKOUT', '09:00', '10:00'),
+        window('INTRA_WORKOUT', '10:00', '11:00'),
+        window('POST_WORKOUT', '11:00', '12:00')
+      ],
+      '09:30'
+    )
+
+    expect(result.map((w) => w.actualCarbs)).toEqual([0, 0, 0, 60, 0, 0])
+  })
+
+  it('counts an item on a shared boundary only in the later window', async () => {
+    const result = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00'), window('POST_WORKOUT', '09:00', '10:00')],
+      '09:00'
+    )
+
+    expect(result.map((w) => w.actualCarbs)).toEqual([0, 60])
+  })
+
+  it('gives no carryover credit for an item already credited to a window', async () => {
+    const result = await progress(
+      [window('PRE_WORKOUT', '09:00', '10:00'), window('INTRA_WORKOUT', '10:00', '11:00')],
+      '09:30'
+    )
+
+    expect(result[1]).toMatchObject({ actualCarbs: 0, carryoverCredit: 0, requiredCarbs: 100 })
+  })
+
+  it('still gives carryover credit for an item outside every window', async () => {
+    const result = await progress([window('PRE_WORKOUT', '10:00', '11:00')], '09:30')
+
+    expect(result[0]!.actualCarbs).toBe(0)
+    expect(result[0]!.carryoverCredit).toBeGreaterThan(0)
   })
 })
