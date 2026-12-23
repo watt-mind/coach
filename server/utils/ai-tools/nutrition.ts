@@ -791,6 +791,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           fiber: update.fiber !== undefined ? update.fiber : item.fiber,
           sugar: update.sugar !== undefined ? update.sugar : item.sugar,
           water_ml: update.water_ml !== undefined ? update.water_ml : item.water_ml,
+          // The stored derived volume would otherwise win over the correction.
+          fluidMl: update.water_ml !== undefined ? update.water_ml : item.fluidMl,
           logged_at: normalizedLoggedAt
         })
         updatedCount++
