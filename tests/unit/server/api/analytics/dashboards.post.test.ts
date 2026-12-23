@@ -57,6 +57,15 @@ describe('POST /api/analytics/dashboards', () => {
     ])
   })
 
+  it('keeps the stored charts when only the name is sent', async () => {
+    const layout = [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }, { id: 'w1' }]
+    mocks.findFirst.mockResolvedValue({ id, layout })
+    mocks.body.mockResolvedValue({ id, name: 'Renamed' })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data).toMatchObject({ name: 'Renamed', layout })
+  })
+
   it('clears the date range when it is null', async () => {
     mocks.body.mockResolvedValue({ id, name: 'Main', layout: [], dateRange: null })
     await handler({})

@@ -8,7 +8,7 @@ import {
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().min(1).max(100),
-  layout: z.array(z.any()),
+  layout: z.array(z.any()).optional(),
   order: z.number().int().min(0).optional(),
   scope: z
     .object({
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      // Pinning a chart sends only the layout, so keep the stored settings it leaves out
+      // A rename sends only the name and a pin only the layout, so keep what they leave out
       const stored = decodeDashboardLayout(existingDashboard.layout)
 
       return await prisma.dashboard.update({
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
         data: {
           name,
           layout: encodeDashboardLayout(
-            layout,
+            layout ?? stored.layout,
             scope ?? stored.scope,
             dateRange === undefined ? stored.dateRange : dateRange
           ),
@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
     return await prisma.dashboard.create({
       data: {
         name,
-        layout: encodeDashboardLayout(layout, scope, dateRange),
+        layout: encodeDashboardLayout(layout ?? [], scope, dateRange),
         ownerId: user.id,
         order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
       }

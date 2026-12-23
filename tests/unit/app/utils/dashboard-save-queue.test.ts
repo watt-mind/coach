@@ -63,26 +63,23 @@ describe('createDashboardSaveQueue', () => {
     expect(queue.get('a')).toBeUndefined()
   })
 
-  it('renames only after a running save and the edits waiting behind it', async () => {
+  it('sends only the name, after a running save and the edits behind it', async () => {
     const { queue, save } = setup()
-    const sent: string[] = []
     let finishFirstSave = () => {}
-    save.mockImplementation(async ({ name, layout }) => {
-      sent.push(`${name}:${layout.length}`)
-      if (sent.length === 1) await new Promise<void>((resolve) => (finishFirstSave = resolve))
-    })
+    save.mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirstSave = resolve)))
+    const later = draft('a', ['1', '2'])
     queue.add(draft('a', ['1']))
     const flushed = queue.flush()
-    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
 
-    queue.add(draft('a', ['1', '2']))
-    const renamed = queue.rename('a', 'New', () => draft('a', ['1', '2']))
+    queue.add(later)
+    const renamed = queue.rename('a', 'New')
     await new Promise((resolve) => setTimeout(resolve))
-    expect(sent).toEqual(['a:1'])
+    expect(save).toHaveBeenCalledTimes(1)
 
     finishFirstSave()
     await Promise.all([flushed, renamed])
-    expect(sent).toEqual(['a:1', 'a:2', 'New:2'])
+    expect(save.mock.calls.slice(1)).toEqual([[later], [{ id: 'a', name: 'New' }]])
   })
 
   it('saves an edit made during a rename under the new name', async () => {
@@ -92,24 +89,20 @@ describe('createDashboardSaveQueue', () => {
       queue.add(draft('a', ['1', '2']))
       flushed = queue.flush()
     })
-    await queue.rename('a', 'New', () => draft('a', ['1']))
+    await queue.rename('a', 'New')
     await flushed
 
     expect(save).toHaveBeenCalledTimes(2)
     expect(save).toHaveBeenLastCalledWith({ ...draft('a', ['1', '2']), name: 'New' })
   })
 
-  it('removes the draft a rename has sent and keeps it when the rename fails', async () => {
+  it('keeps the old name on a pending edit when the rename fails', async () => {
     const { queue, save } = setup()
-    const pending = draft('a', ['1'])
-    queue.add(pending)
+    queue.add(draft('a', ['1']))
     save.mockRejectedValueOnce(new Error('offline'))
+    await expect(queue.rename('a', 'New')).rejects.toThrow('offline')
+    await queue.flush()
 
-    await expect(queue.rename('a', 'New', () => draft('a', []))).rejects.toThrow('offline')
-    expect(queue.get('a')).toBe(pending)
-    expect(pending.name).toBe('a')
-
-    await queue.rename('a', 'New', () => draft('a', []))
-    expect(queue.get('a')).toBeUndefined()
+    expect(save).toHaveBeenLastCalledWith(draft('a', ['1']))
   })
 })

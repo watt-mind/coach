@@ -464,19 +464,8 @@
     )
     if (!dashboard) return
 
-    const { id } = dashboard
-
     try {
-      await saveQueue.rename(id, renameDashboardName.value.trim(), () => {
-        const stored: any = (dashboards.value || []).find((entry: any) => entry.id === id)
-        return {
-          id,
-          name: stored?.name ?? dashboard.name,
-          layout: (stored ?? dashboard).layout || [],
-          scope: (stored ?? dashboard).scope || { target: 'self' },
-          dateRange: (stored ?? dashboard).dateRange || null
-        }
-      })
+      await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
       toast.add({ title: 'Dashboard renamed', color: 'success' })
     } catch (error) {
