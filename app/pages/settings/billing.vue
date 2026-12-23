@@ -14,11 +14,13 @@
 
   // What Stripe actually bills. The page previously showed a renewal date with
   // no amount, so athletes had to open the portal to learn what they pay.
-  const { data: currentSubscription } = useAsyncData<CurrentSubscription>(
-    'billing-current-subscription',
-    () => ($fetch as any)('/api/stripe/subscription'),
-    { lazy: true }
-  )
+  // Client only: the server render has no session cookie to send, and this waits on Stripe
+  const { data: currentSubscription, refresh: refreshSubscription } =
+    useAsyncData<CurrentSubscription>(
+      'billing-current-subscription',
+      () => ($fetch as any)('/api/stripe/subscription'),
+      { lazy: true, server: false }
+    )
 
   function formatSubscriptionAmount(subscription: CurrentSubscription | null): string {
     if (!subscription || subscription.amount == null) return ''
@@ -133,6 +135,9 @@
 
       await userStore.fetchUser(true)
     }
+
+    // The sync above may have changed which subscription is billed
+    await refreshSubscription()
   })
 
   onUnmounted(() => {
@@ -422,6 +427,7 @@
     try {
       await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
       await userStore.fetchUser(true)
+      await refreshSubscription()
 
       if (
         userStore.user?.subscriptionStatus === 'ACTIVE' &&
