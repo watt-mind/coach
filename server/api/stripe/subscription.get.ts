@@ -1,6 +1,7 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
+import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
 
 export type CurrentSubscriptionInfo = {
   priceId: string | null
@@ -52,12 +53,8 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
 
     const recurring = price.recurring
     const interval =
-      recurring?.interval === 'year'
-        ? 'annual'
-        : recurring?.interval === 'month'
-          ? 'monthly'
-          : null
-    const periodEnd = item?.current_period_end ?? null
+      recurring?.interval === 'year' ? 'annual' : recurring?.interval === 'month' ? 'monthly' : null
+    const periodEnd = getSubscriptionPeriodEnd(subscription)
 
     return {
       priceId: price.id,
@@ -65,7 +62,7 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
       amount: price.unit_amount == null ? null : price.unit_amount / 100,
       currency: price.currency ?? null,
       cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
-      currentPeriodEnd: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+      currentPeriodEnd: periodEnd?.toISOString() ?? null,
       status: subscription.status ?? null
     }
   } catch (error) {
