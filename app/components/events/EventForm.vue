@@ -84,12 +84,20 @@
         Course Profile
       </h4>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
-        <UFormField label="Distance (km)" name="distance">
-          <UInputNumber v-model="state.distance" placeholder="138" class="w-full" />
+        <UFormField :label="`Distance (${distanceUnit})`" name="distance">
+          <UInputNumber
+            v-model="state.distance"
+            :placeholder="String(distanceInputValue(138, units))"
+            class="w-full"
+          />
         </UFormField>
 
-        <UFormField label="Elevation (m)" name="elevation">
-          <UInputNumber v-model="state.elevation" placeholder="4230" class="w-full" />
+        <UFormField :label="`Elevation (${elevationUnit})`" name="elevation">
+          <UInputNumber
+            v-model="state.elevation"
+            :placeholder="String(elevationInputValue(4230, units))"
+            class="w-full"
+          />
         </UFormField>
 
         <UFormField label="Duration (h)" name="expectedDuration">
@@ -145,6 +153,12 @@
 
 <script setup lang="ts">
   import { z } from 'zod'
+  import {
+    distanceInputToKm,
+    distanceInputValue,
+    elevationInputToMeters,
+    elevationInputValue
+  } from '~/utils/display-units'
 
   const props = defineProps<{
     initialData?: any
@@ -155,6 +169,7 @@
   const loading = ref(false)
   const toast = useToast()
   const { getUserLocalDate, getUserDateFromLocal, formatUserDate, timezone } = useFormat()
+  const { units, distanceUnit, elevationUnit } = useDistanceUnits()
 
   const state = reactive({
     title: '',
@@ -197,8 +212,8 @@
         state.country = newData.country || ''
         state.location = newData.location || ''
         state.websiteUrl = newData.websiteUrl || ''
-        state.distance = newData.distance
-        state.elevation = newData.elevation
+        state.distance = distanceInputValue(newData.distance, units.value)
+        state.elevation = elevationInputValue(newData.elevation, units.value)
         state.expectedDuration = newData.expectedDuration
         state.terrain = newData.terrain || 'Rolling'
         state.isVirtual = newData.isVirtual || false
@@ -229,6 +244,13 @@
     },
     { immediate: true }
   )
+
+  // The profile may arrive after the form was filled.
+  watch(units, () => {
+    if (!props.initialData) return
+    state.distance = distanceInputValue(props.initialData.distance, units.value)
+    state.elevation = elevationInputValue(props.initialData.elevation, units.value)
+  })
 
   const schema = z.object({
     title: z.string().min(1, 'Title is required'),
@@ -335,7 +357,13 @@
 
       const payload = {
         ...state,
-        date: eventDate
+        date: eventDate,
+        distance: distanceInputToKm(state.distance, units.value, props.initialData?.distance),
+        elevation: elevationInputToMeters(
+          state.elevation,
+          units.value,
+          props.initialData?.elevation
+        )
       }
 
       if (isEditing.value && props.initialData?.id) {

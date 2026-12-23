@@ -622,7 +622,7 @@
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Distance (km)
+              Distance ({{ distanceUnit }})
             </label>
             <UInput
               v-model="manualWorkout.distanceKm"
@@ -867,6 +867,7 @@
 <script setup lang="ts">
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
+  import { distanceInputToKm } from '~/utils/display-units'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import {
     normalizeStrengthBlocks,
@@ -883,7 +884,7 @@
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
 
-  const { distanceText, distanceValue, distanceUnit } = useDistanceUnits()
+  const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
   const { formatDate, formatDateUTC } = useFormat()
   const toast = useToast()
@@ -1209,7 +1210,7 @@
     try {
       const durationSec = parseInt(manualWorkout.value.durationMinutes) * 60
       const distanceMeters = manualWorkout.value.distanceKm
-        ? parseFloat(manualWorkout.value.distanceKm) * 1000
+        ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
         : null
 
       await $fetch<any, string & {}>('/api/workouts/manual', {

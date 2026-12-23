@@ -464,7 +464,7 @@
                 <div>
                   <span class="text-[10px] text-muted block uppercase font-bold">Elevation</span>
                   <span class="text-sm font-medium">{{
-                    event.elevation ? `${event.elevation} m` : 'N/A'
+                    event.elevation ? `${elevationValue(event.elevation)} ${elevationUnit}` : 'N/A'
                   }}</span>
                 </div>
               </div>
@@ -515,7 +515,7 @@
 </template>
 
 <script setup lang="ts">
-  const { distanceUnit, eventDistanceValue } = useDistanceUnits()
+  const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
     hideApproach?: boolean

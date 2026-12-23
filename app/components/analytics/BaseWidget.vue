@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import type { AnalyticsOverlayOption, AnalyticsOverlayType } from '~/utils/analytics-presets'
   import type { WellnessOverlayEvent } from '~/utils/wellness-events'
@@ -161,15 +162,36 @@
       ? metricUnits[props.config.metrics[1].field] || ''
       : ''
 
+    const isScatter = visualType.value === 'scatter' && !props.config.analysis?.alignment
+
     return {
-      x: props.config.units?.x || '',
-      y: props.config.units?.y || primaryMetricUnit || '',
-      y1: props.config.units?.y1 || secondaryMetricUnit || ''
+      x: chartUnitForField(
+        props.config.units?.x || '',
+        isScatter ? props.config.metrics?.[0]?.field : undefined
+      ),
+      y: chartUnitForField(
+        props.config.units?.y || primaryMetricUnit || '',
+        datasetField(isScatter ? 1 : 0)
+      ),
+      y1: chartUnitForField(props.config.units?.y1 || secondaryMetricUnit || '', datasetField(1))
     }
   })
 
+  /** The recorded field behind a series, for units that depend on it. */
+  function datasetField(index: number): string | undefined {
+    const analysis = props.config.analysis
+    return (
+      analysis?.fields?.[index] ??
+      props.config.metrics?.[index]?.field ??
+      analysis?.field ??
+      props.config.comparison?.field
+    )
+  }
+
   function resolveDatasetUnit(index: number) {
-    if (props.config.units?.datasets?.[index]) return props.config.units.datasets[index]
+    if (props.config.units?.datasets?.[index]) {
+      return chartUnitForField(props.config.units.datasets[index], datasetField(index))
+    }
 
     const metricField = props.config.metrics?.[index]?.field
     if (metricField) return metricUnits[metricField] || ''

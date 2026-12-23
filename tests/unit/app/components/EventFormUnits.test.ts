@@ -1,0 +1,55 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import EventForm from '../../../../app/components/events/EventForm.vue'
+
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+mockNuxtImport('useFormat', () => () => ({
+  formatUserDate: (date: string) => date.slice(0, 10),
+  getUserLocalDate: () => new Date('2026-08-10T00:00:00.000Z'),
+  timezone: { value: 'UTC' }
+}))
+mockNuxtImport('useUserStore', () => () => ({ profile: { distanceUnits: 'Miles' } }))
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('EventForm with miles', () => {
+  it('shows miles and feet and saves an untouched event unchanged', async () => {
+    const fetchMock = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(EventForm, {
+      props: {
+        initialData: {
+          id: 'event-1',
+          title: 'Autumn Fondo',
+          date: '2026-10-15T00:00:00.000Z',
+          distance: 100,
+          elevation: 1000
+        }
+      },
+      global: {
+        stubs: {
+          UForm: { template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>' },
+          UFormField: { props: ['label'], template: '<div>{{ label }}<slot /></div>' },
+          UInput: true,
+          UInputNumber: { props: ['modelValue'], template: '<output>{{ modelValue }}</output>' },
+          USelect: true,
+          UCheckbox: true,
+          UTextarea: true,
+          UButton: true
+        }
+      }
+    })
+
+    expect(wrapper.text()).toContain('Distance (mi)62.14')
+    expect(wrapper.text()).toContain('Elevation (ft)3281')
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const body = fetchMock.mock.calls.find((call) => call[0] === '/api/events/event-1')?.[1].body
+    expect(body).toMatchObject({ distance: 100, elevation: 1000 })
+  })
+})

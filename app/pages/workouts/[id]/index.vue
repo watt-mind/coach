@@ -5132,7 +5132,7 @@
         metrics.push({
           key: 'fitTotalAscent',
           label: 'Total Ascent',
-          value: `${Math.round(sessionSummary.totalAscent)} m`,
+          value: formatElevation(sessionSummary.totalAscent),
           source: 'fit'
         })
 
@@ -5140,7 +5140,7 @@
         metrics.push({
           key: 'fitTotalDescent',
           label: 'Total Descent',
-          value: `${Math.round(sessionSummary.totalDescent)} m`,
+          value: formatElevation(sessionSummary.totalDescent),
           source: 'fit'
         })
 

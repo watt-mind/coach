@@ -99,11 +99,11 @@
                   placeholder="e.g. 1500"
                 />
               </UFormField>
-              <UFormField label="Distance Target (km)">
+              <UFormField :label="`Distance Target (${distanceUnit})`">
                 <UInput
-                  v-model.number="settings.targets.distance"
+                  v-model.number="distanceTarget"
                   type="number"
-                  placeholder="e.g. 500"
+                  :placeholder="`e.g. ${Math.round(distanceInputValue(500, units)!)}`"
                 />
               </UFormField>
               <UFormField label="Duration Target (hours)">
@@ -149,6 +149,7 @@
 
 <script setup lang="ts">
   import { useDebounceFn } from '@vueuse/core'
+  import { distanceInputToKm, distanceInputValue } from '~/utils/display-units'
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
@@ -185,6 +186,15 @@
     },
     { immediate: true }
   )
+
+  // Typed in the athlete's unit, stored in kilometres.
+  const { units, distanceUnit } = useDistanceUnits()
+  const distanceTarget = computed({
+    get: () => distanceInputValue(settings.value.targets.distance, units.value),
+    set: (value) => {
+      settings.value.targets.distance = distanceInputToKm(value, units.value)
+    }
+  })
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
