@@ -4,6 +4,7 @@ import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
+import { metresPerSecondToKmh } from '../../../../shared/units'
 
 const schema = z.object({
   comparison: z.object({
@@ -63,7 +64,12 @@ function resolveAlignedSeries(
 
   const indices = evenlySampleIndices(Math.min(axisStream.length, valueStream.length), 180)
   const sampledAxis = indices.map((index) => axisStream[index] ?? 0)
-  const sampledValues = indices.map((index) => valueStream[index] ?? null)
+  const sampledValues = indices.map((index) => {
+    const value = valueStream[index] ?? null
+    if (value === null || field !== 'velocity') return value
+    // The velocity stream is persisted in m/s; the page charts km/h.
+    return Number(metresPerSecondToKmh(value).toFixed(1))
+  })
 
   return {
     labels: sampledAxis.map((value) => formatAlignmentLabel(value, alignment, distanceUnits)),
