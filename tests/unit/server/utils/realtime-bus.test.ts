@@ -280,6 +280,25 @@ describe('realtime Redis lifecycle', () => {
     )
   })
 
+  it('logs the channel once per process', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('NUXT_PORT', '3204')
+    vi.stubEnv('NITRO_PORT', '')
+    vi.stubEnv('REDIS_URL', 'redis://user:secret@localhost/3')
+    vi.resetModules()
+    bus = await import('../../../../server/utils/realtime-bus')
+
+    await bus.publishRealtimeEvent('user', {})
+    await bus.publishRealtimeEvent('user', {})
+    await bus.startRealtimeSubscription(vi.fn())
+
+    expect(info.mock.calls).toEqual([
+      ['[Realtime] pub/sub channel app:realtime:dev-db3-p3204 (NODE_ENV=development)']
+    ])
+    info.mockRestore()
+  })
+
   it.each(['missing Redis', 'build'])('disables clients for %s', async (mode) => {
     vi.stubEnv(mode === 'build' ? 'NITRO_BUILD' : 'REDIS_URL', mode === 'build' ? '1' : '')
     vi.resetModules()
