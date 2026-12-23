@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { withLapPaceUnits } from '../../utils/pacing'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 
 defineRouteMeta({
@@ -83,11 +84,13 @@ export default defineEventHandler(async (event) => {
       userId: (session.user as any).id
     },
     select: {
-      id: true
+      id: true,
+      user: { select: { distanceUnits: true } }
     }
   })
 
   const verifiedIds = workouts.map((w) => w.id)
+  const distanceUnits = workouts[0]?.user?.distanceUnits
 
   if (verifiedIds.length === 0) {
     return []
@@ -122,7 +125,8 @@ export default defineEventHandler(async (event) => {
   const streams = Array.from(streamMap.values()).map((stream) => {
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
-      filtered[k] = (stream as any)[k]
+      filtered[k] =
+        k === 'lapSplits' ? withLapPaceUnits(stream.lapSplits, distanceUnits) : (stream as any)[k]
     }
     return filtered
   })

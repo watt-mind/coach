@@ -3,7 +3,7 @@ import { prisma } from '../../../../utils/db'
 import { workoutStreamRepository } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { formatPromptPace } from '../../../../utils/ai-prompt-format'
-import { analyzePacingStrategy } from '../../../../utils/pacing'
+import { analyzePacingStrategy, withLapPaceUnits } from '../../../../utils/pacing'
 import {
   buildWorkoutAnalysisFactsV2,
   type WorkoutAnalysisFactsV2
@@ -144,12 +144,13 @@ export default defineEventHandler(async (event) => {
 
   if (workoutStream) {
     // Return actual time-series stream data, with the split-strategy verdict re-graded on the
-    // shared gate. Only `pacingStrategy` is replaced: the split rows and the raw dispersion
-    // measurement (`lapSplits`, `paceVariability`, `avgPacePerKm`) are untouched, because it
-    // is the grading that is withheld, not the data.
+    // shared gate and the split pace text in the owner's unit. The split values and the raw
+    // dispersion measurement (`paceVariability`, `avgPacePerKm`) are untouched, because it is
+    // the grading that is withheld, not the data.
     if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
       return {
         ...workoutStream,
+        lapSplits: withLapPaceUnits(workoutStream.lapSplits, workout.user?.distanceUnits),
         pacingStrategy: analyzePacingStrategy(
           workoutStream.lapSplits,
           await resolveAnalysisFactsV2()

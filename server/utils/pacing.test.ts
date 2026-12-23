@@ -6,7 +6,8 @@ import {
   analyzePacingStrategy,
   detectSurges,
   calculateAveragePace,
-  formatPace
+  formatPace,
+  withLapPaceUnits
 } from './pacing'
 
 describe('Pacing Utils', () => {
@@ -82,6 +83,33 @@ describe('Pacing Utils', () => {
       expect(splits).toHaveLength(1) // Should ignore the 50m lap
       expect(splits[0]!.distance).toBe(1000)
     })
+  })
+
+  describe('withLapPaceUnits', () => {
+    const stored = calculateLapSplits([0, 300, 630], [0, 1000, 2000])
+
+    it('writes stored per-km paces per mile for a Miles athlete', () => {
+      expect(stored.map((split) => split.pace)).toEqual(['5:00/km', '5:30/km'])
+
+      const splits = withLapPaceUnits(stored, 'Miles')
+
+      expect(splits.map((split) => split.pace)).toEqual(['8:03/mi', '8:51/mi'])
+      expect(splits.map((split) => split.paceSeconds)).toEqual([300, 330])
+    })
+
+    it('leaves a Kilometers athlete, unknown units and rows without a pace unchanged', () => {
+      expect(withLapPaceUnits(stored, 'Kilometers')).toEqual(stored)
+      expect(withLapPaceUnits(stored, null)).toEqual(stored)
+      expect(withLapPaceUnits([{ lap: 1, pace: '5:00/km' }], 'Miles')).toEqual([
+        { lap: 1, pace: '5:00/km' }
+      ])
+      expect(withLapPaceUnits(null, 'Miles')).toBeNull()
+    })
+  })
+
+  it('never writes 60 seconds in a pace', () => {
+    expect(calculateLapSplits([0, 299.7], [0, 1000])[0]!.pace).toBe('5:00/km')
+    expect(formatPace(4.995)).toBe('5:00/km')
   })
 
   describe('calculatePaceVariability', () => {
