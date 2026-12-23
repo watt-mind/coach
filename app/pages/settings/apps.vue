@@ -35,12 +35,22 @@
       @update:open="intervalsStravaWarningDismissed = true"
     />
     <UAlert
-      v-if="fitbitConnected && fitbitRateLimited"
-      title="Fitbit rate limit reached"
+      v-for="integration in rateLimitedIntegrations"
+      :key="integration.provider"
+      :title="
+        tr('apps_rate_limited_title', '{provider} rate limit reached', {
+          provider: getProviderName(integration.provider)
+        })
+      "
       icon="i-heroicons-exclamation-triangle"
       color="warning"
       variant="soft"
-      :description="fitbitRateLimitMessage"
+      :description="
+        integration.errorMessage ||
+        tr('apps_rate_limited_description', 'Rate limited by {provider}. Try again later.', {
+          provider: getProviderName(integration.provider)
+        })
+      "
     />
     <SettingsConnectedApps
       :intervals-connected="intervalsConnected"
@@ -319,7 +329,7 @@
 
 <script setup lang="ts">
   import { isAutoDeduplicateWorkoutsEnabled } from '~/utils/ingestion-settings'
-  import { isIntegrationConnected } from '~/utils/integrations'
+  import { getRateLimitedIntegrations, isIntegrationConnected } from '~/utils/integrations'
   import { useResolvedTranslate } from '~/composables/useResolvedTranslate'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
@@ -363,6 +373,10 @@
 
   const intervalsConnected = computed(() => isIntegrationConnected(integrations.value, 'intervals'))
 
+  const rateLimitedIntegrations = computed(() =>
+    getRateLimitedIntegrations<any>(integrations.value)
+  )
+
   const getIntegration = (provider: string) =>
     integrationStatus.value?.integrations?.find((i: any) => i.provider === provider)
 
@@ -401,14 +415,6 @@
   const yazioConnected = computed(() => isIntegrationConnected(integrations.value, 'yazio'))
 
   const fitbitConnected = computed(() => isIntegrationConnected(integrations.value, 'fitbit'))
-
-  const fitbitIntegration = computed(() => getIntegration('fitbit'))
-
-  const fitbitRateLimited = computed(() => fitbitIntegration.value?.syncStatus === 'RATE_LIMITED')
-
-  const fitbitRateLimitMessage = computed(
-    () => fitbitIntegration.value?.errorMessage || 'Rate limited by Fitbit. Try again later.'
-  )
 
   const stravaConnected = computed(() => isIntegrationConnected(integrations.value, 'strava'))
 

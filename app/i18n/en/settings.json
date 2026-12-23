@@ -10,6 +10,8 @@
   "apps_ingestion_settings": "Ingestion Settings",
   "apps_no_description": "No description provided.",
   "apps_permissions": "Permissions:",
+  "apps_rate_limited_description": "Rate limited by {provider}. Try again later.",
+  "apps_rate_limited_title": "{provider} rate limit reached",
   "apps_revoke_confirmation": "Are you sure you want to revoke access for {name}? The application will no longer be able to access your data.",
   "apps_revoke_description": "Revoke the authorization for this application to access your Coach Watts data.",
   "apps_revoke_title": "Revoke Access",

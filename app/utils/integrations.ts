@@ -11,3 +11,10 @@ export function isIntegrationConnected(
   if (!integration) return false
   return integration.syncStatus !== 'FAILED'
 }
+
+/** Connected integrations that are waiting for a provider's rate limit to clear. */
+export function getRateLimitedIntegrations<T extends IntegrationStatus>(
+  integrations: T[] | null | undefined
+): T[] {
+  return (integrations ?? []).filter((entry) => entry.syncStatus === 'RATE_LIMITED')
+}
