@@ -113,9 +113,18 @@ export default defineEventHandler(async (event) => {
                 completionStatus: { not: 'COMPLETED' },
                 completedWorkouts: { none: {} }
               },
-              select: { id: true, externalId: true }
+              select: { id: true, date: true, externalId: true }
             })
           : []
+        // Workouts moved into the past would stay there, also when the order is changed back.
+        const earliest = new Date(today)
+        earliest.setUTCDate(earliest.getUTCDate() - deltaDays)
+        if (workouts.some((w) => w.date < earliest)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This order would move upcoming workouts into the past.'
+          })
+        }
         if (workouts.length > 0) {
           await tx.$executeRawUnsafe(
             `UPDATE "PlannedWorkout"

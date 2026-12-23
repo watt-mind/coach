@@ -166,8 +166,8 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
         findMany: vi.fn(async ({ where }: any) => {
           const weekId = where.trainingWeekId.in[0]
           return [
-            { id: `published-${weekId}`, externalId: '101' },
-            { id: `local-${weekId}`, externalId: 'ai_gen_1' }
+            { id: `published-${weekId}`, externalId: '101', date: new Date('2026-01-20') },
+            { id: `local-${weekId}`, externalId: 'ai_gen_1', date: new Date('2026-01-20') }
           ]
         }),
         updateMany: vi.fn()
@@ -238,5 +238,42 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
       expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
     }
+  })
+
+  it.each([
+    ['2026-01-14', 409],
+    ['2026-01-15', undefined]
+  ])('moves a workout on %s two weeks earlier (error: %s)', async (date, statusCode) => {
+    const block = (id: string, startDate: string) => ({
+      id,
+      startDate: new Date(startDate),
+      durationWeeks: 2,
+      weeks: [{ id: `week-${id}` }]
+    })
+    const tx = {
+      $executeRawUnsafe: vi.fn(),
+      plannedWorkout: {
+        findMany: vi.fn(async ({ where }: any) =>
+          where.trainingWeekId.in[0] === 'week-block-attacker-b'
+            ? [{ id: 'w', externalId: null, date: new Date(date) }]
+            : []
+        ),
+        updateMany: vi.fn()
+      }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(tx))
+    vi.mocked(trainingBlockRepository.list).mockResolvedValue([
+      block('block-attacker-b', '2026-01-19T00:00:00.000Z'),
+      block('block-attacker-a', '2026-01-05T00:00:00.000Z')
+    ] as any)
+
+    const handler = await getHandler()
+    const result = handler({
+      params: { id: 'plan-attacker' },
+      body: { blocks: [{ id: 'block-attacker-b', order: 0 }] }
+    } as any)
+
+    if (statusCode) await expect(result).rejects.toMatchObject({ statusCode })
+    else await expect(result).resolves.toEqual({ success: true })
   })
 })
