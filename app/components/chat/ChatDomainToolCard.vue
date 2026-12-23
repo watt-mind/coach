@@ -131,12 +131,13 @@
   const formatDuration = (value: unknown) => {
     if (typeof value === 'string' && value.trim()) return value
     if (typeof value !== 'number' || Number.isNaN(value) || value <= 0) return undefined
-    if (value >= 3600) {
-      const hours = Math.floor(value / 3600)
-      const minutes = Math.round((value % 3600) / 60)
+    const totalMinutes = Math.round(value / 60)
+    if (totalMinutes >= 60) {
+      const hours = Math.floor(totalMinutes / 60)
+      const minutes = totalMinutes % 60
       return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
     }
-    if (value >= 60) return `${Math.round(value / 60)} min`
+    if (value >= 60) return `${totalMinutes} min`
     return `${Math.round(value)} sec`
   }
 
