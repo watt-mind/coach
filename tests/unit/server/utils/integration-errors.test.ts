@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DeliveryNotYetRecordedError,
   IntegrationAuthError,
   IntegrationProviderError,
   shouldReportIntegrationErrorToSentry
@@ -26,5 +27,18 @@ describe('integration-errors', () => {
 
     expect(shouldReportIntegrationErrorToSentry(error, 1, 3)).toBe(false)
     expect(shouldReportIntegrationErrorToSentry(error, 3, 3)).toBe(true)
+  })
+
+  it('reports a missing email delivery only on the final attempt, naming the email id', () => {
+    const error = new DeliveryNotYetRecordedError('resend-msg-123')
+
+    expect([1, 2, 3, 4].map((n) => shouldReportIntegrationErrorToSentry(error, n, 5))).toEqual([
+      false,
+      false,
+      false,
+      false
+    ])
+    expect(shouldReportIntegrationErrorToSentry(error, 5, 5)).toBe(true)
+    expect(error.message).toContain('resend-msg-123')
   })
 })

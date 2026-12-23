@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ResendService } from '../../../../../server/utils/services/resendService'
 import { prisma } from '../../../../../server/utils/db'
+import { DeliveryNotYetRecordedError } from '../../../../../server/utils/integration-errors'
 
 // Mock prisma
 vi.mock('../../../../../server/utils/db', () => ({
@@ -115,9 +116,15 @@ describe('ResendService', () => {
     it('should throw an error if delivery record is not found (for BullMQ retry)', async () => {
       vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(null)
 
-      await expect(
-        ResendService.processWebhookEvent('email.opened', { email_id: 'unknown' }, mockCreatedAt)
-      ).rejects.toThrow('Delivery not found')
+      const error = await ResendService.processWebhookEvent(
+        'email.opened',
+        { email_id: 'unknown' },
+        mockCreatedAt
+      ).catch((error: unknown) => error)
+
+      expect(error).toBeInstanceOf(DeliveryNotYetRecordedError)
+      expect((error as Error).message).toContain('unknown')
+      expect(prisma.emailDelivery.update).not.toHaveBeenCalled()
     })
 
     it('should return handled: false for unknown event types', async () => {
