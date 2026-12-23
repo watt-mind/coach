@@ -33,7 +33,10 @@ build_on_host() {
   # `nuxt build`, not `pnpm build`: the latter regenerates the Prisma client that
   # e2e:db:prepare is importing at the same time. Postinstall already generated it.
   echo "=> Building the app on the host"
-  SOURCEMAP=false COMMIT_SHA=e2e NODE_OPTIONS=--max-old-space-size=8192 pnpm exec nuxt build
+  # The larger young generation cuts garbage collection time during bundling.
+  SOURCEMAP=false COMMIT_SHA=e2e \
+    NODE_OPTIONS='--max-old-space-size=8192 --max-semi-space-size=128' \
+    pnpm exec nuxt build
 }
 
 build_image() {

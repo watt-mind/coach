@@ -207,7 +207,7 @@ export default defineNuxtConfig({
   },
 
   nitro: {
-    compressPublicAssets: true,
+    compressPublicAssets: process.env.SOURCEMAP !== 'false',
     // Gzipping every server chunk just to print its size takes ~10s.
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
