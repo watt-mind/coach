@@ -194,6 +194,11 @@ type PlannedWorkoutForAutoUpload = {
 export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
   workout: PlannedWorkoutForAutoUpload
 ): Promise<{ attempted: boolean; synced: boolean; error?: string }> {
+  // A rest day has nothing to publish
+  if (workout.type === 'Rest') {
+    return { attempted: false, synced: false }
+  }
+
   const integration = await prisma.integration.findFirst({
     where: {
       userId: workout.userId,
@@ -226,7 +231,8 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
       title: workout.title,
       description: workout.description || '',
       type: workout.type || 'Ride',
-      durationSec: workout.durationSec || 3600,
+      // Only a missing duration gets the default: an explicit zero stays zero
+      durationSec: workout.durationSec ?? 3600,
       tss: workout.tss ?? undefined,
       managedBy: workout.managedBy || undefined
     },
@@ -417,17 +423,18 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
   try {
     const queuedStructureRevision =
       typeof queueItem.structureRevision === 'number' ? queueItem.structureRevision : null
-    // Never replay an old structured-workout payload after a newer local edit.
-    if (
-      queueItem.entityType === 'planned_workout' &&
-      queueItem.operation !== 'DELETE' &&
-      queuedStructureRevision !== null
-    ) {
+    let currentDate: Date | undefined
+    if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
       const current = await prisma.plannedWorkout.findUnique({
         where: { id: queueItem.entityId },
-        select: { structureRevision: true }
+        select: { structureRevision: true, date: true }
       })
-      if (!current || current.structureRevision !== queuedStructureRevision) {
+      currentDate = current?.date
+      // Never replay an old structured-workout payload after a newer local edit.
+      if (
+        queuedStructureRevision !== null &&
+        (!current || current.structureRevision !== queuedStructureRevision)
+      ) {
         const superseded = await prisma.syncQueue.updateMany({
           where: claimWhere,
           data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
@@ -461,6 +468,8 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
     let payload = hydrateQueuedSyncPayload(queueItem.payload)
 
     if (queueItem.entityType === 'planned_workout') {
+      // The workout may have been moved since the operation was queued.
+      if (currentDate) payload.date = currentDate
       switch (queueItem.operation) {
         case 'CREATE': {
           const created = await createIntervalsPlannedWorkout(integration, payload)

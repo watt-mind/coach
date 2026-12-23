@@ -26,7 +26,12 @@ import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { normalizeTSS } from '../normalize-tss'
-import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate,
+  recalculateStressAfterMove
+} from '../calculate-workout-stress'
+import { publishActivityEvent } from '../activity-realtime'
 import { getUserTimezone, getEndOfDayUTC } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
@@ -39,6 +44,7 @@ import {
 import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
+import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
@@ -379,6 +385,23 @@ async function deleteFormerRacingEvent(userId: string, externalId: string) {
       OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
     }
   })
+}
+
+/** Loads of a workout stored from a partial payload. Never fails the webhook. */
+async function updateWorkoutLoad(
+  userId: string,
+  workoutId: string,
+  move?: { from: Date; to?: Date }
+) {
+  try {
+    if (move?.to) await recalculateStressAfterMove(userId, move.from, move.to)
+    const tssResult = await normalizeTSS(workoutId, userId)
+    if (tssResult.tss !== null) {
+      await calculateWorkoutStress(workoutId, userId)
+    }
+  } catch (error) {
+    console.error(`[IntervalsService] Failed to update the load of workout ${workoutId}`, error)
+  }
 }
 
 export const IntervalsService = {
@@ -944,6 +967,14 @@ export const IntervalsService = {
         }
       }
     }
+
+    // Open pages rendered before the streams arrived, so tell them to read the workout again.
+    await publishActivityEvent(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
 
     return workoutStream
   },
@@ -1514,9 +1545,10 @@ export const IntervalsService = {
       pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
 
       // Finally, delete the workout
-      await tx.workout.delete({
+      const { plannedWorkoutId } = await tx.workout.delete({
         where: { id: workoutToDelete.id }
       })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)
@@ -1734,6 +1766,8 @@ export const IntervalsService = {
             if (toNumberOrNull(activity.tss) !== null) deltaData.tss = activity.tss
             if (toNumberOrNull(activity.icu_training_load) !== null) {
               deltaData.trainingLoad = activity.icu_training_load
+              // The stored TSS came from the old load, and would keep the new one from counting.
+              deltaData.tss ??= activity.icu_training_load
             }
             if (toNumberOrNull(activity.icu_hrss) !== null) deltaData.hrLoad = activity.icu_hrss
             if (toNumberOrNull(activity.trimp) !== null)
@@ -1778,6 +1812,10 @@ export const IntervalsService = {
 
             if (Object.keys(deltaData).length > 0) {
               await workoutRepository.update(existing.id, deltaData)
+              await updateWorkoutLoad(userId, existing.id, {
+                from: existing.date,
+                to: deltaData.date
+              })
             }
           } else {
             // Delta-only worker mode: create a minimal local record when date exists.
@@ -1803,13 +1841,14 @@ export const IntervalsService = {
                 userId
               )
 
-              await workoutRepository.upsert(
+              const { record } = await workoutRepository.upsert(
                 userId,
                 'intervals',
                 normalized.externalId,
                 normalized,
                 normalized
               )
+              await updateWorkoutLoad(userId, record.id)
             } else {
               console.warn(
                 `[IntervalsService] ${type} has unknown activity date for ${activityId}; skipping without full sync`

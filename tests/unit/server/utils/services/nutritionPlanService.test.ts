@@ -525,6 +525,27 @@ describe('nutritionPlanService', () => {
       ).toBe(true)
     })
 
+    it('gives a legacy meal to the only window of its type, whatever its time', () => {
+      const legacy = {
+        windowType: 'PRE_WORKOUT#1',
+        scheduledAt: new Date('2026-02-15T06:00:00.000Z')
+      }
+      const window = windowFor('b', '2026-02-15T07:00:00.000Z')
+      const post = { ...window, type: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#1' }
+      const second = { ...window, windowKey: 'PRE_WORKOUT#2' }
+
+      for (const [dayWindows, expected] of [
+        [[window, post], true],
+        [[window, second], false]
+      ] as const) {
+        const day = [...dayWindows]
+        expect(nutritionPlanService.matchPlanMealToWindow(legacy, window, day)).toBe(expected)
+        expect(metabolicService.matchPlanMealToWindow(legacy, window, 'UTC', day)).toBe(expected)
+      }
+      // A meal with a known session never moves to another one.
+      expect(nutritionPlanService.matchPlanMealToWindow(savedForA, window, [window])).toBe(false)
+    })
+
     it('matches a legacy meal without session ids only at its scheduled time', () => {
       for (const windowType of ['PRE_WORKOUT', 'PRE_WORKOUT#1']) {
         const legacy = { windowType, scheduledAt: new Date('2026-02-15T06:00:00.000Z') }

@@ -1,3 +1,4 @@
+import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../gemini'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
@@ -21,6 +22,14 @@ import {
   type StructuredAnalysis
 } from './workout-analysis-prompt'
 import { registerTaskHandler } from '../task-registry'
+import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  getStartableAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../analysis-run'
 
 // NOTE: the payload/prompt builders now live in ./workout-analysis-prompt so this
 // service and the Trigger.dev task (trigger/analyze-workout.ts) cannot drift apart
@@ -71,15 +80,28 @@ export function convertWorkoutAnalysisToMarkdown(analysis: any): string {
   return markdown
 }
 
-export async function runWorkoutAnalysis(payload: {
-  workoutId: string
-  source?: 'AUTOMATIC' | 'MANUAL'
-}) {
+export async function runWorkoutAnalysis(
+  payload: {
+    workoutId: string
+    source?: 'AUTOMATIC' | 'MANUAL'
+  },
+  context?: TaskAttemptContext
+) {
   const { workoutId, source = 'MANUAL' } = payload
 
   logger.log('Starting workout analysis', { workoutId, source })
 
   try {
+    if (
+      isRetryAttempt(context) &&
+      !(await workoutRepository.updateAnalysis(workoutId, getStartableAnalysisStatuses(context), {
+        aiAnalysisStatus: 'PROCESSING'
+      }))
+    ) {
+      logger.log('Workout analysis was taken over by a newer run', { workoutId })
+      return SUPERSEDED_RUN_RESULT
+    }
+
     const workoutRecord = await prisma.workout.findUnique({
       where: { id: workoutId },
       include: {
@@ -97,7 +119,7 @@ export async function runWorkoutAnalysis(payload: {
     })
 
     if (!workoutRecord) {
-      throw new Error('Workout not found')
+      throw new AbortTaskRunError('Workout not found')
     }
 
     const workout = await attachStreamToWorkout(workoutRecord)
@@ -150,6 +172,9 @@ export async function runWorkoutAnalysis(payload: {
     }
 
     if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeWorkouts) {
+      await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }
 
@@ -182,7 +207,9 @@ export async function runWorkoutAnalysis(payload: {
       throw quotaError
     }
 
-    await workoutRepository.updateStatus(workoutId, 'PROCESSING')
+    if (!isRetryAttempt(context)) {
+      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
+    }
 
     const aiSettings = await getUserAiSettings(workout.userId)
     const userAge = calculateAge(user?.dob)
@@ -252,7 +279,7 @@ export async function runWorkoutAnalysis(payload: {
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)
 
-    await workoutRepository.update(workoutId, {
+    const saved = await workoutRepository.updateAnalysis(workoutId, ANALYSIS_RESULT_STATUSES, {
       aiAnalysis: markdownAnalysis,
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',
@@ -268,6 +295,10 @@ export async function runWorkoutAnalysis(payload: {
       pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
       executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
     })
+    if (!saved) {
+      logger.log('Workout analysis was taken over by a newer run', { workoutId })
+      return SUPERSEDED_RUN_RESULT
+    }
 
     try {
       await thresholdDetectionService.detectThresholdIncreases(workoutId)
@@ -351,7 +382,9 @@ export async function runWorkoutAnalysis(payload: {
     }
   } catch (error) {
     logger.error('Error generating workout analysis', { error })
-    await workoutRepository.updateStatus(workoutId, 'FAILED')
+    await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
+      aiAnalysisStatus: getFailedAttemptStatus(error, context)
+    })
     throw error
   }
 }

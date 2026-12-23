@@ -905,8 +905,15 @@ async function buildPowerDurationChart(
       type === 'power'
         ? calculatePowerZones(referenceProfile?.ftp || 200)
         : type === 'hr'
-          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || 190)
+          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || null)
           : calculatePaceZones(referenceProfile?.thresholdPace || 4.5)
+    if (type === 'hr' && zoneTemplate.length === 0) {
+      return {
+        labels: [],
+        datasets: [],
+        unsupportedReason: 'Set a max heart rate or threshold heart rate to see heart rate zones.'
+      }
+    }
     const templateLabels = zoneTemplate.map((zone) => zone.name)
 
     const weeklyTotals = new Map<string, number[]>()
@@ -1342,7 +1349,7 @@ async function loadUserProfiles(userIds: string[]) {
       {
         ftp: defaultMap.get(user.id)?.ftp || user.ftp || 200,
         lthr: defaultMap.get(user.id)?.lthr || user.lthr || null,
-        maxHr: defaultMap.get(user.id)?.maxHr || user.maxHr || 190,
+        maxHr: defaultMap.get(user.id)?.maxHr || user.maxHr || null,
         thresholdPace: defaultMap.get(user.id)?.thresholdPace || 4.5
       }
     ])

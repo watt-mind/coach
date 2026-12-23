@@ -38,9 +38,10 @@ export const trainingPlanRepository = {
 
   async create<T extends Prisma.TrainingPlanInclude>(
     data: Prisma.TrainingPlanUncheckedCreateInput,
-    include?: T
+    include?: T,
+    client: Prisma.TransactionClient = prisma
   ) {
-    return prisma.trainingPlan.create({
+    return client.trainingPlan.create({
       data,
       include
     }) as unknown as Promise<Prisma.TrainingPlanGetPayload<{ include: T }>>
@@ -74,9 +75,10 @@ export const trainingPlanRepository = {
       status?: string
       isTemplate?: boolean
       include?: T
-    } = {}
+    } = {},
+    client: Prisma.TransactionClient = prisma
   ) {
-    return prisma.trainingPlan.findMany({
+    return client.trainingPlan.findMany({
       where: {
         userId,
         status: options.status,
@@ -87,8 +89,12 @@ export const trainingPlanRepository = {
     }) as unknown as Promise<Array<Prisma.TrainingPlanGetPayload<{ include: T }>>>
   },
 
-  async archiveAllExcept(userId: string, exceptId: string) {
-    return prisma.trainingPlan.updateMany({
+  async archiveAllExcept(
+    userId: string,
+    exceptId: string,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    return client.trainingPlan.updateMany({
       where: {
         userId,
         status: 'ACTIVE',
@@ -101,7 +107,12 @@ export const trainingPlanRepository = {
     })
   },
 
-  async cleanupWorkouts(userId: string, planId: string, minDate: Date) {
+  async cleanupWorkouts(
+    userId: string,
+    planId: string,
+    minDate: Date,
+    client: Prisma.TransactionClient = prisma
+  ) {
     const planScope = {
       userId,
       date: { gte: minDate },
@@ -114,7 +125,7 @@ export const trainingPlanRepository = {
     }
 
     // A. Unlink User-Managed Workouts (preserve them)
-    await prisma.plannedWorkout.updateMany({
+    await client.plannedWorkout.updateMany({
       where: {
         ...planScope,
         managedBy: 'USER'
@@ -125,7 +136,7 @@ export const trainingPlanRepository = {
     })
 
     // B. Delete AI-Managed Workouts
-    return prisma.plannedWorkout.deleteMany({
+    return client.plannedWorkout.deleteMany({
       where: {
         ...planScope,
         managedBy: { not: 'USER' }

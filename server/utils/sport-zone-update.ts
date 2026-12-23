@@ -1,5 +1,5 @@
 import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '../../shared/sport-zones'
-import { calculatePowerZones, calculateProfileHrZones } from './zones'
+import { calculateHrZones, calculatePowerZones, calculateProfileHrZones } from './zones'
 
 const sameZones = (a: any, b: any) =>
   Array.isArray(a) &&
@@ -16,6 +16,8 @@ const POWER_ZONE_MODELS: ZoneModel[] = [
 ]
 const HR_ZONE_MODELS: ZoneModel[] = [
   ({ lthr, maxHr }) => calculateProfileHrZones(lthr, maxHr),
+  // The max HR model, stored for profiles without a threshold heart rate
+  ({ lthr, maxHr }) => calculateHrZones(lthr ?? null, maxHr ?? null),
   ({ lthr, maxHr }) => (lthr || maxHr ? buildHrZonesFromThreshold(lthr, maxHr) : [])
 ]
 

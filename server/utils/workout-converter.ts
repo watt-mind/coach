@@ -142,15 +142,20 @@ function expandRepeats(
   return expanded
 }
 
+// The threshold pace is a running pace, so rides are estimated at 30 km/h instead.
+const RIDE_SPEED_MPS = 30 / 3.6
+
 // ZWO, ERG and MRC are timed formats: a distance step needs a duration estimated from
-// its own pace target, or else from the threshold pace.
-function downloadSeconds(step: WorkoutStep, thresholdPace: number | undefined) {
+// its own pace target, or else from the threshold pace or the usual ride speed.
+function downloadSeconds(step: WorkoutStep, workout: WorkoutData) {
   const seconds = step.durationSeconds || step.duration || 0
   if (seconds || !step.distance) return seconds
 
   const pace = step.pace
   const target = pace?.range ? (pace.range.start + pace.range.end) / 2 : pace?.value
-  const speed = (pace?.units === 'm/s' && target) || thresholdPace
+  const usualSpeed =
+    normalizeWorkoutSport(workout.type) === 'ride' ? RIDE_SPEED_MPS : workout.thresholdPace
+  const speed = (pace?.units === 'm/s' && target) || usualSpeed
   if (speed) return Math.max(1, Math.round(step.distance / speed))
 
   throw createError({
@@ -175,7 +180,10 @@ function downloadSpeed(pace: WorkoutStep['pace']) {
 const FIT_WATTS_OFFSET = 1000
 
 // A window from 0 to 0 stays 0 (0% of FTP); 1000 itself would mean ten times the FTP.
-function fitPowerWindow(low: number, high: number) {
+// The start of a descending ramp is its high end, which FIT expects in the high field.
+function fitPowerWindow(start: number, end: number) {
+  const low = Math.min(start, end)
+  const high = Math.max(start, end)
   if (low <= 0 && high <= 0) return { low: 0, high: 0 }
   const encode = (watts: number) => FIT_WATTS_OFFSET + Math.max(1, Math.round(watts))
   return { low: encode(low), high: encode(high) }
@@ -220,7 +228,7 @@ export const WorkoutConverter = {
     expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false)
-      const duration = downloadSeconds(step, workout.thresholdPace)
+      const duration = downloadSeconds(step, workout)
       if (!power) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
         if (step.cadence) el.att('Cadence', String(step.cadence))
@@ -395,7 +403,7 @@ export const WorkoutConverter = {
     let currentTime = 0
 
     expandRepeats(workout.steps).forEach((step) => {
-      const durationMins = downloadSeconds(step, workout.thresholdPace) / 60
+      const durationMins = downloadSeconds(step, workout) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power
@@ -443,7 +451,7 @@ export const WorkoutConverter = {
     let currentTime = 0
 
     expandRepeats(workout.steps).forEach((step) => {
-      const durationMins = downloadSeconds(step, workout.thresholdPace) / 60
+      const durationMins = downloadSeconds(step, workout) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power

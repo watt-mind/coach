@@ -1577,7 +1577,7 @@ export function deriveMetricUsabilitySignals(
   workoutType?: string | null
 ): MetricUsabilitySignals | undefined {
   if (!facts?.guardrails) return undefined
-  const { telemetry, archetype, analysisMode } = facts.guardrails
+  const { telemetry, archetype } = facts.guardrails
   return {
     hrUsable: telemetry.hrUsable,
     hrArtifactSeverity: telemetry.hrArtifactSeverity,
@@ -1588,7 +1588,7 @@ export function deriveMetricUsabilitySignals(
     // question, answered below, so the prompt never claims a ride's perfectly
     // good speed telemetry is unusable.
     paceUsable: telemetry.paceUsable,
-    paceMayLead: mayPaceLeadTheAnalysis(analysisMode, getWorkoutFamily(workoutType)),
+    paceMayLead: mayPaceLeadTheAnalysis(getWorkoutFamily(workoutType)),
     factsPrimaryMetric: archetype?.primaryMetric ?? null
   }
 }
@@ -1602,17 +1602,12 @@ export function deriveMetricUsabilitySignals(
  * bike. It says nothing about swimming, rowing, skiing or walking, where pace is
  * the effort metric and `PACE_*` is a first-class, user-selectable preference.
  *
- * So the gate is the ride family, with one widening: `analysisMode === 'pace'` is
- * honoured wherever it appears. Note that `analysisMode` alone is far too narrow
- * to use as the test -- `getAnalysisMode` only ever returns `'pace'` for runs and
- * for power-carrying ski, so swim, row, walk and most ski sessions resolve to
- * `'mixed'` and would have been silently demoted off pace onto HR.
+ * So the gate is the ride family. `analysisMode` cannot serve as the test:
+ * `getAnalysisMode` only returns `'pace'` for runs and power-carrying ski, so
+ * swim, row, walk and most ski sessions resolve to `'mixed'`.
  */
-function mayPaceLeadTheAnalysis(
-  analysisMode: AnalysisMode,
-  family: ReturnType<typeof getWorkoutFamily>
-): boolean {
-  return analysisMode === 'pace' || family !== 'ride'
+function mayPaceLeadTheAnalysis(family: ReturnType<typeof getWorkoutFamily>): boolean {
+  return family !== 'ride'
 }
 
 const METRIC_KEY_TO_TARGET: Record<string, MetricTarget> = {
@@ -4860,7 +4855,7 @@ export function buildWorkoutAnalysisFactsV2({
     power: powerAbsoluteUsable || powerRelativeUsable,
     // Same CW-437 gate the prompt side applies, through the same helper, so
     // adherence and the prompt cannot disagree about whether pace may lead.
-    pace: hasPace && mayPaceLeadTheAnalysis(analysisMode, family)
+    pace: hasPace && mayPaceLeadTheAnalysis(family)
   }
   const adherence = deriveAdherence({
     workout,

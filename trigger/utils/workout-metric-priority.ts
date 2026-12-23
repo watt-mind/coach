@@ -194,6 +194,17 @@ export function describeMetricStatus(ctx: MetricPriorityContext, metric: MetricK
 }
 
 /**
+ * Nothing can lead, yet pace has good data that a ride may not lead on. The prompt must not call
+ * that pace unavailable, nor ask for it as the primary evidence (CW-616).
+ */
+function onlyUnleadablePaceLeft(ctx: MetricPriorityContext): boolean {
+  return !ctx.primaryMetricAvailable && ctx.paceBlockedByModality
+}
+
+const UNLEADABLE_PACE_REASON =
+  'Power and heart rate have no usable data, and pace is measured reliably but may not lead a ride, because speed reflects wind, gradient and drafting as much as effort.'
+
+/**
  * Sinks unusable metrics behind usable ones, promoting the facts' own primary
  * metric when the preferred primary has to step aside.
  *
@@ -305,6 +316,8 @@ export function buildMetricPriorityPromptBlock(ctx: MetricPriorityContext): stri
   // "Hard Rule" phrasing wins that argument, which is exactly CW-397.
   if (ctx.primaryMetricAvailable) {
     block += `- **Hard Rule**: Base most conclusions on ${ctx.primaryMetric} evidence. Use other metrics mainly for corroboration.\n`
+  } else if (onlyUnleadablePaceLeft(ctx)) {
+    block += `- **Fallback Rule**: No metric can lead this ride. ${UNLEADABLE_PACE_REASON} State what your conclusions rest on and that they are limited.\n`
   } else {
     block += `- **Fallback Rule**: No preferred metric (${priorityOrder}) is usable for this session. Explicitly state which evidence you fell back to and why.\n`
   }
@@ -322,6 +335,12 @@ export function shouldCondenseHeartRateSection(ctx: MetricPriorityContext): bool
 }
 
 export function buildAnalysisRequestMetricRules(ctx: MetricPriorityContext): string[] {
+  if (onlyUnleadablePaceLeft(ctx)) {
+    return [
+      `No metric can serve as the primary evidence base for this ride. ${UNLEADABLE_PACE_REASON} Report speed where informative, state what your conclusions rest on and that they are limited.`
+    ]
+  }
+
   const rules: string[] = [
     `Prioritize metrics in this order: ${ctx.resolvedPriority.join(' > ')}.`,
     `Use ${ctx.primaryMetric} as the primary evidence base whenever available.`

@@ -597,6 +597,17 @@ describe('Main task worker failure reporting', () => {
     })
   })
 
+  it('tags the Gemini error class', () => {
+    const error = Object.assign(new Error('boom'), { geminiErrorType: 'timeout' })
+
+    handleMainTaskFailure(makeJob(1, 3), error)
+
+    expect(capture).toHaveBeenCalledWith(error, {
+      tags: { worker: 'mainTaskWorker', taskId: 'ingest-withings', gemini_error_type: 'timeout' },
+      extra: { jobId: 'job-1', attemptsMade: 1 }
+    })
+  })
+
   it('captures other errors on every attempt, without touching the job', () => {
     const job = makeJob(1, 3)
     const before = structuredClone(job)
@@ -684,6 +695,48 @@ describe('Main task worker deadline', () => {
     await vi.advanceTimersByTimeAsync(5_000)
 
     await expect(run).resolves.toBe('done')
+  })
+})
+
+describe('Main task worker abort errors', () => {
+  const handler = vi.fn()
+  registerTaskHandler('test-abort', handler)
+
+  const job = {
+    id: 'job-1',
+    name: 'test-abort',
+    timestamp: 0,
+    attemptsMade: 0,
+    opts: { attempts: 3 },
+    data: { payload: {}, options: { tags: ['user:user-1'] } }
+  } as unknown as Job
+  const runNow = (_key: string | undefined, _limit: number, work: () => Promise<any>) => work()
+  const failWith = async (error: Error) => {
+    publishRunUpdate.mockClear()
+    handler.mockRejectedValue(error)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    return await processMainTaskJob(job, runNow).catch((thrown) => thrown)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('ends an aborted task at once with the error BullMQ does not retry', async () => {
+    const error = Object.assign(new Error('nothing to do'), { name: 'AbortTaskRunError' })
+
+    const thrown = await failWith(error)
+
+    expect(thrown.name).toBe('UnrecoverableError')
+    expect(thrown.message).toBe('nothing to do')
+    expect(publishRunUpdate.mock.calls.at(-1)?.[3].status).toBe('FAILED')
+  })
+
+  it('keeps the retry budget for any other error', async () => {
+    const error = new Error('rejected')
+
+    expect(await failWith(error)).toBe(error)
+    expect(publishRunUpdate.mock.calls.at(-1)?.[3].status).toBe('REATTEMPTING')
   })
 })
 

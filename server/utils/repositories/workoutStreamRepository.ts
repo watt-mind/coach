@@ -661,7 +661,9 @@ function toPresenceStream(row: StreamPresenceRow): NormalizedStream {
  * elements can't fail Prisma's decoder and blank out a whole batch.
  */
 async function findStreamPresenceByWorkoutIds(
-  workoutIds: string[]
+  workoutIds: string[],
+  /** Collects the workouts whose usable data is in the legacy V1 table. */
+  v1Ids?: Set<string>
 ): Promise<Map<string, NormalizedStream>> {
   const result = new Map<string, NormalizedStream>()
 
@@ -716,7 +718,9 @@ async function findStreamPresenceByWorkoutIds(
   )
 
   for (const row of v1Chunks.flat()) {
-    if (row.hasData) result.set(row.workoutId, toPresenceStream(row))
+    if (!row.hasData) continue
+    result.set(row.workoutId, toPresenceStream(row))
+    v1Ids?.add(row.workoutId)
   }
 
   return result
@@ -816,6 +820,47 @@ export const workoutStreamRepository = {
     }
 
     return result
+  },
+
+  /**
+   * Bulk read of the named series only, for callers that walk a whole workout history.
+   *
+   * Every workout with usable stream data is in the map, chosen by the same V2 -> V1
+   * rule as findManyByWorkoutIds() but decided in Postgres. Series that were not asked
+   * for are null.
+   */
+  async findSeriesByWorkoutIds(
+    workoutIds: string[],
+    series: ReadonlyArray<'time' | 'watts' | 'distance'>
+  ): Promise<Map<string, NormalizedStream>> {
+    if (workoutIds.length === 0) return new Map()
+
+    const v1Ids = new Set<string>()
+    const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids)
+    const select: Record<string, true> = { workoutId: true }
+    for (const column of series) select[column] = true
+
+    const v2Ids = [...streams.keys()].filter((id) => !v1Ids.has(id))
+    const chunks = await Promise.all([
+      ...chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        readV2Chunk(chunk, select, 'findSeriesByWorkoutIds')
+      ),
+      ...(v1Ids.size ? chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE) : []).map((chunk) =>
+        prisma.workoutStream
+          .findMany({ where: { workoutId: { in: chunk } }, select: select as any })
+          .catch((error) => {
+            logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
+            return []
+          })
+      )
+    ])
+
+    for (const row of chunks.flat() as any[]) {
+      const stream = streams.get(row.workoutId)
+      if (stream) Object.assign(stream, row)
+    }
+
+    return streams
   },
 
   /**

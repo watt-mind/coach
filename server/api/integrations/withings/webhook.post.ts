@@ -142,7 +142,6 @@ export default defineEventHandler(async (event) => {
         idempotencyKey: `withings-webhook:${integration.userId}:${startDate}:${endDate}`,
         idempotencyKeyTTL: SYNC_DELAY,
         delay: SYNC_DELAY,
-        concurrencyKey: integration.userId,
         tags: [`user:${integration.userId}`]
       }
     )

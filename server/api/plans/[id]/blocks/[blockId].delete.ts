@@ -1,6 +1,10 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts
+} from '../../../../utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 
 export default defineEventHandler(async (event) => {
@@ -23,7 +27,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  return await prisma.$transaction(async (tx) => {
+  let movedPublishedIds: string[] = []
+  const result = await prisma.$transaction(async (tx) => {
     // Lock the plan first, as insert and resize do, so overlapping edits are counted and can't deadlock
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -48,7 +53,10 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Shift subsequent blocks backward
-    await shiftPlanDates(planId!, block.order, deltaDays, tx)
+    const shiftedWeekIds = await shiftPlanDates(planId!, block.order, deltaDays, tx)
+    movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
+      trainingWeekId: { in: shiftedWeekIds }
+    })
 
     // 3. Decrement order for subsequent blocks
     await trainingBlockRepository.updateMany(
@@ -67,4 +75,8 @@ export default defineEventHandler(async (event) => {
 
     return { success: true }
   })
+
+  await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+
+  return result
 })

@@ -88,6 +88,7 @@
   "onboarding_description": "成功に向けて準備を整えましょう。",
   "onboarding_title": "コーチ・ワッツへようこそ",
   "performance_scores_analysis_current": "{date}時点の分析",
+  "performance_scores_analysis_stale": "前回の更新に失敗しました。{date}時点のスコアです",
   "performance_scores_empty_message": "アスリート プロファイルを生成してパフォーマンス スコアを確認します。",
   "performance_scores_header": "パフォーマンススコア",
   "performance_scores_load_badge": "負荷",

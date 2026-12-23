@@ -31,10 +31,12 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: {},
-  attachStreamsToWorkouts: vi.fn(async (rows: any[]) =>
-    rows.map((row) => ({ ...row, streams: db.streams[row.id] ?? null }))
-  )
+  workoutStreamRepository: {
+    findSeriesByWorkoutIds: vi.fn(
+      async (ids: string[]) =>
+        new Map(ids.filter((id) => db.streams[id]).map((id) => [id, db.streams[id]]))
+    )
+  }
 }))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>

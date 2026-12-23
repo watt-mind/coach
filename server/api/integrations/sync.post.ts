@@ -333,7 +333,8 @@ export default defineEventHandler(async (event) => {
         manualSync: true
       },
       {
-        concurrencyKey: userId,
+        // Withings has an application-wide limit, which a concurrency key would split per user.
+        ...(taskId === 'ingest-withings' ? {} : { concurrencyKey: userId }),
         tags: [`user:${userId}`]
       }
     )

@@ -76,7 +76,8 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
         generatorOverride,
         generationRevision: generation.generationRevision,
         generationRunId: generation.runId,
-        quotaCheckedAtEnqueue
+        quotaCheckedAtEnqueue,
+        requestedAt: new Date().toISOString()
       },
       {
         tags,
@@ -156,7 +157,8 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
         targetingOverride,
         generationRevision: generation.generationRevision,
         generationRunId: generation.runId,
-        quotaCheckedAtEnqueue
+        quotaCheckedAtEnqueue,
+        requestedAt: new Date().toISOString()
       },
       {
         tags,

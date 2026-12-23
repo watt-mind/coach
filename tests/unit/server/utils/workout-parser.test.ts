@@ -112,6 +112,36 @@ describe('WorkoutParser', () => {
     expect(step?.distance).toBeUndefined()
   })
 
+  it.each([
+    [{ range: { start: 0.7, end: 0.8 }, units: 'HR' }],
+    [{ value: 0.8, units: 'HR' }],
+    [{ range: { start: 0.7, end: 0.8 }, units: 'LTHR' }]
+  ])('reads back a relative heart rate target %j', (heartRate) => {
+    const steps = [{ type: 'Active', name: 'Threshold', durationSeconds: 600, heartRate }]
+    const text = WorkoutConverter.toIntervalsICU({ title: 't', type: 'Run', steps } as any)
+
+    expect(WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' })).toMatchObject(steps)
+  })
+
+  it.each(['- Threshold 10m 90%', '- Threshold 90% 10m'])(
+    'reads "%s" as a share of FTP',
+    (line) => {
+      const [step] = WorkoutParser.parseIntervalsICU(line, { workoutType: 'Ride' })
+
+      expect(step).toMatchObject({ name: 'Threshold', power: { value: 0.9, units: '%' } })
+      expect(step?.heartRate).toBeUndefined()
+    }
+  )
+
+  it('lets the label behind a percentage win over the step name', () => {
+    const [step] = WorkoutParser.parseIntervalsICU('- HR check 10m 90% Pace', {
+      workoutType: 'Run'
+    })
+
+    expect(step?.pace).toEqual({ value: 0.9, units: 'Pace' })
+    expect(step?.heartRate).toBeUndefined()
+  })
+
   it('keeps a zone in front of the duration as part of the name', () => {
     const [step] = WorkoutParser.parseIntervalsICU('- Z2 HR Endurance 10m Z3 HR Z2', {
       workoutType: 'Run'

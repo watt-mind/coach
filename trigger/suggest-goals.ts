@@ -420,7 +420,7 @@ Goal Types:
 - **CONSISTENCY**: Training frequency, volume, adherence
 
 Be specific with metrics and targets. For example:
-- Instead of "Improve FTP", suggest "Increase FTP from ${user.ftp || 250}W to ${user.ftp ? Math.round(user.ftp * 1.05) : 265}W over 12 weeks"
+- ${user.ftp ? `Instead of "Improve FTP", suggest "Increase FTP from ${user.ftp}W to ${Math.round(user.ftp * 1.05)}W over 12 weeks"` : 'FTP is unknown: do not state a current or target FTP, suggest an FTP test first'}
 - Instead of "Lose weight", suggest "Reduce weight from ${formatPromptWeight(effectiveWeight.value, user.weightUnits)} to ${formatPromptWeight(effectiveWeight.value ? effectiveWeight.value - 3 : null, user.weightUnits)} over 8 weeks"
 
 Identify any potential goal conflicts and provide resolution strategies.`

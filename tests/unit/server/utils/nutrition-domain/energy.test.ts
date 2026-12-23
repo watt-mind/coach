@@ -132,3 +132,12 @@ describe('calculateDailyCalorieBreakdown', () => {
     expect(breakdown.activityCalories).toBeLessThan(720)
   })
 })
+
+describe('estimateWorkoutCalories without an FTP', () => {
+  it('costs a ride from bodyweight instead of an assumed FTP', () => {
+    const ride = { type: 'Ride', intensity: 0.7, durationHours: 1 }
+
+    expect(estimateWorkoutCalories({ ftp: 0, weight: 60 }, ride)).toBe(552)
+    expect(estimateWorkoutCalories({ ftp: 0, weight: 90 }, ride)).toBe(828)
+  })
+})

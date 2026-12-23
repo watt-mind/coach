@@ -1,10 +1,7 @@
 import { prisma as globalPrisma } from '../db'
 import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
-import {
-  workoutStreamRepository,
-  attachStreamsToWorkouts
-} from '../repositories/workoutStreamRepository'
+import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 
 export interface PersonalBestCandidate {
   type: string
@@ -185,12 +182,15 @@ export const pbDetectionService = {
         { candidate: PersonalBestCandidate; workoutId: string; date: Date }
       >()
       for (let i = 0; i < workouts.length; i += 100) {
-        const batch = await attachStreamsToWorkouts(workouts.slice(i, i + 100), {
-          fields: ['distance']
-        })
+        const batch = workouts.slice(i, i + 100)
+        const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+          batch.map((workout) => workout.id),
+          ['time', 'watts', 'distance']
+        )
         for (const workout of batch) {
-          if (!workout.streams) continue
-          for (const candidate of this.collectCandidates(workout)) {
+          const workoutStreams = streams.get(workout.id)
+          if (!workoutStreams) continue
+          for (const candidate of this.collectCandidates({ ...workout, streams: workoutStreams })) {
             if (!types.includes(candidate.type)) continue
             const current = best.get(candidate.type)?.candidate
             if (!current || isBetter(candidate, current.value)) {

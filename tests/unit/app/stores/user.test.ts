@@ -7,7 +7,11 @@ import { useUserStore } from '../../../../app/stores/user'
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
-mockNuxtImport('useUserRunsState', () => () => ({ onTaskCompleted: vi.fn() }))
+const taskFailed = vi.hoisted(() => new Map<string, (run: any) => Promise<void>>())
+mockNuxtImport('useUserRunsState', () => () => ({
+  onTaskCompleted: vi.fn(),
+  onTaskFailed: (id: string, callback: any) => taskFailed.set(id, callback)
+}))
 
 describe('useUserStore Pinia Store', () => {
   beforeEach(() => {
@@ -40,6 +44,15 @@ describe('useUserStore Pinia Store', () => {
 
     expect(store.user).toEqual(mockUserData)
     expect(store.userLoading).toBe(false)
+  })
+
+  it('stops showing a profile as generating when the run fails (CW-606)', async () => {
+    const store = useUserStore()
+    store.generating = true
+
+    await taskFailed.get('generate-athlete-profile')!({ id: 'run-1' })
+
+    expect(store.generating).toBe(false)
   })
 
   it('handles fetchUser failure gracefully', async () => {

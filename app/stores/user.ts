@@ -52,7 +52,7 @@ export const useUserStore = defineStore('user', () => {
   const userLoading = ref(false)
   const toast = useToast()
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Fetch user data (including subscription)
   async function fetchUser(force = false) {
@@ -433,6 +433,16 @@ export const useUserStore = defineStore('user', () => {
       },
       'user.profile.complete'
     )
+  })
+
+  onTaskFailed('generate-athlete-profile', async (run) => {
+    generating.value = false
+    toast.add({
+      title: 'Generation Failed',
+      description: run.error?.message || 'The AI could not generate your athlete profile.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-circle'
+    })
   })
 
   return {

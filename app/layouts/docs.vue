@@ -8,7 +8,10 @@
 </script>
 
 <template>
-  <div class="min-h-screen bg-[oklch(12%_0.015_155)] text-gray-100" :style="{ '--header-height': headerHeight }">
+  <div
+    class="min-h-screen bg-[oklch(12%_0.015_155)] text-gray-100"
+    :style="{ '--header-height': headerHeight }"
+  >
     <!-- Header -->
     <header
       class="sticky top-0 z-50 w-full border-b border-white/8 bg-[oklch(12%_0.015_155)]/90 backdrop-blur-md"
@@ -85,9 +88,9 @@
 </template>
 
 <style scoped>
-  /* Ensure prose headers have enough margin-top to account for sticky header */
-  :deep(.prose h2),
-  :deep(.prose h3) {
+  /* Ensure headers have enough margin-top to account for sticky header */
+  :deep(h2),
+  :deep(h3) {
     scroll-margin-top: calc(var(--header-height) + 2rem);
   }
 </style>

@@ -33,7 +33,7 @@
               />
               <div>
                 <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                  Join Under This Coach
+                  {{ t('join_badge') }}
                 </div>
                 <div class="mt-2 text-2xl font-black tracking-tight text-white">
                   {{ coach.name }}
@@ -66,7 +66,7 @@
                   }
                 "
               >
-                {{ session ? joinPage.ctaLabel : 'Create account to join' }}
+                {{ session ? joinPage.ctaLabel : t('join_create_to_join') }}
               </UButton>
               <UButton
                 v-else
@@ -75,7 +75,7 @@
                 size="xl"
                 class="justify-center"
               >
-                Create your account
+                {{ t('join_create_account') }}
               </UButton>
               <UButton
                 v-if="!session"
@@ -85,7 +85,7 @@
                 size="xl"
                 class="justify-center"
               >
-                Log in instead
+                {{ t('log_in_instead') }}
               </UButton>
               <UButton
                 v-else-if="coach.profileUrl"
@@ -95,7 +95,10 @@
                 size="xl"
                 class="justify-center"
               >
-                View coach page
+                {{ t('view_coach_page') }}
+              </UButton>
+              <UButton v-if="session" to="/dashboard" color="neutral" variant="ghost" size="xl">
+                {{ t('not_now') }}
               </UButton>
             </div>
 
@@ -103,7 +106,7 @@
               v-if="inviteReservedEmail"
               class="rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
             >
-              This invitation is reserved for {{ inviteReservedEmail }}.
+              {{ t('join_reserved_for', { email: inviteReservedEmail }) }}
             </div>
 
             <div
@@ -136,16 +139,16 @@
               class="rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6"
             >
               <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                What happens next
+                {{ t('what_happens_next') }}
               </div>
               <div class="mt-5 grid gap-4 md:grid-cols-3">
                 <div
-                  v-for="(step, index) in joinPage.steps"
+                  v-for="(step, index) in visibleSteps"
                   :key="step.id"
                   class="rounded-[1.2rem] border border-white/10 bg-black/20 p-4 sm:rounded-[1.4rem] sm:p-5"
                 >
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                    Step {{ index + 1 }}
+                    {{ t('step_number', { number: index + 1 }) }}
                   </div>
                   <div class="mt-3 text-lg font-semibold text-white">{{ step.title }}</div>
                   <p class="mt-3 text-sm leading-6 text-slate-300">{{ step.description }}</p>
@@ -157,7 +160,9 @@
               v-if="joinPage.faq.length"
               class="rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6"
             >
-              <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">FAQ</div>
+              <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                {{ t('faq') }}
+              </div>
               <div class="mt-5 space-y-3">
                 <div
                   v-for="item in joinPage.faq"
@@ -190,7 +195,7 @@
                   class="rounded-2xl border border-white/10 bg-black/20 p-4"
                 >
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                    Specialties
+                    {{ t('specialties') }}
                   </div>
                   <div class="mt-3 flex flex-wrap gap-2">
                     <span
@@ -208,7 +213,7 @@
                   class="rounded-2xl border border-white/10 bg-black/20 p-4"
                 >
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                    Credentials
+                    {{ t('credentials') }}
                   </div>
                   <div class="mt-3 space-y-2">
                     <div
@@ -228,7 +233,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200/80"
                   >
-                    Social proof
+                    {{ t('social_proof') }}
                   </div>
                   <blockquote class="mt-3 text-sm leading-7 text-slate-200">
                     “{{ proof.testimonial.quote }}”
@@ -247,14 +252,10 @@
               class="rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6"
             >
               <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                Ready to continue?
+                {{ t('ready_title') }}
               </div>
               <p class="mt-3 text-sm leading-6 text-slate-300">
-                {{
-                  session
-                    ? 'You are signed in. Finish the connection when you are ready.'
-                    : 'Create your Coach Watts account or log back in, then come right back here to finish joining.'
-                }}
+                {{ session ? t('ready_signed_in') : t('ready_signed_out') }}
               </p>
               <div class="mt-5 flex flex-col gap-3">
                 <UButton
@@ -269,7 +270,7 @@
                     }
                   "
                 >
-                  {{ session ? joinPage.ctaLabel : 'Create account to join' }}
+                  {{ session ? joinPage.ctaLabel : t('join_create_to_join') }}
                 </UButton>
                 <UButton
                   v-else
@@ -278,7 +279,7 @@
                   size="lg"
                   class="justify-center"
                 >
-                  Create your account
+                  {{ t('join_create_account') }}
                 </UButton>
               </div>
             </section>
@@ -292,7 +293,9 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
+  import { buildDefaultCoachPublicProfile } from '~~/shared/public-presence'
 
   const props = defineProps<{
     coach: {
@@ -336,7 +339,23 @@
     join: []
   }>()
 
+  const { t } = useTranslate('public-coach')
+
   const welcomeHtml = computed(() => renderSafeMarkdown(props.joinPage.welcomeBody || ''))
   const canJoinNow = computed(() => Boolean(props.activeInviteAvailable))
   const fallbackJoinUrl = computed(() => props.signupUrl)
+
+  // A signed-in visitor has an account already. Only the untouched default step is
+  // left out: a step the coach rewrote is their own copy.
+  const defaultAccountStep = buildDefaultCoachPublicProfile().joinPage.steps[0]!
+  const visibleSteps = computed(() =>
+    props.session
+      ? props.joinPage.steps.filter(
+          (step) =>
+            step.id !== defaultAccountStep.id ||
+            step.title !== defaultAccountStep.title ||
+            step.description !== defaultAccountStep.description
+        )
+      : props.joinPage.steps
+  )
 </script>

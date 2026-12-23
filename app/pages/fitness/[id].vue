@@ -261,7 +261,7 @@
                 </h2>
               </div>
               <UButton
-                v-if="wellness.aiAnalysisStatus !== 'PROCESSING'"
+                v-if="!isProcessing"
                 :icon="wellness.aiAnalysisJson ? 'i-heroicons-arrow-path' : 'i-heroicons-sparkles'"
                 color="neutral"
                 variant="ghost"
@@ -394,7 +394,7 @@
             </div>
           </div>
 
-          <div v-else-if="wellness.aiAnalysisStatus === 'PROCESSING'" class="py-12 text-center">
+          <div v-else-if="isProcessing" class="py-12 text-center">
             <UIcon
               name="i-heroicons-arrow-path"
               class="size-8 animate-spin text-primary-500 mb-4"
@@ -410,10 +410,16 @@
               class="size-12 text-gray-200 dark:text-gray-800 mb-4"
             />
             <h3 class="text-sm font-black uppercase tracking-widest text-gray-400">
-              No analysis available
+              {{
+                wellness.aiAnalysisStatus === 'FAILED' ? 'Analysis failed' : 'No analysis available'
+              }}
             </h3>
             <p class="text-xs text-gray-500 mt-2 mb-6 max-w-xs mx-auto">
-              No AI analysis has been performed for this day. Run the analysis to unlock insights.
+              {{
+                wellness.aiAnalysisStatus === 'FAILED'
+                  ? 'The last analysis did not finish. You can run it again.'
+                  : 'No AI analysis has been performed for this day. Run the analysis to unlock insights.'
+              }}
             </p>
             <UButton
               color="primary"
@@ -681,6 +687,7 @@
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatTemperature } from '~/utils/metrics'
   import { normalizeStressScore } from '~/utils/wellness'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
 
   definePageMeta({
     middleware: 'auth',
@@ -692,6 +699,9 @@
   const { formatDateUTC, formatWeight, timezone } = useFormat()
   const userStore = useUserStore()
   const wellness = ref<any>(null)
+  const isProcessing = computed(() =>
+    isAnalysisProcessing(wellness.value?.aiAnalysisStatus, wellness.value?.updatedAt)
+  )
   const loading = ref(true)
   const error = ref<string | null>(null)
 
@@ -850,6 +860,7 @@
 
       // Update status and start polling
       wellness.value.aiAnalysisStatus = result.status || 'PROCESSING'
+      wellness.value.updatedAt = new Date().toISOString()
       refreshRuns()
 
       toast.add({

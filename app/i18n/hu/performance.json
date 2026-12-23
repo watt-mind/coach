@@ -70,5 +70,9 @@
   "workout_pacing_full": "Iramstratégia",
   "workout_pacing_title": "Iram",
   "workout_technical_full": "Technikai kivitelezés",
-  "workout_technical_title": "Technikai"
+  "workout_technical_title": "Technikai",
+  "zone_chart_empty": "Ebben az időszakban nincs zónaidő. A diagramhoz másodpercenként rögzített teljesítmény- vagy pulzusadatot tartalmazó edzések kellenek; a kézi vagy csak összesítő bejegyzések nem számítanak.",
+  "zone_chart_hr_zones_missing": "A pulzuszónákhoz a maximális vagy a küszöbpulzusod szükséges. Add meg valamelyiket a sportbeállításokban.",
+  "zone_chart_no_power": "Ebben az időszakban nincs teljesítményadat. Válts pulzusra, vagy szinkronizálj teljesítménymérővel rögzített edzéseket.",
+  "zone_chart_no_hr": "Ebben az időszakban nincs pulzusadat. Válts teljesítményre, vagy szinkronizálj pulzusmérővel rögzített edzéseket."
 }

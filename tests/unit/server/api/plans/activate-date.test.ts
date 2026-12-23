@@ -5,7 +5,8 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
-const { repo, getUserTimezone } = vi.hoisted(() => ({
+const { repo, tx, getUserTimezone } = vi.hoisted(() => ({
+  tx: { $queryRaw: vi.fn() },
   repo: {
     getById: vi.fn(),
     list: vi.fn(),
@@ -33,7 +34,9 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { $transaction: (fn: any) => fn(tx) }
+}))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone
@@ -82,7 +85,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
 
     expect(plan.startDate).toEqual(day)
     expect(plan.blocks.create[0].weeks.create[0].workouts.create[0].date).toEqual(day)
-    expect(repo.cleanupWorkouts).toHaveBeenCalledWith('user-1', 'old-plan', day)
+    expect(repo.cleanupWorkouts).toHaveBeenCalledWith('user-1', 'old-plan', day, tx)
   })
 
   it('falls back to the user-local today when startDate is omitted', async () => {

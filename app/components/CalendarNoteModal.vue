@@ -26,10 +26,7 @@
         </div>
 
         <!-- Description -->
-        <div
-          v-if="note.description"
-          class="prose prose-sm dark:prose-invert max-w-none border-t dark:border-gray-800 pt-4"
-        >
+        <div v-if="note.description" class="max-w-none border-t dark:border-gray-800 pt-4">
           <MDC :value="note.description" />
         </div>
         <div v-else class="text-sm text-gray-400 italic py-4">No description provided.</div>

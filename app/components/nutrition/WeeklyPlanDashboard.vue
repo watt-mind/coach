@@ -654,8 +654,8 @@
 
   // Key derivation is shared with the server (shared/window-keys); a drifted local copy here
   // once produced different keys for punctuated slot names and unlinked locked meals.
-  function matchesMealToWindow(meal: any, window: any) {
-    if (!meal || !window || !mealMatchesWindowSession(meal, window)) return false
+  function matchesMealToWindow(meal: any, window: any, dayWindows: any[]) {
+    if (!meal || !window || !mealMatchesWindowSession(meal, window, dayWindows)) return false
 
     const key = resolveWindowKey(window)
     if (meal.windowType === key) return true
@@ -826,7 +826,9 @@
       const summaryWindowsRaw = daySummary?.fuelingPlan?.windows
       const summaryWindows: FuelWindow[] = Array.isArray(summaryWindowsRaw)
         ? summaryWindowsRaw.map((window: any) => {
-            const matchingMeal = dayMeals.find((meal: any) => matchesMealToWindow(meal, window))
+            const matchingMeal = dayMeals.find((meal: any) =>
+              matchesMealToWindow(meal, window, summaryWindowsRaw)
+            )
             const mealJson = matchingMeal?.mealJson || {}
             const totals = mealJson.totals || {}
             return {
@@ -850,7 +852,8 @@
       const baseWindows = summaryWindows.length > 0 ? summaryWindows : fallbackWindows
 
       const unmatchedLockedMeals = dayMeals.filter(
-        (meal: any) => !baseWindows.some((window: FuelWindow) => matchesMealToWindow(meal, window))
+        (meal: any) =>
+          !baseWindows.some((window: FuelWindow) => matchesMealToWindow(meal, window, baseWindows))
       )
 
       const appendedLockedWindows: FuelWindow[] = unmatchedLockedMeals.map((meal: any) => {

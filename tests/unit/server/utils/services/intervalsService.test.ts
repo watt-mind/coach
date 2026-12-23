@@ -1,3 +1,8 @@
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
+import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
@@ -14,10 +19,14 @@ import { workoutStreamRepository } from '../../../../../server/utils/repositorie
 import { DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../../../../../server/utils/training-metrics'
 import { deduplicateWorkoutsTask } from '../../../../../trigger/deduplicate-workouts'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../../../server/utils/trigger-workout-deduplication'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { enqueueIntervalsStreamSync } from '../../../../../server/utils/intervals-stream-queue'
+
+vi.mock('../../../../../server/utils/activity-realtime', () => ({
+  publishActivityEvent: vi.fn()
+}))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -222,6 +231,8 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       tags: ['local-tag', 'icu:old']
     } as any)
 
+    vi.mocked(normalizeTSS).mockResolvedValueOnce({ tss: 42 } as any)
+
     const syncSpy = vi.spyOn(IntervalsService, 'syncActivities').mockResolvedValue(0)
 
     const event = {
@@ -255,6 +266,25 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith(userId)
 
     syncSpy.mockRestore()
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
+  })
+
+  it('replaces the stored TSS when a thin payload only has a new load', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 50,
+      rawJson: {},
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 80 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: 80, tss: 80 })
+    )
   })
 
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
@@ -409,6 +439,7 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
         isDuplicate,
         duplicates: []
       } as any)
+      vi.mocked(prisma.workout.delete).mockResolvedValueOnce({ id: 'w1' } as any)
       return IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
     }
 
@@ -613,6 +644,34 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(payload.powerZoneTimes).toEqual(empty === 'hr' ? [1, 1] : [1, 0, 1, 0, 0])
     }
   )
+
+  it('publishes a workout update once the streams are stored', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([130, 150], [100, 200])
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
+  })
+
+  it('publishes nothing without streams or when storing them fails', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([], [])
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    mockStreams([130], [100])
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValue(new Error('write failed'))
+    await expect(
+      IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    ).rejects.toThrow('write failed')
+
+    expect(publishActivityEvent).not.toHaveBeenCalled()
+  })
 
   it('uses activity-specific running zones instead of default zones', async () => {
     mockStoredWorkoutType('Run')

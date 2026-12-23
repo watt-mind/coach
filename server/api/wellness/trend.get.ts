@@ -2,6 +2,8 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
+const MAX_RANGE_DAYS = 3650
+
 const toSleepHours = (
   sleepHours: number | null | undefined,
   sleepSecs: number | null | undefined
@@ -11,7 +13,8 @@ defineRouteMeta({
   openAPI: {
     tags: ['Wellness'],
     summary: 'Get wellness trends',
-    description: 'Returns daily wellness metrics for a specified date range.',
+    description:
+      'Returns daily wellness metrics for a specified date range of at most 3650 days, with startDate not after endDate.',
     inputSchema: [
       {
         name: 'startDate',
@@ -71,6 +74,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       message: 'Valid startDate and endDate parameters are required'
+    })
+  }
+
+  const rangeMs = endDate.getTime() - startDate.getTime()
+  if (rangeMs < 0 || rangeMs > MAX_RANGE_DAYS * 86_400_000) {
+    throw createError({
+      statusCode: 400,
+      message: `startDate must not be after endDate, and the range is at most ${MAX_RANGE_DAYS} days`
     })
   }
 

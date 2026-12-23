@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isIntegrationConnected } from '../../../app/utils/integrations'
+import { getRateLimitedIntegrations, isIntegrationConnected } from '../../../app/utils/integrations'
 
 describe('isIntegrationConnected', () => {
   const integrations = [
@@ -20,5 +20,21 @@ describe('isIntegrationConnected', () => {
   it('returns true for active integrations', () => {
     expect(isIntegrationConnected(integrations, 'whoop')).toBe(true)
     expect(isIntegrationConnected(integrations, 'garmin')).toBe(true)
+  })
+})
+
+describe('getRateLimitedIntegrations', () => {
+  it('returns every rate limited provider, not only Fitbit', () => {
+    const integrations = [
+      { provider: 'withings', syncStatus: 'RATE_LIMITED' },
+      { provider: 'strava', syncStatus: 'SUCCESS' },
+      { provider: 'fitbit', syncStatus: 'RATE_LIMITED' }
+    ]
+
+    expect(getRateLimitedIntegrations(integrations).map((entry) => entry.provider)).toEqual([
+      'withings',
+      'fitbit'
+    ])
+    expect(getRateLimitedIntegrations(undefined)).toEqual([])
   })
 })

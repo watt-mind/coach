@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
 import { generateStructuredAnalysis } from '../gemini'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -7,6 +8,7 @@ import { auditLogRepository } from '../repositories/auditLogRepository'
 import { getUserLocalDate, getUserTimezone } from '../date'
 import { triggerDailyCheckinIfNeeded } from './checkin-service'
 import { checkQuota } from '../quotas/engine'
+import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from '../task-retry'
 import { formatPromptTemperature, formatPromptWeight } from '../ai-prompt-format'
 import {
   getMoodLabel,
@@ -140,14 +142,28 @@ async function saveAnalysisOutcome(
   return isCurrent
 }
 
-export async function analyzeWellness(wellnessId: string, userId: string) {
+export async function analyzeWellness(
+  wellnessId: string,
+  userId: string,
+  context?: TaskAttemptContext
+) {
   // Fetch the wellness record
   const wellness = await prisma.wellness.findUnique({
     where: { id: wellnessId }
   })
 
   if (!wellness) {
-    throw new Error('Wellness record not found')
+    throw new AbortTaskRunError('Wellness record not found')
+  }
+
+  // The row stays PROCESSING between attempts, so another status means that a newer run or an
+  // edit has replaced this run.
+  if (isRetryAttempt(context)) {
+    const { count } = await prisma.wellness.updateMany({
+      where: { id: wellnessId, aiAnalysisStatus: 'PROCESSING' },
+      data: { aiAnalysisStatus: 'PROCESSING' }
+    })
+    if (count === 0) return { success: true, skipped: true, reason: 'SUPERSEDED' }
   }
 
   try {
@@ -430,7 +446,9 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
   } catch (error: any) {
     console.error('Wellness analysis failed:', error)
 
-    await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' })
+    if (!willRetryTask(error, context)) {
+      await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' })
+    }
 
     throw error
   }

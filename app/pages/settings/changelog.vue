@@ -19,7 +19,7 @@
       {{ t('changelog_load_failed') }}
     </div>
 
-    <div v-else class="prose dark:prose-invert max-w-none">
+    <div v-else class="max-w-none">
       <MDC :value="data?.content || ''" :components="{}" />
     </div>
   </UCard>

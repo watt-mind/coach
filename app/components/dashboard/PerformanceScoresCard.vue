@@ -125,9 +125,12 @@
           class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-tight text-center italic"
         >
           {{
-            t('performance_scores_analysis_current', {
-              date: formatScoreDate(profileScores.lastUpdated)
-            })
+            t(
+              profileScores.lastUpdateFailed
+                ? 'performance_scores_analysis_stale'
+                : 'performance_scores_analysis_current',
+              { date: formatScoreDate(profileScores.lastUpdated) }
+            )
           }}
         </p>
       </div>
@@ -226,6 +229,10 @@
     immediate: true,
     watch: [isOnboarded, trainingLoadDisplayMode]
   })
+
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  onTaskCompleted('generate-athlete-profile', () => refreshScores())
+  onTaskFailed('generate-athlete-profile', () => refreshScores())
 
   defineExpose({
     refresh: () => Promise.all([refreshScores(), refreshPmc()])

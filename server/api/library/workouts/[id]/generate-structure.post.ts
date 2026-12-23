@@ -43,7 +43,8 @@ export default defineEventHandler(async (event) => {
   const handle = await dispatchTask(
     'generate-structured-workout',
     {
-      workoutTemplateId: id
+      workoutTemplateId: id,
+      requestedAt: new Date().toISOString()
     },
     {
       tags: runTags,

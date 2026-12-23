@@ -40,6 +40,11 @@ export const userRepository = {
    * 4. Fallback to default (e.g. 200W) if nothing is set.
    */
   async getFtpForDate(userId: string, date: Date): Promise<number> {
+    return (await this.findFtpForDate(userId, date)) ?? 200
+  },
+
+  /** Like getFtpForDate, but null instead of an assumed value when no FTP is known. */
+  async findFtpForDate(userId: string, date: Date): Promise<number | null> {
     // 1. Try to find the most recent workout before or on this date with an FTP
     const workout = await prisma.workout.findFirst({
       where: {
@@ -61,7 +66,7 @@ export const userRepository = {
       select: { ftp: true }
     })
 
-    return user?.ftp || 200 // Default fallback
+    return user?.ftp || null
   },
 
   /**

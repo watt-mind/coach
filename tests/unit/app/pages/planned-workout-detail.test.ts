@@ -185,4 +185,16 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(wrapper.text()).not.toContain('Structure generation running')
     expect(wrapper.text()).toContain('Build Structure')
   })
+
+  it('ejects a workout from its plan through the unlink route', async () => {
+    const wrapper = await mountPage()
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValue({ success: true })
+
+    await (wrapper as any).setupState.ejectWorkout()
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/workouts/planned/${WORKOUT_ID}/unlink`, {
+      method: 'POST'
+    })
+  })
 })

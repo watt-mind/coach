@@ -8,8 +8,6 @@ import type {
   SerializedFuelingWindow
 } from '../server/utils/nutrition-domain'
 
-/** Fallback FTP (watts) used when the athlete has not set one, matching metabolicService's default. */
-const DEFAULT_FTP_WATTS = 250
 /** Fallback intensity factor (0-1) used when a planned workout has no recorded IF. */
 const DEFAULT_INTENSITY_FACTOR = 0.65
 
@@ -129,7 +127,11 @@ export const adjustFuelingPostWorkoutTask = task({
       where: { id: userId },
       select: { ftp: true }
     })
-    const ftp = user?.ftp || DEFAULT_FTP_WATTS
+    const ftp = user?.ftp
+    if (!ftp) {
+      console.log(`No FTP set, so the planned energy is unknown. Skipping delta check.`)
+      return
+    }
     const intensityFactor = planned.workIntensity ?? DEFAULT_INTENSITY_FACTOR
     const plannedKj = calculatePlannedEnergyKj(ftp, intensityFactor, planned.durationSec || 0)
 

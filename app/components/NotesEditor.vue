@@ -252,7 +252,7 @@
             Use standard markdown or the toolbar above. Keyboard shortcuts supported:
             <span class="font-black">CMD+B</span> (Bold),
             <span class="font-black">CMD+I</span> (Italic),
-            <span class="font-black">CMD+ENTER</span> (Save).
+            <span class="font-black">CMD/CTRL+ENTER</span> (Save).
           </p>
         </div>
       </div>
@@ -313,6 +313,12 @@
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[300px]'
+      },
+      // Runs before TipTap's keymap, so Cmd/Ctrl+Enter adds no line break.
+      handleKeyDown: (_view, event) => {
+        if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false
+        if (!saving.value) void saveNotes()
+        return true
       }
     }
   })

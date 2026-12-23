@@ -29,6 +29,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn()
+}))
 vi.mock('../../../../../../server/utils/plan-logic', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/plan-logic')>()),
   shiftPlanDates: vi.fn()

@@ -327,3 +327,23 @@ describe('metric priority demotion against the V2 facts (CW-397)', () => {
     expect(ctx.primaryMetric).toBe('HR')
   })
 })
+
+describe('a ride on which nothing may lead (CW-616)', () => {
+  const ctx = resolveMetricPriorityContext(
+    'PACE_HR_POWER',
+    { avg_speed_ms: 8, avg_hr: 140 },
+    { hrUsable: false, paceUsable: true, paceMayLead: false }
+  )
+
+  it('says pace may not lead instead of calling it unavailable', () => {
+    const prompt = [
+      buildMetricPriorityPromptBlock(ctx),
+      ...buildAnalysisRequestMetricRules(ctx)
+    ].join('\n')
+
+    expect(prompt).toContain('may not lead a ride')
+    expect(prompt).not.toContain('Primary metric PACE is unavailable')
+    expect(prompt).not.toContain('Use PACE as the primary evidence')
+    expect(prompt).not.toContain('No preferred metric')
+  })
+})

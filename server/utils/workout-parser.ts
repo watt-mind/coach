@@ -198,15 +198,23 @@ export const WorkoutParser = {
 
     // 5. Extract Intensity (Power/HR/Pace)
     // Percentage: "50%", "ramp 50-70%", "50-70%"
+    // The label behind the percentage decides; other words on the line are only a fallback.
+    const percentLabel = (match: RegExpMatchArray) => {
+      const behind = text.slice(match.index! + match[0].length).match(/^\s*(lthr|hr|pace)\b/i)
+      const label = behind?.[1] || text.match(/\b(lthr|hr|pace)\b/i)?.[1]
+      return label?.toLowerCase()
+    }
     const rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
     if (rampMatch) {
       const start = parseInt(rampMatch[1] || '0', 10) / 100
       const end = parseInt(rampMatch[2] || '0', 10) / 100
       const isRamp = /^ramp\b/i.test(rampMatch[0] || '')
-      // Assume power by default, but could be HR if LTHR is mentioned
-      if (text.toLowerCase().includes('lthr') || text.toLowerCase().includes('hr')) {
-        step.heartRate = { range: { start, end }, ramp: isRamp, units: 'LTHR' }
-      } else if (text.toLowerCase().includes('pace')) {
+      const label = percentLabel(rampMatch)
+      // Assume power by default. "HR" is a share of the maximum heart rate.
+      if (label === 'lthr' || label === 'hr') {
+        const units = label === 'hr' ? 'HR' : 'LTHR'
+        step.heartRate = { range: { start, end }, ramp: isRamp, units }
+      } else if (label === 'pace') {
         step.pace = { range: { start, end }, ramp: isRamp, units: 'Pace' }
       } else {
         step.power = { range: { start, end }, ramp: isRamp, units: '%' }
@@ -216,9 +224,10 @@ export const WorkoutParser = {
       const pctMatch = text.match(/(\d+)%/i)
       if (pctMatch) {
         const value = parseInt(pctMatch[1] || '0', 10) / 100
-        if (text.toLowerCase().includes('lthr') || text.toLowerCase().includes('hr')) {
-          step.heartRate = { value, units: 'LTHR' }
-        } else if (text.toLowerCase().includes('pace')) {
+        const label = percentLabel(pctMatch)
+        if (label === 'lthr' || label === 'hr') {
+          step.heartRate = { value, units: label === 'hr' ? 'HR' : 'LTHR' }
+        } else if (label === 'pace') {
           step.pace = { value, units: 'Pace' }
         } else {
           step.power = { value, units: '%' }

@@ -2548,10 +2548,8 @@
     if (!workout.value?.id) return
     ejecting.value = true
     try {
-      // Re-use the link API but pass null trainingWeekId
-      await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/link`, {
-        method: 'POST',
-        body: { trainingWeekId: null }
+      await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/unlink`, {
+        method: 'POST'
       })
 
       // Update local state

@@ -88,6 +88,7 @@
   "onboarding_description": "Давайте поможем вам добиться успеха.",
   "onboarding_title": "Добро пожаловать, тренер Уоттс!",
   "performance_scores_analysis_current": "Анализ актуален по состоянию на {date}",
+  "performance_scores_analysis_stale": "Последнее обновление не удалось. Оценки от {date}",
   "performance_scores_empty_message": "Создайте профиль своего спортсмена, чтобы увидеть результаты его выступлений.",
   "performance_scores_header": "Показатели эффективности",
   "performance_scores_load_badge": "Нагрузка",

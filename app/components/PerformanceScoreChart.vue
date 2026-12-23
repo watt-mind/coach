@@ -39,37 +39,37 @@
 
   const scoreData = computed(() => {
     const data = []
-    const colors = []
     const labels = []
 
     if (props.scores.overall != null) {
       labels.push('Overall')
       data.push(props.scores.overall)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.technical != null) {
       labels.push('Technical')
       data.push(props.scores.technical)
-      colors.push('rgb(66, 133, 244)') // Blue
     }
     if (props.scores.effort != null) {
       labels.push('Effort')
       data.push(props.scores.effort)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.pacing != null) {
       labels.push('Pacing')
       data.push(props.scores.pacing)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.execution != null) {
       labels.push('Execution')
       data.push(props.scores.execution)
-      colors.push('rgb(52, 168, 83)') // Green
     }
 
-    return { labels, data, colors }
+    return { labels, data }
   })
+
+  // One neutral hue: the bars show magnitude. Green, amber and red mean severity in
+  // the status pills beside this chart, so the bars use none of them.
+  const barColor = computed(() =>
+    colorMode.value === 'dark' ? 'rgb(161, 161, 170)' : 'rgb(82, 82, 91)'
+  )
 
   const hasScores = computed(() => {
     return Object.values(props.scores).some((score) => score != null && score !== undefined)
@@ -80,7 +80,7 @@
     datasets: [
       {
         data: scoreData.value.data,
-        backgroundColor: scoreData.value.colors,
+        backgroundColor: barColor.value,
         borderRadius: 6,
         barThickness: 40
       }

@@ -1928,6 +1928,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                     : [])
                 ],
                 existingMemories: existingMemories.map((memory) => ({
+                  id: memory.id,
                   scope: memory.scope,
                   content: memory.content
                 })),

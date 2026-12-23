@@ -1,5 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -14,6 +14,18 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import {
+  BACKGROUND_AI_RETRY,
+  isRetryAttempt,
+  type TaskAttemptContext
+} from '../server/utils/task-retry'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  getStartableAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 interface NutritionAnalysis {
   type: string
@@ -257,17 +269,34 @@ const nutritionAnalysisSchema = {
   required: ['type', 'title', 'executive_summary', 'data_completeness', 'sections', 'scores']
 }
 
-export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
+export async function runAnalyzeNutrition(
+  payload: { nutritionId: string },
+  context?: TaskAttemptContext
+) {
   const { nutritionId } = payload
 
   logger.log('Starting nutrition analysis', { nutritionId })
 
   try {
+    if (
+      isRetryAttempt(context) &&
+      !(await nutritionRepository.updateAnalysis(
+        nutritionId,
+        getStartableAnalysisStatuses(context),
+        {
+          aiAnalysisStatus: 'PROCESSING'
+        }
+      ))
+    ) {
+      logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+      return SUPERSEDED_RUN_RESULT
+    }
+
     // Fetch the nutrition record
     const nutrition = await nutritionRepository.getByIdInternal(nutritionId)
 
     if (!nutrition) {
-      throw new Error('Nutrition record not found')
+      throw new AbortTaskRunError('Nutrition record not found')
     }
 
     const timezone = await getUserTimezone(nutrition.userId)
@@ -330,8 +359,10 @@ export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
       throw quotaError
     }
 
-    // Update nutrition status to PROCESSING
-    await nutritionRepository.updateStatus(nutritionId, 'PROCESSING')
+    // Update nutrition status to PROCESSING (a later attempt has done so above)
+    if (!isRetryAttempt(context)) {
+      await nutritionRepository.updateStatus(nutritionId, 'PROCESSING')
+    }
 
     logger.log('Nutrition data fetched', {
       nutritionId,
@@ -353,6 +384,7 @@ export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
         nutritionId,
         userId: nutrition.userId
       })
+      await nutritionRepository.updateStatus(nutritionId, 'NOT_STARTED')
       return {
         success: true,
         skipped: true,
@@ -402,7 +434,7 @@ export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
     })
 
     // Save both formats to the database, including scores and explanations
-    await nutritionRepository.update(nutritionId, {
+    const saved = await nutritionRepository.updateAnalysis(nutritionId, ANALYSIS_RESULT_STATUSES, {
       aiAnalysis: markdownAnalysis,
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',
@@ -420,6 +452,10 @@ export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
       hydrationStatusExplanation: structuredAnalysis.scores?.hydration_explanation,
       timingOptimizationExplanation: structuredAnalysis.scores?.quality_explanation
     })
+    if (!saved) {
+      logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+      return SUPERSEDED_RUN_RESULT
+    }
 
     logger.log('Analysis saved to database')
 
@@ -433,9 +469,13 @@ export async function runAnalyzeNutrition(payload: { nutritionId: string }) {
     logger.error('Error analyzing nutrition', { error, nutritionId })
 
     if (nutritionId) {
-      await nutritionRepository.updateStatus(nutritionId, 'FAILED').catch((statusError) => {
-        logger.warn('Failed to mark nutrition analysis as FAILED', { nutritionId, statusError })
-      })
+      await nutritionRepository
+        .updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context), {
+          aiAnalysisStatus: getFailedAttemptStatus(error, context)
+        })
+        .catch((statusError) => {
+          logger.warn('Failed to store the failed nutrition analysis', { nutritionId, statusError })
+        })
     }
 
     throw error
@@ -446,10 +486,11 @@ registerTaskHandler('analyze-nutrition', runAnalyzeNutrition)
 
 export const analyzeNutritionTask = task({
   id: 'analyze-nutrition',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300,
   queue: userAnalysisQueue,
-  run: async (payload: { nutritionId: string }) => {
-    return runAnalyzeNutrition(payload)
+  run: async (payload: { nutritionId: string }, context) => {
+    return runAnalyzeNutrition(payload, context)
   }
 })
 

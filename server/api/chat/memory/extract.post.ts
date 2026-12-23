@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
     roomId,
     messages: [{ role: 'user', content: text }],
     existingMemories: existingMemories.map((memory) => ({
+      id: memory.id,
       scope: memory.scope,
       content: memory.content
     })),

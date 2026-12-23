@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getRouterParam', () => 'template')
+
+// Stands in for the database: plans, a user row lock, and rollback of failed transactions.
+const db = vi.hoisted(() => {
+  const state = {
+    plans: [] as any[],
+    created: [] as any[],
+    lock: Promise.resolve(),
+    failCreate: false
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 1))
+  const client = {
+    trainingPlan: {
+      findFirst: vi.fn(),
+      findMany: async () => {
+        await tick()
+        return state.plans.filter((p) => p.status === 'ACTIVE').map((p) => ({ ...p }))
+      },
+      create: async ({ data }: any) => {
+        await tick()
+        if (state.failCreate) throw new Error('clone failed')
+        state.created.push(data)
+        const plan = { id: `plan-${state.plans.length}`, status: data.status, isTemplate: false }
+        state.plans.push(plan)
+        return plan
+      },
+      updateMany: async ({ where, data }: any) => {
+        await tick()
+        for (const p of state.plans) {
+          if (p.status === where.status && p.id !== where.id.not) Object.assign(p, data)
+        }
+      }
+    },
+    plannedWorkout: { updateMany: vi.fn(), deleteMany: vi.fn() }
+  }
+  const prisma = {
+    ...client,
+    $transaction: async (run: any) => {
+      let release = () => {}
+      const $queryRaw = async () => {
+        const previous = state.lock
+        state.lock = new Promise((resolve) => (release = resolve))
+        await previous
+      }
+      const before = structuredClone(state.plans)
+      try {
+        return await run({ ...client, $queryRaw })
+      } catch (error) {
+        state.plans = before
+        throw error
+      } finally {
+        release()
+      }
+    }
+  }
+  return { state, prisma }
+})
+
+vi.mock('../../../../../server/utils/db', () => ({ prisma: db.prisma }))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({ ftp: 200 })) }
+}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+
+const activate = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
+const event = { body: { startDate: '2026-01-05' } }
+
+const structuredWorkout = {
+  steps: [
+    { type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' }, name: 'Steady' }
+  ]
+}
+
+function template(workouts: any[]) {
+  db.prisma.trainingPlan.findFirst.mockResolvedValue({
+    id: 'template',
+    isTemplate: true,
+    status: 'ACTIVE',
+    name: 'Base',
+    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+  })
+}
+
+const activePlans = () => db.state.plans.filter((p) => p.status === 'ACTIVE').map((p) => p.id)
+
+describe('activating a template', () => {
+  beforeEach(() => {
+    Object.assign(db.state, {
+      plans: [{ id: 'current', status: 'ACTIVE', isTemplate: false }],
+      created: [],
+      lock: Promise.resolve(),
+      failCreate: false
+    })
+    template([])
+  })
+
+  it('keeps the current plan when the template cannot be copied', async () => {
+    db.state.failCreate = true
+    await expect(activate(event)).rejects.toThrow('clone failed')
+    expect(activePlans()).toEqual(['current'])
+  })
+
+  it('leaves one active plan after two simultaneous requests', async () => {
+    await Promise.all([activate(event), activate(event)])
+    expect(db.state.plans).toHaveLength(3)
+    expect(activePlans()).toHaveLength(1)
+  })
+
+  it('copies the load of each workout', async () => {
+    const load = { durationSec: 3600, distanceMeters: 30000, tss: 85 }
+    template([
+      { dayIndex: 0, title: 'Structured', type: 'Ride', ...load, structuredWorkout },
+      { dayIndex: 1, title: 'Without TSS', type: 'Ride', ...load, tss: null, structuredWorkout },
+      { dayIndex: 2, title: 'Note only', type: 'Ride', ...load, workIntensity: 0.7 }
+    ])
+
+    await activate(event)
+
+    const [structured, estimated, plain] =
+      db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(structured).toMatchObject(load)
+    expect(estimated.tss).toBeCloseTo(49, 0)
+    expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
+  })
+})

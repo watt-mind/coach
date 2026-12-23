@@ -66,6 +66,7 @@ describe('download power units', () => {
 
   it.each([
     [{ range: { start: 0, end: 150 }, ramp: true, units: 'w' }, 1001, 1150],
+    [{ range: { start: 200, end: 100 }, ramp: true, units: 'w' }, 1100, 1200],
     [{ value: 5, units: 'w' }, 1001, 1015],
     [{ range: { start: 0, end: 0 }, units: 'w' }, 0, 0],
     [{ range: { start: 1100, end: 1200 }, units: 'w' }, 2100, 2200]

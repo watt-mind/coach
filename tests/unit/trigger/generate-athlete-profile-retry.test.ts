@@ -90,6 +90,8 @@ describe('athlete profile generation retry (CW-1052)', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(mocks.generate).toHaveBeenCalledTimes(2)
+    // Both attempts together stay inside the task's 600s limit.
+    expect(mocks.generate.mock.calls.map((call) => call[3].timeoutMs)).toEqual([270_000, 270_000])
     expect(statuses()).toEqual(['PROCESSING', 'COMPLETED'])
   })
 

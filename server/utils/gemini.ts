@@ -125,8 +125,8 @@ function normalizeAiSdkUsage(usage?: AiSdkUsage) {
  * Note on where retries live. There are already two retry layers around every
  * call in this file:
  *   1. the AI SDK's in-process retry (`maxRetries` below), and
- *   2. Trigger.dev's task-level retry (`trigger.config.ts`: maxAttempts 3,
- *      backoff 1s -> 10s), which re-runs the whole task.
+ *   2. the task-level retry, which re-runs the whole task: 3 attempts, spread over several
+ *      minutes for background analysis (`BACKGROUND_AI_RETRY`) and seconds otherwise.
  * This module deliberately does NOT add a third. `generateStructuredAnalysis` is
  * shared by ~45 call sites including synchronous HTTP handlers, so a deferral or
  * long backoff here would hang user-facing requests; and stacking retry layers
@@ -163,6 +163,9 @@ export const GEMINI_CONNECT_TIMEOUT_MS = 10_000
 
 /**
  * Overall per-call timeout, in ms.
+ *
+ * This is one deadline for the whole call: all `maxRetries` attempts and the waits between
+ * them share it. A caller's `timeoutMs` has to cover every attempt it allows.
  *
  * 240s. Previously there was effectively NO bound at all on `generateObject`:
  * `trackingContext.timeoutMs` was opt-in, none of the four tasks in the incident
@@ -392,12 +395,9 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
  * `consoleLoggingIntegration` with `enableLogs`); the Trigger worker does NOT, since
  * `trigger/init.ts` initialises Sentry with `defaultIntegrations: false`.
  *
- * What this does NOT do (CW-328): it does not change Sentry *issue* grouping. The error is
- * rethrown unchanged, so issues still group by call site, and grouping them apart would
- * mean throwing distinct error types — a behavioural change across every call site.
- * The queryable, works-everywhere signal is `LlmUsage.errorType`; the prefix is the human
- * one. To get the classification into Sentry proper, tag it in the single
- * `tasks.onFailure` hook in `trigger/init.ts` from the error properties set below.
+ * This does not change Sentry *issue* grouping: the error is rethrown unchanged, so issues
+ * still group by call site. `LlmUsage.errorType` and the `gemini_error_type` tag on task
+ * failures are what relate them.
  *
  * The original error is rethrown unchanged by callers: dozens of call sites already catch
  * these, so this deliberately does not wrap or re-type the error, only annotate it.
@@ -431,10 +431,8 @@ function reportGeminiFailure(params: {
   // re-classifying, and without this module depending on a Sentry SDK (it is bundled into
   // both the Nitro server and the Trigger.dev worker).
   //
-  // NOTE: these properties are NOT captured by Sentry today — no `extraErrorDataIntegration`
-  // is registered, and Sentry does not serialise arbitrary own properties of an Error by
-  // default (the Trigger worker disables default integrations entirely). They exist so the
-  // `tasks.onFailure` hook in `trigger/init.ts` can promote them to Sentry tags in one line.
+  // Sentry does not serialise arbitrary own properties of an Error by default. The task failure
+  // handlers of both job drivers turn the class into a tag (see `gemini-error-tag.ts`).
   try {
     Object.assign(params.error, {
       geminiErrorType: classification.type,

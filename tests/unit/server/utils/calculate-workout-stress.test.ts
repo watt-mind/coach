@@ -3,7 +3,9 @@ import { prisma } from '../../../../server/utils/db'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import {
   calculateWorkoutStress,
+  previewStressRecalculation,
   recalculateStressAfterDate,
+  recalculateStressAfterMove,
   recalculateStressAfterRecentChanges
 } from '../../../../server/utils/calculate-workout-stress'
 import { normalizeTSS } from '../../../../server/utils/normalize-tss'
@@ -323,4 +325,36 @@ describe('calculate-workout-stress', () => {
     expect(loads('evening')).toEqual(afterDays(zero, [70]))
     expect(loads('later')).toEqual(afterDays(zero, [70, 0, 0, 50]))
   })
+
+  it('previews a recalculation without writing', async () => {
+    add('base', '2026-03-01', 50, base)
+    add('x', '2026-03-02', 70, stale)
+
+    const preview = await previewStressRecalculation('user-1', new Date('2026-03-02'))
+
+    expect(preview).toMatchObject({ ...afterDays(base, [70]), changedCount: 1 })
+    expect(loads('x')).toEqual(stale)
+    expect(db.bulkUpdates).toBe(0)
+  })
+
+  it('recalculates from the old day when a workout moves to a later one', async () => {
+    add('base', '2026-03-01', 50, base)
+    add('between', '2026-03-03', 40, stale)
+    add('moved', '2026-03-05', 70, stale)
+
+    await recalculateStressAfterMove('user-1', new Date('2026-03-02'), new Date('2026-03-05'))
+
+    expect(loads('between')).toEqual(afterDays(base, [0, 40]))
+  })
+
+  it.each(['2026-03-05T20:00:00.000Z', '2026-03-08T12:00:00.000Z'])(
+    'leaves a move from %s to the same or an earlier day to the new day',
+    async (previous) => {
+      add('moved', '2026-03-05', 70, stale)
+
+      await recalculateStressAfterMove('user-1', new Date(previous), new Date('2026-03-05'))
+
+      expect(db.bulkUpdates).toBe(0)
+    }
+  )
 })

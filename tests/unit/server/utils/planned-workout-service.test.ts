@@ -155,6 +155,7 @@ describe('movePlannedWorkoutForUser fueling', () => {
       date: monday
     } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    vi.mocked(prisma.$transaction).mockResolvedValue([])
 
     await movePlannedWorkoutForUser('user-1', 'w1', '2026-07-14T00:00:00.000Z')
 
@@ -214,5 +215,69 @@ describe('queueMovedPlannedWorkouts', () => {
     })
     expect(queueSyncOperation).toHaveBeenCalledTimes(2)
     logged.mockRestore()
+  })
+})
+
+describe('movePlannedWorkoutForUser sync', () => {
+  const monday = new Date('2026-07-13T00:00:00.000Z')
+  const move = async (options: { settings?: any; date?: string } = {}) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../server/utils/db')
+    const { isIntervalsEventId } = await import('../../../../server/utils/intervals')
+    const { queueSyncOperation } = await import('../../../../server/utils/intervals-sync')
+    const { movePlannedWorkoutForUser } =
+      await import('../../../../server/utils/planned-workout-service')
+    vi.mocked(isIntervalsEventId).mockImplementation(((id: string) => /^\d+$/.test(id)) as any)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'w1',
+      userId: 'user-1',
+      date: monday
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'w2' } as any)
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({
+      settings: options.settings ?? {}
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'w1', externalId: '101', title: 'One' }
+    ] as any)
+    const tx = {
+      integration: prisma.integration,
+      plannedWorkout: {
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        findMany: vi.fn(async () => [
+          { id: 'w1', externalId: '101' },
+          { id: 'w2', externalId: 'ai_gen_2' }
+        ])
+      }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(tx))
+    await movePlannedWorkoutForUser('user-1', 'w1', options.date ?? '2026-07-14')
+    vi.mocked(isIntervalsEventId).mockImplementation((() => false) as any)
+    return { tx, queueSyncOperation }
+  }
+
+  it('marks and queues the published workouts of a move', async () => {
+    const { tx, queueSyncOperation } = await move()
+    expect(tx.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ['w1', 'w2'] }, userId: 'user-1' } })
+    )
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ['w1'] } },
+      data: { syncStatus: 'PENDING', modifiedLocally: true }
+    })
+    expect(queueSyncOperation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ entityId: 'w1', operation: 'UPDATE' })
+    )
+  })
+
+  it.each([
+    ['sync is off', { settings: { importPlannedWorkouts: false } }],
+    ['the day is unchanged', { date: '2026-07-13' }]
+  ])('only writes dates when %s', async (_name, options) => {
+    const { tx, queueSyncOperation } = await move(options)
+    expect(tx.plannedWorkout.update).toHaveBeenCalled()
+    expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    expect(queueSyncOperation).not.toHaveBeenCalled()
   })
 })

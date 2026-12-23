@@ -88,6 +88,7 @@
   "onboarding_description": "Permítanos ayudarle a alcanzar el éxito.",
   "onboarding_title": "Bienvenido a Coach Watts",
   "performance_scores_analysis_current": "Análisis actualizado a partir del {date}",
+  "performance_scores_analysis_stale": "La última actualización falló. Puntuaciones del {date}",
   "performance_scores_empty_message": "Genera tu perfil de atleta para ver puntuaciones de rendimiento.",
   "performance_scores_header": "Puntuaciones de rendimiento",
   "performance_scores_load_badge": "Carga",

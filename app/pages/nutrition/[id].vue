@@ -462,7 +462,7 @@
                     color="neutral"
                     icon="i-heroicons-arrow-path"
                     size="xs"
-                    :loading="analyzingNutrition"
+                    :loading="isAnalyzingNutrition"
                     @click="
                       () => {
                         void analyzeNutrition()
@@ -524,13 +524,19 @@
                 </div>
               </template>
               <div class="flex flex-col items-center justify-center py-8 text-center space-y-4">
+                <p
+                  v-if="nutrition.aiAnalysisStatus === 'FAILED' && !isAnalyzingNutrition"
+                  class="text-sm font-bold text-error-500 max-w-md"
+                >
+                  {{ t('detail_analyze_failed_title') }}
+                </p>
                 <p class="text-sm text-gray-500 dark:text-gray-400 max-w-md">
                   {{ t('detail_analyze_empty_desc') }}
                 </p>
                 <UButton
                   color="primary"
                   icon="i-heroicons-sparkles"
-                  :loading="analyzingNutrition"
+                  :loading="isAnalyzingNutrition"
                   @click="
                     () => {
                       void analyzeNutrition()
@@ -579,6 +585,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
     mapNutritionToTimeline,
@@ -611,6 +618,11 @@
   const partialLoadWarning = ref(false)
   const generatingPlan = ref(false)
   const analyzingNutrition = ref(false)
+  const isAnalyzingNutrition = computed(
+    () =>
+      analyzingNutrition.value ||
+      isAnalysisProcessing(nutrition.value?.aiAnalysisStatus, nutrition.value?.updatedAt)
+  )
 
   const showItemModal = ref(false)
   const showAiModal = ref(false)
@@ -1059,8 +1071,9 @@
     })
   })
 
-  onTaskFailed('analyze-nutrition', (run) => {
+  onTaskFailed('analyze-nutrition', async (run) => {
     analyzingNutrition.value = false
+    await fetchData()
     toast.add({
       title: t.value('detail_analyze_failed_title'),
       description: run.error?.message || t.value('detail_analyze_error_desc'),

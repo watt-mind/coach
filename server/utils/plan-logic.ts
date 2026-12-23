@@ -10,14 +10,15 @@ import { prisma } from './db'
  * @param daysDelta The number of days to shift (positive or negative)
  * @param tx Transaction to run in. Pass it when the shift belongs to a larger write;
  *   without it the shift runs in a transaction of its own.
+ * @returns The ids of the shifted weeks. Pass their workouts to `markMovedPlannedWorkouts`.
  */
 export async function shiftPlanDates(
   planId: string,
   fromOrder: number,
   daysDelta: number,
   tx?: Prisma.TransactionClient
-): Promise<void> {
-  if (daysDelta === 0) return
+): Promise<string[]> {
+  if (daysDelta === 0) return []
   if (!tx) {
     return prisma.$transaction((ownTx) => shiftPlanDates(planId, fromOrder, daysDelta, ownTx))
   }
@@ -70,7 +71,9 @@ export async function shiftPlanDates(
         shiftedWeekIds
       )
     }
+    return shiftedWeekIds
   }
+  return []
 }
 
 // calculateWeekTargets moved to server/utils/plans/week-targets.ts (CW-318),

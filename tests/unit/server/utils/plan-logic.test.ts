@@ -87,7 +87,7 @@ describe('Plan Logic Utils', () => {
         trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) }
       }
 
-      await shiftPlanDates('plan1', 1, 7, tx as any)
+      await expect(shiftPlanDates('plan1', 1, 7, tx as any)).resolves.toEqual(['week1'])
 
       expect(tx.$executeRawUnsafe).toHaveBeenCalledTimes(3)
       expect(prisma.$transaction).not.toHaveBeenCalled()

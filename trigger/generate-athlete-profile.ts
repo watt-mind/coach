@@ -37,6 +37,12 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 // Athlete Profile schema for structured JSON output.
 //
@@ -77,6 +83,8 @@ import { registerTaskHandler } from '../server/utils/task-registry'
 //
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.
+
+const ATHLETE_PROFILE_AI_TIMEOUT_MS = 270_000
 
 /**
  * Local factory for the four `*_explanation_json` blocks under
@@ -461,7 +469,10 @@ export const athleteProfileSchema = {
   ]
 }
 
-export async function runGenerateAthleteProfile(payload: { userId: string; reportId: string }) {
+export async function runGenerateAthleteProfile(
+  payload: { userId: string; reportId: string },
+  context?: TaskAttemptContext
+) {
   const { userId, reportId } = payload
 
   logger.log('Starting athlete profile generation', { userId, reportId })
@@ -482,10 +493,7 @@ export async function runGenerateAthleteProfile(payload: { userId: string; repor
   }
 
   // Update report status
-  await prisma.report.update({
-    where: { id: reportId },
-    data: { status: 'PROCESSING' }
-  })
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)
@@ -912,11 +920,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
-        entityId: reportId
+        entityId: reportId,
+        // Two of these must fit in the task's 600s limit.
+        timeoutMs: ATHLETE_PROFILE_AI_TIMEOUT_MS
       })
 
     // The model sometimes loops inside one string and returns truncated JSON. One more attempt
-    // only: each is bounded by the 240s request timeout and both must fit in `maxDuration`.
+    // only: each is bounded by its request timeout and both must fit in `maxDuration`.
     const profileJson = await generateProfile().catch((error) => {
       if (!NoObjectGeneratedError.isInstance(error)) throw error
       logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
@@ -992,10 +1002,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
   } catch (error) {
     logger.error('Error generating athlete profile', { error })
 
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'FAILED' }
-    })
+    await failReportAttempt(reportId, error, context)
 
     throw error
   }
@@ -1005,9 +1012,10 @@ registerTaskHandler('generate-athlete-profile', runGenerateAthleteProfile)
 
 export const generateAthleteProfileTask = task({
   id: 'generate-athlete-profile',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
-    return runGenerateAthleteProfile(payload)
+  run: async (payload: { userId: string; reportId: string }, context) => {
+    return runGenerateAthleteProfile(payload, context)
   }
 })

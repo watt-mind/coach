@@ -25,12 +25,11 @@ export function buildResolvedCoachStartPage(profile: any) {
       intro:
         startSettings.intro ||
         'Learn how this coach works, answer a few intake questions, and send a coaching request.',
-      submitLabel: startSettings.submitLabel || 'Submit coaching request',
-      loginLabel: startSettings.loginLabel || 'Continue to create account',
-      successTitle: startSettings.successTitle || 'Request submitted',
-      successMessage:
-        startSettings.successMessage ||
-        'Your request is now pending coach approval. You will be able to continue once the coach reviews it.'
+      // Left empty when the coach has not written their own, so the page can translate them.
+      submitLabel: startSettings.submitLabel || null,
+      loginLabel: startSettings.loginLabel || null,
+      successTitle: startSettings.successTitle || null,
+      successMessage: startSettings.successMessage || null
     },
     sections: getVisibleStartSections(profile),
     introBody:

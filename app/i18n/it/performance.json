@@ -70,5 +70,9 @@
   "workout_pacing_full": "Strategia di andatura",
   "workout_pacing_title": "Ritmo",
   "workout_technical_full": "Esecuzione tecnica",
-  "workout_technical_title": "Tecnico"
+  "workout_technical_title": "Tecnico",
+  "zone_chart_empty": "Nessun tempo in zona in questo periodo. Il grafico richiede allenamenti con potenza o frequenza cardiaca registrate secondo per secondo; le voci manuali o solo riassuntive non vengono conteggiate.",
+  "zone_chart_hr_zones_missing": "Le zone di frequenza cardiaca richiedono la tua frequenza massima o di soglia. Impostane una nelle impostazioni sport.",
+  "zone_chart_no_power": "Nessun dato di potenza in questo periodo. Passa alla frequenza cardiaca o sincronizza allenamenti con misuratore di potenza.",
+  "zone_chart_no_hr": "Nessun dato di frequenza cardiaca in questo periodo. Passa alla potenza o sincronizza allenamenti con cardiofrequenzimetro."
 }

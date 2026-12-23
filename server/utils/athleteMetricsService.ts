@@ -8,6 +8,21 @@ import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
 
+/** Whether the pace zones can be rebuilt: there are none, or they match the old pace. */
+function hasCalculatedPaceZones(profile: { paceZones?: unknown; thresholdPace?: number | null }) {
+  const stored = profile.paceZones
+  if (!Array.isArray(stored) || stored.length === 0) return true
+  const calculated = calculatePaceZones(profile.thresholdPace ?? null)
+  return (
+    stored.length === calculated.length &&
+    stored.every(
+      (zone: any, i) =>
+        Math.abs(Number(zone?.min) - calculated[i]!.min) < 0.05 &&
+        Math.abs(Number(zone?.max) - calculated[i]!.max) < 0.05
+    )
+  )
+}
+
 export const athleteMetricsService = {
   /**
    * Update athlete metrics (FTP, Weight, Max HR) and automatically recalculate zones.
@@ -275,7 +290,6 @@ export const athleteMetricsService = {
     if (metric === 'FTP') {
       userUpdateData.ftp = Math.round(newValue)
       sportUpdateData.ftp = Math.round(newValue)
-      sportUpdateData.powerZones = calculatePowerZones(Math.round(newValue))
     } else if (metric === 'LTHR') {
       userUpdateData.lthr = Math.round(newValue)
       sportUpdateData.lthr = Math.round(newValue)
@@ -286,7 +300,6 @@ export const athleteMetricsService = {
       // Recommendations carry s/km; sport settings store m/s.
       const speed = 1000 / newValue
       sportUpdateData.thresholdPace = speed
-      sportUpdateData.paceZones = calculatePaceZones(speed)
     }
 
     if (Object.keys(userUpdateData).length > 0) {
@@ -319,12 +332,20 @@ export const athleteMetricsService = {
     }
 
     for (const profile of profilesToUpdate.values()) {
-      // HR zones depend on the other threshold, which can differ per profile.
-      const data = { ...sportUpdateData }
-      if (metric === 'LTHR') {
-        data.hrZones = calculateHrZones(data.lthr, profile.maxHr ?? user.maxHr)
-      } else if (metric === 'MAX_HR') {
-        data.hrZones = calculateHrZones(profile.lthr ?? user.lthr, data.maxHr)
+      // Calculated zones follow the new threshold; custom zones are kept. HR zones depend on
+      // the other threshold too, which a profile may leave to the athlete's own.
+      const current =
+        metric === 'FTP'
+          ? profile
+          : { ...profile, lthr: profile.lthr ?? user.lthr, maxHr: profile.maxHr ?? user.maxHr }
+      const zones = resolveZonesForUpdate(current, sportUpdateData)
+      const data = {
+        ...sportUpdateData,
+        ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
+        ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
+      }
+      if (metric === 'THRESHOLD_PACE' && hasCalculatedPaceZones(profile)) {
+        data.paceZones = calculatePaceZones(data.thresholdPace)
       }
 
       await prisma.sportSettings.update({

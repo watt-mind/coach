@@ -13,6 +13,7 @@ import {
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 interface TrendAnalysisSection {
   executive_summary: string
@@ -509,6 +510,7 @@ registerTaskHandler('generate-score-explanations', runGenerateScoreExplanations)
 
 export const generateScoreExplanationsTask = task({
   id: 'generate-score-explanations',
+  retry: BACKGROUND_AI_RETRY,
   // Up to 8 AI calls in a row, each bounded by the 240s request timeout.
   maxDuration: 2100,
   queue: userReportsQueue,

@@ -2,6 +2,7 @@ import { tasks } from '@trigger.dev/sdk/v3'
 import * as Sentry from '@sentry/node'
 import { failStructureGenerationTaskFromPayload } from '../server/utils/structure-generation-run-lifecycle'
 import { shouldReportIntegrationErrorToSentry } from '../server/utils/integration-errors'
+import { getGeminiErrorTags } from '../server/utils/gemini-error-tag'
 
 const sentryEnabled = process.env.NODE_ENV === 'production' || process.env.SENTRY_ENABLED === 'true'
 
@@ -35,6 +36,7 @@ tasks.onFailure(async ({ payload, error, ctx }) => {
   }
 
   Sentry.captureException(error, {
+    tags: getGeminiErrorTags(error),
     extra: {
       payload,
       ctx

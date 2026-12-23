@@ -542,11 +542,7 @@
                             : 'bg-primary-600 text-white rounded-tr-none'
                         "
                       >
-                        <MDC
-                          :value="comment.content"
-                          class="prose prose-sm max-w-none"
-                          :class="!comment.isAdmin ? 'prose-invert' : 'dark:prose-invert'"
-                        />
+                        <MDC :value="comment.content" class="max-w-none" />
                       </div>
                       <div class="mt-1 flex items-center justify-between">
                         <div v-if="comment.isAdmin">

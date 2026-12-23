@@ -432,6 +432,38 @@ describe('workoutStreamRepository', () => {
     })
   })
 
+  describe('findSeriesByWorkoutIds', () => {
+    const probe = (workoutId: string, hasData: boolean) => ({ workoutId, hasData })
+
+    it('reads only the named series, from the table that holds usable data', async () => {
+      vi.mocked(prisma.$queryRaw)
+        .mockResolvedValueOnce([probe('w-v2', true), probe('w-empty', false)])
+        .mockResolvedValueOnce([probe('w-v1', true)])
+      workoutStreamV2.findMany.mockResolvedValue([{ workoutId: 'w-v2', watts: [200] }])
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+        { workoutId: 'w-v1', watts: [180] }
+      ] as any)
+
+      const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+        ['w-v2', 'w-v1', 'w-empty'],
+        ['time', 'watts', 'distance']
+      )
+
+      const select = { workoutId: true, time: true, watts: true, distance: true }
+      expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
+        where: { workoutId: { in: ['w-v2'] } },
+        select
+      })
+      expect(prisma.workoutStream.findMany).toHaveBeenCalledWith({
+        where: { workoutId: { in: ['w-v1'] } },
+        select
+      })
+      expect([...streams.keys()]).toEqual(['w-v2', 'w-v1'])
+      expect(streams.get('w-v2')).toMatchObject({ watts: [200], heartrate: null })
+      expect(streams.get('w-v1')).toMatchObject({ watts: [180] })
+    })
+  })
+
   describe('findWattsByWorkoutIds', () => {
     beforeEach(() => {
       workoutStreamV2.findMany.mockResolvedValue([])

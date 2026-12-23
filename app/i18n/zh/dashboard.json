@@ -88,6 +88,7 @@
   "onboarding_description": "让我们助你走向成功。",
   "onboarding_title": "欢迎来到沃茨教练的频道",
   "performance_scores_analysis_current": "分析截至{date}",
+  "performance_scores_analysis_stale": "上次更新失败。评分日期：{date}",
   "performance_scores_empty_message": "生成您的运动员档案以查看表现评分。",
   "performance_scores_header": "绩效分数",
   "performance_scores_load_badge": "加载",

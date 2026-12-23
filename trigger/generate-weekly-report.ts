@@ -29,6 +29,12 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 /**
  * Analysis schema for structured JSON output.
@@ -62,18 +68,16 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
 
 export const generateWeeklyReportTask = task({
   id: 'generate-weekly-report',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
+  run: async (payload: { userId: string; reportId: string }, context) => {
     const { userId, reportId } = payload
 
     logger.log('Starting weekly report generation', { userId, reportId })
 
     // Update report status
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'PROCESSING' }
-    })
+    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
       // Calculate date range (last 7 days / previous week) based on user timezone
@@ -292,12 +296,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
     } catch (error) {
       logger.error('Error generating report', { error })
 
-      await prisma.report.update({
-        where: { id: reportId },
-        data: {
-          status: 'FAILED'
-        }
-      })
+      await failReportAttempt(reportId, error, context)
 
       throw error
     }

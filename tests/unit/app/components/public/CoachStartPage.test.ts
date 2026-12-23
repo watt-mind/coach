@@ -5,6 +5,12 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, reactive, ref, shallowRef } from 'vue'
 import CoachStartPage from '../../../../../app/components/public/CoachStartPage.vue'
+import en from '../../../../../app/i18n/en/public-coach.json'
+
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tolgee/vue')>()),
+  useTranslate: () => ({ t: ref((key: keyof typeof en) => en[key]) })
+}))
 
 const { toastAdd } = vi.hoisted(() => ({ toastAdd: vi.fn() }))
 

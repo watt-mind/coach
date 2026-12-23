@@ -9,6 +9,14 @@
       <p class="text-gray-500">No training data found for this period.</p>
     </div>
 
+    <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">
+      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
+      <p class="max-w-md mx-auto text-gray-500">{{ t('zone_chart_empty') }}</p>
+      <p v-if="!hasHrZones" class="max-w-md mx-auto mt-2 text-gray-500">
+        {{ t('zone_chart_hr_zones_missing') }}
+      </p>
+    </div>
+
     <div v-else class="space-y-4">
       <div class="flex items-center gap-2">
         <UButton
@@ -20,7 +28,7 @@
           class="font-black uppercase text-[10px] tracking-widest px-3"
           @click="
             () => {
-              selectedType = type
+              chosenType = type
             }
           "
         >
@@ -28,12 +36,16 @@
         </UButton>
       </div>
 
-      <div class="h-64 relative">
+      <p v-if="!hasData[selectedType]" class="h-64 content-center text-center text-gray-500">
+        {{ t(noDataKey) }}
+      </p>
+
+      <div v-else class="h-64 relative">
         <Bar :data="chartData" :options="chartOptions" :plugins="plugins" :height="256" />
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
+      <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
           <div class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
           <span class="text-[9px] text-gray-500 font-black uppercase tracking-tighter">{{
@@ -46,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -87,7 +100,8 @@
     ...props.settings
   }))
 
-  const selectedType = ref<'power' | 'hr'>('power')
+  const { t } = useTranslate('performance')
+  const chosenType = ref<'power' | 'hr' | null>(null)
 
   const { data, pending, refresh } = await useFetch<WeeklyZonesResponse, Error, string & {}>(
     '/api/analytics/weekly-zones',
@@ -106,6 +120,25 @@
       refresh()
     }
   )
+
+  // Every week of the period is returned, with zeros where nothing was recorded.
+  const hasData = computed(() => ({
+    power: Boolean(data.value?.weeks?.some((w) => w.powerZones.some((v) => v > 0))),
+    hr: Boolean(data.value?.weeks?.some((w) => w.hrZones.some((v) => v > 0)))
+  }))
+
+  // Without zones, threshold or max heart rate, recordings can't be sorted into zones.
+  const hasHrZones = computed(() => Boolean(data.value?.zoneLabels?.hr?.length))
+
+  // Power first, unless only heart rate was recorded and the athlete has not chosen.
+  const selectedType = computed(
+    () => chosenType.value ?? (!hasData.value.power && hasData.value.hr ? 'hr' : 'power')
+  )
+
+  const noDataKey = computed(() => {
+    if (selectedType.value === 'power') return 'zone_chart_no_power'
+    return hasHrZones.value ? 'zone_chart_no_hr' : 'zone_chart_hr_zones_missing'
+  })
 
   const activeLabels = computed(() => {
     if (!data.value?.zoneLabels) return []

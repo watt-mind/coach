@@ -2329,8 +2329,8 @@
                     variant="solid"
                     size="md"
                     class="font-black uppercase tracking-widest text-[11px] px-6"
-                    :loading="analyzingWorkout"
-                    :disabled="analyzingWorkout"
+                    :loading="isAnalyzingWorkout"
+                    :disabled="isAnalyzingWorkout"
                     @click="
                       () => {
                         void analyzeWorkout()
@@ -2346,8 +2346,8 @@
                     variant="subtle"
                     size="sm"
                     class="font-black uppercase tracking-widest text-[10px] bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10"
-                    :loading="analyzingWorkout"
-                    :disabled="analyzingWorkout"
+                    :loading="isAnalyzingWorkout"
+                    :disabled="isAnalyzingWorkout"
                     @click="
                       () => {
                         void analyzeWorkout()
@@ -2595,7 +2595,33 @@
               </div>
 
               <!-- PENDING STATES -->
-              <div v-else-if="!analyzingWorkout" class="text-center py-24 relative z-10">
+              <div
+                v-else-if="workout.aiAnalysisStatus === 'FAILED' && !isAnalyzingWorkout"
+                class="text-center py-24 relative z-10"
+              >
+                <UIcon name="i-heroicons-exclamation-triangle" class="w-10 h-10 text-error-500" />
+                <p class="text-sm font-black uppercase tracking-[0.3em] text-white mt-4 mb-2">
+                  {{ t('analyzing_failed_title') }}
+                </p>
+                <p class="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
+                  The last analysis did not finish. You can run it again.
+                </p>
+                <UButton
+                  size="lg"
+                  color="primary"
+                  variant="solid"
+                  class="mt-10 font-black uppercase tracking-[0.2em] text-[11px] px-10 py-4 rounded-xl"
+                  @click="
+                    () => {
+                      void analyzeWorkout()
+                    }
+                  "
+                >
+                  {{ t('analysis_button_analyze') }}
+                </UButton>
+              </div>
+
+              <div v-else-if="!isAnalyzingWorkout" class="text-center py-24 relative z-10">
                 <div
                   class="w-20 h-20 bg-white/5 rounded-3xl flex items-center justify-center mx-auto mb-8 border border-white/10 group-hover:border-primary-500/30 transition-colors"
                 >
@@ -3727,6 +3753,7 @@
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
   import { marked } from 'marked'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
@@ -3835,6 +3862,13 @@
   )
   const analyzingWorkout = ref(false)
   const analyzingAdherence = ref(false)
+  // The stored status also covers a run this page did not start. A PENDING workout stops counting
+  // after 5 minutes, when the analyze endpoint accepts a new request for it.
+  const isAnalyzingWorkout = computed(() => {
+    const { aiAnalysisStatus: status, updatedAt } = workout.value || {}
+    if (analyzingWorkout.value || isAnalysisProcessing(status, updatedAt)) return true
+    return status === 'PENDING' && !(Date.now() - new Date(updatedAt).getTime() >= 5 * 60 * 1000)
+  })
   const unlinkingPlannedWorkout = ref(false)
   const promoting = ref(false)
   const deleting = ref(false)
@@ -5587,6 +5621,7 @@
   onTaskFailed('analyze-workout', async (run) => {
     if (!isPageActive.value) return
     analyzingWorkout.value = false
+    await fetchWorkout()
     toast.add({
       title: 'Analysis Failed',
       description: run.error?.message || 'AI workout analysis failed',

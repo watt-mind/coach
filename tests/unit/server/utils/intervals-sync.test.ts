@@ -178,6 +178,32 @@ describe('intervals-sync helpers', () => {
     )
   })
 
+  it('uploads a queued first copy on the date the workout has now', async () => {
+    const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+    const date = new Date('2026-07-21T00:00:00.000Z')
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      structureRevision: 1,
+      date
+    } as any)
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 101 } as any)
+
+    await processSyncQueueItem({
+      id: 'queue-1',
+      userId: 'user-1',
+      entityType: 'planned_workout',
+      entityId: 'w1',
+      operation: 'CREATE',
+      structureRevision: 1,
+      attempts: 0,
+      payload: { id: 'w1', title: 'One', date: '2026-07-14T00:00:00.000Z' }
+    })
+
+    expect(createIntervalsPlannedWorkout).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ title: 'One', date })
+    )
+  })
+
   it('supersedes stale sync queue items when structure revision advanced', async () => {
     const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
 

@@ -11,6 +11,7 @@ import {
 } from '../../server/utils/pacing'
 import { normalizeTSS } from '../../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../../server/utils/calculate-workout-stress'
+import { publishActivityEvent } from '../../server/utils/activity-realtime'
 
 function isStravaStreamsNotFoundError(error: unknown) {
   return error instanceof Error && error.message.startsWith('Strava Streams API error: 404')
@@ -139,6 +140,14 @@ export async function ingestStravaStreamsForWorkout(payload: {
       })
     }
   }
+
+  // Open pages rendered before the streams arrived, so tell them to read the workout again.
+  await publishActivityEvent(payload.userId, {
+    scope: 'activity',
+    entityType: 'workout',
+    entityId: payload.workoutId,
+    reason: 'updated'
+  })
 
   return {
     workoutId: payload.workoutId,

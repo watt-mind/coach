@@ -27,7 +27,13 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/email', () => ({ sendEmail }))
 vi.mock('../../../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findFirst, update } } }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    user: { findFirst, update },
+    $transaction: (fn: any) =>
+      fn({ $queryRaw: vi.fn(), user: { findUnique: async () => owner('Private'), update } })
+  }
+}))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: {
     getActivePublicAthleteInviteForCoach: vi.fn(async () => null),

@@ -1,6 +1,7 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
+import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
 import { chatTurnService } from '../../../../utils/services/chatTurnService'
 import { assertQuotaAllowed } from '../../../../utils/quotas/http'
@@ -23,6 +24,9 @@ export default defineEventHandler(async (event) => {
   }
 
   await chatService.validateRoomAccess(userId, turn.roomId)
+
+  // Every retry of a message shares its lineage, so an earlier or later attempt counts too.
+  await assertNoUncertainChatChange({ lineageId: turn.lineageId })
 
   await assertQuotaAllowed(
     userId,
