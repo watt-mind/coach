@@ -398,12 +398,12 @@
                   </td>
                   <td class="py-3 px-2">
                     <UBadge
-                      :color="log.error === 'SECRET_MATCHED' ? 'success' : 'warning'"
+                      :color="log.secretStatus === 'SECRET_MATCHED' ? 'success' : 'warning'"
                       variant="soft"
                       size="xs"
                       class="font-mono"
                     >
-                      {{ log.error || 'NONE' }}
+                      {{ log.secretStatus || 'NONE' }}
                     </UBadge>
                   </td>
                   <td class="py-3 px-2 text-right">
@@ -572,9 +572,8 @@
   >
     <template #body>
       <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-        Are you sure you want to delete <strong>{{ app?.name }}</strong
-        >? This action is permanent and will revoke access for all
-        {{ app?._count?.consents }} users.
+        Are you sure you want to delete <strong>{{ app?.name }}</strong>? This action is permanent
+        and will revoke access for all {{ app?._count?.consents }} users.
       </p>
     </template>
     <template #footer>

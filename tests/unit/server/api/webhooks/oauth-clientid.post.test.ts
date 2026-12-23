@@ -48,7 +48,7 @@ const claimRowFrom = (createArgs: any): ClaimedWebhookLog => ({
   payload: createArgs.data.payload ?? null,
   headers: createArgs.data.headers ?? null,
   query: createArgs.data.query ?? null,
-  error: createArgs.data.error ?? null
+  secretStatus: createArgs.data.secretStatus ?? null
 })
 
 const buildEvent = (overrides: Record<string, any> = {}) => ({
@@ -94,7 +94,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
       provider: 'oauth-generic',
       eventType: 'oauth:withings',
-      error: 'SECRET_MATCHED',
+      secretStatus: 'SECRET_MATCHED',
       status: 'PENDING'
     })
   })
@@ -124,22 +124,31 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     ['wrong query', { query: { secret: 'wrong-secret' } }, 'SECRET_MISMATCH'],
     ['repeated query', { query: { secret: ['super-secret', 'x'] } }, 'SECRET_MISMATCH'],
     ['missing', {}, 'NO_SECRET_PROVIDED']
-  ])('answers 401 for a %s secret and records it once as FAILED', async (_case, sent, error) => {
-    const handler = await getHandler()
+  ])(
+    'answers 401 for a %s secret and records it once as FAILED',
+    async (_case, sent, secretStatus) => {
+      const handler = await getHandler()
 
-    await expect(handler(buildEvent(sent) as any)).rejects.toMatchObject({ statusCode: 401 })
+      await expect(handler(buildEvent(sent) as any)).rejects.toMatchObject({ statusCode: 401 })
 
-    // The exact row: neither the payload nor the sent secret is stored.
-    expect(webhookLogCreate.mock.calls.map(([args]) => args.data)).toEqual([
-      { provider: 'oauth-generic', eventType: 'oauth:withings', status: 'FAILED', error }
-    ])
-    expect(webhookLogUpdate).not.toHaveBeenCalled()
-  })
+      // The exact row: neither the payload nor the sent secret is stored.
+      expect(webhookLogCreate.mock.calls.map(([args]) => args.data)).toEqual([
+        {
+          provider: 'oauth-generic',
+          eventType: 'oauth:withings',
+          status: 'FAILED',
+          error: 'Invalid or missing webhook secret',
+          secretStatus
+        }
+      ])
+      expect(webhookLogUpdate).not.toHaveBeenCalled()
+    }
+  )
 
   it.each([
     ['no secret', {}, 'NO_SECRET_PROVIDED'],
     ['an unexpected secret', { headers: { 'x-webhook-secret': 'any' } }, 'SECRET_MISMATCH']
-  ])('queues a request with %s when the app has none', async (_case, sent, error) => {
+  ])('queues a request with %s when the app has none', async (_case, sent, secretStatus) => {
     oAuthAppFindUnique.mockResolvedValue({
       id: 'app-1',
       clientId: 'client-abc',
@@ -153,7 +162,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
       payload: { hello: 'world' },
       status: 'PENDING',
-      error
+      secretStatus
     })
   })
 
@@ -164,7 +173,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
 
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
       status: 'PENDING',
-      error: 'SECRET_MATCHED'
+      secretStatus: 'SECRET_MATCHED'
     })
   })
 

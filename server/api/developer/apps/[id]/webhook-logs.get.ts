@@ -26,6 +26,8 @@ defineRouteMeta({
                   query: { type: 'object' },
                   status: { type: 'string' },
                   error: { type: 'string' },
+                  message: { type: 'string' },
+                  secretStatus: { type: 'string' },
                   processedAt: { type: 'string', format: 'date-time' },
                   createdAt: { type: 'string', format: 'date-time' }
                 }

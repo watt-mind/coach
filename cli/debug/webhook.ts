@@ -101,6 +101,12 @@ async function debugLogDetails(prisma: PrismaClient, log: any) {
   console.log(
     `Processed At: ${log.processedAt ? chalk.white(log.processedAt.toISOString()) : chalk.gray('N/A')}`
   )
+  if (log.secretStatus) {
+    console.log(`Secret:      ${chalk.white(log.secretStatus)}`)
+  }
+  if (log.message) {
+    console.log(`Message:     ${chalk.white(log.message)}`)
+  }
   if (log.error) {
     console.log(`Error:       ${chalk.red(log.error)}`)
   }
