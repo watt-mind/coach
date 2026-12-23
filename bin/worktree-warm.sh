@@ -33,7 +33,7 @@ require_cmd pnpm "install it with: corepack enable && corepack prepare pnpm@11 -
 # One warm run at a time: they share the warm worktree and the build database.
 WARM_LOCK="$(lock_path worktree-warm)"
 take_lock "$WARM_LOCK" 900
-trap 'rmdir "$WARM_LOCK"' EXIT
+trap 'release_lock "$WARM_LOCK"' EXIT
 
 if [[ "$REBUILD" -eq 1 && -d "$WARM_DIR" ]]; then
   info "discarding the existing warm worktree"
