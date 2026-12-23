@@ -864,6 +864,25 @@ describe('metabolicService smoke coverage', () => {
     })
 
     it.each([
+      ['[Supper] Pasta', false],
+      ['Pasta', true]
+    ])('fills a custom slot with the meal the chat logged for it (%s)', (name, assumed) => {
+      const points = realCalculateEnergyTimeline(
+        {
+          date: PAST_DATE,
+          carbsGoal: 400,
+          snacks: [{ name, carbs: 90, date: '19:00' }]
+        },
+        [],
+        { ...settings, weight: 70, mealPattern: [{ name: 'Supper', time: '19:00' }] },
+        'UTC',
+        undefined,
+        { startingGlycogenPercentage: 65, startingFluidDeficit: 0, now: AFTER_PAST_DATE }
+      )
+      expect(JSON.stringify(points).includes('Assumed Supper')).toBe(assumed)
+    })
+
+    it.each([
       ['a snack before dinner', { snacks: [{ name: 'Banana', carbs: 25, date: '17:30' }] }, true],
       ['a snack just before dinner', { snacks: [{ name: 'Bar', carbs: 25, date: '18:45' }] }, true],
       ['no dinner yet', {}, true],

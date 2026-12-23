@@ -184,5 +184,7 @@ it('leaves the stored password out of the data export', async () => {
     auditLog: empty
   }
   const { integrations } = await new UserUniverseCollector(client as any, 'user-1').collectSystem()
-  expect(integrations).toEqual([expect.objectContaining({ refreshToken: null })])
+  expect(integrations).toHaveLength(1)
+  expect(integrations[0]).not.toHaveProperty('refreshToken')
+  expect(JSON.stringify(integrations)).not.toContain(PASSWORD)
 })

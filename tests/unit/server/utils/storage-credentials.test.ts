@@ -45,6 +45,8 @@ describe('GCS_KEY_JSON handling', () => {
 
     vi.stubEnv('GCS_KEY_JSON', JSON.stringify(key))
     expect(isStorageConfigured()).toBe(true)
+    vi.stubEnv('GCS_KEY_JSON', JSON.stringify({ type: 'external_account' }))
+    expect(isStorageConfigured()).toBe(true)
 
     for (const bad of [
       '',

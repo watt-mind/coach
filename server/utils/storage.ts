@@ -37,10 +37,12 @@ const getStorage = () => {
 
 const storage = getStorage()
 
-/** Whether GCS_KEY_JSON holds a service account key that can sign. */
+/** Whether GCS_KEY_JSON holds credentials; a service account key must also be able to sign. */
 export const isStorageConfigured = () => {
   try {
-    const { client_email, private_key } = JSON.parse(process.env.GCS_KEY_JSON || '')
+    const { type, client_email, private_key } = JSON.parse(process.env.GCS_KEY_JSON || '')
+    // Other credential types, such as external_account, have no key of their own.
+    if (type && type !== 'service_account') return true
     createPrivateKey(private_key)
     return Boolean(client_email)
   } catch {

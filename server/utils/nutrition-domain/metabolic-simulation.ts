@@ -655,6 +655,9 @@ export function calculateEnergyTimeline(
     const hasRealLog = actualMeals.some((m) => {
       const msBefore = windowStartTime.getTime() - m.time.getTime()
       const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS
+      // The chat stores a meal for a custom slot under snacks, with the slot's name in front.
+      const slotPrefix = `[${cand.slotName}]`.toLowerCase()
+      if (isNear && m.name?.toLowerCase().startsWith(slotPrefix)) return true
       if (slotType && m.mealType) {
         return m.mealType === slotType && (isOnlyMainSlot || isNear)
       }
