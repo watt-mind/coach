@@ -415,6 +415,13 @@
   const checkin = ref<any>(null)
   const answers = ref<Record<string, string>>({})
   const userNotes = ref('')
+  // The note as last loaded, to tell an edited note from one that was never shown
+  const loadedNotes = ref('')
+
+  function loadNotes(notes: string | null | undefined) {
+    loadedNotes.value = notes || ''
+    userNotes.value = loadedNotes.value
+  }
   const localQuestions = ref<any[]>([])
   const expandedQuestions = ref<Set<string>>(new Set())
   const recentCheckins = ref<any[]>([])
@@ -523,7 +530,7 @@
     await fetchToday()
     if (checkin.value?.status === 'COMPLETED') {
       localQuestions.value = checkin.value.questions || []
-      userNotes.value = checkin.value.userNotes || ''
+      loadNotes(checkin.value.userNotes)
       useCheckinStore().currentCheckin = checkin.value
     } else if (checkin.value?.status === 'FAILED') {
       error.value = tr('daily_checkin_generation_failed', 'Generation failed')
@@ -558,10 +565,12 @@
           localQuestions.value = data.questions
         }
 
+        // Keep what the athlete is typing while a silent refresh runs
+        if (!silent || userNotes.value === loadedNotes.value) loadNotes(data.userNotes)
+
         if (data.status === 'COMPLETED') {
           // Update reliable data
           localQuestions.value = data.questions || []
-          userNotes.value = data.userNotes || ''
           // Pre-fill answers if they exist
           data.questions.forEach((q: any) => {
             if (q.answer) answers.value[q.id] = q.answer
@@ -609,7 +618,7 @@
           answers.value = {}
         }
       }
-      userNotes.value = ''
+      loadNotes('')
 
       refreshRuns()
     } catch (e: any) {
@@ -651,7 +660,7 @@
         body: {
           checkinId: checkin.value.id,
           answers: filteredAnswers,
-          userNotes: userNotes.value
+          ...(userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value })
         }
       })
       await useCheckinStore().fetchToday()
@@ -694,7 +703,7 @@
   function loadCheckinIntoEditor(entry: any) {
     checkin.value = entry
     localQuestions.value = entry.questions || []
-    userNotes.value = entry.userNotes || ''
+    loadNotes(entry.userNotes)
     answers.value = {}
     for (const question of entry.questions || []) {
       if (question.answer) {
@@ -715,7 +724,7 @@
       checkin.value = null
       localQuestions.value = []
       answers.value = {}
-      userNotes.value = ''
+      loadNotes('')
       await Promise.all([useCheckinStore().fetchToday(), fetchHistory()])
       toast.add({
         title: tr('daily_checkin_deleted_toast', 'Daily check-in deleted'),
