@@ -226,7 +226,9 @@ export async function runDeleteUserAccount(payload: {
     })
 
     if (!user) {
-      throw new Error(`User ${userId} not found`)
+      // A second request can still be waiting when the first one finishes.
+      console.log('Account is already deleted', { userId })
+      return { success: true, userId }
     }
 
     await cancelStripeSubscriptions(user)

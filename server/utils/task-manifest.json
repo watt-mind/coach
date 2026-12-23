@@ -223,7 +223,8 @@
       "maxAttempts": 12,
       "factor": 2,
       "minTimeoutInMs": 1000,
-      "maxTimeoutInMs": 600000
+      "maxTimeoutInMs": 600000,
+      "randomize": true
     },
     "queue": {
       "name": "user-background",
