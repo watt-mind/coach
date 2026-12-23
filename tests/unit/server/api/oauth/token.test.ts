@@ -197,6 +197,66 @@ describe('POST /api/oauth/token MCP resource binding', () => {
     }
   )
 
+  it.each([
+    { codeChallenge: null, codeChallengeMethod: 'S256' },
+    { codeChallenge: 'verifier', codeChallengeMethod: 'plain' }
+  ])('rejects public client codes without S256 PKCE: %j', async (pkce) => {
+    getAuthCode.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 60_000),
+      userId: 'user-1',
+      redirectUri: 'http://127.0.0.1/cb',
+      scopes: ['profile:read'],
+      ...pkce,
+      app: { id: 'app-1', clientId: 'client-1', isPublicClient: true }
+    })
+
+    const result = await (
+      await getHandler()
+    )({
+      body: {
+        grant_type: 'authorization_code',
+        code: 'code-1',
+        client_id: 'client-1',
+        code_verifier: 'verifier'
+      }
+    })
+
+    expect(result).toMatchObject({ error: 'invalid_grant' })
+    expect(redeemAuthCode).not.toHaveBeenCalled()
+  })
+
+  it('still redeems confidential client codes with a secret and no PKCE', async () => {
+    getAuthCode.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 60_000),
+      userId: 'user-1',
+      redirectUri: 'https://example.com/cb',
+      scopes: ['profile:read'],
+      codeChallenge: null,
+      codeChallengeMethod: 'S256',
+      app: { id: 'app-1', clientId: 'client-1', isPublicClient: false }
+    })
+    verifyClient.mockResolvedValue({ id: 'app-1' })
+    redeemAuthCode.mockResolvedValue({
+      accessToken: 'access-1',
+      refreshToken: null,
+      refreshTokenExpiresAt: null,
+      scopes: ['profile:read']
+    })
+
+    const result = await (
+      await getHandler()
+    )({
+      body: {
+        grant_type: 'authorization_code',
+        code: 'code-1',
+        client_id: 'client-1',
+        client_secret: 'secret'
+      }
+    })
+
+    expect(result).toMatchObject({ access_token: 'access-1' })
+  })
+
   it('passes resource through refresh grant', async () => {
     const handler = await getHandler()
     rotateRefreshToken.mockResolvedValue({

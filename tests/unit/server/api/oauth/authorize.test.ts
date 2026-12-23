@@ -174,6 +174,44 @@ describe('POST /api/oauth/authorize', () => {
     expect(createAuthCode).not.toHaveBeenCalled()
   })
 
+  describe('public clients', () => {
+    const approve = async (overrides = {}) =>
+      (await getHandler())({
+        body: {
+          client_id: 'client-1',
+          redirect_uri: 'https://example.com/callback',
+          action: 'approve',
+          ...overrides
+        }
+      })
+
+    beforeEach(() => {
+      findUnique.mockResolvedValue({
+        id: 'app-1',
+        clientId: 'client-1',
+        redirectUris: ['https://example.com/callback'],
+        isPublicClient: true
+      })
+    })
+
+    it.each([{}, { code_challenge: 'challenge', code_challenge_method: 'plain' }])(
+      'requires S256 PKCE: %j',
+      async (overrides) => {
+        await expect(approve(overrides)).rejects.toMatchObject({ statusCode: 400 })
+        expect(createAuthCode).not.toHaveBeenCalled()
+      }
+    )
+
+    it.each([
+      { code_challenge: 'challenge' },
+      { code_challenge: 'challenge', code_challenge_method: 'S256' },
+      { code_challenge: 'challenge', resource: 'https://app.coachwatts.com/mcp' }
+    ])('issues a code with S256 PKCE: %j', async (overrides) => {
+      await expect(approve(overrides)).resolves.toMatchObject({ statusCode: 303 })
+      expect(createAuthCode).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('redirects approved requests with code and state using 303', async () => {
     const handler = await getHandler()
     const event = {

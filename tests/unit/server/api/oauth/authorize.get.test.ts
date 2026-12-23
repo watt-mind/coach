@@ -115,6 +115,38 @@ describe('GET /api/oauth/authorize', () => {
     expect(result.location).toBe('coachwatts://oauth/callback?code=auth-code-123&state=state-123')
   })
 
+  it.each([
+    ['no code_challenge', { code_challenge: '', code_challenge_method: '' }],
+    ['the plain method', { code_challenge_method: 'plain' }]
+  ])('rejects an official public client with %s', async (_name, overrides) => {
+    Object.assign(queryState, overrides)
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true,
+      isPublicClient: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
+
+    await expect((await getHandler())({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(createAuthCode).not.toHaveBeenCalled()
+  })
+
+  it('issues a code for an official public client using S256', async () => {
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true,
+      isPublicClient: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
+
+    const result = await (await getHandler())({})
+    expect(result.location).toContain('code=auth-code-123')
+  })
+
   it('rejects a coaching session for official apps without redirecting', async () => {
     findUnique.mockResolvedValue({
       id: 'app-1',
