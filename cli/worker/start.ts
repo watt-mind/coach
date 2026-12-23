@@ -1,5 +1,5 @@
 import type { Job, JobsOptions, Queue } from 'bullmq'
-import { UnrecoverableError, Worker } from 'bullmq'
+import { DelayedError, UnrecoverableError, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 import chalk from 'chalk'
 import http from 'http'
@@ -428,10 +428,21 @@ async function runWithDeadline<T>(
   }
 }
 
-/** Runs at most `limit` pieces of work at a time for each key, within this process. */
+/** How long a job of a full queue waits in Redis before it asks for a slot again. */
+export const FULL_QUEUE_DELAY_MS = 10_000
+
+/**
+ * Runs at most `limit` pieces of work at a time for each key, within this process. Work that finds
+ * no free slot waits for one, or is handed to `onFull` when that is given.
+ */
 export function createKeyedLimiter() {
   const states = new Map<string, { active: number; waiters: Array<() => void> }>()
-  return async <T>(key: string | undefined, limit: number, work: () => Promise<T>) => {
+  return async <T>(
+    key: string | undefined,
+    limit: number,
+    work: () => Promise<T>,
+    onFull?: () => Promise<never>
+  ) => {
     if (!key) return work()
 
     const state = states.get(key) || { active: 0, waiters: [] }
@@ -439,6 +450,7 @@ export function createKeyedLimiter() {
     // A finishing run hands its slot straight to the next waiter, so `active` does not move
     // and a run arriving in between cannot take the same slot.
     if (state.active >= limit) {
+      if (onFull) return onFull()
       await new Promise<void>((resolve) => state.waiters.push(resolve))
     } else {
       state.active++
@@ -458,8 +470,10 @@ export async function processMainTaskJob(
   runWithConcurrencyKey: <T>(
     key: string | undefined,
     limit: number,
-    work: () => Promise<T>
-  ) => Promise<T>
+    work: () => Promise<T>,
+    onFull?: () => Promise<never>
+  ) => Promise<T>,
+  token?: string
 ) {
   const taskId = job.name
   const scheduled = job.data?.schedule
@@ -480,7 +494,8 @@ export async function processMainTaskJob(
   console.log(
     chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
   )
-  if (userId) {
+  const publishRunning = async () => {
+    if (!userId) return
     await publishTaskRunUpdateEvent(userId, taskId, runId, {
       status: 'EXECUTING',
       startedAt: new Date().toISOString(),
@@ -493,15 +508,30 @@ export async function processMainTaskJob(
       ? `${options.queueName}:${options.concurrencyKey || 'global'}`
       : options.concurrencyKey
     const concurrencyLimit = Math.max(1, Number(options.concurrencyLimit) || 5)
-    const result = await runWithConcurrencyKey(queueScope, concurrencyLimit, () =>
-      runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-        executeRegisteredTask(taskId, payload, {
-          runId,
-          signal,
-          attemptNumber: job.attemptsMade + 1,
-          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-        })
-      )
+    // A limit shared by all users can keep a job waiting for long. It goes back to Redis then,
+    // without using up an attempt, so that this worker slot can take other work.
+    const deferJob =
+      token && options.queueName && !options.concurrencyKey
+        ? async (): Promise<never> => {
+            await job.moveToDelayed(Date.now() + FULL_QUEUE_DELAY_MS, token)
+            throw new DelayedError()
+          }
+        : undefined
+    const result = await runWithConcurrencyKey(
+      queueScope,
+      concurrencyLimit,
+      async () => {
+        await publishRunning()
+        return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
+          executeRegisteredTask(taskId, payload, {
+            runId,
+            signal,
+            attemptNumber: job.attemptsMade + 1,
+            maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+          })
+        )
+      },
+      deferJob
     )
     const finishedAt = new Date().toISOString()
     console.log(chalk.green(`[TaskJob ${job.id}] Completed task ${chalk.bold(taskId)}`))
@@ -518,6 +548,7 @@ export async function processMainTaskJob(
     }
     return result
   } catch (error) {
+    if (error instanceof DelayedError) throw error
     const configuredAttempts = typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
     const isAbort = isAbortTaskError(error)
     const isFinalAttempt = isAbort || job.attemptsMade + 1 >= configuredAttempts
@@ -1307,7 +1338,7 @@ export const startCommand = new Command('start')
     const taskConcurrency = parseInt(process.env.CW_WORKER_QUEUE_TASK_CONCURRENCY || '3')
     const mainTaskWorker = new Worker(
       'mainTaskQueue',
-      (job: Job) => processMainTaskJob(job, runWithConcurrencyKey),
+      (job: Job, token?: string) => processMainTaskJob(job, runWithConcurrencyKey, token),
       {
         connection,
         concurrency: taskConcurrency,

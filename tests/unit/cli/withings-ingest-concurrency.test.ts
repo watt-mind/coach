@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Job } from 'bullmq'
-import { createKeyedLimiter, processMainTaskJob } from '../../../cli/worker/start'
+import {
+  createKeyedLimiter,
+  FULL_QUEUE_DELAY_MS,
+  processMainTaskJob
+} from '../../../cli/worker/start'
 import { registerTaskHandler } from '../../../server/utils/task-registry'
 
 const { add } = vi.hoisted(() => ({ add: vi.fn() }))
@@ -67,6 +71,43 @@ describe('Withings ingestion concurrency', () => {
 
     expect(add).toHaveBeenCalledTimes(6)
     expect(peak).toBe(2)
+  })
+
+  it('puts a job over the shared limit back to delayed instead of holding a worker slot', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    let finish = () => {}
+    const running = new Promise<void>((resolve) => (finish = resolve))
+    const handler = vi.fn(() => running)
+    registerTaskHandler('test-shared-limit', handler)
+    const limiter = createKeyedLimiter()
+    const start = (id: string, options: any = {}) => {
+      const moveToDelayed = vi.fn(async (_timestamp: number, _token?: string) => {})
+      const job = {
+        id,
+        name: 'test-shared-limit',
+        data: { payload: {}, options: { queueName: 'shared', concurrencyLimit: 1, ...options } },
+        opts: { attempts: 3 },
+        attemptsMade: 0,
+        timestamp: 0,
+        moveToDelayed
+      } as unknown as Job
+      return { moveToDelayed, result: processMainTaskJob(job, limiter, `token-${id}`) }
+    }
+
+    const first = start('1')
+    const before = Date.now()
+    const second = start('2')
+    await expect(second.result).rejects.toMatchObject({ name: 'DelayedError' })
+    expect(second.moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'token-2')
+    expect(second.moveToDelayed.mock.calls[0]![0]).toBeGreaterThanOrEqual(
+      before + FULL_QUEUE_DELAY_MS
+    )
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    finish()
+    await first.result
+    await start('3').result
+    expect(handler).toHaveBeenCalledTimes(2)
   })
 
   it('does not admit a run that arrives while a slot is being handed over', async () => {

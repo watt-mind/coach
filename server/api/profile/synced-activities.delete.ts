@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { Prisma } from '@prisma/client'
 
 defineRouteMeta({
@@ -59,9 +60,23 @@ export default defineEventHandler(async (event) => {
 
   // 3. Delete Workouts
   // This will cascade delete: exercises, sets, streams, report-workout links, plan-adherence, etc.
-  const workoutsDelete = await prisma.workout.deleteMany({
-    where: { userId }
-  })
+  const workoutsDelete = await prisma.$transaction(
+    async (tx) => {
+      const linked = await tx.workout.findMany({
+        where: { userId, plannedWorkoutId: { not: null } },
+        select: { plannedWorkoutId: true },
+        distinct: ['plannedWorkoutId'],
+        orderBy: { plannedWorkoutId: 'asc' }
+      })
+      const deleted = await tx.workout.deleteMany({ where: { userId } })
+      for (const { plannedWorkoutId } of linked) {
+        await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      }
+      return deleted
+    },
+    // An athlete can have years of linked plans, each reset on its own.
+    { timeout: 60_000 }
+  )
 
   // 4. Update User Profile Scores (Reset)
   await prisma.user.update({
