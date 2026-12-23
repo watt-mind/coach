@@ -17,7 +17,10 @@ concurrency:
   # Never build two images for the same branch at once — they race on the `latest`
   # tag and on the shared :buildcache ref. Newer pushes queue instead of cancelling
   # so a half-pushed image is never left behind.
-  group: deploy-${{ github.ref }}
+  # Manual actions other than `release` build nothing. They get a group of their
+  # own, because a newer push cancels a run that waits here: it must not cancel a
+  # rollback. The release job below still runs one at a time.
+  group: deploy-${{ github.ref }}${{ (github.event_name == 'workflow_dispatch' && inputs.action != 'release') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -113,6 +116,11 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # One job runs and one waits. A push cannot replace a waiting rollback here:
+    # its run only starts when the run that is releasing now has ended.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     # NOTE (CW-129): this must be the environment that actually has
     # DOKPLOY_WEBHOOK_URL configured (Settings > Environments). Environment
     # secrets do not fall back to another environment by name, so renaming this
