@@ -72,16 +72,22 @@ function isSameFitFile(w1: any, w2: any): boolean {
   return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
 }
 
+/** The workouts a hidden one is linked to in turn, ending with the visible one if there is one. */
+function followDuplicateLinks(workout: any, workoutsById: Map<string, any>): any[] {
+  const chain = [workout]
+  let current = workout
+  while (current.isDuplicate) {
+    current = workoutsById.get(current.duplicateOf)
+    if (!current || chain.includes(current)) break
+    chain.push(current)
+  }
+  return chain
+}
+
 /** Follows duplicate links to the visible workout that stands for this one, if there is one. */
 function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
-  const seen = new Set<string>()
-  let current = workout
-  while (current?.isDuplicate) {
-    if (seen.has(current.id)) return undefined
-    seen.add(current.id)
-    current = workoutsById.get(current.duplicateOf)
-  }
-  return current
+  const last = followDuplicateLinks(workout, workoutsById).at(-1)
+  return last.isDuplicate ? undefined : last
 }
 
 export const deduplicationService = {
@@ -93,9 +99,10 @@ export const deduplicationService = {
     const processed = new Set<string>()
     const legs = this.assignFitLegs(workouts)
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const { copiesByLeg, hiddenLegs } = this.findWholeCopies(workouts)
+    const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(workouts, legs)
     // A copy of the whole file is not a copy of any one leg, so it is never matched below.
-    for (const id of hiddenLegs.keys()) processed.add(id)
+    for (const id of wholeCopyIds) processed.add(id)
+    const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -145,16 +152,24 @@ export const deduplicationService = {
 
         const bestWorkout = scoredWorkouts[0]
         // The user may have merged the winner into a workout that is not in this group.
+        // A link through a whole copy that gets hidden does not count: this part must show again.
         const primary = findVisiblePrimary(bestWorkout, workoutsById)
         const keepWinnerHidden =
-          Boolean(primary) && !scoredWorkouts.some((w) => w.id === primary.id)
+          Boolean(primary) &&
+          !scoredWorkouts.some((w) => w.id === primary.id) &&
+          !followDuplicateLinks(bestWorkout, workoutsById).some((w) => copiesToHide.has(w))
+        const toShow = duplicates
+          .flatMap((w) => legsToShow.get(w.id) ?? [])
+          .filter((id) => !scoredWorkouts.some((w) => w.id === id))
         const toDelete = scoredWorkouts
           .slice(1)
-          .filter((w) => !keepWinnerHidden || findVisiblePrimary(w, workoutsById) !== primary)
+          .filter(
+            (w) =>
+              !keepWinnerHidden ||
+              findVisiblePrimary(w, workoutsById) !== primary ||
+              (toShow.length > 0 && isWholeCopy(w))
+          )
           .map((w) => w.id)
-        const toShow = wholeCopies
-          .flatMap((copy) => hiddenLegs.get(copy.id) ?? [])
-          .filter((id) => !scoredWorkouts.some((w) => w.id === id))
 
         // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
         // This prevents re-surfacing resolved groups in the UI
@@ -213,13 +228,16 @@ export const deduplicationService = {
   },
 
   /**
-   * Finds workouts that cover all legs of a split FIT file at once. `copiesByLeg` attaches each
-   * to one leg, so that it gets hidden while the legs stay. `hiddenLegs` has an entry for every
-   * whole copy, listing the legs that are hidden directly behind it.
+   * Finds workouts that cover all legs of a split FIT file at once. `copiesByLeg` attaches them to
+   * the first leg, so that they get hidden while the legs stay. `legsToShow` lists, under the same
+   * leg, the legs that are hidden behind one of those copies. It has no entry for a file whose legs
+   * were all merged into one visible workout, because each part then counts once already.
    */
-  findWholeCopies(workouts: any[]) {
+  findWholeCopies(workouts: any[], legByWorkout: Map<string, any>) {
+    const wholeCopyIds = new Set<string>()
     const copiesByLeg = new Map<string, any[]>()
-    const hiddenLegs = new Map<string, string[]>()
+    const legsToShow = new Map<string, string[]>()
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const splitFiles = new Set(
       workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
     )
@@ -232,26 +250,36 @@ export const deduplicationService = {
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       if (legs.length < 2) continue
 
-      for (const copy of workouts) {
-        if (allLegIds.has(copy.id) || hiddenLegs.has(copy.id)) continue
-        if (!this.coversAllLegs(copy, legs)) continue
+      const copies = workouts.filter(
+        (w) => !allLegIds.has(w.id) && !wholeCopyIds.has(w.id) && this.coversAllLegs(w, legs)
+      )
+      if (copies.length === 0) continue
+      const copyIds = new Set(copies.map((copy) => copy.id))
+      for (const id of copyIds) wholeCopyIds.add(id)
 
-        const behindCopy = legs.filter((leg) => leg.isDuplicate && leg.duplicateOf === copy.id)
-        hiddenLegs.set(
-          copy.id,
-          behindCopy.map((leg) => leg.id)
-        )
-        // All legs were merged into the copy: each part counts once, so there is nothing to change.
-        if (behindCopy.length === legs.length && !legs.some((leg) => leg.id === copy.duplicateOf)) {
-          continue
-        }
-
-        const anchor = behindCopy[0] ?? legs[0]
-        copiesByLeg.set(anchor.id, [...(copiesByLeg.get(anchor.id) ?? []), copy])
+      // The links may lead through other copies, but not through another leg or a copy of one.
+      const primary = findVisiblePrimary(legs[0], workoutsById)
+      const isMerged =
+        Boolean(primary) &&
+        (copyIds.has(primary.id) || !legByWorkout.has(primary.id)) &&
+        legs.every((leg) => {
+          const links = followDuplicateLinks(leg, workoutsById).slice(1)
+          return links.at(-1) === primary && !links.some((w) => allLegIds.has(w.id))
+        })
+      if (isMerged) {
+        const others = copies.filter((copy) => findVisiblePrimary(copy, workoutsById) !== primary)
+        if (others.length > 0) copiesByLeg.set(legs[0].id, others)
+        continue
       }
+
+      copiesByLeg.set(legs[0].id, copies)
+      legsToShow.set(
+        legs[0].id,
+        legs.filter((leg) => leg.isDuplicate && copyIds.has(leg.duplicateOf)).map((leg) => leg.id)
+      )
     }
 
-    return { copiesByLeg, hiddenLegs }
+    return { wholeCopyIds, copiesByLeg, legsToShow }
   },
 
   /** Whether a workout matches the whole of a split file, and not just one of its legs. */

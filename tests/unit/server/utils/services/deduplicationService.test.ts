@@ -837,15 +837,85 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
     expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['whole'] })
   })
 
+  const linkTo = (id: string | null) => ({ isDuplicate: id !== null, duplicateOf: id })
+  const copyOf = (row: any, extra = {}) => ({
+    ...row,
+    id: `copy-${row.id}`,
+    source: 'garmin',
+    externalId: `garmin-${row.id}`,
+    ...extra
+  })
+
+  it.each([
+    ['each leg to another copy', 'whole-2', 'whole'],
+    ['both legs to the hidden copy', 'whole', 'whole']
+  ])('leaves legs alone that a chain links to one visible copy (%s)', async (_name, ride, run) => {
+    const rows = [
+      leg(1, 'Ride', 0, 25, linkTo(ride)),
+      leg(2, 'Run', 26, 22, linkTo(run)),
+      whole(linkTo('whole-2')),
+      whole({ id: 'whole-2', externalId: 'strava-2' })
+    ]
+    expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['whole-2'] })
+  })
+
+  it('shows legs again that a chain hid while another leg stayed visible', async () => {
+    const rows = [
+      leg(1, 'Swim', 0, 8),
+      leg(2, 'Ride', 9, 20, linkTo('whole')),
+      leg(3, 'Run', 30, 18, linkTo('whole')),
+      whole(linkTo('whole-2')),
+      whole({ id: 'whole-2', externalId: 'strava-2' })
+    ]
+    const { visible, runs } = await runUntilStable(rows)
+    expect(visible).toEqual(['leg-1', 'leg-2', 'leg-3'])
+    expect(runs).toBe(1)
+  })
+
+  it('counts each part once whatever links earlier runs left', async () => {
+    let seed = 7
+    const random = (n: number) => {
+      seed = (seed * 48271) % 2147483647
+      return seed % n
+    }
+    const pick = <T>(items: T[]) => items[random(items.length)]!
+    const failures: string[] = []
+
+    for (let i = 0; i < 2000; i++) {
+      const legs = pick([
+        [leg(1, 'Ride', 0, 25), leg(2, 'Run', 26, 22)],
+        [leg(1, 'Swim', 0, 8), leg(2, 'Ride', 9, 20), leg(3, 'Run', 30, 18)]
+      ])
+      const copies = [whole(), whole({ id: 'whole-2', externalId: 'strava-2' })]
+      const legCopies = legs.filter(() => random(3) === 0).map((row) => copyOf(row))
+      const rows: any[] = [...legs, ...copies, ...legCopies]
+      for (const row of rows) {
+        const targets = copies.includes(row)
+          ? rows
+          : [...copies, ...rows.filter((r) => r.type === row.type && !copies.includes(r))]
+        const target = random(3) === 0 ? null : pick(targets.filter((r) => r !== row)).id
+        // A few points of score decide which copy of a part wins.
+        Object.assign(row, linkTo(target), { maxHr: pick([0, 170]), calories: pick([0, 500]) })
+      }
+      rows.sort(() => random(3) - 1)
+      const before = rows.map((row) => `${row.id}>${row.duplicateOf}`).join(' ')
+
+      const { visible, runs } = await runUntilStable(rows)
+      const counts = legs.map(
+        ({ id }) => visible.filter((v) => v === id || v === `copy-${id}` || /^whole/.test(v)).length
+      )
+      if (runs === 5 || counts.some((count) => count !== 1)) {
+        failures.push(`${before} => ${visible} (${runs} runs)`)
+      }
+    }
+
+    expect(failures).toEqual([])
+  })
+
   it('counts each part once with copies of the legs and two whole copies', async () => {
     const rows = [
       whole(),
-      ...brick().map((row) => ({
-        ...row,
-        id: `copy-${row.id}`,
-        source: 'garmin',
-        externalId: `garmin-${row.id}`
-      })),
+      ...brick().map((row) => copyOf(row)),
       ...brick(),
       whole({ id: 'whole-2', source: 'intervals', externalId: 'i1' })
     ]
