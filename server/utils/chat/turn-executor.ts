@@ -32,6 +32,7 @@ import {
   sanitizeChatMessagesForToolApprovals,
   sanitizeCoreMessagesForToolApprovals
 } from '../../api/chat/sanitize-tool-approval'
+import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
@@ -1094,7 +1095,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       }
 
       let historyMessages = stripAssistantToolOutputsWhenCanonicalToolMessagesExist(
-        normalizeMessagesForSdk(submittedMessages)
+        normalizeMessagesForSdk(await denyCancelledApproval(turn.roomId, submittedMessages))
       )
 
       const approvedContinuation = findApprovedToolContinuation(historyMessages)
