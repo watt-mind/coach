@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   accountNotLinkedPath,
-  decideUnlinkedSignIn
+  decideUnlinkedSignIn,
+  provesAccountOwnership
 } from '../../../../server/utils/auth-account-linking'
 
 const h = vi.hoisted(() => ({
@@ -106,6 +107,17 @@ describe('decideUnlinkedSignIn', () => {
   })
 })
 
+describe('provesAccountOwnership', () => {
+  it.each([
+    ['intervals', null, null, false],
+    ['intervals', 'ACTIVITY:READ', null, true],
+    ['intervals', null, 'refresh', true],
+    ['strava', null, null, true]
+  ])('%s with scope %s and refresh token %s', (provider, scope, refreshToken, expected) => {
+    expect(provesAccountOwnership({ provider, scope, refreshToken })).toBe(expected)
+  })
+})
+
 describe('accountNotLinkedPath', () => {
   const plain = '/login?error=OAuthAccountNotLinked'
 
@@ -115,6 +127,15 @@ describe('accountNotLinkedPath', () => {
       '__Secure-next-auth.callback-url': `https://coachwatts.com${target}`
     })
     expect(accountNotLinkedPath(event)).toBe(`${plain}&callbackUrl=${encodeURIComponent(target)}`)
+  })
+
+  it('keeps an invitation', () => {
+    const event = eventWith({
+      'next-auth.callback-url': 'https://coachwatts.com/join/ABC123?accept=1'
+    })
+    expect(accountNotLinkedPath(event)).toBe(
+      `${plain}&callbackUrl=${encodeURIComponent('/join/ABC123?accept=1')}`
+    )
   })
 
   it.each(['https://coachwatts.com', 'https://coachwatts.com/login?x=1', 'https://a.example//b'])(
@@ -208,11 +229,28 @@ describe('provider callback', () => {
 
   it('links an athlete who connected the provider in settings', async () => {
     emailInUse()
-    h.prisma.integration.findUnique.mockResolvedValue({ userId: 'user-1' })
+    h.prisma.integration.findUnique.mockResolvedValue({
+      userId: 'user-1',
+      provider: 'intervals',
+      scope: 'ACTIVITY:READ',
+      refreshToken: null
+    })
     expect((await signIn('intervals')).redirect).toBe('/dashboard')
     expect(h.adapter.linkAccount).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user-1' })
     )
+  })
+
+  it('does not link on a connection made with an API key', async () => {
+    emailInUse()
+    h.prisma.integration.findUnique.mockResolvedValue({
+      userId: 'user-1',
+      provider: 'intervals',
+      scope: null,
+      refreshToken: null
+    })
+    expect((await signIn('intervals')).redirect).toContain('OAuthAccountNotLinked')
+    expect(h.adapter.linkAccount).not.toHaveBeenCalled()
   })
 
   it('creates an account for an unknown email', async () => {

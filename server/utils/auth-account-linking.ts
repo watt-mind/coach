@@ -20,6 +20,20 @@ interface LinkCandidate {
   integrationUserId: string | null
 }
 
+/**
+ * Whether a stored connection shows that its user owns the provider account. An Intervals.icu
+ * connection made with an API key does not: the athlete ID was typed in, and one key can read
+ * several athletes.
+ */
+export function provesAccountOwnership(integration: {
+  provider: string
+  scope: string | null
+  refreshToken: string | null
+}): boolean {
+  if (integration.provider !== 'intervals') return true
+  return Boolean(integration.scope || integration.refreshToken)
+}
+
 function hasVerifiedEmail(candidate: LinkCandidate): boolean {
   const { provider, providerAccountId, email, emailVerified } = candidate
   if (provider === 'google') return emailVerified === true
@@ -79,7 +93,7 @@ export async function evaluateProviderSignIn(
       : null,
     prisma.integration.findUnique({
       where: { provider_externalUserId: { provider, externalUserId: providerAccountId } },
-      select: { userId: true }
+      select: { userId: true, provider: true, scope: true, refreshToken: true }
     })
   ])
 
@@ -90,7 +104,8 @@ export async function evaluateProviderSignIn(
     emailVerified: profile?.email_verified,
     sessionUser,
     emailUser,
-    integrationUserId: integration?.userId ?? null
+    integrationUserId:
+      integration && provesAccountOwnership(integration) ? integration.userId : null
   })
 }
 
@@ -106,7 +121,7 @@ export function accountNotLinkedPath(event: H3Event | null): string {
   try {
     const url = new URL(stored, 'http://localhost')
     const path = sanitizeCallbackUrl(`${url.pathname}${url.search}`, '')
-    if (!path || path === '/' || /^\/(login|join)\b/.test(path)) return base
+    if (!path || path === '/' || /^\/(login|join)\/?(\?|$)/.test(path)) return base
     return `${base}&callbackUrl=${encodeURIComponent(path)}`
   } catch {
     return base

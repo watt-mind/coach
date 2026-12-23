@@ -79,13 +79,13 @@ describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 
-  it('accepts own workouts, counted by owner', async () => {
-    prisma.plannedWorkout.count.mockResolvedValue(1)
+  it('accepts own and already deleted workouts', async () => {
+    prisma.plannedWorkout.count.mockResolvedValue(0)
 
     await expect(call(['mine', 'mine'])).resolves.toMatchObject({ success: true })
 
     expect(prisma.plannedWorkout.count).toHaveBeenCalledWith({
-      where: { id: { in: ['mine'] }, userId: 'user-1' }
+      where: { id: { in: ['mine'] }, userId: { not: 'user-1' } }
     })
   })
 })
@@ -95,7 +95,7 @@ describe('plan activation unlink', () => {
     vi.clearAllMocks()
     repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks: [] })
     repo.list.mockResolvedValue([])
-    prisma.plannedWorkout.count.mockResolvedValue(1)
+    prisma.plannedWorkout.count.mockResolvedValue(0)
 
     await activate({ body: { anchorWorkoutIds: ['mine'] } })
 

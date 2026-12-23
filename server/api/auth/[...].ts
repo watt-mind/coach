@@ -15,7 +15,11 @@ import {
 import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
-import { accountNotLinkedPath, evaluateProviderSignIn } from '../../utils/auth-account-linking'
+import {
+  accountNotLinkedPath,
+  evaluateProviderSignIn,
+  provesAccountOwnership
+} from '../../utils/auth-account-linking'
 
 async function currentEvent() {
   try {
@@ -264,10 +268,11 @@ function buildAuthProviders() {
           include: { user: true }
         })
 
-        const email =
-          existingIntegration?.user?.email ||
-          profile.email ||
-          `${profile.id}@intervals.coachwatts.com`
+        const connectedEmail =
+          existingIntegration && provesAccountOwnership(existingIntegration)
+            ? existingIntegration.user?.email
+            : null
+        const email = connectedEmail || profile.email || `${profile.id}@intervals.coachwatts.com`
 
         console.log(`[Auth] Intervals profile mapping for ${profile.id}: using email ${email}`)
 

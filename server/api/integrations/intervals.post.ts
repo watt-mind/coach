@@ -110,6 +110,10 @@ export default defineEventHandler(async (event) => {
         where: { id: existing.id },
         data: {
           accessToken: apiKey,
+          // These two mark an OAuth connection, and this one now uses an API key.
+          refreshToken: null,
+          scope: null,
+          expiresAt: null,
           externalUserId: finalAthleteId,
           lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
