@@ -98,11 +98,11 @@
         <div
           class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-gray-50/30 dark:bg-gray-900/30"
         >
-          <div class="flex items-center gap-4 flex-wrap">
+          <div class="flex min-w-0 items-center gap-4 flex-wrap">
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"
-              class="hidden md:flex items-center gap-4 text-[9px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400 shrink-0"
+              class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400"
             >
               <div class="flex items-center gap-1.5">
                 <div class="w-2 h-2 rounded-full bg-green-500" />
@@ -149,7 +149,9 @@
           </div>
 
           <!-- List View Controls -->
-          <div class="flex items-center gap-3 justify-between md:justify-end overflow-x-auto">
+          <div
+            class="flex items-center gap-3 justify-between md:justify-end overflow-x-auto lg:shrink-0"
+          >
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
@@ -184,7 +186,7 @@
               :color="isWorkoutDrawerVisible ? 'primary' : 'neutral'"
               variant="ghost"
               size="sm"
-              class="size-11 min-h-11 min-w-11"
+              class="h-11 min-h-11 min-w-11 shrink-0 justify-center"
               :aria-label="t('controls_workout_library')"
               @click="
                 () => {

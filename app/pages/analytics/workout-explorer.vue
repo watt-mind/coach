@@ -938,8 +938,10 @@
               size="sm"
               class="font-bold"
               to="/analytics"
+              aria-label="Back to Analytics"
+              title="Back to Analytics"
             >
-              Back to Analytics
+              <span class="hidden min-[1800px]:inline">Back to Analytics</span>
             </UButton>
             <UButton
               color="neutral"
@@ -948,8 +950,10 @@
               size="sm"
               class="font-bold"
               to="/analytics/workout-comparison"
+              aria-label="Comparison Mode"
+              title="Comparison Mode"
             >
-              Comparison Mode
+              <span class="hidden min-[1800px]:inline">Comparison Mode</span>
             </UButton>
             <UButton
               color="primary"
@@ -959,13 +963,15 @@
               class="font-bold"
               :loading="saving"
               :disabled="!selectedWorkoutId"
+              aria-label="Pin to Dashboard"
+              title="Pin to Dashboard"
               @click="
                 () => {
                   void pinToDashboard()
                 }
               "
             >
-              Pin to Dashboard
+              <span class="hidden min-[1800px]:inline">Pin to Dashboard</span>
             </UButton>
           </div>
         </template>
