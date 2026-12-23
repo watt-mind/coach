@@ -213,12 +213,16 @@ export class UserUniverseCollector {
 
   async collectSystem() {
     const integrations = await this.prisma.integration.findMany({ where: { userId: this.userId } })
+    const shareTokens = await this.prisma.shareToken.findMany({ where: { userId: this.userId } })
     return {
-      // Yazio stores the athlete's password in this column.
-      integrations: integrations.map((item: (typeof integrations)[number]) =>
-        item.provider === 'yazio' ? { ...item, refreshToken: null } : item
+      // Describes each connection without the credentials it signs in with. Yazio keeps the
+      // athlete's username and password in the token columns.
+      integrations: integrations.map(
+        ({ accessToken, refreshToken, ...connection }: Record<string, unknown>) =>
+          connection.provider === 'yazio' ? { ...connection, username: accessToken } : connection
       ),
-      shareTokens: await this.prisma.shareToken.findMany({ where: { userId: this.userId } }),
+      // The token is what opens the link.
+      shareTokens: shareTokens.map(({ token, ...share }: Record<string, unknown>) => share),
       notifications: await this.prisma.userNotification.findMany({
         where: { userId: this.userId }
       }),
