@@ -1604,15 +1604,15 @@
         .split(',')
         .map((alias) => alias.trim())
         .filter(Boolean),
-      movementPattern: form.movementPattern || undefined,
-      intent: form.intent || undefined,
+      movementPattern: form.movementPattern,
+      intent: form.intent,
       targetMuscleGroups: form.targetMuscleGroups,
-      notes: form.notes || undefined,
-      videoUrl: form.videoUrl || undefined,
+      notes: form.notes,
+      videoUrl: form.videoUrl,
       ownerScope: editorMode.value === 'create' ? form.ownerScope : undefined,
       prescriptionMode: form.prescriptionMode,
       loadMode: form.loadMode,
-      defaultRest: form.defaultRest || undefined,
+      defaultRest: form.defaultRest,
       setRows: form.setRows.map((row) => ({
         id: row.id,
         index: row.index,
