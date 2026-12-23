@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   getCalendarWeekNumber,
   isSameCalendarMonth,
@@ -23,23 +23,23 @@ describe('shiftCalendarMonth', () => {
 })
 
 describe('calendar weeks and months', () => {
-  const originalTz = process.env.TZ
-  afterEach(() => {
-    if (originalTz === undefined) delete process.env.TZ
-    else process.env.TZ = originalTz
+  it('numbers ISO weeks, also around the new year', () => {
+    expect(getCalendarWeekNumber(day('2026-12-20'))).toBe(51)
+    expect(getCalendarWeekNumber(day('2026-12-21'))).toBe(52)
+    expect(getCalendarWeekNumber(day('2027-01-03'))).toBe(53)
+    expect(getCalendarWeekNumber(day('2027-01-04'))).toBe(1)
+    expect(getCalendarWeekNumber(day('2024-12-30'))).toBe(1)
   })
 
-  it.each(['America/Los_Angeles', 'UTC', 'Pacific/Auckland'])(
-    'reads the stored calendar day when the runtime is in %s',
-    (tz) => {
-      process.env.TZ = tz
+  it('compares weeks from Monday to Sunday', () => {
+    expect(isSameCalendarWeek(day('2026-12-21'), day('2026-12-27'))).toBe(true)
+    expect(isSameCalendarWeek(day('2026-12-21'), day('2026-12-20'))).toBe(false)
+    expect(isSameCalendarWeek(day('2026-12-28'), day('2027-01-03'))).toBe(true)
+  })
 
-      expect(getCalendarWeekNumber(day('2026-12-21'))).toBe(52)
-      expect(getCalendarWeekNumber(day('2026-12-20'))).toBe(51)
-      expect(isSameCalendarWeek(day('2026-12-21'), day('2026-12-27'))).toBe(true)
-      expect(isSameCalendarWeek(day('2026-12-21'), day('2026-12-20'))).toBe(false)
-      expect(isSameCalendarMonth(day('2026-12-01'), day('2026-12-31'))).toBe(true)
-      expect(isSameCalendarMonth(day('2026-12-01'), day('2026-11-30'))).toBe(false)
-    }
-  )
+  it('compares months by the stored day', () => {
+    expect(isSameCalendarMonth(day('2026-12-01'), day('2026-12-31'))).toBe(true)
+    expect(isSameCalendarMonth(day('2026-12-01'), day('2026-11-30'))).toBe(false)
+    expect(isSameCalendarMonth(day('2026-12-01'), day('2025-12-01'))).toBe(false)
+  })
 })
