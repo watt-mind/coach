@@ -494,6 +494,43 @@ describe('generate structured workout FTP handling', () => {
   })
 })
 
+describe('generate structured workout corrective retry', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: 300, powerZones })
+  })
+
+  const main = (durationSeconds: number) =>
+    active({ durationSeconds, power: { value: 0.7, units: '%' } })
+
+  it.each([
+    ['short', 100, 1000],
+    ['long', 1500, 2400]
+  ])('states the measured and accepted durations for a too %s draft', async (_n, sec, total) => {
+    mocks.generateStructuredAnalysis
+      .mockResolvedValueOnce(ride(main(sec)))
+      .mockResolvedValueOnce(ride(main(900)))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()[1]).toContain(
+      `planned 1800s, previous draft measured ${total}s, accepted 1440s to 1980s`
+    )
+  })
+
+  it('adds no duration line for another rejection reason', async () => {
+    mocks.generateStructuredAnalysis
+      .mockResolvedValueOnce(ride({ type: 'Active', name: 'Set', reps: 3, steps: [main(300)] }))
+      .mockResolvedValueOnce(ride(main(900)))
+
+    await run()
+
+    expect(prompts()[1]).toContain('FAILURE:')
+    expect(prompts()[1]).not.toContain('DURATION:')
+  })
+})
+
 describe('ad-hoc workout FTP handling', () => {
   beforeEach(() => {
     mocks.generateStructuredAnalysis.mockReset().mockResolvedValue({ durationMinutes: 30 })

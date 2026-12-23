@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { assertRenderableStructure } from '../../../server/utils/structured-workout-validation'
 import {
   buildCorrectiveStructureRetryPrompt,
+  buildDurationRetryFeedback,
   buildLegacyStructureInstructions,
   buildLegacyStructureJsonRules,
   buildSportSpecificInstructions,
@@ -251,5 +252,18 @@ describe('assertRenderableStructure', () => {
         'WeightTraining'
       ).valid
     ).toBe(true)
+  })
+})
+
+describe('buildDurationRetryFeedback', () => {
+  it('states planned, measured and accepted seconds', () => {
+    expect(
+      buildDurationRetryFeedback({
+        plannedDurationSec: 1800,
+        actualDurationSec: 990,
+        minCoverage: 0.8,
+        maxCoverage: 1.1
+      })
+    ).toBe('DURATION: planned 1800s, previous draft measured 990s, accepted 1440s to 1980s.')
   })
 })

@@ -80,6 +80,7 @@ import {
   buildStructureAiCallOptions,
   buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
+  buildDurationRetryFeedback,
   buildStructureGoalContextBlock,
   isStrengthWorkoutType,
   looksLikeIntervalWorkout
@@ -665,15 +666,18 @@ function validateStructuredCoverage(params: {
     plannedDurationSec,
     preserveStructure
   )
+  const durationBounds = { plannedDurationSec, actualDurationSec, minCoverage, maxCoverage }
   if (coverage < minCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration coverage too low (${Math.round(coverage * 100)}% < ${Math.round(minCoverage * 100)}%)`
     }
   }
   if (coverage > maxCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration overshoot too high (${Math.round(coverage * 100)}% > ${Math.round(maxCoverage * 100)}%)`
     }
   }
@@ -1325,7 +1329,14 @@ OUTPUT JSON matching the schema.`
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
         generatorMode,
-        extraInstructions: swimCoverageFeedback
+        extraInstructions: [
+          'durationBounds' in coverageValidation && coverageValidation.durationBounds
+            ? buildDurationRetryFeedback(coverageValidation.durationBounds)
+            : null,
+          swimCoverageFeedback
+        ]
+          .filter(Boolean)
+          .join('\n')
       })
       logStage('ai-structure-retry-requested', {
         attempt,
