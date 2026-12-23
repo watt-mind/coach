@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "@ai-sdk/google": "^4.0.148",
-    "@ai-sdk/vue": "^4.0.208",
+    "@ai-sdk/google": "^4.0.29",
+    "@ai-sdk/vue": "^4.0.18",
     "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",
@@ -39,7 +39,7 @@
     "@vue-email/nuxt": "^0.8.19",
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vueuse/core": "^14.3.0",
-    "ai": "^7.1.18",
+    "ai": "^7.0.172",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^12.11.1",
     "bullmq": "^5.79.3",
@@ -64,7 +64,7 @@
     "motion-v": "^2.15.0",
     "next-auth": "4.24.15",
     "nuxt": "^4.5.0",
-    "nuxt-api-shield": "^1.0.0",
+    "nuxt-api-shield": "1.0.0",
     "nuxt-gtag": "^4.1.0",
     "ofetch": "^1.5.1",
     "pg": "^8.23.1",
