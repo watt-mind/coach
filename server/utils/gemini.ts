@@ -770,6 +770,8 @@ async function retryWithBackoff<T>(
 export interface LlmTrackingContext {
   userId?: string
   operation: string
+  /** Name logged in `LlmUsage` when it differs from the one that selects the model settings. */
+  usageOperation?: string
   entityType?: string
   entityId?: string
   onUsageLogged?: (usageId: string) => void | Promise<void>
@@ -981,7 +983,7 @@ export async function generateStructuredAnalysis<T>(
         userId: trackingContext.userId,
         modelId: modelName,
         modelType,
-        operation: trackingContext.operation,
+        operation: trackingContext.usageOperation || trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,
@@ -1007,7 +1009,7 @@ export async function generateStructuredAnalysis<T>(
         userId: trackingContext.userId,
         modelId: modelName,
         modelType,
-        operation: trackingContext.operation,
+        operation: trackingContext.usageOperation || trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,

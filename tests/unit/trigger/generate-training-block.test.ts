@@ -322,6 +322,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
   afterEach(() => vi.useRealTimers())
 
+  it.each([
+    [undefined, true],
+    [true, true],
+    [false, false]
+  ])('logs quota usage with countsTowardQuota=%s as counted=%s', async (flag, counted) => {
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      countsTowardQuota: flag
+    })
+
+    const calls = mocks.generate.mock.calls.map((call) => call[3])
+    expect(calls[0]).toMatchObject({ usageOperation: 'weekly_plan_generation', counted })
+    // A corrective volume retry belongs to the same run.
+    expect(calls.slice(1).every((options) => options.counted === false)).toBe(true)
+  })
+
   it('uploads every generated week after commit without requesting workout structure', async () => {
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
 

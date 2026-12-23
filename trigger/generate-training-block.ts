@@ -98,6 +98,7 @@ export async function runGenerateTrainingBlock(payload: {
   blockId: string
   anchorWorkoutIds?: string[]
   triggerStructureForWeekNumber?: number
+  countsTowardQuota?: boolean
 }) {
   const { userId, blockId, anchorWorkoutIds, triggerStructureForWeekNumber } = payload
 
@@ -460,13 +461,25 @@ Return valid JSON matching the schema provided.`
     blockId,
     userId
   })
-  const generateWeeks = (promptText: string) =>
-    generateStructuredAnalysis<any>(promptText, trainingBlockSchema, aiSettings.aiModelPreference, {
-      userId,
-      operation: 'generate_training_block',
-      entityType: 'TrainingBlock',
-      entityId: blockId
-    })
+  // A run takes at most one unit of the allowance, so a corrective retry is not counted.
+  let isQuotaCounted = payload.countsTowardQuota === false
+  const generateWeeks = async (promptText: string) => {
+    const weeks = await generateStructuredAnalysis<any>(
+      promptText,
+      trainingBlockSchema,
+      aiSettings.aiModelPreference,
+      {
+        userId,
+        operation: 'generate_training_block',
+        usageOperation: 'weekly_plan_generation',
+        counted: !isQuotaCounted,
+        entityType: 'TrainingBlock',
+        entityId: blockId
+      }
+    )
+    isQuotaCounted = true
+    return weeks
+  }
 
   const result = await generateWeeks(prompt)
 
@@ -910,6 +923,7 @@ export const generateTrainingBlockTask = task({
     blockId: string
     anchorWorkoutIds?: string[]
     triggerStructureForWeekNumber?: number
+    countsTowardQuota?: boolean
   }) => runGenerateTrainingBlock(payload)
 })
 

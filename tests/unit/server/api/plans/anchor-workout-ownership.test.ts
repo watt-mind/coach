@@ -7,7 +7,7 @@ vi.stubGlobal('getRouterParam', () => 'plan-1')
 
 const { prisma, repo, dispatchTask } = vi.hoisted(() => ({
   prisma: {
-    plannedWorkout: { count: vi.fn(), updateMany: vi.fn() },
+    plannedWorkout: { count: vi.fn(), findMany: vi.fn(async () => []), updateMany: vi.fn() },
     trainingBlock: { findFirst: vi.fn() },
     trainingWeek: { findFirst: vi.fn() }
   },
