@@ -34,13 +34,21 @@ export async function redactOrphanedEmailDeliveries(
       take: BATCH_SIZE
     })
     if (batch.length === 0) break
+    // Invitations keep the address as it was typed. The match without case is a LIKE pattern
+    // in Postgres, so its wildcards are escaped.
+    const addresses = [...new Set(batch.map((row) => row.toEmail.toLowerCase()))]
     const where: Prisma.EmailDeliveryWhereInput = {
       userId: null,
       OR: [
         { id: { in: batch.map((row) => row.id) } },
         {
           templateKey: { in: INVITE_TEMPLATE_KEYS },
-          toEmail: { in: [...new Set(batch.map((row) => row.toEmail))] }
+          OR: addresses.map((address) => ({
+            toEmail: {
+              equals: address.replace(/[\\%_]/g, '\\$&'),
+              mode: 'insensitive' as const
+            }
+          }))
         }
       ]
     }

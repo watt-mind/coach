@@ -9,6 +9,10 @@ const matches = (row: Row, where: Row): boolean =>
   Object.entries(where).every(([key, value]) => {
     if (key === 'OR') return value.some((item: Row) => matches(row, item))
     if (key === 'AND') return value.every((item: Row) => matches(row, item))
+    if (value?.mode === 'insensitive') {
+      const literal = value.equals.replace(/\\(.)/g, '$1')
+      return String(row[key]).toLowerCase() === literal.toLowerCase()
+    }
     if (value?.in) return value.in.includes(row[key])
     if (value?.notIn) return !value.notIn.includes(row[key])
     if (value?.startsWith) return String(row[key] ?? '').startsWith(value.startsWith)
@@ -62,6 +66,17 @@ describe('email redact-orphaned', () => {
     await expect(run()).resolves.toEqual({ found: 701, redacted: 0, invites: 2 })
     expect(rows).toEqual(before)
     expect(emailDelivery.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('matches an invitation address whatever its case (CW-1163)', async () => {
+    rows = [row('gone', { toEmail: 'a_b@example.com' }), invite('joined', 'A_B@Example.com')]
+    await run({ apply: true })
+
+    expect(rows[1]).toMatchObject({ toEmail: '', idempotencyKey: null })
+    const where = emailDelivery.updateMany.mock.calls.at(-1)![0].where
+    expect(where.OR[1].OR).toEqual([
+      { toEmail: { equals: 'a\\_b@example.com', mode: 'insensitive' } }
+    ])
   })
 
   it('clears deliveries of deleted accounts in batches and can run again', async () => {
