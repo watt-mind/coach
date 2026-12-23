@@ -58,6 +58,7 @@ esac
 
 const PNPM_STUB = `#!/usr/bin/env bash
 echo "pnpm $* CI=\${CI:-unset}" >>"$STUB_STATE/log"
+[[ "$1" == "test:unit" ]] && echo "workers $VITEST_MAX_WORKERS" >>"$STUB_STATE/log"
 case "$*" in
   *seed-dev-user*)
     # An empty DATABASE_URL would override the one in the worktree's .env.
@@ -364,5 +365,46 @@ describe('parallel provisioning', () => {
     expect(status).not.toBe(0)
     expect(output).toContain('remove the stale lock')
     expect(existsSync(join(root, 'wt/CW-101'))).toBe(false)
+  })
+})
+
+describe('worktree-verify.sh (CW-774)', () => {
+  it('limits the test workers by CPUs and available memory', () => {
+    const workers = (cpus: number, memoryMb: number) =>
+      execFileSync(
+        'bash',
+        ['-c', 'source "$0"; test_workers "$1" "$2"', join(main, 'bin/worktree-common.sh')].concat(
+          String(cpus),
+          String(memoryMb)
+        ),
+        { env, encoding: 'utf8' }
+      ).trim()
+    expect(workers(8, 32_000)).toBe('4')
+    expect(workers(8, 5_000)).toBe('2')
+    expect(workers(8, 1_800)).toBe('1')
+    expect(workers(1, 32_000)).toBe('1')
+  })
+
+  it('runs every check, and keeps a number of workers that is already set', () => {
+    const { status, output } = run('worktree-verify.sh', [], { VITEST_MAX_WORKERS: '3' })
+    expect(output).toContain('with 3 worker(s)')
+    expect(status).toBe(0)
+    expect(stubLog().map((line) => line.replace(/ CI=.*/, ''))).toEqual([
+      'pnpm lint',
+      'pnpm typecheck',
+      'pnpm test:unit',
+      'workers 3'
+    ])
+  })
+
+  it('runs only the tests that are named', () => {
+    const { status } = run('worktree-verify.sh', ['tests/unit/a.test.ts'], {
+      VITEST_MAX_WORKERS: ''
+    })
+    expect(status).toBe(0)
+    const log = stubLog()
+    expect(log[0]).toContain('pnpm test:unit tests/unit/a.test.ts')
+    expect(log[1]).toMatch(/^workers [1-9]\d*$/)
+    expect(log).toHaveLength(2)
   })
 })

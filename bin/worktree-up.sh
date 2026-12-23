@@ -340,6 +340,6 @@ $(info "ready")
   new migration (never 'prisma migrate dev --name' in automation — it prompts and invents migrations):
     pnpm exec prisma migrate dev --name my_change     # interactive shells only
 
-  verify:  cd $WT && pnpm lint && pnpm typecheck && pnpm test:unit
+  verify:  cd $WT && bin/worktree-verify.sh   # lint, typecheck and unit tests, with limited workers
   cleanup: bin/worktree-down.sh $TICKET
 EOF
