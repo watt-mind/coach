@@ -40,6 +40,10 @@ const { db, prismaMock } = vi.hoisted(() => {
         const row = db.preferences.find((p) => matches(p, where.userId_channel))
         return row ? { ...row } : null
       }),
+      findFirst: vi.fn(async ({ where }: any) => {
+        const row = db.preferences.find((p) => matches(p, where))
+        return row ? { ...row } : null
+      }),
       upsert: vi.fn(async ({ where, update, create }: any) => {
         let row = db.preferences.find((p) => matches(p, where.userId_channel))
         if (row) Object.assign(row, update)
@@ -88,6 +92,7 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
 })
 
 let save: (event: any) => Promise<any>
+let load: (event: any) => Promise<any>
 
 const signIn = (user: Record<string, unknown> = {}) =>
   vi.mocked(getServerSession).mockResolvedValue({
@@ -110,6 +115,7 @@ const sendOptionalEmail = () =>
 
 beforeAll(async () => {
   save = (await import('../../../../../server/api/profile/email-preferences.put')).default as any
+  load = (await import('../../../../../server/api/profile/email-preferences.get')).default as any
 })
 
 beforeEach(() => {
@@ -200,24 +206,46 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
     expect(db.suppressions).toEqual([OWN_ROW])
   })
 
-  it('does not treat a category save as consent when already subscribed', async () => {
+  it('keeps a suppression when a save leaves globalUnsubscribe out', async () => {
     db.preferences = [{ userId: 'user-1', channel: 'EMAIL', globalUnsubscribe: false }]
     db.suppressions = [OWN_ROW]
 
-    await save({ body: settings({ marketing: true }) })
+    await save({ body: { marketing: true } })
 
     expect(db.suppressions).toEqual([OWN_ROW])
+  })
+
+  it('shows a leftover suppression as unsubscribed and lets the person clear it', async () => {
+    db.preferences = [{ userId: 'user-1', channel: 'EMAIL', globalUnsubscribe: false }]
+    db.suppressions = [OWN_ROW]
+
+    expect(await load({})).toMatchObject({ globalUnsubscribe: true })
+
+    await save({ body: settings() })
+
+    expect(db.suppressions).toEqual([])
+    expect(await load({})).toMatchObject({ globalUnsubscribe: false })
+  })
+
+  it('keeps category choices through unsubscribe and resubscribe', async () => {
+    await save({ body: { workoutAnalysis: true, marketing: true } })
+    await unsubscribe()
+    await save({ body: { globalUnsubscribe: false } })
+
+    expect(db.preferences[0]).toMatchObject({ workoutAnalysis: true, marketing: true })
   })
 
   it.each([
     ['an impersonating admin', { isImpersonating: true }],
     ['a coach acting as the athlete', { isCoaching: true }]
-  ])('does not clear for %s', async (_label, flags) => {
+  ])('rejects %s and writes nothing', async (_label, flags) => {
     await unsubscribe()
+    const preferences = structuredClone(db.preferences)
     signIn(flags)
 
-    await save({ body: settings() })
+    await expect(save({ body: settings() })).rejects.toMatchObject({ statusCode: 403 })
 
+    expect(db.preferences).toEqual(preferences)
     expect(db.suppressions).toEqual([OWN_ROW])
   })
 

@@ -122,22 +122,6 @@
     await fetchPreferences()
   })
 
-  // Watch for global unsubscribe to disable everything else
-  watch(
-    () => state.globalUnsubscribe,
-    (newVal) => {
-      if (newVal) {
-        state.workoutAnalysis = false
-        state.thresholdUpdates = false
-        state.planUpdates = false
-        state.productUpdates = false
-        state.retentionNudges = false
-        state.dailyCoach = false
-        state.marketing = false
-      }
-    }
-  )
-
   function onValidationError(event: FormErrorEvent) {
     const firstError = event.errors[0]?.message
     toast.add({
@@ -170,11 +154,11 @@
         description: t.value('comm_toast_updated_desc'),
         color: 'success'
       })
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save preferences', error)
       toast.add({
         title: t.value('comm_toast_failed_title'),
-        description: t.value('comm_toast_failed_desc'),
+        description: error.data?.message || t.value('comm_toast_failed_desc'),
         color: 'error'
       })
     } finally {
