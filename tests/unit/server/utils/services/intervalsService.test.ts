@@ -1,3 +1,8 @@
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
+import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
@@ -14,7 +19,6 @@ import { workoutStreamRepository } from '../../../../../server/utils/repositorie
 import { DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../../../../../server/utils/training-metrics'
 import { deduplicateWorkoutsTask } from '../../../../../trigger/deduplicate-workouts'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../../../server/utils/trigger-workout-deduplication'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
@@ -227,6 +231,8 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       tags: ['local-tag', 'icu:old']
     } as any)
 
+    vi.mocked(normalizeTSS).mockResolvedValueOnce({ tss: 42 } as any)
+
     const syncSpy = vi.spyOn(IntervalsService, 'syncActivities').mockResolvedValue(0)
 
     const event = {
@@ -260,6 +266,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith(userId)
 
     syncSpy.mockRestore()
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
   })
 
   it('skips full sync when payload is thin and workout does not exist locally', async () => {

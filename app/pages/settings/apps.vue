@@ -668,13 +668,15 @@
     }
   }
 
-  const syncProfile = async (provider: string) => {
+  const syncProfile = async (provider: string, restoreDeletedProfiles = false) => {
     try {
       if (provider !== 'intervals') return
 
       await $fetch<any, string & {}>('/api/integrations/intervals/sync-profile', {
-        method: 'POST'
+        method: 'POST',
+        body: { restoreDeletedProfiles }
       })
+      if (restoreDeletedProfiles) await refreshIntegrations()
 
       toast.add({
         title: 'Profile Sync Started',

@@ -83,8 +83,8 @@ export default defineEventHandler(async (event) => {
       ) || defaultSettings
     : defaultSettings
   const displayFtp = displaySettings?.ftp || user.ftp || 200
-  const displayLthr = displaySettings?.lthr || user.lthr || 160
-  const displayMaxHr = displaySettings?.maxHr || user.maxHr || 190
+  const displayLthr = displaySettings?.lthr || user.lthr || null
+  const displayMaxHr = displaySettings?.maxHr || user.maxHr || null
   const powerZones =
     (displaySettings?.powerZones as any[])?.length > 0
       ? (displaySettings.powerZones as any[])

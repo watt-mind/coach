@@ -1,21 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
 import { WhoopService } from '../../../../../server/utils/services/whoopService'
+import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
+import { fetchWhoopWorkout, normalizeWhoopWorkout } from '../../../../../server/utils/whoop'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     workout: { findFirst: vi.fn(), deleteMany: vi.fn() },
+    integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     personalBest: { findMany: vi.fn(async () => []) }
   }
   prisma.$transaction = vi.fn(async (run: any) => run(prisma))
   return { prisma }
 })
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(),
   recalculateStressAfterDate: vi.fn()
 }))
-vi.mock('../../../../../server/utils/whoop', () => ({}))
-vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({}))
+vi.mock('../../../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: 42 }))
+}))
+vi.mock('../../../../../server/utils/whoop', () => ({
+  fetchWhoopWorkout: vi.fn(),
+  normalizeWhoopWorkout: vi.fn()
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { upsert: vi.fn() }
+}))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({}))
 vi.mock('../../../../../server/utils/services/wellness-analysis', () => ({}))
 
@@ -46,4 +62,17 @@ describe('Whoop workout deletion', () => {
       expect(recalculateStressAfterDate).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('Whoop workout webhook', () => {
+  it('calculates the training load of the imported workout', async () => {
+    vi.mocked(fetchWhoopWorkout).mockResolvedValue({ id: 'w1' } as any)
+    vi.mocked(normalizeWhoopWorkout).mockReturnValue({ externalId: 'w1' } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'row-1' } } as any)
+
+    await WhoopService.processWebhookEvent('user', 'workout.updated', { id: 'w1' })
+
+    expect(normalizeTSS).toHaveBeenCalledWith('row-1', 'user')
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('row-1', 'user')
+  })
 })

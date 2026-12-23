@@ -1353,7 +1353,7 @@
   const emit = defineEmits<{
     disconnect: [provider: string]
     sync: [provider: string, days?: number]
-    'sync-profile': [provider: string]
+    'sync-profile': [provider: string, restoreDeletedProfiles?: boolean]
     'connect-telegram': []
     updateSetting: [provider: string, setting: string, value: any]
   }>()
@@ -1667,6 +1667,16 @@
         icon: 'i-heroicons-user',
         onSelect: () => emit('sync-profile', 'intervals')
       },
+      // Only offered after a sport profile was deleted, which syncs otherwise leave deleted.
+      ...(getProviderSettings('intervals').deletedSportProfileIds?.length
+        ? [
+            {
+              label: 'Restore Deleted Sport Profiles',
+              icon: 'i-heroicons-arrow-uturn-left',
+              onSelect: () => emit('sync-profile', 'intervals', true)
+            }
+          ]
+        : []),
       {
         label: 'Advanced Sync',
         icon: 'i-heroicons-arrow-path-rounded-square',

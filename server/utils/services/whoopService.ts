@@ -6,7 +6,8 @@ import {
   normalizeWhoopWorkout,
   normalizeWhoopRecovery
 } from '../whoop'
-import { recalculateStressAfterDate } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import { normalizeTSS } from '../normalize-tss'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -57,7 +58,7 @@ export const WhoopService = {
       return
     }
 
-    await workoutRepository.upsert(
+    const { record } = await workoutRepository.upsert(
       userId,
       'whoop',
       normalizedWorkout.externalId,
@@ -65,6 +66,15 @@ export const WhoopService = {
       normalizedWorkout as any
     )
     console.log(`[WhoopService] Upserted workout ${workoutId}`)
+
+    try {
+      const tssResult = await normalizeTSS(record.id, userId)
+      if (tssResult.tss !== null) {
+        await calculateWorkoutStress(record.id, userId)
+      }
+    } catch (error) {
+      console.error(`[WhoopService] Failed to update the load of workout ${record.id}`, error)
+    }
   },
 
   /**

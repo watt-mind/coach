@@ -43,8 +43,9 @@ function utcDayStart(date: Date): number {
 async function updateDailyLoads(
   userId: string,
   from: Date,
-  through?: Date
-): Promise<{ ctl: number; atl: number; workoutCount: number }> {
+  through?: Date,
+  dryRun = false
+): Promise<{ ctl: number; atl: number; workoutCount: number; changedCount: number }> {
   const firstDay = utcDayStart(from)
   const lastDay = through && utcDayStart(through)
 
@@ -157,7 +158,7 @@ async function updateDailyLoads(
 
       if (lastDay !== undefined && previousDay !== lastDay) advanceTo(lastDay, 0)
 
-      if (changed.length > 0) {
+      if (changed.length > 0 && !dryRun) {
         // One statement, because a recalculation can cover thousands of workouts.
         await tx.$executeRaw`
           UPDATE "Workout" AS w
@@ -168,7 +169,7 @@ async function updateDailyLoads(
         `
       }
 
-      return { ctl, atl, workoutCount }
+      return { ctl, atl, workoutCount, changedCount: changed.length }
     },
     { maxWait: 10_000, timeout: 60_000 }
   )
@@ -327,6 +328,28 @@ async function ensureStressScore(
 export async function recalculateStressAfterDate(userId: string, afterDate: Date): Promise<number> {
   const { workoutCount } = await updateDailyLoads(userId, afterDate)
   return workoutCount
+}
+
+/** What recalculateStressAfterDate would do, without writing anything. */
+export async function previewStressRecalculation(
+  userId: string,
+  afterDate: Date
+): Promise<{ ctl: number; atl: number; workoutCount: number; changedCount: number }> {
+  return updateDailyLoads(userId, afterDate, undefined, true)
+}
+
+/**
+ * A provider can move a workout to a later day, which leaves the loads from its old day on
+ * out of date. An earlier day is covered by the recalculation of the workout's new day.
+ */
+export async function recalculateStressAfterMove(
+  userId: string,
+  previousDate: Date,
+  date: Date
+): Promise<void> {
+  if (utcDayStart(date) > utcDayStart(previousDate)) {
+    await recalculateStressAfterDate(userId, previousDate)
+  }
 }
 
 /** Longer than the usual gap between two workouts of one import. */

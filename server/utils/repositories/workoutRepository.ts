@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -318,6 +319,17 @@ export const workoutRepository = {
       create: createData,
       update: updateData
     })
+
+    if (existing && !existing.isDuplicate && existing.date && record.date) {
+      try {
+        await recalculateStressAfterMove(userId, existing.date, record.date)
+      } catch (error) {
+        console.error('[WorkoutRepository] Failed to recalculate loads after a moved workout', {
+          workoutId: record.id,
+          error
+        })
+      }
+    }
 
     if (!existing) {
       try {

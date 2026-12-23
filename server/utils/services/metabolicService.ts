@@ -310,7 +310,7 @@ export const metabolicService = {
         ? synthesizeRefills(
             date,
             dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 250, ...settings },
+            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
             timezone
           )
         : []
@@ -394,7 +394,7 @@ export const metabolicService = {
         // Same reasoning as the projection in getWaveRange: a day without a saved plan still has a
         // real target, and defaulting to the lowest fuel state's minimum understates it.
         carbsGoal: estimateDailyCarbTargetGrams(
-          { weight: weightKg, ftp: user?.ftp || 250, ...settings } as any,
+          { weight: weightKg, ftp: user?.ftp || 0, ...settings } as any,
           dayWorkouts as any,
           { date }
         )
@@ -1145,7 +1145,7 @@ export const metabolicService = {
         ? synthesizeRefills(
             date,
             dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 250, ...settings },
+            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
             timezone
           )
         : []
@@ -1156,7 +1156,7 @@ export const metabolicService = {
       const projectedCarbsGoal = estimateDailyCarbTargetGrams(
         {
           weight: weightKg,
-          ftp: user?.ftp || 250,
+          ftp: user?.ftp || 0,
           ...settings
         } as any,
         dayWorkouts as any,
@@ -1224,7 +1224,7 @@ export const metabolicService = {
   buildFuelingProfile(settings: any, weightKg: number, ftp: number) {
     return {
       weight: weightKg,
-      ftp: ftp || 250,
+      ftp: ftp || 0,
       currentCarbMax: settings.currentCarbMax,
       sodiumTarget: settings.sodiumTarget,
       sweatRate: settings.sweatRate ?? undefined,
@@ -1472,7 +1472,7 @@ export const metabolicService = {
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 250)
+    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
     // Check for symptom-based overrides
     const override = await remediationService.getActiveFuelingOverride(userId, date)
@@ -1574,7 +1574,7 @@ export const metabolicService = {
       select: { weight: true, weightSourceMode: true, ftp: true }
     })
     const weightKg = await resolveWeightKg(userId, user)
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 250)
+    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
     // --- 2. Workouts + existing nutrition for the FULL range, fetched ONCE ---
     const [plannedWorkouts, completedWorkouts, existingNutritionRows] = await Promise.all([

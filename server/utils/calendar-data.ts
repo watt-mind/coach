@@ -200,7 +200,7 @@ export async function getCalendarDataForUser(
     })
     const profile = {
       weight: effectiveWeight.value || 75,
-      ftp: user?.ftp || 250,
+      ftp: user?.ftp || 0,
       currentCarbMax: nutritionSettings.currentCarbMax,
       sodiumTarget: nutritionSettings.sodiumTarget,
       sweatRate: nutritionSettings.sweatRate ?? undefined,
