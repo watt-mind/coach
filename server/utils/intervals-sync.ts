@@ -511,9 +511,28 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
       }
     } else if (queueItem.entityType === 'racing_event') {
       switch (queueItem.operation) {
-        case 'CREATE':
-          await createIntervalsEvent(integration, payload)
+        case 'CREATE': {
+          const created = await createIntervalsEvent(integration, payload)
+          const externalId = String(created?.id ?? '')
+          if (!isIntervalsEventId(externalId)) {
+            throw new Error('Intervals.icu returned no event ID')
+          }
+          try {
+            await prisma.event.update({
+              where: { id: queueItem.entityId },
+              data: { externalId, source: 'intervals' }
+            })
+          } catch (error) {
+            // Nothing local points at the new event, and the retry creates another one.
+            try {
+              await deleteIntervalsEvent(integration, externalId)
+            } catch (cleanupError) {
+              console.error(`Failed to take back Intervals.icu event ${externalId}:`, cleanupError)
+            }
+            throw error
+          }
           break
+        }
         case 'UPDATE':
           if (isIntervalsEventId(payload.externalId)) {
             await updateIntervalsEvent(integration, payload.externalId, payload)
