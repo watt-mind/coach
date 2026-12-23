@@ -13,9 +13,22 @@ const applyPlanSchema = z.object({
   replaceFutureWorkouts: z.boolean().optional()
 })
 
-function normalizeStartDate(value: string) {
-  const raw = new Date(value)
-  if (Number.isNaN(raw.getTime())) {
+function normalizeStartDate(value: unknown) {
+  // YYYY-MM-DD, or an ISO timestamp from older callers (normalized to its UTC day).
+  const match =
+    typeof value === 'string'
+      ? /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(
+          value
+        )
+      : null
+  const day = new Date(match?.[1] ?? '')
+  const raw = new Date(match?.[0] ?? '')
+  // Date rolls 2026-02-30 over into March, so the calendar day has to round-trip.
+  if (
+    Number.isNaN(day.getTime()) ||
+    Number.isNaN(raw.getTime()) ||
+    day.toISOString().slice(0, 10) !== match![1]
+  ) {
     throw createError({ statusCode: 400, message: 'Invalid start date.' })
   }
   return new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()))
@@ -29,7 +42,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Plan ID is required.' })
   }
 
-  const body = applyPlanSchema.parse(await readBody(event))
+  const parsedBody = applyPlanSchema.safeParse(await readBody(event))
+  if (!parsedBody.success) {
+    throw createError({ statusCode: 400, message: 'Invalid request body.' })
+  }
+  const body = parsedBody.data
   const coachId = coach.id
   const targetUserId = body.athleteId || coachId
 

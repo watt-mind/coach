@@ -8,6 +8,27 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 
+function normalizeStartDate(value: unknown) {
+  // YYYY-MM-DD, or an ISO timestamp from older callers (normalized to its UTC day).
+  const match =
+    typeof value === 'string'
+      ? /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(
+          value
+        )
+      : null
+  const day = new Date(match?.[1] ?? '')
+  const raw = new Date(match?.[0] ?? '')
+  // Date rolls 2026-02-30 over into March, so the calendar day has to round-trip.
+  if (
+    Number.isNaN(day.getTime()) ||
+    Number.isNaN(raw.getTime()) ||
+    day.toISOString().slice(0, 10) !== match![1]
+  ) {
+    throw createError({ statusCode: 400, message: 'Invalid start date.' })
+  }
+  return new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()))
+}
+
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
 
@@ -44,9 +65,8 @@ export default defineEventHandler(async (event) => {
   const timezone = await getUserTimezone(userId)
 
   let startDate: Date
-  if (body?.startDate) {
-    const raw = new Date(body.startDate)
-    startDate = new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()))
+  if (body?.startDate !== undefined && body.startDate !== null) {
+    startDate = normalizeStartDate(body.startDate)
   } else {
     startDate = getUserLocalDate(timezone)
   }

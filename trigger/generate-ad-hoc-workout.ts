@@ -123,7 +123,11 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
   const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
   // Build Context
-  let context = `Athlete: FTP ${user?.ftp || 250}W. Persona: ${user?.aiPersona || 'Supportive'}.`
+  const ftp = user?.ftp || sportSettings?.ftp
+  const ftpContext = ftp
+    ? `FTP ${ftp}W`
+    : 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
+  let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.`
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }
@@ -137,7 +141,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
         context += `- ${z.name}: ${z.min}-${z.max} bpm\n`
       })
     }
-    if (sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
+    if (ftp && sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
       context += '\nPower:\n'
       sportSettings.powerZones.forEach((z: any) => {
         context += `- ${z.name}: ${z.min}-${z.max} W\n`

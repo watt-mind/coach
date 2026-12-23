@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hasValidRepeatBlockRecovery } from '../../../server/utils/structured-workout-validation'
 import {
   buildDraftOutputRules,
@@ -6,6 +6,75 @@ import {
   buildSportSpecificInstructions
 } from '../../../trigger/utils/structure-generation-prompt'
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
+import { WorkoutConverter } from '../../../server/utils/workout-converter'
+import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
+import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
+
+const mocks = vi.hoisted(() => ({
+  findUser: vi.fn(),
+  generateStructuredAnalysis: vi.fn(),
+  templateUpdate: vi.fn(),
+  sportSettings: vi.fn()
+}))
+
+vi.mock('../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: mocks.generateStructuredAnalysis,
+  buildConciseWorkoutSummary: () => '',
+  buildWorkoutSummary: () => ''
+}))
+
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    workoutTemplate: {
+      findUnique: vi.fn(async () => ({
+        id: 'template-1',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Endurance ride',
+        durationSec: 1800,
+        structuredWorkout: null,
+        user: { ftp: null }
+      })),
+      update: mocks.templateUpdate
+    },
+    user: { findUnique: mocks.findUser },
+    report: { findFirst: vi.fn(async () => null) },
+    goal: { findMany: vi.fn(async () => []) },
+    plannedWorkout: { create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })) }
+  }
+}))
+
+vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { getByDate: vi.fn(async () => null) }
+}))
+
+vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
+  enqueuePlannedWorkoutStructureGeneration: vi.fn(async () => ({ status: 'queued', runId: 'r1' }))
+}))
+
+vi.mock('../../../server/utils/intervals-sync', () => ({
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(),
+  syncPlannedWorkoutToIntervals: vi.fn()
+}))
+
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: mocks.sportSettings }
+}))
+
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn(async () => []) }
+}))
+
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+
+vi.mock('../../../server/utils/structure-generation-run-lifecycle', () => ({
+  startStructureGenerationTask: vi.fn(async () => ({ stale: false })),
+  finishStructureGenerationTask: vi.fn(),
+  failStructureGenerationTaskFromPayload: vi.fn()
+}))
 
 describe('Structured Workout Generator - Repeat Block Recovery Validation', () => {
   describe('hasValidRepeatBlockRecovery', () => {
@@ -279,5 +348,172 @@ describe('Structured Workout Generator - Repeat Block Recovery Validation', () =
         'Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps'
       )
     })
+  })
+})
+
+const powerZones = [{ name: 'Z2 Endurance', min: 140, max: 190 }]
+const singleValue = { power: { mode: 'percentFtp', preferRange: false } }
+
+const ride = (...main: Record<string, unknown>[]) => ({
+  coachInstructions: 'Stay smooth.',
+  steps: [
+    { type: 'Warmup', name: 'Warm up', durationSeconds: 600, power: { value: 0.5, units: '%' } },
+    ...main,
+    { type: 'Cooldown', name: 'Cool down', durationSeconds: 300, power: { value: 0.4, units: '%' } }
+  ]
+})
+
+const active = (target: Record<string, unknown>) => ({
+  type: 'Active',
+  name: 'Main',
+  durationSeconds: 900,
+  ...target
+})
+
+const run = () =>
+  runGenerateStructuredWorkout({
+    workoutTemplateId: 'template-1',
+    generatorOverride: 'legacy_json',
+    quotaCheckedAtEnqueue: true
+  })
+
+const prompts = () => mocks.generateStructuredAnalysis.mock.calls.map((call) => call[0] as string)
+const saved = () => mocks.templateUpdate.mock.calls[0]![0].data
+const savedMain = () => saved().structuredWorkout.steps[1]
+
+describe('generate structured workout FTP handling', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    mocks.sportSettings
+      .mockReset()
+      .mockResolvedValue({ ftp: null, powerZones, targetFormatPolicy: singleValue })
+  })
+
+  const returns = (structure: unknown) =>
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
+
+  it('asks for percent or RPE targets and names no watts without an FTP', async () => {
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()).toHaveLength(1)
+    expect(prompts()[0]).toContain('FTP is unknown')
+    expect(prompts()[0]).toContain('percent of threshold')
+    expect(prompts()[0]).toContain('RPE')
+    expect(prompts()[0]).not.toMatch(/\d\s*W\b/)
+    expect(savedMain().power).toMatchObject({ value: 0.7, units: '%' })
+    // 600s at 0.5, 900s at 0.7, 300s at 0.4
+    expect(saved().tss).toBe(18)
+  })
+
+  it.each([
+    ['value', { power: { value: 200, units: 'w' } }],
+    ['range', { power: { range: { start: 190, end: 210 }, units: 'watts' } }],
+    ['unitless', { power: { value: 200 } }],
+    ['bare number', { power: 200 }],
+    ['top-level', { value: 200 }]
+  ])('retries, then drops a %s watt target without an FTP', async (_name, target) => {
+    returns(ride(active({ ...target, rpe: 6 })))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()).toHaveLength(2)
+    expect(prompts()[1]).toContain('FTP is unknown')
+    // The export needs a power value, so the effort is stored as a share of FTP.
+    expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
+    expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })
+    expect(JSON.stringify(saved().structuredWorkout.steps)).not.toMatch(/"w(atts)?"/)
+    // 600s at 0.5, 900s at RPE 6, 300s at 0.4
+    expect(saved().tss).toBe(15)
+  })
+
+  it('exports an RPE-only step at its effort level, not at 0 W, without an FTP', async () => {
+    returns(ride(active({ rpe: 6 })))
+    await run()
+
+    const zwo = WorkoutConverter.toZWO({
+      title: 'Ride',
+      description: '',
+      type: 'Ride',
+      steps: saved().structuredWorkout.steps
+    } as any)
+    expect(zwo).toContain('Power="0.6')
+    expect(zwo).not.toMatch(/Power(Low|High)?="0(\.0+)?"/)
+  })
+
+  it('keeps heart rate as the main target of a step that also has an RPE', async () => {
+    returns(
+      ride(active({ rpe: 6, primaryTarget: 'heartRate', heartRate: { value: 0.8, units: 'LTHR' } }))
+    )
+    await run()
+
+    expect(savedMain().primaryTarget).toBe('heartRate')
+  })
+
+  it('reads "percent" units as relative without an FTP', async () => {
+    returns(ride(active({ power: { value: 80, units: 'percent' } })))
+    await run()
+
+    expect(prompts()).toHaveLength(1)
+    expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
+  })
+
+  it('never converts percent targets through watts, whatever the sport settings ask for', async () => {
+    mocks.sportSettings.mockResolvedValue({
+      ftp: null,
+      powerZones,
+      targetFormatPolicy: { power: { mode: 'watts', preferRange: false } }
+    })
+    returns(ride(active({ power: { value: 80, units: '%' } })))
+
+    await run()
+
+    expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
+  })
+
+  it('keeps watt conversion and the FTP in the prompt when an FTP is configured', async () => {
+    mocks.sportSettings.mockResolvedValue({
+      ftp: 300,
+      powerZones,
+      targetFormatPolicy: singleValue
+    })
+    returns(ride(active({ power: { value: 240, units: 'w' } })))
+
+    await run()
+
+    expect(prompts()).toHaveLength(1)
+    expect(prompts()[0]).toContain('FTP: 300W')
+    expect(prompts()[0]).toContain('140-190 W')
+    expect(prompts()[0]).not.toContain('FTP is unknown')
+    expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
+  })
+})
+
+describe('ad-hoc workout FTP handling', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset().mockResolvedValue({ durationMinutes: 30 })
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: null, powerZones })
+  })
+
+  const adHocPrompt = async (ftp: number | null) => {
+    mocks.findUser.mockResolvedValue({ ftp })
+    await runGenerateAdHocWorkout({ userId: 'user-1', date: '2026-01-09T12:00:00Z' })
+    return prompts()[0]!
+  }
+
+  it('names no watts without an FTP', async () => {
+    const prompt = await adHocPrompt(null)
+
+    expect(prompt).toContain('FTP unknown')
+    expect(prompt).not.toMatch(/\d\s*W\b/)
+  })
+
+  it('keeps the FTP and watt zones when configured', async () => {
+    const prompt = await adHocPrompt(300)
+
+    expect(prompt).toContain('Athlete: FTP 300W.')
+    expect(prompt).toContain('140-190 W')
   })
 })

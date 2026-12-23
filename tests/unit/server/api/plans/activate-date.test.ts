@@ -1,0 +1,119 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getRouterParam', () => 'plan-1')
+
+const { repo, getUserTimezone } = vi.hoisted(() => ({
+  repo: {
+    getById: vi.fn(),
+    list: vi.fn(),
+    cleanupWorkouts: vi.fn(),
+    archiveAllExcept: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn()
+  },
+  getUserTimezone: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
+  trainingPlanRepository: repo
+}))
+vi.mock('../../../../../server/utils/repositories/trainingBlockRepository', () => ({
+  trainingBlockRepository: {}
+}))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: {}
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({})) }
+}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  getUserTimezone
+}))
+
+const handler = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
+
+const template = {
+  id: 'plan-1',
+  isTemplate: true,
+  status: 'DRAFT',
+  name: 'Base',
+  blocks: [
+    {
+      order: 1,
+      durationWeeks: 1,
+      weeks: [{ weekNumber: 1, workouts: [{ dayIndex: 0, title: 'Ride', type: 'Ride' }] }]
+    }
+  ]
+}
+
+async function activate(startDate?: unknown) {
+  await handler({ body: { startDate } })
+  return repo.create.mock.calls[0]![0]
+}
+
+describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    repo.getById.mockResolvedValue(template)
+    repo.list.mockResolvedValue([{ id: 'old-plan', isTemplate: false }])
+    repo.create.mockResolvedValue({ id: 'new-plan' })
+    getUserTimezone.mockResolvedValue('Europe/Budapest')
+  })
+
+  it.each([
+    ['2026-01-01', '2026-01-01'],
+    ['2026-07-01', '2026-07-01'],
+    ['2026-01-01T12:00:00.000Z', '2026-01-01'],
+    ['2026-01-01T00:30:00+02:00', '2025-12-31'],
+    ['2025-12-31T23:30:00-02:00', '2026-01-01']
+  ])('persists %s as %s', async (input, expected) => {
+    const day = new Date(`${expected}T00:00:00.000Z`)
+
+    const plan = await activate(input)
+
+    expect(plan.startDate).toEqual(day)
+    expect(plan.blocks.create[0].weeks.create[0].workouts.create[0].date).toEqual(day)
+    expect(repo.cleanupWorkouts).toHaveBeenCalledWith('user-1', 'old-plan', day)
+  })
+
+  it('falls back to the user-local today when startDate is omitted', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-09T23:30:00Z'))
+    try {
+      const plan = await activate()
+
+      expect(plan.startDate).toEqual(new Date('2026-03-10T00:00:00.000Z'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    '',
+    'tomorrow',
+    '01/02/2026',
+    '2026-02-30',
+    '2026-02-30T10:00:00Z',
+    '2026-13-01',
+    '2026-01-01T99:00:00Z',
+    20260101
+  ])('rejects %j before changing anything', async (input) => {
+    await expect(handler({ body: { startDate: input } })).rejects.toMatchObject({
+      statusCode: 400
+    })
+
+    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    expect(repo.create).not.toHaveBeenCalled()
+    expect(repo.update).not.toHaveBeenCalled()
+  })
+})

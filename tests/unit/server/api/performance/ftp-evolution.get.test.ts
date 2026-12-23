@@ -56,4 +56,26 @@ describe('FTP stream storage compatibility', () => {
       expect(options).not.toHaveProperty('include.streams')
     }
   })
+
+  it('estimates from elapsed time when power is recorded every 5 s', async () => {
+    const workout = { id: 'ride', date: new Date(), durationSec: 1200 }
+    vi.mocked(workoutRepository.getForUser)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([workout] as any)
+      .mockResolvedValueOnce([workout] as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([
+      {
+        workoutId: 'ride',
+        watts: Array(240).fill(320),
+        time: Array.from({ length: 240 }, (_, i) => i * 5)
+      }
+    ] as any)
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+
+    const result = await handler({} as any)
+
+    expect(result.estimatedData[0]?.estimatedFtp).toBe(304)
+    expect(result.freshness.state).toBe('fresh')
+  })
 })

@@ -317,11 +317,32 @@ describe('findManyByWorkoutIds baselineOnly (CW-379)', () => {
 describe('findWattsByWorkoutIds', () => {
   it('recovers watts from a row with NULL elements', async () => {
     db.workoutStreamV2.findMany.mockRejectedValue(decodeError('watts[41]'))
-    db.$queryRaw.mockResolvedValue([{ workoutId: 'workout-1', watts: [250, 0, 260] }])
+    db.$queryRaw.mockResolvedValue([
+      { workoutId: 'workout-1', watts: [250, 0, 260], time: [0, 5, 10] }
+    ])
 
-    const watts = await workoutStreamRepository.findWattsByWorkoutIds(['workout-1'])
+    const power = await workoutStreamRepository.findWattsByWorkoutIds(['workout-1'])
 
-    expect(watts.get('workout-1')).toEqual([250, 0, 260])
+    expect(power.get('workout-1')).toEqual({ watts: [250, 0, 260], time: [0, 5, 10] })
+  })
+
+  it('loads time with watts from V2 and from the V1 fallback', async () => {
+    db.workoutStreamV2.findMany.mockResolvedValue([
+      { workoutId: 'new', watts: [250, 260], time: [0, 5] }
+    ])
+    db.workoutStream.findMany.mockResolvedValue([{ workoutId: 'old', watts: [200], time: null }])
+
+    const power = await workoutStreamRepository.findWattsByWorkoutIds(['new', 'old'])
+
+    expect(power.get('new')).toEqual({ watts: [250, 260], time: [0, 5] })
+    expect(power.get('old')).toEqual({ watts: [200], time: null })
+    for (const table of [db.workoutStreamV2, db.workoutStream]) {
+      expect(table.findMany.mock.calls[0]?.[0].select).toEqual({
+        workoutId: true,
+        watts: true,
+        time: true
+      })
+    }
   })
 })
 

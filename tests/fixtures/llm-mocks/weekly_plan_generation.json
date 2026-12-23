@@ -1,0 +1,17 @@
+{
+  "weekSummary": "Mocked recovery-focused week.",
+  "totalTSS": 0,
+  "days": [
+    {
+      "date": "{{today}}",
+      "dayOfWeek": 1,
+      "workoutType": "Rest",
+      "title": "Rest & Mobility",
+      "description": "Light stretching and foam rolling.",
+      "reasoningText": "Recovery before the next build.",
+      "durationMinutes": 0,
+      "targetTSS": 0,
+      "intensity": "recovery"
+    }
+  ]
+}

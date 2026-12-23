@@ -1416,6 +1416,18 @@
 
     generatingWorkouts.value = false
 
+    if (run.output?.success === false) {
+      toast.add({
+        title: 'Plan Not Updated',
+        description:
+          run.output.reason === 'QUOTA_EXCEEDED'
+            ? 'You have reached your weekly plan generation limit.'
+            : 'No new workouts were saved.',
+        color: 'error'
+      })
+      return
+    }
+
     toast.add({ title: 'Plan Updated', description: 'Check the new schedule.', color: 'info' })
   })
 

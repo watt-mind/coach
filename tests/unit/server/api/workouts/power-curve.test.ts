@@ -34,7 +34,10 @@ const getHandler = async () =>
   (await import('../../../../../server/api/workouts/power-curve.get')).default
 
 /** A 10-minute ride at a flat `watts`, long enough to populate every duration bucket up to 10m. */
-const steadyRide = (watts: number, seconds = 700) => Array.from({ length: seconds }, () => watts)
+const steadyRide = (watts: number, seconds = 700) => ({
+  watts: Array.from({ length: seconds }, () => watts),
+  time: Array.from({ length: seconds }, (_, i) => i)
+})
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 
@@ -245,5 +248,25 @@ describe('GET /api/workouts/power-curve', () => {
     expect(allTime300?.watts).toBe(400)
     expect(allTime300?.lastValidatingDate?.getTime()).toBe(workouts[0].date.getTime())
     expect(allTime300?.freshnessState).toBe('stale')
+  })
+
+  it('reads elapsed seconds, not sample counts, from 5 s recordings', async () => {
+    const handler = await getHandler()
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { id: 'workout-1', date: daysAgo(5) }
+    ] as any)
+    vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
+      new Map([
+        [
+          'workout-1',
+          { watts: Array(12).fill(300), time: Array.from({ length: 12 }, (_, i) => i * 5) }
+        ]
+      ])
+    )
+
+    const result = await handler({ query: { days: 90 } } as any)
+
+    expect(result.current.find((p: any) => p.duration === 60)?.watts).toBe(300)
+    expect(result.current.find((p: any) => p.duration === 120)).toBeUndefined()
   })
 })

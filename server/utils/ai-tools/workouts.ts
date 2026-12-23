@@ -18,6 +18,133 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 
+// get_workout_details output is an allowlist: whole records carry provider payloads
+// (rawJson), share tokens and GPS data that must not reach the model or chat history.
+const COMPLETED_DETAIL_FIELDS = [
+  'id',
+  'title',
+  'description',
+  'type',
+  'tags',
+  'durationSec',
+  'elapsedTimeSec',
+  'distanceMeters',
+  'elevationGain',
+  'averageWatts',
+  'maxWatts',
+  'normalizedPower',
+  'weightedAvgWatts',
+  'averageHr',
+  'maxHr',
+  'averageCadence',
+  'maxCadence',
+  'averageSpeed',
+  'avgTemp',
+  'trainer',
+  'commute',
+  'tss',
+  'trainingLoad',
+  'hrLoad',
+  'trimp',
+  'intensity',
+  'kilojoules',
+  'calories',
+  'carbsUsed',
+  'ftp',
+  'variabilityIndex',
+  'efficiencyFactor',
+  'decoupling',
+  'powerHrRatio',
+  'polarizationIndex',
+  'lrBalance',
+  'workAboveFtp',
+  'wPrime',
+  'wBalDepletion',
+  'strainScore',
+  'rpe',
+  'sessionRpe',
+  'feel',
+  'notes',
+  'overallScore',
+  'technicalScore',
+  'effortScore',
+  'pacingScore',
+  'executionScore',
+  'plannedWorkoutId'
+]
+
+const PLANNED_DETAIL_FIELDS = [
+  'id',
+  'title',
+  'description',
+  'type',
+  'category',
+  'startTime',
+  'durationSec',
+  'distanceMeters',
+  'tss',
+  'workIntensity',
+  'targetArea',
+  'structuredWorkout',
+  'fuelingStrategy',
+  'completed',
+  'completionStatus'
+]
+
+const TRAINING_WEEK_FIELDS = [
+  'id',
+  'weekNumber',
+  'startDate',
+  'endDate',
+  'volumeTargetMinutes',
+  'tssTarget',
+  'isRecovery',
+  'focus',
+  'focusLabel',
+  'explanation'
+]
+
+function pickFields(record: Record<string, any>, fields: string[]) {
+  return Object.fromEntries(
+    fields.filter((field) => record[field] !== undefined).map((field) => [field, record[field]])
+  )
+}
+
+function toPlannedDetails(planned: Record<string, any>) {
+  return {
+    ...pickFields(planned, PLANNED_DETAIL_FIELDS),
+    date: planned.date ? formatDateUTC(planned.date) : undefined,
+    trainingWeek: planned.trainingWeek
+      ? pickFields(planned.trainingWeek, TRAINING_WEEK_FIELDS)
+      : null
+  }
+}
+
+function toCompletedDetails(workout: Record<string, any>, timezone: string) {
+  const { streams, plannedWorkout } = workout
+
+  return {
+    ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    date: formatUserDate(workout.date, timezone),
+    plannedWorkout: plannedWorkout
+      ? {
+          ...pickFields(plannedWorkout, PLANNED_DETAIL_FIELDS),
+          ...(plannedWorkout.date ? { date: formatDateUTC(plannedWorkout.date) } : {})
+        }
+      : null,
+    streams: streams
+      ? {
+          avgPacePerKm: streams.avgPacePerKm,
+          paceVariability: streams.paceVariability,
+          hrZoneTimes: streams.hrZoneTimes,
+          powerZoneTimes: streams.powerZoneTimes,
+          paceZones: streams.paceZones,
+          pacingStrategy: streams.pacingStrategy
+        }
+      : null
+  }
+}
+
 export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_recent_workouts: tool({
     description:
@@ -137,29 +264,12 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
           if (!planned) return { error: 'Workout not found' }
 
-          return {
-            ...planned,
-            isPlanned: true,
-            date: formatDateUTC(planned.date)
-          }
+          return { ...toPlannedDetails(planned), isPlanned: true }
         }
 
         const workout = await attachStreamToWorkout(workoutRecord)
 
-        return {
-          ...workout,
-          date: formatUserDate(workout.date, timezone),
-          streams: workout.streams
-            ? {
-                avgPacePerKm: workout.streams.avgPacePerKm,
-                paceVariability: workout.streams.paceVariability,
-                hrZoneTimes: workout.streams.hrZoneTimes,
-                powerZoneTimes: workout.streams.powerZoneTimes,
-                paceZones: workout.streams.paceZones,
-                pacingStrategy: workout.streams.pacingStrategy
-              }
-            : null
-        }
+        return toCompletedDetails(workout, timezone)
       } catch (error: any) {
         console.error('get_workout_details primary fetch failed', {
           workoutId: workout_id,
@@ -185,7 +295,6 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             notes: true,
             description: true,
             plannedWorkoutId: true,
-            rawJson: true,
             plannedWorkout: {
               select: {
                 id: true,
@@ -206,21 +315,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           // path had already failed. Same repository the primary path uses, so
           // both paths see the same generations of stream data.
           const withStreams = await attachStreamToWorkout(fallbackWorkout)
-          return {
-            ...withStreams,
-            date: formatUserDate(fallbackWorkout.date, timezone),
-            streams: withStreams.streams
-              ? {
-                  avgPacePerKm: withStreams.streams.avgPacePerKm,
-                  paceVariability: withStreams.streams.paceVariability,
-                  hrZoneTimes: withStreams.streams.hrZoneTimes,
-                  powerZoneTimes: withStreams.streams.powerZoneTimes,
-                  paceZones: withStreams.streams.paceZones,
-                  pacingStrategy: withStreams.streams.pacingStrategy
-                }
-              : null,
-            degraded: true
-          }
+          return { ...toCompletedDetails(withStreams, timezone), degraded: true }
         }
 
         const planned = await prisma.plannedWorkout.findFirst({
@@ -230,12 +325,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         if (!planned) return { error: 'Workout not found' }
 
-        return {
-          ...planned,
-          isPlanned: true,
-          date: formatDateUTC(planned.date),
-          degraded: true
-        }
+        return { ...toPlannedDetails(planned), isPlanned: true, degraded: true }
       }
     }
   }),
