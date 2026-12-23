@@ -160,6 +160,10 @@ function inferFluidMl(item: Record<string, any>): number {
   return fromQuantity
 }
 
+const NON_ALCOHOLIC_PATTERN = /non-alcoholic|alcohol free|(?<![\d.])0\.0(?![\d.])/
+const ALCOHOL_WORDS = wordPattern(['beer', 'wine', 'vodka', 'whisky', 'whiskey', 'gin', 'rum'])
+const COFFEE_TEA_WORDS = wordPattern(['coffee', 'espresso', 'tea', 'cappuccino', 'latte'])
+
 function inferHydrationFactor(item: Record<string, any>): number {
   if (item.entryType === 'HYDRATION') return 1
 
@@ -170,45 +174,9 @@ function inferHydrationFactor(item: Record<string, any>): number {
   if (!name) return 1
 
   // Non-alcoholic beverages still hydrate well, but not as much as plain water.
-  if (
-    name.includes('non-alcoholic') ||
-    name.includes('alcohol free') ||
-    name.includes('0.0%') ||
-    name.includes('0.0')
-  ) {
-    return 0.85
-  }
-
-  if (
-    name.includes('beer') ||
-    name.includes('wine') ||
-    name.includes('vodka') ||
-    name.includes('whisky') ||
-    name.includes('whiskey') ||
-    name.includes('gin') ||
-    name.includes('rum')
-  ) {
-    return 0.5
-  }
-
-  if (
-    name.includes('coffee') ||
-    name.includes('espresso') ||
-    name.includes('tea') ||
-    name.includes('cappuccino') ||
-    name.includes('latte')
-  ) {
-    return 0.9
-  }
-
-  if (
-    name.includes('water') ||
-    name.includes('electrolyte') ||
-    name.includes('sports drink') ||
-    name.includes('isotonic')
-  ) {
-    return 1
-  }
+  if (NON_ALCOHOLIC_PATTERN.test(name)) return 0.85
+  if (ALCOHOL_WORDS.test(name)) return 0.5
+  if (COFFEE_TEA_WORDS.test(name)) return 0.9
 
   return 1
 }

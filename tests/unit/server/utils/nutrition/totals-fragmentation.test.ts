@@ -95,3 +95,18 @@ describe('ounces and beverages (CW-960)', () => {
     expect(applyItemEdit(stored, { amount: 16 }).fluidMl).toBe(473)
   })
 })
+
+describe('hydration factor words (CW-1092)', () => {
+  it.each([
+    ['Ginger tea', 0.9],
+    ['Drumstick', 1],
+    ['Steak', 1],
+    ['Water with 10.0g collagen', 1],
+    ['Gin and tonic', 0.5],
+    ['Two beers', 0.5],
+    ['Beer 0.0%', 0.85],
+    ['Lattes', 0.9]
+  ])('rates %s at %d', (name, factor) => {
+    expect(normalizeFluidFields({ name, water_ml: 100 }).hydrationFactor).toBe(factor)
+  })
+})
