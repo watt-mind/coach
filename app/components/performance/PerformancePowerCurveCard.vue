@@ -97,9 +97,7 @@
             class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
           >
             <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 font-medium">
-              This chart shows your best sustainable power at different durations, from short
-              sprints to long efforts. The solid line is your selected period and the dashed line is
-              your all-time best.
+              {{ t('power_curve_explainer_summary') }}
             </p>
           </div>
 
@@ -144,7 +142,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PowerCurveChart from '~/components/PowerCurveChart.vue'
+
+  const { t } = useTranslate('performance')
 
   defineProps<{
     settings: any

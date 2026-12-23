@@ -70,5 +70,6 @@
   "workout_pacing_full": "Pacing Strategy",
   "workout_pacing_title": "Pacing",
   "workout_technical_full": "Technical Execution",
-  "workout_technical_title": "Technical"
+  "workout_technical_title": "Technical",
+  "power_curve_explainer_summary": "This chart shows your best sustainable power at different durations, from short sprints to long efforts. The solid line is your selected period and the dashed line is your best over the last two years, or over the selected period if that is longer."
 }

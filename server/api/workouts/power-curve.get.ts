@@ -124,7 +124,9 @@ export default defineEventHandler(async (event) => {
   })
 
   // 2. Fetch all-time bests (All-Time Curve)
-  const allTimeStartDate = subDays(now, 730) // 2 years
+  // Two years, widened to the selected period when that is longer, so it never misses a current best
+  const twoYearsAgo = subDays(now, 730)
+  const allTimeStartDate = startDate < twoYearsAgo ? startDate : twoYearsAgo
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
     startDate: allTimeStartDate,
     endDate: now,
