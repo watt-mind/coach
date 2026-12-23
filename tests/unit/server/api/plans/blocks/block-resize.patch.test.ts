@@ -22,7 +22,10 @@ const { state, tx } = vi.hoisted(() => {
       findMany: async () => [{ id: 'week-3' }],
       deleteMany: async () => write('deleteWeeks')
     },
-    plannedWorkout: { deleteMany: async () => write('deleteWorkouts') }
+    plannedWorkout: {
+      deleteMany: async () => write('deleteWorkouts'),
+      findMany: async () => [{ id: 'workout-1', date: new Date('2999-01-01') }]
+    }
   }
   return { state, tx }
 })
@@ -35,6 +38,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn()
@@ -93,7 +100,7 @@ describe('PATCH block resize', () => {
     })
     await resize()
     expect(markMovedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-a', {
-      trainingWeekId: { in: ['week-3'] }
+      id: { in: ['workout-1'] }
     })
     expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
   })

@@ -3,9 +3,9 @@ import { prisma } from '../../../../utils/db'
 import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { isIntervalsEventId } from '../../../../utils/intervals'
+import { shiftUpcomingWorkouts } from '../../../../utils/plan-logic'
 import {
-  isPlannedWorkoutSyncEnabled,
+  markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
@@ -51,10 +51,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
-  const syncEnabled = await isPlannedWorkoutSyncEnabled(user.id)
 
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
-    const publishedIds: string[] = []
+    const movedIds: string[] = []
 
     // 1. Update Orders (scoped to this plan)
     for (const b of blocks) {
@@ -103,38 +102,13 @@ export default defineEventHandler(async (event) => {
         )
 
         // Update workouts. Completed and past ones keep the date they had.
-        const weekIds = block.weeks.map((w) => w.id)
-        const workouts = weekIds.length
-          ? await tx.plannedWorkout.findMany({
-              where: {
-                trainingWeekId: { in: weekIds },
-                date: { gte: today },
-                OR: [{ completed: false }, { completed: null }],
-                completionStatus: { not: 'COMPLETED' },
-                completedWorkouts: { none: {} }
-              },
-              select: { id: true, date: true, externalId: true }
-            })
-          : []
-        // Workouts moved into the past would stay there, also when the order is changed back.
-        const earliest = new Date(today)
-        earliest.setUTCDate(earliest.getUTCDate() - deltaDays)
-        if (workouts.some((w) => w.date < earliest)) {
-          throw createError({
-            statusCode: 409,
-            message: 'This order would move upcoming workouts into the past.'
-          })
-        }
-        if (workouts.length > 0) {
-          await tx.$executeRawUnsafe(
-            `UPDATE "PlannedWorkout"
-             SET "date" = "date" + interval '${interval}'
-             WHERE "id" = ANY($1)`,
-            workouts.map((w) => w.id)
-          )
-        }
-        publishedIds.push(
-          ...workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
+        movedIds.push(
+          ...(await shiftUpcomingWorkouts(
+            block.weeks.map((w) => w.id),
+            deltaDays,
+            today,
+            tx
+          ))
         )
       }
 
@@ -143,17 +117,10 @@ export default defineEventHandler(async (event) => {
     }
 
     // An import must not remove or move back these workouts before Intervals has the new dates.
-    if (syncEnabled && publishedIds.length > 0) {
-      await tx.plannedWorkout.updateMany({
-        where: { id: { in: publishedIds } },
-        data: { syncStatus: 'PENDING', modifiedLocally: true }
-      })
-    }
-
-    return publishedIds
+    return markMovedPlannedWorkouts(tx, user.id, { id: { in: movedIds } })
   })
 
-  if (syncEnabled) await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+  await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
   return { success: true }
 })

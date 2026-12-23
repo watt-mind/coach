@@ -12,9 +12,14 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     trainingWeek: {
       findMany: vi.fn()
+    },
+    plannedWorkout: {
+      findMany: vi.fn()
     }
   }
 }))
+
+const today = new Date('2026-03-10T00:00:00Z')
 
 describe('Plan Logic Utils', () => {
   beforeEach(() => {
@@ -24,7 +29,7 @@ describe('Plan Logic Utils', () => {
 
   describe('shiftPlanDates', () => {
     it('should do nothing if daysDelta is 0', async () => {
-      await shiftPlanDates('plan1', 1, 0)
+      await shiftPlanDates('plan1', 1, 0, today)
       expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled()
     })
 
@@ -42,8 +47,11 @@ describe('Plan Logic Utils', () => {
         { id: 'week1' },
         { id: 'week2' }
       ] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'workout1', date: today }
+      ] as any)
 
-      await shiftPlanDates(planId, fromOrder, daysDelta)
+      await shiftPlanDates(planId, fromOrder, daysDelta, today)
 
       // 1. Shift TrainingBlock
       expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
@@ -67,16 +75,39 @@ describe('Plan Logic Utils', () => {
         ['block1', 'block2']
       )
 
-      // 4. Shift PlannedWorkout
+      // 4. Shift only the upcoming PlannedWorkouts
+      expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where).toEqual({
+        trainingWeekId: { in: ['week1', 'week2'] },
+        date: { gte: today },
+        OR: [{ completed: false }, { completed: null }],
+        completionStatus: { not: 'COMPLETED' },
+        completedWorkouts: { none: {} }
+      })
       expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE "PlannedWorkout"'),
-        ['week1', 'week2']
+        ['workout1']
       )
+    })
+
+    it.each([
+      ['2026-03-16', false],
+      ['2026-03-17', true]
+    ])('moves a workout on %s a week earlier only if it stays upcoming', async (date, moves) => {
+      vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+      vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([{ id: 'block1' }] as any)
+      vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([{ id: 'week1' }] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'workout1', date: new Date(date) }
+      ] as any)
+
+      const shift = shiftPlanDates('plan1', 1, -7, today)
+      if (moves) await expect(shift).resolves.toEqual(['workout1'])
+      else await expect(shift).rejects.toMatchObject({ statusCode: 409 })
     })
 
     it('runs a standalone shift in one transaction', async () => {
       vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([])
-      await shiftPlanDates('plan1', 1, 7)
+      await shiftPlanDates('plan1', 1, 7, today)
       expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     })
 
@@ -84,10 +115,11 @@ describe('Plan Logic Utils', () => {
       const tx = {
         $executeRawUnsafe: vi.fn(),
         trainingBlock: { findMany: vi.fn().mockResolvedValue([{ id: 'block1' }]) },
-        trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) }
+        trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) },
+        plannedWorkout: { findMany: vi.fn().mockResolvedValue([{ id: 'workout1', date: today }]) }
       }
 
-      await expect(shiftPlanDates('plan1', 1, 7, tx as any)).resolves.toEqual(['week1'])
+      await expect(shiftPlanDates('plan1', 1, 7, today, tx as any)).resolves.toEqual(['workout1'])
 
       expect(tx.$executeRawUnsafe).toHaveBeenCalledTimes(3)
       expect(prisma.$transaction).not.toHaveBeenCalled()
@@ -99,7 +131,7 @@ describe('Plan Logic Utils', () => {
     it('should not shift weeks if no blocks found', async () => {
       vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([])
 
-      await shiftPlanDates('plan1', 1, 7)
+      await shiftPlanDates('plan1', 1, 7, today)
 
       // Should call first update on blocks
       expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1)

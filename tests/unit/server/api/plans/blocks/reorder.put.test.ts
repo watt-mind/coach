@@ -5,7 +5,7 @@ import { prisma } from '../../../../../../server/utils/db'
 import { trainingPlanRepository } from '../../../../../../server/utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 import {
-  isPlannedWorkoutSyncEnabled,
+  markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts
 } from '../../../../../../server/utils/planned-workout-service'
 
@@ -44,7 +44,7 @@ vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', (
 }))
 
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
-  isPlannedWorkoutSyncEnabled: vi.fn(),
+  markMovedPlannedWorkouts: vi.fn(async () => []),
   queueMovedPlannedWorkouts: vi.fn()
 }))
 
@@ -150,8 +150,8 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     )
   })
 
-  it.each([true, false])('moves dates to follow the new order (sync on: %s)', async (syncOn) => {
-    vi.mocked(isPlannedWorkoutSyncEnabled).mockResolvedValue(syncOn)
+  it('moves dates to follow the new order', async () => {
+    vi.mocked(markMovedPlannedWorkouts).mockResolvedValue(['published'])
     const block = (id: string, startDate: string) => ({
       id,
       startDate: new Date(startDate),
@@ -227,17 +227,12 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       completedWorkouts: { none: {} }
     })
 
-    const published = [`published-week-${b.id}`, `published-week-${a.id}`]
-    if (syncOn) {
-      expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: published } },
-        data: { syncStatus: 'PENDING', modifiedLocally: true }
-      })
-      expect(queueMovedPlannedWorkouts).toHaveBeenCalledWith('attacker-1', published)
-    } else {
-      expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
-      expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
-    }
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'attacker-1', {
+      id: {
+        in: [b.id, a.id].flatMap((id) => [`published-week-${id}`, `local-week-${id}`])
+      }
+    })
+    expect(queueMovedPlannedWorkouts).toHaveBeenCalledWith('attacker-1', ['published'])
   })
 
   it.each([

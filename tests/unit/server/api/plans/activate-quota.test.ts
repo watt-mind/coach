@@ -6,7 +6,11 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
 const { prisma, repo, dispatchTask, checkQuota } = vi.hoisted(() => ({
-  prisma: { plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() } },
+  prisma: {
+    plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn()
+  },
   repo: {
     getById: vi.fn(),
     list: vi.fn(),
@@ -58,7 +62,8 @@ describe('plan activation generation quota', () => {
     })
     repo.activateDraft.mockResolvedValue(true)
     repo.cleanupWorkouts.mockResolvedValue({ count: 0 })
-    repo.list.mockResolvedValue([{ id: 'old-plan', isTemplate: false }])
+    repo.list.mockResolvedValue([{ id: 'plan-1' }, { id: 'old-plan', isTemplate: false }])
+    prisma.$transaction.mockImplementation(async (run: any) => run(prisma))
     prisma.plannedWorkout.findMany.mockResolvedValue([{ id: 'w1', trainingWeekId: 'week-1' }])
     checkQuota.mockResolvedValue({})
     dispatchTask.mockResolvedValue({ id: 'run' })
@@ -126,7 +131,16 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
 
     expect(dispatchTask).toHaveBeenCalledTimes(2)
-    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1', undefined)
+    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1', prisma)
+  })
+
+  it('archives nothing when another activation has archived this plan meanwhile', async () => {
+    repo.list.mockResolvedValue([{ id: 'other-draft', isTemplate: false }])
+
+    await expect(activate({ body: {} })).resolves.toEqual({ success: true })
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce()
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
   })
 
   it('leaves the old plan alone when the plan is already being activated', async () => {

@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -40,6 +41,8 @@ export default defineEventHandler(async (event) => {
 
   const deltaDays = durationWeeks * 7
 
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+
   let movedPublishedIds: string[] = []
   const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
@@ -78,9 +81,9 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      const weekIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, tx)
+      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx)
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
-        trainingWeekId: { in: weekIds }
+        id: { in: movedIds }
       })
     }
 

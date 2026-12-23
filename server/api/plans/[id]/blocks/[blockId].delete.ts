@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -27,6 +28,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+
   let movedPublishedIds: string[] = []
   const result = await prisma.$transaction(async (tx) => {
     // Lock the plan first, as insert and resize do, so overlapping edits are counted and can't deadlock
@@ -53,9 +56,9 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Shift subsequent blocks backward
-    const shiftedWeekIds = await shiftPlanDates(planId!, block.order, deltaDays, tx)
+    const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
     movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
-      trainingWeekId: { in: shiftedWeekIds }
+      id: { in: movedIds }
     })
 
     // 3. Decrement order for subsequent blocks
