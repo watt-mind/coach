@@ -440,3 +440,16 @@ describe('fitbit wellness normalization', () => {
     expect(normalized).toBeNull()
   })
 })
+
+describe('fitbit merge hydration total', () => {
+  it('keeps an item marked as covered by a SET hydration total', () => {
+    const item = { id: 'fitbit:1', source: 'fitbit', name: 'Coffee' }
+
+    const merged = mergeFitbitNutritionWithExisting(
+      { breakfast: [item] } as any,
+      { breakfast: [{ ...item, coveredByHydrationTotal: true }] } as any
+    )
+
+    expect(merged.breakfast?.[0]).toMatchObject({ coveredByHydrationTotal: true })
+  })
+})

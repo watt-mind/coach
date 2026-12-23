@@ -32,6 +32,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Same policy as keyword search: placeholder zeros must not be offered as a selectable food.
+  if (item.has_nutrition_data === false) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: `Food item with barcode "${barcode}" has no nutrition data`
+    })
+  }
+
   return {
     success: true,
     item

@@ -9,6 +9,10 @@ import { metabolicService } from '../../../../server/utils/services/metabolicSer
 import { mealRecommendationService } from '../../../../server/utils/services/mealRecommendationService'
 import { nutritionPlanService } from '../../../../server/utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../../server/utils/nutrition/settings'
+import {
+  nutritionDatabaseService,
+  normalizeFoodItem
+} from '../../../../server/utils/services/nutritionDatabaseService'
 import { extractFluidIntakeMl } from '../../../../server/utils/nutrition/hydration'
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -55,6 +59,16 @@ vi.mock('../../../../server/utils/services/mealRecommendationService', () => ({
 vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
     lockMeal: vi.fn()
+  }
+}))
+
+vi.mock('../../../../server/utils/services/nutritionDatabaseService', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../../server/utils/services/nutritionDatabaseService')
+  >()),
+  nutritionDatabaseService: {
+    searchFoodDatabase: vi.fn(),
+    lookupFoodBarcode: vi.fn()
   }
 }))
 
@@ -482,5 +496,157 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
       input.window_type,
       input.meal
     )
+  })
+})
+
+describe('log_hydration_intake SET', () => {
+  const date = '2026-03-10'
+  const aiSettings = { aiRequireToolApproval: false } as any
+  const coffee = { id: 'coffee', name: 'Coffee', quantity: '300ml', calories: 5 }
+  const eggs = { id: 'eggs', name: 'Eggs', calories: 150 }
+  let row: any
+
+  const tools = () => nutritionTools('user-123', 'America/Chicago', aiSettings)
+  const run = (tool: any, input: any) => tool.execute(input, {} as any)
+  const hydrate = (volume_ml: number, mode: 'ADD' | 'SET') =>
+    run(tools().log_hydration_intake, { date, volume_ml, mode, logged_at: '12:00' })
+  const logMeal = (meal_type: string, item: any) =>
+    run(tools().log_nutrition_meal, {
+      date,
+      meal_type,
+      items: [{ protein: 0, carbs: 0, fat: 0, ...item }]
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: null } as any)
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValue({ plan: {} } as any)
+    row = { id: 'n1' }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.update).mockImplementation(
+      async (_id: string, data: any) => (row = { ...row, ...data })
+    )
+  })
+
+  it.each([
+    ['after a beverage', { breakfast: [coffee] }],
+    ['on a food-only day', { breakfast: [eggs] }],
+    ['with a beverage larger than the total', { lunch: [{ ...coffee, quantity: '2000ml' }] }]
+  ])('persists exactly the requested total %s', async (_label, meals) => {
+    Object.assign(row, meals)
+
+    const result = await hydrate(1000, 'SET')
+
+    expect(row.waterMl).toBe(1000)
+    expect(result.total_water_ml).toBe(1000)
+    expect(result.message).toContain('1000ml')
+  })
+
+  it('counts only what is logged after SET in later recalculations', async () => {
+    row.breakfast = [coffee, eggs]
+    await hydrate(1000, 'SET')
+
+    await hydrate(250, 'ADD')
+    expect(row.waterMl).toBe(1250)
+
+    await logMeal('breakfast', { name: 'Toast', calories: 90 })
+    expect(row.waterMl).toBe(1250)
+
+    await logMeal('lunch', { name: 'Coffee', calories: 5, water_ml: 200 })
+    expect(row.waterMl).toBe(1430)
+
+    await logMeal('dinner', { name: 'Rice', calories: 300 })
+    expect(row.waterMl).toBe(1830)
+
+    await run(tools().patch_nutrition_items, {
+      date,
+      meal_type: 'breakfast',
+      updates: [{ item_id: 'coffee', calories: 20 }]
+    })
+    expect(row.waterMl).toBe(1830)
+    expect(row.calories).toBe(565)
+
+    await hydrate(900, 'SET')
+    expect(row.waterMl).toBe(900)
+  })
+
+  it('returns to normal totals once the SET entry is deleted', async () => {
+    row.breakfast = [coffee]
+    await hydrate(1000, 'SET')
+
+    await run(tools().delete_hydration, { date })
+
+    expect(row.waterMl).toBe(270)
+  })
+
+  it('keeps ADD mode, beverage factors and the meal allowance as they were', async () => {
+    row.breakfast = [coffee]
+    row.lunch = [eggs]
+    row.waterMl = 670
+
+    await hydrate(500, 'ADD')
+
+    expect(row.waterMl).toBe(270 + 400 + 500)
+  })
+})
+
+describe('food database tools with unknown nutrition', () => {
+  const unknown = normalizeFoodItem({ name: 'Mystery Bar', barcode: '1' })
+  const water = normalizeFoodItem({ name: 'Water', barcode: '2', calories: 0 })
+  const oats = normalizeFoodItem({ name: 'Oats', barcode: '3', calories: 380, carbs: 60 })
+  const tools = () =>
+    nutritionTools('user-123', 'America/Chicago', { aiRequireToolApproval: false } as any)
+  const lookup = async (item: any) => {
+    vi.mocked(nutritionDatabaseService.lookupFoodBarcode).mockResolvedValue(item)
+    return (await tools().lookup_food_barcode.execute!({ barcode: '1' }, {} as any)) as any
+  }
+  const search = async (items: any[]) => {
+    vi.mocked(nutritionDatabaseService.searchFoodDatabase).mockResolvedValue(items)
+    return (await tools().search_food_database.execute!(
+      { query: 'x', limit: 10 },
+      {} as any
+    )) as any
+  }
+
+  it('does not report an unknown barcode item as zeros', async () => {
+    const result = await lookup(unknown)
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('unknown')
+    expect(result.item).toMatchObject({
+      name: 'Mystery Bar',
+      has_nutrition_data: false,
+      nutrients_per_100g: null,
+      calculated_portion: null
+    })
+  })
+
+  it.each([
+    ['genuine zero-kcal', water, 0],
+    ['known', oats, 380]
+  ])('succeeds for a %s barcode item', async (_label, item, calories) => {
+    const result = await lookup(item)
+
+    expect(result.success).toBe(true)
+    expect(result.item.has_nutrition_data).toBe(true)
+    expect(result.item.calculated_portion.calories).toBe(calories)
+  })
+
+  it('marks only the unknown items in mixed search results', async () => {
+    const result = await search([unknown, water, oats])
+
+    expect(result.success).toBe(true)
+    expect(result.items.map((i: any) => i.has_nutrition_data)).toEqual([false, true, true])
+    expect(result.items[0].calculated_portion).toBeNull()
+    expect(result.items[0].nutrients_per_100g).toBeNull()
+    expect(result.items[1].calculated_portion.calories).toBe(0)
+    expect(result.items[2].calculated_portion.calories).toBe(380)
+  })
+
+  it('does not succeed when every search result is unknown', async () => {
+    const result = await search([unknown])
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('unknown')
   })
 })

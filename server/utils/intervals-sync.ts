@@ -558,8 +558,12 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
     // Update entity with error if permanently failed
     if (newAttempts >= maxAttempts) {
       if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
+        // A stale failure must not mark a newer edit FAILED.
         await prisma.plannedWorkout.updateMany({
-          where: { id: queueItem.entityId },
+          where:
+            typeof queueItem.structureRevision === 'number'
+              ? { id: queueItem.entityId, structureRevision: queueItem.structureRevision }
+              : { id: queueItem.entityId },
           data: {
             syncStatus: 'FAILED',
             syncError: `Failed after ${maxAttempts} attempts: ${error.message}`

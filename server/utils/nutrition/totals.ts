@@ -195,13 +195,16 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   let fiber = 0
   let sugar = 0
   let waterMl = 0
-  let mealsWithItems = 0
+
+  // A SET hydration total already includes what was logged before it. The marks only
+  // count while the SET entry still exists, so deleting it restores normal totals.
+  const hasSetTotal = MEAL_KEYS.some((meal) =>
+    ((nutrition[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
+  )
+  const isCoveredBySetTotal = (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
 
   for (const meal of MEAL_KEYS) {
     const items = (nutrition[meal] as any[]) || []
-    if (items.length > 0) {
-      mealsWithItems++
-    }
     for (const rawItem of items) {
       const item = normalizeFluidFields(rawItem || {})
       calories += toNumber(item.calories)
@@ -210,7 +213,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
       fat += toNumber(item.fat)
       fiber += toNumber(item.fiber)
       sugar += toNumber(item.sugar)
-      waterMl += toNumber(item.hydrationContributionMl)
+      if (!isCoveredBySetTotal(item)) waterMl += toNumber(item.hydrationContributionMl)
     }
   }
 
@@ -220,7 +223,9 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   for (const meal of MEAL_KEYS) {
     const items = (nutrition[meal] as any[]) || []
     if (items.length > 0) {
-      const hasExplicitHydration = items.some((item) => isHydrationLikeItem(item))
+      const hasExplicitHydration = items.some(
+        (item) => isCoveredBySetTotal(item) || isHydrationLikeItem(item)
+      )
       if (!hasExplicitHydration) {
         mealsWithoutExplicitHydration++
       }

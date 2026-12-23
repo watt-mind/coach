@@ -2,7 +2,10 @@
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { isReactive, nextTick } from 'vue'
 import { usePlanArchitect } from '../../../../app/composables/usePlanArchitect'
+
+const api = vi.hoisted(() => ({ response: null as any, refresh: vi.fn() }))
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useRouter', () => () => ({
@@ -15,25 +18,20 @@ mockNuxtImport('useRouter', () => () => ({
 
 mockNuxtImport('useRoute', () => () => ({ query: {} }))
 mockNuxtImport('useLibrarySource', () => () => ({ source: ref('user') }))
-mockNuxtImport('useFetch', () => () => ({
-  data: ref(
-    JSON.parse(
-      JSON.stringify({
-        id: 'plan-123',
-        title: 'Marathon Base Plan',
-        blocks: [
-          {
-            id: 'block-1',
-            title: 'Block 1',
-            weeks: [{ id: 'week-1', weekNumber: 1, workouts: [] }]
-          }
-        ]
-      })
-    )
-  ),
-  status: ref('success'),
-  refresh: vi.fn()
-}))
+mockNuxtImport('useFetch', () => () => {
+  api.response = ref({
+    id: 'plan-123',
+    title: 'Marathon Base Plan',
+    blocks: [
+      {
+        id: 'block-1',
+        title: 'Block 1',
+        weeks: [{ id: 'week-1', weekNumber: 1, workouts: [] }]
+      }
+    ]
+  })
+  return { data: api.response, status: ref('success'), refresh: api.refresh }
+})
 
 describe('usePlanArchitect Composable', () => {
   beforeEach(() => {
@@ -103,5 +101,318 @@ describe('usePlanArchitect Composable', () => {
       ['Session 4'],
       []
     ])
+  })
+})
+
+// Stands in for the architect and publication endpoints plus the plan refresh
+function fakeServer() {
+  let nextId = 0
+  const server = {
+    plan: {
+      id: 'plan-123',
+      name: 'Plan',
+      visibility: 'PUBLIC',
+      accessState: 'RESTRICTED',
+      sampleWeeks: [] as { weekId: string }[],
+      blocks: [
+        {
+          id: 'block-1',
+          order: 1,
+          weeks: [{ id: 'week-1', weekNumber: 1, workouts: [] as any[] }]
+        }
+      ]
+    } as any,
+    created: [] as string[],
+    architectBodies: [] as any[],
+    publicationBodies: [] as any[],
+    failArchitect: false,
+    failPublication: false,
+    duringSave: null as null | (() => void)
+  }
+
+  const persist = (row: any, idMap: Record<string, string>) => {
+    if (row.id && !row.id.startsWith('temp-')) return row.id
+    const id = `db-${++nextId}`
+    server.created.push(id)
+    if (row.id) idMap[row.id] = id
+    return id
+  }
+
+  const fetchMock = vi.fn(async (url: string, options?: any) => {
+    if (options?.method !== 'PATCH') return []
+    const body = structuredClone(options.body)
+
+    if (url.endsWith('/architect')) {
+      server.architectBodies.push(body)
+      server.duringSave?.()
+      server.duringSave = null
+      if (server.failArchitect) throw new Error('architect down')
+      const idMap: Record<string, string> = {}
+      server.plan.name = body.name
+      server.plan.blocks = body.blocks.map((block: any) => ({
+        ...block,
+        id: persist(block, idMap),
+        weeks: block.weeks.map((week: any) => ({
+          ...week,
+          id: persist(week, idMap),
+          workouts: week.workouts.map((workout: any) => ({
+            ...workout,
+            id: persist(workout, idMap)
+          }))
+        }))
+      }))
+      return { success: true, idMap }
+    }
+
+    server.publicationBodies.push(body)
+    const weekIds = server.plan.blocks.flatMap((b: any) => b.weeks.map((w: any) => w.id))
+    const sampleWeekIds = body.sampleWeekIds.filter((id: string) => weekIds.includes(id))
+    if (server.failPublication || sampleWeekIds.length === 0) throw new Error('publication failed')
+    server.plan.sampleWeeks = sampleWeekIds.map((weekId: string) => ({ weekId }))
+    return { success: true, sampleWeekIds }
+  })
+
+  vi.stubGlobal('$fetch', fetchMock)
+  api.refresh.mockImplementation(async () => {
+    api.response.value = structuredClone(server.plan)
+  })
+  return server
+}
+
+describe('usePlanArchitect saving new items', () => {
+  let server: ReturnType<typeof fakeServer>
+  let architect: ReturnType<typeof usePlanArchitect>
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    server = fakeServer()
+    architect = usePlanArchitect('plan-123')
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+  })
+
+  const weeks = () => architect.draftPlan.value.blocks[0].weeks
+
+  function insertWeekWithWorkout() {
+    architect.addWeekToBlock('block-1')
+    architect.addWorkout(weeks()[1].id, 0)
+  }
+
+  async function save() {
+    await architect.savePlan()
+    await nextTick()
+  }
+
+  it('reuses persisted IDs on a second save instead of recreating rows', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    await save()
+
+    const weekId = weeks()[1].id
+    const workoutId = weeks()[1].workouts[0].id
+    expect([weekId, workoutId]).toEqual(['db-1', 'db-2'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+
+    architect.draftPlan.value.name = 'Renamed'
+    await save()
+
+    const sentWeek = server.architectBodies[1].blocks[0].weeks[1]
+    expect([sentWeek.id, sentWeek.workouts[0].id]).toEqual([weekId, workoutId])
+    expect(server.created).toEqual(['db-1', 'db-2'])
+  })
+
+  it('replaces the temporary IDs of a new block and its weeks', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    architect.addBlock()
+    await save()
+    await save()
+
+    expect(server.created).toHaveLength(5)
+    expect(JSON.stringify(architect.draftPlan.value)).not.toContain('temp-')
+  })
+
+  it.each([
+    ['the only sample', []],
+    ['a sample next to a saved week', ['week-1']]
+  ])('publishes a new week as %s in one save', async (_label, existing) => {
+    architect.addWeekToBlock('block-1')
+    architect.draftPlan.value.sampleWeekIds = [...existing, weeks()[1].id]
+
+    await save()
+
+    expect(server.publicationBodies[0].sampleWeekIds).toEqual([...existing, 'db-1'])
+    expect(architect.draftPlan.value.sampleWeekIds).toEqual([...existing, 'db-1'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('keeps publication changes unsaved when publication fails, and retries cleanly', async () => {
+    architect.addWeekToBlock('block-1')
+    architect.draftPlan.value.sampleWeekIds = [weeks()[1].id]
+    server.failPublication = true
+
+    await save()
+
+    expect(api.refresh).not.toHaveBeenCalled()
+    expect(weeks()[1].id).toBe('db-1')
+    expect(architect.draftPlan.value.sampleWeekIds).toEqual(['db-1'])
+    expect(architect.hasUnsavedChanges.value).toBe(true)
+
+    server.failPublication = false
+    await save()
+
+    expect(server.created).toEqual(['db-1'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('marks only the architecture saved when publication fails', async () => {
+    architect.addWeekToBlock('block-1')
+    server.failPublication = true
+
+    await save()
+
+    // Publication is unchanged, so the committed week leaves nothing unsaved
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('leaves everything unsaved when the architect request fails', async () => {
+    insertWeekWithWorkout()
+    server.failArchitect = true
+
+    await save()
+
+    expect(weeks()[1].id).toMatch(/^temp-week-/)
+    expect(server.publicationBodies).toEqual([])
+    expect(architect.hasUnsavedChanges.value).toBe(true)
+  })
+
+  it('keeps the draft when the refresh fails', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    // useFetch empties its data when a refresh errors
+    api.refresh.mockImplementation(async () => {
+      api.response.value = undefined
+    })
+
+    await save()
+
+    expect(weeks().map((week: any) => week.id)).toEqual(['week-1', 'db-1'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('adopts the refreshed plan when nothing changed during the save', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    api.refresh.mockImplementation(async () => {
+      const plan = structuredClone(server.plan)
+      plan.blocks[0].weeks[1].workouts[0].title = 'Server title'
+      api.response.value = plan
+    })
+
+    await save()
+
+    expect(weeks()[1].workouts[0].title).toBe('Server title')
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('keeps edits made during the save and saves them next time', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    server.duringSave = () => {
+      architect.draftPlan.value.name = 'Edited while saving'
+      weeks()[1].workouts[0].title = 'Retitled while saving'
+      architect.addWorkout(weeks()[1].id, 2)
+    }
+
+    await save()
+
+    expect(architect.draftPlan.value.name).toBe('Edited while saving')
+    expect(weeks()[1].id).toBe('db-1')
+    expect(weeks()[1].workouts.map((w: any) => w.id)).toEqual([
+      'db-2',
+      expect.stringMatching(/^temp-workout-/)
+    ])
+    expect(architect.hasUnsavedChanges.value).toBe(true)
+
+    await save()
+
+    expect(server.created).toEqual(['db-1', 'db-2', 'db-3'])
+    expect(server.plan.name).toBe('Edited while saving')
+    expect(server.plan.blocks[0].weeks[1].workouts[0].title).toBe('Retitled while saving')
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
+
+  it('moves selections and open editors over to the persisted IDs', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    const week = weeks()[1]
+    architect.activeWeekId.value = week.id
+    architect.selectedChartWeekId.value = week.id
+    server.duringSave = () => architect.openWorkoutEditor(week.id, 0, week.workouts[0])
+
+    await save()
+
+    expect(architect.activeWeekId.value).toBe('db-1')
+    expect(architect.selectedChartWeekId.value).toBe('db-1')
+    expect(architect.editingWorkoutTarget.value).toEqual({ weekId: 'db-1', workoutId: 'db-2' })
+
+    architect.cancelWorkoutEditor()
+    expect(weeks()[1].workouts[0].id).toBe('db-2')
+  })
+
+  it('sends a workout moved to another week under its saved ID', async () => {
+    architect.draftPlan.value.sampleWeekIds = ['week-1']
+    insertWeekWithWorkout()
+    await save()
+
+    architect.moveWorkout('db-1', 'db-2', 'week-1', 3)
+    await save()
+
+    const [first, second] = server.architectBodies[1].blocks[0].weeks
+    expect(first.workouts).toMatchObject([{ id: 'db-2', dayIndex: 3, weekIndex: 1 }])
+    expect(second.workouts).toEqual([])
+    expect(server.created).toEqual(['db-1', 'db-2'])
+  })
+
+  describe('copying draft items', () => {
+    // The spread leaves a reactive structuredWorkout inside a plain workout, as renumberPlan does
+    beforeEach(() => {
+      architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Intervals',
+        structuredWorkout: { steps: [{ name: 'Warmup' }] }
+      })
+      architect.renumberPlan()
+    })
+
+    it('duplicates a week with independent workouts', () => {
+      architect.duplicateWeek('block-1', 'week-1')
+
+      const [source, copy] = weeks()
+      expect(copy.id).toMatch(/^temp-week-/)
+      expect(copy.workouts[0].id).not.toBe(source.workouts[0].id)
+      expect(copy.workouts[0].structuredWorkout).toEqual({ steps: [{ name: 'Warmup' }] })
+
+      copy.workouts[0].structuredWorkout.steps[0].name = 'Changed'
+      expect(source.workouts[0].structuredWorkout.steps[0].name).toBe('Warmup')
+    })
+
+    it.each([
+      ['a draft workout', (workout: any) => workout],
+      ['a plain copy with reactive parts', (workout: any) => ({ ...workout })]
+    ])('opens %s in the editor and restores it on cancel', (_label, pass) => {
+      const workout = weeks()[0].workouts[0]
+      expect(isReactive(workout.structuredWorkout)).toBe(true)
+
+      architect.openWorkoutEditor('week-1', 0, pass(workout))
+      expect(architect.isWorkoutEditorOpen.value).toBe(true)
+
+      workout.title = 'Changed'
+      workout.structuredWorkout.steps[0].name = 'Changed'
+      architect.cancelWorkoutEditor()
+
+      expect(weeks()[0].workouts[0]).toMatchObject({
+        title: 'Intervals',
+        structuredWorkout: { steps: [{ name: 'Warmup' }] }
+      })
+    })
   })
 })

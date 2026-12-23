@@ -62,6 +62,9 @@ const formatMealItems = (items: any, timezone: string) => {
   }))
 }
 
+const UNKNOWN_NUTRITION_MESSAGE =
+  'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
+
 export const nutritionTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_nutrition_log: tool({
     description:
@@ -399,14 +402,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       } else {
         if (mode === 'SET') {
-          // Clear existing hydration items from all meals
+          // Clear existing hydration items; the new total covers everything else logged so far
           const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
           const updates: any = {}
           for (const m of meals) {
             const items = (nutrition[m] as any[]) || []
-            const filtered = items.filter((i) => i.entryType !== 'HYDRATION')
-            if (filtered.length !== items.length) {
-              updates[m] = filtered
+            if (items.length > 0) {
+              updates[m] = items
+                .filter((i) => i.entryType !== 'HYDRATION')
+                .map((i) =>
+                  i && typeof i === 'object' ? { ...i, coveredByHydrationTotal: true } : i
+                )
             }
           }
 
@@ -419,6 +425,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             carbs: 0,
             fat: 0,
             entryType: 'HYDRATION',
+            setsHydrationTotal: true,
             logged_at: normalizedLoggedAt,
             source: 'ai'
           })
@@ -1227,7 +1234,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const processedItems = items.map((item) => {
         const portionGram = serving_g || item.serving_size_g || 100
-        const calculated = calculatePortionNutrients(item, portionGram)
+        const known = item.has_nutrition_data !== false
+        const calculated = known ? calculatePortionNutrients(item, portionGram) : null
 
         return {
           name: item.name,
@@ -1235,17 +1243,23 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           barcode: item.barcode,
           categories: item.categories,
           serving_description: item.serving_description || `${portionGram}g`,
-          nutrients_per_100g: item.nutrients_per_100g,
+          has_nutrition_data: known,
+          nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,
-          external_key: item.external_key
+          external_key: item.external_key,
+          ...(known ? {} : { note: UNKNOWN_NUTRITION_MESSAGE })
         }
       })
 
+      const allUnknown =
+        processedItems.length > 0 && processedItems.every((item) => !item.has_nutrition_data)
+
       return {
-        success: true,
+        success: !allUnknown,
         query,
         count: processedItems.length,
-        items: processedItems
+        items: processedItems,
+        ...(allUnknown ? { error: UNKNOWN_NUTRITION_MESSAGE } : {})
       }
     }
   }),
@@ -1271,17 +1285,20 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       }
 
       const portionGram = serving_g || item.serving_size_g || 100
-      const calculated = calculatePortionNutrients(item, portionGram)
+      const known = item.has_nutrition_data !== false
+      const calculated = known ? calculatePortionNutrients(item, portionGram) : null
 
       return {
-        success: true,
+        success: known,
+        ...(known ? {} : { error: UNKNOWN_NUTRITION_MESSAGE }),
         item: {
           name: item.name,
           brand: item.brand,
           barcode: item.barcode,
           categories: item.categories,
           serving_description: item.serving_description || `${portionGram}g`,
-          nutrients_per_100g: item.nutrients_per_100g,
+          has_nutrition_data: known,
+          nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,
           ingredients_text: item.ingredients_text,
           external_key: item.external_key
