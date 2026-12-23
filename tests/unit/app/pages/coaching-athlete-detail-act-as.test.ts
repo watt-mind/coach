@@ -13,7 +13,10 @@ import { useCoachingStore } from '../../../../app/stores/coaching'
 // so the expected labels below exercise the same fallback path production
 // uses for missing translations.
 const { translateMock, useTranslateMock } = vi.hoisted(() => ({
-  translateMock: vi.fn((key: string) => key),
+  // Like Tolgee for a missing key: the default value if given, else the key
+  translateMock: vi.fn((key: string, fallback?: unknown) =>
+    typeof fallback === 'string' ? fallback : key
+  ),
   useTranslateMock: vi.fn()
 }))
 
@@ -153,7 +156,10 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
       store.cancelActingAs()
 
       expect(useTranslateMock).toHaveBeenCalledWith('coaching')
-      expect(translateMock).toHaveBeenCalledWith('athlete_card_act_as_aria', { name: label })
+      expect(translateMock).toHaveBeenCalledWith('athlete_card_act_as_aria', '', {
+        name: label,
+        noWrap: true
+      })
       expect(actAs.attributes('aria-label')).toBe(`View the app as ${label}`)
       expect(actAs.attributes('title')).toBe(`View the app as ${label}`)
       expect(store.pendingActAs).toBeNull()

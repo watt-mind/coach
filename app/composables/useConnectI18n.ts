@@ -1,13 +1,11 @@
 import { useTranslate } from '@tolgee/vue'
+import { resolveTranslation } from './resolveTranslation'
 
 export function useConnectI18n(provider: string) {
   const { t } = useTranslate('integrations')
 
-  const tr = (key: string, fallback: string) => {
-    if (typeof t.value !== 'function') return fallback
-    const translated = t.value(key)
-    return translated === key ? fallback : translated
-  }
+  const tr = (key: string, fallback: string) =>
+    resolveTranslation(t.value, 'useConnectI18n', key, fallback)
 
   const p = (suffix: string, fallback: string) => tr(`connect_${provider}_${suffix}`, fallback)
 
