@@ -11,8 +11,7 @@ export default defineEventHandler(async (event) => {
 
   const existingBlock = await trainingBlockRepository.getById(blockId!, {
     include: {
-      plan: { select: { userId: true } },
-      weeks: { select: { id: true } }
+      plan: { select: { userId: true } }
     }
   })
 
@@ -24,11 +23,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  const deltaDays = -existingBlock.durationWeeks * 7
-
   return await prisma.$transaction(async (tx) => {
+    // Lock the block first, as resize does, so an overlapping resize is counted and can't deadlock
+    await tx.$queryRaw`SELECT "id" FROM "TrainingBlock" WHERE "id" = ${blockId} FOR UPDATE`
+
+    const block = await trainingBlockRepository.getById(
+      blockId!,
+      { include: { weeks: { select: { id: true } } } },
+      tx
+    )
+    if (!block) throw createError({ statusCode: 404, message: 'Block not found' })
+
+    const deltaDays = -block.durationWeeks * 7
+
     // 1. Delete AI workouts in this block, unlink USER ones
-    const weekIds = existingBlock.weeks.map((w) => w.id)
+    const weekIds = block.weeks.map((w) => w.id)
     if (weekIds.length > 0) {
       await tx.plannedWorkout.deleteMany({
         where: {
@@ -39,13 +48,13 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Shift subsequent blocks backward
-    await shiftPlanDates(planId!, existingBlock.order, deltaDays)
+    await shiftPlanDates(planId!, block.order, deltaDays, tx)
 
     // 3. Decrement order for subsequent blocks
     await trainingBlockRepository.updateMany(
       {
         trainingPlanId: planId,
-        order: { gt: existingBlock.order }
+        order: { gt: block.order }
       },
       {
         order: { decrement: 1 }

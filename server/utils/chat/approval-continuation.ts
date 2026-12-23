@@ -1,6 +1,9 @@
 import { prisma } from '../db'
 import { CHAT_TURN_STATUS } from './turns'
 
+const CANCELLED_DRAFT_MESSAGE =
+  'This draft was cancelled by a later message. Ask for it again if you still need it.'
+
 function getMessageParts(message: any): any[] {
   if (Array.isArray(message?.parts)) return message.parts
   if (Array.isArray(message?.content)) return message.content
@@ -131,34 +134,100 @@ function findPendingApprovalInMetadata(metadata: Record<string, any>, approvalId
   return null
 }
 
-export async function buildCanonicalApprovalResponse(input: {
-  roomId: string
-  approvalId: string
-  approved: boolean
-  reason?: string | null
-}) {
+async function findPendingApprovalMessage(roomId: string, approvalId: string) {
   const assistantMessages = await prisma.chatMessage.findMany({
     where: {
-      roomId: input.roomId,
+      roomId,
       senderId: 'ai_agent'
     },
     orderBy: { createdAt: 'desc' },
     take: 100,
     select: {
       id: true,
-      metadata: true
+      createdAt: true,
+      metadata: true,
+      turn: { select: { finishedAt: true } }
     }
   })
 
-  const hasPendingApproval = assistantMessages.some((message) => {
+  return assistantMessages.find((message) => {
     const metadata = (message.metadata as Record<string, any> | null) || {}
-    return !!findPendingApprovalInMetadata(metadata, input.approvalId)
+    return !!findPendingApprovalInMetadata(metadata, approvalId)
   })
+}
 
-  if (!hasPendingApproval) {
+// A draft row is created when its turn starts, so a message sent while it was still being
+// generated is not a reply to it. Approvals and tool results are stored as `system_tool`.
+async function wasDraftCancelledByUserReply(
+  roomId: string,
+  draft: { createdAt: Date; turn?: { finishedAt: Date | null } | null },
+  respondedAt?: Date
+) {
+  const reply = await prisma.chatMessage.findFirst({
+    where: {
+      roomId,
+      senderId: { notIn: ['ai_agent', 'system_tool'] },
+      createdAt: {
+        gt: draft.turn?.finishedAt ?? draft.createdAt,
+        ...(respondedAt ? { lt: respondedAt } : {})
+      }
+    },
+    select: { id: true }
+  })
+  return !!reply
+}
+
+/**
+ * Turns an approval into a denial when the user had already replied to the draft before
+ * approving it. Reads the database because the request snapshot omits messages whose turn is
+ * still active.
+ */
+export async function denyCancelledApproval(roomId: string, messages: any[]) {
+  const latestMessage = messages[messages.length - 1]
+  if (latestMessage?.role !== 'tool') return messages
+
+  const parts = getMessageParts(latestMessage)
+  const approvalId = extractApprovalIdFromToolMessage(latestMessage)
+  if (!approvalId || !parts.some((part) => part?.approved)) return messages
+
+  const draft = await findPendingApprovalMessage(roomId, approvalId)
+  const respondedAt = latestMessage.createdAt ? new Date(latestMessage.createdAt) : undefined
+  if (!draft || !(await wasDraftCancelledByUserReply(roomId, draft, respondedAt))) {
+    return messages
+  }
+
+  return [
+    ...messages.slice(0, -1),
+    {
+      ...latestMessage,
+      parts: parts.map((part) =>
+        approvalResponseMatchesId(part, approvalId)
+          ? { ...part, approved: false, reason: CANCELLED_DRAFT_MESSAGE }
+          : part
+      )
+    }
+  ]
+}
+
+export async function buildCanonicalApprovalResponse(input: {
+  roomId: string
+  approvalId: string
+  approved: boolean
+  reason?: string | null
+}) {
+  const draft = await findPendingApprovalMessage(input.roomId, input.approvalId)
+
+  if (!draft) {
     throw createError({
       statusCode: 400,
       message: 'Approval request not found for this chat room.'
+    })
+  }
+
+  if (input.approved && (await wasDraftCancelledByUserReply(input.roomId, draft))) {
+    throw createError({
+      statusCode: 409,
+      message: CANCELLED_DRAFT_MESSAGE
     })
   }
 

@@ -11,7 +11,7 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { $transaction: vi.fn(), plannedWorkout: { deleteMany: vi.fn() } }
+  prisma: { $transaction: vi.fn(), $queryRaw: vi.fn(), plannedWorkout: { deleteMany: vi.fn() } }
 }))
 vi.mock('../../../../../../server/utils/plan-logic', () => ({ shiftPlanDates: vi.fn() }))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
@@ -109,7 +109,7 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
   const handler = await handlers.DELETE()
   await expect(handler(request())).resolves.toEqual({ success: true })
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, prisma)
   expect(trainingBlockRepository.updateMany).toHaveBeenCalledExactlyOnceWith(
     { trainingPlanId: 'plan-a', order: { gt: 1 } },
     { order: { decrement: 1 } },

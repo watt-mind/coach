@@ -7,6 +7,7 @@ import { resolveSubscriptionTier } from '../../../../../server/utils/subscriptio
 import { upsertProviderSubscription } from '../../../../../server/utils/provider-subscriptions'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { trackStripeInRevenueCat } from '../../../../../server/utils/revenuecat'
+import { resolveEffectiveTier } from '../../../../../shared/effective-tier'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -305,5 +306,78 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         data: expect.objectContaining({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
       })
     )
+  })
+
+  describe('subscription period end', () => {
+    const itemEnd = 1793601449
+    const rootEnd = 1790000000
+
+    const withPeriods = (item?: number, root?: number) => ({
+      ...subscription,
+      current_period_end: root,
+      items: {
+        data: [{ price: { id: 'price_coach', product: 'prod_coach' }, current_period_end: item }]
+      }
+    })
+
+    beforeEach(() => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: user.id } as any)
+      vi.mocked(prisma.user.findMany).mockResolvedValue([user] as any)
+      vi.mocked(resolveSubscriptionTier).mockResolvedValue('PRO')
+    })
+
+    it.each([
+      ['item-only', itemEnd, undefined, itemEnd],
+      ['root-only', undefined, rootEnd, rootEnd],
+      ['conflicting', itemEnd, rootEnd, itemEnd],
+      ['absent', undefined, undefined, null]
+    ])('writes the %s period to provider and user', async (_name, item, root, expected) => {
+      const periodEnd = expected ? new Date(expected * 1000) : null
+
+      for (const type of ['customer.subscription.created', 'customer.subscription.updated']) {
+        vi.mocked(upsertProviderSubscription).mockClear()
+        vi.mocked(prisma.user.update).mockClear()
+
+        await deliver(type, withPeriods(item, root))
+
+        expect(upsertProviderSubscription).toHaveBeenCalledWith(
+          expect.objectContaining({ entitlementEnd: periodEnd })
+        )
+        expect(prisma.user.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ subscriptionPeriodEnd: periodEnd })
+          })
+        )
+      }
+    })
+
+    it.each([
+      ['past_due', 'PRO'],
+      ['unpaid', 'FREE'],
+      ['incomplete', 'FREE'],
+      ['incomplete_expired', 'FREE'],
+      ['paused', 'FREE']
+    ])('resolves a %s subscription with a future period to %s', async (status, tier) => {
+      await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), status })
+
+      const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data as any
+      const provider = vi.mocked(upsertProviderSubscription).mock.calls[0]![0]
+      expect(resolveEffectiveTier({ ...data, now: new Date((itemEnd - 1) * 1000) })).toBe(tier)
+      expect(provider.entitlementEnd).toEqual(data.subscriptionPeriodEnd)
+    })
+
+    it('keeps a scheduled cancellation paid until the item period ends', async () => {
+      await deliver('customer.subscription.updated', {
+        ...withPeriods(itemEnd),
+        cancel_at_period_end: true
+      })
+
+      const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data as any
+      expect(data.subscriptionStatus).toBe('CANCELED')
+      const tierAt = (seconds: number) =>
+        resolveEffectiveTier({ ...data, now: new Date(seconds * 1000) })
+      expect(tierAt(itemEnd - 1)).toBe('PRO')
+      expect(tierAt(itemEnd + 1)).toBe('FREE')
+    })
   })
 })

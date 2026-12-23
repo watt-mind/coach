@@ -86,4 +86,27 @@ describe('public coach join endpoint', () => {
     expect(result.join.joinPage.headline).toBe('Join Coach Jane')
     expect(result.join.proof.specialties).toEqual(['Marathon'])
   })
+
+  it.each([
+    ['is switched off', { joinPage: { enabled: false } }],
+    ['was never configured', null]
+  ])('does not publish the invite code when the join page %s', async (_, coachPublicPage) => {
+    findFirst.mockResolvedValue({
+      id: 'coach-1',
+      name: 'Coach Jane',
+      email: 'jane@example.com',
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach-jane',
+      coachPublicPage
+    })
+    getActivePublicAthleteInviteForCoach.mockResolvedValue({ id: 'invite-1', code: 'ABC12345' })
+
+    const mod = await import('../../../../../server/api/public/coaches/[slug]/join.get')
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+
+    expect(result.fallbackToGenericJoin).toBe(true)
+    expect(result.join.activeInviteCode).toBeNull()
+    expect(result.join.activeInviteAvailable).toBe(false)
+    expect(JSON.stringify(result)).not.toContain('ABC12345')
+  })
 })

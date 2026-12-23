@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      await shiftPlanDates(planId!, targetOrder - 1, deltaDays)
+      await shiftPlanDates(planId!, targetOrder - 1, deltaDays, tx)
     }
 
     // 2. Calculate Start Date for the new block

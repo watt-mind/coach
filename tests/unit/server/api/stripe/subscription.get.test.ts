@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prisma } from '../../../../../server/utils/db'
+import { stripe } from '../../../../../server/utils/stripe'
+import { getServerSession } from '../../../../../server/utils/session'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+
+vi.mock('../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: vi.fn() } }
+}))
+
+vi.mock('../../../../../server/utils/stripe', () => ({
+  stripe: { subscriptions: { retrieve: vi.fn() } }
+}))
+
+describe('GET /api/stripe/subscription period end', () => {
+  const itemEnd = 1793601449
+  const rootEnd = 1790000000
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user_coach' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      stripeSubscriptionId: 'sub_coach'
+    } as any)
+  })
+
+  it.each([
+    ['item-only', itemEnd, undefined, itemEnd],
+    ['root-only', undefined, rootEnd, rootEnd],
+    ['conflicting', itemEnd, rootEnd, itemEnd],
+    ['absent', undefined, undefined, null]
+  ])('returns the %s period', async (_name, item, root, expected) => {
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+      current_period_end: root,
+      items: { data: [{ current_period_end: item, price: { id: 'price_coach' } }] }
+    } as any)
+    const handler = (await import('../../../../../server/api/stripe/subscription.get')).default
+
+    await expect(handler({} as any)).resolves.toMatchObject({
+      currentPeriodEnd: expected ? new Date(expected * 1000).toISOString() : null
+    })
+  })
+})
