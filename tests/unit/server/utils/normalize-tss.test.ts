@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { normalizeTSS } from '../../../../server/utils/normalize-tss'
 
-const state = vi.hoisted(() => ({ heartrate: [] as number[] }))
+const state = vi.hoisted(() => ({
+  heartrate: [] as number[],
+  watts: null as number[] | null,
+  workoutFtp: null as number | null,
+  datedFtp: null as number | null,
+  altitude: 0
+}))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -13,7 +19,9 @@ vi.mock('../../../../server/utils/db', () => ({
         durationSec: 3600,
         tss: null,
         trimp: null,
-        hrLoad: null
+        hrLoad: null,
+        ftp: state.workoutFtp,
+        date: new Date('2024-05-01T00:00:00Z')
       })),
       update: vi.fn()
     },
@@ -24,11 +32,16 @@ vi.mock('../../../../server/utils/db', () => ({
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (workout: any) => ({
     ...workout,
-    streams: { heartrate: state.heartrate }
+    streams: { heartrate: state.heartrate, watts: state.watts }
   }))
 }))
 
-vi.mock('../../../../server/utils/repositories/userRepository', () => ({ userRepository: {} }))
+vi.mock('../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    findFtpForDate: vi.fn(async () => state.datedFtp),
+    getAltitudeForDate: vi.fn(async () => state.altitude)
+  }
+}))
 
 const hrLoad = async (heartrate: number[]) => {
   state.heartrate = heartrate
@@ -48,5 +61,43 @@ describe('normalizeTSS heart-rate load', () => {
 
     expect(complete).toBeGreaterThan(0)
     expect(await hrLoad([150, 0, 0, 150])).toBe(complete)
+  })
+})
+
+describe('normalizeTSS power load', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    Object.assign(state, {
+      heartrate: [],
+      watts: Array(3600).fill(200),
+      workoutFtp: null,
+      datedFtp: null,
+      altitude: 0
+    })
+    // The profile FTP of today, which must not decide an older workout's load.
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ftp: 300 } as any)
+  })
+
+  it('uses the FTP recorded on the workout', async () => {
+    Object.assign(state, { workoutFtp: 200, datedFtp: 250 })
+
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
+  })
+
+  it('otherwise uses the FTP of the workout date', async () => {
+    state.datedFtp = 200
+
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
+  })
+
+  it('adjusts that FTP for altitude without needing a profile FTP', async () => {
+    Object.assign(state, { workoutFtp: 250, altitude: 3500 })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ftp: null } as any)
+
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
+  })
+
+  it('does not assume an FTP when none is known', async () => {
+    expect((await normalizeTSS('w-1', 'user-1')).source).not.toBe('calculated_power')
   })
 })

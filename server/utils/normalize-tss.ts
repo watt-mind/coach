@@ -249,15 +249,21 @@ export async function normalizeTSS(
   }
 
   // 3. Try to calculate from power stream
-  if (workout.streams && user?.ftp) {
-    const wattsData = parseStreamData((workout.streams as any).watts)
-    if (wattsData && wattsData.length > 0) {
+  // The FTP of the workout's own day, so that the result does not depend on when it is imported.
+  const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
+  if (wattsData && wattsData.length > 0) {
+    const ftp =
+      workout.ftp && workout.ftp > 0
+        ? workout.ftp
+        : await userRepository.findFtpForDate(userId, workout.date)
+
+    if (ftp) {
       // Calculate Normalized Power with Altitude Adjustment
       // Altitude adjustment: Above 1500m, power output drops.
       // FTP effectively drops, so we should calculate Stress against a LOWER FTP for the same watts.
       // Rule of thumb: FTP drops ~1% per 100m above 1500m (simplified Bassett/Bassett model)
 
-      let effectiveFtp = user.ftp
+      let effectiveFtp = ftp
 
       // Get home altitude from user profile
       // TODO: Get altitude for workout location if available, otherwise use home altitude
@@ -273,11 +279,9 @@ export async function normalizeTSS(
         // 3000m: 85%
         // Linear approx for >1500m: 1% drop per 100m elevation gain
         const dropPercent = Math.max(0, (altitude - 1500) / 100)
-        effectiveFtp = Math.round(user.ftp * (1 - dropPercent / 100))
+        effectiveFtp = Math.round(ftp * (1 - dropPercent / 100))
 
-        console.log(
-          `[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${user.ftp} -> ${effectiveFtp}W`
-        )
+        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${ftp} -> ${effectiveFtp}W`)
       }
 
       const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
