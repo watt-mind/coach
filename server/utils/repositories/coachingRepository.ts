@@ -1002,8 +1002,17 @@ export const coachingRepository = {
       throw new Error('You cannot coach yourself')
     }
 
-    // Create the relationship and mark invite as used
+    // Mark the invite as used and create the relationship
     return await prisma.$transaction(async (tx) => {
+      // Another coach may have redeemed it since it was read; only one claim can succeed.
+      const claimed = await (tx as any).coachingInvite.updateMany({
+        where: { id: invite.id, status: 'PENDING', expiresAt: { gt: new Date() } },
+        data: { status: 'ACCEPTED', usedBy: coachId }
+      })
+      if (claimed.count === 0) {
+        throw new Error('Invalid or expired invite code')
+      }
+
       const relationship = await (tx as any).coachingRelationship.upsert({
         where: {
           coachId_athleteId: {
@@ -1017,11 +1026,6 @@ export const coachingRepository = {
           athleteId: invite.athleteId,
           status: 'ACTIVE'
         }
-      })
-
-      await (tx as any).coachingInvite.update({
-        where: { id: invite.id },
-        data: { status: 'ACCEPTED', usedBy: coachId }
       })
 
       return relationship
