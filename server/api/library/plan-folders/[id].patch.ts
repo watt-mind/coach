@@ -47,12 +47,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const ownerUserId = existing.userId
-  const allFolders = await prisma.trainingPlanFolder.findMany({
-    where: { userId: ownerUserId },
-    select: { id: true, parentId: true }
-  })
-
-  if (parentId === id || (parentId && isFolderDescendant(parentId, id, allFolders))) {
+  if (parentId === id) {
     throw createError({
       statusCode: 400,
       message: 'Cannot move a folder into itself or its descendant'
@@ -86,6 +81,24 @@ export default defineEventHandler(async (event) => {
   const nextParentId = parentId === undefined ? existing.parentId : parentId
 
   const updated = await prisma.$transaction(async (tx) => {
+    if (parentId) {
+      // Moves in one library take turns, so each is checked against the hierarchy it changes.
+      // NO KEY leaves inserts that reference the user free.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
+
+      const allFolders = await tx.trainingPlanFolder.findMany({
+        where: { userId: ownerUserId },
+        select: { id: true, parentId: true }
+      })
+
+      if (isFolderDescendant(parentId, id, allFolders)) {
+        throw createError({
+          statusCode: 400,
+          message: 'Cannot move a folder into itself or its descendant'
+        })
+      }
+    }
+
     await tx.trainingPlanFolder.update({
       where: { id: existing.id },
       data: {
