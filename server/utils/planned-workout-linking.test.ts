@@ -15,6 +15,7 @@ vi.mock('./db', () => ({
     plannedWorkout: {
       findMany: vi.fn()
     },
+    workout: { findFirst: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -368,7 +369,10 @@ describe('planned workout linking', () => {
     ['leaves an unlinked activity and its plan alone', 0]
   ])('provider pairing %s', async (_name, count) => {
     const tx = {
-      workout: { updateMany: vi.fn().mockResolvedValue({ count }) },
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count })
+      },
       plannedWorkout: { update: vi.fn() }
     }
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
@@ -380,5 +384,8 @@ describe('planned workout linking', () => {
       data: { plannedWorkoutId: 'planned-1' }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(count)
+    expect(vi.mocked(publishActivityEvent).mock.calls.map(([, event]) => event.entityId)).toEqual(
+      count ? ['workout-1', 'planned-1'] : []
+    )
   })
 })

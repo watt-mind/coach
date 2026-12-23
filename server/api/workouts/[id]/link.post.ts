@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
@@ -135,19 +136,7 @@ export default defineEventHandler(async (event) => {
           }
         })
 
-        // Linking by hand also lifts an earlier unlink from merged copies of this activity
-        await tx.workout.updateMany({
-          where: {
-            userId,
-            OR: [
-              { duplicateOf: workoutId },
-              ...(currentWorkout.duplicateOf
-                ? [{ id: currentWorkout.duplicateOf }, { duplicateOf: currentWorkout.duplicateOf }]
-                : [])
-            ]
-          },
-          data: { autoLinkDisabledAt: null }
-        })
+        await allowAutoLinkForCopies(tx, userId, currentWorkout)
 
         // Update planned workout status
         await tx.plannedWorkout.update({

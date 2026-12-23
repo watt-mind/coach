@@ -2,6 +2,7 @@ import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
+import { deduplicationService } from './services/deduplicationService'
 
 type WorkoutForPlannedLink = Pick<
   Workout,
@@ -18,6 +19,87 @@ function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (workoutType.includes('ride') && planType.includes('ride')) return true
   if (workoutType.includes('run') && planType.includes('run')) return true
   return false
+}
+
+const COPY_SEARCH_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** The merged copies of an activity, seen from any one of them. */
+function mergedCopies(workout: Pick<Workout, 'id' | 'duplicateOf'>): Prisma.WorkoutWhereInput[] {
+  return [
+    { duplicateOf: workout.id },
+    ...(workout.duplicateOf
+      ? [{ id: workout.duplicateOf }, { duplicateOf: workout.duplicateOf }]
+      : [])
+  ]
+}
+
+/** Whether the athlete unlinked another copy of this activity, merged with it already or not. */
+async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, workoutId: string) {
+  const workout = await db.workout.findFirst({
+    where: { id: workoutId, userId },
+    select: { id: true, date: true, duplicateOf: true }
+  })
+  if (!workout) return false
+
+  const time = workout.date.getTime()
+  const nearby = await db.workout.findMany({
+    where: {
+      userId,
+      OR: [
+        {
+          date: {
+            gte: new Date(time - COPY_SEARCH_WINDOW_MS),
+            lte: new Date(time + COPY_SEARCH_WINDOW_MS)
+          }
+        },
+        ...mergedCopies(workout)
+      ]
+    },
+    select: {
+      id: true,
+      source: true,
+      externalId: true,
+      title: true,
+      type: true,
+      date: true,
+      durationSec: true,
+      isDuplicate: true,
+      duplicateOf: true,
+      autoLinkDisabledAt: true
+    },
+    // Groups depend on the order: use the one of the deduplication task.
+    orderBy: { date: 'desc' }
+  })
+  return deduplicationService.hasUnlinkedCopy(nearby, workoutId)
+}
+
+/** Linking by hand also lifts an earlier unlink from merged copies of the activity. */
+export async function allowAutoLinkForCopies(
+  db: Prisma.TransactionClient,
+  userId: string,
+  workout: Pick<Workout, 'id' | 'duplicateOf'>
+) {
+  await db.workout.updateMany({
+    where: { userId, OR: mergedCopies(workout) },
+    data: { autoLinkDisabledAt: null }
+  })
+}
+
+async function publishLinkEvents(userId: string, workoutId: string, plannedWorkoutId: string) {
+  await Promise.all([
+    publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    }),
+    publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'planned_workout',
+      entityId: plannedWorkoutId,
+      reason: 'updated'
+    })
+  ])
 }
 
 export async function findMatchingPlannedWorkoutForWorkout(
@@ -49,6 +131,11 @@ export async function findMatchingPlannedWorkoutForWorkout(
   })
 
   if (candidates.length === 0) {
+    return null
+  }
+
+  // After reading the plans, so that a plan reopened by an unlink is never seen without it.
+  if (await hasUnlinkedCopy(prisma, workout.userId, workout.id)) {
     return null
   }
 
@@ -168,45 +255,37 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
     return { linked: false, reason: 'stale_match' as const, plannedWorkoutId: plannedWorkout.id }
   }
 
-  await Promise.all([
-    publishActivityEvent(workout.userId, {
-      scope: 'calendar',
-      entityType: 'workout',
-      entityId: workout.id,
-      reason: 'updated'
-    }),
-    publishActivityEvent(workout.userId, {
-      scope: 'calendar',
-      entityType: 'planned_workout',
-      entityId: plannedWorkout.id,
-      reason: 'updated'
-    })
-  ])
+  await publishLinkEvents(workout.userId, workout.id, plannedWorkout.id)
 
   return { linked: true as const, plannedWorkoutId: plannedWorkout.id }
 }
 
 /**
  * Links an activity to the plan its provider reports it as paired with, unless the athlete
- * unlinked the activity. Call it after the activity is saved.
+ * unlinked the activity or a copy of it. Call it after the activity is saved.
  */
 export async function linkWorkoutToPairedPlannedWorkout(
   userId: string,
   workoutId: string,
   plannedWorkoutId: string
 ) {
-  await prisma.$transaction(async (tx) => {
+  const linked = await prisma.$transaction(async (tx) => {
+    if (await hasUnlinkedCopy(tx, userId, workoutId)) return false
+
     const workoutUpdate = await tx.workout.updateMany({
       where: { id: workoutId, userId, autoLinkDisabledAt: null },
       data: { plannedWorkoutId }
     })
-    if (workoutUpdate.count !== 1) return
+    if (workoutUpdate.count !== 1) return false
 
     await tx.plannedWorkout.update({
       where: { id: plannedWorkoutId },
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
+    return true
   })
+
+  if (linked) await publishLinkEvents(userId, workoutId, plannedWorkoutId)
 }
 
 /**

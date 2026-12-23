@@ -5,7 +5,11 @@ import { prisma } from '../../../../../server/utils/db'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import unlinkHandler from '../../../../../server/api/workouts/[id]/unlink.post'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
-import { linkWorkoutToMatchingPlannedWorkout } from '../../../../../server/utils/planned-workout-linking'
+import completeHandler from '../../../../../server/api/planned-workouts/[id]/complete.post'
+import {
+  linkWorkoutToMatchingPlannedWorkout,
+  linkWorkoutToPairedPlannedWorkout
+} from '../../../../../server/utils/planned-workout-linking'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
 const db = vi.hoisted(() => {
@@ -27,6 +31,7 @@ vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
+      if (value?.gte) return row[key] >= value.gte && row[key] <= value.lte
       if (value?.in) return value.in.includes(row[key])
       if (value && typeof value === 'object' && 'not' in value) return row[key] !== value.not
       return row[key] === value
@@ -50,12 +55,40 @@ vi.mock('../../../../../server/utils/db', () => {
     },
     plannedWorkout: {
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
-      update: vi.fn(async ({ data }) => Object.assign(db.planned, data))
+      update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
+      updateMany: vi.fn(async ({ data }) => {
+        Object.assign(db.planned, data)
+        return { count: 1 }
+      })
     }
   }
   client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: {
+    getById: vi.fn(async () => db.planned),
+    update: vi.fn(async (_id, _userId, data) => Object.assign(db.planned, data))
+  }
+}))
+
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getById: vi.fn(async (id: string) => db.workouts.find((w) => w.id === id) ?? null),
+    update: vi.fn(async (id: string, { plannedWorkout, ...data }: any) =>
+      Object.assign(
+        db.workouts.find((w) => w.id === id)!,
+        data,
+        { plannedWorkoutId: plannedWorkout.connect.id }
+      )
+    )
+  }
+}))
 
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn(async () => 'UTC'),
@@ -135,6 +168,82 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(db.workouts[1]).toMatchObject({ plannedWorkoutId: null })
     expect(db.workouts[1].autoLinkDisabledAt).toBeInstanceOf(Date)
     expect(db.workouts[2].autoLinkDisabledAt).toBeNull()
+  })
+
+  describe('with another copy of the activity', () => {
+    const garmin = () => ({ ...workout('garmin', 'plan-1'), source: 'garmin', ...ride })
+    const strava = () => ({ ...workout('strava', null), source: 'strava', ...ride })
+    const ride = { type: 'Ride', durationSec: 3600 }
+    const autoLinks: [string, (copy: any) => Promise<any>][] = [
+      ['matching', (copy) => linkWorkoutToMatchingPlannedWorkout({ ...copy })],
+      ['pairing', (copy) => linkWorkoutToPairedPlannedWorkout('user-1', copy.id, 'plan-1')]
+    ]
+    beforeEach(() => Object.assign(db.planned, ride))
+
+    it.each(autoLinks)('%s leaves a copy that arrives after the unlink alone', async (_n, link) => {
+      db.workouts = [garmin()]
+      await unlink('garmin')
+      db.workouts.push(strava())
+
+      await link(db.workouts[1])
+
+      expect(db.workouts[1].plannedWorkoutId).toBeNull()
+      expect(db.planned.completed).toBe(false)
+    })
+
+    it.each(autoLinks)('%s leaves a copy from before the unlink alone', async (_n, link) => {
+      db.workouts = [garmin(), strava()]
+      await unlink('garmin')
+
+      await link(db.workouts[1])
+
+      expect(db.workouts[1].plannedWorkoutId).toBeNull()
+      expect(db.planned.completed).toBe(false)
+    })
+
+    it.each(autoLinks)('%s still links a different activity', async (_n, link) => {
+      db.workouts = [garmin()]
+      await unlink('garmin')
+      db.workouts.push({ ...strava(), date: new Date('2026-03-28T18:00:00Z') })
+
+      await link(db.workouts[1])
+
+      expect(db.workouts[1].plannedWorkoutId).toBe('plan-1')
+      expect(db.planned.completed).toBe(true)
+    })
+  })
+
+  it('completing a plan with an activity lifts its unlink, also from merged copies', async () => {
+    db.workouts = [
+      workout('a', 'plan-1'),
+      { ...workout('b', null), isDuplicate: true, duplicateOf: 'a' },
+      { ...workout('other', null), autoLinkDisabledAt: new Date() }
+    ]
+    await unlink('a')
+
+    await (completeHandler as any)({
+      context: { params: { id: 'plan-1' } },
+      body: { workoutId: 'a' }
+    })
+
+    expect(db.workouts[0]).toMatchObject({ plannedWorkoutId: 'plan-1', autoLinkDisabledAt: null })
+    expect(db.workouts[1].autoLinkDisabledAt).toBeNull()
+    expect(db.workouts[2].autoLinkDisabledAt).toBeInstanceOf(Date)
+    expect(db.planned.completed).toBe(true)
+  })
+
+  it.each([
+    ['lifts the unlink when the merged copy brings a link', 'plan-1'],
+    ['keeps the unlink on both copies when neither has a link', null]
+  ])('merging %s', async (_name, plannedWorkoutId) => {
+    const autoLinkDisabledAt = new Date()
+    db.workouts = [{ ...workout('a', null), autoLinkDisabledAt }, workout('b', plannedWorkoutId)]
+
+    await (mergeHandler as any)({ body: { primaryWorkoutId: 'a', secondaryWorkoutId: 'b' } })
+
+    const expected = plannedWorkoutId ? null : autoLinkDisabledAt
+    expect(db.workouts[0]).toMatchObject({ plannedWorkoutId, autoLinkDisabledAt: expected })
+    expect(db.workouts[1].autoLinkDisabledAt).toEqual(expected)
   })
 
   it('does not unlink a workout owned by someone else', async () => {

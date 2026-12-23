@@ -1,5 +1,4 @@
 import { prisma } from '../db'
-import { workoutRepository } from '../repositories/workoutRepository'
 import { logger } from '@trigger.dev/sdk/v3'
 import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
 
@@ -196,6 +195,25 @@ export const deduplicationService = {
     }
 
     return groups
+  },
+
+  /**
+   * Whether another copy of this workout was unlinked from its plan by the athlete. Copies are the
+   * workouts already merged with it and those that deduplication would merge with it.
+   */
+  hasUnlinkedCopy(workouts: any[], workoutId: string): boolean {
+    const workout = workouts.find((w) => w.id === workoutId)
+    const unlinked = workouts.filter((w) => w.id !== workoutId && w.autoLinkDisabledAt)
+    if (!workout || unlinked.length === 0) return false
+
+    // Merged copies that need no further merging are in no group.
+    const rootOf = (w: any) => (w.isDuplicate && w.duplicateOf) || w.id
+    if (unlinked.some((w) => rootOf(w) === rootOf(workout))) return true
+
+    const group = this.findDuplicateGroups(workouts).find((g) =>
+      g.workouts.some((w) => w.id === workoutId)
+    )
+    return Boolean(group?.workouts.some((w) => w.id !== workoutId && w.autoLinkDisabledAt))
   },
 
   /**
@@ -612,17 +630,16 @@ export const deduplicationService = {
     // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
       where: { id: { in: group.toDelete } },
-      select: {
-        id: true,
-        plannedWorkoutId: true,
-        autoLinkDisabledAt: true,
-        streams: { select: { id: true } }
-      }
+      select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
+    })
+    const unlinkedDuplicates = await prisma.workout.findMany({
+      where: { id: { in: group.toDelete }, autoLinkDisabledAt: { not: null } },
+      select: { id: true, autoLinkDisabledAt: true }
     })
 
     // Collect planned workout IDs from duplicates
     const plannedWorkoutIds = duplicatesToDelete
-      .filter((w) => w.plannedWorkoutId && !w.autoLinkDisabledAt)
+      .filter((w) => w.plannedWorkoutId && !unlinkedDuplicates.some((u) => u.id === w.id))
       .map((w) => w.plannedWorkoutId)
 
     // Get the best workout
@@ -689,8 +706,7 @@ export const deduplicationService = {
 
     // An athlete's unlink of any copy applies to the activity as a whole
     const autoLinkDisabledAt =
-      bestWorkout.autoLinkDisabledAt ??
-      duplicatesToDelete.find((w) => w.autoLinkDisabledAt)?.autoLinkDisabledAt
+      bestWorkout.autoLinkDisabledAt ?? unlinkedDuplicates[0]?.autoLinkDisabledAt
 
     // Special handling for plannedWorkoutId
     let plannedWorkoutToUpdateId: string | null = null
@@ -701,6 +717,7 @@ export const deduplicationService = {
           plannedWorkoutId: plannedWorkoutIds[0]
         })
         updates.plannedWorkoutId = plannedWorkoutIds[0]
+        updates.autoLinkDisabledAt = null
         plannedWorkoutToUpdateId = plannedWorkoutIds[0] as string
       } else if (autoLinkDisabledAt) {
         updates.autoLinkDisabledAt = autoLinkDisabledAt
@@ -718,6 +735,8 @@ export const deduplicationService = {
         }
       }
     }
+
+    const isLinked = Boolean(bestWorkout.plannedWorkoutId || updates.plannedWorkoutId)
 
     updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
 
@@ -830,7 +849,9 @@ export const deduplicationService = {
               where: { id },
               data: {
                 isDuplicate: true,
-                duplicateOf: group.bestWorkoutId
+                duplicateOf: group.bestWorkoutId,
+                // Copies share the state of the winner, in case one of them replaces it later
+                autoLinkDisabledAt: isLinked ? null : autoLinkDisabledAt
               }
             })
           }
