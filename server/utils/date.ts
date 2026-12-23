@@ -89,7 +89,10 @@ export function getStartOfDaysAgoUTC(
     const zonedDate = toZonedTime(date, timezone)
     const pastDate = subDays(zonedDate, days)
     const zonedStart = startOfDay(pastDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfDay(subDays(date, days))
   }
@@ -102,7 +105,10 @@ export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Da
   try {
     const zonedDate = toZonedTime(date, timezone)
     const zonedStart = startOfYear(zonedDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfYear(date)
   }
@@ -199,6 +205,18 @@ export function formatStoredDay(date: Date, timezone: string): string {
   return formatUserDate(date, isUtcMidnight ? 'UTC' : timezone)
 }
 
+/** The one form new writes use for such a column: UTC midnight of the chosen day. */
+export function toStoredDay(date: Date, timezone: string): Date {
+  if (Number.isNaN(date.getTime())) return date
+  return new Date(`${formatStoredDay(date, timezone)}T00:00:00Z`)
+}
+
+/** Calendar days from the athlete's today to a stored day, matching the printed date. */
+export function daysUntilStoredDay(date: Date, timezone: string, now: Date = new Date()): number {
+  const day = Date.parse(formatStoredDay(date, timezone))
+  return Math.round((day - Date.parse(formatUserDate(now, timezone))) / (24 * 60 * 60 * 1000))
+}
+
 export function parseCalendarDate(dateStr: string): Date | null {
   if (!ISO_DATE_RE.test(dateStr)) return null
 
@@ -206,6 +224,23 @@ export function parseCalendarDate(dateStr: string): Date | null {
   if (Number.isNaN(parsed.getTime())) return null
 
   return formatDateUTC(parsed, 'yyyy-MM-dd') === dateStr ? parsed : null
+}
+
+const ISO_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/i
+
+/**
+ * Parse `YYYY-MM-DD` or an ISO 8601 timestamp. Unlike `new Date`, an impossible calendar day or
+ * trailing text gives null instead of rolling over or being ignored.
+ */
+export function parseIsoDateOrTimestamp(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+
+  const day = ISO_TIMESTAMP_RE.exec(value)?.[1]
+  if (!day || !parseCalendarDate(day)) return null
+
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
 export function isValidCalendarDate(dateStr: string): boolean {

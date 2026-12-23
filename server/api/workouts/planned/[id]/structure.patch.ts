@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
   const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
   const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
   const refs = {
-    ftp: Number(sportSettings?.ftp || (workout.user as any)?.ftp || 250),
+    ftp: Number(sportSettings?.ftp || (workout.user as any)?.ftp || 0),
     lthr: Number(sportSettings?.lthr || 0),
     maxHr: Number(sportSettings?.maxHr || 0),
     thresholdPace: Number(sportSettings?.thresholdPace || 0),

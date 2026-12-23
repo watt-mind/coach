@@ -181,9 +181,9 @@ describe('PATCH /api/wellness/:id', () => {
     }
   )
   it.each([
-    ['weight', 'weight', 'body_fat_pct'],
-    ['bodyFat', 'body_fat_pct', 'weight']
-  ])('clears only explicitly supplied %s', async (field, metric, retained) => {
+    ['weight', 'weight'],
+    ['bodyFat', 'body_fat_pct']
+  ])('clears only explicitly supplied %s', async (field, metric) => {
     const id = '11111111-1111-4111-8111-111111111111'
     const record = { id, userId: 'user-1', date: new Date('2026-03-04'), weight: 70, bodyFat: 18 }
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue(record as any)
@@ -200,9 +200,32 @@ describe('PATCH /api/wellness/:id', () => {
       },
       data: { isDeleted: true }
     })
-    expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ metricKey: retained })
-    })
+    // The other value was not sent, so it stays with whoever recorded it.
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it('records only the values the edit changed', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const record = { id, userId: 'user-1', date: new Date('2026-03-04'), weight: 70, sleepHours: 7 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(record as any)
+    vi.mocked(prisma.wellness.update).mockResolvedValue({ ...record, sleepHours: 8 } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body: { weight: 70, sleepHours: 8 } } as any)
+
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it.each([0, -70])('lets other edits through when the stored weight is %s', async (weight) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const record = { id, userId: 'user-1', date: new Date('2026-03-04'), weight }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(record as any)
+    vi.mocked(prisma.wellness.update).mockResolvedValue({ ...record, sleepHours: 8 } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body: { weight, sleepHours: 8 } } as any)
+
+    expect(prisma.wellness.update).toHaveBeenCalled()
   })
 
   it.each(['retirement', 'surviving write', 'none'])(
@@ -253,7 +276,7 @@ describe('PATCH /api/wellness/:id', () => {
             findFirst: vi.fn(async () => null),
             create: vi.fn(async () => {
               if (failure === 'surviving write') throw new Error('surviving write unavailable')
-              const entry = { id: 'new-body-fat', metricKey: 'body_fat_pct', value: 18 }
+              const entry = { id: 'new-body-fat', metricKey: 'body_fat_pct', value: 19 }
               staged.entries.push(entry)
               return entry
             })
@@ -269,13 +292,13 @@ describe('PATCH /api/wellness/:id', () => {
       )
       vi.mocked(prisma.bodyMeasurementEntry.create).mockRejectedValue(new Error('root write'))
       const handler = await getHandler()
-      const patch = () => handler({ params: { id }, body: { weight: null } } as any)
+      const patch = () => handler({ params: { id }, body: { weight: null, bodyFat: 19 } } as any)
       if (failure === 'none') {
         await expect(patch()).resolves.toMatchObject({ success: true })
         expect(committed.wellness.weight).toBeNull()
         expect(committed.wellness.history).toHaveLength(1)
         expect(committed.entries[0].isDeleted).toBe(true)
-        expect(committed.entries[1]).toMatchObject({ metricKey: 'body_fat_pct', value: 18 })
+        expect(committed.entries[1]).toMatchObject({ metricKey: 'body_fat_pct', value: 19 })
       } else {
         await expect(patch()).rejects.toMatchObject({ statusCode: 500 })
         expect(committed).toEqual(before)

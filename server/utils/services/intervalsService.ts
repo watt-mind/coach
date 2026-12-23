@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
   fetchIntervalsWorkouts,
@@ -25,7 +26,7 @@ import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { normalizeTSS } from '../normalize-tss'
-import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { getUserTimezone, getEndOfDayUTC } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
@@ -236,9 +237,9 @@ async function upsertIntervalsWellnessSnapshot(
     {
       id: record.id,
       date: record.date,
-      weight: record.weight,
-      bodyFat: record.bodyFat,
-      rawJson: record.rawJson
+      weight: normalizedWellness.weight,
+      bodyFat: normalizedWellness.bodyFat,
+      rawJson: normalizedWellness.rawJson
     },
     'intervals'
   )
@@ -413,7 +414,10 @@ export const IntervalsService = {
 
     // Update Sport Settings using Repository
     if (profile.sportSettings && profile.sportSettings.length > 0) {
-      await sportSettingsRepository.upsertSettings(userId, profile.sportSettings)
+      await sportSettingsRepository.upsertSettings(
+        userId,
+        withoutDeletedSportProfiles(profile.sportSettings, integration.settings)
+      )
     }
 
     return profile
@@ -1440,6 +1444,8 @@ export const IntervalsService = {
       ? await attachStreamsToWorkouts(workoutToDelete.duplicates, { fields: [] })
       : []
 
+    let earliestDate = workoutToDelete.date
+
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
       if (duplicatesWithStreams.length > 0) {
@@ -1456,6 +1462,8 @@ export const IntervalsService = {
         const remainingDuplicates = scoredDuplicates.slice(1)
 
         if (newPrimary) {
+          if (newPrimary.date < earliestDate) earliestDate = newPrimary.date
+
           // 1. Promote the best duplicate
           await tx.workout.update({
             where: { id: newPrimary.id },
@@ -1486,6 +1494,14 @@ export const IntervalsService = {
         where: { id: workoutToDelete.id }
       })
     })
+
+    if (!workoutToDelete.isDuplicate) {
+      try {
+        await recalculateStressAfterDate(userId, earliestDate)
+      } catch (error) {
+        console.error('[IntervalsService] Failed to recalculate training load after delete:', error)
+      }
+    }
   },
 
   /**

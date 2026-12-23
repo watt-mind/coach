@@ -161,6 +161,17 @@
       return
     }
 
+    if (output?.reason === 'NO_ACTIVE_GOALS') {
+      reviewLoading.value = false
+      showReview.value = false
+      toast.add({
+        title: 'No Current Goals',
+        description: 'No current goal to review. Give your past-dated goals a new date first.',
+        color: 'warning'
+      })
+      return
+    }
+
     reviewLoading.value = false
   })
 

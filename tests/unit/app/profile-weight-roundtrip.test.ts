@@ -78,6 +78,26 @@ describe('pounds weight across Basic Settings save and remount', () => {
     }
   }, 120_000)
 
+  it('returns the same number after switching units and back', async () => {
+    const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Pounds' })
+    const vm = form.vm as any
+
+    for (const [units, shown] of [
+      ['Kilograms', 69.9],
+      ['Pounds', 154],
+      ['Kilograms', 69.9]
+    ] as const) {
+      vm.localProfile.weightUnits = units
+      await nextTick()
+      expect(vm.localProfile.weight).toBe(shown)
+    }
+
+    vm.localProfile.weight = 70
+    vm.localProfile.weightUnits = 'Pounds'
+    await nextTick()
+    expect(vm.localProfile.weight).toBe(154.3)
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any

@@ -566,6 +566,7 @@
   import { countries } from '~/utils/countries'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { useTranslate } from '@tolgee/vue'
+  import { uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('profile')
@@ -583,9 +584,16 @@
   const { formatDateUTC } = useFormat()
   const { signIn } = useAuth()
 
+  const { $tolgee } = useNuxtApp()
+
   // modelValue holds weight in kg; the form shows it in the selected unit.
   function toFormProfile(profile: any) {
     const formProfile = { ...profile }
+    formProfile.uiLanguage = uiLanguageFormValue(
+      profile.uiLanguage,
+      profile.language,
+      $tolgee?.getLanguage()
+    )
     if (formProfile.weight && formProfile.weightUnits === 'Pounds') {
       formProfile.weight = Number((formProfile.weight / LBS_TO_KG).toFixed(1))
     }
@@ -655,6 +663,8 @@
       heightIn.value = inches
     }
   }
+  // The prop watcher only runs on later changes; a remount needs this.
+  initializeHeightInputs()
 
   function syncHeightFromFtIn() {
     localProfile.value.height = ftInToCm(heightFt.value || 0, heightIn.value || 0)
@@ -667,18 +677,31 @@
   }
 
   // Handle weight unit conversion when user switches units manually
+  // Switching straight back restores the earlier number, since rounding twice can move it.
+  let lastConversion: { from: number; to: number } | null = null
   watch(
     () => [localProfile.value, localProfile.value.weightUnits] as const,
     ([profile, newUnits], [oldProfile, oldUnits]) => {
       // A replaced profile (prop update) is already in its own unit.
-      if (profile !== oldProfile) return
-      if (!localProfile.value.weight || newUnits === oldUnits) return
-
-      if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
-        localProfile.value.weight = Number((localProfile.value.weight / LBS_TO_KG).toFixed(1))
-      } else if (newUnits === 'Kilograms' && oldUnits === 'Pounds') {
-        localProfile.value.weight = Number((localProfile.value.weight * LBS_TO_KG).toFixed(1))
+      if (profile !== oldProfile) {
+        lastConversion = null
+        return
       }
+      const weight = localProfile.value.weight
+      if (!weight || newUnits === oldUnits) return
+
+      let converted: number
+      if (lastConversion && lastConversion.to === weight) {
+        converted = lastConversion.from
+      } else if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
+        converted = Number((weight / LBS_TO_KG).toFixed(1))
+      } else if (newUnits === 'Kilograms' && oldUnits === 'Pounds') {
+        converted = Number((weight * LBS_TO_KG).toFixed(1))
+      } else {
+        return
+      }
+      lastConversion = { from: weight, to: converted }
+      localProfile.value.weight = converted
     }
   )
 

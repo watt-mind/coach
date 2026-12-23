@@ -281,6 +281,9 @@
                 <p v-else class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                   No meals selected
                 </p>
+                <NutritionExcludedFoodWarning
+                  v-if="day.windows.some((win) => win.meal?.namesExcludedFood)"
+                />
               </div>
             </td>
 
@@ -400,6 +403,7 @@
               </div>
               <div v-if="win.mealTitle" class="mt-1">
                 <p class="text-xs text-gray-700 dark:text-gray-300">{{ win.mealTitle }}</p>
+                <NutritionExcludedFoodWarning v-if="win.meal?.namesExcludedFood" />
                 <UButton
                   v-if="hasMealDetails(win)"
                   size="xs"

@@ -9,7 +9,12 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
-import { getUserTimezone, getStartOfDaysAgoUTC, formatUserDate } from '../server/utils/date'
+import {
+  getUserTimezone,
+  getStartOfDaysAgoUTC,
+  formatUserDate,
+  daysUntilStoredDay
+} from '../server/utils/date'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
@@ -158,10 +163,10 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
     context += `\n\nCURRENT GOALS:\n${activeGoals
       .map((g) => {
         const daysToTarget = g.targetDate
-          ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+          ? daysUntilStoredDay(new Date(g.targetDate), timezone)
           : null
         let goalLine = `- ${g.title}`
-        if (daysToTarget) goalLine += ` (${daysToTarget} days left)`
+        if (daysToTarget !== null) goalLine += ` (${daysToTarget} days left)`
         return goalLine
       })
       .join('\n')}`

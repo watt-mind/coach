@@ -13,6 +13,7 @@ import { workoutStreamRepository } from '../../../../../server/utils/repositorie
 import { DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../../../../../server/utils/training-metrics'
 import { deduplicateWorkoutsTask } from '../../../../../trigger/deduplicate-workouts'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../../../server/utils/trigger-workout-deduplication'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
 import { enqueueIntervalsStreamSync } from '../../../../../server/utils/intervals-stream-queue'
@@ -97,7 +98,8 @@ vi.mock('../../../../../server/utils/normalize-tss', () => ({
 }))
 
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
-  calculateWorkoutStress: vi.fn()
+  calculateWorkoutStress: vi.fn(),
+  recalculateStressAfterDate: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -391,6 +393,27 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
       settings: null
     } as any)
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+  })
+
+  it('recalculates training load after deleting a counted activity', async () => {
+    const date = new Date('2026-03-02')
+    ;(prisma as any).$transaction = vi.fn(async (run: any) => run(prisma))
+    vi.mocked(recalculateStressAfterDate).mockClear()
+    const remove = (isDuplicate: boolean) => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
+        id: 'w1',
+        date,
+        isDuplicate,
+        duplicates: []
+      } as any)
+      return IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
+    }
+
+    await remove(true)
+    expect(recalculateStressAfterDate).not.toHaveBeenCalled()
+
+    await remove(false)
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([[userId, date]])
   })
 
   it('deletes planned workouts when deleted_events contains object payloads', async () => {

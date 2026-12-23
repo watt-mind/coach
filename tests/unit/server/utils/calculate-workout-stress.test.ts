@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
+import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import {
   calculateWorkoutStress,
-  recalculateStressAfterDate
+  recalculateStressAfterDate,
+  recalculateStressAfterRecentChanges
 } from '../../../../server/utils/calculate-workout-stress'
 import { normalizeTSS } from '../../../../server/utils/normalize-tss'
 import {
+  backfillPMCMetrics,
   calculateATL,
   calculateCTL,
   calculatePMCForDateRange
@@ -33,7 +36,9 @@ vi.mock('../../../../server/utils/db', () => {
   const client: any = {
     workout: {
       findUnique: vi.fn(async ({ where }) => find(where)[0] ?? null),
-      findFirst: vi.fn(async ({ where }) => find(where, true)[0] ?? null),
+      findFirst: vi.fn(
+        async ({ where, orderBy }) => find(where, orderBy?.[0]?.date === 'desc')[0] ?? null
+      ),
       findMany: vi.fn(async ({ where }) => find(where)),
       update: vi.fn(async ({ where, data }) =>
         Object.assign(
@@ -67,6 +72,8 @@ vi.mock('../../../../server/utils/db', () => {
 vi.mock('../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { getFtpForDate: vi.fn(async () => 0) }
 }))
+
+vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 vi.mock('../../../../server/utils/normalize-tss', () => ({
   normalizeTSS: vi.fn(async () => ({ tss: null }))
@@ -254,5 +261,66 @@ describe('calculate-workout-stress', () => {
     await calculateWorkoutStress('x', 'user-1')
 
     expect(loads('x')).toEqual(afterDays(base, [36]))
+  })
+
+  describe('days after an added workout', () => {
+    const long = new Date('2026-01-01')
+
+    it('are left to one debounced recalculation per athlete', async () => {
+      add('base', '2026-03-01', 50, { ...base, updatedAt: long })
+      add('old', '2026-03-10', 60, { ...stale, updatedAt: long })
+      for (const day of [6, 4, 5]) {
+        add(`new-${day}`, `2026-03-0${day}`, 40, { updatedAt: new Date() })
+        await calculateWorkoutStress(`new-${day}`, 'user-1')
+      }
+
+      expect(loads('old')).toEqual(stale)
+      expect(vi.mocked(dispatchTask).mock.calls).toEqual(
+        Array(3).fill([
+          'recalculate-training-load',
+          { userId: 'user-1' },
+          { debounce: { key: 'user-1', delaySec: 120 } }
+        ])
+      )
+
+      await recalculateStressAfterRecentChanges('user-1')
+
+      expect(loads('new-6')).toEqual(afterDays(base, [0, 0, 40, 40, 40]))
+      expect(loads('old')).toEqual(afterDays(base, [0, 0, 40, 40, 40, 0, 0, 0, 60]))
+      expect(loads('base')).toEqual(base)
+    })
+
+    it('need nothing when the workout is on the latest day', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('x', '2026-03-02T08:00:00.000Z', 40)
+      add('same-day', '2026-03-02T18:00:00.000Z', 40)
+
+      await calculateWorkoutStress('x', 'user-1')
+
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('do not fail the import when the recalculation cannot be scheduled', async () => {
+      add('x', '2026-03-02', 40)
+      add('old', '2026-03-10', 60, stale)
+      vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('offline'))
+
+      expect(await calculateWorkoutStress('x', 'user-1')).toEqual(
+        afterDays({ ctl: 0, atl: 0 }, [40])
+      )
+    })
+  })
+
+  it('backfills once per calendar day', async () => {
+    add('morning', '2026-03-02T08:00:00.000Z', 30, stale)
+    add('evening', '2026-03-02T18:00:00.000Z', 40, stale)
+    add('later', '2026-03-05', 50, stale)
+
+    expect(await backfillPMCMetrics('user-1')).toBe(3)
+
+    const zero = { ctl: 0, atl: 0 }
+    expect(loads('morning')).toEqual(afterDays(zero, [70]))
+    expect(loads('evening')).toEqual(afterDays(zero, [70]))
+    expect(loads('later')).toEqual(afterDays(zero, [70, 0, 0, 50]))
   })
 })

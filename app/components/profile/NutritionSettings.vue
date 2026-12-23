@@ -332,6 +332,9 @@
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
           {{ t('nutrition_desc_constraints') }}
         </p>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {{ t('nutrition_constraints_english_only') }}
+        </p>
       </template>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

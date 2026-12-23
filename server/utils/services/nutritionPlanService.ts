@@ -1,4 +1,5 @@
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
+import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
 import { dailyBaseWindowKey } from '../../../shared/window-keys'
@@ -312,11 +313,16 @@ export const nutritionPlanService = {
       }
     }
 
+    const meals = Array.from(mergedMealsMap.values()).sort(
+      (a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
+    )
+    const markMeal = meals.length ? await loadMealMarker(userId) : null
+
     return {
       ...primary,
-      meals: Array.from(mergedMealsMap.values()).sort(
-        (a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
-      )
+      meals: markMeal
+        ? meals.map((meal: any) => ({ ...meal, mealJson: markMeal(meal.mealJson) }))
+        : meals
     }
   },
 

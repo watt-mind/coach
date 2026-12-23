@@ -67,3 +67,49 @@ describe('PATCH /api/library/strength-exercises/:id', () => {
     for (const field of fields) expect(data[field], field).toBeUndefined()
   })
 })
+
+describe('PATCH /api/library/strength-exercises/:id with partial bodies', () => {
+  const stored = {
+    id: 'exercise-1',
+    aliases: ['Back squat'],
+    targetMuscleGroups: ['quads'],
+    prescriptionMode: 'reps',
+    loadMode: 'weight_kg',
+    defaultRest: '90s',
+    setRows: [
+      { id: 'a', value: '5', loadValue: '100' },
+      { id: 'b', value: '3', loadValue: '110' }
+    ]
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    model.findFirst.mockResolvedValue(stored)
+  })
+
+  it('keeps aliases, muscle groups and set rows when only the title is sent', async () => {
+    await patch({ body: { title: 'Squat' } })
+
+    expect(savedData()).toEqual({ title: 'Squat' })
+  })
+
+  it('applies a shorthand field to the stored set rows', async () => {
+    await patch({ body: { title: 'Squat', weight: '120' } })
+
+    expect(savedData().setRows).toMatchObject([
+      { id: 'a', value: '5', loadValue: '120' },
+      { id: 'b', value: '3', loadValue: '120' }
+    ])
+    expect(savedData()).not.toHaveProperty('aliases')
+  })
+
+  it('keeps the set rows and modes when only the default rest changes', async () => {
+    await patch({ body: { title: 'Squat', defaultRest: '2m' } })
+
+    expect(savedData()).toMatchObject({
+      defaultRest: '2m',
+      loadMode: 'weight_kg',
+      setRows: [{ value: '5' }, { value: '3' }]
+    })
+  })
+})

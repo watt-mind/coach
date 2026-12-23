@@ -243,4 +243,23 @@ describe('wellnessRepository', () => {
       )
     })
   })
+
+  it.each([
+    ['a changed analysis input', { restingHr: 70 }, 'NOT_STARTED'],
+    ['the same input again', { restingHr: 60 }, undefined]
+  ])('resets stored analysis only for %s', async (_label, update, status) => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id: '1',
+      userId,
+      date,
+      restingHr: 60,
+      aiAnalysisStatus: 'COMPLETED',
+      history: []
+    } as any)
+
+    await wellnessRepository.upsert(userId, date, update as any, update as any, 'oura')
+
+    const call: any = vi.mocked(prisma.wellness.upsert).mock.calls[0]![0]
+    expect(call.update.aiAnalysisStatus).toBe(status)
+  })
 })

@@ -1,6 +1,7 @@
 import { prisma } from '../../../../../utils/db'
 import { getServerSession } from '../../../../../utils/session'
 import { serializeCanonicalDownload } from '../../../../../utils/canonical-workout-serializer'
+import { sportSettingsRepository } from '../../../../../utils/repositories/sportSettingsRepository'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -30,6 +31,11 @@ export default defineEventHandler(async (event) => {
   let contentType: string
   let fileExt: string
 
+  const liveSportSettings = await sportSettingsRepository.getForActivityType(
+    workout.userId,
+    workout.type || ''
+  )
+
   switch (format) {
     case 'zwo':
       fileData = serializeCanonicalDownload({
@@ -39,6 +45,7 @@ export default defineEventHandler(async (event) => {
         zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
         workout,
         liveUserFtp: workout.user.ftp,
+        liveSportSettings,
         format
       }) as string | Uint8Array
       contentType = 'application/xml'
@@ -52,6 +59,7 @@ export default defineEventHandler(async (event) => {
         zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
         workout,
         liveUserFtp: workout.user.ftp,
+        liveSportSettings,
         format
       }) as string | Uint8Array
       contentType = 'application/octet-stream'
@@ -65,6 +73,7 @@ export default defineEventHandler(async (event) => {
         zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
         workout,
         liveUserFtp: workout.user.ftp,
+        liveSportSettings,
         format
       }) as string | Uint8Array
       contentType = 'text/plain'
@@ -78,6 +87,7 @@ export default defineEventHandler(async (event) => {
         zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
         workout,
         liveUserFtp: workout.user.ftp,
+        liveSportSettings,
         format
       }) as string | Uint8Array
       contentType = 'text/plain'

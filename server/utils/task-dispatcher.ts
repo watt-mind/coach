@@ -13,6 +13,8 @@ export interface TaskDispatchOptions {
   idempotencyKey?: string
   idempotencyKeyTTL?: string
   delay?: number | string
+  /** Postpone the pending run with this key instead of adding another one. */
+  debounce?: { key: string; delaySec: number }
   concurrencyKey?: string
   tags?: string[]
   retry?: {
@@ -138,6 +140,12 @@ function toTriggerOptions(options?: TaskDispatchOptions) {
     ...(options.id ? { idempotencyKey: options.id } : {})
   }
   delete triggerOptions.id
+  if (options.debounce) {
+    triggerOptions.debounce = {
+      key: options.debounce.key,
+      delay: `${options.debounce.delaySec}s`
+    }
+  }
   return triggerOptions
 }
 
@@ -201,15 +209,27 @@ export async function dispatchTask(
     }
     const requestedId = options?.id || options?.idempotencyKey
     const redisId = buildRedisJobId(taskIdentifier, requestedId)
+    const debounceMs = options?.debounce && options.debounce.delaySec * 1000
     const jobOptions: JobsOptions = {
-      ...(options?.idempotencyKeyTTL && redisId
+      ...(options?.debounce && debounceMs
         ? {
+            delay: debounceMs,
             deduplication: {
-              id: redisId,
-              ttl: parseDelay(options.idempotencyKeyTTL)
+              id: buildRedisJobId(taskIdentifier, options.debounce.key)!,
+              // Ends before the job starts, so that a later dispatch is never lost to a running job.
+              ttl: debounceMs - 1000,
+              extend: true,
+              replace: true
             }
           }
-        : { jobId: redisId }),
+        : options?.idempotencyKeyTTL && redisId
+          ? {
+              deduplication: {
+                id: redisId,
+                ttl: parseDelay(options.idempotencyKeyTTL)
+              }
+            }
+          : { jobId: redisId }),
       attempts:
         options?.retry?.maxAttempts || definition?.retry?.maxAttempts || DEFAULT_REDIS_ATTEMPTS,
       backoff: { type: 'exponential', delay: DEFAULT_REDIS_BACKOFF_MS }

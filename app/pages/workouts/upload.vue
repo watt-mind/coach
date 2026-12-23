@@ -338,6 +338,9 @@
 
   // Listen for completion
   onTaskCompleted('ingest-fit-file', async (run) => {
+    // A rejected file has its own notification with the reason.
+    if (run.output?.success === false) return
+
     useToast().add({
       title: t.value('upload_complete_title', 'Processing Complete'),
       description: t.value(

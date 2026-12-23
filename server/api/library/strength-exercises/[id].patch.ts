@@ -6,7 +6,7 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../utils/library-access'
-import { normalizeStrengthExerciseLibraryItem } from '../../../utils/strength-exercise-library'
+import { normalizeStrengthExercisePatch } from '../../../utils/strength-exercise-library'
 
 const schema = z.object({
   title: z.string().min(1),
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
 
   let normalized: any
   try {
-    normalized = normalizeStrengthExerciseLibraryItem(validation.data)
+    normalized = normalizeStrengthExercisePatch(validation.data, existing)
   } catch (error: any) {
     throw createError({ statusCode: 400, message: error.message })
   }

@@ -96,6 +96,7 @@
             <p class="text-sm font-bold text-gray-900 dark:text-white">
               {{ feed.nextWindow.lockedMeal.title }}
             </p>
+            <NutritionExcludedFoodWarning v-if="feed.nextWindow.lockedMeal.namesExcludedFood" />
             <div class="flex items-center gap-2">
               <UBadge color="success" variant="subtle" size="xs">
                 {{ feed.nextWindow.lockedMeal.totals.carbs }}g Carbs

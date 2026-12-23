@@ -3,7 +3,7 @@ import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
 import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
-import { namesExcludedFood } from '../nutrition/dietary-constraints'
+import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
 
 export interface MealRecommendationOptions {
   scope: 'MEAL' | 'DAY'
@@ -105,17 +105,7 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
  * catalog templates and model output are checked here rather than trusted.
  */
 function violatesConstraints(option: any, constraints: any): boolean {
-  const ingredients = Array.isArray(option?.ingredients) ? option.ingredients : []
-
-  return namesExcludedFood(
-    [option?.title, ...ingredients.map((i: any) => i?.item || i?.name)],
-    [
-      ...toStringArray(constraints?.dietaryProfile),
-      ...toStringArray(constraints?.foodAllergies),
-      ...toStringArray(constraints?.foodIntolerances),
-      ...toStringArray(constraints?.lifestyleExclusions)
-    ]
-  )
+  return mealNamesExcludedFood(option, dietaryConstraintValues(constraints))
 }
 
 /** Drops suggested swaps that would bring an excluded food back into an accepted meal. */

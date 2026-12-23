@@ -191,6 +191,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { useStorage } from '@vueuse/core'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { applySavedUiLocale, LOCALE_COOKIE_NAME } from '#shared/ui-locale'
   import ProfileBasicSettings from '~/components/profile/BasicSettings.vue'
   import ProfileSportSettings from '~/components/profile/SportSettings.vue'
   import ProfileMissingProfileFieldsGuide from '~/components/profile/MissingProfileFieldsGuide.vue'
@@ -209,6 +210,8 @@
   const user = computed(() => data.value?.user)
   const toast = useToast()
   const userStore = useUserStore()
+  const { $tolgee } = useNuxtApp()
+  const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
   const { missingFields } = storeToRefs(userStore)
 
   definePageMeta({
@@ -487,6 +490,11 @@
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
         body: payload
+      })
+      // Before applying the response, so the form reads the new locale
+      await applySavedUiLocale(payload.uiLanguage, {
+        cookie: localeCookie,
+        changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
       })
       applyServerProfile(response)
 

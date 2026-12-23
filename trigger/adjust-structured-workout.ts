@@ -454,6 +454,9 @@ function inferPowerUnits(power: any): '%' | 'w' {
 const UNKNOWN_FTP_RULE =
   'FTP is unknown. Give power targets only as percent of threshold (power.units="%") or as RPE, never in watts.'
 
+const UNKNOWN_LTHR_RULE =
+  'LTHR is unknown. Give heart rate targets only as percent of LTHR (heartRate.units="LTHR"), never in bpm.'
+
 /** Without an FTP, rewrites power targets as fractions of FTP and drops watt ones. */
 function sanitizePowerWithoutFtp(steps: any, readTopLevel: boolean): number {
   let dropped = 0
@@ -842,8 +845,9 @@ export async function runAdjustStructuredWorkout(
           ...configuredFormatPolicy,
           power: { ...configuredFormatPolicy.power, mode: 'percentFtp' as const }
         }
-    const lthr = sportSettings?.lthr || workout.user.lthr || 160
-    const maxHr = sportSettings?.maxHr || workout.user.maxHr || 190
+    // 0 means unknown, as for FTP
+    const lthr: number = sportSettings?.lthr || workout.user.lthr || 0
+    const maxHr: number = sportSettings?.maxHr || workout.user.maxHr || 0
     const thresholdPace = sportSettings?.thresholdPace || 0
 
     const zoneDefinitions = buildCompactZoneDefinitions({
@@ -890,7 +894,7 @@ USER PROFILE:
 - Age: ${userAge || 'Unknown'}
 - Sex: ${workout.user.sex || 'Unknown'}
 - FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
-- LTHR: ${lthr} bpm
+- LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 
 USER ZONES:
 ${zoneDefinitions}

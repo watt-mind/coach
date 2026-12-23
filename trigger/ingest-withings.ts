@@ -182,14 +182,14 @@ export const ingestWithingsTask = task({
           {
             id: record.id,
             date: record.date,
-            weight: record.weight,
-            bodyFat: record.bodyFat,
-            rawJson: record.rawJson
+            weight: wellness.weight,
+            bodyFat: wellness.bodyFat,
+            rawJson: wellness.rawJson
           },
           'withings'
         )
 
-        const withingsRaw = (record.rawJson as any)?.withings
+        const withingsRaw = (wellness.rawJson as any)?.withings
         if (withingsRaw?.fatRatio != null) {
           await bodyMeasurementService.recordEntry({
             userId,

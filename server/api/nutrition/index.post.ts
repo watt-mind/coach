@@ -7,7 +7,7 @@ import {
 import { metabolicService } from '../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
-import { getUserTimezone } from '../../utils/date'
+import { getUserTimezone, parseIsoDateOrTimestamp } from '../../utils/date'
 import { recalculateNutritionTotals } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 
@@ -140,7 +140,10 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   // 3. Setup date and timezone
-  const parsedDate = new Date(date)
+  const parsedDate = parseIsoDateOrTimestamp(date)
+  if (!parsedDate) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
+  }
   const targetDate = new Date(
     Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
   )

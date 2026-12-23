@@ -14,7 +14,8 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
-  formatUserDate
+  formatUserDate,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -235,17 +236,13 @@ Current Focus: ${profile.planning_context?.current_focus || 'General training'}
 CURRENT GOALS:
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
 
     let goalLine = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalLine += ` - ${g.description}`
-    if (daysToTarget) goalLine += ` | ${daysToTarget} days to target`
-    if (daysToEvent) goalLine += ` | Event in ${daysToEvent} days`
+    if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
+    if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
 
     return goalLine
   })

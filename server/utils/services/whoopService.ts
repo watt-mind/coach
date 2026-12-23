@@ -6,6 +6,7 @@ import {
   normalizeWhoopWorkout,
   normalizeWhoopRecovery
 } from '../whoop'
+import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -68,14 +69,21 @@ export const WhoopService = {
    * Delete a specific workout
    */
   async deleteWorkout(userId: string, workoutId: string) {
-    await prisma.workout.deleteMany({
-      where: {
-        userId,
-        source: 'whoop',
-        externalId: workoutId
-      }
+    const where = { userId, source: 'whoop', externalId: workoutId }
+    const workout = await prisma.workout.findFirst({
+      where,
+      select: { date: true, isDuplicate: true }
     })
+    await prisma.workout.deleteMany({ where })
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
+
+    if (workout && !workout.isDuplicate) {
+      try {
+        await recalculateStressAfterDate(userId, workout.date)
+      } catch (error) {
+        console.error('[WhoopService] Failed to recalculate training load after delete:', error)
+      }
+    }
   },
 
   /**

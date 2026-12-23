@@ -167,7 +167,7 @@ describe('Training Stress Utils', () => {
         atl: 50
       } as any)
 
-      const result = await getInitialPMCValues('user1', new Date())
+      const result = await getInitialPMCValues('user1', new Date('2023-01-06'))
       expect(result).toEqual({ ctl: 100, atl: 100 })
     })
 
@@ -183,8 +183,21 @@ describe('Training Stress Utils', () => {
         atl: 100
       } as any)
 
-      const result = await getInitialPMCValues('user1', new Date())
+      const result = await getInitialPMCValues('user1', new Date('2023-01-06'))
       expect(result).toEqual({ ctl: 100, atl: 100 })
+    })
+
+    it('decays the rest days before the range', async () => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
+        date: new Date('2023-01-05T18:00:00.000Z'),
+        ctl: 100,
+        atl: 100
+      } as any)
+      vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+
+      const result = await getInitialPMCValues('user1', new Date('2023-01-08'))
+      expect(result.ctl).toBeCloseTo(100 * (41 / 42) ** 2)
+      expect(result.atl).toBeCloseTo(100 * (6 / 7) ** 2)
     })
   })
 

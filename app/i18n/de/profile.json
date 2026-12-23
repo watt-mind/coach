@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "Fortschrittliche Makroanpassung basierend auf Trainingsphase und Toleranz.",
   "nutrition_desc_adaptive_engine_secondary": "Adaptive Ernährungsparameter und Supplement-Strategie feinabstimmen.",
   "nutrition_desc_constraints": "Legen Sie Ernährungsvorlieben und Ausschlüsse fest, um die Mahlzeitenplanung zu personalisieren.",
+  "nutrition_constraints_english_only": "Die Mahlzeitenprüfung erkennt nur englische Lebensmittelnamen. Mahlzeiten in anderen Sprachen werden nicht geprüft.",
   "nutrition_desc_enable": "Aktiviere periodisierte Ernährungssteuerung und Stoffwechsel-Tracking.",
   "nutrition_desc_fuel_calibration": "Kalibriere die Verpflegungszonen passend zu deinen Glykogenzustandsübergängen.",
   "nutrition_desc_hydration": "Flüssigkeits- und Natriumziele für Training und Wettkampf konfigurieren.",

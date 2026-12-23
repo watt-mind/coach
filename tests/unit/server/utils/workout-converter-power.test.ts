@@ -83,14 +83,14 @@ describe('download power units', () => {
     })
   })
 
-  it('uses the existing 250W fallback when FTP is absent', () => {
+  it('does not assume an FTP when it is absent', () => {
     const workout = {
-      title: 'Fallback',
+      title: 'No FTP',
       description: '',
       steps: [{ type: 'Active' as const, durationSeconds: 60, power: { value: 200, units: 'w' } }]
     }
-    expect(WorkoutConverter.toZWO(workout)).toContain('Power="0.8"')
-    expect(WorkoutConverter.toMRC(workout)).toContain('0.00\t80')
+    expect(WorkoutConverter.toZWO(workout)).toContain('<FreeRide Duration="60"')
+    expect(() => WorkoutConverter.toMRC(workout)).toThrow('Set your FTP')
     expect(WorkoutConverter.toERG(workout)).toContain('0.00\t200')
   })
 })

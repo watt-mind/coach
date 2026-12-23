@@ -1,6 +1,7 @@
 import type { PublicEvent } from '@prisma/client'
 import { prisma } from './db'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
+import { toStoredDay } from './date'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -257,7 +258,7 @@ export async function joinPublicEventAsGoal(
         description:
           publicEvent.description ||
           `Training preparation for ${publicEvent.title}. This is a Coach Watts training goal, not official race registration.`,
-        targetDate: publicEvent.date,
+        targetDate: toStoredDay(publicEvent.date, 'UTC'),
         priority,
         phase,
         aiContext: `Goal: ${publicEvent.title}. Type: EVENT. Organizer: ${publicEvent.organizerName}. Source: coachwatts_catalog.`,

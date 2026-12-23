@@ -365,6 +365,60 @@ export function normalizeStrengthExerciseLibraryItem(input: any) {
   return normalized
 }
 
+const PRESCRIPTION_FIELDS = [
+  'sets',
+  'reps',
+  'weight',
+  'duration',
+  'rest',
+  'prescriptionMode',
+  'loadMode',
+  'defaultRest',
+  'setRows'
+] as const
+
+/** Set rows for a partial update: the stored rows with the sent shorthand fields applied. */
+function patchStoredSetRows(input: any, stored: any[]) {
+  const value = normalizeValue(input.duration) ?? normalizeValue(input.reps)?.replace(/\/side/i, '')
+  const loadValue = normalizeValue(input.weight)
+  const rows = stored.map((row) => ({
+    ...row,
+    ...(value !== undefined ? { value } : {}),
+    ...(loadValue !== undefined ? { loadValue } : {})
+  }))
+
+  return normalizeStrengthSetRows(rows, normalizePositiveInt(input.sets), rows[rows.length - 1])
+}
+
+/**
+ * Like `normalizeStrengthExerciseLibraryItem`, but for an update: whatever the request
+ * leaves out is left out of the result, so the stored value stays.
+ */
+export function normalizeStrengthExercisePatch(input: any, existing: any) {
+  const changesPrescription = PRESCRIPTION_FIELDS.some((field) => input[field] !== undefined)
+  const merged = { ...input }
+
+  if (changesPrescription) {
+    // A shorthand field says more about the mode than the stored one does.
+    if (input.duration === undefined && input.reps === undefined) {
+      merged.prescriptionMode ??= existing.prescriptionMode
+    }
+    if (input.weight === undefined) merged.loadMode ??= existing.loadMode
+    if (input.rest === undefined) merged.defaultRest ??= existing.defaultRest
+    if (input.setRows === undefined && existing.setRows?.length) {
+      merged.setRows = patchStoredSetRows(input, existing.setRows)
+    }
+  }
+
+  const normalized = normalizeStrengthExerciseLibraryItem(merged)
+
+  const unsent = new Set<string>(changesPrescription ? [] : PRESCRIPTION_FIELDS)
+  if (input.aliases === undefined) unsent.add('aliases')
+  if (input.targetMuscleGroups === undefined) unsent.add('targetMuscleGroups')
+
+  return Object.fromEntries(Object.entries(normalized).filter(([field]) => !unsent.has(field)))
+}
+
 export function normalizeStructuredStrengthExercise(input: any) {
   const normalized = normalizeStrengthExerciseLibraryItem({
     ...input,

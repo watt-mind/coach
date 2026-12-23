@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "Adattamento avanzato dei macro basato sulla fase di allenamento e sulla tolleranza.",
   "nutrition_desc_adaptive_engine_secondary": "Affina i parametri di nutrizione adattiva e la strategia di integrazione.",
   "nutrition_desc_constraints": "Definisci preferenze ed esclusioni alimentari per personalizzare la pianificazione dei pasti.",
+  "nutrition_constraints_english_only": "Il controllo dei pasti riconosce solo i nomi degli alimenti in inglese. I pasti in altre lingue non vengono controllati.",
   "nutrition_desc_enable": "Attiva la guida all'alimentazione periodizzata e il monitoraggio metabolico.",
   "nutrition_desc_fuel_calibration": "Calibra le zone di alimentazione in base alle transizioni del tuo stato di glicogeno.",
   "nutrition_desc_hydration": "Configura gli obiettivi di liquidi e sodio per l'allenamento e le gare.",

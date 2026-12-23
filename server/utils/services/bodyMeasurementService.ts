@@ -13,6 +13,8 @@ type BodyMeasurementInput = {
   sourceRefType?: string | null
   sourceRefId?: string | null
   notes?: string | null
+  // Set by replays of stored data, which must not override the user even as `manual_edit`.
+  keepUserEdits?: boolean
 }
 
 type WellnessMeasurementInput = {
@@ -27,12 +29,38 @@ const CM_PER_INCH = 2.54
 
 // Set in `customMetrics` once the user corrects or deletes an entry.
 export const USER_EDITED_KEY = 'userEdited'
+// Values an entry held before, so that a sync repeating one of them is not mistaken for news.
+const PREVIOUS_VALUES_KEY = 'previousValues'
+const MAX_PREVIOUS_VALUES = 20
 
-function isLockedByUserEdit(entry: { customMetrics?: unknown }, source: string) {
+export function withPreviousValue(customMetrics: unknown, value: number) {
+  const metrics = (customMetrics as Record<string, unknown> | null) || {}
+  const previous = Array.isArray(metrics[PREVIOUS_VALUES_KEY])
+    ? (metrics[PREVIOUS_VALUES_KEY] as number[])
+    : []
+
+  return {
+    ...metrics,
+    [PREVIOUS_VALUES_KEY]: [...previous.filter((item) => item !== value), value].slice(
+      -MAX_PREVIOUS_VALUES
+    )
+  }
+}
+
+function isLockedByUserEdit(
+  entry: { customMetrics?: unknown; isDeleted?: boolean },
+  input: BodyMeasurementInput,
+  value: number
+) {
   // Manual wellness edits are the user's own writes, so they still apply.
-  if (source === 'manual_edit') return false
+  if (input.source === 'manual_edit' && !input.keepUserEdits) return false
 
-  return (entry.customMetrics as Record<string, unknown> | null)?.[USER_EDITED_KEY] === true
+  const metrics = entry.customMetrics as Record<string, unknown> | null
+  if (metrics?.[USER_EDITED_KEY] !== true) return false
+
+  // A correction holds against the values it replaced, not against a new reading.
+  const previous = metrics[PREVIOUS_VALUES_KEY]
+  return entry.isDeleted === true || !Array.isArray(previous) || previous.includes(value)
 }
 
 function normalizeUnit(unit: string) {
@@ -47,6 +75,10 @@ function normalizeMetricUnit(value: number, unit: string, metricKey?: string) {
   // Weight is read as kilograms everywhere, so only mass units may be stored for it.
   if (metricKey === 'weight' && normalized.unit !== 'kg') {
     throw new MeasurementUnitError(`Unsupported unit for weight: ${unit}`)
+  }
+
+  if (metricKey === 'weight' && !(normalized.value > 0)) {
+    throw new MeasurementUnitError('Weight must be greater than zero')
   }
 
   return normalized
@@ -124,7 +156,8 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
     unit: string
   }> = []
 
-  if (wellness.weight != null) {
+  // Older records and some providers hold 0 for "no weight".
+  if (wellness.weight != null && wellness.weight > 0) {
     measurements.push({
       metricKey: 'weight',
       value: wellness.weight,
@@ -196,7 +229,7 @@ export const bodyMeasurementService = {
       })
 
       if (existing) {
-        if (isLockedByUserEdit(existing, input.source)) return existing
+        if (isLockedByUserEdit(existing, input, normalized.value)) return existing
 
         try {
           return await client.bodyMeasurementEntry.update({
@@ -208,7 +241,15 @@ export const bodyMeasurementService = {
               unit: normalized.unit,
               displayName: input.displayName ?? existing.displayName,
               notes: input.notes ?? existing.notes,
-              isDeleted: false
+              isDeleted: false,
+              ...(existing.value !== normalized.value
+                ? {
+                    customMetrics: withPreviousValue(
+                      existing.customMetrics,
+                      existing.value
+                    ) as Prisma.InputJsonObject
+                  }
+                : {})
             }
           })
         } catch (error) {
@@ -244,7 +285,7 @@ export const bodyMeasurementService = {
   ) {
     const writes: Promise<unknown>[] = []
 
-    if (metrics.weight != null) {
+    if (metrics.weight != null && metrics.weight > 0) {
       writes.push(
         this.recordEntry({
           userId,

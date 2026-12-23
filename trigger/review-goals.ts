@@ -10,7 +10,8 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatStoredDay,
-  formatUserDate
+  formatUserDate,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -366,7 +367,9 @@ export const reviewGoalsTask = task({
       }
 
       if (activeGoals.length === 0) {
-        throw new Error('No active goals to review')
+        // The goals can pass their date between the request and this run
+        logger.warn('No current goals to review', { userId })
+        return { success: false, reason: 'NO_ACTIVE_GOALS' }
       }
 
       logger.log('Data fetched for review', {
@@ -398,7 +401,7 @@ export const reviewGoalsTask = task({
       const goalsForReview = activeGoals
         .map((g) => {
           const daysToTarget = g.targetDate
-            ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+            ? daysUntilStoredDay(new Date(g.targetDate), timezone)
             : null
           const daysActive = Math.ceil(
             (Date.now() - new Date(g.createdAt).getTime()) / (1000 * 60 * 60 * 24)

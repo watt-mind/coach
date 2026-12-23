@@ -1,6 +1,12 @@
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { getUserLocalDate, formatStoredDay, formatUserDate, formatDateUTC } from '../date'
+import {
+  getUserLocalDate,
+  formatStoredDay,
+  formatUserDate,
+  formatDateUTC,
+  daysUntilStoredDay
+} from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -441,10 +447,10 @@ export async function buildAthleteContext(
     athleteContext += '\n\n## Current Goals\n'
     for (const goal of currentGoals) {
       const daysToTarget = goal.targetDate
-        ? Math.ceil((new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        ? daysUntilStoredDay(new Date(goal.targetDate), userTimezone)
         : null
       const daysToEvent = goal.eventDate
-        ? Math.ceil((new Date(goal.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        ? daysUntilStoredDay(new Date(goal.eventDate), userTimezone)
         : null
 
       athleteContext += `\n### [${goal.priority}] ${goal.title} (${goal.type})\n`
@@ -457,7 +463,7 @@ export async function buildAthleteContext(
         athleteContext += '\n'
       }
 
-      if (daysToTarget) {
+      if (daysToTarget !== null) {
         athleteContext += `- **Timeline**: ${daysToTarget} days remaining`
         if (goal.targetDate)
           athleteContext += ` (Target: ${formatStoredDay(goal.targetDate, userTimezone)})`

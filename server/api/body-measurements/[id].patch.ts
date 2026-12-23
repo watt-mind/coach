@@ -5,7 +5,8 @@ import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurem
 import {
   bodyMeasurementService,
   MeasurementUnitError,
-  USER_EDITED_KEY
+  USER_EDITED_KEY,
+  withPreviousValue
 } from '../../utils/services/bodyMeasurementService'
 
 const schema = z.object({
@@ -50,15 +51,22 @@ export default defineEventHandler(async (event) => {
     updateData.recordedAt = recordedAt
   }
 
-  if (body.value !== undefined || body.unit !== undefined) {
+  // A form that sends an old zero weight back unchanged must still be able to edit the rest.
+  const isUnchanged =
+    body.value === existing.value && (body.unit ?? existing.unit) === existing.unit
+
+  if ((body.value !== undefined || body.unit !== undefined) && !isUnchanged) {
     try {
       const normalized = bodyMeasurementService.normalizeMetricUnit(
         body.value ?? existing.value,
         body.unit ?? existing.unit,
         existing.metricKey
       )
-      updateData.value = normalized.value
-      updateData.unit = normalized.unit
+      // The stored value is already converted, so a unit sent on its own never converts it again.
+      if (body.value !== undefined || normalized.value === existing.value) {
+        updateData.value = normalized.value
+        updateData.unit = normalized.unit
+      }
     } catch (error) {
       if (error instanceof MeasurementUnitError) {
         throw createError({ statusCode: 400, statusMessage: error.message })
@@ -79,7 +87,7 @@ export default defineEventHandler(async (event) => {
     (updateData.isDeleted !== undefined && updateData.isDeleted !== existing.isDeleted)
   if (isCorrection) {
     updateData.customMetrics = {
-      ...(existing.customMetrics as Record<string, unknown> | null),
+      ...withPreviousValue(existing.customMetrics, existing.value),
       [USER_EDITED_KEY]: true
     }
   }

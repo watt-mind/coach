@@ -42,6 +42,12 @@ vi.mock('../../../../../server/utils/quotas/engine', () => ({
   getQuotaStatus: vi.fn()
 }))
 
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn().mockResolvedValue({ ftp: 250, lthr: 165, maxHr: 190 })
+  }
+}))
+
 // Mock prisma
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -141,7 +147,9 @@ describe('workoutTools', () => {
         type: 'Ride',
         date: expect.any(String),
         plannedWorkout: null,
-        streams: null
+        streams: null,
+        intervals: [],
+        intervalsSource: 'none'
       })
     })
 
@@ -210,8 +218,96 @@ describe('workoutTools', () => {
         type: 'Ride',
         plannedWorkout: null,
         streams: null,
+        intervals: [],
+        intervalsSource: 'none',
         degraded: true
       })
+    })
+  })
+
+  describe('get_workout_details intervals', () => {
+    const base = {
+      id: 'w1',
+      date: new Date('2026-02-10T12:00:00Z'),
+      title: '2x20',
+      type: 'Ride',
+      durationSec: 3600,
+      averageWatts: 205
+    }
+    const run = async (record: Record<string, any>, streams: any = null) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue(record as any)
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({ ...record, streams } as any)
+      return (await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [] }
+      )) as any
+    }
+    const lap = (type: string, start: number, seconds: number, watts: number) => ({
+      type,
+      start_index: start,
+      end_index: start + seconds - 1,
+      moving_time: seconds,
+      average_watts: watts,
+      average_heartrate: null,
+      intensity: (watts / 250) * 100
+    })
+
+    it('returns each rep of a 2x20 from the provider laps', async () => {
+      const result = await run({
+        ...base,
+        rawJson: {
+          icu_intervals: [
+            lap('WARMUP', 0, 600, 140),
+            lap('WORK', 600, 1200, 240),
+            lap('RECOVERY', 1800, 300, 120),
+            lap('WORK', 2100, 1200, 236),
+            lap('COOLDOWN', 3300, 300, 130)
+          ]
+        }
+      })
+
+      expect(result.intervalsSource).toBe('raw')
+      expect(result.intervals).toHaveLength(5)
+      expect(result.intervals.filter((i: any) => i.workRep)).toEqual([
+        {
+          index: 2,
+          workRep: 1,
+          type: 'WORK',
+          classification: 'work',
+          startIndex: 600,
+          endIndex: 1799,
+          durationSec: 1200,
+          avgPower: 240,
+          avgHr: null,
+          avgSpeed: null,
+          intensityFactor: 0.96
+        },
+        expect.objectContaining({ index: 4, workRep: 2, avgPower: 236 })
+      ])
+    })
+
+    it('returns engine-detected intervals when there are no provider laps', async () => {
+      const watts = [
+        ...Array(600).fill(120),
+        ...Array(1200).fill(240),
+        ...Array(300).fill(110),
+        ...Array(1200).fill(236),
+        ...Array(300).fill(110)
+      ]
+      const result = await run(base, { time: watts.map((_, i) => i), watts })
+
+      expect(result.intervalsSource).toBe('detected')
+      const reps = result.intervals.filter((i: any) => i.workRep)
+      expect(reps).toHaveLength(2)
+      expect(reps[0].avgPower).toBeGreaterThan(220)
+      expect(reps[0].intensityFactor).toBeNull()
+    })
+
+    it('returns no intervals, and no session figure in their place, when none resolve', async () => {
+      const result = await run(base)
+
+      expect(result.intervals).toEqual([])
+      expect(result.intervalsSource).toBe('none')
     })
   })
 
@@ -588,6 +684,35 @@ describe('workoutTools', () => {
       expect(vi.mocked(metabolicService.refreshFuelingPlanForWorkout).mock.calls).toEqual(
         days.map((day) => [userId, new Date(day)])
       )
+    })
+
+    it.each([
+      ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
+      ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
+      ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
+      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined],
+      ['nonpositive duration', { duration_seconds: 0 }, { rpe: 6 }, null]
+    ])('keeps session-RPE load consistent: %s', async (_name, input, stored, expected) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z'),
+        durationSec: 3600,
+        sessionRpe: 360,
+        ...stored
+      } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z')
+      } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', ...input },
+        { toolCallId: '1', messages: [] }
+      )
+
+      const data = vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
+      expect(data.sessionRpe).toBe(expected)
+      expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId)
     })
 
     it('does not route planned workout IDs through the completed workout tool', async () => {

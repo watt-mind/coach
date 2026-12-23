@@ -21,7 +21,8 @@ import {
   getEndOfLocalDateUTC,
   formatDateUTC,
   formatStoredDay,
-  calculateAge
+  calculateAge,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import {
   formatPromptWeight,
@@ -499,9 +500,7 @@ CONTEXT FROM MASTER PLAN:
     const goalDate = primaryGoal.eventDate || primaryGoal.targetDate
 
     if (goalDate) {
-      const weeksToGoal = Math.ceil(
-        (new Date(goalDate).getTime() - today.getTime()) / (1000 * 60 * 60 * 24 * 7)
-      )
+      const weeksToGoal = Math.ceil(daysUntilStoredDay(new Date(goalDate), timezone) / 7)
 
       // Extract phase preference from aiContext if available
       let preferredPhase = ''
@@ -602,12 +601,8 @@ Note: No structured athlete profile available yet. Consider generating one for b
 CURRENT GOALS:
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += `\n  ${g.description}`
@@ -615,8 +610,8 @@ ${activeGoals
       goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
       if (g.currentValue) goalInfo += ` (Current: ${g.currentValue})`
     }
-    if (daysToTarget) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
-    if (daysToEvent)
+    if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
+    if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
     if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 

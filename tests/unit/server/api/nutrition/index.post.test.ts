@@ -1,5 +1,5 @@
 import { getUserTimezone } from '../../../../../server/utils/date'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import {
@@ -39,7 +39,8 @@ vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: { reconcileLoggedMealsForDate: vi.fn() }
 }))
 
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  parseIsoDateOrTimestamp: (await importOriginal<any>()).parseIsoDateOrTimestamp,
   getUserTimezone: vi.fn(async () => 'UTC'),
   getStartOfLocalDateUTC: vi.fn(),
   formatUserTime: vi.fn(() => '12:00')
@@ -358,5 +359,28 @@ describe('POST /api/nutrition meal bucketing', () => {
     const data = await post({ protein: 12 })
     expect(data).toMatchObject({ calories: 300, carbs: 40, protein: 12, fat: 0, fiber: 0 })
     expect(data.waterMl).toBeLessThan(9999)
+  })
+})
+
+describe('POST /api/nutrition dates', () => {
+  // The suite above restores all stubbed globals when it finishes.
+  beforeAll(() => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('defineRouteMeta', () => {})
+    vi.stubGlobal('createError', (error: any) => error)
+    vi.stubGlobal('readBody', async () => body)
+  })
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['2026-02-30', '2026-01-01junk'])('rejects %s', async (date) => {
+    body = { date, calories: 100 }
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockClear()
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 })

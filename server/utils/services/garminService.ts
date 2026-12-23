@@ -793,9 +793,9 @@ export const GarminService = {
         {
           id: savedRecord.id,
           date: savedRecord.date,
-          weight: savedRecord.weight,
-          bodyFat: savedRecord.bodyFat,
-          rawJson: savedRecord.rawJson
+          weight: weightData.weight,
+          bodyFat: weightData.bodyFat,
+          rawJson: weightData.rawJson
         },
         'garmin'
       )

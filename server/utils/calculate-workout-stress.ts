@@ -7,6 +7,7 @@ import { prisma } from './db'
 import { calculateCTL, calculateATL, getStressScore } from './training-stress'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
+import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 const verboseWorkoutStressLogs = process.env.CW_VERBOSE_WORKOUT_STRESS_LOGS === '1'
@@ -176,6 +177,9 @@ async function updateDailyLoads(
 /**
  * Calculate and update CTL/ATL for a new or updated workout
  * Should be called after a workout is created/updated
+ *
+ * Only the workout's own day is updated here. The days after it follow in one
+ * recalculation per athlete, once no further workout has arrived for a while.
  */
 export async function calculateWorkoutStress(
   workoutId: string,
@@ -207,7 +211,10 @@ export async function calculateWorkoutStress(
   if (!intervalsLoad) await ensureStressScore(workout, userId)
 
   const { ctl, atl } = await updateDailyLoads(userId, workout.date, workout.date)
-  if (!workout.isDuplicate) return { ctl, atl }
+  if (!workout.isDuplicate) {
+    await scheduleLaterLoads(userId, workout.date)
+    return { ctl, atl }
+  }
 
   // Duplicates do not count towards the day, but still show its loads.
   const loads = intervalsLoad ?? { ctl, atl }
@@ -320,4 +327,45 @@ async function ensureStressScore(
 export async function recalculateStressAfterDate(userId: string, afterDate: Date): Promise<number> {
   const { workoutCount } = await updateDailyLoads(userId, afterDate)
   return workoutCount
+}
+
+/** Longer than the usual gap between two workouts of one import. */
+const LATER_LOADS_DELAY_SEC = 120
+
+/** How far back a delayed recalculation looks for changes; must cover a long import. */
+const RECENT_CHANGE_MS = 24 * 60 * 60 * 1000
+
+/** Request a recalculation of the days after a workout, if there are any with workouts. */
+async function scheduleLaterLoads(userId: string, date: Date): Promise<void> {
+  try {
+    const laterWorkout = await prisma.workout.findFirst({
+      where: { userId, isDuplicate: false, date: { gte: new Date(utcDayStart(date) + DAY_MS) } },
+      select: { id: true }
+    })
+    if (!laterWorkout) return
+
+    await dispatchTask(
+      'recalculate-training-load',
+      { userId },
+      { debounce: { key: userId, delaySec: LATER_LOADS_DELAY_SEC } }
+    )
+  } catch (error) {
+    console.error('Failed to schedule the training load recalculation:', error)
+  }
+}
+
+/**
+ * Recalculate CTL/ATL from the earliest day that has a recently changed workout
+ */
+export async function recalculateStressAfterRecentChanges(userId: string): Promise<number> {
+  const earliest = await prisma.workout.findFirst({
+    where: {
+      userId,
+      isDuplicate: false,
+      updatedAt: { gte: new Date(Date.now() - RECENT_CHANGE_MS) }
+    },
+    orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    select: { date: true }
+  })
+  return earliest ? recalculateStressAfterDate(userId, earliest.date) : 0
 }

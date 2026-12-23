@@ -1,24 +1,21 @@
 import { defineEventHandler, getQuery } from 'h3'
+import { parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 
 function parseDateOnlyUtcStart(value: string) {
-  const dateOnly = value.slice(0, 10)
-  const parsed = new Date(`${dateOnly}T00:00:00.000Z`)
-  if (Number.isNaN(parsed.getTime())) {
+  if (!parseIsoDateOrTimestamp(value)) {
     throw createError({ statusCode: 400, message: `Invalid start date: ${value}` })
   }
-  return parsed
+  return new Date(`${value.slice(0, 10)}T00:00:00.000Z`)
 }
 
 function parseDateOnlyUtcEnd(value: string) {
-  const dateOnly = value.slice(0, 10)
-  const parsed = new Date(`${dateOnly}T23:59:59.999Z`)
-  if (Number.isNaN(parsed.getTime())) {
+  if (!parseIsoDateOrTimestamp(value)) {
     throw createError({ statusCode: 400, message: `Invalid end date: ${value}` })
   }
-  return parsed
+  return new Date(`${value.slice(0, 10)}T23:59:59.999Z`)
 }
 
 export default defineEventHandler(async (event) => {

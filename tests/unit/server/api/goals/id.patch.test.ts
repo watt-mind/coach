@@ -18,6 +18,9 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    user: {
+      findUnique: vi.fn().mockResolvedValue({ timezone: 'America/New_York' })
+    },
     goal: {
       findUnique: vi.fn(),
       update: vi.fn()

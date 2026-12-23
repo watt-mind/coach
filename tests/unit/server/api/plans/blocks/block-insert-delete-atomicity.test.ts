@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
-import { trainingPlanRepository } from '../../../../../../server/utils/repositories/trainingPlanRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so a shift run
 // outside the handler's transaction is recorded on its own and survives the rollback.
@@ -9,6 +8,13 @@ const { state, tx, globalClient } = vi.hoisted(() => {
   const state = { writes: [] as string[], committed: [] as string[], failOn: '' }
   const client = (log: (name: string) => void) => ({
     $queryRaw: async () => [],
+    trainingPlan: {
+      findFirst: async () => ({
+        id: 'plan-a',
+        startDate: new Date('2027-01-04'),
+        blocks: [{ id: 'block-b', order: 1, durationWeeks: 1, weeks: [] }]
+      })
+    },
     $executeRawUnsafe: async (sql: string) => log(sql.match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: {
       findMany: async () => [{ id: 'block-b' }],
@@ -66,11 +72,6 @@ beforeEach(() => {
     state.committed.push(...state.writes)
     return result
   })
-  vi.spyOn(trainingPlanRepository, 'getById').mockResolvedValue({
-    id: 'plan-a',
-    startDate: new Date('2027-01-04'),
-    blocks: [{ id: 'block-b', order: 1, durationWeeks: 1, weeks: [] }]
-  } as any)
   vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
     id: 'block-a',
     trainingPlanId: 'plan-a',
