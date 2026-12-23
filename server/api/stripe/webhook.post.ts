@@ -87,6 +87,7 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
           userId: user.id,
           templateKey: 'SubscriptionStarted',
           eventKey: `SUBSCRIPTION_STARTED_${tier}`,
+          idempotencyKey: `stripe-subscription-started:${subscriptionId}`,
           audience: 'TRANSACTIONAL',
           subject: `Welcome to Coach Watts ${tier}!`,
           props: {
@@ -155,6 +156,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
         userId: user.id,
         templateKey: 'SubscriptionCanceled',
         eventKey: `SUBSCRIPTION_CANCELED_${user.id}`,
+        idempotencyKey: `stripe-subscription-canceled:${subscription.id}`,
         audience: 'TRANSACTIONAL',
         subject: 'Your Coach Watts subscription has been canceled',
         props: {
@@ -303,6 +305,7 @@ export default defineEventHandler(async (event) => {
                 userId: user.id,
                 templateKey: 'PaymentFailed',
                 eventKey: `INVOICE_PAYMENT_FAILED_${failedInvoice.id}`,
+                idempotencyKey: `stripe-payment-failed:${failedInvoice.id}:${failedInvoice.attempt_count}`,
                 audience: 'TRANSACTIONAL',
                 subject: 'Action Required: Payment failed for your Coach Watts subscription',
                 props: {
@@ -335,6 +338,7 @@ export default defineEventHandler(async (event) => {
                 userId: user.id,
                 templateKey: 'PaymentSucceeded',
                 eventKey: `INVOICE_PAYMENT_SUCCEEDED_${successInvoice.id}`,
+                idempotencyKey: `stripe-payment-succeeded:${successInvoice.id}`,
                 audience: 'TRANSACTIONAL',
                 subject: 'Receipt for your Coach Watts subscription payment',
                 props: {
