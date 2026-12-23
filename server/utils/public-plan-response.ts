@@ -137,7 +137,10 @@ export function buildFeaturedPublicPlanPreview(
       (week, index, weeks) => weeks.findIndex((candidate) => candidate.id === week.id) === index
     )
 
-  const sampleWeeks = (sampleWeeksSource.length ? sampleWeeksSource : fallbackWeeks)
+  // Only fully public plans may show weeks the author did not pick as samples.
+  const canUseFallback = !sampleWeeksSource.length && isPlanFullyPublic(plan)
+
+  const sampleWeeks = (canUseFallback ? fallbackWeeks : sampleWeeksSource)
     .slice(0, 3)
     .map((week) => ({
       id: week.id,
