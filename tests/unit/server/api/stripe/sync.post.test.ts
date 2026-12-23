@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as dbModule from '../../../../../server/utils/db'
 import { stripe } from '../../../../../server/utils/stripe'
@@ -11,6 +11,7 @@ import {
   recordStripeSubscription,
   toStripeProviderState
 } from '../../../../../server/utils/stripe-subscription-sync'
+import { upsertProviderSubscription } from '../../../../../server/utils/provider-subscriptions'
 import type { createSubscriptionDb } from '../../../mocks/subscription-db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -107,6 +108,10 @@ beforeEach(() => {
     source: 'existing'
   })
   db.seed(user, [stripeRow()])
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('POST /api/stripe/sync', () => {
@@ -233,6 +238,37 @@ describe('POST /api/stripe/sync', () => {
     expect(db.rows[0]!.status).toBe('ACTIVE')
   })
 
+  it('keeps the subscription a webhook stored while an ended one was read', async () => {
+    vi.mocked(stripe.subscriptions.list).mockImplementation((async () => {
+      const later = at(Math.floor(Date.now() / 1000) + 1)
+      Object.assign(db.rows[0]!, { status: 'EXPIRED', lastEventAt: later })
+      db.rows.push({ ...stripeRow({ externalId: 'sub_new', lastEventAt: later }), userId: user.id })
+      db.users[0]!.stripeSubscriptionId = 'sub_new'
+      return { data: [subscription('active')] }
+    }) as any)
+
+    await sync()
+
+    expect(db.users[0]).toMatchObject({ ...user, stripeSubscriptionId: 'sub_new' })
+    expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE'])
+  })
+
+  it('accepts a webhook event from the same second as the sync', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: now * 1000 + 900 })
+    stripeReports(subscription('active'))
+    await sync()
+
+    const unpaid = toStripeProviderState(subscription('unpaid') as any, 'PRO')
+    const { stale } = await upsertProviderSubscription({
+      userId: user.id,
+      ...unpaid,
+      lastEventAt: at(now)
+    })
+
+    expect(stale).toBe(false)
+    expect(db.users[0]).toMatchObject(none)
+  })
+
   it('skips contributors', async () => {
     const contributor = { ...user, subscriptionStatus: 'CONTRIBUTOR', subscriptionPeriodEnd: null }
     db.seed(contributor)
@@ -306,6 +342,16 @@ describe('subscription sync CLI audit', () => {
     ['past_due', state('past_due'), []],
     ['unpaid', state('unpaid'), []],
     ['ended with a store plan', null, [storeRow]],
+    [
+      'cancelled next to an equal store plan',
+      { ...state('active'), status: 'CANCELED' as const },
+      [storeRow]
+    ],
+    [
+      'equal to a store plan in tier and end',
+      { ...state('active'), status: 'CANCELED' as const },
+      [{ ...storeRow, entitlementEnd: at(itemEnd) }]
+    ],
     ['cheaper than a store plan', state('active', 'SUPPORTER'), [storeRow]]
   ])('previews exactly what --fix stores: %s', async (_name, next, storeRows) => {
     db.seed({ ...user, subscriptionTier: 'SUPPORTER' }, [stripeRow(), ...storeRows])

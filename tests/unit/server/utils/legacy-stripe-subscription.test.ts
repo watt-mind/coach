@@ -59,6 +59,36 @@ const storeRow = (overrides = {}) => ({
   ...overrides
 })
 
+describe('recomputeCanonicalSubscription with equal tiers', () => {
+  const canceled = stripeRow({ tier: 'PRO', status: 'CANCELED' })
+
+  it.each([
+    ['the later end', canceled, storeRow(), 'ACTIVE', storeEnd],
+    [
+      'the later end over status',
+      stripeRow({ tier: 'PRO' }),
+      storeRow({ status: 'CANCELED' }),
+      'CANCELED',
+      storeEnd
+    ],
+    ['no end', storeRow(), stripeRow({ tier: 'PRO', entitlementEnd: null }), 'ACTIVE', null],
+    ['the active one', canceled, storeRow({ entitlementEnd: stripeEnd }), 'ACTIVE', stripeEnd]
+  ])('prefers %s in any row order', async (_name, a, b, status, end) => {
+    for (const rows of [
+      [a, b],
+      [b, a]
+    ]) {
+      db.seed({ id: 'user_1' }, rows)
+      await recomputeCanonicalSubscription('user_1')
+      expect(db.users[0]).toMatchObject({
+        subscriptionTier: 'PRO',
+        subscriptionStatus: status,
+        subscriptionPeriodEnd: end
+      })
+    }
+  })
+})
+
 describe('ensureLegacyStripeSubscription', () => {
   beforeEach(() => vi.clearAllMocks())
 

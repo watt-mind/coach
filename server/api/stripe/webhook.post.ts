@@ -42,21 +42,25 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
   const matchingUsers = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
 
   for (const user of matchingUsers) {
-    if (
+    const hasOtherPaid =
       !isProviderSubscriptionEntitled(state) &&
       (await hasOtherPaidStripeSubscription(user.id, subscriptionId))
-    ) {
-      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
-      continue
-    }
 
-    const result = await upsertProviderSubscription({
-      userId: user.id,
-      ...state,
-      lastEventAt: eventAt
-    })
+    const result = await upsertProviderSubscription(
+      {
+        userId: user.id,
+        ...state,
+        ...(hasOtherPaid ? { status: 'EXPIRED' as const } : {}),
+        lastEventAt: eventAt
+      },
+      { supersede: !hasOtherPaid }
+    )
     if (result.stale) {
       console.log(`Skipping stale Stripe subscription event for user ${user.id}`)
+      continue
+    }
+    if (hasOtherPaid) {
+      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
 
@@ -110,10 +114,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
   const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
 
   for (const user of users) {
-    if (await hasOtherPaidStripeSubscription(user.id, subscription.id)) {
-      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
-      continue
-    }
+    const hasOtherPaid = await hasOtherPaidStripeSubscription(user.id, subscription.id)
 
     // The user's tier can come from an Apple or Google plan.
     const recorded = await prisma.providerSubscription.findUnique({
@@ -122,16 +123,23 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
     })
     const tier = recorded?.tier ?? user.subscriptionTier
 
-    const result = await upsertProviderSubscription({
-      userId: user.id,
-      ...toStripeProviderState(subscription, tier),
-      status: 'EXPIRED',
-      entitlementEnd: eventAt,
-      autoRenew: false,
-      lastEventAt: eventAt
-    })
+    const result = await upsertProviderSubscription(
+      {
+        userId: user.id,
+        ...toStripeProviderState(subscription, tier),
+        status: 'EXPIRED',
+        entitlementEnd: eventAt,
+        autoRenew: false,
+        lastEventAt: eventAt
+      },
+      { supersede: !hasOtherPaid }
+    )
     if (result.stale) {
       console.log(`Skipping stale Stripe deletion event for user ${user.id}`)
+      continue
+    }
+    if (hasOtherPaid) {
+      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
 

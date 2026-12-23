@@ -182,11 +182,11 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     items: { data: [{ price: { id: 'price_coach', product: 'prod_coach' } }] }
   }
 
-  async function deliver(type: string, object: Record<string, unknown>) {
+  async function deliver(type: string, object: Record<string, unknown>, created = 1785000000) {
     vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
       id: 'evt_ownership',
       type,
-      created: 1785000000,
+      created,
       data: { object }
     } as any)
     const handler = await getHandler()
@@ -296,7 +296,8 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect.objectContaining({ userId: user.id })
     )
     expect(upsertProviderSubscription).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' })
+      expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' }),
+      { supersede: true }
     )
     expect(db.users[0]).toMatchObject({
       subscriptionTier: 'PRO',
@@ -494,6 +495,84 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect(db.users[0]).toMatchObject(paying)
       expect(db.rows[1]!.status).toBe('ACTIVE')
       expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    describe('late events of a subscription that ended beside a paid one', () => {
+      const T1 = 1785000000
+      const T2 = T1 + 100
+      const paying = {
+        ...user,
+        stripeSubscriptionId: 'sub_new',
+        subscriptionPeriodEnd: at(itemEnd)
+      }
+      const newRow = stripeRow({ externalId: 'sub_new', tier: 'PRO' })
+      const oldRow = () => db.rows.find((row) => row.externalId === 'sub_coach')
+      const endings: [string, string][] = [
+        ['customer.subscription.deleted', 'canceled'],
+        ['customer.subscription.updated', 'unpaid']
+      ]
+
+      beforeEach(() => {
+        vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+      })
+
+      describe.each([
+        ['a stored row', [stripeRow({ status: 'EXPIRED' }), newRow]],
+        ['no row', [newRow]]
+      ])('with %s', (_name, rows) => {
+        it.each(endings)('keeps the paid plan after %s (%s)', async (type, status) => {
+          db.seed(paying, rows)
+
+          await deliver(type, { ...withPeriods(itemEnd), status }, T2)
+          expect(oldRow()).toMatchObject({ status: 'EXPIRED', lastEventAt: at(T2) })
+
+          await deliver('customer.subscription.updated', withPeriods(itemEnd), T1)
+
+          expect(db.users[0]).toMatchObject(paying)
+          expect(oldRow()!.status).toBe('EXPIRED')
+          expect(db.rows.find((row) => row.externalId === 'sub_new')!.status).toBe('ACTIVE')
+          expect(dispatchTask).not.toHaveBeenCalled()
+        })
+
+        it.each(endings)('stays free once both ended, first by %s (%s)', async (type, status) => {
+          db.seed(paying, rows)
+
+          await deliver(type, { ...withPeriods(itemEnd), status }, T2)
+          await deliver('customer.subscription.deleted', { ...subscription, id: 'sub_new' }, T2 + 1)
+          await deliver('customer.subscription.updated', withPeriods(itemEnd), T1)
+
+          expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+        })
+      })
+
+      it('returns access when the unpaid subscription is paid again', async () => {
+        db.seed(paying, [newRow])
+
+        await deliver(
+          'customer.subscription.updated',
+          { ...withPeriods(itemEnd), status: 'unpaid' },
+          T2
+        )
+        await deliver('customer.subscription.deleted', { ...subscription, id: 'sub_new' }, T2 + 1)
+        expect(accessAt()).toBe('FREE')
+
+        await deliver('customer.subscription.updated', withPeriods(itemEnd), T2 + 2)
+
+        expect(accessAt()).toBe('SUPPORTER')
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_coach')
+      })
+    })
+
+    it('does not count a RevenueCat copy of the deleted subscription as another plan', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
+        stripeRow({ tier: 'PRO' }),
+        stripeRow({ externalId: 'user_coach:STRIPE:prod_coach', tier: 'PRO' })
+      ])
+
+      await deliver('customer.subscription.deleted', subscription)
+
+      expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'EXPIRED'])
     })
 
     it.each(['customer.subscription.updated', 'customer.subscription.deleted'])(
