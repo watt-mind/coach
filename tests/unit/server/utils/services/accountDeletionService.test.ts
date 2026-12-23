@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   retrieve: vi.fn(),
   cancel: vi.fn(),
+  sessions: vi.fn(),
   client: vi.fn(),
   garmin: vi.fn(),
   email: vi.fn()
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('stripe', () => ({
   default: class {
     subscriptions = { list: mocks.list, retrieve: mocks.retrieve, cancel: mocks.cancel }
+    checkout = { sessions: { list: mocks.sessions } }
     constructor(key: string) {
       mocks.client(key)
     }
@@ -98,6 +100,7 @@ describe('runDeleteUserAccount and Stripe', () => {
     vi.stubEnv('STRIPE_PRO_PRODUCT_ID', 'prod_pro')
     vi.stubEnv('STRIPE_SUPPORTER_MONTHLY_PRICE_ID', 'price_supporter')
     mocks.deleteUser.mockResolvedValue({ id: 'user-1' })
+    mocks.sessions.mockResolvedValue({ data: [] })
     userHas()
     stripeHas([subscription('sub_1')])
   })
@@ -161,6 +164,18 @@ describe('runDeleteUserAccount and Stripe', () => {
       expect.any(String),
       expect.objectContaining({ subscriptionId: 'sub_named_pro' })
     )
+  })
+
+  it('cancels a stored subscription to a retired plan that this user bought here', async () => {
+    stripeHas([subscription('sub_1', plan(['price_old', 'prod_old']))])
+    mocks.sessions.mockResolvedValue({ data: [{ metadata: { userId: 'user-2' } }] })
+    await run()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+
+    mocks.sessions.mockResolvedValue({ data: [{ metadata: { userId: 'user-1' } }] })
+    await run()
+    expect(mocks.sessions).toHaveBeenLastCalledWith({ subscription: 'sub_1', limit: 1 })
+    expect(canceled()).toEqual(['sub_1'])
   })
 
   it.each(['list', 'retrieve', 'cancel'] as const)(

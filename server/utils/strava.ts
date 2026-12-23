@@ -313,6 +313,16 @@ const STRAVA_CHECK_TIMEOUT_MS = 15_000
 /** What Strava says about a resource: `unauthorized` means the athlete's access is gone. */
 export type StravaResourceState = 'found' | 'missing' | 'unauthorized'
 
+/** The access token another job stored, waiting briefly because it may still be saving it. */
+async function findTokenRefreshedElsewhere(integration: Integration): Promise<string | null> {
+  for (const waitMs of [0, 2000]) {
+    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs))
+    const current = await prisma.integration.findUnique({ where: { id: integration.id } })
+    if (current && current.refreshToken !== integration.refreshToken) return current.accessToken
+  }
+  return null
+}
+
 /**
  * Ask Strava for a resource and report only its state.
  *
@@ -327,8 +337,11 @@ async function checkStravaResource(
   try {
     accessToken = (await ensureValidToken(integration)).accessToken
   } catch (error) {
-    if (isIntegrationAuthError(error)) return 'unauthorized'
-    throw error
+    if (!isIntegrationAuthError(error)) throw error
+    // The refresh is also rejected when a concurrent job has just used the same refresh token.
+    const refreshed = await findTokenRefreshedElsewhere(integration)
+    if (!refreshed) return 'unauthorized'
+    accessToken = refreshed
   }
 
   const response = await fetch(`https://www.strava.com/api/v3${path}`, {

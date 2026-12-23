@@ -86,6 +86,8 @@ monitorCommand
             console.log(chalk.gray(`  ID: ${f.id}`))
             console.log(chalk.gray(`  Started: ${new Date(f.startedAt).toLocaleString()}`))
           })
+        } else if (!failures) {
+          console.log(chalk.yellow('\nNo details: set MONITORING_SECRET on the server and here.'))
         } else {
           console.log(chalk.green('\nNo recent Trigger failures found in the last batch.'))
         }

@@ -219,6 +219,12 @@
   {
     "id": "delete-user-account",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 12,
+      "factor": 2,
+      "minTimeoutInMs": 1000,
+      "maxTimeoutInMs": 600000
+    },
     "queue": {
       "name": "user-background",
       "concurrencyLimit": 5

@@ -100,6 +100,12 @@ const STRIPE_PLAN_ENV = [
   'STRIPE_PRO_ANNUAL_EUR_PRICE_ID'
 ]
 
+/** Our checkout stamps its sessions with the user id, which also identifies retired plans. */
+async function wasBoughtByUser(stripe: Stripe, subscriptionId: string, userId: string) {
+  const sessions = await stripe.checkout.sessions.list({ subscription: subscriptionId, limit: 1 })
+  return sessions.data.some((session) => session.metadata?.userId === userId)
+}
+
 const isMissingInStripe = (error: any) => error?.code === 'resource_missing'
 
 /**
@@ -107,7 +113,8 @@ const isMissingInStripe = (error: any) => error?.code === 'resource_missing'
  * fails, because the user row is the only link to them.
  *
  * The Stripe account is shared with other applications and a stored id can come from a plan
- * recognised by name, so only subscriptions to a configured product or price are canceled.
+ * recognised by name. So only subscriptions to a configured product or price are canceled, and
+ * stored ones that were bought through this user's own checkout.
  */
 async function cancelStripeSubscriptions(user: {
   id: string
@@ -170,7 +177,8 @@ async function cancelStripeSubscriptions(user: {
         ({ price }) => planIds.has(price.id) || planIds.has(getPriceProductId(price.product) ?? '')
       )
     if (!isCoachWatts) {
-      if (storedIds.has(subscription.id)) {
+      if (!storedIds.has(subscription.id)) continue
+      if (!(await wasBoughtByUser(stripe, subscription.id, user.id))) {
         console.error(
           'Stripe subscription of a deleted account has an unknown plan; not canceled',
           {
@@ -178,8 +186,8 @@ async function cancelStripeSubscriptions(user: {
             subscriptionId: subscription.id
           }
         )
+        continue
       }
-      continue
     }
 
     try {

@@ -15,7 +15,7 @@ import {
 } from '../../../../server/utils/strava'
 
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { integration: { update: vi.fn(), updateMany: vi.fn() } }
+  prisma: { integration: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } }
 }))
 
 const integration = {
@@ -276,9 +276,25 @@ describe('Strava event confirmation', () => {
       vi.restoreAllMocks()
     })
 
+    it('uses the token of a concurrent refresh when its own is rejected', async () => {
+      fetchMock.mockResolvedValueOnce(failure(400)).mockResolvedValueOnce(new Response('{}'))
+      vi.mocked(prisma.integration.findUnique)
+        .mockResolvedValueOnce(expired)
+        .mockResolvedValueOnce({ ...expired, accessToken: 'newer', refreshToken: 'rotated' })
+
+      const state = checkStravaAuthorization(expired)
+      await vi.runAllTimersAsync()
+
+      await expect(state).resolves.toBe('found')
+      expect(fetchMock.mock.lastCall![1].headers).toEqual({ Authorization: 'Bearer newer' })
+    })
+
     it.each([400, 401])('treats a refresh rejected with %i as unauthorized', async (status) => {
       fetchMock.mockResolvedValue(failure(status))
-      await expect(checkStravaAuthorization(expired)).resolves.toBe('unauthorized')
+      vi.mocked(prisma.integration.findUnique).mockResolvedValue(expired)
+      const state = checkStravaAuthorization(expired)
+      await vi.runAllTimersAsync()
+      await expect(state).resolves.toBe('unauthorized')
       expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
