@@ -20,6 +20,7 @@ type RevenueCatEvent = {
   app_user_id?: string
   original_app_user_id?: string
   aliases?: string[]
+  transferred_from?: string[]
   transferred_to?: string[]
   store?: string
   environment?: string
@@ -46,6 +47,19 @@ function eventStatus(event: RevenueCatEvent): ProviderSubscriptionStatus {
 
 async function rejectWebhook(action: string, metadata: Record<string, unknown>) {
   await auditLogRepository.log({ action, resourceType: 'SUBSCRIPTION', metadata })
+}
+
+/**
+ * Local accounts of a transfer, destinations first: when a later account fails, access has
+ * already moved, so nobody is left without it until the retry.
+ */
+async function findTransferAccounts(event: RevenueCatEvent) {
+  const ids = [
+    ...new Set([...(event.transferred_to ?? []), ...(event.transferred_from ?? [])].filter(Boolean))
+  ]
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } })
+  const known = new Set(users.map((user) => user.id))
+  return ids.filter((id) => known.has(id))
 }
 
 async function claimLifecycleEvent(input: {
@@ -132,19 +146,27 @@ export default defineEventHandler(async (h3Event) => {
       select: { id: true, stripeSubscriptionId: true }
     })
 
-    if (user && ['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(event.type)) {
-      await reconcileRevenueCatSubscriber(user.id)
-      await prisma.subscriptionLifecycleEvent.update({
-        where: { id: claim.id },
-        data: { userId: user.id, provider: provider ?? undefined }
-      })
-      await auditLogRepository.log({
-        userId: user.id,
-        action: `REVENUECAT_WEBHOOK_${event.type}`,
-        resourceType: 'SUBSCRIPTION',
-        metadata: { eventId: event.id, reconciled: true }
-      })
-      return { received: true, reconciled: true }
+    if (['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(event.type)) {
+      const accountIds = event.type === 'TRANSFER' ? await findTransferAccounts(event) : []
+      if (accountIds.length === 0 && user) accountIds.push(user.id)
+
+      if (accountIds.length > 0) {
+        // RevenueCat decides what each account still holds.
+        for (const accountId of accountIds) await reconcileRevenueCatSubscriber(accountId)
+        await prisma.subscriptionLifecycleEvent.update({
+          where: { id: claim.id },
+          data: { userId: accountIds[0], provider: provider ?? undefined }
+        })
+        for (const accountId of accountIds) {
+          await auditLogRepository.log({
+            userId: accountId,
+            action: `REVENUECAT_WEBHOOK_${event.type}`,
+            resourceType: 'SUBSCRIPTION',
+            metadata: { eventId: event.id, reconciled: true }
+          })
+        }
+        return { received: true, reconciled: true }
+      }
     }
 
     if (!provider || !user || !event.product_id) {
