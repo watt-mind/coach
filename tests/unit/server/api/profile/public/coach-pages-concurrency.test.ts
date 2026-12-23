@@ -52,6 +52,10 @@ const start = (await import('../../../../../../server/api/profile/public/coach/s
 const join = (await import('../../../../../../server/api/profile/public/coach/join.patch'))
   .default as any
 
+const coach = (await import('../../../../../../server/api/profile/public/coach.patch'))
+  .default as any
+const legacy = (await import('../../../../../../server/api/profile/public.patch')).default as any
+
 describe('saving the coach start and join pages at the same time', () => {
   beforeEach(() => {
     const page = buildDefaultCoachPublicProfile()
@@ -75,5 +79,37 @@ describe('saving the coach start and join pages at the same time', () => {
   it('answers 404 for a missing user', async () => {
     db.state.user = null as any
     await expect(start({ body: {} })).rejects.toMatchObject({ statusCode: 404 })
+  })
+})
+
+describe('saving the coach profile from an old tab', () => {
+  beforeEach(() => {
+    const page = buildDefaultCoachPublicProfile()
+    page.settings.headline = 'Stored headline'
+    db.state.user = { id: 'coach', name: 'Coach', coachPublicPage: page }
+    db.state.lock = Promise.resolve()
+  })
+
+  it.each([
+    ['the profile form', coach, { settings: { slug: 'coach', displayName: 'New name' } }],
+    ['the older route', legacy, { publicAuthorSlug: 'coach', publicDisplayName: 'New name' }]
+  ])('keeps the start and join pages, from %s', async (_name, save, body) => {
+    const old = buildDefaultCoachPublicProfile()
+    await start({ body: { trustNote: 'New note' } })
+
+    await Promise.all([
+      join({ body: { enabled: true } }),
+      save({ body: { ...body, startPage: old.startPage, joinPage: old.joinPage } })
+    ])
+
+    const saved = resolveCoachPublicProfile(db.state.user)
+    expect(saved.settings.displayName).toBe('New name')
+    expect(saved.startPage.trustNote).toBe('New note')
+    expect(saved.joinPage.enabled).toBe(true)
+  })
+
+  it('keeps the parts of the page the older route does not know', async () => {
+    await legacy({ body: { publicAuthorSlug: 'coach' } })
+    expect(resolveCoachPublicProfile(db.state.user).settings.headline).toBe('Stored headline')
   })
 })

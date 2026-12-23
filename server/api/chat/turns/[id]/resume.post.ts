@@ -1,10 +1,7 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
-import {
-  CHAT_TOOL_EXECUTION_STATUS,
-  CHAT_TURN_STATUS,
-  isMutatingChatTool
-} from '../../../../utils/chat/turns'
+import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
+import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
 import { chatTurnService } from '../../../../utils/services/chatTurnService'
 
@@ -31,19 +28,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Only interrupted turns can be resumed.' })
   }
 
-  // A change that started but was never recorded as finished may already be saved. Running the turn
-  // again could apply it twice.
-  const unfinishedTools = await prisma.chatTurnToolExecution.findMany({
-    where: { turnId: turn.id, status: CHAT_TOOL_EXECUTION_STATUS.STARTED },
-    select: { toolName: true }
-  })
-  if (unfinishedTools.some(({ toolName }) => isMutatingChatTool(toolName))) {
-    throw createError({
-      statusCode: 409,
-      message:
-        'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.'
-    })
-  }
+  await assertNoUncertainChatChange({ turnId: turn.id })
 
   const requestSnapshot = chatTurnService.getRequestSnapshot(turn)
   const rebuiltMessages = await chatTurnService.buildStableRequestMessages(

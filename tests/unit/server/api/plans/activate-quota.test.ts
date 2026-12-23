@@ -126,7 +126,7 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
 
     expect(dispatchTask).toHaveBeenCalledTimes(2)
-    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1')
+    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1', undefined)
   })
 
   it('leaves the old plan alone when the plan is already being activated', async () => {

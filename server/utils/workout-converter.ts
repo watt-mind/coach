@@ -175,7 +175,10 @@ function downloadSpeed(pace: WorkoutStep['pace']) {
 const FIT_WATTS_OFFSET = 1000
 
 // A window from 0 to 0 stays 0 (0% of FTP); 1000 itself would mean ten times the FTP.
-function fitPowerWindow(low: number, high: number) {
+// The start of a descending ramp is its high end, which FIT expects in the high field.
+function fitPowerWindow(start: number, end: number) {
+  const low = Math.min(start, end)
+  const high = Math.max(start, end)
   if (low <= 0 && high <= 0) return { low: 0, high: 0 }
   const encode = (watts: number) => FIT_WATTS_OFFSET + Math.max(1, Math.round(watts))
   return { low: encode(low), high: encode(high) }
