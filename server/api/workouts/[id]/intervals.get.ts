@@ -11,7 +11,8 @@ import {
   calculateCoastingStats,
   detectSurgesAndFades,
   calculateRecoveryRateTrend,
-  resolveProviderIntervalTypes
+  resolveProviderIntervalTypes,
+  toInclusiveProviderEndIndex
 } from '../../../utils/interval-detection'
 import {
   calculateWPrimeBalance,
@@ -234,7 +235,9 @@ export default defineEventHandler(async (event) => {
     )
     return intervals.map((i: any, index: number) => ({
       start_index: i.start_index,
-      end_index: i.end_index,
+      end_index: raw?.icu_intervals
+        ? toInclusiveProviderEndIndex(i.start_index, i.end_index)
+        : i.end_index,
       start_time: i.start_time,
       end_time: i.end_time,
       duration: i.duration || i.end_time - i.start_time,

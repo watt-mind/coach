@@ -102,7 +102,7 @@ function trueProviderLaps() {
     const lap = {
       type: segment.type === 'WORK' ? 'WORK' : 'RECOVERY',
       start_index: start,
-      end_index: start + segment.seconds - 1,
+      end_index: start + segment.seconds,
       start_time: start,
       end_time: start + segment.seconds,
       duration: segment.seconds,
@@ -122,7 +122,7 @@ function autoLaps(totalSeconds: number) {
     laps.push({
       type: 'WORK',
       start_index: start,
-      end_index: start + seconds - 1,
+      end_index: start + seconds,
       start_time: start,
       end_time: start + seconds,
       duration: seconds,

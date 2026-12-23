@@ -1,11 +1,12 @@
 import { calculateFatigueSensitivity, calculateStabilityMetrics } from './performance-metrics'
-import { calculateRollingNormalizedPower } from './power-metrics'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
   normalizePlannedStepType,
   resolveHrWorkThreshold,
   resolveProviderIntervalTypes,
+  smoothData,
+  toInclusiveProviderEndIndex,
   PLANNED_WORK_INTENSITY_FACTOR,
   type Interval
 } from './interval-detection'
@@ -363,6 +364,8 @@ export function toCanonicalCadence(
  * workout row.
  */
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
+/** Smoothing window for finding intervals in a power stream. */
+const POWER_SMOOTHING_SAMPLES = 30
 
 /** `spm` for running-family workouts, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
@@ -1852,7 +1855,12 @@ function flattenPlannedSteps(
 
 function getRawIntervals(workout: any): any[] {
   const raw = workout?.rawJson as any
-  if (Array.isArray(raw?.icu_intervals)) return raw.icu_intervals
+  if (Array.isArray(raw?.icu_intervals)) {
+    return raw.icu_intervals.map((interval: any) => ({
+      ...interval,
+      end_index: toInclusiveProviderEndIndex(interval?.start_index, interval?.end_index)
+    }))
+  }
   if (Array.isArray(raw?.intervals)) return raw.intervals
   return []
 }
@@ -2197,9 +2205,10 @@ export type DetectedIntervalCandidate = {
  * Family resolution goes through `getWorkoutFamily`, so `VirtualRun`, `TrailRun`
  * and `Treadmill` are runs here exactly as they are everywhere else.
  *
- * Power is smoothed with rolling normalized power rather than the engine's default
- * centred SMA — that is what the chart endpoint has always used for power
- * segmentation, and it is the domain-correct smoothing for the metric.
+ * Power is smoothed over 30 seconds, more than the engine's default, because it is
+ * the noisiest metric. The window has to be centred: the rolling normalized power
+ * used here before averages the PREVIOUS 30 seconds, so each rep was found 7-20
+ * seconds late and its average included the recovery after it (CW-587).
  */
 export function buildDetectedIntervalCandidate(
   workout: any,
@@ -2268,7 +2277,7 @@ export function buildDetectedIntervalCandidate(
         'power',
         Number(refs.ftp || workout?.ftp || 0) || undefined,
         plannedSteps,
-        calculateRollingNormalizedPower(power),
+        smoothData(power, POWER_SMOOTHING_SAMPLES),
         cadence
       )
     }

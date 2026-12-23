@@ -245,7 +245,7 @@ describe('workoutTools', () => {
     const lap = (type: string, start: number, seconds: number, watts: number) => ({
       type,
       start_index: start,
-      end_index: start + seconds - 1,
+      end_index: start + seconds,
       moving_time: seconds,
       average_watts: watts,
       average_heartrate: null,
