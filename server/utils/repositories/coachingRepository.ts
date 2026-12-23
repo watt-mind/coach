@@ -549,26 +549,6 @@ export const coachingRepository = {
     })
   },
 
-  async getPendingCoachingRequestForCoachById(coachId: string, requestId: string) {
-    return await (prisma as any).coachingRequest.findFirst({
-      where: {
-        id: requestId,
-        coachId,
-        status: 'PENDING'
-      },
-      include: {
-        athlete: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true
-          }
-        }
-      }
-    })
-  },
-
   async createCoachingRequestForAthlete(input: {
     coachId: string
     athleteId: string
@@ -717,18 +697,21 @@ export const coachingRepository = {
   },
 
   async declineCoachingRequest(coachId: string, requestId: string) {
-    const request = await this.getPendingCoachingRequestForCoachById(coachId, requestId)
-    if (!request) {
-      throw new Error('Request not found')
-    }
-
-    return await (prisma as any).coachingRequest.update({
-      where: { id: request.id },
+    // Conditional on PENDING, so a decline never replaces an approval.
+    const [declined] = await prisma.coachingRequest.updateManyAndReturn({
+      where: { id: requestId, coachId, status: 'PENDING' },
       data: {
         status: 'DECLINED',
         reviewedAt: new Date()
       }
     })
+    if (declined) return declined
+
+    const reviewed = await prisma.coachingRequest.findFirst({
+      where: { id: requestId, coachId },
+      select: { id: true }
+    })
+    throw new Error(reviewed ? 'Request already reviewed' : 'Request not found')
   },
 
   async getActivePublicAthleteInviteForCoach(coachId: string) {
