@@ -58,7 +58,18 @@ describe('getPublicAuthorSummary', () => {
     ['Private', true, null],
     ['Public', false, null]
   ])('links to the coach page only when visitors can open it (%s, %s)', (visibility, on, slug) => {
-    const author = { id: 'u', visibility, coachProfileEnabled: on, coachProfileSlug: 'coach-a' }
-    expect(getPublicAuthorSummary(author).slug).toBe(slug)
+    const author = {
+      id: 'u',
+      name: 'Coach A',
+      visibility,
+      coachProfileEnabled: on,
+      coachProfileSlug: 'coach-a',
+      publicBio: 'bio'
+    }
+    expect(getPublicAuthorSummary(author)).toMatchObject({
+      slug,
+      displayName: 'Coach A',
+      bio: slug && 'bio'
+    })
   })
 })

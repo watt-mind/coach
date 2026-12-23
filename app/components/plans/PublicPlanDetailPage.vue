@@ -443,9 +443,9 @@
 
           <aside class="space-y-5 xl:sticky xl:top-24 xl:self-start">
             <!-- Coach Card -->
-            <NuxtLink
-              v-if="coachPath"
-              :to="coachPath"
+            <component
+              :is="coachPath ? NuxtLink : 'div'"
+              :to="coachPath || undefined"
               class="group block rounded-[1.75rem] border border-default/70 bg-default p-5 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
             >
               <div
@@ -502,12 +502,13 @@
               </div>
 
               <div
+                v-if="coachPath"
                 class="mt-5 flex items-center justify-center gap-2 text-xs font-bold text-primary opacity-0 translate-y-2 transition-all group-hover:opacity-100 group-hover:translate-y-0"
               >
                 <span>View full profile</span>
                 <UIcon name="i-heroicons-arrow-right" class="h-3.5 w-3.5" />
               </div>
-            </NuxtLink>
+            </component>
 
             <UCard class="border border-default/70 bg-default shadow-sm">
               <template #header>
@@ -600,6 +601,7 @@
 </template>
 
 <script setup lang="ts">
+  import { NuxtLink } from '#components'
   import { computed, ref, watchEffect } from 'vue'
   import {
     buildPublicCoachPath,
