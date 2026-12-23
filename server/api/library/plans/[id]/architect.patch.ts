@@ -140,7 +140,19 @@ export default defineEventHandler(async (event) => {
   const removedFrom = (ownedIds: Set<string>) => [...ownedIds].filter((oid) => !keptIds.has(oid))
   const blocksToDelete = removedFrom(ownedBlockIds as Set<string>)
   const weeksToDelete = removedFrom(ownedWeekIds as Set<string>)
-  const workoutsToDelete = removedFrom(ownedWorkoutIds as Set<string>)
+  // An active plan's workouts are on the athlete's calendar: removing their week only detaches them.
+  const detachedWorkoutIds = new Set(
+    plan.isTemplate
+      ? []
+      : plan.blocks.flatMap((b: any) =>
+          b.weeks
+            .filter((w: any) => !keptIds.has(w.id))
+            .flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
+        )
+  )
+  const workoutsToDelete = removedFrom(ownedWorkoutIds as Set<string>).filter(
+    (oid) => !detachedWorkoutIds.has(oid)
+  )
 
   return await prisma.$transaction(async (tx) => {
     // Client temp ID -> database ID, so the editor can keep referring to new rows

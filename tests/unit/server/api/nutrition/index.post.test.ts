@@ -293,4 +293,70 @@ describe('POST /api/nutrition meal bucketing', () => {
     expect(nutritionRepository.getByDate).not.toHaveBeenCalled()
     expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
+
+  const scalarDay = () => {
+    let stored: any = null
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => stored)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => {
+        stored = { ...stored, ...data, id: 'n1' }
+        return stored
+      }
+    )
+  }
+  const post = async (payload: object) => {
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    const result = (await handler({
+      context: {},
+      body: { date: '2026-07-21', ...payload }
+    } as any)) as any
+    return result.data
+  }
+  const macros = { calories: 2000, carbs: 200, protein: 150, fat: 70 }
+
+  it('keeps stored calories and macros on a later water-only upload', async () => {
+    scalarDay()
+    await post(macros)
+    await expect(post({ waterMl: 1500 })).resolves.toMatchObject({ ...macros, waterMl: 1500 })
+  })
+
+  it('keeps stored water on a later macros-only upload', async () => {
+    scalarDay()
+    await post({ waterMl: 1500 })
+    await expect(post(macros)).resolves.toMatchObject({ ...macros, waterMl: 1500 })
+  })
+
+  it('keeps stored fiber and sugar, and lets explicit zeros override', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      ...macros,
+      fiber: 30,
+      sugar: 40,
+      waterMl: 500
+    } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => data as any
+    )
+    await expect(post({ calories: 0, waterMl: 0 })).resolves.toMatchObject({
+      ...macros,
+      calories: 0,
+      waterMl: 0,
+      fiber: 30,
+      sugar: 40
+    })
+  })
+
+  it('derives omitted totals from the items on a day that has them', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      ...macros,
+      fiber: 30,
+      waterMl: 9999,
+      lunch: [{ id: 'old', calories: 300, carbs: 40 }]
+    } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => data as any
+    )
+    const data = await post({ protein: 12 })
+    expect(data).toMatchObject({ calories: 300, carbs: 40, protein: 12, fat: 0, fiber: 0 })
+    expect(data.waterMl).toBeLessThan(9999)
+  })
 })

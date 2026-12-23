@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Prisma } from '@prisma/client'
+import type { Job } from 'bullmq'
+import * as Sentry from '@sentry/node'
 import {
   buildWebhookJob,
   claimPendingWebhookLogs,
   createWebhookClaimFailureTracker,
   drainClaimedWebhookLogs,
+  handleMainTaskFailure,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
@@ -16,6 +19,12 @@ import {
   getLoadedTaskDefinitions,
   type LoadedTaskDefinition
 } from '../../../cli/worker/task-handler-loader'
+import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../server/utils/integration-errors'
+
+vi.mock('@sentry/node', () => ({ init: vi.fn(), captureException: vi.fn() }))
 
 describe('Worker schedule registration', () => {
   it('upserts BullMQ job schedulers for scheduled tasks and removes stale ones', async () => {
@@ -443,5 +452,59 @@ describe('Webhook poller batch drain', () => {
 
     // log-1's release failed but must not abort the rest of the drain.
     expect(released).toEqual(['log-0', 'log-2'])
+  })
+})
+
+describe('Main task worker failure reporting', () => {
+  const capture = vi.mocked(Sentry.captureException)
+  const integration = { provider: 'withings', integrationId: 'int-1', message: 'boom' }
+  const makeJob = (attemptsMade: number, attempts?: number) =>
+    ({ id: 'job-1', name: 'ingest-withings', attemptsMade, opts: { attempts } }) as unknown as Job
+
+  beforeEach(() => {
+    capture.mockClear()
+    vi.stubEnv('SENTRY_DSN', 'https://key@sentry.example/1')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('never captures an IntegrationAuthError', () => {
+    for (const attemptsMade of [1, 3]) {
+      handleMainTaskFailure(makeJob(attemptsMade, 3), new IntegrationAuthError(integration))
+    }
+
+    expect(capture).not.toHaveBeenCalled()
+  })
+
+  it('captures an IntegrationProviderError once, on the final attempt', () => {
+    const error = new IntegrationProviderError(integration)
+
+    handleMainTaskFailure(makeJob(1, 3), error)
+    handleMainTaskFailure(makeJob(2, 3), error)
+    expect(capture).not.toHaveBeenCalled()
+
+    handleMainTaskFailure(makeJob(3, 3), error)
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(capture).toHaveBeenCalledWith(error, {
+      tags: { worker: 'mainTaskWorker', taskId: 'ingest-withings' },
+      extra: { jobId: 'job-1', attemptsMade: 3 }
+    })
+  })
+
+  it('captures other errors on every attempt, without touching the job', () => {
+    const job = makeJob(1, 3)
+    const before = structuredClone(job)
+
+    handleMainTaskFailure(job, new Error('boom'))
+    handleMainTaskFailure(makeJob(1), new Error('boom'))
+    handleMainTaskFailure(makeJob(1), new IntegrationProviderError(integration))
+    handleMainTaskFailure(undefined, new Error('boom'))
+
+    expect(capture).toHaveBeenCalledTimes(4)
+    expect(job).toEqual(before)
   })
 })

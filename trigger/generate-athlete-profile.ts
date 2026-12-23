@@ -75,13 +75,13 @@ import { registerTaskHandler } from '../server/utils/task-registry'
 // while still ruling out paragraph-length output in a label field.
 
 /**
- * Local factory for the two `*_explanation_json` blocks under
+ * Local factory for the four `*_explanation_json` blocks under
  * `athleteProfileSchema.properties.athlete_scores` (CW-653).
  *
  * The blocks are structurally identical and differ only in the root
  * `description` (the subject) and the section-`title` example — both verbatim
  * CW-368 prompt wording, passed through untouched. Returns a fresh object
- * literal per call so the two schema sites never share nested references.
+ * literal per call so the schema sites never share nested references.
  */
 function explanationJsonBlock(description: string, sectionTitleExample: string) {
   return {
@@ -397,6 +397,10 @@ export const athleteProfileSchema = {
           description:
             "Detailed explanation of nutrition quality: calorie adherence patterns, macro balance, meal timing, and specific improvements needed (e.g., 'Increase protein to 2g/kg', 'Improve pre-workout carb intake'). A few sentences, max 800 characters"
         },
+        nutrition_compliance_explanation_json: explanationJsonBlock(
+          'Structured explanation of nutrition compliance',
+          'Protein Intake'
+        ),
         training_consistency: {
           type: 'number',
           description: 'Training consistency and adherence (1-10)',
@@ -409,6 +413,10 @@ export const athleteProfileSchema = {
           description:
             "Detailed explanation of training consistency: weekly adherence patterns, missed sessions analysis, and strategies for improvement (e.g., 'Set specific training times', 'Prepare gear night before'). A few sentences, max 800 characters"
         },
+        training_consistency_explanation_json: explanationJsonBlock(
+          'Structured explanation of training consistency',
+          'Weekly Adherence'
+        ),
         hr_power_alignment: {
           type: 'number',
           description: 'How well do power and HR zones match? (1-10)',

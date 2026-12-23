@@ -23,6 +23,7 @@ import {
 } from './task-handler-loader'
 import { getRedisRetryDelay, isRedisConnectionError } from '../../server/utils/redis-connection'
 import { formatErrorMessage } from '../../server/utils/log-format'
+import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { Command } from 'commander'
@@ -284,6 +285,20 @@ export async function drainClaimedWebhookLogs(
       }
       throw addErr
     }
+  }
+}
+
+export function handleMainTaskFailure(job: Job | undefined, err: Error) {
+  const message = err?.message || 'Unknown error'
+  if (message === 'job stalled more than allowable limit') return
+  console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
+  // In the `failed` event `attemptsMade` already includes the attempt that just failed.
+  if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
+  if (err && process.env.SENTRY_DSN) {
+    Sentry.captureException(err, {
+      tags: { worker: 'mainTaskWorker', taskId: job?.name },
+      extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
+    })
   }
 }
 
@@ -1198,17 +1213,7 @@ export const startCommand = new Command('start')
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
     })
 
-    mainTaskWorker.on('failed', (job, err) => {
-      const message = err?.message || 'Unknown error'
-      if (message === 'job stalled more than allowable limit') return
-      console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
-      if (err && process.env.SENTRY_DSN) {
-        Sentry.captureException(err, {
-          tags: { worker: 'mainTaskWorker', taskId: job?.name },
-          extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
-        })
-      }
-    })
+    mainTaskWorker.on('failed', handleMainTaskFailure)
 
     mainTaskWorker.on('error', (err) => {
       console.error(chalk.red.bold('Main Task Worker error:'), err)

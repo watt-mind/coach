@@ -153,7 +153,7 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
       store.cancelActingAs()
 
       expect(useTranslateMock).toHaveBeenCalledWith('coaching')
-      expect(translateMock).toHaveBeenCalledWith('athlete_card_act_as_aria')
+      expect(translateMock).toHaveBeenCalledWith('athlete_card_act_as_aria', { name: label })
       expect(actAs.attributes('aria-label')).toBe(`View the app as ${label}`)
       expect(actAs.attributes('title')).toBe(`View the app as ${label}`)
       expect(store.pendingActAs).toBeNull()

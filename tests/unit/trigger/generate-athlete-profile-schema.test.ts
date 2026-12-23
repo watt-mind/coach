@@ -76,7 +76,9 @@ function freeTextStrings(
 
 const explanationJsonBlocks = [
   'athlete_scores/current_fitness_explanation_json',
-  'athlete_scores/recovery_capacity_explanation_json'
+  'athlete_scores/recovery_capacity_explanation_json',
+  'athlete_scores/nutrition_compliance_explanation_json',
+  'athlete_scores/training_consistency_explanation_json'
 ]
 
 describe('athleteProfileSchema — declared free-text length intent (CW-368)', () => {
@@ -242,5 +244,20 @@ describe('athleteProfileSchema — explanation JSON factory (CW-653)', () => {
         at(`${recoveryBlock}${sub}`)
       )
     }
+  })
+})
+
+describe('athleteProfileSchema — nutrition and consistency explanation JSON (CW-651)', () => {
+  it.each([
+    ['nutrition_compliance', 'nutrition compliance', 'Protein Intake'],
+    ['training_consistency', 'training consistency', 'Weekly Adherence']
+  ])('declares a structured %s block', (score, subject, titleExample) => {
+    const block = at(`athlete_scores/${score}_explanation_json`)
+
+    expect(block.description).toBe(`Structured explanation of ${subject}`)
+    expect(block.required).toEqual(['executive_summary', 'sections', 'recommendations'])
+    expect(at(`athlete_scores/${score}_explanation_json/sections/[]/title`).description).toContain(
+      `e.g. "${titleExample}"`
+    )
   })
 })

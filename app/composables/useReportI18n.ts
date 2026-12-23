@@ -26,14 +26,15 @@ export function useReportI18n() {
     // fallback) fails; an intentionally empty translation remains ''. A second
     // default disambiguates a real value equal to the first probe's default.
     // Keep probes unwrapped, but retain normal in-context wrapping when rendering.
-    const probe = t.value(key, '', { noWrap: true })
-    if (probe === '' && t.value(key, 'missing', { noWrap: true }) === 'missing') {
+    const options = { ...params, noWrap: true }
+    const probe = t.value(key, '', options)
+    if (probe === '' && t.value(key, 'missing', options) === 'missing') {
       if (isDevWarnEnabled) {
         console.warn(`[useReportI18n] missing translation for key "${key}" — using fallback.`)
       }
       return interpolate(fallback, params)
     }
-    return interpolate(t.value(key), params)
+    return t.value(key, params)
   }
 
   return { tr }
