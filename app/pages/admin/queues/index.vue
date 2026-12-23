@@ -2,6 +2,7 @@
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Queue Status">
+        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             icon="i-heroicons-arrow-path"

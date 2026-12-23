@@ -16,6 +16,7 @@
           </p>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
           icon="i-heroicons-cog-6-tooth"
           color="neutral"
           variant="ghost"

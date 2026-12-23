@@ -135,13 +135,15 @@
 
   const { formatDateUTC } = useFormat()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: nutrition,
     pending,
     error
   } = useAsyncData<NutritionSummary>(
     `athlete-nutrition-${props.athleteId}`,
-    () => ($fetch as any)(`/api/coaching/athletes/${props.athleteId}/nutrition`),
+    () => requestFetch(`/api/coaching/athletes/${props.athleteId}/nutrition`),
     { lazy: true }
   ) as any
 

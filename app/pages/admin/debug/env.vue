@@ -87,8 +87,10 @@
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Environment Variables Debug">
+        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
+            aria-label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="ghost"

@@ -6,6 +6,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-arrow-left"
@@ -265,6 +266,7 @@
                         <USelect
                           v-model="shareInviteGroupId"
                           :items="shareInviteGroupOptions"
+                          :placeholder="t('team_detail_no_auto_assignment', 'No auto-assignment')"
                           class="w-full"
                         />
                       </UFormField>
@@ -724,6 +726,7 @@
               <USelect
                 v-model="shareInviteGroupId"
                 :items="shareInviteGroupOptions"
+                :placeholder="t('team_detail_no_auto_assignment', 'No auto-assignment')"
                 class="w-full"
               />
             </UFormField>
@@ -889,6 +892,8 @@
   const currentUserId = computed(() => useUserStore().user?.id)
 
   const team = ref<any>(null)
+  useHead({ title: () => team.value?.name || 'Team' })
+
   const roster = ref<any[]>([])
   const invites = ref<any[]>([])
   const rosterError = ref(false)

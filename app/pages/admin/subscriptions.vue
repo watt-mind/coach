@@ -148,7 +148,13 @@
     <template #header>
       <UDashboardNavbar title="Subscription Analytics">
         <template #leading>
-          <UButton to="/admin" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+          <UButton
+            aria-label="Back"
+            to="/admin"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+          />
         </template>
       </UDashboardNavbar>
     </template>

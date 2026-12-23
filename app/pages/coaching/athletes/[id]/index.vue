@@ -6,6 +6,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               icon="i-heroicons-arrow-left"
               color="neutral"
               variant="ghost"
@@ -15,7 +16,7 @@
           </div>
         </template>
         <template #title>
-          <CoachingNavbarLinks />
+          <CoachingNavbarLinks :title="athlete?.name || undefined" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -31,24 +32,26 @@
                 }
               "
             >
-              {{ tr('athlete_detail_act_as', 'Act As') }}
+              <span class="hidden xl:inline">{{ tr('athlete_detail_act_as', 'Act As') }}</span>
             </UButton>
             <UButton
               color="neutral"
               variant="ghost"
               icon="i-heroicons-chat-bubble-left-right"
+              :aria-label="tr('athlete_detail_message', 'Ask AI')"
               @click="
                 () => {
                   void messageAthlete()
                 }
               "
             >
-              {{ tr('athlete_detail_message', 'Ask AI') }}
+              <span class="hidden xl:inline">{{ tr('athlete_detail_message', 'Ask AI') }}</span>
             </UButton>
             <UButton
               color="error"
               variant="ghost"
               icon="i-heroicons-user-minus"
+              :aria-label="tr('athlete_detail_remove', 'Remove Athlete')"
               :loading="removingAthlete"
               @click="
                 () => {
@@ -56,7 +59,9 @@
                 }
               "
             >
-              {{ tr('athlete_detail_remove', 'Remove Athlete') }}
+              <span class="hidden xl:inline">{{
+                tr('athlete_detail_remove', 'Remove Athlete')
+              }}</span>
             </UButton>
           </div>
         </template>
@@ -140,8 +145,8 @@
         <UTabs v-model="selectedTab" :items="tabItems" class="w-full">
           <template #content="{ item }">
             <div v-if="item.value === 'overview'" class="space-y-6 pt-4">
-              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-0 md:gap-4">
-                <UCard :ui="mobileListCardUi">
+              <div class="grid grid-cols-2 gap-3 xl:grid-cols-5 md:gap-4">
+                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="font-bold text-xs text-gray-500 uppercase">Fitness (CTL)</h3>
                   </template>
@@ -150,7 +155,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
+                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="font-bold text-xs text-gray-500 uppercase">Fatigue (ATL)</h3>
                   </template>
@@ -159,7 +164,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
+                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="font-bold text-xs text-gray-500 uppercase">Form (TSB)</h3>
                   </template>
@@ -171,7 +176,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
+                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="font-bold text-xs text-gray-500 uppercase">Readiness</h3>
                   </template>
@@ -187,7 +192,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
+                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="font-bold text-xs text-gray-500 uppercase">7d Compliance</h3>
                   </template>
@@ -711,13 +716,15 @@
     }
   }
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: athlete,
     pending,
     error
   } = useAsyncData<AthleteProfile>(
     `athlete-${athleteId}`,
-    () => ($fetch as any)(`/api/coaching/athletes/${athleteId}`),
+    () => requestFetch(`/api/coaching/athletes/${athleteId}`),
     {
       lazy: true
     }

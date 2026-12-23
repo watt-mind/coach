@@ -232,6 +232,7 @@
             <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar">
               <UTooltip text="All Types">
                 <UButton
+                  aria-label="All Types"
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
@@ -246,6 +247,7 @@
               </UTooltip>
               <UTooltip v-for="type in workoutTypes" :key="type.value" :text="type.label">
                 <UButton
+                  :aria-label="type.label"
                   size="xs"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
                   :variant="selectedType === type.value ? 'solid' : 'ghost'"
@@ -293,6 +295,7 @@
                 "
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -321,6 +324,7 @@
 
               <div class="flex items-center gap-1">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_search', ns: 'common' })"
                   size="sm"
                   color="neutral"
                   variant="ghost"
@@ -333,6 +337,7 @@
                   "
                 />
                 <UButton
+                  :aria-label="$t({ key: 'a11y_folders', ns: 'common' })"
                   size="sm"
                   color="neutral"
                   variant="ghost"
@@ -346,6 +351,7 @@
                 />
                 <UDropdownMenu :items="mobileActionMenuItems" :content="{ align: 'end' }">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                     size="sm"
                     color="neutral"
                     variant="ghost"
@@ -377,6 +383,7 @@
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
               <UTooltip text="All Types">
                 <UButton
+                  aria-label="All Types"
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
@@ -391,6 +398,7 @@
               </UTooltip>
               <UTooltip v-for="type in workoutTypes" :key="type.value" :text="type.label">
                 <UButton
+                  :aria-label="type.label"
                   size="xs"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
                   :variant="selectedType === type.value ? 'solid' : 'ghost'"

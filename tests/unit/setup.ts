@@ -141,3 +141,13 @@ vi.mock('nitropack/runtime', async (importOriginal) => {
     useRuntimeConfig: () => mockConfig
   }
 })
+
+// Templates call the `$t` that the Tolgee plugin registers globally, e.g. for the shared
+// `a11y_*` button labels. Component tests don't install that plugin, so return the key.
+if (typeof document !== 'undefined') {
+  const { config } = await import('@vue/test-utils')
+  config.global.mocks = {
+    ...config.global.mocks,
+    $t: (key: string | { key: string }) => (typeof key === 'string' ? key : key.key)
+  }
+}

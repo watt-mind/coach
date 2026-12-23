@@ -121,8 +121,10 @@
                 >Distance</span
               >
               <span class="text-base font-black text-gray-900 dark:text-white tabular-nums"
-                >{{ (workout.distanceMeters / 1000).toFixed(2)
-                }}<span class="text-[9px] ml-0.5 opacity-50 uppercase">km</span></span
+                >{{ distanceValue(workout.distanceMeters, 2)
+                }}<span class="text-[9px] ml-0.5 opacity-50 uppercase">{{
+                  distanceUnit
+                }}</span></span
               >
             </div>
 
@@ -255,7 +257,7 @@
                 >
                   {{
                     workout.plannedWorkout.distanceMeters
-                      ? `${(workout.plannedWorkout.distanceMeters / 1000).toFixed(1)}km`
+                      ? distanceText(workout.plannedWorkout.distanceMeters)
                       : '—'
                   }}
                 </span>
@@ -268,9 +270,7 @@
                     )
                   "
                 >
-                  {{
-                    workout.distanceMeters ? `${(workout.distanceMeters / 1000).toFixed(1)}km` : '—'
-                  }}
+                  {{ workout.distanceMeters ? distanceText(workout.distanceMeters) : '—' }}
                 </span>
               </div>
 
@@ -461,6 +461,8 @@
 
 <script setup lang="ts">
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { distanceValue, distanceText, distanceUnit } = useDistanceUnits()
 
   const { formatDateTime, formatDateUTC } = useFormat()
 

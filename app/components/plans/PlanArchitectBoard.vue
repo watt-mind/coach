@@ -113,6 +113,7 @@
 
                 <div class="flex shrink-0 gap-1">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_duplicate', ns: 'common' })"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -120,6 +121,7 @@
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -293,6 +295,7 @@
                   class="flex flex-wrap gap-2 opacity-100 lg:opacity-0 lg:group-hover/rail:opacity-100 transition-opacity"
                 >
                   <UButton
+                    :aria-label="$t({ key: 'a11y_duplicate', ns: 'common' })"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -300,6 +303,7 @@
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     size="xs"
                     color="neutral"
                     variant="ghost"

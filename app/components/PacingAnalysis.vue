@@ -425,6 +425,8 @@
     usesImperialDistance
   } from '~/utils/metrics'
 
+  const { distanceText } = useDistanceUnits()
+
   const userStore = useUserStore()
 
   const props = defineProps<{
@@ -634,7 +636,7 @@
     if (meters < 1000 && !usesImperialDistance(distanceUnits.value))
       return `${Math.round(meters)} m`
     if (usesImperialDistance(distanceUnits.value)) return `${(meters / 1609.344).toFixed(2)} mi`
-    return `${(meters / 1000).toFixed(2)} km`
+    return distanceText(meters, 2)
   }
 
   function formatStrategy(strategy: string): string {

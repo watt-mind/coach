@@ -41,6 +41,7 @@
 
           <UButton
             v-if="template"
+            aria-label="Chat"
             icon="i-heroicons-chat-bubble-left-right"
             color="primary"
             variant="solid"
@@ -280,6 +281,8 @@
   const loading = ref(true)
   const loadError = ref<{ statusCode?: number; message?: string } | null>(null)
   const template = ref<any>(null)
+  useHead({ title: () => template.value?.title || 'Workout template' })
+
   const userFtp = ref<number | undefined>(undefined)
   const userLthr = ref<number | undefined>(undefined)
   const generating = ref(false)

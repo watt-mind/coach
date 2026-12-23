@@ -11,6 +11,8 @@
   import { formatElevation } from '~/utils/metrics'
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
+  const { distanceText } = useDistanceUnits()
+
   type ExplorerSummaryChartType = 'bar' | 'line' | 'combo' | 'radar' | 'scatter'
   type ExplorerStreamField =
     | 'watts'
@@ -718,9 +720,11 @@
     }>
   })
 
+  const { formatDate } = useFormat()
+
   function formatDateLabel(date: string | Date | null | undefined) {
     if (!date) return ''
-    return new Date(date).toLocaleDateString()
+    return formatDate(date, 'MMM d, yyyy')
   }
 
   function formatDuration(seconds: number | null | undefined) {
@@ -731,7 +735,7 @@
 
   function formatDistance(meters: number | null | undefined) {
     if (!meters) return '—'
-    return `${(meters / 1000).toFixed(1)} km`
+    return distanceText(meters)
   }
 
   function formatMeters(meters: number | null | undefined) {
@@ -979,8 +983,10 @@
     </template>
 
     <template #body>
-      <div class="flex h-full min-h-0 overflow-hidden">
-        <aside class="w-[25rem] shrink-0 border-r border-default bg-default/80">
+      <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+        <aside
+          class="h-[60dvh] w-full shrink-0 border-b border-default bg-default/80 lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
+        >
           <div class="flex h-full flex-col gap-4 p-4">
             <div
               class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1"
@@ -1021,6 +1027,7 @@
 
                 <UInput
                   v-model="workoutSearch"
+                  class="w-full"
                   icon="i-heroicons-magnifying-glass"
                   placeholder="Search workouts"
                   size="sm"
@@ -1093,7 +1100,7 @@
                         <div
                           class="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted"
                         >
-                          <span>{{ workout.type || 'Workout' }}</span>
+                          <span>{{ formatActivityType(workout.type) || 'Workout' }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
@@ -1102,6 +1109,7 @@
                     </div>
                   </button>
                   <UButton
+                    :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                     :color="comparisonStore.isSelected(workout.id) ? 'primary' : 'neutral'"
                     :variant="comparisonStore.isSelected(workout.id) ? 'solid' : 'ghost'"
                     size="xs"
@@ -1133,6 +1141,7 @@
 
                 <UInput
                   v-model="librarySearch"
+                  class="w-full"
                   icon="i-heroicons-magnifying-glass"
                   placeholder="Search workout analysis charts"
                   size="sm"

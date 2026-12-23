@@ -31,22 +31,6 @@
           :placeholder="t('usage_filter_placeholder')"
           icon="i-heroicons-magnifying-glass"
         />
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          class="ml-auto"
-          :loading="refreshing"
-          @click="
-            () => {
-              void refresh()
-            }
-          "
-        >
-          <UIcon name="i-heroicons-arrow-path" />
-          {{ t('usage_refresh') }}
-        </UButton>
       </div>
 
       <!-- Table -->

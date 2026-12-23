@@ -15,6 +15,10 @@ vi.mock('../../../../../app/composables/useFormat', () => ({
   })
 }))
 
+vi.mock('../../../../../app/stores/user', () => ({
+  useUserStore: () => ({ profile: { distanceUnits: 'Kilometers' } })
+}))
+
 function mountWizard(goalDistance: number) {
   return mount(EventGoalWizard, {
     props: {

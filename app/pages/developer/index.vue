@@ -202,6 +202,11 @@
           >
             <template #trailing>
               <UButton
+                :aria-label="
+                  isKeyVisible
+                    ? $t({ key: 'a11y_hide', ns: 'common' })
+                    : $t({ key: 'a11y_show', ns: 'common' })
+                "
                 color="neutral"
                 variant="ghost"
                 :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
@@ -266,12 +271,14 @@
 
   const toast = useToast()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: apps,
     pending,
     refresh
   } = (await useAsyncData<any[]>('developer-apps', () =>
-    ($fetch as any)('/api/developer/apps')
+    requestFetch('/api/developer/apps')
   )) as any
 
   const isCreateModalOpen = ref(false)

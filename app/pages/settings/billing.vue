@@ -681,7 +681,7 @@
         :title="t('billing_verifying_title')"
         color="info"
         variant="soft"
-        :close="{ color: 'info', variant: 'link', label: t('billing_dismiss') }"
+        :close="{ color: 'info', variant: 'link' }"
         :description="t('billing_verifying_desc')"
         @update:open="dismissSuccessMessage"
       >
@@ -696,7 +696,7 @@
         icon="i-heroicons-clock"
         color="warning"
         variant="soft"
-        :close="{ color: 'warning', variant: 'link', label: t('billing_dismiss') }"
+        :close="{ color: 'warning', variant: 'link' }"
         :description="
           tr(
             'billing_activation_pending_desc',
@@ -724,7 +724,7 @@
         icon="i-heroicons-information-circle"
         color="info"
         variant="soft"
-        :close="{ color: 'info', variant: 'link', label: t('billing_dismiss') }"
+        :close="{ color: 'info', variant: 'link' }"
         :description="t('billing_checkout_canceled_desc')"
         @update:open="showCanceledMessage = false"
       />
@@ -1119,6 +1119,7 @@
               <div class="flex items-center justify-between">
                 <h3 class="text-xl font-bold">{{ t('billing_modal_change_title') }}</h3>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
                   icon="i-heroicons-x-mark"

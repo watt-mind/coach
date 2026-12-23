@@ -125,7 +125,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
           <div
             v-for="metric in getVisibleMetrics('profileInfo')"
             :key="metric.key"
@@ -139,7 +139,7 @@
               />
               {{ metricConfigs[metric.key].label }}
             </div>
-            <div class="text-sm font-bold text-gray-900 dark:text-white">
+            <div class="whitespace-nowrap text-sm font-bold text-gray-900 dark:text-white">
               <template v-if="metric.key === 'maxHr'">
                 <template v-if="userStore.currentMaxHr"
                   >{{ userStore.currentMaxHr }}
@@ -151,6 +151,7 @@
                 >
                 <UButton
                   v-else
+                  :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
                   icon="i-heroicons-pencil"
                   color="neutral"
@@ -167,6 +168,7 @@
                 >
                 <UButton
                   v-else
+                  :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
                   icon="i-heroicons-pencil"
                   color="neutral"
@@ -183,6 +185,7 @@
                 >
                 <UButton
                   v-else
+                  :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
                   icon="i-heroicons-pencil"
                   color="neutral"
@@ -226,11 +229,17 @@
           />
         </div>
 
-        <div v-if="pmcLoading" class="grid grid-cols-2 sm:grid-cols-3 gap-3 animate-pulse">
+        <div
+          v-if="pmcLoading"
+          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3 animate-pulse"
+        >
           <div v-for="i in 3" :key="i" class="h-8 bg-gray-200 dark:bg-gray-700 rounded-lg" />
         </div>
 
-        <div v-else-if="pmcData?.summary" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div
+          v-else-if="pmcData?.summary"
+          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3"
+        >
           <div
             v-for="metric in getVisibleMetrics('trainingLoad')"
             :key="metric.key"
@@ -288,6 +297,7 @@
                     )
                 "
                 :type="metric.key === 'atl' ? 'lower-is-better' : 'higher-is-better'"
+                :absolute="metric.key === 'tsb'"
                 compact
                 icon-only
                 show-value
@@ -313,7 +323,7 @@
             class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-primary-500 transition-colors"
           />
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
           <div
             v-for="metric in getVisibleMetrics('corePerformance')"
             :key="metric.key"
@@ -324,7 +334,7 @@
               {{ metricConfigs[metric.key].label }}
             </div>
             <div class="flex items-center gap-2">
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="whitespace-nowrap text-sm font-bold text-gray-900 dark:text-white">
                 <template v-if="metric.key === 'ftp'">
                   <template v-if="userStore.defaultProfileFtp"
                     >{{ userStore.defaultProfileFtp
@@ -332,6 +342,7 @@
                   >
                   <UButton
                     v-else
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
                     icon="i-heroicons-pencil"
                     color="neutral"
@@ -372,6 +383,7 @@
                   </template>
                   <UButton
                     v-else
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
                     icon="i-heroicons-pencil"
                     color="neutral"
@@ -387,6 +399,7 @@
                   </template>
                   <UButton
                     v-else
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
                     icon="i-heroicons-pencil"
                     color="neutral"
@@ -483,14 +496,14 @@
           />
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3 sm:gap-4">
           <div v-for="metric in getVisibleMetrics('wellness')" :key="metric.key" class="space-y-1">
             <div class="flex items-center gap-1 text-[10px] font-bold text-gray-500 uppercase">
               <UIcon :name="metricConfigs[metric.key].icon" class="w-3 h-3 text-indigo-500" />
               {{ metricConfigs[metric.key].label }}
             </div>
             <div class="flex items-center gap-2">
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="whitespace-nowrap text-sm font-bold text-gray-900 dark:text-white">
                 <template v-if="metric.key === 'sleep'">
                   <template v-if="userStore.profile.recentSleep">
                     {{ userStore.profile.recentSleep.toFixed(1) }}
@@ -699,6 +712,7 @@
             </UBadge>
           </div>
           <UButton
+            :aria-label="$t({ key: 'a11y_view_all', ns: 'common' })"
             to="/events"
             size="xs"
             color="neutral"

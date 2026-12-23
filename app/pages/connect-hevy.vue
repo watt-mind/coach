@@ -66,6 +66,7 @@
                 <UInput
                   id="hevy-api-key"
                   v-model="apiKey"
+                  class="w-full"
                   type="password"
                   placeholder="Enter your Hevy API key"
                   size="lg"

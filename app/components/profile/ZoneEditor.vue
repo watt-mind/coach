@@ -79,6 +79,7 @@
             </div>
             <div class="col-span-1 flex justify-center">
               <UButton
+                :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                 icon="i-lucide-trash-2"
                 color="error"
                 variant="ghost"

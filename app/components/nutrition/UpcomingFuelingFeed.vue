@@ -79,6 +79,11 @@
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
             <UButton
+              :aria-label="
+                window.isLocked
+                  ? $t({ key: 'a11y_edit', ns: 'common' })
+                  : $t({ key: 'a11y_suggest', ns: 'common' })
+              "
               size="xs"
               color="neutral"
               variant="ghost"
@@ -251,6 +256,11 @@
               </td>
               <td class="px-4 py-4 text-right">
                 <UButton
+                  :aria-label="
+                    window.isLocked
+                      ? $t({ key: 'a11y_edit', ns: 'common' })
+                      : $t({ key: 'a11y_suggest', ns: 'common' })
+                  "
                   size="xs"
                   color="neutral"
                   variant="ghost"

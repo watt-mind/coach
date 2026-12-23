@@ -105,7 +105,12 @@
 </template>
 
 <script setup lang="ts">
-  import { convertVelocity, isRideWorkoutType, usesImperialDistance } from '~/utils/metrics'
+  import {
+    convertElevation,
+    convertVelocity,
+    isRideWorkoutType,
+    usesImperialDistance
+  } from '~/utils/metrics'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
 
@@ -157,7 +162,11 @@
       ? numericStreamData.value.map((value) => convertVelocity(value, distanceUnits.value))
       : isDistanceStream.value
         ? numericStreamData.value.map((value) => convertDistance(value))
-        : numericStreamData.value
+        : props.streamKey === 'altitude'
+          ? numericStreamData.value.map((value) => convertElevation(value, distanceUnits.value))
+          : props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit'
+            ? numericStreamData.value.map((value) => (value * 9) / 5 + 32)
+            : numericStreamData.value
   )
   const gpsCoordinates = computed<[number, number][]>(() =>
     streamData.value.flatMap((point) => {

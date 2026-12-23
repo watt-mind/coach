@@ -391,6 +391,7 @@
                 >{{ modelValue.id }}</code
               >
               <UButton
+                :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                 icon="i-heroicons-clipboard"
                 size="xs"
                 color="neutral"

@@ -4,6 +4,7 @@
       <UDashboardNavbar :title="app?.name || 'Loading...'">
         <template #leading>
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -177,6 +178,7 @@
                 />
                 <UButton
                   v-if="generatedSecret"
+                  :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                   icon="i-heroicons-clipboard"
                   color="neutral"
                   variant="ghost"
@@ -305,6 +307,7 @@
                 />
                 <UButton
                   v-if="generatedWebhookSecret"
+                  :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                   icon="i-heroicons-clipboard"
                   color="neutral"
                   variant="ghost"

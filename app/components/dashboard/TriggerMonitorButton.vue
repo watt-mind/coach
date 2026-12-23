@@ -1,11 +1,12 @@
 <template>
-  <UTooltip :text="t('navbar_tasks_tooltip')" :popper="{ placement: 'bottom' }">
+  <UTooltip :text="t('navbar_tasks_tooltip')" :content="{ side: 'bottom' }">
     <UButton
       color="neutral"
       variant="outline"
       size="sm"
       class="font-bold"
       icon="i-heroicons-cpu-chip"
+      :aria-label="t('navbar_tasks')"
       @click="
         () => {
           void toggle()

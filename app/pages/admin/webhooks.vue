@@ -95,6 +95,7 @@
             class="mr-2"
           />
           <UButton
+            aria-label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="ghost"
@@ -157,6 +158,7 @@
 
             <template #actions-cell="{ row }">
               <UButton
+                aria-label="View"
                 color="neutral"
                 variant="ghost"
                 icon="i-heroicons-eye"

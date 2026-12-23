@@ -11,6 +11,9 @@ export const useTheme = () => {
     // These are approximations for standard Tailwind colors to be used in Canvas/Charts
     // where CSS classes can't be used directly.
     const colors: Record<string, Record<number, string>> = {
+      orange: { 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
+      indigo: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
+      rose: { 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
       green: { 400: '#4ade80', 500: '#22c55e', 600: '#16a34a' },
       amber: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
       red: { 400: '#f87171', 500: '#ef4444', 600: '#dc2626' },

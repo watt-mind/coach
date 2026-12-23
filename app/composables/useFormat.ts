@@ -76,6 +76,10 @@ export const formatDuration = (seconds: number) => {
   return `${mins}m`
 }
 
+/** Turn a stored activity type such as `VirtualRide` into words: `Virtual Ride`. */
+export const formatActivityType = (type?: string | null) =>
+  (type || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+
 export const useFormat = () => {
   const { data } = useAuth()
 

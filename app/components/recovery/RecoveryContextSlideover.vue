@@ -25,6 +25,7 @@
               </p>
             </div>
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-lucide-x"

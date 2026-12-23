@@ -93,7 +93,7 @@
                     ? p('disabled_tooltip', 'Strava integration is temporarily unavailable')
                     : ''
                 "
-                :popper="{ placement: 'top' }"
+                :content="{ side: 'top' }"
               >
                 <UButton
                   :loading="connecting"

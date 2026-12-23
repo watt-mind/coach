@@ -35,7 +35,7 @@
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Daily Wellness</h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-calendar w-4 h-4" />
+                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                 {{ formatDate(wellness.date) }}
               </div>
             </div>
@@ -50,7 +50,7 @@
           class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/30 rounded-lg p-6 shadow-sm border border-green-200 dark:border-green-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="i-heroicons-heart w-6 h-6 text-green-600 dark:text-green-400" />
+            <UIcon name="i-heroicons-heart" class="w-6 h-6 text-green-600 dark:text-green-400" />
           </div>
           <div class="text-3xl font-bold text-green-900 dark:text-green-100">
             {{ wellness.recoveryScore }}%
@@ -63,7 +63,7 @@
           class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/30 rounded-lg p-6 shadow-sm border border-blue-200 dark:border-blue-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="i-heroicons-bolt w-6 h-6 text-blue-600 dark:text-blue-400" />
+            <UIcon name="i-heroicons-bolt" class="w-6 h-6 text-blue-600 dark:text-blue-400" />
           </div>
           <div class="text-3xl font-bold text-blue-900 dark:text-blue-100">
             {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '/10' }}
@@ -76,7 +76,7 @@
           class="bg-gradient-to-br from-indigo-50 to-indigo-100 dark:from-indigo-900/20 dark:to-indigo-800/30 rounded-lg p-6 shadow-sm border border-indigo-200 dark:border-indigo-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="i-heroicons-moon w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+            <UIcon name="i-heroicons-moon" class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div class="text-3xl font-bold text-indigo-900 dark:text-indigo-100">
             {{ wellness.sleepHours.toFixed(1) }}h
@@ -89,7 +89,10 @@
           class="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/30 rounded-lg p-6 shadow-sm border border-purple-200 dark:border-purple-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="i-lucide-heart-pulse w-6 h-6 text-purple-600 dark:text-purple-400" />
+            <UIcon
+              name="i-lucide-heart-pulse"
+              class="w-6 h-6 text-purple-600 dark:text-purple-400"
+            />
           </div>
           <div class="text-3xl font-bold text-purple-900 dark:text-purple-100">
             {{ Math.round(wellness.hrv) }}

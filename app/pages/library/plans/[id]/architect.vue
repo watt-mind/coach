@@ -6,6 +6,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-chevron-left"
@@ -798,6 +799,8 @@
 
   const route = useRoute()
   const planId = route.params.id as string
+
+  useHead({ title: 'Plan architect' })
   const toast = useToast()
   const { isCoachingMode: isCoachingLibraryMode } = useLibrarySource(`plan-architect:${planId}`)
   const isImportingPlan = ref(false)
@@ -880,6 +883,11 @@
     } finally {
       isImportingPlan.value = false
     }
+  }
+
+  function formatStrategy(strategy?: string | null) {
+    if (!strategy) return 'Not set'
+    return (strategy.charAt(0) + strategy.slice(1).toLowerCase()).replaceAll('_', ' ')
   }
 
   function formatMinutes(minutes: number) {
@@ -1022,8 +1030,8 @@
     { label: 'Weeks', value: totalWeeks.value },
     { label: 'Items', value: totalWorkouts.value },
     { label: 'Difficulty', value: draftPlan.value?.difficulty || 1 },
-    { label: 'Strategy', value: draftPlan.value?.strategy || 'Unset' },
-    { label: 'Minutes', value: totalTargetMinutes.value },
+    { label: 'Strategy', value: formatStrategy(draftPlan.value?.strategy) },
+    { label: 'Time', value: formatMinutes(totalTargetMinutes.value) },
     { label: 'TSS', value: totalTargetTss.value }
   ])
 

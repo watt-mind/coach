@@ -99,6 +99,7 @@
         </template>
         <template #right>
           <UButton
+            aria-label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="ghost"
@@ -124,18 +125,11 @@
               <USelectMenu
                 v-model="operation"
                 :items="operationOptions"
-                option-attribute="label"
                 placeholder="Operation"
                 class="w-48"
               />
 
-              <USelectMenu
-                v-model="model"
-                :items="modelOptions"
-                option-attribute="label"
-                placeholder="Model"
-                class="w-48"
-              />
+              <USelectMenu v-model="model" :items="modelOptions" placeholder="Model" class="w-48" />
 
               <UButton
                 v-if="search || operation?.value || model?.value"
@@ -239,6 +233,7 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-right">
                       <UButton
+                        aria-label="Show or hide details"
                         :icon="
                           expandedRows.has(log.id) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'
                         "

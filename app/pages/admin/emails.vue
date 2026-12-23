@@ -130,6 +130,7 @@
         </template>
         <template #right>
           <UButton
+            aria-label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="ghost"
@@ -226,6 +227,7 @@
                     <div class="flex items-center justify-end gap-1">
                       <UButton
                         v-if="isSendable(row)"
+                        aria-label="Send"
                         color="primary"
                         variant="ghost"
                         icon="i-heroicons-paper-airplane"
@@ -238,6 +240,7 @@
                         "
                       />
                       <UButton
+                        aria-label="View"
                         color="neutral"
                         variant="ghost"
                         icon="i-heroicons-eye"

@@ -2,6 +2,7 @@
   <UDashboardPanel id="plan-library">
     <template #header>
       <UDashboardNavbar title="Plans">
+        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             color="primary"
@@ -213,6 +214,11 @@
                           {{ plan.name || 'Untitled Plan' }}
                         </div>
                         <UButton
+                          :aria-label="
+                            plan.isFavorite
+                              ? $t({ key: 'a11y_unfavorite', ns: 'common' })
+                              : $t({ key: 'a11y_favorite', ns: 'common' })
+                          "
                           :icon="plan.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
                           :color="plan.isFavorite ? 'warning' : 'neutral'"
                           variant="ghost"
@@ -243,6 +249,7 @@
                     <div class="flex items-center gap-1">
                       <UDropdownMenu :items="getPlanActions(plan)" :content="{ align: 'end' }">
                         <UButton
+                          :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                           size="xs"
                           color="neutral"
                           variant="ghost"
@@ -253,6 +260,7 @@
                       </UDropdownMenu>
 
                       <UCheckbox
+                        aria-label="Select plan"
                         :model-value="selectedPlanIds.includes(plan.id)"
                         @click.stop
                         @update:model-value="togglePlanSelection(plan.id)"
@@ -585,6 +593,8 @@
         : undefined
   }))
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: plans,
     refresh,
@@ -592,7 +602,7 @@
   } = (await useAsyncData<any>(
     'library-plans',
     () =>
-      ($fetch as any)('/api/library/plans', {
+      requestFetch('/api/library/plans', {
         query: {
           scope: librarySource.value,
           type: selectedTab.value,
@@ -820,15 +830,6 @@
           onSelect: () => openMovePlansModal([plan.id]),
           disabled: selectedTab.value !== 'my'
         }
-      ],
-      [
-        {
-          label: 'Delete',
-          icon: 'i-heroicons-trash',
-          color: 'error',
-          onSelect: () => confirmDelete(plan),
-          disabled: plan.ownerScope === 'coach' && !isCoachingMode.value
-        }
       ]
     ]
   }
@@ -846,10 +847,6 @@
     } catch (error: any) {
       toast.add({ title: 'Share failed', color: 'error' })
     }
-  }
-
-  function confirmDelete(_plan: any) {
-    toast.add({ title: 'Delete coming soon', color: 'info' })
   }
 
   function getTotalWeeks(plan: any) {

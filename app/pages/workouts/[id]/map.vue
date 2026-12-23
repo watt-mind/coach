@@ -640,6 +640,7 @@
                         <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
                       </div>
                       <UButton
+                        :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                         icon="i-heroicons-x-mark"
                         size="xs"
                         color="neutral"
@@ -716,6 +717,9 @@
   const loading = ref(true)
   const error = ref<string | null>(null)
   const workout = ref<any>(null)
+
+  useHead({ title: () => (workout.value ? `Map: ${workout.value.title}` : 'Workout map') })
+
   const lapSplits = ref<any[]>([])
   const detectedIntervals = ref<any[]>([])
   const detectedClimbs = ref<any[]>([])
@@ -1170,6 +1174,8 @@
   }
 
   async function fetchPeakPowerWindows() {
+    // The signed-in cookie is not forwarded here on the server, so load in the browser.
+    if (import.meta.server) return
     if (peakPowerLoading.value || peakPowerWindows.value.length > 0) return
 
     const streams = workout.value?.streams

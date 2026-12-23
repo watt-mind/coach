@@ -54,21 +54,23 @@
   const selectedWidget = ref<any>(ANALYTICS_SYSTEM_PRESETS[0])
   const selectedOverlayIds = ref<string[]>(ANALYTICS_SYSTEM_PRESETS[0]?.defaultOverlays || [])
 
-  try {
-    athletes.value = (await ($fetch as any)('/api/coaching/athletes')) as any[]
-  } catch (error: any) {
-    athletes.value = []
+  const { data: roster, error: rosterError } = await useFetch<any[]>('/api/coaching/athletes', {
+    key: 'analytics-browse-roster'
+  })
+  athletes.value = roster.value || []
+  loadingAthletes.value = false
+
+  onMounted(() => {
+    if (!rosterError.value) return
     toast.add({
       title: 'Roster unavailable',
       description:
-        error?.statusCode === 403
+        rosterError.value.statusCode === 403
           ? 'Coach roster access is not available for this account.'
           : 'Failed to load athletes.',
       color: 'warning'
     })
-  } finally {
-    loadingAthletes.value = false
-  }
+  })
 
   const filteredAthletes = computed(() => {
     const search = athleteSearch.value.trim().toLowerCase()
@@ -441,6 +443,7 @@
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
+            :aria-label="$t({ key: 'a11y_open_library', ns: 'common' })"
             icon="i-lucide-library"
             color="neutral"
             variant="ghost"

@@ -102,6 +102,7 @@
               >
                 <div class="flex items-center gap-4">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                     color="neutral"
                     variant="subtle"
                     size="sm"
@@ -127,6 +128,7 @@
                     </div>
                   </div>
                   <UButton
+                    :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                     color="neutral"
                     variant="subtle"
                     size="sm"
@@ -200,7 +202,7 @@
                           color="neutral"
                           variant="ghost"
                           icon="i-heroicons-sparkles"
-                          label="Új"
+                          label="New"
                           class="-my-1 h-6 text-[10px]"
                           disabled
                         />
@@ -459,13 +461,15 @@
   const toast = useToast()
   const { formatDateUTC } = useFormat()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: workoutResponse,
     pending,
     error: workoutFetchError,
     refresh: refreshWorkout
   } = (await useAsyncData<any>(`planned-workout-charts-${route.params.id}`, () =>
-    ($fetch as any)(`/api/workouts/planned/${route.params.id}`)
+    requestFetch(`/api/workouts/planned/${route.params.id}`)
   )) as any
 
   const loadError = computed(() => {
@@ -478,10 +482,13 @@
   })
 
   const { data: profile } = (await useAsyncData<any>('planned-workout-charts-profile', () =>
-    ($fetch as any)('/api/profile')
+    requestFetch('/api/profile')
   )) as any
 
   const workout = computed(() => workoutResponse.value?.workout || null)
+
+  useHead({ title: () => workout.value?.title || 'Planned workout charts' })
+
   const allSportSettings = computed(() => profile.value?.profile?.sportSettings || [])
   const { previousWorkout, nextWorkout } = usePlannedWorkoutNeighbors(
     computed(() => workout.value?.id)

@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { formatDistanceToNow, isToday, isYesterday } from 'date-fns'
 
+  const { elevationUnit, elevationValue } = useDistanceUnits()
+
   const props = defineProps<{
     personalBests: any[]
   }>()
@@ -39,6 +41,7 @@
   })
 
   function formatValue(pb: any) {
+    if (pb.unit === 'm') return `${elevationValue(pb.value)}`
     if (pb.unit === 's') {
       const mins = Math.floor(pb.value / 60)
       const secs = Math.floor(pb.value % 60)
@@ -119,7 +122,7 @@
 </script>
 
 <template>
-  <div class="space-y-16">
+  <div class="space-y-12">
     <div v-for="cat in activeCategories" :key="cat.id" class="space-y-8">
       <!-- Section Header -->
       <div class="flex items-center gap-4 px-4 sm:px-0">
@@ -144,11 +147,11 @@
       </div>
 
       <!-- Trophy Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-4 sm:gap-6 sm:px-0">
         <div
           v-for="pb in pbsByCategory[cat.id]"
           :key="pb.id"
-          class="floating-card-base grain-overlay p-10 rounded-[40px] flex flex-col justify-between h-full group !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
+          class="floating-card-base grain-overlay p-5 sm:p-6 rounded-3xl flex flex-col justify-between h-full group !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
         >
           <!-- Hero Glow & Patterns -->
           <div
@@ -158,16 +161,16 @@
 
           <div class="relative">
             <!-- Top Header: Icon + Badge -->
-            <div class="flex items-start justify-between mb-10">
+            <div class="flex items-start justify-between mb-6">
               <div
-                class="p-5 rounded-[24px] bg-gray-100 dark:bg-gray-950 border border-gray-200 dark:border-white/5 group-hover:border-primary-500/40 transition-colors duration-500"
+                class="p-3 rounded-2xl bg-gray-100 dark:bg-gray-950 border border-gray-200 dark:border-white/5 group-hover:border-primary-500/40 transition-colors duration-500"
               >
-                <UIcon :name="getSportIcon(pb)" class="w-8 h-8 text-primary-500" />
+                <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary-500" />
               </div>
 
               <div v-if="isRecent(pb.date)" class="relative group/badge">
                 <div
-                  class="relative flex items-center gap-2 px-6 py-2.5 rounded-full bg-amber-400 text-black overflow-hidden shadow-[0_0_20px_rgba(251,191,36,0.4)] animate-neon-pulse"
+                  class="relative flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 text-black overflow-hidden shadow-[0_0_20px_rgba(251,191,36,0.4)] animate-neon-pulse"
                 >
                   <!-- Holographic Shimmer Effect -->
                   <div
@@ -195,7 +198,7 @@
               </div>
               <div class="flex items-baseline gap-4">
                 <span
-                  class="text-8xl font-black text-gray-900 dark:text-white tracking-tighter italic tabular-nums font-athletic leading-none drop-shadow-2xl"
+                  class="text-5xl sm:text-6xl font-black text-gray-900 dark:text-white tracking-tighter italic tabular-nums font-athletic leading-none drop-shadow-2xl"
                 >
                   {{ formatValue(pb) }}
                 </span>
@@ -203,22 +206,16 @@
                   v-if="pb.unit !== 's'"
                   class="text-xl font-black text-gray-500 dark:text-gray-600 uppercase italic tracking-widest"
                 >
-                  {{ pb.unit }}
-                </span>
-                <span
-                  v-else
-                  class="text-xs font-black text-gray-500 dark:text-gray-600 uppercase tracking-[0.3em] italic"
-                >
-                  pace
+                  {{ pb.unit === 'm' ? elevationUnit : pb.unit }}
                 </span>
               </div>
             </div>
 
             <!-- Secondary Stats / Context -->
-            <div v-if="pb.metadata || pb.workout" class="mt-10 flex flex-wrap gap-8 ml-1">
+            <div v-if="pb.metadata || pb.workout" class="mt-6 flex flex-wrap gap-x-6 gap-y-3 ml-1">
               <div
                 v-if="pb.metadata?.avgHr || pb.workout?.averageHr"
-                class="flex items-center gap-3 group/stat"
+                class="flex items-center gap-2 group/stat"
               >
                 <div
                   class="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-white/5 flex items-center justify-center border border-gray-200 dark:border-white/5 group-hover/stat:border-red-500/30 transition-colors"
@@ -239,7 +236,7 @@
               </div>
               <div
                 v-if="pb.metadata?.avgCadence || pb.workout?.averageCadence"
-                class="flex items-center gap-3 group/stat"
+                class="flex items-center gap-2 group/stat"
               >
                 <div
                   class="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-white/5 flex items-center justify-center border border-gray-200 dark:border-white/5 group-hover/stat:border-blue-500/30 transition-colors"
@@ -263,7 +260,7 @@
 
           <!-- Footer: Date + Action -->
           <div
-            class="mt-14 pt-8 border-t border-gray-200 dark:border-white/5 flex items-end justify-between ml-1"
+            class="mt-6 pt-4 border-t border-gray-200 dark:border-white/5 flex items-end justify-between ml-1"
           >
             <div class="flex flex-col gap-1.5">
               <div
@@ -278,6 +275,7 @@
 
             <UButton
               v-if="pb.workoutId"
+              :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
               :to="`/workouts/${pb.workoutId}`"
               icon="i-heroicons-arrow-right"
               color="neutral"

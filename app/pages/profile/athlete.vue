@@ -9,6 +9,7 @@
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -27,6 +28,7 @@
             </ClientOnly>
             <UButton
               v-if="profile && profile.status === 'COMPLETED'"
+              aria-label="Share"
               color="neutral"
               variant="outline"
               icon="i-heroicons-share"
@@ -43,6 +45,7 @@
 
             <UPopover>
               <UButton
+                :aria-label="selectedDateLabel"
                 color="neutral"
                 variant="subtle"
                 icon="i-heroicons-calendar"

@@ -104,6 +104,7 @@
                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <div class="flex justify-end gap-2">
                     <UButton
+                      aria-label="Edit"
                       color="neutral"
                       variant="ghost"
                       icon="i-heroicons-pencil-square-20-solid"
@@ -114,6 +115,7 @@
                       "
                     />
                     <UButton
+                      aria-label="Delete"
                       color="error"
                       variant="ghost"
                       icon="i-heroicons-trash-20-solid"

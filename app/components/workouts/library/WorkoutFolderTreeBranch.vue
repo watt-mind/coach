@@ -27,6 +27,7 @@
       >
         <UButton
           v-if="node.children.length"
+          :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
           size="xs"
           color="neutral"
           variant="ghost"
@@ -82,6 +83,7 @@
           :content="{ align: 'end' }"
         >
           <UButton
+            :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
             size="xs"
             color="neutral"
             variant="ghost"

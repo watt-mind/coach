@@ -27,7 +27,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
@@ -81,7 +81,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
@@ -136,7 +136,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
@@ -186,7 +186,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
@@ -228,7 +228,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
@@ -273,7 +273,7 @@
       >
         <div class="flex items-center justify-between mb-4">
           <UTooltip
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >

@@ -150,9 +150,11 @@
               >
                 <div class="flex flex-col gap-0.5">
                   <span v-if="event.distance" class="font-medium text-gray-900 dark:text-white"
-                    >{{ event.distance }} km</span
+                    >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
                   >
-                  <span v-if="event.elevation" class="text-xs">{{ event.elevation }} m elev.</span>
+                  <span v-if="event.elevation" class="text-xs"
+                    >{{ elevationValue(event.elevation) }} {{ elevationUnit }} elev.</span
+                  >
                   <span v-if="event.expectedDuration" class="text-xs"
                     >{{ event.expectedDuration }} h</span
                   >
@@ -247,7 +249,9 @@
               {{ daysUntil(event.date) }}d
             </span>
             <span v-else class="text-green-600">Done</span>
-            <span v-if="event.distance">{{ event.distance }} km</span>
+            <span v-if="event.distance"
+              >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
+            >
             <span v-if="formatLocation(event)">{{ formatLocation(event) }}</span>
           </div>
           <div class="flex items-center justify-end gap-2" @click.stop>
@@ -312,6 +316,7 @@
 </template>
 
 <script setup lang="ts">
+  const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     events: any[]
     loading: boolean

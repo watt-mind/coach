@@ -42,6 +42,7 @@
               class="flex items-center opacity-0 group-hover:opacity-100 transition-opacity"
             >
               <UButton
+                :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
                 icon="i-heroicons-chevron-up"
                 variant="ghost"
                 color="neutral"
@@ -50,6 +51,7 @@
                 @click.stop="moveColumn(index, -1)"
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
                 icon="i-heroicons-chevron-down"
                 variant="ghost"
                 color="neutral"

@@ -235,14 +235,15 @@
             <div class="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
               <UButton
                 :loading="reportStore.generating"
+                icon="i-heroicons-plus"
                 size="lg"
+                class="justify-center"
                 @click="
                   () => {
                     showSelectModal = true
                   }
                 "
               >
-                <UIcon name="i-heroicons-plus" class="w-5 h-5 mr-2" />
                 {{ t('list_empty_cta', 'Create First Report') }}
               </UButton>
             </div>

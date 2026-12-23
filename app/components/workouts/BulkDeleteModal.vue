@@ -14,19 +14,19 @@
 
           <div class="grid grid-cols-2 gap-4">
             <UFormField label="Start Date">
-              <UInput v-model="filters.startDate" type="date" />
+              <UInput v-model="filters.startDate" type="date" class="w-full" />
             </UFormField>
             <UFormField label="End Date">
-              <UInput v-model="filters.endDate" type="date" />
+              <UInput v-model="filters.endDate" type="date" class="w-full" />
             </UFormField>
           </div>
 
           <UFormField label="Source">
             <USelectMenu
               v-model="filters.source"
-              :options="sourceOptions"
-              option-attribute="label"
-              value-attribute="value"
+              :items="sourceOptions"
+              value-key="value"
+              class="w-full"
             />
           </UFormField>
 
@@ -35,6 +35,7 @@
               v-model="filters.keyword"
               placeholder="e.g. 'Rest', 'Zwift'"
               icon="i-heroicons-magnifying-glass"
+              class="w-full"
             />
           </UFormField>
         </div>

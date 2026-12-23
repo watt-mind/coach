@@ -20,6 +20,7 @@
             />
             <UButton
               v-if="collapsible"
+              :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
               :icon="
@@ -32,6 +33,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_download', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-arrow-down-tray-20-solid"

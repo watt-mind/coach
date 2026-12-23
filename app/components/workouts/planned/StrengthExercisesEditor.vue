@@ -169,6 +169,7 @@
                     <div class="min-w-0 flex-1 space-y-3">
                       <div class="flex flex-wrap items-center gap-2">
                         <UButton
+                          :aria-label="$t({ key: 'a11y_reorder', ns: 'common' })"
                           color="neutral"
                           variant="ghost"
                           size="xs"

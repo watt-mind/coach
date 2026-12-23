@@ -136,6 +136,7 @@
           <p class="text-[9px] text-neutral-400 font-mono mt-0.5">key: {{ field.fieldKey }}</p>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="error"
           variant="ghost"
           icon="i-lucide-trash"

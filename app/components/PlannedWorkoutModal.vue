@@ -39,6 +39,7 @@
                   >
                   <UButton
                     v-if="showViewDetails"
+                    :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
                     icon="i-heroicons-arrow-top-right-on-square"
                     size="xs"
                     color="neutral"
@@ -136,10 +137,10 @@
                 >
                 <span
                   class="text-sm font-black text-gray-900 dark:text-white tabular-nums tracking-tight"
-                  >{{ (plannedWorkout.distanceMeters / 1000).toFixed(2)
-                  }}<span class="text-[10px] ml-0.5 text-gray-400 font-bold uppercase"
-                    >km</span
-                  ></span
+                  >{{ distanceValue(plannedWorkout.distanceMeters, 2)
+                  }}<span class="text-[10px] ml-0.5 text-gray-400 font-bold uppercase">{{
+                    distanceUnit
+                  }}</span></span
                 >
               </div>
 
@@ -516,9 +517,9 @@
                     <span v-if="workout.durationSec">{{
                       formatDuration(workout.durationSec)
                     }}</span>
-                    <span v-if="workout.distanceMeters"
-                      >{{ (workout.distanceMeters / 1000).toFixed(1) }} km</span
-                    >
+                    <span v-if="workout.distanceMeters">{{
+                      distanceText(workout.distanceMeters)
+                    }}</span>
                     <span v-if="workout.tss">{{ Math.round(workout.tss) }} TSS</span>
                   </div>
                 </div>
@@ -881,6 +882,8 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+
+  const { distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
   const { formatDate, formatDateUTC } = useFormat()
   const toast = useToast()

@@ -26,7 +26,7 @@
           </div>
           <div class="space-y-1">
             <h1 class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-              {{ t('upload_title', 'Manual Ingestion') }}
+              {{ t('upload_title', 'Upload workout files') }}
             </h1>
             <p
               class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
@@ -120,6 +120,7 @@
                       </div>
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
                       icon="i-heroicons-trash"
@@ -173,7 +174,7 @@
                     {{
                       uploading
                         ? t('upload_submitting', 'Uploading...')
-                        : t('upload_submit', 'Commence Ingestion')
+                        : t('upload_submit', 'Upload')
                     }}
                   </UButton>
                 </div>
@@ -243,7 +244,7 @@
                 {{
                   t(
                     'upload_success_hint',
-                    'Ingestion pipelines have been initialized. Workouts will appear on your dashboard as analysis completes.'
+                    'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
                   )
                 }}
               </div>

@@ -459,6 +459,7 @@
                   <h3 class="font-semibold">AI Goal Suggestions</h3>
                 </div>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   icon="i-heroicons-x-mark"
                   variant="ghost"
                   size="sm"
@@ -681,6 +682,7 @@
                   <h3 class="font-semibold">Goal Review</h3>
                 </div>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   icon="i-heroicons-x-mark"
                   variant="ghost"
                   size="sm"

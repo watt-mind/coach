@@ -2,6 +2,7 @@
   <UDashboardPanel id="workout-library">
     <template #header>
       <UDashboardNavbar title="Workouts">
+        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             color="primary"
@@ -358,6 +359,7 @@
                         :content="{ align: 'end' }"
                       >
                         <UButton
+                          :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                           size="xs"
                           color="neutral"
                           variant="ghost"
@@ -367,6 +369,7 @@
                         />
                       </UDropdownMenu>
                       <UCheckbox
+                        :aria-label="`Select ${template.title}`"
                         :model-value="selectedTemplateIds.includes(template.id)"
                         @click.stop
                         @update:model-value="toggleTemplateSelection(template.id)"
@@ -409,18 +412,6 @@
                         {{ template.usageCount || 0 }} uses
                       </div>
                     </div>
-
-                    <UButton
-                      size="xs"
-                      color="primary"
-                      variant="soft"
-                      icon="i-heroicons-plus"
-                      class="h-7 w-7 shrink-0 rounded-full"
-                      :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
-                      aria-label="Use session"
-                      title="Use Session"
-                      @click.stop="useTemplate(template)"
-                    />
                   </div>
                 </template>
               </UCard>
@@ -764,6 +755,8 @@
     options: librarySourceOptions,
     isCoachingMode
   } = useLibrarySource('library-page')
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: templates,
     refresh,
@@ -771,7 +764,7 @@
   } = (await useAsyncData<any>(
     'library-workouts',
     () =>
-      ($fetch as any)('/api/library/workouts', {
+      requestFetch('/api/library/workouts', {
         query: {
           scope: librarySource.value
         }
@@ -953,10 +946,6 @@
     selectedTemplateIds.value = []
     refresh()
     refreshFolders()
-  }
-
-  function useTemplate(template: any) {
-    toast.add({ title: 'Schedule to calendar coming soon', color: 'info' })
   }
 
   function confirmDelete(template: any) {

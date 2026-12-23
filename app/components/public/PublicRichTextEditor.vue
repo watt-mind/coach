@@ -5,6 +5,7 @@
       class="flex flex-wrap gap-1 border-b border-default/70 bg-muted/30 px-3 py-2"
     >
       <UButton
+        :aria-label="$t({ key: 'a11y_paragraph', ns: 'common' })"
         icon="i-lucide-type"
         size="xs"
         color="neutral"
@@ -17,6 +18,7 @@
         "
       />
       <UButton
+        :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
         icon="i-lucide-heading-2"
         size="xs"
         color="neutral"
@@ -30,6 +32,7 @@
       />
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
+        :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
         icon="i-lucide-bold"
         size="xs"
         color="neutral"
@@ -42,6 +45,7 @@
         "
       />
       <UButton
+        :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
         icon="i-lucide-italic"
         size="xs"
         color="neutral"
@@ -55,6 +59,7 @@
       />
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
+        :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
         icon="i-lucide-list"
         size="xs"
         color="neutral"
@@ -67,6 +72,7 @@
         "
       />
       <UButton
+        :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
         icon="i-lucide-list-ordered"
         size="xs"
         color="neutral"
@@ -80,6 +86,7 @@
       />
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
+        :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
         icon="i-lucide-undo"
         size="xs"
         color="neutral"
@@ -102,6 +109,7 @@
         />
         <span class="inline-flex">
           <UButton
+            :aria-label="$t({ key: 'a11y_insert_image', ns: 'common' })"
             icon="i-lucide-image-plus"
             size="xs"
             color="neutral"

@@ -57,8 +57,11 @@
   "hydration_advice_optimal": "体液平衡处于最佳状态。保持正常的饮水习惯。",
   "hydration_advice_severe": "有严重脱水风险。每30分钟小口啜饮250毫升，直至体液恢复平衡。",
   "hydration_header": "体液平衡",
+  "hydration_level_balanced": "平衡",
+  "hydration_level_high": "高",
+  "hydration_level_moderate": "中等",
   "hydration_reset_button": "重置为零",
-  "hydration_status_debt": "持续流动债务",
+  "hydration_status_debt": "持续缺水",
   "label": "营养智能",
   "marker": {
     "pre_workout": "锻炼前窗口",

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="performance">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -12,6 +12,7 @@
             </ClientOnly>
             <UButton
               icon="i-heroicons-adjustments-horizontal"
+              :aria-label="t('nav_customize')"
               color="neutral"
               variant="outline"
               size="sm"
@@ -21,7 +22,7 @@
                 }
               "
             >
-              {{ t('nav_customize') }}
+              <span class="hidden sm:inline">{{ t('nav_customize') }}</span>
             </UButton>
             <UButton
               :loading="generatingExplanations"
@@ -839,19 +840,21 @@
   const scopeToTags = (scope: string) => (scope.startsWith('tag:') ? [scope.slice(4)] : [])
 
   // These requests are independent; start them together instead of creating a waterfall.
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const [sportsResult, workoutTagsResult, profileResult, workoutResult, nutritionResult] =
     await Promise.all([
-      useAsyncData<string[]>('workouts-sports', () => ($fetch as any)('/api/workouts/sports')),
+      useAsyncData<string[]>('workouts-sports', () => requestFetch('/api/workouts/sports')),
       useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        ($fetch as any)('/api/workouts/tags')
+        requestFetch('/api/workouts/tags')
       ),
       useAsyncData<AthleteProfile>('athlete-profile', () =>
-        ($fetch as any)('/api/scores/athlete-profile')
+        requestFetch('/api/scores/athlete-profile')
       ),
       useAsyncData(
         'workout-trends',
         () =>
-          ($fetch as any)('/api/scores/workout-trends', {
+          requestFetch('/api/scores/workout-trends', {
             query: {
               days: selectedPeriod.value,
               sport: scopeToSport(workoutScope.value),
@@ -863,7 +866,7 @@
       useAsyncData(
         'nutrition-trends',
         () =>
-          ($fetch as any)('/api/scores/nutrition-trends', {
+          requestFetch('/api/scores/nutrition-trends', {
             query: {
               days: selectedPeriod.value
             }

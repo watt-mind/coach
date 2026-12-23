@@ -34,6 +34,8 @@
     }
   }
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: reports,
     pending,
@@ -41,7 +43,7 @@
   } = (await useAsyncData<IssuesResponse>(
     'admin-issues',
     () =>
-      ($fetch as any)('/api/admin/issues', {
+      requestFetch('/api/admin/issues', {
         query: {
           page: page.value,
           limit: limit.value,
@@ -161,35 +163,8 @@
               <DashboardTriggerMonitorButton />
               <NotificationDropdown />
             </ClientOnly>
-            <USelectMenu
-              v-model="filterStatus"
-              placeholder="Filter by Status"
-              :items="statusOptions"
-              multiple
-              class="w-48"
-            />
-            <UInput
-              v-model="searchQuery"
-              icon="i-heroicons-magnifying-glass"
-              placeholder="Search tickets..."
-              size="sm"
-              class="w-64"
-            >
-              <template v-if="searchQuery" #trailing>
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-heroicons-x-mark"
-                  size="xs"
-                  @click="
-                    () => {
-                      searchQuery = ''
-                    }
-                  "
-                />
-              </template>
-            </UInput>
             <UButton
+              aria-label="Refresh"
               icon="i-heroicons-arrow-path"
               color="neutral"
               variant="ghost"
@@ -215,6 +190,7 @@
                 class="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-1"
               ></div>
               <UButton
+                aria-label="List view"
                 icon="i-heroicons-list-bullet"
                 :color="viewMode === 'table' ? 'primary' : 'neutral'"
                 :variant="viewMode === 'table' ? 'solid' : 'ghost'"
@@ -226,6 +202,7 @@
                 "
               />
               <UButton
+                aria-label="Board view"
                 icon="i-heroicons-squares-2x2"
                 :color="viewMode === 'card' ? 'primary' : 'neutral'"
                 :variant="viewMode === 'card' ? 'solid' : 'ghost'"
@@ -244,7 +221,38 @@
 
     <template #body>
       <div class="p-4 sm:p-6 space-y-6">
-        <div v-if="reports" class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <USelectMenu
+            v-model="filterStatus"
+            placeholder="Filter by Status"
+            :items="statusOptions"
+            multiple
+            class="w-full sm:w-56"
+          />
+          <UInput
+            v-model="searchQuery"
+            icon="i-heroicons-magnifying-glass"
+            placeholder="Search tickets..."
+            class="w-full sm:w-72"
+          >
+            <template v-if="searchQuery" #trailing>
+              <UButton
+                aria-label="Close"
+                color="neutral"
+                variant="ghost"
+                icon="i-heroicons-x-mark"
+                size="xs"
+                @click="
+                  () => {
+                    searchQuery = ''
+                  }
+                "
+              />
+            </template>
+          </UInput>
+        </div>
+
+        <div v-if="reports" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-error-50 dark:bg-error-900/20 rounded-lg">
@@ -442,6 +450,7 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <UButton
+                        aria-label="View"
                         color="neutral"
                         variant="ghost"
                         icon="i-heroicons-eye-20-solid"

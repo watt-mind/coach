@@ -30,7 +30,7 @@
       icon="i-heroicons-exclamation-triangle"
       color="warning"
       variant="soft"
-      :close="{ color: 'warning', variant: 'link', label: 'Dismiss' }"
+      :close="{ color: 'warning', variant: 'link' }"
       description="Activities synced from Strava to Intervals.icu cannot be automatically imported. If you use Strava, please connect Strava directly."
       @update:open="intervalsStravaWarningDismissed = true"
     />

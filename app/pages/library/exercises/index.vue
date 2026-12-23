@@ -2,6 +2,9 @@
   <UDashboardPanel id="exercise-library">
     <template #header>
       <UDashboardNavbar title="Exercises">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
         <template #right>
           <UButton
             color="primary"
@@ -251,6 +254,7 @@
 
                 <div class="flex items-center gap-1">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
                     size="xs"
@@ -259,6 +263,7 @@
                     @click.stop="openYouTubeSearch(exercise.title)"
                   />
                   <UButton
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
                     size="xs"
@@ -266,6 +271,7 @@
                     @click.stop="openEditModal(exercise)"
                   />
                   <UButton
+                    :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                     color="error"
                     variant="ghost"
                     size="xs"
@@ -565,6 +571,7 @@
 
             <div class="flex items-center gap-1">
               <UButton
+                :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 size="sm"
@@ -573,6 +580,7 @@
                 @click.stop="openYouTubeSearch(previewItem?.title || '')"
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 size="sm"
@@ -729,6 +737,7 @@
                   <div class="flex items-center gap-2">
                     <UInput v-model="form.title" placeholder="Back Squat" class="w-full" />
                     <UButton
+                      :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
                       color="neutral"
                       variant="outline"
                       size="sm"
@@ -813,6 +822,7 @@
                   </div>
                   <div class="flex items-center gap-2">
                     <UButton
+                      :aria-label="$t({ key: 'a11y_decrease', ns: 'common' })"
                       size="xs"
                       color="neutral"
                       variant="ghost"
@@ -828,6 +838,7 @@
                       {{ form.setRows.length }} set{{ form.setRows.length === 1 ? '' : 's' }}
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_increase', ns: 'common' })"
                       size="xs"
                       color="neutral"
                       variant="ghost"
@@ -941,6 +952,7 @@
                       Additional Metric
                     </label>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -1118,6 +1130,8 @@
   const previewItem = ref<StrengthLibraryExercise | null>(null)
   const EMPTY_SELECT_VALUE = '__none__'
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: exercises,
     refresh,
@@ -1125,7 +1139,7 @@
   } = (await useAsyncData<StrengthLibraryExercise[]>(
     'library-strength-exercises',
     () =>
-      ($fetch as any)('/api/library/strength-exercises', {
+      requestFetch('/api/library/strength-exercises', {
         query: {
           scope: librarySource.value,
           q: searchQuery.value || undefined

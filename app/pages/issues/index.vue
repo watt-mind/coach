@@ -41,6 +41,8 @@
   }
 
   // Fetching
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: reportsData,
     pending,
@@ -48,7 +50,7 @@
   } = (await useAsyncData<IssuesResponse>(
     'user-issues',
     () =>
-      ($fetch as any)('/api/issues', {
+      requestFetch('/api/issues', {
         query: {
           page: page.value,
           limit: limit.value,
@@ -304,9 +306,6 @@
                     {{ formatRelativeTime(report.createdAt) }}
                   </p>
                 </div>
-                <p class="text-[10px] font-mono text-gray-500 dark:text-gray-400 mb-1 break-all">
-                  ID: {{ report.id }}
-                </p>
                 <h3
                   class="text-base font-bold text-gray-900 dark:text-white group-hover:text-primary-500 transition-colors line-clamp-2"
                   :title="report.title"

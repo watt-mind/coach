@@ -48,6 +48,7 @@
               variant="solid"
               size="sm"
               class="font-bold"
+              :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
               <span class="md:hidden">{{ t('header_chat') }}</span>
@@ -274,6 +275,7 @@
                           {{ t('upcoming_workouts_header') }}
                         </h3>
                         <UButton
+                          :aria-label="$t({ key: 'a11y_view_all', ns: 'common' })"
                           to="/plan"
                           variant="ghost"
                           color="neutral"

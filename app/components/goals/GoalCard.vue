@@ -23,7 +23,7 @@
 
           <div class="mt-3 flex flex-wrap gap-2">
             <UBadge v-if="goal.priority" :color="priorityColor" variant="subtle" size="xs">
-              {{ goal.priority }} Priority
+              {{ goal.priority.charAt(0) + goal.priority.slice(1).toLowerCase() }} priority
             </UBadge>
             <UBadge v-if="goal.targetDate" color="neutral" variant="subtle" size="xs">
               Due {{ formatStoredDay(goal.targetDate, timezone) }}
@@ -37,6 +37,7 @@
 
       <UDropdownMenu :items="actions">
         <UButton
+          :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
           color="neutral"
           variant="ghost"
           icon="i-heroicons-ellipsis-vertical"

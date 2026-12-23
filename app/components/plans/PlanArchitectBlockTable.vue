@@ -52,6 +52,7 @@
                       {{ block.blockName }}
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                       size="xs"
                       color="neutral"
                       variant="ghost"
@@ -249,6 +250,7 @@
                                         :content="{ align: 'end', side: 'right' }"
                                       >
                                         <UButton
+                                          :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                                           size="xs"
                                           color="neutral"
                                           variant="ghost"

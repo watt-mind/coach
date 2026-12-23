@@ -1,11 +1,11 @@
 <template>
   <UCard :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }" class="overflow-hidden">
     <template #header>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 class="text-sm font-black uppercase tracking-widest text-neutral-500">
           Weekly Compliance Overview
         </h3>
-        <div class="flex items-center gap-4 text-[10px] font-bold uppercase">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold uppercase">
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-green-500" />
             <span>Completed</span>
@@ -33,7 +33,7 @@
             class="border-b border-gray-100 dark:border-gray-800 bg-neutral-50/50 dark:bg-neutral-900/50"
           >
             <th
-              class="py-3 px-4 text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[160px] sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+              class="py-3 px-4 text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[132px] sm:min-w-[160px] sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
             >
               Athlete
             </th>
@@ -67,7 +67,7 @@
               "
             >
               <td
-                class="py-3 px-4 sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
               >
                 <div class="flex items-center gap-2">
                   <UIcon

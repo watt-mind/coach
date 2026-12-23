@@ -21,6 +21,7 @@
         </div>
         <div class="flex gap-2 justify-end mt-0 sm:mt-1">
           <UButton
+            aria-label="Overview"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -34,6 +35,7 @@
             <span class="hidden sm:inline">Overview</span>
           </UButton>
           <UButton
+            aria-label="Edit Structure"
             size="xs"
             color="primary"
             variant="ghost"
@@ -47,6 +49,7 @@
             <span class="hidden sm:inline">Edit Structure</span>
           </UButton>
           <UButton
+            aria-label="Adapt"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -61,6 +64,7 @@
           </UButton>
           <UButton
             v-if="!plan.isTemplate && !plan.hasBeenSavedAsTemplate"
+            aria-label="Save"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -74,6 +78,7 @@
             <span class="hidden sm:inline">Save</span>
           </UButton>
           <UButton
+            :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             size="xs"
             color="error"
             variant="ghost"
@@ -739,6 +744,7 @@
                   <td class="pl-2 text-center cursor-move text-gray-300 group-hover:text-gray-500">
                     <UTooltip v-if="workout.isIndependent" text="Link to Plan">
                       <UButton
+                        aria-label="Link to Plan"
                         :icon="
                           hoveredLinkId === workout.id
                             ? 'i-heroicons-link'
@@ -754,6 +760,7 @@
                     </UTooltip>
                     <UTooltip v-else text="Unlink from Plan">
                       <UButton
+                        aria-label="Unlink from Plan"
                         :icon="
                           hoveredLinkId === workout.id
                             ? 'i-heroicons-link-slash'
@@ -783,24 +790,24 @@
                   </td>
                   <td class="px-4 py-3">
                     <div class="font-semibold">{{ workout.title }}</div>
-                    <div class="text-xs text-muted">{{ workout.type }}</div>
+                    <div class="text-xs text-muted">{{ formatActivityType(workout.type) }}</div>
                   </td>
                   <td class="px-4 py-3">
                     <div v-if="workout.type === 'Rest'" class="text-xs">Rest Day</div>
                     <div v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
-                      {{ Math.round(workout.durationSec / 60) }}m
+                      {{ formatDuration(workout.durationSec) }}
                     </div>
                     <div v-else-if="workout.type === 'Run'">
-                      {{ Math.round(workout.durationSec / 60) }}m
+                      {{ formatDuration(workout.durationSec) }}
                       <span v-if="workout.distanceMeters"
-                        >/ {{ Math.round((workout.distanceMeters / 1000) * 10) / 10 }} km</span
+                        >/ {{ distanceText(workout.distanceMeters) }}</span
                       >
                     </div>
                     <div v-else-if="workout.type === 'Swim'">
                       {{ Math.round(workout.distanceMeters || 0) }}m
                     </div>
                     <div v-else-if="workout.type === 'Gym' || workout.type === 'WeightTraining'">
-                      {{ Math.round(workout.durationSec / 60) }}m
+                      {{ formatDuration(workout.durationSec) }}
                       <div v-if="workout.targetArea" class="text-xs text-muted mt-0.5">
                         Focus: {{ workout.targetArea }}
                       </div>
@@ -840,6 +847,11 @@
                     >
                       <UButton
                         v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
+                        :aria-label="
+                          isLocalWorkout(workout)
+                            ? 'Publish to Intervals.icu'
+                            : 'Update on Intervals.icu'
+                        "
                         size="xs"
                         color="neutral"
                         variant="ghost"
@@ -912,6 +924,7 @@
                       />
                       <UButton
                         v-if="workout.isIndependent"
+                        :aria-label="$t({ key: 'a11y_link', ns: 'common' })"
                         icon="i-heroicons-link-slash"
                         color="neutral"
                         variant="ghost"
@@ -920,6 +933,7 @@
                       />
                       <UButton
                         v-else
+                        :aria-label="$t({ key: 'a11y_unlink', ns: 'common' })"
                         icon="i-heroicons-link"
                         color="neutral"
                         variant="ghost"
@@ -936,6 +950,11 @@
                       </UBadge>
                       <UButton
                         v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
+                        :aria-label="
+                          isLocalWorkout(workout)
+                            ? $t({ key: 'a11y_publish', ns: 'common' })
+                            : $t({ key: 'a11y_sync', ns: 'common' })
+                        "
                         size="xs"
                         color="neutral"
                         variant="ghost"
@@ -959,22 +978,22 @@
                       <span>Rest Day</span>
                     </template>
                     <template v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
-                      <span>{{ Math.round(workout.durationSec / 60) }}m</span>
+                      <span>{{ formatDuration(workout.durationSec) }}</span>
                       <span class="text-gray-300 dark:text-gray-600">•</span>
-                      <span class="font-medium">{{ workout.type }}</span>
+                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </template>
                     <span v-else-if="workout.type === 'Run'"
-                      >{{ Math.round(workout.durationSec / 60) }}m
+                      >{{ formatDuration(workout.durationSec) }}
                       <span v-if="workout.distanceMeters"
-                        >/ {{ Math.round((workout.distanceMeters / 1000) * 10) / 10 }} km</span
+                        >/ {{ distanceText(workout.distanceMeters) }}</span
                       >
                       <span class="text-gray-300 dark:text-gray-600">•</span>
-                      <span class="font-medium">{{ workout.type }}</span>
+                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </span>
                     <template v-else>
-                      <span>{{ Math.round(workout.durationSec / 60) }}m</span>
+                      <span>{{ formatDuration(workout.durationSec) }}</span>
                       <span class="text-gray-300 dark:text-gray-600">•</span>
-                      <span class="font-medium">{{ workout.type }}</span>
+                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </template>
                   </div>
 
@@ -1079,6 +1098,8 @@
     getWorkoutColorClass as getIconColorClass,
     getWorkoutBorderColorClass as getSportColorClass
   } from '~/utils/activity-types'
+
+  const { distanceText } = useDistanceUnits()
 
   const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
 

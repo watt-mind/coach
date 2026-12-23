@@ -36,7 +36,7 @@
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Daily Nutrition</h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-calendar w-4 h-4" />
+                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                 {{ formatDate(nutrition.date) }}
               </div>
             </div>

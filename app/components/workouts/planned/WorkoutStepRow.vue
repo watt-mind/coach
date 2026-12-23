@@ -183,6 +183,7 @@
             ]"
           >
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -226,6 +227,7 @@
             />
             <span v-if="!hasNestedSteps" class="text-[9px] text-gray-400 font-bold">MIN</span>
             <UButton
+              :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"

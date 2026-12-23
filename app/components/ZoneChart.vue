@@ -129,7 +129,7 @@
                 <div
                   class="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest opacity-80"
                 >
-                  <span class="i-heroicons-chart-pie size-3.5" />
+                  <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
                   Distribution Breakdown: {{ trainingProfile.distribution }}
                 </div>
               </div>

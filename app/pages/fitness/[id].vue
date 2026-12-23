@@ -12,6 +12,7 @@
             </ClientOnly>
 
             <UButton
+              aria-label="Share"
               icon="i-heroicons-share"
               color="neutral"
               variant="outline"
@@ -28,6 +29,7 @@
 
             <UButton
               v-if="wellness"
+              aria-label="Edit"
               icon="i-heroicons-pencil-square"
               color="neutral"
               variant="outline"

@@ -4,12 +4,14 @@
     middleware: ['auth', 'admin']
   })
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: settings,
     pending,
     refresh
   } = (await useAsyncData<any[]>('admin-llm-settings', () =>
-    ($fetch as any)('/api/admin/llm/settings')
+    requestFetch('/api/admin/llm/settings')
   )) as any
   const toast = useToast()
   const saving = ref(false)
@@ -504,6 +506,7 @@
                               class="flex items-center justify-end gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <UButton
+                                aria-label="Edit"
                                 icon="i-lucide-pencil"
                                 size="xs"
                                 color="neutral"
@@ -515,6 +518,7 @@
                                 "
                               />
                               <UButton
+                                aria-label="Delete"
                                 icon="i-lucide-trash-2"
                                 size="xs"
                                 color="error"

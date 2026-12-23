@@ -226,6 +226,7 @@
             <div class="group flex items-center gap-2">
               <span>{{ formatValue(row.original) }}</span>
               <UButton
+                :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -260,6 +261,7 @@
                 {{ row.original.notes || '-' }}
               </span>
               <UButton
+                :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 size="xs"

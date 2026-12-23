@@ -18,6 +18,7 @@
               <UButton
                 v-for="mode in availableModes"
                 :key="mode.id"
+                :aria-label="mode.label"
                 :color="selectedMode === mode.id ? 'primary' : 'neutral'"
                 :variant="selectedMode === mode.id ? 'soft' : 'ghost'"
                 :icon="mode.icon"
@@ -33,6 +34,7 @@
 
             <UButton
               v-if="lapSplits.length > 0"
+              aria-label="Splits"
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"

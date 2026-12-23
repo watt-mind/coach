@@ -71,7 +71,7 @@
     <div v-if="hasStructure" class="grid grid-cols-2 gap-4 mb-6">
       <div class="p-3 bg-gray-50 dark:bg-gray-950 rounded-lg">
         <div class="text-xs text-muted mb-1">Total Distance (Est.)</div>
-        <div class="text-xl font-bold">{{ (totalDistance / 1000).toFixed(1) }} km</div>
+        <div class="text-xl font-bold">{{ distanceText(totalDistance) }}</div>
       </div>
       <div class="p-3 bg-gray-50 dark:bg-gray-950 rounded-lg">
         <div class="text-xs text-muted mb-1">Avg Intensity</div>
@@ -110,6 +110,8 @@
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
   import { paceToMps } from '#shared/structured-workout-contract'
+
+  const { distanceText } = useDistanceUnits()
 
   const props = defineProps<{
     workout: any

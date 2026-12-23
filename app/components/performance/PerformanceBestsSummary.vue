@@ -51,12 +51,7 @@
           <span
             v-if="cat.pb.unit !== 's'"
             class="text-sm font-black text-gray-500 dark:text-gray-600 uppercase italic"
-            >{{ cat.pb.unit }}</span
-          >
-          <span
-            v-else
-            class="text-[10px] font-black text-gray-500 dark:text-gray-600 uppercase tracking-widest italic"
-            >pace</span
+            >{{ cat.pb.unit === 'm' ? elevationUnit : cat.pb.unit }}</span
           >
         </div>
       </div>
@@ -100,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+  const { elevationUnit, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     personalBests: any[]
   }>()
@@ -156,6 +152,7 @@
   }
 
   function formatValue(pb: any) {
+    if (pb.unit === 'm') return `${elevationValue(pb.value)}`
     if (pb.unit === 's') {
       const mins = Math.floor(pb.value / 60)
       const secs = Math.floor(pb.value % 60)

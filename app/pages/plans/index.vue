@@ -89,6 +89,7 @@
               <template #footer>
                 <div class="flex justify-end gap-2">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                     size="xs"
                     color="error"
                     variant="ghost"
@@ -172,6 +173,7 @@
               </UButton>
               <div v-else class="flex items-center gap-2">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                   :disabled="currentHistoryPage === 1"
                   color="neutral"
                   variant="ghost"
@@ -187,6 +189,7 @@
                   Page {{ currentHistoryPage }} of {{ totalHistoryPages }}
                 </span>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                   :disabled="currentHistoryPage === totalHistoryPages"
                   color="neutral"
                   variant="ghost"
@@ -330,8 +333,10 @@
     title: 'My Plans'
   })
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data: plans, refresh } = (await useAsyncData<any[]>('user-plans', () =>
-    ($fetch as any)('/api/plans')
+    requestFetch('/api/plans')
   )) as any
   const toast = useToast()
 

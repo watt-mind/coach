@@ -19,6 +19,7 @@
       <UContainer class="h-[--header-height] flex items-center justify-between gap-4">
         <div class="flex items-center gap-4">
           <UButton
+            :aria-label="$t({ key: 'a11y_menu', ns: 'common' })"
             icon="i-lucide-menu"
             color="neutral"
             variant="ghost"
@@ -47,8 +48,6 @@
             Dashboard
           </UButton>
           <UButton v-else to="/login" color="primary" variant="solid" size="sm"> Sign In </UButton>
-
-          <ColorModeButton />
         </div>
       </UContainer>
     </header>

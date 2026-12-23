@@ -57,8 +57,11 @@
   "hydration_advice_optimal": "体液バランスは最適です。標準的な水分補給パターンを維持してください。",
   "hydration_advice_severe": "重度の脱水症状の危険性があります。バランスが回復するまで、30分ごとに250mlを少しずつお飲みください。",
   "hydration_header": "体液バランス",
+  "hydration_level_balanced": "良好",
+  "hydration_level_high": "高い",
+  "hydration_level_moderate": "中程度",
   "hydration_reset_button": "ゼロにリセット",
-  "hydration_status_debt": "持続的な流動負債",
+  "hydration_status_debt": "継続的な水分不足",
   "label": "栄養インテリジェンス",
   "marker": {
     "pre_workout": "トレーニング前のウィンドウ",

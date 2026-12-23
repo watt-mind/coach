@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="nutrition-strategy">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :title="t('history_page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -190,6 +190,7 @@
                           }}
                         </UBadge>
                         <UButton
+                          :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
                           icon="i-heroicons-cog-6-tooth"
                           color="neutral"
                           variant="ghost"
@@ -402,7 +403,7 @@
                           {{ ((strategy?.hydrationDebt || 0) / 1000).toFixed(1) }}L
                         </span>
                         <span class="text-[10px] uppercase font-bold tracking-wider text-gray-500">
-                          {{ hydrationStatus.toUpperCase() }}
+                          {{ hydrationStatusLabel }}
                         </span>
                       </div>
                     </div>
@@ -1046,6 +1047,15 @@
   })
 
   const hydrationStatus = computed(() => strategy.value?.hydrationStatus || 'green')
+  const hydrationStatusLabel = computed(() =>
+    t.value(
+      hydrationStatus.value === 'red'
+        ? 'hydration_level_high'
+        : hydrationStatus.value === 'yellow'
+          ? 'hydration_level_moderate'
+          : 'hydration_level_balanced'
+    )
+  )
   const hydrationRingClass = computed(() => {
     if (hydrationStatus.value === 'red') {
       return 'border-error-500 bg-error-50 dark:bg-error-900/20'

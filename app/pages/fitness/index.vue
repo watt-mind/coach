@@ -1,12 +1,12 @@
 <template>
   <UDashboardPanel id="fitness">
     <template #header>
-      <UDashboardNavbar title="Fitness Integrity">
+      <UDashboardNavbar title="Fitness">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5 sm:gap-3">
             <ClientOnly>
               <DashboardTriggerMonitorButton />
             </ClientOnly>
@@ -17,8 +17,9 @@
               color="neutral"
               variant="outline"
               size="sm"
+              aria-label="Recovery History"
             >
-              Recovery History
+              <span class="hidden lg:inline">Recovery History</span>
             </UButton>
 
             <UButton
@@ -26,20 +27,22 @@
               color="neutral"
               variant="outline"
               size="sm"
+              aria-label="Customize"
               @click="
                 () => {
                   isSettingsModalOpen = true
                 }
               "
             >
-              Customize
+              <span class="hidden lg:inline">Customize</span>
             </UButton>
 
             <USelect
               v-model="selectedPeriod"
               :items="periodOptions"
               size="sm"
-              class="w-32"
+              class="w-28 sm:w-32"
+              aria-label="Period"
               color="neutral"
               variant="outline"
             />
@@ -625,6 +628,8 @@
   // Fetch wellness for the selected period (API accepts startDate/endDate)
   async function fetchWellness() {
     loading.value = true
+    // The signed-in cookie is not forwarded here on the server, so load in the browser.
+    if (import.meta.server) return
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       const wellness = await $fetch<any, string & {}>('/api/wellness', {

@@ -21,6 +21,7 @@
             />
           </div>
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"
@@ -84,7 +85,7 @@
       <div class="h-[220px]">
         <ClientOnly>
           <Line
-            :key="`relative-effort-${settings?.yScale}`"
+            :key="`relative-effort-${settings?.yScale}-${settings?.showLabels}`"
             :data="chartData"
             :options="chartOptions"
             :plugins="plugins"

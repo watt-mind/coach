@@ -230,7 +230,7 @@
         <div class="flex min-h-0 flex-1 flex-col">
           <div class="border-b border-default/70 px-3 py-3 sm:px-4">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-              <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+              <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto sm:flex-1 sm:gap-2">
                 <UButton
                   icon="i-heroicons-chevron-left"
                   color="neutral"

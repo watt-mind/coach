@@ -5,6 +5,7 @@
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
+            aria-label="Back"
             color="neutral"
             variant="ghost"
             @click="
@@ -13,7 +14,7 @@
               }
             "
           >
-            Back
+            <span class="hidden sm:inline">Back</span>
           </UButton>
         </template>
 
@@ -21,6 +22,7 @@
           <div class="flex items-center gap-2">
             <UButton
               icon="i-heroicons-arrow-down-tray"
+              aria-label="Download All"
               color="neutral"
               variant="outline"
               :disabled="!imageVariants.length"
@@ -30,20 +32,22 @@
                 }
               "
             >
-              Download All
+              <span class="hidden lg:inline">Download All</span>
             </UButton>
             <UButton
               icon="i-heroicons-eye"
+              aria-label="Open Share"
               color="neutral"
               variant="outline"
               :to="shareLink || undefined"
               :disabled="!shareLink"
               target="_blank"
             >
-              Open Share
+              <span class="hidden lg:inline">Open Share</span>
             </UButton>
             <UButton
               icon="i-heroicons-arrow-path"
+              aria-label="Refresh"
               color="primary"
               variant="solid"
               :loading="loading || generatingShareLink"
@@ -53,7 +57,7 @@
                 }
               "
             >
-              Refresh
+              <span class="hidden lg:inline">Refresh</span>
             </UButton>
           </div>
         </template>
@@ -87,7 +91,7 @@
               <div class="space-y-3">
                 <div>
                   <p class="text-xs font-black uppercase tracking-[0.2em] text-primary-500">
-                    Share Preview Lab
+                    Share preview
                   </p>
                   <h1
                     class="text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-white"
@@ -96,7 +100,7 @@
                   </h1>
                 </div>
                 <p class="max-w-2xl text-sm text-gray-600 dark:text-gray-400">
-                  Compare cinematic story, square, and post exports side-by-side before sharing.
+                  Pick a layout, then save or share the image you like best.
                 </p>
               </div>
 
@@ -110,7 +114,8 @@
                   <UInput
                     :model-value="shareLink"
                     readonly
-                    :ui="{ base: 'font-medium' }"
+                    class="w-full"
+                    :ui="{ base: 'font-medium pe-24' }"
                     @focus="selectInput"
                   >
                     <template #trailing>
@@ -202,9 +207,6 @@
                     <h2 class="text-lg font-bold text-gray-900 dark:text-white">
                       {{ item.label }}
                     </h2>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ item.meta }}
-                    </p>
                   </div>
 
                   <div class="flex items-center gap-2">
@@ -237,6 +239,8 @@
                 <UInput
                   :model-value="absoluteUrl(item.url)"
                   readonly
+                  class="w-full"
+                  :aria-label="`${item.label} image link`"
                   :ui="{ base: 'text-xs' }"
                   @focus="selectInput"
                 />
@@ -346,7 +350,6 @@
 
     return previewVariants.map((item) => ({
       ...item,
-      meta: `${selectedRatio.value.toUpperCase()} • style=${item.style} • variant=${item.variant}`,
       url: buildImageUrl(item.style, item.variant, selectedRatio.value),
       storyPreviewUrl: buildImageUrl(item.style, item.variant, 'story'),
       previewClass: item.transparent ? checkerboardClass : '',
@@ -370,7 +373,7 @@
   }
 
   function absoluteUrl(path: string) {
-    const siteUrl = config.public.siteUrl || 'http://localhost:3000'
+    const siteUrl = (config.public.siteUrl || 'http://localhost:3000').replace(/\/$/, '')
     return `${siteUrl}${path}`
   }
 

@@ -12,6 +12,7 @@
             </ClientOnly>
             <UButton
               v-if="activePlan"
+              aria-label="Share"
               color="neutral"
               variant="outline"
               size="sm"
@@ -27,6 +28,7 @@
             </UButton>
             <UButton
               v-if="activePlan"
+              aria-label="My Plans"
               color="neutral"
               variant="outline"
               size="sm"

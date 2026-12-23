@@ -926,7 +926,7 @@
                     v-for="(indicator, idx) in getSkillIndicators(message)"
                     :key="idx"
                     :text="indicator.tooltip"
-                    :popper="{ placement: 'top' }"
+                    :content="{ side: 'top' }"
                   >
                     <UBadge
                       color="neutral"

@@ -5,6 +5,7 @@
       <div class="flex items-center justify-between">
         <h3 class="text-xl font-semibold">What are you training for?</h3>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -47,6 +48,7 @@
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-3">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -59,6 +61,7 @@
           <h3 class="text-xl font-semibold">Select your target event</h3>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -179,6 +182,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -193,6 +197,7 @@
           </h3>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -510,6 +515,7 @@
 </template>
 
 <script setup lang="ts">
+  const { distanceUnit, eventDistanceValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
     hideApproach?: boolean
@@ -661,7 +667,7 @@
 
   function formatDistance(event: { distance?: number | null }) {
     const distance = event.distance ?? props.goal?.distance
-    return distance == null ? 'N/A' : `${distance} km`
+    return distance == null ? 'N/A' : `${eventDistanceValue(distance)} ${distanceUnit.value}`
   }
 
   // Proxy to handle unified date input in Step 3

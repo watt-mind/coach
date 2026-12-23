@@ -76,6 +76,7 @@
       <div class="flex items-center border-l border-gray-100 dark:border-gray-800 ml-2 pl-2 gap-1">
         <UTooltip :text="t('invite_link_copy_url', 'Copy Join URL')">
           <UButton
+            :aria-label="t('invite_link_copy_url', 'Copy Join URL')"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-link"
@@ -89,6 +90,7 @@
         </UTooltip>
         <UTooltip :text="t('invite_link_show_qr', 'Show QR Code')">
           <UButton
+            :aria-label="t('invite_link_show_qr', 'Show QR Code')"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-qr-code"
@@ -102,6 +104,7 @@
         </UTooltip>
         <UTooltip :text="t('invite_link_copy_code', 'Copy Code Only')">
           <UButton
+            :aria-label="t('invite_link_copy_code', 'Copy Code Only')"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-clipboard"

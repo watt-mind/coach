@@ -219,6 +219,7 @@
         />
         <UTooltip v-if="canInteract" text="Ask AI about athlete">
           <UButton
+            aria-label="Ask AI about athlete"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-chat-bubble-left-right"
