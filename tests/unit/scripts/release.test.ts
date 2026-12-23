@@ -3,7 +3,7 @@ import { parse } from 'yaml'
 import type { ReleaseConfig } from '../../../scripts/deploy/config'
 import { finishStack, prepareStack, traefikLabels } from '../../../scripts/deploy/convert'
 import { readSettings, writeSettings } from '../../../scripts/deploy/dokploy'
-import { Release } from '../../../scripts/deploy/release'
+import { Release, imagesToTag } from '../../../scripts/deploy/release'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -53,8 +53,8 @@ const converted = {
 describe('a release', () => {
   it('starts the idle copy, switches, and stops the previous one', async () => {
     const { state, release } = fakeStack(converted)
-    expect(await release.release(A)).toEqual({ commit: A, previous: undefined })
-    expect(await release.release(B)).toEqual({ commit: B, previous: A })
+    await release.release(A)
+    await release.release(B)
 
     expect(state.env).toMatchObject({
       ACTIVE_COLOR: 'green',
@@ -88,7 +88,8 @@ describe('a release', () => {
     await release.release(B)
     await expect(release.release(C)).rejects.toThrow('Visitors were not affected')
     expect(state.env.BLUE_TAG).toBe(`sha-${A}`)
-    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+    await release.rollback()
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', BLUE_TAG: `sha-${A}` })
   })
 
   it('goes back when the site fails after the switch', async () => {
@@ -122,7 +123,8 @@ describe('a rollback', () => {
     const { state, release } = fakeStack(converted)
     await release.release(A)
     await release.release(B)
-    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+    await release.rollback()
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', BLUE_TAG: `sha-${A}` })
     expect(state.env).toMatchObject({
       ACTIVE_COLOR: 'blue',
       BLUE_REPLICAS: '1',
@@ -144,6 +146,20 @@ describe('a rollback', () => {
     state.env.LEGACY_TAG = ''
     await expect(release.rollback()).rejects.toThrow('no previous version')
     expect(state.env.ACTIVE_COLOR).toBe('blue')
+  })
+})
+
+describe('the branch tags', () => {
+  it('stay where they are while the old service still runs on them', async () => {
+    const { state, release } = fakeStack(converted)
+    await release.release(A)
+    expect(imagesToTag(state.env)).toEqual({ commit: A, previous: '', branch: false })
+    await release.release(B)
+    expect(imagesToTag(state.env)).toEqual({ commit: B, previous: A, branch: false })
+
+    state.env.LEGACY_TAG = ''
+    await release.rollback()
+    expect(imagesToTag(state.env)).toEqual({ commit: A, previous: B, branch: true })
   })
 })
 
@@ -236,6 +252,35 @@ describe('the conversion', () => {
     const { app: _app, ...others } = after.services
     expect(parse(finishStack(composeFile, config)).services).toEqual(others)
     expect(() => finishStack(liveStack, config)).toThrow('not converted')
+  })
+
+  it('keeps the app reachable when Dokploy had added the network for a domain', () => {
+    const bare = liveStack
+      .replace('    networks: [dokploy-network]\n', '')
+      .replace(/networks:\n {2}dokploy-network:\n {4}external: true\n/, '')
+    const stack = parse(prepareStack(bare, 'stack', config).composeFile)
+    for (const name of ['app', 'app-blue', 'app-green']) {
+      expect(stack.services[name].networks).toEqual(['dokploy-network'])
+    }
+    expect(stack.networks['dokploy-network']).toEqual({ external: true })
+  })
+
+  it('lets the runner follow the visitors of a private site, without opening it', () => {
+    const closed = { ...config, checkMiddlewares: [] }
+    for (const [copy, priority] of [
+      ['legacy', '150'],
+      ['blue', '1${BLUE_PRIORITY}']
+    ] as const) {
+      const labels = traefikLabels('stack', copy, closed)
+      const id = `traefik.http.routers.stack-${copy}`
+      expect(labels).toContain(`${id}-visitor.priority=${priority}`)
+      expect(labels).toContain(
+        `${id}-visitor.rule=Host(\`example.com\`) && Header(\`X-Release-Check\`, \`visitor\`) && (Path(\`/api/health\`) || Path(\`/login\`))`
+      )
+      expect(labels).toContain(`${id}-0.middlewares=only-proxy@file`)
+      expect(labels.some((label) => label.startsWith(`${id}-visitor.middlewares`))).toBe(false)
+    }
+    expect(traefikLabels('stack', 'blue', config).join()).not.toContain('-visitor.')
   })
 
   it('does not quote the stack file in an error', () => {

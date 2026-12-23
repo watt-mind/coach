@@ -43,6 +43,27 @@ export function settingsFor(active: Active, workerTag: string): Record<string, s
   }
 }
 
+/**
+ * The images to protect from the clean-up. `branch` says if the branch tag may move too: not
+ * until `finish`, because the old service and its worker run on that tag, and Swarm looks it up
+ * again at every deployment. Moving it would restart them on the new version, with no way back.
+ */
+export function imagesToTag(settings: Record<string, string>) {
+  const active = settings.ACTIVE_COLOR
+  if (!isColor(active)) return { commit: '', previous: '', branch: false }
+  return {
+    commit: commitOf(settings[key(active, 'TAG')]) ?? '',
+    previous: commitOf(settings[key(other(active), 'TAG')]) ?? '',
+    branch: !settings.LEGACY_TAG
+  }
+}
+
+export function writeOutputs(settings: Record<string, string>) {
+  if (!process.env.GITHUB_OUTPUT) return
+  const lines = Object.entries(imagesToTag(settings)).map(([name, value]) => `${name}=${value}\n`)
+  appendFileSync(process.env.GITHUB_OUTPUT, lines.join(''))
+}
+
 /** The tag is `sha-<commit>`, or a branch name for the version from before the conversion. */
 const commitOf = (tag: string | undefined) => tag?.match(/^sha-([0-9a-f]{40})$/)?.[1]
 
@@ -122,7 +143,6 @@ export class Release {
       throw new Error('ATTENTION: the version from before the conversion does not answer.')
     }
     await this.stop(active)
-    return { commit: undefined, previous: commitOf(settings[key(active, 'TAG')]) }
   }
 
   private async moveTo(
@@ -186,10 +206,6 @@ export class Release {
     if (isColor(active)) {
       await sleep(this.timing.drainMs)
       await this.stop(active)
-    }
-    return {
-      commit,
-      previous: commitOf(isColor(active) ? settings[key(active, 'TAG')] : settings.LEGACY_TAG)
     }
   }
 
@@ -258,8 +274,10 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 export function askSite(config: ReleaseConfig): Ask {
   const host = config.hosts[0]!
+  const asVisitor = config.checkMiddlewares ? 'visitor' : undefined
   return (path, color) =>
     new Promise((resolve, reject) => {
+      const check = color ?? asVisitor
       const request = https.get(
         {
           host: config.connectTo ?? host,
@@ -271,7 +289,7 @@ export function askSite(config: ReleaseConfig): Ask {
           headers: {
             host,
             'user-agent': 'coach-watts-release-check',
-            ...(color ? { [CHECK_HEADER]: color } : {})
+            ...(check ? { [CHECK_HEADER]: check } : {})
           }
         },
         (response) => {
@@ -292,31 +310,30 @@ async function main() {
   const apiKey = process.env.DOKPLOY_API_KEY
   if (!apiKey) throw new Error('DOKPLOY_API_KEY is not set for this GitHub environment.')
 
-  const release = new Release(
-    new Dokploy({ url: config.dokployUrl, apiKey, composeId: config.composeId }),
-    askSite(config),
-    {
-      pollMs: 2_000,
-      startMs: 10 * 60_000,
-      switchMs: 2 * 60_000,
-      watchMs: 30_000,
-      drainMs: (config.drainSeconds ?? 60) * 1_000
-    }
-  )
+  const dokploy = new Dokploy({ url: config.dokployUrl, apiKey, composeId: config.composeId })
+  const release = new Release(dokploy, askSite(config), {
+    pollMs: 2_000,
+    startMs: 10 * 60_000,
+    switchMs: 2 * 60_000,
+    watchMs: 30_000,
+    drainMs: (config.drainSeconds ?? 60) * 1_000
+  })
 
   const [action, commit] = process.argv.slice(2)
   if (action === 'status') return release.status()
   if (action !== 'release' && action !== 'rollback') {
     throw new Error('Use: release <commit>, rollback or status.')
   }
-  const result =
-    action === 'release' ? await release.release(commit ?? '') : await release.rollback()
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      `commit=${result.commit ?? ''}\nprevious=${result.previous ?? ''}\n`
-    )
+  if (action === 'release') await release.release(commit ?? '')
+  else await release.rollback()
+
+  // The release is done: a problem with this last question must not report it as failed.
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const stack = await dokploy.read().catch(() => null)
+    if (stack) return writeOutputs(readSettings(stack.env))
+    await sleep(3_000)
   }
+  console.log('::warning::Dokploy did not answer, so the images were not tagged.')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

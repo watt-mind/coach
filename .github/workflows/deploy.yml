@@ -155,6 +155,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Convert the stack (${{ inputs.action }})
+        id: convert
         if: env.ACTION == 'prepare' || env.ACTION == 'finish'
         env:
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
@@ -181,25 +182,31 @@ jobs:
           fi
 
       # The weekly image clean-up deletes old commits but keeps named tags, so
-      # these keep the version that serves and the one a rollback needs.
+      # these keep the version that serves and the one a rollback needs. The
+      # branch tag stays until `finish`, because the old service runs on it.
       - name: Tag the active and the previous image
-        if: steps.blue-green.outputs.commit != ''
+        if: steps.blue-green.outputs.commit != '' || steps.convert.outputs.commit != ''
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           BRANCH_TAG: ${{ github.ref_name }}
           IS_MASTER: ${{ github.ref == 'refs/heads/master' }}
-          COMMIT: ${{ steps.blue-green.outputs.commit }}
-          PREVIOUS: ${{ steps.blue-green.outputs.previous }}
+          COMMIT: ${{ steps.blue-green.outputs.commit || steps.convert.outputs.commit }}
+          PREVIOUS: ${{ steps.blue-green.outputs.previous || steps.convert.outputs.previous }}
+          MOVE_BRANCH: ${{ steps.blue-green.outputs.branch || steps.convert.outputs.branch }}
         run: |
           set -euo pipefail
-          TAGS=(-t "${IMAGE}:${BRANCH_TAG}")
-          if [ "${IS_MASTER}" = "true" ]; then
-            TAGS+=(-t "${IMAGE}:latest")
-          fi
-          if [ -n "${PREVIOUS}" ]; then
-            docker buildx imagetools create -t "${IMAGE}:${BRANCH_TAG}-previous" "${IMAGE}:sha-${PREVIOUS}"
+          TAGS=(-t "${IMAGE}:${BRANCH_TAG}-active")
+          if [ "${MOVE_BRANCH}" = "true" ]; then
+            TAGS+=(-t "${IMAGE}:${BRANCH_TAG}")
+            if [ "${IS_MASTER}" = "true" ]; then
+              TAGS+=(-t "${IMAGE}:latest")
+            fi
           fi
           docker buildx imagetools create "${TAGS[@]}" "${IMAGE}:sha-${COMMIT}"
+          if [ -n "${PREVIOUS}" ]; then
+            docker buildx imagetools create -t "${IMAGE}:${BRANCH_TAG}-previous" "${IMAGE}:sha-${PREVIOUS}" ||
+              echo "::warning::The previous image is gone, so a rollback needs a new build."
+          fi
 
       # Registry-side retag of the image the build job pushed: no layers move.
       - name: Tag image for ${{ github.ref_name }}

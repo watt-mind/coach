@@ -14,7 +14,10 @@ export interface ReleaseConfig {
   certResolver: string
   tlsOptions?: string
   middlewares: string[]
-  /** Middlewares of the check route. The default is the same as for visitors. */
+  /**
+   * Middlewares of the check routes, for a site that the runner may not open as a visitor.
+   * If set, each copy also gets a check route that follows the visitors at a switch.
+   */
   checkMiddlewares?: string[]
   /** Address to connect to when the public name does not resolve for the runner. */
   connectTo?: string
