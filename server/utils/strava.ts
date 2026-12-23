@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -49,6 +50,25 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
   if (!response.ok) {
     const errorText = await response.text()
     console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
+
+    if (response.status === 400 || response.status === 401) {
+      throw new IntegrationAuthError({
+        provider: 'strava',
+        integrationId: integration.id,
+        statusCode: response.status,
+        message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
+      })
+    }
+
+    if (response.status >= 500) {
+      throw new IntegrationProviderError({
+        provider: 'strava',
+        integrationId: integration.id,
+        statusCode: response.status,
+        message: `Strava token refresh unavailable (Status ${response.status})`
+      })
+    }
+
     throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
   }
 

@@ -2,13 +2,18 @@ import type { Integration } from '@prisma/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../../server/utils/integration-errors'
+import {
   fetchStravaActivityDetails,
   fetchStravaActivityStreams,
+  refreshStravaToken,
   StravaStreamsError
 } from '../../../../server/utils/strava'
 
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { integration: { updateMany: vi.fn() } }
+  prisma: { integration: { update: vi.fn(), updateMany: vi.fn() } }
 }))
 
 const integration = {
@@ -152,5 +157,69 @@ describe('Strava activity details', () => {
     )
     expect(errorLog).toHaveBeenCalledWith('Strava API error:', '[HTML body omitted]')
     errorLog.mockRestore()
+  })
+})
+
+describe('Strava token refresh', () => {
+  const stored = { ...integration, refreshToken: 'test-refresh' } as Integration
+
+  beforeEach(() => {
+    vi.stubEnv('STRAVA_CLIENT_ID', 'client-id')
+    vi.stubEnv('STRAVA_CLIENT_SECRET', 'client-secret')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(prisma.integration.update).mockReset()
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  async function refreshFailure(status: number) {
+    fetchMock.mockResolvedValue(failure(status))
+    const error = await refreshStravaToken(stored).catch((error: unknown) => error)
+    expect(prisma.integration.update).not.toHaveBeenCalled()
+    expect(prisma.integration.updateMany).not.toHaveBeenCalled()
+    return error
+  }
+
+  it.each([503, 597])('classifies %i as a provider error', async (status) => {
+    const error = await refreshFailure(status)
+    expect(error).toBeInstanceOf(IntegrationProviderError)
+    expect(error).toMatchObject({ provider: 'strava', statusCode: status })
+  })
+
+  it.each([400, 401])('classifies %i as an authorization error', async (status) => {
+    const error = await refreshFailure(status)
+    expect(error).toBeInstanceOf(IntegrationAuthError)
+    expect(error).toMatchObject({
+      provider: 'strava',
+      statusCode: status,
+      message: expect.stringContaining('reconnect Strava')
+    })
+  })
+
+  it.each([403, 429])('leaves %i unclassified', async (status) => {
+    const error = await refreshFailure(status)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(IntegrationAuthError)
+    expect(error).not.toBeInstanceOf(IntegrationProviderError)
+  })
+
+  it('stores the new tokens after a successful refresh', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ access_token: 'new-a', refresh_token: 'new-r', expires_at: 2_000_000_000 })
+      )
+    )
+    await refreshStravaToken(stored)
+    expect(prisma.integration.update).toHaveBeenCalledWith({
+      where: { id: 'integration-1' },
+      data: {
+        accessToken: 'new-a',
+        refreshToken: 'new-r',
+        expiresAt: new Date(2_000_000_000 * 1000)
+      }
+    })
   })
 })
