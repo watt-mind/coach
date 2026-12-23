@@ -1120,3 +1120,16 @@ describe('planningTools', () => {
     })
   })
 })
+
+describe('planned workout duration bounds', () => {
+  it.each(['create_planned_workout', 'update_planned_workout'] as const)(
+    '%s rejects impossible durations',
+    (name) => {
+      const tool = planningTools('user-1', 'UTC', {} as any)[name] as any
+      const field = tool.inputSchema.shape.duration_minutes
+
+      for (const value of [0, -30, 1441, 45.5]) expect(field.safeParse(value).success).toBe(false)
+      expect(field.safeParse(90).success).toBe(true)
+    }
+  )
+})

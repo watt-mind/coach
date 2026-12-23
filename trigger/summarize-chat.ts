@@ -187,26 +187,6 @@ export const summarizeChatTask = task({
       })
     }
 
-    // 4. Update ChatRoom metadata and name
-    if (summarizedNewMessages) {
-      metadata.historySummary = summary
-      const lastMsg = messages[messages.length - 1]
-      if (lastMsg) {
-        metadata.lastSummarizedMessageId = lastMsg.id
-      }
-      metadata.summarizedCount = (metadata.summarizedCount || 0) + messages.length
-      metadata.lastSummarizedAt = new Date().toISOString()
-      metadata.lastSummarizedTokenEstimate = estimatedNewTokens
-    }
-
-    if (newTitle) {
-      const lastMsg = messages[messages.length - 1]
-      metadata.titleGeneratedAt = new Date().toISOString()
-      if (lastMsg) {
-        metadata.titleGeneratedMessageId = lastMsg.id
-      }
-    }
-
     const existingMemories = await userMemoryService.listMemories({ userId })
     const memoryExtraction = await extractMemoryCandidatesFromConversation({
       userId,
@@ -221,20 +201,71 @@ export const summarizeChatTask = task({
       entityId: roomId
     })
 
+    // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile
+    const written = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${roomId} FOR UPDATE`
+
+      const room = await tx.chatRoom.findUnique({
+        where: { id: roomId },
+        select: { metadata: true }
+      })
+      if (!room) return false
+
+      // An edit rewrites a user message and discards everything after it.
+      const current = await tx.chatMessage.findMany({
+        where: { id: { in: messages.map((m) => m.id) } },
+        select: { id: true, content: true }
+      })
+      const currentContent = new Map(current.map((m) => [m.id, m.content]))
+      const nextMetadata = { ...((room.metadata as any) || {}) }
+      const changed =
+        nextMetadata.lastSummarizedMessageId !== lastId ||
+        messages.some(
+          (m) =>
+            !currentContent.has(m.id) ||
+            (m.senderId !== 'ai_agent' && currentContent.get(m.id) !== m.content)
+        )
+      if (changed) return false
+
+      const lastMsg = messages[messages.length - 1]
+      if (summarizedNewMessages) {
+        nextMetadata.historySummary = summary
+        if (lastMsg) {
+          nextMetadata.lastSummarizedMessageId = lastMsg.id
+        }
+        nextMetadata.summarizedCount = (nextMetadata.summarizedCount || 0) + messages.length
+        nextMetadata.lastSummarizedAt = new Date().toISOString()
+        nextMetadata.lastSummarizedTokenEstimate = estimatedNewTokens
+      }
+
+      if (newTitle) {
+        nextMetadata.titleGeneratedAt = new Date().toISOString()
+        if (lastMsg) {
+          nextMetadata.titleGeneratedMessageId = lastMsg.id
+        }
+      }
+
+      await tx.chatRoom.update({
+        where: { id: roomId },
+        data: {
+          metadata: nextMetadata,
+          name: newTitle || undefined
+        }
+      })
+      return true
+    })
+
+    if (!written) {
+      logger.info(`Conversation in room ${roomId} changed during summarization, discarding result`)
+      return { success: false, reason: 'conversation_changed' }
+    }
+
     if (memoryExtraction.candidates.length > 0) {
       await userMemoryService.saveMemoryCandidates({
         userId,
         candidates: memoryExtraction.candidates
       })
     }
-
-    await prisma.chatRoom.update({
-      where: { id: roomId },
-      data: {
-        metadata,
-        name: newTitle || undefined
-      }
-    })
 
     logger.info(`Successfully processed room ${roomId}`)
     return { success: true, summary, newTitle }

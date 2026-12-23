@@ -6,6 +6,7 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 
 const { db, tx } = vi.hoisted(() => {
   const tx = {
+    $queryRaw: vi.fn(),
     chatTurn: { findFirst: vi.fn(), deleteMany: vi.fn() },
     chatMessage: {
       findUnique: vi.fn(),

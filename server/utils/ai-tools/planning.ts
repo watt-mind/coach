@@ -1040,7 +1040,12 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       title: z.string(),
       description: z.string().optional(),
       type: z.string().describe('Sport type (Ride, Run, Swim, etc)'),
-      duration_minutes: z.number().describe('Planned duration in minutes'),
+      duration_minutes: z
+        .number()
+        .int()
+        .positive()
+        .max(1440)
+        .describe('Planned duration in minutes'),
       tss: z.number().optional().describe('Planned TSS'),
       intensity: z
         .string()
@@ -1214,7 +1219,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       title: z.string().optional(),
       description: z.string().optional(),
       type: z.string().optional(),
-      duration_minutes: z.number().optional(),
+      duration_minutes: z.number().int().positive().max(1440).optional(),
       tss: z.number().optional(),
       generate_structure: z
         .boolean()
