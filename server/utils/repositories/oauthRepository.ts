@@ -226,6 +226,14 @@ export const oauthRepository = {
     return secret
   },
 
+  async isPublicClient(clientId: string) {
+    const app = await prisma.oAuthApp.findUnique({
+      where: { clientId },
+      select: { isPublicClient: true }
+    })
+    return app?.isPublicClient ?? false
+  },
+
   async verifyClient(clientId: string, clientSecret: string) {
     const app = await prisma.oAuthApp.findUnique({
       where: { clientId }
@@ -480,15 +488,17 @@ export const oauthRepository = {
     })
   },
 
-  async revokeToken(token: string) {
-    const byAccess = await prisma.oAuthToken.findUnique({ where: { accessToken: token } })
-    if (byAccess) {
-      return prisma.oAuthToken.delete({ where: { id: byAccess.id } })
-    }
-    const byRefresh = await prisma.oAuthToken.findUnique({ where: { refreshToken: token } })
-    if (byRefresh) {
-      return prisma.oAuthToken.delete({ where: { id: byRefresh.id } })
-    }
-    return null
+  /**
+   * Revokes an access or refresh token. With a clientId, only a token issued to that
+   * client is revoked.
+   */
+  async revokeToken(token: string, clientId?: string) {
+    const include = { app: { select: { clientId: true } } }
+    const found =
+      (await prisma.oAuthToken.findUnique({ where: { accessToken: token }, include })) ??
+      (await prisma.oAuthToken.findUnique({ where: { refreshToken: token }, include }))
+
+    if (!found || (clientId && found.app.clientId !== clientId)) return null
+    return prisma.oAuthToken.delete({ where: { id: found.id } })
   }
 }
