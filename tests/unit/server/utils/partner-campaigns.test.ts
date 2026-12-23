@@ -166,7 +166,7 @@ describe('partner campaigns', () => {
       ['the original grant still active', free, grant('PRO'), 'PRO']
     ])('returns current access with %s', async (_name, user, activeGrant, tier) => {
       const startsAt = new Date('2026-01-01T00:00:00.000Z')
-      const endsAt = new Date('2026-03-01T00:00:00.000Z')
+      const endsAt = new Date('2099-03-01T00:00:00.000Z')
       vi.mocked(prisma.user.findUnique).mockResolvedValue(user as any)
       vi.mocked(prisma.partnerCampaign.findUnique).mockResolvedValue(baseCampaign)
       vi.mocked(prisma.partnerCampaignRedemption.findUnique).mockResolvedValue({
@@ -187,6 +187,28 @@ describe('partner campaigns', () => {
       })
       expect(prisma.$transaction).not.toHaveBeenCalled()
     })
+  })
+
+  it('gives no access date for a redemption that is over (CW-1163)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null,
+      trialEndsAt: null
+    } as any)
+    vi.mocked(prisma.partnerCampaign.findUnique).mockResolvedValue(baseCampaign)
+    vi.mocked(prisma.partnerCampaignRedemption.findUnique).mockResolvedValue({
+      grantedTier: 'PRO',
+      startsAt: new Date(Date.now() - 2 * 86_400_000),
+      endsAt: new Date(Date.now() - 86_400_000)
+    } as any)
+    vi.mocked(prisma.partnerCampaignRedemption.findFirst).mockResolvedValue(null)
+
+    const result = await redeemPartnerCampaign('user-1', 'skool4cyclists')
+
+    expect(result.redemption.endsAt).toBeNull()
+    expect(result.message).toContain('has ended')
   })
 
   it('redeems without touching Stripe subscription fields', async () => {
