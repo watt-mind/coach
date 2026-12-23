@@ -185,6 +185,17 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   }
 }
 
+async function refreshFueling(userId: string, dates: Date[], action: string) {
+  try {
+    if (!(await isNutritionTrackingEnabled(userId))) return
+    for (const date of dates) {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+    }
+  } catch (err) {
+    console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
+  }
+}
+
 export async function updatePlannedWorkoutForUser(userId: string, workoutId: string, body: any) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId)
   if (!existing) {
@@ -261,15 +272,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
-  try {
-    if (await isNutritionTrackingEnabled(userId)) {
-      await metabolicService.calculateFuelingPlanForDate(userId, forcedDate || updated.date, {
-        persist: true
-      })
-    }
-  } catch (err) {
-    console.error('[PlannedWorkoutUpdate] Failed to trigger regeneration:', err)
-  }
+  const newDate = forcedDate || updated.date
+  // A moved workout changes the targets of the day it left as well as the day it landed on.
+  const leftDate =
+    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
+  await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
   const workoutDoc = await buildWorkoutDoc(userId, updated, body)
@@ -392,6 +399,10 @@ export async function movePlannedWorkoutForUser(
       data: { date: targetDate }
     })
   })
+
+  if (sourceWorkout.date.getTime() !== targetDate.getTime()) {
+    await refreshFueling(userId, [targetDate, sourceWorkout.date], 'Move')
+  }
 
   return { success: true }
 }
