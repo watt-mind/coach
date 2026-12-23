@@ -27,8 +27,12 @@ function buildQuotaReply(data: {
 }
 
 export default defineEventHandler(async (event) => {
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET
+  if (!expectedSecret) {
+    console.error('[Telegram] TELEGRAM_WEBHOOK_SECRET is not set, so every message is rejected')
+  }
   const secretToken = getHeader(event, 'x-telegram-bot-api-secret-token')
-  if (secretToken !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+  if (!expectedSecret || secretToken !== expectedSecret) {
     throw createError({ statusCode: 403, message: 'Invalid secret token' })
   }
 
@@ -60,28 +64,36 @@ export default defineEventHandler(async (event) => {
         shareToken.expiresAt &&
         new Date() < shareToken.expiresAt
       ) {
-        // Create/Update Integration
-        await prisma.integration.upsert({
-          where: {
-            userId_provider: {
-              userId: shareToken.userId,
-              provider: 'telegram'
+        // A chat answers for one account: the latest link replaces any earlier one.
+        await prisma.$transaction([
+          prisma.integration.deleteMany({
+            where: {
+              provider: 'telegram',
+              externalUserId: chatId,
+              userId: { not: shareToken.userId }
             }
-          },
-          create: {
-            userId: shareToken.userId,
-            provider: 'telegram',
-            externalUserId: chatId,
-            accessToken: 'valid', // Placeholder
-            ingestWorkouts: false
-          },
-          update: {
-            externalUserId: chatId
-          }
-        })
-
-        // Cleanup token
-        await prisma.shareToken.delete({ where: { token } })
+          }),
+          prisma.integration.upsert({
+            where: {
+              userId_provider: {
+                userId: shareToken.userId,
+                provider: 'telegram'
+              }
+            },
+            create: {
+              userId: shareToken.userId,
+              provider: 'telegram',
+              externalUserId: chatId,
+              accessToken: 'valid', // Placeholder
+              ingestWorkouts: false
+            },
+            update: {
+              externalUserId: chatId
+            }
+          }),
+          // Cleanup token
+          prisma.shareToken.delete({ where: { token } })
+        ])
 
         await sendTelegramMessage(
           chatId,
