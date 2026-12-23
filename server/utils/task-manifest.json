@@ -106,6 +106,13 @@
     "id": "summarize-chat"
   },
   {
+    "id": "recover-stale-email-deliveries-cron",
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "trial-ending-reminder-cron",
     "schedule": {
       "cron": "0 9 * * *",

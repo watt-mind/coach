@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { recoverStaleEmailDeliveriesCron } from '../../../trigger/recover-stale-email-deliveries'
+import { EmailDeliveryService } from '../../../server/utils/services/emailDeliveryService'
+
+const db = vi.hoisted(() => ({ rows: [] as any[] }))
+const send = vi.hoisted(() => vi.fn())
+
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  task: (definition: any) => definition,
+  logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}))
+vi.mock('../../../server/utils/email', () => ({ getResend: () => ({ emails: { send } }) }))
+vi.mock('../../../server/utils/db', () => {
+  const matches = (row: any, where: any) =>
+    Object.entries(where).every(([field, condition]: [string, any]) => {
+      if (condition === null || typeof condition !== 'object') return row[field] === condition
+      if ('in' in condition) return condition.in.includes(row[field])
+      if ('not' in condition) return row[field] !== condition.not
+      if ('lte' in condition) return row[field] <= condition.lte
+      return row[field] > condition.gt
+    })
+  const write = (row: any, data: any) => Object.assign(row, { updatedAt: new Date() }, data)
+  return {
+    prisma: {
+      emailDelivery: {
+        findUnique: async ({ where }: any) => {
+          const row = db.rows.find((item) => matches(item, where))
+          return row ? { ...row } : null
+        },
+        findMany: async ({ where }: any) =>
+          db.rows.filter((row) => matches(row, where)).map((row) => ({ ...row })),
+        updateMany: async ({ where, data }: any) => {
+          const selected = db.rows.filter((row) => matches(row, where))
+          selected.forEach((row) => write(row, data))
+          return { count: selected.length }
+        },
+        update: async ({ where, data }: any) => ({
+          ...write(
+            db.rows.find((row) => row.id === where.id),
+            data
+          )
+        })
+      }
+    }
+  }
+})
+
+const NOW = new Date('2026-12-23T12:00:00Z')
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+
+function seed(updatedAgo: number, createdAgo = updatedAgo) {
+  const row = {
+    id: `delivery-${db.rows.length}`,
+    status: 'SENDING',
+    toEmail: 'athlete@example.com',
+    subject: 'Hi',
+    htmlBody: '<p>Hi</p>',
+    errorCode: null,
+    createdAt: new Date(NOW.getTime() - createdAgo),
+    updatedAt: new Date(NOW.getTime() - updatedAgo)
+  }
+  db.rows.push(row)
+  return row
+}
+
+const run = () => (recoverStaleEmailDeliveriesCron as any).run()
+
+describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW })
+    vi.stubEnv('DISABLE_EMAILS', '')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.rows = []
+    // The provider returns the first result again for a key it already accepted.
+    const accepted = new Map<string, string>()
+    send.mockReset().mockImplementation(async (_email: any, { idempotencyKey }: any) => {
+      if (!accepted.has(idempotencyKey)) accepted.set(idempotencyKey, `provider-${accepted.size}`)
+      return { data: { id: accepted.get(idempotencyKey) }, error: null }
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('sends an interrupted delivery with its id as the idempotency key', async () => {
+    const row = seed(15 * MINUTE)
+
+    await expect(run()).resolves.toEqual({ success: true, expired: 0, sent: 1, failed: 0 })
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ to: 'athlete@example.com', html: '<p>Hi</p>' }),
+      { idempotencyKey: row.id }
+    )
+    expect(row).toMatchObject({ status: 'SENT', providerMessageId: 'provider-0' })
+  })
+
+  it('stores the original result when the provider had already accepted the email', async () => {
+    const row = seed(HOUR)
+    const first = await send({}, { idempotencyKey: row.id })
+
+    await run()
+
+    expect(row).toMatchObject({ status: 'SENT', providerMessageId: first.data.id })
+  })
+
+  it('leaves a delivery that was updated less than 15 minutes ago', async () => {
+    const row = seed(15 * MINUTE - 1, 30 * HOUR)
+
+    await run()
+
+    expect(send).not.toHaveBeenCalled()
+    expect(row.status).toBe('SENDING')
+  })
+
+  it.each([
+    [23 * HOUR - 1, 'SENT', null, 1],
+    [23 * HOUR, 'FAILED', 'STALE_SENDING_EXPIRED', 0]
+  ])('at an age of %i ms ends as %s', async (age, status, errorCode, calls) => {
+    const row = seed(HOUR, age)
+
+    await run()
+
+    expect(row).toMatchObject({ status, errorCode })
+    expect(send).toHaveBeenCalledTimes(calls)
+  })
+
+  it('sends once when two recoveries overlap', async () => {
+    seed(HOUR)
+
+    const results = await Promise.all([run(), run()])
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(results.map((result) => result.sent).sort()).toEqual([0, 1])
+  })
+
+  it('continues after a failed send', async () => {
+    const first = seed(HOUR)
+    const second = seed(HOUR)
+    send.mockResolvedValueOnce({ data: null, error: { message: 'down', statusCode: 500 } })
+
+    await expect(run()).resolves.toMatchObject({ sent: 1, failed: 1 })
+
+    expect(first).toMatchObject({ status: 'FAILED', errorMessage: 'down' })
+    expect(second.status).toBe('SENT')
+  })
+
+  it('sends an expired delivery only by hand and keeps its mark when that fails', async () => {
+    const row = seed(24 * HOUR)
+    await run()
+    await run()
+    expect(send).not.toHaveBeenCalled()
+
+    send.mockResolvedValueOnce({ data: null, error: { message: 'down', statusCode: 500 } })
+    await expect(EmailDeliveryService.dispatch(row.id)).rejects.toThrow('down')
+    expect(row).toMatchObject({ status: 'FAILED', errorCode: 'STALE_SENDING_EXPIRED' })
+
+    await EmailDeliveryService.dispatch(row.id)
+    expect(row).toMatchObject({ status: 'SENT', errorCode: null })
+  })
+
+  it('does nothing while emails are disabled', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    const row = seed(30 * HOUR)
+
+    await run()
+
+    expect(send).not.toHaveBeenCalled()
+    expect(row.status).toBe('SENDING')
+  })
+})
