@@ -29,7 +29,20 @@ function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase()
 }
 
-function normalizeMetricUnit(value: number, unit: string) {
+export class MeasurementUnitError extends Error {}
+
+function normalizeMetricUnit(value: number, unit: string, metricKey?: string) {
+  const normalized = convertUnit(value, unit)
+
+  // Weight is read as kilograms everywhere, so only mass units may be stored for it.
+  if (metricKey === 'weight' && normalized.unit !== 'kg') {
+    throw new MeasurementUnitError(`Unsupported unit for weight: ${unit}`)
+  }
+
+  return normalized
+}
+
+function convertUnit(value: number, unit: string) {
   const normalizedUnit = normalizeUnit(unit)
 
   if (['kg', 'kilogram', 'kilograms'].includes(normalizedUnit)) {
@@ -52,7 +65,7 @@ function normalizeMetricUnit(value: number, unit: string) {
     return { value: roundToTwoDecimals(value), unit: 'pct' }
   }
 
-  throw new Error(`Unsupported measurement unit: ${unit}`)
+  throw new MeasurementUnitError(`Unsupported measurement unit: ${unit}`)
 }
 
 function buildReferenceWhere(input: BodyMeasurementInput) {
@@ -160,7 +173,7 @@ export const bodyMeasurementService = {
   normalizeMetricUnit,
 
   async recordEntry(input: BodyMeasurementInput, client: Prisma.TransactionClient = prisma) {
-    const normalized = normalizeMetricUnit(input.value, input.unit)
+    const normalized = normalizeMetricUnit(input.value, input.unit, input.metricKey)
     const referenceWhere = buildReferenceWhere(input)
 
     if (referenceWhere) {

@@ -116,3 +116,29 @@ describe('recordWellnessMetrics explicit clears', () => {
     })
   })
 })
+
+describe('weight units', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  const input = {
+    userId: 'user-1',
+    recordedAt: new Date('2026-03-04'),
+    metricKey: 'weight',
+    value: 180,
+    source: 'manual_measurement'
+  }
+
+  it('refuses to persist a non-mass weight', async () => {
+    await expect(bodyMeasurementService.recordEntry({ ...input, unit: 'cm' })).rejects.toThrow(
+      'Unsupported unit for weight'
+    )
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it('stores pounds as kilograms', async () => {
+    await bodyMeasurementService.recordEntry({ ...input, unit: 'lb' })
+    expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ value: 81.65, unit: 'kg' })
+    })
+  })
+})

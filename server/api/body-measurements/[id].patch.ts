@@ -2,7 +2,10 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
-import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
+import {
+  bodyMeasurementService,
+  MeasurementUnitError
+} from '../../utils/services/bodyMeasurementService'
 
 const schema = z.object({
   recordedAt: z.string().optional(),
@@ -47,12 +50,20 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body.value !== undefined || body.unit !== undefined) {
-    const normalized = bodyMeasurementService.normalizeMetricUnit(
-      body.value ?? existing.value,
-      body.unit ?? existing.unit
-    )
-    updateData.value = normalized.value
-    updateData.unit = normalized.unit
+    try {
+      const normalized = bodyMeasurementService.normalizeMetricUnit(
+        body.value ?? existing.value,
+        body.unit ?? existing.unit,
+        existing.metricKey
+      )
+      updateData.value = normalized.value
+      updateData.unit = normalized.unit
+    } catch (error) {
+      if (error instanceof MeasurementUnitError) {
+        throw createError({ statusCode: 400, statusMessage: error.message })
+      }
+      throw error
+    }
   }
 
   if (body.displayName !== undefined) updateData.displayName = body.displayName
