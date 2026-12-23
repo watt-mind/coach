@@ -35,6 +35,8 @@ export type CanonicalWriteOptions = {
   refs?: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
   fallbackOrder?: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
   preservePlannedDuration?: number | null
+  /** Sport of the workout. Runs get a distance from their pace targets. */
+  workoutType?: string | null
   extra?: Record<string, unknown>
   /** Skip diagnostics rejection for message-only or partial envelope updates. */
   allowDiagnostics?: boolean
@@ -63,7 +65,8 @@ function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null)
 function computeMetrics(structure: unknown, options: CanonicalWriteOptions) {
   return computeStructuredWorkoutMetrics(structure, {
     refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
-    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe']
+    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
+    workoutType: options.workoutType
   })
 }
 
@@ -308,19 +311,21 @@ export async function writeCanonicalPlannedWorkoutStructure(
     tx?: DbClient
   }
 ) {
-  const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
   const client = options.tx || prisma
+  const previous = await client.plannedWorkout.findUnique({
+    where: { id: options.plannedWorkoutId },
+    select: { type: true, structuredWorkout: true }
+  })
+  options = { ...options, workoutType: options.workoutType ?? previous?.type }
+  const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (!metrics.distanceMeters) {
-    const previous = await client.plannedWorkout.findUnique({
-      where: { id: options.plannedWorkoutId },
-      select: { structuredWorkout: true }
-    })
-    if (computeMetrics(previous?.structuredWorkout, options).distanceMeters) {
-      data.distanceMeters = null
-    }
+  if (
+    !metrics.distanceMeters &&
+    computeMetrics(previous?.structuredWorkout, options).distanceMeters
+  ) {
+    data.distanceMeters = null
   }
 
   if (options.source === 'MANUAL_EDIT' && options.incrementRevision !== false) {
