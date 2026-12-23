@@ -10,7 +10,7 @@ import {
   normalizeStravaActivity
 } from '../strava'
 import { workoutRepository } from '../repositories/workoutRepository'
-import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
 import { linkWorkoutToMatchingPlannedWorkout } from '../planned-workout-linking'
 
@@ -282,7 +282,8 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       )
       return { handled: true, message: `Triggered ingestion for activity ${object_id}` }
     } else if (aspect_type === 'delete') {
-      return prisma.$transaction(async (tx) => {
+      let recalculateFrom: Date | null = null
+      const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
             userId_source_externalId: {
@@ -298,6 +299,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
         }
 
         if (!workout.isDuplicate) {
+          recalculateFrom = workout.date
           const duplicates = await tx.workout.findMany({
             where: { userId, duplicateOf: workout.id },
             include: { exercises: true }
@@ -314,6 +316,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           const survivor = ranked[0]
 
           if (survivor) {
+            if (survivor.date < workout.date) recalculateFrom = survivor.date
             await tx.workout.update({
               where: { id: survivor.id, userId },
               data: {
@@ -335,6 +338,15 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
         await tx.workout.delete({ where: { id: workout.id, userId } })
         return { handled: true, message: `Deleted workout ${workout.id}` }
       })
+
+      if (recalculateFrom) {
+        try {
+          await recalculateStressAfterDate(userId, recalculateFrom)
+        } catch (error) {
+          console.error('[StravaService] Failed to recalculate training load after delete:', error)
+        }
+      }
+      return result
     }
   } else if (object_type === 'athlete') {
     if (updates && updates.authorized === 'false') {

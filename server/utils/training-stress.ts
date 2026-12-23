@@ -274,6 +274,17 @@ export async function getInitialPMCValues(
     startATL = lastWellness.atl ?? 0
   }
 
+  // Rest days between that record and the first day of the range
+  const dayMs = 24 * 60 * 60 * 1000
+  const lastDay = Math.floor(Math.max(workoutDate, wellnessDate) / dayMs)
+  const firstDay = Math.floor(beforeDate.getTime() / dayMs)
+  if (lastDay > 0) {
+    for (let day = lastDay + 1; day < firstDay; day++) {
+      startCTL = calculateCTL(startCTL, 0)
+      startATL = calculateATL(startATL, 0)
+    }
+  }
+
   return {
     ctl: startCTL,
     atl: startATL
@@ -285,34 +296,8 @@ export async function getInitialPMCValues(
  * Used for backfilling historical data
  */
 export async function backfillPMCMetrics(userId: string): Promise<number> {
-  const { prisma } = await import('./db')
-
-  const workouts = await prisma.workout.findMany({
-    where: {
-      userId,
-      isDuplicate: false
-    },
-    orderBy: { date: 'asc' }
-  })
-
-  let ctl = 0
-  let atl = 0
-  let updated = 0
-
-  for (const workout of workouts) {
-    const tss = getStressScore(workout)
-    ctl = calculateCTL(ctl, tss)
-    atl = calculateATL(atl, tss)
-
-    await prisma.workout.update({
-      where: { id: workout.id },
-      data: { ctl, atl }
-    })
-
-    updated++
-  }
-
-  return updated
+  const { recalculateStressAfterDate } = await import('./calculate-workout-stress')
+  return recalculateStressAfterDate(userId, new Date(0))
 }
 
 /**

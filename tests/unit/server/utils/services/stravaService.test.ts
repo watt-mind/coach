@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { processStravaWebhookEvent } from '../../../../../server/utils/services/stravaService'
 
 const state = vi.hoisted(() => ({ rows: [] as any[], failAt: '', streams: new Set<string>() }))
@@ -56,7 +57,9 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {}
 }))
 vi.mock('../../../../../server/utils/planned-workout-linking', () => ({}))
-vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({}))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
+}))
 vi.mock('../../../../../trigger/utils/strava-stream-ingestion', () => ({}))
 
 const copy = (id: string, fields: Record<string, any> = {}) => ({
@@ -121,6 +124,22 @@ describe('Strava activity deletion duplicate promotion', () => {
     state.rows.push(copy('survivor', { plannedWorkoutId: 'existing-plan' }))
     await remove()
     expect(row('survivor').plannedWorkoutId).toBe('existing-plan')
+  })
+
+  it('recalculates training load from the earliest changed day, only for a counted copy', async () => {
+    vi.mocked(recalculateStressAfterDate).mockReset().mockRejectedValue(new Error('timeout'))
+    const [earlier, later] = [new Date('2026-03-01'), new Date('2026-03-02')]
+    row('primary').date = later
+    state.rows.push(copy('survivor', { date: earlier }))
+    const saved = structuredClone(state.rows)
+
+    expect(await remove()).toMatchObject({ handled: true })
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user', earlier]])
+
+    state.rows = saved
+    row('primary').isDuplicate = true
+    await remove()
+    expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
   })
 
   it('deletes a sole copy and handles missing/replayed events', async () => {
