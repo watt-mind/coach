@@ -55,12 +55,18 @@ export default defineEventHandler(async (event) => {
       // Verify Token
       const shareToken = await prisma.shareToken.findUnique({
         where: { token },
-        select: { userId: true, resourceType: true, expiresAt: true }
+        select: {
+          userId: true,
+          resourceType: true,
+          expiresAt: true,
+          user: { select: { deactivatedAt: true } }
+        }
       })
 
       if (
         shareToken &&
         shareToken.resourceType === 'TELEGRAM_LINK' &&
+        !shareToken.user?.deactivatedAt &&
         shareToken.expiresAt &&
         new Date() < shareToken.expiresAt
       ) {
@@ -132,12 +138,18 @@ export default defineEventHandler(async (event) => {
     where: {
       provider: 'telegram',
       externalUserId: chatId
-    }
+    },
+    include: { user: { select: { deactivatedAt: true } } }
   })
 
   if (!integration) {
     await sendTelegramMessage(chatId, 'Please link your account via the Dashboard first.')
     return { status: 'unauthorized' }
+  }
+
+  if (integration.user?.deactivatedAt) {
+    await sendTelegramMessage(chatId, 'This account has been deactivated.')
+    return { status: 'deactivated' }
   }
 
   const userId = integration.userId
