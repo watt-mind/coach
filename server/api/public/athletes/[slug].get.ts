@@ -1,7 +1,7 @@
 import { getServerSession } from '#auth'
 import { prisma } from '../../../utils/db'
 import type { AthletePublicSectionType } from '../../../../shared/public-presence'
-import { resolveAthletePublicProfile } from '../../../utils/public-presence'
+import { canViewPublicPage, resolveAthletePublicProfile } from '../../../utils/public-presence'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')
@@ -22,11 +22,12 @@ export default defineEventHandler(async (event) => {
       image: true,
       athleteProfileEnabled: true,
       athleteProfileSlug: true,
-      athletePublicPage: true
+      athletePublicPage: true,
+      visibility: true
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Athlete profile not found.' })
   }
 

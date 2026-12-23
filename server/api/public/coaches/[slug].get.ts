@@ -6,7 +6,7 @@ import {
   buildPublicPlanSummary,
   getPublicAuthorSummary
 } from '../../../utils/public-plan-response'
-import { resolveCoachPublicProfile } from '../../../utils/public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from '../../../utils/public-presence'
 
 function getVisibleSections(profile: any) {
   return [...(profile.sections || [])]
@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 

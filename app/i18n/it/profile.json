@@ -456,5 +456,9 @@
   "zones_header_min": "Min ({unit})",
   "zones_header_name": "Nome zona",
   "zones_title_hr": "Zone frequenza cardiaca",
-  "zones_title_power": "Zone di potenza"
+  "zones_title_power": "Zone di potenza",
+  "public_presence_offline_title": "Questa pagina è offline",
+  "public_presence_offline_description": "I visitatori non possono aprirla finché la visibilità del tuo profilo non è Pubblica. Con Privato o Solo follower la vedi soltanto tu. Questa impostazione vale sia per la pagina coach sia per quella atleta.",
+  "public_presence_offline_action": "Imposta la visibilità su Pubblica",
+  "public_presence_visibility_error": "Impossibile modificare la visibilità"
 }

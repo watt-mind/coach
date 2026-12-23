@@ -35,7 +35,8 @@ export default defineEventHandler(async (event) => {
       publicWebsiteUrl: normalizedProfile.settings.websiteUrl,
       publicSocialLinks: toPrismaNullableJsonValue(normalizedProfile.settings.socialLinks),
       publicCoachingBrand: normalizedProfile.settings.coachingBrand,
-      visibility: normalizedProfile.settings.visibility
+      // Only when the caller chose one; the normalized default would make the profile Private.
+      ...(body?.visibility ? { visibility: normalizedProfile.settings.visibility } : {})
     } as any,
     select: {
       visibility: true,

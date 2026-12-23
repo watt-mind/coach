@@ -454,5 +454,9 @@
   "zones_header_min": "Min ({unit})",
   "zones_header_name": "Zonenaam",
   "zones_title_hr": "Hartslagzones",
-  "zones_title_power": "Vermogenszones"
+  "zones_title_power": "Vermogenszones",
+  "public_presence_offline_title": "Deze pagina is offline",
+  "public_presence_offline_description": "Bezoekers kunnen de pagina pas openen als je profielzichtbaarheid op Openbaar staat. Bij Privé of Alleen volgers zie alleen jij de pagina. Deze instelling geldt voor zowel je coach- als je atletenpagina.",
+  "public_presence_offline_action": "Zichtbaarheid op Openbaar zetten",
+  "public_presence_visibility_error": "Zichtbaarheid wijzigen is niet gelukt"
 }

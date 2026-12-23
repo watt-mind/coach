@@ -471,5 +471,9 @@
   "missing_field_hrr_title": "Heart Rate Settings",
   "missing_field_hrr_desc": "Go to Sport Settings, open your default profile, and enter Max HR and Resting HR. If unsure, use 220 minus your age for Max HR and your morning resting pulse for Resting HR.",
   "missing_field_zones_title": "Training Zones",
-  "missing_field_zones_desc": "In Sport Settings, enter LTHR or Max HR on your default profile, then use Recalculate to generate heart rate zones."
+  "missing_field_zones_desc": "In Sport Settings, enter LTHR or Max HR on your default profile, then use Recalculate to generate heart rate zones.",
+  "public_presence_offline_title": "This page is offline",
+  "public_presence_offline_description": "Visitors cannot open it until your profile visibility is Public. Private and Followers Only keep it visible to you alone. This setting applies to both your coach and athlete pages.",
+  "public_presence_offline_action": "Set visibility to Public",
+  "public_presence_visibility_error": "Could not change visibility"
 }

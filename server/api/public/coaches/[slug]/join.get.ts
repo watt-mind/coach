@@ -1,7 +1,7 @@
 import { getServerSession } from '#auth'
 import { prisma } from '../../../../utils/db'
 import { coachingRepository } from '../../../../utils/repositories/coachingRepository'
-import { resolveCoachPublicProfile } from '../../../../utils/public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from '../../../../utils/public-presence'
 import { buildCoachJoinExperience } from '../../../../utils/public-join'
 
 export default defineEventHandler(async (event) => {
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 

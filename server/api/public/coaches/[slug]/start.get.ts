@@ -1,7 +1,7 @@
 import { getServerSession } from '#auth'
 import { prisma } from '../../../../utils/db'
 import { buildCoachStartExperience } from '../../../../utils/public-start'
-import { resolveCoachPublicProfile } from '../../../../utils/public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from '../../../../utils/public-presence'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 

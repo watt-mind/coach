@@ -455,5 +455,9 @@
   "zones_header_min": "Min ({unit})",
   "zones_header_name": "Zóna neve",
   "zones_title_hr": "Pulzuszónák",
-  "zones_title_power": "Teljesítményzónák"
+  "zones_title_power": "Teljesítményzónák",
+  "public_presence_offline_title": "Ez az oldal nem érhető el",
+  "public_presence_offline_description": "A látogatók csak akkor tudják megnyitni, ha a profilod láthatósága Nyilvános. Privát vagy Csak követők beállítás mellett csak te látod. A beállítás az edzői és a sportolói oldaladra is vonatkozik.",
+  "public_presence_offline_action": "Láthatóság beállítása Nyilvánosra",
+  "public_presence_visibility_error": "Nem sikerült módosítani a láthatóságot"
 }

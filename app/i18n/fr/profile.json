@@ -454,5 +454,9 @@
   "zones_header_min": "Min ({unit})",
   "zones_header_name": "Nom de la zone",
   "zones_title_hr": "Zones de fréquence cardiaque",
-  "zones_title_power": "Zones de puissance"
+  "zones_title_power": "Zones de puissance",
+  "public_presence_offline_title": "Cette page est hors ligne",
+  "public_presence_offline_description": "Les visiteurs ne peuvent pas l'ouvrir tant que la visibilité de votre profil n'est pas Publique. Avec Privé ou Abonnés uniquement, vous êtes seul à la voir. Ce réglage s'applique à vos pages coach et athlète.",
+  "public_presence_offline_action": "Rendre la visibilité publique",
+  "public_presence_visibility_error": "Impossible de modifier la visibilité"
 }

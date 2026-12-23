@@ -88,6 +88,8 @@
   }
 
   const route = useRoute()
+  // Forwards the session cookie on the server render, so owners get their own page.
+  const requestFetch = useRequestFetch()
   const router = useRouter()
   const toast = useToast()
   const { data: session } = useAuth()
@@ -103,7 +105,7 @@
     () => `coach-join-${slug.value}`,
     async (): Promise<CoachJoinResponse> => {
       // Widen the request generic so Nitro does not compare this dynamic URL to every route.
-      return $fetch<CoachJoinResponse, string & {}>(`/api/public/coaches/${slug.value}/join`)
+      return requestFetch<CoachJoinResponse, string & {}>(`/api/public/coaches/${slug.value}/join`)
     },
     { watch: [slug] }
   )

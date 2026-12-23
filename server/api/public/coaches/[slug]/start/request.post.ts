@@ -2,7 +2,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { prisma } from '../../../../../utils/db'
 import { createUserNotification } from '../../../../../utils/notifications'
-import { resolveCoachPublicProfile } from '../../../../../utils/public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from '../../../../../utils/public-presence'
 import { coachingRepository } from '../../../../../utils/repositories/coachingRepository'
 
 const answerSchema = z.object({
@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!coachUser) {
+  if (!coachUser || !canViewPublicPage(coachUser, athlete.id)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 

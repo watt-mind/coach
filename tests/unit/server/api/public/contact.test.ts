@@ -35,6 +35,7 @@ describe('public contact endpoint', () => {
       id: 'user-1',
       name: 'Coach Jane',
       email: 'coach@example.com',
+      visibility: 'Public',
       coachProfileEnabled: true,
       coachProfileSlug: 'coach-jane',
       coachPublicPage: {
@@ -82,6 +83,7 @@ describe('public contact endpoint', () => {
       id: 'user-1',
       name: 'Coach Jane',
       email: 'coach@example.com',
+      visibility: 'Public',
       coachProfileEnabled: true,
       coachProfileSlug: 'coach-jane',
       coachPublicPage: {

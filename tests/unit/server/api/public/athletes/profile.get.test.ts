@@ -48,6 +48,7 @@ async function getProfile(hidden: string[]) {
     image: null,
     athleteProfileEnabled: true,
     athleteProfileSlug: 'jane',
+    visibility: 'Public',
     athletePublicPage: storedPage(hidden)
   })
   const { default: handler } =

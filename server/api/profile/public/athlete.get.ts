@@ -10,7 +10,8 @@ export default defineEventHandler(async (event) => {
     select: {
       athleteProfileEnabled: true,
       athleteProfileSlug: true,
-      athletePublicPage: true
+      athletePublicPage: true,
+      visibility: true
     }
   })
 

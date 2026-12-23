@@ -454,5 +454,9 @@
   "zones_header_min": "最小值（{unit}）",
   "zones_header_name": "区域名称",
   "zones_title_hr": "心率区间",
-  "zones_title_power": "能量区"
+  "zones_title_power": "能量区",
+  "public_presence_offline_title": "此页面当前处于离线状态",
+  "public_presence_offline_description": "只有当个人资料可见性设为“公开”后，访客才能打开此页面。设为“私密”或“仅关注者”时，只有您自己能看到。此设置同时适用于您的教练页面和运动员页面。",
+  "public_presence_offline_action": "将可见性设为公开",
+  "public_presence_visibility_error": "无法更改可见性"
 }
