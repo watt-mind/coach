@@ -27,6 +27,7 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { athleteMetricsService } from '../athleteMetricsService'
 import { normalizeTSS } from '../normalize-tss'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import { publishActivityEvent } from '../activity-realtime'
 import { getUserTimezone, getEndOfDayUTC } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
@@ -945,6 +946,14 @@ export const IntervalsService = {
         }
       }
     }
+
+    // Open pages rendered before the streams arrived, so tell them to read the workout again.
+    await publishActivityEvent(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
 
     return workoutStream
   },

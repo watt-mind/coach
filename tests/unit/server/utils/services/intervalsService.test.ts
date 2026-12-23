@@ -17,7 +17,12 @@ import { triggerWorkoutDeduplicationIfEnabled } from '../../../../../server/util
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { enqueueIntervalsStreamSync } from '../../../../../server/utils/intervals-stream-queue'
+
+vi.mock('../../../../../server/utils/activity-realtime', () => ({
+  publishActivityEvent: vi.fn()
+}))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -614,6 +619,34 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(payload.powerZoneTimes).toEqual(empty === 'hr' ? [1, 1] : [1, 0, 1, 0, 0])
     }
   )
+
+  it('publishes a workout update once the streams are stored', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([130, 150], [100, 200])
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
+  })
+
+  it('publishes nothing without streams or when storing them fails', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([], [])
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    mockStreams([130], [100])
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValue(new Error('write failed'))
+    await expect(
+      IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    ).rejects.toThrow('write failed')
+
+    expect(publishActivityEvent).not.toHaveBeenCalled()
+  })
 
   it('uses activity-specific running zones instead of default zones', async () => {
     mockStoredWorkoutType('Run')
