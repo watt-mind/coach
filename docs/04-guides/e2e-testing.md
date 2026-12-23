@@ -52,12 +52,13 @@ export default defineConfig({
   testDir: './e2e/tests',
   testMatch: '**/*.spec.ts',
   fullyParallel: false, // Ensures test order within a single spec file remains sequential
-  workers: process.env.CI ? 2 : undefined, // Uses 50% of CPU cores locally, 2 in CI
+  workers: process.env.CI ? 4 : undefined, // Uses 50% of CPU cores locally, 4 in CI
   ...
 })
 ```
 
 - **Performance**: Running test files across multiple workers reduces the full suite run time from ~35+ seconds down to **~14 seconds**.
+- **CI builds on the runner**: with `E2E_HOST_BUILD=1`, `pnpm e2e:setup` runs `nuxt build` on the host and mounts the checkout into the app and worker containers (`docker-compose.e2e.host-build.yml`) instead of building `Dockerfile.e2e`. Linux only; elsewhere leave it unset.
 - **Worker Isolation**: Each Playwright worker runs in an isolated browser process. Test files consume deterministic seed data created during `globalSetup`.
 
 ---
@@ -120,7 +121,7 @@ Never duplicate manual login flows inside test files. Use custom fixtures from `
 ### 4. Test State Isolation (Read-Only vs State Mutating)
 
 - **Read-Only Tests**: Safely share deterministic seed data created in `e2e/seed.ts` (e.g. seeded workouts, active training plan, recommendations).
-- **State-Mutating Tests**: If a test creates, updates, or deletes data (e.g., deleting a user or modifying a workout), generate unique dynamic UUIDs or timestamped emails (e.g. `test-workout-${Date.now()}`) so parallel workers never collide or pollute shared fixtures.
+- **State-Mutating Tests**: If a test creates, updates, or deletes data (e.g., deleting a user or modifying a workout), generate unique dynamic UUIDs or timestamped emails (e.g. `test-workout-${Date.now()}`) so parallel workers never collide or pollute shared fixtures. Clean up only the rows the test created: never `deleteMany({ where: { userId } })` on a seeded user.
 
 ### 5. Timezone Awareness
 

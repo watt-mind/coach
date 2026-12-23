@@ -54,10 +54,10 @@ jobs:
     name: Playwright E2E
     # GitHub-hosted (CW-1035): docker + compose are preinstalled, the per-run
     # compose project/ports from CW-666 keep working, and a fork PR can no
-    # longer land arbitrary code on an on-prem host (CW-922). Cold image builds
-    # are slower than the warm e2e host, inside the generous timeout below.
+    # longer land arbitrary code on an on-prem host (CW-922). The app is built on
+    # the runner itself, not into an image (see E2E_HOST_BUILD).
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
     if: |
       (github.event.action != 'labeled' ||
        github.event.label.name == 'run-e2e' ||
@@ -70,7 +70,9 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       COMPOSE_DOCKER_CLI_BUILD: '1'
-      PLAYWRIGHT_BROWSERS_PATH: '~/.cache/ms-playwright'
+      # Build the app on the runner and mount it into the containers. A fresh VM
+      # has no layer cache, so the image build cost ~8 min per run.
+      E2E_HOST_BUILD: '1'
 
     steps:
       - name: Checkout
@@ -80,8 +82,6 @@ jobs:
 
       - name: Setup Node + pnpm
         uses: ./.github/actions/setup-node-pnpm
-        with:
-          nuxt-prepare: 'true'
 
       # Per-run compose project + host ports so concurrent runs on one Docker
       # daemon never collide (CW-666). Ports land in .env.e2e because Playwright
@@ -118,10 +118,19 @@ jobs:
       - name: Pre-clean this run's stack
         run: pnpm e2e:down || true
 
-      # No setup-buildx here: e2e-setup.sh builds on the daemon's default BuildKit
-      # builder so layer + pnpm caches persist on this host between runs.
+      # The browser install is mostly network and apt, so it overlaps the build.
+      # Not cached: the repository cache is over its 10 GB limit, and the download
+      # itself takes ~10s.
       - name: Build and start Docker e2e stack
-        run: pnpm e2e:setup
+        run: |
+          pnpm exec playwright install --with-deps chromium > /tmp/playwright-install.log 2>&1 &
+          PLAYWRIGHT_PID=$!
+          pnpm e2e:setup
+          if ! wait "$PLAYWRIGHT_PID"; then
+            cat /tmp/playwright-install.log
+            echo "::error::Playwright Chromium install failed"
+            exit 1
+          fi
 
       - name: Dump e2e container logs on setup failure
         if: failure()
@@ -129,17 +138,6 @@ jobs:
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs worker-e2e 2>&1 || true
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs app-e2e 2>&1 || true
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml ps || true
-
-      - name: Cache Playwright Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            playwright-chromium-${{ runner.os }}-
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright
         if: ${{ !inputs.lighthouse_only }}
