@@ -97,7 +97,6 @@
 
   const { onScrub } = useAnalyticsBus()
   const theme = useTheme()
-  const colorMode = useColorMode()
 
   const mapObject = shallowRef<any>(null)
   const zoom = ref(13)
@@ -169,11 +168,7 @@
     return segments
   })
 
-  const tileUrl = computed(() => {
-    return colorMode.value === 'dark'
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-  })
+  const { tileUrl } = useMapTiles()
 
   const attribution = '&copy; OpenStreetMap contributors &copy; CARTO'
   const primaryColor = '#10b981'
