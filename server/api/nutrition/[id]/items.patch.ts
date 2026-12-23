@@ -104,8 +104,24 @@ export default defineEventHandler(async (event) => {
   let movedFromMeal: string | null = null
   let movedFromMealItems: any[] | null = null
 
+  const countById = (items: any[], targetId: string) =>
+    items.filter((i) => i?.id === targetId).length
+  const countInDay = (targetId: string) =>
+    mealsList.reduce((n, m) => n + countById((nutrition[m] as any[]) || [], targetId), 0)
+  const ambiguousId = () =>
+    createError({
+      statusCode: 409,
+      message: 'More than one food item has this ID, so it cannot be changed safely.'
+    })
+
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
+    if (item.id && countInDay(item.id) > 0) {
+      throw createError({
+        statusCode: 409,
+        message: 'A food item with this ID already exists on this day.'
+      })
+    }
     updatedItems.push(
       normalizeFluidFields({
         ...item,
@@ -115,6 +131,8 @@ export default defineEventHandler(async (event) => {
     )
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
+    // Counted across meals: an update may also move the item, so either copy could be meant
+    if (item.id && countInDay(item.id) > 1) throw ambiguousId()
 
     let index: number
     if (item.id) {
@@ -184,6 +202,8 @@ export default defineEventHandler(async (event) => {
       })
 
     if (itemId) {
+      // Only this meal matters here: a delete never reaches into another one
+      if (countById(currentItems, itemId) > 1) throw ambiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== itemId)
     } else if (item) {
       // Fallback matching for delete

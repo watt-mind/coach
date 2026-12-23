@@ -263,6 +263,54 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  describe('duplicate ids', () => {
+    const eggs = { id: 'dup', name: 'Eggs', calories: 100, protein: 10, carbs: 1, fat: 5 }
+
+    const patch = async (meals: Record<string, any[]>, body: any) => {
+      const nutrition = { ...baseNutrition(), breakfast: [], ...meals }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      return handler({ params: { id: 'n1' }, body } as any)
+    }
+
+    it.each(['breakfast', 'lunch'])('rejects adding an id already used in %s', async (meal) => {
+      await expect(
+        patch({ [meal]: [eggs] }, { action: 'add', mealType: 'breakfast', item: eggs })
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('accepts an unused caller-supplied id', async () => {
+      await patch(
+        { breakfast: [eggs] },
+        { action: 'add', mealType: 'breakfast', item: { ...eggs, id: 'new' } }
+      )
+      expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['delete in the same meal', { breakfast: [eggs, eggs] }, 'delete'],
+      ['update in the same meal', { breakfast: [eggs, eggs] }, 'update'],
+      ['update across meals', { breakfast: [eggs], lunch: [eggs] }, 'update']
+    ])('rejects an ambiguous %s without writing', async (_label, meals, action) => {
+      await expect(
+        patch(meals, { action, mealType: 'breakfast', itemId: 'dup', item: eggs })
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('deletes the only match in the named meal when another meal shares the id', async () => {
+      await patch(
+        { breakfast: [eggs], lunch: [eggs] },
+        { action: 'delete', mealType: 'breakfast', itemId: 'dup' }
+      )
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast).toEqual([])
+      expect(data).not.toHaveProperty('lunch')
+    })
+  })
+
   describe('delete', () => {
     const remove = async (body: Record<string, unknown>) => {
       vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
