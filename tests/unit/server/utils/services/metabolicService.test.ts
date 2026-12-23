@@ -845,7 +845,9 @@ describe('metabolicService smoke coverage', () => {
 
     it.each([
       ['a snack before dinner', { snacks: [{ name: 'Banana', carbs: 25, date: '17:30' }] }, true],
+      ['a snack just before dinner', { snacks: [{ name: 'Bar', carbs: 25, date: '18:45' }] }, true],
       ['no dinner yet', {}, true],
+      ['an early dinner', { dinner: [{ name: 'Pasta', carbs: 90, date: '16:00' }] }, false],
       ['a small dinner', { dinner: [{ name: 'Salad', carbs: 5, date: '18:15' }] }, false]
     ])("expects the rest of the evening in tomorrow's start (%s)", async (_, logged, eats) => {
       const today = new Date('2026-02-13T00:00:00.000Z')

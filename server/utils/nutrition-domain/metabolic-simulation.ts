@@ -15,7 +15,7 @@ import {
   NO_EXERCISE_DEBT_DECAY_ML_PER_HOUR
 } from '../nutrition/hydration'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
-import { pickMealScheduledTime } from '../nutrition/meal-pattern'
+import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
 
 /**
@@ -562,6 +562,7 @@ export function calculateEnergyTimeline(
           time: new Date(window.startTime),
           name: window.type,
           type: window.type,
+          slotName: window.slotName,
           targetCarbs: window.targetCarbs,
           targetFluid: window.targetFluid,
           profile:
@@ -594,6 +595,7 @@ export function calculateEnergyTimeline(
         time: fromZonedTime(`${dateStr}T${p.time}:00`, timezone),
         name: p.name,
         type: 'DAILY_BASE',
+        slotName: p.name,
         targetCarbs: baselineCarbPerMeal,
         targetFluid: 0,
         profile: ABSORPTION_PROFILES.BALANCED
@@ -641,9 +643,22 @@ export function calculateEnergyTimeline(
       Boolean(options.expectOpenMeals) &&
       windowStartTime.getTime() >= now.getTime() - MEAL_LOG_WINDOW_MS
 
+    // A baseline slot that names its meal is filled by a log of that meal only. Where the day has
+    // one such main meal, it counts whenever it was eaten.
+    const slotType = cand.type === 'DAILY_BASE' ? mealTypeForSlotName(cand.slotName) : null
+    const isOnlyMainSlot =
+      slotType !== 'snacks' &&
+      sortedCandidates.filter(
+        (other) => other.type === 'DAILY_BASE' && mealTypeForSlotName(other.slotName) === slotType
+      ).length === 1
+
     const hasRealLog = actualMeals.some((m) => {
       const msBefore = windowStartTime.getTime() - m.time.getTime()
-      if (Math.abs(msBefore) >= MEAL_LOG_WINDOW_MS) return false
+      const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS
+      if (slotType && m.mealType) {
+        return m.mealType === slotType && (isOnlyMainSlot || isNear)
+      }
+      if (!isNear) return false
       const isEarlierMeal = ['breakfast', 'lunch', 'snacks'].includes(m.mealType)
       return !(isExpected && isEarlierMeal && msBefore > 30 * 60 * 1000)
     })
