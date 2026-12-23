@@ -3,7 +3,7 @@ import { oauthRepository } from '../../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../../utils/coaching'
 import { uploadPublicAsset } from '../../../../utils/storage'
 import { logAction } from '../../../../utils/audit'
-import Jimp from 'jimp'
+import { Jimp } from 'jimp'
 
 defineRouteMeta({
   openAPI: {
@@ -100,10 +100,10 @@ export default defineEventHandler(async (event) => {
     const image = await Jimp.read(logoFile.data)
 
     // Resize and crop to cover 512x512
-    image.cover(512, 512)
+    image.cover({ w: 512, h: 512 })
 
     // Convert to PNG buffer
-    const processedBuffer = await image.getBufferAsync('image/png')
+    const processedBuffer = await image.getBuffer('image/png')
 
     // Generate a unique filename
     const filename = `oauth/apps/${id}/logo-${Date.now()}.png`
@@ -128,7 +128,7 @@ export default defineEventHandler(async (event) => {
     console.error('Logo upload error:', error)
 
     // Handle Jimp specific errors or generic ones
-    const errorMessage = error.message?.includes('Unsupported MIME type')
+    const errorMessage = /could not find mime|mime type/i.test(error.message ?? '')
       ? 'The image format is not supported by our processor.'
       : 'Failed to process and upload logo'
 

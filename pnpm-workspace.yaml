@@ -9,7 +9,9 @@ allowBuilds:
   '@prisma/engines': true
   '@sentry/cli': true
   bcrypt: true
-  better-sqlite3: true
+  # Ships its prebuilt binaries in the package. It has no install script, but it does
+  # have a binding.gyp, so allowing a build would compile it from source (CW-618).
+  better-sqlite3: false
   esbuild: true
   msgpackr-extract: true
   prisma: true

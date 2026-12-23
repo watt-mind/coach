@@ -22,25 +22,15 @@ COPY prisma.config.ts ./
 # from source is not an automatic fallback here; it is opt-in and validated (see
 # ALLOW_NATIVE_SOURCE_BUILD below). See CW-618, and the CW-617 outage it prevents.
 #
-# better-sqlite3's install script is `prebuild-install || node-gyp rebuild --release`.
-# The `||` means ANY failure of the prebuilt download -- including a transient
-# `socket hang up` -- silently swaps in a completely different code path: a
-# from-source compile against whatever toolchain this image happens to have.
+# better-sqlite3 13 and later ships its prebuilt binaries inside the package, so
+# there is nothing to download or build. It is NOT on the build allowlist: it has a
+# binding.gyp and no install script, so pnpm would run `node-gyp rebuild` for it.
 #
-# That path does not work here, and it never did. Compiling better-sqlite3 from
-# source on this image reproducibly yields a binary that loads and queries fine
-# but aborts during Node's environment cleanup:
-#
-#     node::RemoveEnvironmentCleanupHook ... at ../src/api/hooks.cc:142
-#     Assertion failed: (env) != nullptr
-#     Statement::~Statement() [.../better_sqlite3.node]      -> exit 134
-#
-# That is the CW-617 outage, reproduced on demand while verifying CW-618. Because
-# the abort happens at process exit rather than at install, the deps layer looked
-# healthy and `pnpm build` died minutes later pointing at Node internals; the
-# deploy workflow's `cache-to: mode=max` then baked the broken artifact into the
-# shared registry cache and every later build inherited it. So the fallback was
-# not merely unvalidated -- it could not have produced a working image.
+# Up to version 12, a failed download of the prebuilt binary fell back to such a
+# compile. On this image that yielded a binary that loads and queries fine but
+# aborts during Node's environment cleanup (exit 134). That was the CW-617 outage:
+# the deps layer looked healthy, `pnpm build` died minutes later pointing at Node
+# internals, and the shared registry cache kept the broken artifact.
 #
 # pnpm's `onlyBuiltDependencies` (.npmrc) / `allowBuilds` (pnpm-workspace.yaml)
 # allowlists cannot express this policy: they only decide *whether* a package may
@@ -50,7 +40,7 @@ COPY prisma.config.ts ./
 #   1. a `node-gyp` guard (via `npm_config_node_gyp` and PATH) turns the silent
 #      fallback into a hard, self-explaining failure in seconds. This covers every
 #      native dependency, present and future, not just the two named below.
-#   2. the prebuilt fetch is retried with backoff, so a genuine network blip costs
+#   2. the bcrypt install is retried with backoff, so a genuine network blip costs
 #      seconds instead of a red build.
 #   3. the installed binaries are asserted prebuilt and then actually exercised,
 #      so a broken artifact fails HERE instead of in an unrelated later step.
@@ -63,10 +53,6 @@ ENV PNPM_CONFIG_SIDE_EFFECTS_CACHE="false"
 # compile. It is opt-in and logged rather than silent, and the smoke test below
 # still gates the layer either way -- the property the original `||` lacked.
 #
-# It will NOT rescue better-sqlite3. Verified: with this flag set, the compile
-# succeeds and the smoke test then aborts with exit 134 exactly as above. That is
-# the correct outcome -- a broken binary must not reach the registry cache -- but
-# it means the only real fix for a failed prebuilt fetch is to retry the build.
 # Never set this as the default.
 ARG ALLOW_NATIVE_SOURCE_BUILD=0
 RUN --mount=type=cache,id=pnpm-v3,target=/pnpm/store <<'EOS'
@@ -83,7 +69,7 @@ else
     echo 'echo "" >&2'
     echo 'echo "ERROR (CW-618): node-gyp was invoked while installing a native dependency." >&2'
     echo 'echo "This image installs native modules from prebuilt binaries only. A from-source" >&2'
-    echo 'echo "build of better-sqlite3 on this image reliably produces a binary that aborts" >&2'
+    echo 'echo "build of better-sqlite3 on this image once produced a binary that aborted" >&2'
     echo 'echo "during Node environment cleanup (exit 134). That was the CW-617 outage, and" >&2'
     echo 'echo "it is why this build refuses to compile rather than quietly falling back." >&2'
     echo 'echo "" >&2'
@@ -97,7 +83,7 @@ else
   # Two interception points are needed, and neither alone is sufficient:
   #   * `npm_config_node_gyp` is what pnpm's lifecycle runner honours. pnpm bundles
   #     its own node-gyp and injects it, so a bare PATH entry is ignored -- this is
-  #     the one that catches better-sqlite3's `|| node-gyp rebuild --release`.
+  #     the one that catches the implicit rebuild of a package with a binding.gyp.
   #   * PATH catches packages that shell out to `node-gyp` directly, which is what
   #     bcrypt's `node-gyp-build` does (node-gyp is not in its dependency tree).
   npm_config_node_gyp="$guard_dir/node-gyp"
@@ -124,7 +110,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 
 # --- Layer 2: retry the prebuilt fetch before giving up ----------------------
 attempt=1
-until pnpm rebuild better-sqlite3 bcrypt; do
+until pnpm rebuild bcrypt; do
   if [ "$attempt" -ge 3 ]; then
     echo "ERROR (CW-618): prebuilt native binaries could not be installed after ${attempt} attempts." >&2
     exit 1
