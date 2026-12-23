@@ -116,13 +116,12 @@ export default defineEventHandler(async (event) => {
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
 
-    let index = -1
+    let index: number
     if (item.id) {
       index = updatedItems.findIndex((i) => i.id === item.id)
-    }
-
-    // Fallback matching for items without IDs
-    if (index === -1) {
+    } else {
+      // Fallback matching for items without IDs. A supplied ID is the identity, so
+      // a same-named food in this meal must never stand in for it.
       index = updatedItems.findIndex(
         (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
       )

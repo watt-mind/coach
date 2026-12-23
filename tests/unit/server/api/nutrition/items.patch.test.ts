@@ -216,6 +216,53 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(written.lunch[0].mealType).toBe('lunch')
   })
 
+  describe('item identity (action: update)', () => {
+    const banana = (id?: string) => ({
+      ...(id ? { id } : {}),
+      name: 'Banana',
+      calories: 100,
+      protein: 1,
+      carbs: 25,
+      fat: 0
+    })
+
+    const update = async (lunch: any[], item: any) => {
+      const nutrition = { ...baseNutrition(), breakfast: [banana('a')], lunch }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      return handler({
+        params: { id: 'n1' },
+        body: { action: 'update', mealType: 'lunch', item }
+      } as any)
+    }
+
+    it('moves the item with the supplied id, not a look-alike in the target meal', async () => {
+      await update([banana('b')], { ...banana('a'), protein: 2 })
+
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast).toEqual([])
+      expect(data.lunch).toEqual([
+        expect.objectContaining({ id: 'b', protein: 1 }),
+        expect.objectContaining({ id: 'a', protein: 2 })
+      ])
+    })
+
+    it('returns 404 without writing for an unknown id', async () => {
+      await expect(update([banana('b')], banana('missing'))).rejects.toMatchObject({
+        statusCode: 404
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('matches by name and calories when no id is supplied', async () => {
+      await update([banana('b')], { ...banana(), protein: 3 })
+
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.lunch).toEqual([expect.objectContaining({ id: 'b', protein: 3 })])
+    })
+  })
+
   describe('delete', () => {
     const remove = async (body: Record<string, unknown>) => {
       vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
