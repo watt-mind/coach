@@ -96,6 +96,7 @@ export async function runAdaptTrainingPlan(payload: {
       daysToPlan: 7,
       trainingWeekId: currentWeek.id,
       anchorWorkoutIds,
+      planFromDate: firstDay,
       userInstructions: `Recalculate the remainder of this week. Only schedule workouts from ${firstDay} to ${lastDay}; do not add workouts on earlier days. Take missed and completed workouts into account and choose the best load for the remaining days.`
     }
   )

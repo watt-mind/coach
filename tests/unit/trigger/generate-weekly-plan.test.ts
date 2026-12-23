@@ -31,7 +31,8 @@ vi.mock('../../../server/utils/db', () => ({
     wellness: { findMany: vi.fn(), findFirst: vi.fn() },
 
     sportSettings: { findMany: vi.fn(), upsert: vi.fn() },
-    integration: { findMany: vi.fn(), findUnique: vi.fn() }
+    integration: { findMany: vi.fn(), findUnique: vi.fn() },
+    $transaction: vi.fn(async (callback: any) => callback(prisma))
   }
 }))
 
@@ -293,6 +294,25 @@ describe('generateWeeklyPlan task', () => {
         ).toBe(true)
       }
     )
+
+    it('keeps existing workouts when no generated day can be saved', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: [day('2026-03-16', 60)],
+        weekSummary: 's',
+        totalTSS: 50
+      } as any)
+
+      await expect(
+        runGenerateWeeklyPlan({
+          userId: 'user-1',
+          trainingWeekId: 'week-1',
+          planFromDate: '2026-03-18'
+        })
+      ).resolves.toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+      expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    })
 
     it('retries once with corrective feedback when the generated week exceeds the volume budget', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')

@@ -124,8 +124,10 @@ export async function runGenerateWeeklyPlan(payload: {
   userInstructions?: string
   trainingWeekId?: string
   anchorWorkoutIds?: string[]
+  /** First YYYY-MM-DD that may receive a new workout. */
+  planFromDate?: string
 }) {
-  const { userId, userInstructions, trainingWeekId, anchorWorkoutIds } = payload
+  const { userId, userInstructions, trainingWeekId, anchorWorkoutIds, planFromDate } = payload
   const daysToPlan =
     typeof payload.daysToPlan === 'number' && Number.isFinite(payload.daysToPlan)
       ? payload.daysToPlan
@@ -883,44 +885,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // Also update the individual planned workouts if this is an active plan
   if (savedPlan.status === 'ACTIVE') {
-    // First, handle existing workouts
-    const scope = buildWorkoutCleanupQuery({
-      userId,
-      startDate: workoutRangeStart,
-      endDate: workoutRangeEnd,
-      trainingWeekId,
-      anchorWorkoutIds
-    })
-
-    // 1. Unlink User-Managed Workouts (preserve them)
-    await prisma.plannedWorkout.updateMany({
-      where: {
-        ...scope,
-        managedBy: 'USER'
-      },
-      data: { trainingWeekId: null }
-    })
-
-    // 2. Delete AI-Managed Workouts
-    const deleted = await prisma.plannedWorkout.deleteMany({
-      where: {
-        ...scope,
-        managedBy: { not: 'USER' }
-      }
-    })
-
-    logger.log('Cleaned up existing planned workouts', {
-      deleted: deleted.count,
-      weekStart: alignedWeekStart.toISOString(),
-      weekEnd: alignedWeekEndUTC.toISOString(),
-      preservedAnchors: anchorWorkoutIds?.length || 0
-    })
-
     // Insert new workouts from the generated plan
     const daysArray = Array.isArray((plan as any)?.days) ? (plan as any).days : []
     const workoutsToCreate = daysArray
       // Filter out any days that match an anchored workout date to avoid duplicates if AI ignored instruction
       .filter((d: any) => {
+        if (planFromDate && d.date < planFromDate) return false
         if (!anchorWorkoutIds?.length) return true
 
         // Check if this generated workout conflicts with an anchor
@@ -1079,6 +1049,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
 
     if (workoutsToCreate.length > 0) {
+      let linkAnchors = false
       if (
         targetTrainingWeekId &&
         targetTrainingWeekRange &&
@@ -1093,16 +1064,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         })
 
         // Link Anchored Workouts to this week as well
-        if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
-          await prisma.plannedWorkout.updateMany({
-            where: { id: { in: anchorWorkoutIds } },
-            data: { trainingWeekId: targetTrainingWeekId }
-          })
-          logger.log('Linked anchored workouts to TrainingWeek', {
-            count: anchoredWorkouts.length,
-            trainingWeekId: targetTrainingWeekId
-          })
-        }
+        linkAnchors = !!anchorWorkoutIds?.length && anchoredWorkouts.length > 0
       } else {
         logger.warn(
           'TrainingWeek range mismatch or missing - leaving generated workouts unlinked',
@@ -1114,11 +1076,39 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         )
       }
 
-      // Use createMany but we need to match the type exactly.
-      const result = await prisma.plannedWorkout.createMany({
-        data: workoutsToCreate as any
+      const scope = buildWorkoutCleanupQuery({
+        userId,
+        startDate: workoutRangeStart,
+        endDate: workoutRangeEnd,
+        trainingWeekId,
+        anchorWorkoutIds
       })
-      logger.log('Created workouts in DB', { count: result.count })
+
+      // Replace the old schedule and save the new one together, or not at all.
+      const [deleted, created] = await prisma.$transaction(async (tx) => {
+        // Unlink User-Managed Workouts (preserve them)
+        await tx.plannedWorkout.updateMany({
+          where: { ...scope, managedBy: 'USER' },
+          data: { trainingWeekId: null }
+        })
+        const deleted = await tx.plannedWorkout.deleteMany({
+          where: { ...scope, managedBy: { not: 'USER' } }
+        })
+        if (linkAnchors) {
+          await tx.plannedWorkout.updateMany({
+            where: { id: { in: anchorWorkoutIds } },
+            data: { trainingWeekId: targetTrainingWeekId }
+          })
+        }
+        // Use createMany but we need to match the type exactly.
+        const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
+        return [deleted, created]
+      })
+      logger.log('Replaced planned workouts', {
+        deleted: deleted.count,
+        created: created.count,
+        preservedAnchors: anchorWorkoutIds?.length || 0
+      })
 
       const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
       if (createdExternalIds.length > 0) {
@@ -1147,7 +1137,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         }
       }
     } else {
-      logger.warn('No workouts to create found in plan')
+      logger.warn('No workouts to create found in plan - keeping existing workouts')
+      return { success: false, reason: 'NO_WORKOUTS_GENERATED' }
     }
   }
 
@@ -1178,6 +1169,7 @@ export const generateWeeklyPlanTask = task({
     userInstructions?: string
     trainingWeekId?: string
     anchorWorkoutIds?: string[]
+    planFromDate?: string
   }) => {
     return runGenerateWeeklyPlan(payload)
   }
