@@ -160,6 +160,63 @@ function toSeriesValue(
   return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
 }
 
+/** SQL for a numeric field of a source; only allowlisted and owned custom fields get through. */
+function toFieldExpression(
+  field: string,
+  source: AnalyticsQueryOptions['source'],
+  allowedCustomFields: Set<string>,
+  usage: 'metric' | 'filter'
+): Prisma.Sql {
+  if (field.startsWith('custom.')) {
+    const fieldKey = field.slice('custom.'.length)
+    if (!allowedCustomFields.has(fieldKey)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Unsupported custom ${usage}: ${field}`
+      })
+    }
+
+    return Prisma.sql`NULLIF("customMetrics"->>${fieldKey}, '')::double precision`
+  }
+
+  if (!standardFieldsBySource[source].has(field)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Unsupported ${usage} field: ${field}`
+    })
+  }
+
+  return Prisma.raw(`"${field}"`)
+}
+
+/** A row without a value matches no filter. */
+function toFilterCondition(
+  filter: NonNullable<AnalyticsQueryOptions['filters']>[number],
+  source: AnalyticsQueryOptions['source'],
+  allowedCustomFields: Set<string>
+): Prisma.Sql {
+  const expression = toFieldExpression(filter.field, source, allowedCustomFields, 'filter')
+  const values: unknown[] = filter.operator === 'in' ? filter.value : [filter.value]
+
+  if (!Array.isArray(values) || !values.every((value) => Number.isFinite(value))) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Unsupported filter value for ${filter.field}`
+    })
+  }
+
+  if (values.length === 0) return Prisma.sql`FALSE`
+
+  // Both sides are cast, so that a fraction can be compared with a whole-number column.
+  const column = Prisma.sql`(${expression})::double precision`
+  const params = values.map((value) => Prisma.sql`${value}::double precision`)
+
+  if (filter.operator === 'in') return Prisma.sql`${column} IN (${Prisma.join(params)})`
+  if (filter.operator === 'gt') return Prisma.sql`${column} > ${params[0]}`
+  if (filter.operator === 'lt') return Prisma.sql`${column} < ${params[0]}`
+  return Prisma.sql`${column} = ${params[0]}`
+}
+
 export const analyticsRepository = {
   async query(userId: string, options: AnalyticsQueryOptions) {
     if (options.comparison?.type === 'workouts') {
@@ -167,6 +224,14 @@ export const analyticsRepository = {
         throw createError({
           statusCode: 400,
           statusMessage: 'Stream and interval comparison use dedicated endpoints'
+        })
+      }
+
+      // Comparisons read the chosen workouts; filtering them is not supported.
+      if (options.filters?.length) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Filters are not supported for workout comparisons'
         })
       }
 
@@ -521,28 +586,12 @@ export const analyticsRepository = {
         count: 'COUNT'
       }
       const aggregation = aggregationMap[metric.aggregation]
-      let expression: Prisma.Sql
-
-      if (metric.field.startsWith('custom.')) {
-        const fieldKey = metric.field.slice('custom.'.length)
-        if (!allowedCustomFields.has(fieldKey)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: `Unsupported custom metric: ${metric.field}`
-          })
-        }
-
-        expression = Prisma.sql`NULLIF("customMetrics"->>${fieldKey}, '')::double precision`
-      } else {
-        if (!standardFieldsBySource[options.source].has(metric.field)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: `Unsupported metric field: ${metric.field}`
-          })
-        }
-
-        expression = Prisma.raw(`"${metric.field}"`)
-      }
+      const expression = toFieldExpression(
+        metric.field,
+        options.source,
+        allowedCustomFields,
+        'metric'
+      )
 
       return Prisma.sql`${Prisma.raw(aggregation)}(${expression}) AS ${Prisma.raw(`metric_${index}`)}`
     })
@@ -557,6 +606,10 @@ export const analyticsRepository = {
 
     if (options.source === 'workouts') {
       conditions.push(Prisma.sql`"isDuplicate" = false`)
+    }
+
+    for (const filter of options.filters ?? []) {
+      conditions.push(toFilterCondition(filter, options.source, allowedCustomFields))
     }
 
     const metricListSql = metricClauses.reduce<Prisma.Sql>(
