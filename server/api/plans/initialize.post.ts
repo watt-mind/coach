@@ -57,7 +57,8 @@ export default defineEventHandler(async (event) => {
     include: { events: { where: { userId } } } // If linked to an event
   })
 
-  if (!goal) {
+  // Another user's goal reads the same as a missing one.
+  if (!goal || goal.userId !== userId) {
     throw createError({ statusCode: 404, message: 'Goal not found' })
   }
 
