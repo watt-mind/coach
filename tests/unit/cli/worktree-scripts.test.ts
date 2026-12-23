@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -58,6 +59,9 @@ esac
 const PNPM_STUB = `#!/usr/bin/env bash
 echo "pnpm $* CI=\${CI:-unset}" >>"$STUB_STATE/log"
 case "$*" in
+  *seed-dev-user*)
+    # An empty DATABASE_URL would override the one in the worktree's .env.
+    [[ -z "\${STUB_FAIL_SEED:-}" && "\${DATABASE_URL-unset}" != "" ]] || exit 1 ;;
   install*) mkdir -p node_modules ;;
   "exec prisma migrate deploy")
     [[ -n "\${STUB_FAIL_MIGRATE:-}" ]] && exit 1
@@ -216,5 +220,57 @@ describe('template rebuild', () => {
     expect(status, output).toBe(0)
     expect(output).toContain('continuing from an empty database')
     expect(readDb('watts_wt_cw_101')).toEqual(['001_init', '002_more'])
+  })
+})
+
+describe('shared helpers', () => {
+  const common = () => join(main, 'bin/worktree-common.sh')
+
+  it("leaves the caller's stdin alone", () => {
+    setDb(TEMPLATE, ['001_init'])
+    const output = execFileSync(
+      'bash',
+      [
+        '-c',
+        `source "${common()}"; psql_run 'SELECT 1' >/dev/null; applied_migrations ${TEMPLATE} >/dev/null; cat`
+      ],
+      { env, encoding: 'utf8', input: 'x\ny\nz\n' }
+    )
+
+    expect(output).toBe('x\ny\nz\n')
+  })
+
+  it('checks ports with ss when lsof is missing, and fails without either', () => {
+    const tools = join(root, 'tools')
+    for (const name of ['awk', 'git']) {
+      mkdirSync(tools, { recursive: true })
+      symlinkSync(execFileSync('which', [name], { encoding: 'utf8' }).trim(), join(tools, name))
+    }
+    const bash = execFileSync('which', ['bash'], { encoding: 'utf8' }).trim()
+    const check = (port: number) =>
+      spawnSync(bash, ['-c', `source "${common()}"; port_in_use ${port}`], {
+        env: { ...env, PATH: tools },
+        encoding: 'utf8'
+      })
+
+    const neither = check(3301)
+    expect(neither.status).not.toBe(0)
+    expect(neither.stderr).toContain('install lsof or ss')
+
+    write(
+      join(tools, 'ss'),
+      `#!${bash}\necho 'State Recv-Q Send-Q Local Peer'\necho 'LISTEN 0 511 [::]:3301 [::]:*'\n`
+    )
+    chmodSync(join(tools, 'ss'), 0o755)
+    expect(check(3301).status).toBe(0)
+    expect(check(301).status).toBe(1)
+  })
+
+  it('prints a seed retry command that runs as pasted', () => {
+    const { output } = run('worktree-up.sh', ['CW-101'], { STUB_FAIL_SEED: '1' })
+    const command = output.match(/you run: (.*)$/m)?.[1] ?? ''
+
+    expect(command).toContain('seed-dev-user')
+    expect(spawnSync('bash', ['-c', command], { env }).status).toBe(0)
   })
 })

@@ -16,6 +16,10 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
+# Nothing here is interactive: keep child processes from reading the caller's
+# stdin (a `while read` loop over tickets) or waiting on a prompt.
+exec </dev/null
+
 REBUILD=0
 case "${1:-}" in
   "") ;;

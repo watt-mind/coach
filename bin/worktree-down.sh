@@ -12,6 +12,10 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
+# Nothing here is interactive: keep child processes from reading the caller's
+# stdin (a `while read` loop over tickets) or waiting on a prompt.
+exec </dev/null
+
 TICKET="${1:-}"
 FORCE=0
 DELETE_BRANCH=0
@@ -98,7 +102,7 @@ if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$REDIS_CONTAINER"; th
 
   if [[ ${#sharers[@]} -gt 0 ]]; then
     info "leaving Redis database $REDIS_DB alone — also used by: ${sharers[*]}"
-  elif docker exec -i "$REDIS_CONTAINER" redis-cli -a dragonfly --no-auth-warning -n "$REDIS_DB" FLUSHDB >/dev/null 2>&1; then
+  elif docker exec "$REDIS_CONTAINER" redis-cli -a dragonfly --no-auth-warning -n "$REDIS_DB" FLUSHDB >/dev/null 2>&1; then
     info "flushed Redis database $REDIS_DB (index 0 — the main checkout's — is never touched)"
   else
     warn "could not flush Redis database $REDIS_DB in $REDIS_CONTAINER — flush it by hand if stale jobs matter"

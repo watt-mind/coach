@@ -19,6 +19,10 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
+# Nothing here is interactive: keep child processes from reading the caller's
+# stdin (a `while read` loop over tickets) or waiting on a prompt.
+exec </dev/null
+
 # ---------------------------------------------------------------- arguments ---
 TICKET=""
 TYPE="feat"
@@ -269,7 +273,7 @@ if [[ "$MIGRATE" -eq 1 ]]; then
     # instead of the per-ticket one. This is the only write path that could
     # otherwise escape the worktree's own database.
     (cd "$WT" && DATABASE_URL="$(database_url "$DB")" pnpm exec tsx scripts/seed-dev-user.ts >/dev/null) \
-      || warn "seeding the dev user failed — log-in via the auth bypass will 401 until you run: cd $WT && DATABASE_URL=\"\$(bin/worktree-common.sh database_url $DB)\" pnpm exec tsx scripts/seed-dev-user.ts"
+      || warn "seeding the dev user failed — log-in via the auth bypass will 401 until you run: cd '$WT' && env -u DATABASE_URL pnpm exec tsx scripts/seed-dev-user.ts"
   fi
 else
   warn "skipping migrations (--no-migrate) — $DB may not match prisma/migrations/"

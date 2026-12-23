@@ -96,7 +96,15 @@ require_docker() {
   docker info >/dev/null 2>&1 || die "docker daemon is not running — start Docker Desktop"
 }
 
-port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif command -v ss >/dev/null 2>&1; then
+    ss -ltn | awk -v port="$1" '$4 ~ ":" port "$" { found = 1 } END { exit !found }'
+  else
+    die "cannot check whether port $1 is free — install lsof or ss"
+  fi
+}
 
 # Idempotent: start the repo's shared Postgres if it isn't already up.
 ensure_db_container() {
@@ -126,7 +134,7 @@ ensure_db_container() {
 }
 
 psql_run() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
 }
 db_exists() { [[ "$(psql_run "SELECT 1 FROM pg_database WHERE datname='$1'")" == "1" ]]; }
 
@@ -192,7 +200,7 @@ disk_migrations() {
 
 # Migration names Prisma considers successfully applied in a database.
 applied_migrations() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
     "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL" \
     2>/dev/null | sed '/^$/d' | LC_ALL=C sort
 }
