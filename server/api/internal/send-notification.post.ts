@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { getInternalApiToken } from '../../utils/internal-api-token'
+import {
+  authorizeInternalApiRequest,
+  describeInternalAuthFailure
+} from '../../utils/internal-api-token'
 import { sendToUserLocal } from '../../utils/ws-state'
 
 /**
@@ -8,13 +11,21 @@ import { sendToUserLocal } from '../../utils/ws-state'
  * process and the main Nuxt server which holds the active WebSocket connections.
  */
 export default defineEventHandler(async (event) => {
-  const internalToken = getInternalApiToken()
   const incomingToken = getRequestHeader(event, 'x-internal-api-token')
+  const auth = authorizeInternalApiRequest(incomingToken)
 
-  if (!internalToken || incomingToken !== internalToken) {
+  if (!auth.ok) {
+    // `diagnostics` holds nothing derived from either token's value.
+    console.error(
+      `[InternalNotification] 401 Unauthorized — ${describeInternalAuthFailure(auth.reason)}.`,
+      auth.diagnostics
+    )
+
     throw createError({
       statusCode: 401,
-      statusMessage: 'Unauthorized'
+      statusMessage: 'Unauthorized',
+      // Withheld from callers that sent no token, as in render-email.post.ts.
+      ...(auth.diagnostics.callerTokenPresent ? { data: { reason: auth.reason } } : {})
     })
   }
 
