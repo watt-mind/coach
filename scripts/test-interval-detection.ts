@@ -4,6 +4,12 @@ import {
   calculateHeartRateRecovery
 } from '../server/utils/interval-detection'
 
+// Repeatable noise between 0 and 1, so that every run prints the same result
+let noiseIndex = 0
+function noise(): number {
+  return Math.abs(Math.sin(++noiseIndex * 12.9898) * 43758.5453) % 1
+}
+
 // Mock Data Generators
 function generateSineWave(
   duration: number,
@@ -13,7 +19,7 @@ function generateSineWave(
 ): number[] {
   const data: number[] = []
   for (let i = 0; i < duration; i++) {
-    data.push(offset + amplitude * Math.sin((2 * Math.PI * i) / period) + (Math.random() * 5 - 2.5))
+    data.push(offset + amplitude * Math.sin((2 * Math.PI * i) / period) + (noise() * 5 - 2.5))
   }
   return data
 }
@@ -34,16 +40,16 @@ function generateIntervals(duration: number): { time: number[]; power: number[];
     const cycle = i % 600
     if (cycle < 300 && i > 600) {
       // Work interval (starts after 10m warmup)
-      currentPower = 250 + (Math.random() * 20 - 10)
+      currentPower = 250 + (noise() * 20 - 10)
       currentHr = Math.min(170, (currentHr ?? 120) + 0.5)
     } else {
       // Recovery
-      currentPower = 150 + (Math.random() * 20 - 10)
+      currentPower = 150 + (noise() * 20 - 10)
       currentHr = Math.max(120, (currentHr ?? 120) - 0.3)
     }
 
     power.push(currentPower)
-    hr.push(currentHr + (Math.random() * 2 - 1))
+    hr.push(currentHr + (noise() * 2 - 1))
   }
 
   return { time, power, hr }
