@@ -824,6 +824,9 @@ describe('chat room summary scheduling', () => {
   })
 
   it('skips scheduling once title and summary metadata already exist', async () => {
+    prismaMock.chatMessage.findUnique = vi.fn().mockResolvedValue({ createdAt: new Date() })
+    prismaMock.chatMessage.findMany.mockResolvedValue([])
+
     await expect(
       scheduleChatRoomSummaryIfNeeded({
         roomId: 'room_2',
