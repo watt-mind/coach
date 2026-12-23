@@ -47,6 +47,25 @@ describe('restartOnboarding', () => {
   })
 })
 
+describe('restartOnboarding during impersonation (CW-1163)', () => {
+  it('names the admin on the restart marker', async () => {
+    const { restartOnboarding } = await import('../../../../server/utils/onboarding-restart')
+    const event: any = { context: { impersonation: { originalUserId: 'admin-1' } } }
+
+    await restartOnboarding('user-1', 'full', event)
+
+    expect(auditLogCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: {
+          mode: 'full',
+          source: 'restart_url',
+          impersonation: { actorUserId: 'admin-1' }
+        }
+      })
+    )
+  })
+})
+
 describe('hasFirstValueViewedSinceRestart', () => {
   beforeEach(() => {
     vi.clearAllMocks()

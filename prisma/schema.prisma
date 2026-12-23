@@ -189,6 +189,7 @@ model User {
   groupMemberships                   AthleteGroupMember[]         @relation("AthleteGroupMemberships")
   teamMemberships                    TeamMember[]
   ownedTeams                         Team[]                       @relation("TeamOwner")
+  sentTeamInvites                    TeamInvite[]                 @relation("TeamInviteSender")
   dashboards                         Dashboard[]
   widgets                            Widget[]
   customFieldDefinitions             CustomFieldDefinition[]
@@ -717,6 +718,8 @@ model Workout {
   plannedWorkoutId                String?
   /// Set when the athlete unlinks the activity; automatic matching skips it until a manual link.
   autoLinkDisabledAt              DateTime?
+  /// Activities the athlete separated this one from; deduplication keeps them apart.
+  separatedFromIds                String[]          @default([])
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?
@@ -2605,13 +2608,16 @@ model TeamInvite {
   status    String   @default("PENDING") // PENDING, ACCEPTED, EXPIRED, REVOKED
   expiresAt DateTime
   groupId   String?
+  invitedById String? // null: the invite is older than this column, or the sender's account is gone
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
   group     AthleteGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  invitedBy User?    @relation("TeamInviteSender", fields: [invitedById], references: [id], onDelete: SetNull)
 
   @@index([teamId])
   @@index([code])
+  @@index([invitedById])
 }
 
 model CustomFieldDefinition {

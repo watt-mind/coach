@@ -97,9 +97,10 @@ export function useTrainingPlanFolders(
   })
 
   async function refreshFolders() {
-    loading.value = true
-    // The signed-in cookie is not forwarded here on the server, so load in the browser.
+    // The browser loads the folders: a server-side $fetch carries no session or act-as cookie.
     if (import.meta.server) return
+
+    loading.value = true
     try {
       const response = await ($fetch as any)('/api/library/plan-folders', {
         query: {

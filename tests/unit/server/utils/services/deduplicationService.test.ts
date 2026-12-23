@@ -830,6 +830,16 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
     expect(runs).toBe(1)
   })
 
+  it.each(orders)(
+    'leaves a whole copy visible that was separated (order %s %s %s)',
+    async (...order) => {
+      const all = [...brick(), whole({ separatedFromIds: ['leg-1'] })]
+      const { visible, runs } = await runUntilStable(order.map((index) => all[index]!))
+      expect(visible).toEqual(['leg-1', 'leg-2', 'whole'])
+      expect(runs).toBe(0)
+    }
+  )
+
   it('leaves a whole copy alone that all legs were merged into', async () => {
     const rows = [
       ...brick().map((row) => ({ ...row, isDuplicate: true, duplicateOf: 'whole' })),

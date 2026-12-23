@@ -624,6 +624,26 @@ describe('log_hydration_intake SET', () => {
     expect(row.waterMl).toBe(270)
   })
 
+  it('deletes the drink named by its ID, not the first with that volume', async () => {
+    const water = (id: string, time: string) => ({
+      id,
+      name: 'Water',
+      entryType: 'HYDRATION',
+      water_ml: 250,
+      logged_at: `${date}T${time}:00.000Z`
+    })
+    row.snacks = [water('first', '08:00'), water('second', '14:00')]
+    row.waterMl = 500
+
+    const ambiguous = (await run(tools().delete_hydration, { date, volume_ml: 250 })) as any
+    expect(ambiguous.message).toContain('(second)')
+    expect(row.snacks).toHaveLength(2)
+
+    await run(tools().delete_hydration, { date, item_id: 'second' })
+    expect(row.snacks.map((i: any) => i.id)).toEqual(['first'])
+    expect(row.waterMl).toBe(250)
+  })
+
   it('keeps ADD mode, beverage factors and the meal allowance as they were', async () => {
     row.breakfast = [coffee]
     row.lunch = [eggs]

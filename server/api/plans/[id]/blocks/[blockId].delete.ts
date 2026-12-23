@@ -4,7 +4,9 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
-  queueMovedPlannedWorkouts
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 
@@ -31,6 +33,7 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
   let movedPublishedIds: string[] = []
+  let queuedRemovals = 0
   const result = await prisma.$transaction(async (tx) => {
     // Lock the plan first, as insert and resize do, so overlapping edits are counted and can't deadlock
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
@@ -44,16 +47,12 @@ export default defineEventHandler(async (event) => {
 
     const deltaDays = -block.durationWeeks * 7
 
-    // 1. Delete AI workouts in this block, unlink USER ones
-    const weekIds = block.weeks.map((w) => w.id)
-    if (weekIds.length > 0) {
-      await tx.plannedWorkout.deleteMany({
-        where: {
-          trainingWeekId: { in: weekIds },
-          managedBy: { not: 'USER' }
-        }
-      })
-    }
+    // 1. Delete AI workouts in this block; completed and USER ones are only unlinked
+    queuedRemovals = await removeGeneratedPlannedWorkouts(
+      tx,
+      user.id,
+      block.weeks.map((w) => w.id)
+    )
 
     // 2. Shift subsequent blocks backward
     const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
@@ -79,6 +78,7 @@ export default defineEventHandler(async (event) => {
     return { success: true }
   })
 
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
   return result

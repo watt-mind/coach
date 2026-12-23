@@ -11,6 +11,9 @@ import {
 } from '../date'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
+/** A retried or repeated call for an event without a time arrives within this. */
+const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
+
 export const journeyTools = (userId: string, timezone: string) => ({
   record_wellness_event: tool({
     description:
@@ -53,7 +56,8 @@ export const journeyTools = (userId: string, timezone: string) => ({
         eventType: event_type,
         category,
         severity,
-        description
+        description,
+        ...(timestamp ? {} : { repeatWindowMs: UNTIMED_REPEAT_WINDOW_MS })
       })
 
       return {

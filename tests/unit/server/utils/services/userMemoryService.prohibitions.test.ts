@@ -11,8 +11,16 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) =>
       value?.in ? value.in.includes(row[key]) : row[key] === value
     )
-  return {
+  // Transactions run one at a time, like callers of the same advisory lock
+  let queue: Promise<unknown> = Promise.resolve()
+  const client: any = {
     prisma: {
+      $executeRaw: vi.fn(),
+      $transaction: vi.fn((run: any) => {
+        const result = queue.then(() => run(client.prisma))
+        queue = result.catch(() => {})
+        return result
+      }),
       userMemory: {
         findFirst: vi.fn(async ({ where }) => rows.find((row) => matches(row, where)) || null),
         findMany: vi.fn(async ({ where }) => rows.filter((row) => matches(row, where))),
@@ -31,6 +39,7 @@ vi.mock('../../../../../server/utils/db', () => {
       }
     }
   }
+  return client
 })
 
 const save = (content: string, extra: Partial<Parameters<typeof buildMemoryCandidate>[0]> = {}) =>
@@ -52,6 +61,12 @@ describe('restated prohibitions (CW-609)', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].content).toBe('Do not bring up the Embrun triathlon again')
     expect(rows[0].metadata.previousContents).toEqual(['Never mention the Embrunman'])
+  })
+
+  it('keeps one memory when the same content is saved twice at once', async () => {
+    await Promise.all([save('Prefers morning sessions'), save('Prefers morning sessions')])
+
+    expect(rows).toHaveLength(1)
   })
 
   it('keeps two distinct prohibitions', async () => {

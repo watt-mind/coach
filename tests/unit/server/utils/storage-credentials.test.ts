@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const Storage = vi.fn()
@@ -31,6 +32,35 @@ describe('GCS_KEY_JSON handling', () => {
     expect(options.keyFilename).toBe('gcs-key.json')
     expect(error).not.toHaveBeenCalled()
     expect(warn.mock.calls).toEqual([[expect.stringContaining('GCS_KEY_JSON is not valid JSON')]])
+  })
+
+  it('counts only a key that parses as configured (CW-1163)', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' }
+    })
+    const key = { client_email: 'a@example.com', private_key: privateKey }
+    const { isStorageConfigured } = await import('../../../../server/utils/storage')
+
+    vi.stubEnv('GCS_KEY_JSON', JSON.stringify(key))
+    expect(isStorageConfigured()).toBe(true)
+    vi.stubEnv('GCS_KEY_JSON', JSON.stringify({ type: 'external_account' }))
+    expect(isStorageConfigured()).toBe(true)
+
+    for (const bad of [
+      '',
+      '{',
+      '{}',
+      'null',
+      JSON.stringify({ ...key, private_key: privateKey.slice(0, 200) }),
+      JSON.stringify({ private_key: privateKey })
+    ]) {
+      vi.stubEnv('GCS_KEY_JSON', bad)
+      expect(isStorageConfigured()).toBe(false)
+    }
+    expect(warn).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
   })
 
   it('passes a valid key to the client', async () => {

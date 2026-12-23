@@ -1,10 +1,17 @@
 import { prisma } from '../db'
+import { getUserLocalDate, getUserTimezone } from '../date'
+import { shiftUpcomingWorkouts } from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../plans/week-targets'
-import { markMovedPlannedWorkouts, queueMovedPlannedWorkouts } from '../planned-workout-service'
+import {
+  markMovedPlannedWorkouts,
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../planned-workout-service'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
@@ -31,8 +38,11 @@ export const planService = {
       plan.blocks.flatMap((b) => (b as any).weeks || [])
     )
 
+    const today = getUserLocalDate(await getUserTimezone(userId))
+
+    let queuedRemovals = 0
     const movedPublishedIds = await prisma.$transaction(async (tx) => {
-      const movedWeekIds: string[] = []
+      const movedIds: string[] = []
 
       // 1. Delete blocks that are no longer in the plan
       const newBlockIds = new Set(
@@ -42,14 +52,7 @@ export const planService = {
 
       for (const block of blocksToDelete) {
         const weekIds = (block as any).weeks.map((w: any) => w.id)
-        if (weekIds.length > 0) {
-          await tx.plannedWorkout.deleteMany({
-            where: {
-              trainingWeekId: { in: weekIds },
-              managedBy: { not: 'USER' }
-            }
-          })
-        }
+        queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIds)
         await trainingBlockRepository.delete(block.id, tx)
       }
 
@@ -135,9 +138,7 @@ export const planService = {
           const weeksToDelete = existingWeeks.filter((w: any) => w.weekNumber > newDuration)
           const weekIdsToDelete = weeksToDelete.map((w: any) => w.id)
           if (weekIdsToDelete.length > 0) {
-            await tx.plannedWorkout.deleteMany({
-              where: { trainingWeekId: { in: weekIdsToDelete }, managedBy: { not: 'USER' } }
-            })
+            queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIdsToDelete)
             await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
           }
         }
@@ -162,13 +163,8 @@ export const planService = {
               weekIds
             )
 
-            await tx.$executeRawUnsafe(
-              `UPDATE "PlannedWorkout"
-               SET "date" = "date" + interval '${intervalStr}'
-               WHERE "trainingWeekId" = ANY($1)`,
-              weekIds
-            )
-            movedWeekIds.push(...weekIds)
+            // Completed and past workouts keep the date they had.
+            movedIds.push(...(await shiftUpcomingWorkouts(weekIds, interval, today, tx)))
           }
         }
 
@@ -179,11 +175,12 @@ export const planService = {
       // 5. Update Plan End Date
       await trainingPlanRepository.update(planId, userId, { targetDate: currentCursor })
 
-      return movedWeekIds.length > 0
-        ? await markMovedPlannedWorkouts(tx, userId, { trainingWeekId: { in: movedWeekIds } })
+      return movedIds.length > 0
+        ? await markMovedPlannedWorkouts(tx, userId, { id: { in: movedIds } })
         : []
     })
 
+    await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 
     return { success: true }

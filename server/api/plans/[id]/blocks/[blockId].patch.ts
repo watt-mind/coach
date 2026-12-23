@@ -4,7 +4,9 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
-  queueMovedPlannedWorkouts
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import {
   calculateWeekTargets,
@@ -57,6 +59,7 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
   let movedPublishedIds: string[] = []
+  let queuedRemovals = 0
   const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
@@ -128,13 +131,7 @@ export default defineEventHandler(async (event) => {
         const weekIdsToDelete = weeksToDelete.map((w) => w.id)
 
         if (weekIdsToDelete.length > 0) {
-          await tx.plannedWorkout.deleteMany({
-            where: {
-              trainingWeekId: { in: weekIdsToDelete },
-              managedBy: { not: 'USER' }
-            }
-          })
-
+          queuedRemovals = await removeGeneratedPlannedWorkouts(tx, user.id, weekIdsToDelete)
           await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
         }
       }
@@ -163,6 +160,7 @@ export default defineEventHandler(async (event) => {
     return updatedBlock
   })
 
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
   return result

@@ -91,4 +91,24 @@ describe('join code endpoint', () => {
     expect(result.coachJoin.joinPage.headline).toBe('Join Coach Jane')
     expect(result.coachJoin.activeInviteCode).toBe('ABC12345')
   })
+
+  it('names who sent a team invite, when known (CW-1163)', async () => {
+    const invite = {
+      id: 'invite-1',
+      teamId: 'team-1',
+      role: 'ATHLETE',
+      status: 'PENDING',
+      expiresAt: new Date(Date.now() + 60_000),
+      team: { id: 'team-1', name: 'Climbers', description: null },
+      group: null
+    }
+    const mod = await import('../../../../server/api/join/[code].get')
+    const get = () => mod.default({ context: { params: { code: 'abc12345' } } })
+
+    teamInviteFindUnique.mockResolvedValue({ ...invite, invitedBy: { name: 'Coach Jane' } })
+    await expect(get()).resolves.toMatchObject({ type: 'TEAM', invitedByName: 'Coach Jane' })
+
+    teamInviteFindUnique.mockResolvedValue({ ...invite, invitedBy: null })
+    await expect(get()).resolves.toMatchObject({ type: 'TEAM', invitedByName: null })
+  })
 })

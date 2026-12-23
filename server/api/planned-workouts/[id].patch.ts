@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
-import { updatePlannedWorkoutForUser } from '../../utils/planned-workout-service'
+import {
+  assertPlannedDuration,
+  updatePlannedWorkoutForUser
+} from '../../utils/planned-workout-service'
 
 defineRouteMeta({
   openAPI: {
@@ -25,7 +28,7 @@ defineRouteMeta({
               title: { type: 'string' },
               description: { type: 'string' },
               type: { type: 'string' },
-              durationSec: { type: 'integer' },
+              durationSec: { type: 'integer', minimum: 0, maximum: 86400 },
               tss: { type: 'number' },
               fuelingStrategy: { type: 'string', enum: ['STANDARD', 'TRAIN_LOW', 'HIGH_CARB'] }
             }
@@ -50,6 +53,7 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' }
     }
@@ -69,6 +73,7 @@ export default defineEventHandler(async (event) => {
       message: 'Workout ID is required'
     })
   }
+  assertPlannedDuration(body)
 
   try {
     return await updatePlannedWorkoutForUser(userId, workoutId, body)

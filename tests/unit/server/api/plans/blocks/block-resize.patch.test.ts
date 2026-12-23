@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
 import {
   markMovedPlannedWorkouts,
-  queueMovedPlannedWorkouts
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
 } from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 
@@ -44,7 +46,12 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async (client: any) => {
+    await client.plannedWorkout.deleteMany()
+    return 2
+  })
 }))
 
 const resize = async () => {
@@ -103,6 +110,15 @@ describe('PATCH block resize', () => {
       id: { in: ['workout-1'] }
     })
     expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
+  })
+
+  it('removes the generated workouts of the dropped week and starts their removals after the commit', async () => {
+    vi.mocked(processQueuedRemovals).mockImplementationOnce(async () => {
+      expect(state.committed).toContain('meta')
+    })
+    await resize()
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-2'])
+    expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
   })
 
   it.each(['TrainingWeek', 'PlannedWorkout', 'meta'])(

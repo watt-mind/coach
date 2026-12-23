@@ -469,23 +469,26 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
   }),
 
   delete_hydration: tool({
-    description: 'Delete all hydration logs for a specific date or a specific amount.',
+    description:
+      'Delete hydration logs for a date: one entry by item_id, or all of them. To remove or correct one drink, take its ID from get_nutrition_log and pass item_id.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
+      item_id: z.string().optional().describe('Unique ID of the hydration entry to remove'),
       volume_ml: z
         .number()
         .optional()
         .describe(
-          'Optional: Specific volume in ml to remove. If omitted, ALL hydration for the day is cleared.'
+          'Only without an item ID: the volume in ml of the one entry to remove. If both are omitted, ALL hydration for the day is cleared.'
         )
     }),
-    execute: async ({ date, volume_ml }) => {
-      const parsedDate = parseToolDateInput('date', date, { date, volume_ml })
+    execute: async ({ date, item_id, volume_ml }) => {
+      const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
       let removedCount = 0
       let removedVolume = 0
+      let separatedMessage = ''
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
@@ -494,44 +497,46 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const updates: any = {}
         removedCount = 0
         removedVolume = 0
+        separatedMessage = ''
 
-        for (const m of meals) {
-          const items = (day[m] as any[]) || []
-          let filtered: any[]
+        const entries = meals.flatMap((m) => ((day[m] as any[]) || []).filter(Boolean))
+        const contributionMl = (i: any) => normalizeFluidFields(i).hydrationContributionMl || 0
+        const describe = (list: any[]) =>
+          list.map((i) => `${i.name} ${contributionMl(i)}ml at ${i.logged_at} (${i.id})`).join(', ')
+        let targets = entries.filter((i) => i.entryType === 'HYDRATION')
 
-          if (volume_ml) {
-            // Remove first match of specific volume
-            let found = false
-            filtered = items.filter((i) => {
-              const normalized = normalizeFluidFields(i || {})
-              const hydrationMl = normalized.hydrationContributionMl || 0
-              if (!found && i.entryType === 'HYDRATION' && Math.abs(hydrationMl - volume_ml) < 1) {
-                found = true
-                removedCount++
-                removedVolume += hydrationMl
-                return false
-              }
-              return true
-            })
-          } else {
-            // Remove all hydration
-            filtered = items.filter((i) => {
-              if (i.entryType === 'HYDRATION') {
-                const normalized = normalizeFluidFields(i || {})
-                removedCount++
-                removedVolume += normalized.hydrationContributionMl || 0
-                return false
-              }
-              return true
-            })
+        if (item_id) {
+          const matches = entries.filter((i) => i.id === item_id)
+          if (matches.length > 1) {
+            const changes = separateDuplicateIds(day)
+            const separated = meals.flatMap((m) => changes[m] || (day[m] as any[]) || [])
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${describe(separated.filter((i) => i?.entryType === 'HYDRATION'))}.`
+            return { data: changes }
           }
-
-          if (filtered.length !== items.length) {
-            updates[m] = filtered
+          targets = targets.filter((i) => i.id === item_id)
+          if (targets.length === 0) {
+            return {
+              message: `No hydration entry has the ID "${item_id}". Use delete_nutrition_item for food and drinks logged with a meal.`
+            }
+          }
+        } else if (volume_ml) {
+          targets = targets.filter((i) => Math.abs(contributionMl(i) - volume_ml) < 1)
+          if (targets.length > 1) {
+            return {
+              message: `More than one entry has this volume. Nothing was deleted. Pass the item_id of one: ${describe(targets)}.`
+            }
           }
         }
 
-        if (removedCount === 0 && (day.waterMl || 0) > 0 && !volume_ml) {
+        for (const m of meals) {
+          const items = (day[m] as any[]) || []
+          const filtered = items.filter((i) => !targets.includes(i))
+          if (filtered.length !== items.length) updates[m] = filtered
+        }
+        removedCount = targets.length
+        removedVolume = targets.reduce((sum, i) => sum + contributionMl(i), 0)
+
+        if (removedCount === 0 && (day.waterMl || 0) > 0 && !volume_ml && !item_id) {
           // Fallback: if no items but we have a total, just clear the total
           updates.waterMl = 0
           removedCount = 1
@@ -546,13 +551,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         return { data: { ...updates, waterMl } }
       })
       if ('rejected' in write) return write.rejected
+      if (separatedMessage) return { message: separatedMessage }
 
       const nutrition = write.saved
 
       return {
-        message: volume_ml
-          ? `Removed ${Math.round(removedVolume)}ml hydration entry.`
-          : `Cleared all hydration for ${date}.`,
+        message:
+          volume_ml || item_id
+            ? `Removed ${Math.round(removedVolume)}ml hydration entry.`
+            : `Cleared all hydration for ${date}.`,
         total_water_ml: nutrition.waterMl
       }
     }

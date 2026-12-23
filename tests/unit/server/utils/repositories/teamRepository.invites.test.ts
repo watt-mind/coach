@@ -6,7 +6,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     teamInvite: {
-      findUnique: vi.fn()
+      findUnique: vi.fn(),
+      create: vi.fn()
     },
     user: {
       findUnique: vi.fn()
@@ -178,5 +179,15 @@ describe('teamRepository.acceptInvite roles', () => {
       status: 'ACTIVE'
     })
     await expect(accept('COACH')).resolves.toMatchObject({ role: 'COACH', status: 'ACTIVE' })
+  })
+})
+
+describe('teamRepository.createTeamInvite (CW-1163)', () => {
+  it('records who sent the invite', async () => {
+    await teamRepository.createTeamInvite('team-1', { role: 'ATHLETE' }, 'coach-1')
+
+    expect(prisma.teamInvite.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ teamId: 'team-1', invitedById: 'coach-1' })
+    })
   })
 })

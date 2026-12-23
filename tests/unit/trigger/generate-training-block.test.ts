@@ -351,11 +351,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   it('does not count a new attempt whose unit is already taken', async () => {
     mocks.prisma.llmUsage.findFirst.mockResolvedValueOnce({ id: 'usage-1' })
 
-    await runGenerateTrainingBlock({
-      userId: 'user-1',
-      blockId: 'block-1',
-      requestedAt: '2026-01-01T00:00:00.000Z'
-    })
+    await runGenerateTrainingBlock(
+      { userId: 'user-1', blockId: 'block-1', requestedAt: '2026-01-01T00:00:00.000Z' },
+      { attemptNumber: 2 }
+    )
 
     expect(mocks.generate.mock.calls[0]![3]).toMatchObject({ counted: false })
     expect(mocks.prisma.llmUsage.findFirst).toHaveBeenCalledWith(
@@ -368,6 +367,17 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         })
       })
     )
+  })
+
+  it('counts a second request for a block that another run has just generated', async () => {
+    mocks.prisma.llmUsage.findFirst.mockResolvedValueOnce({ id: 'usage-1' })
+
+    await runGenerateTrainingBlock(
+      { userId: 'user-1', blockId: 'block-1', requestedAt: '2026-01-01T00:00:00.000Z' },
+      { attemptNumber: 1 }
+    )
+
+    expect(mocks.generate.mock.calls[0]![3]).toMatchObject({ counted: true })
   })
 
   it('uploads every generated week after commit without requesting workout structure', async () => {

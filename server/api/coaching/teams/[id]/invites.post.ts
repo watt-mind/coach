@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const invite = await teamRepository.createTeamInvite(teamId, result.data)
+  const invite = await teamRepository.createTeamInvite(teamId, result.data, user.id)
 
   if (invite.email) {
     const team = await teamRepository.getTeamDetails(teamId)

@@ -7,5 +7,5 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const mode: OnboardingRestartMode = query.full === '1' || query.full === 'true' ? 'full' : 'auto'
 
-  return await restartOnboarding(user.id, mode)
+  return await restartOnboarding(user.id, mode, event)
 })

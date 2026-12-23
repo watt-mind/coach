@@ -480,11 +480,31 @@ describe('metabolicService smoke coverage', () => {
       ['easy', { workIntensity: 0.5 }],
       ['short', { durationSec: 30 * 60 }],
       ['in the afternoon', { startTime: '15:00' }],
-      ['without a start time', { startTime: null }],
       ['already completed', { completed: true }],
       ['skipped', { completionStatus: 'SKIPPED' }]
     ])('does not alert for a session that is %s', async (_, overrides) => {
       planned(overrides)
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(alerts).toEqual([])
+    })
+
+    it('alerts for a session without a start time and names no time', async () => {
+      planned({ startTime: null })
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(insertUserNotification).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ message: expect.stringContaining('today. Eat') }),
+        expect.anything()
+      )
+    })
+
+    it('does not alert for a session without a start time once its default hour passed', async () => {
+      vi.mocked(formatUserTime).mockReturnValue('10:10')
+      planned({ startTime: null })
 
       await metabolicService.checkCriticalAlerts(userId, 10, day)
 
@@ -844,8 +864,43 @@ describe('metabolicService smoke coverage', () => {
     })
 
     it.each([
+      ['[Supper] Pasta', '19:00', ['Evening snack']],
+      ['[Supper] Pasta', '21:30', ['Evening snack']],
+      ['Pasta', '19:00', ['Supper']]
+    ])(
+      'fills a custom slot with the meal the chat logged for it (%s at %s)',
+      (name, date, assumed) => {
+        const points = realCalculateEnergyTimeline(
+          {
+            date: PAST_DATE,
+            carbsGoal: 400,
+            snacks: [{ name, carbs: 90, date }]
+          },
+          [],
+          {
+            ...settings,
+            weight: 70,
+            mealPattern: [
+              { name: 'Supper', time: '19:00' },
+              { name: 'Evening snack', time: '20:30' }
+            ]
+          },
+          'UTC',
+          undefined,
+          { startingGlycogenPercentage: 65, startingFluidDeficit: 0, now: AFTER_PAST_DATE }
+        )
+        const events = JSON.stringify(points)
+        expect(['Supper', 'Evening snack'].filter((n) => events.includes(`Assumed ${n}`))).toEqual(
+          assumed
+        )
+      }
+    )
+
+    it.each([
       ['a snack before dinner', { snacks: [{ name: 'Banana', carbs: 25, date: '17:30' }] }, true],
+      ['a snack just before dinner', { snacks: [{ name: 'Bar', carbs: 25, date: '18:45' }] }, true],
       ['no dinner yet', {}, true],
+      ['an early dinner', { dinner: [{ name: 'Pasta', carbs: 90, date: '16:00' }] }, false],
       ['a small dinner', { dinner: [{ name: 'Salad', carbs: 5, date: '18:15' }] }, false]
     ])("expects the rest of the evening in tomorrow's start (%s)", async (_, logged, eats) => {
       const today = new Date('2026-02-13T00:00:00.000Z')
