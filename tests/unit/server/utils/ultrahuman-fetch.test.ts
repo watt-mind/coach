@@ -42,3 +42,48 @@ describe('Ultrahuman data fetch failures', () => {
     expect(error).not.toBeInstanceOf(IntegrationProviderError)
   })
 })
+
+describe('Ultrahuman token refresh failures', () => {
+  const expired = {
+    ...integration,
+    refreshToken: 'refresh',
+    expiresAt: new Date('2000-01-01')
+  }
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('ULTRAHUMAN_CLIENT_ID', 'id')
+    vi.stubEnv('ULTRAHUMAN_CLIENT_SECRET', 'secret')
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    [
+      'a network failure',
+      async () => {
+        throw new TypeError('fetch failed')
+      }
+    ],
+    [
+      'a 503 whose body cannot be read',
+      async () => ({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        text: async () => {
+          throw new TypeError('terminated')
+        }
+      })
+    ]
+  ])('reports %s as a provider outage', async (_name, fetchImpl) => {
+    vi.stubGlobal('fetch', fetchImpl)
+
+    const error = await fetchUltrahumanProfile(expired).catch((e) => e)
+
+    expect(error).toBeInstanceOf(IntegrationProviderError)
+    expect(error).toMatchObject({ provider: 'ultrahuman', integrationId: 'integration-1' })
+  })
+})
