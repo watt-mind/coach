@@ -76,6 +76,16 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (body.folderId) {
+    const folder = await prisma.trainingPlanFolder.findFirst({
+      where: { id: body.folderId, userId },
+      select: { id: true }
+    })
+    if (!folder) {
+      throw createError({ statusCode: 404, message: 'Folder not found' })
+    }
+  }
+
   const importedPlan = await prisma.$transaction(async (tx) => {
     const createdPlan = await tx.trainingPlan.create({
       data: {
@@ -114,7 +124,7 @@ export default defineEventHandler(async (event) => {
         customInstructions: fromTeam ? (sourcePlan.customInstructions as string | null) : null,
         recoveryRhythm: sourcePlan.recoveryRhythm,
         hasBeenSavedAsTemplate: true,
-        folderId: body.folderId ?? null,
+        folderId: body.folderId || null,
         teamId: null,
         blocks: {
           create: sourcePlan.blocks.map((block) => ({
