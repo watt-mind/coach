@@ -1430,8 +1430,7 @@
     <ClientOnly>
       <AiQuickCapture />
       <DashboardTriggerMonitor v-model="showTriggerMonitor" />
-      <ImpersonationBanner />
-      <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
+      <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>
 </template>

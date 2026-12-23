@@ -472,9 +472,6 @@
 
     <slot />
 
-    <ClientOnly>
-      <ImpersonationBanner />
-      <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
-    </ClientOnly>
+    <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
   </UDashboardGroup>
 </template>
