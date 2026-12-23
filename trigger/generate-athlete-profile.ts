@@ -37,6 +37,7 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 // Athlete Profile schema for structured JSON output.
 //
@@ -1005,6 +1006,7 @@ registerTaskHandler('generate-athlete-profile', runGenerateAthleteProfile)
 
 export const generateAthleteProfileTask = task({
   id: 'generate-athlete-profile',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string }) => {

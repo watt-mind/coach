@@ -5,11 +5,13 @@ import {
   runGenerateDailyCheckin,
   type GenerateDailyCheckinPayload
 } from '../server/utils/services/checkin-service'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 export { type GenerateDailyCheckinPayload }
 
 export const generateDailyCheckinTask = task({
   id: 'generate-daily-checkin',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300,
   queue: userReportsQueue,
   run: async (payload: GenerateDailyCheckinPayload) => {

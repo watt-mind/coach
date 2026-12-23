@@ -14,6 +14,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 interface NutritionAnalysis {
   type: string
@@ -446,6 +447,7 @@ registerTaskHandler('analyze-nutrition', runAnalyzeNutrition)
 
 export const analyzeNutritionTask = task({
   id: 'analyze-nutrition',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300,
   queue: userAnalysisQueue,
   run: async (payload: { nutritionId: string }) => {

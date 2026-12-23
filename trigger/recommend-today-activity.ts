@@ -60,6 +60,7 @@ import {
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -1228,6 +1229,7 @@ registerTaskHandler('recommend-today-activity', runRecommendTodayActivity)
 
 export const recommendTodayActivityTask = task({
   id: 'recommend-today-activity',
+  retry: BACKGROUND_AI_RETRY,
   // Up to two AI calls in a row, each bounded by the 240s request timeout.
   maxDuration: 600,
   queue: userReportsQueue,

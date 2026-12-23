@@ -125,8 +125,8 @@ function normalizeAiSdkUsage(usage?: AiSdkUsage) {
  * Note on where retries live. There are already two retry layers around every
  * call in this file:
  *   1. the AI SDK's in-process retry (`maxRetries` below), and
- *   2. Trigger.dev's task-level retry (`trigger.config.ts`: maxAttempts 3,
- *      backoff 1s -> 10s), which re-runs the whole task.
+ *   2. the task-level retry, which re-runs the whole task: 3 attempts, spread over several
+ *      minutes for background analysis (`BACKGROUND_AI_RETRY`) and seconds otherwise.
  * This module deliberately does NOT add a third. `generateStructuredAnalysis` is
  * shared by ~45 call sites including synchronous HTTP handlers, so a deferral or
  * long backoff here would hang user-facing requests; and stacking retry layers

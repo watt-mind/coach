@@ -28,6 +28,7 @@ import {
   clampAnalysisScore,
   type StructuredAnalysis
 } from '../server/utils/services/workout-analysis-prompt'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 // The payload/prompt builders live in the shared module so this task and the
 // Redis-worker service (server/utils/services/workoutAnalysisService.ts) cannot
@@ -51,6 +52,7 @@ export type { StructuredAnalysis } from '../server/utils/services/workout-analys
 
 export const analyzeWorkoutTask = task({
   id: 'analyze-workout',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userAnalysisQueue,
   run: async (payload: { workoutId: string; source?: 'AUTOMATIC' | 'MANUAL' }) => {

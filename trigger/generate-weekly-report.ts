@@ -29,6 +29,7 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 /**
  * Analysis schema for structured JSON output.
@@ -62,6 +63,7 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
 
 export const generateWeeklyReportTask = task({
   id: 'generate-weekly-report',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string }) => {

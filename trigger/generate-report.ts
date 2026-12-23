@@ -11,6 +11,7 @@ import {
 } from '../server/utils/report-engine'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 export async function runGenerateReport(payload: {
   userId: string
@@ -178,6 +179,7 @@ registerTaskHandler('generate-report', runGenerateReport)
 
 export const generateReportTask = task({
   id: 'generate-report',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string; templateId?: string }) => {

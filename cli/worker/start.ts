@@ -24,7 +24,13 @@ import {
 import { getRedisRetryDelay, isRedisConnectionError } from '../../server/utils/redis-connection'
 import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
-import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
+import {
+  dispatchTask,
+  formatTaskRunId,
+  getRedisBackoff,
+  getTaskDriver,
+  redisBackoffStrategy
+} from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError } from '../../server/utils/task-retry'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
@@ -88,7 +94,7 @@ export async function registerScheduledTasks(
           },
           opts: {
             attempts: definition.retry?.maxAttempts || 3,
-            backoff: { type: 'exponential', delay: 1000 }
+            backoff: getRedisBackoff(definition)
           }
         }
       )
@@ -1297,7 +1303,11 @@ export const startCommand = new Command('start')
     const mainTaskWorker = new Worker(
       'mainTaskQueue',
       (job: Job) => processMainTaskJob(job, runWithConcurrencyKey),
-      { connection, concurrency: taskConcurrency }
+      {
+        connection,
+        concurrency: taskConcurrency,
+        settings: { backoffStrategy: redisBackoffStrategy }
+      }
     )
 
     mainTaskWorker.on('ready', () => {

@@ -11,6 +11,7 @@ import {
   getStartOfDaysAgoUTC
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 // Analysis schema for nutrition reports
 const nutritionAnalysisSchema = {
@@ -219,6 +220,7 @@ function convertStructuredToMarkdown(analysis: any): string {
 
 export const analyzeLast7NutritionTask = task({
   id: 'analyze-last-7-nutrition',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string }) => {

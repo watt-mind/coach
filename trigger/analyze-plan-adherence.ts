@@ -13,6 +13,7 @@ import {
   formatActualIntervalsForPrompt,
   getActualIntervalsSourceForAnalysis
 } from '../server/utils/workout-analysis-facts'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -162,6 +163,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
 
 export const analyzePlanAdherenceTask = task({
   id: 'analyze-plan-adherence',
+  retry: BACKGROUND_AI_RETRY,
   queue: userReportsQueue,
   maxDuration: 300,
   run: async (payload: { workoutId: string; plannedWorkoutId: string }) => {

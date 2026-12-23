@@ -12,6 +12,7 @@ import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 interface RecommendationHistoryItem {
   date: string
@@ -569,6 +570,7 @@ registerTaskHandler('generate-recommendations', runGenerateRecommendations)
 
 export const generateRecommendationsTask = task({
   id: 'generate-recommendations',
+  retry: BACKGROUND_AI_RETRY,
   // Two AI calls in a row, each bounded by the 240s request timeout.
   maxDuration: 600,
   queue: userReportsQueue,

@@ -138,6 +138,13 @@
   {
     "id": "analyze-last-3-nutrition",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -146,6 +153,13 @@
   {
     "id": "analyze-last-3-workouts",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -154,6 +168,13 @@
   {
     "id": "analyze-last-7-nutrition",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -162,6 +183,13 @@
   {
     "id": "analyze-nutrition",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-analysis",
       "concurrencyLimit": 5
@@ -170,6 +198,13 @@
   {
     "id": "analyze-plan-adherence",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -178,6 +213,13 @@
   {
     "id": "analyze-wellness",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-analysis",
       "concurrencyLimit": 5
@@ -186,6 +228,13 @@
   {
     "id": "analyze-workout",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-analysis",
       "concurrencyLimit": 5
@@ -202,6 +251,13 @@
   {
     "id": "generate-daily-checkin",
     "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -253,6 +309,13 @@
   {
     "id": "generate-athlete-profile",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -261,6 +324,13 @@
   {
     "id": "generate-custom-report",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -273,6 +343,13 @@
   {
     "id": "generate-recommendations",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -281,6 +358,13 @@
   {
     "id": "generate-report",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -289,6 +373,13 @@
   {
     "id": "generate-score-explanations",
     "maxDuration": 2100,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -321,6 +412,13 @@
   {
     "id": "generate-weekly-report",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5
@@ -499,6 +597,13 @@
   {
     "id": "recommend-today-activity",
     "maxDuration": 600,
+    "retry": {
+      "maxAttempts": 3,
+      "factor": 8,
+      "minTimeoutInMs": 30000,
+      "maxTimeoutInMs": 300000,
+      "randomize": true
+    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5

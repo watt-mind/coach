@@ -20,6 +20,7 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 /**
  * Analysis schema for structured JSON output.
@@ -152,6 +153,7 @@ Be specific with data and numbers. Provide supportive, actionable feedback.`
 
 export const generateCustomReportTask = task({
   id: 'generate-custom-report',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string; config: any }) => {

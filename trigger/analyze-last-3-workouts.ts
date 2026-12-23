@@ -17,6 +17,7 @@ import {
   formatPromptDistance
 } from '../server/utils/ai-prompt-format'
 import { buildReportAnalysisSchema } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 
 /**
  * Analysis schema for structured JSON output.
@@ -146,6 +147,7 @@ export function convertStructuredToMarkdown(analysis: any, distanceUnits?: strin
 
 export const analyzeLast3WorkoutsTask = task({
   id: 'analyze-last-3-workouts',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
   run: async (payload: { userId: string; reportId: string }) => {
