@@ -8,16 +8,20 @@
  * Runs on Node 24 without dependencies, so the release job needs no install.
  */
 import { appendFileSync } from 'node:fs'
-import https from 'node:https'
 import { pathToFileURL } from 'node:url'
 import { CHECK_HEADER, PRIORITY, parseConfig } from './config.ts'
 import type { Active, Color, ReleaseConfig } from './config.ts'
 import { Dokploy, readSettings, sleep } from './dokploy.ts'
+import {
+  DEEP_HEALTH,
+  askHost,
+  checkSite,
+  checkSitePatiently,
+  dependencyProblems,
+  parseDeepHealth
+} from './smoke.ts'
+import type { Answer, DeepHealth, SiteResult } from './smoke.ts'
 
-export interface Answer {
-  status: number
-  body: string
-}
 /** Asks the site for a page: from one copy if a color is given, otherwise as a visitor. */
 export type Ask = (path: string, color?: Color) => Promise<Answer>
 
@@ -27,6 +31,9 @@ export interface Timing {
   switchMs: number
   watchMs: number
   drainMs: number
+  /** The worker stops before its new version starts, so this includes both. */
+  workerMs: number
+  retryMs: number
 }
 
 const other = (color: Color): Color => (color === 'blue' ? 'green' : 'blue')
@@ -81,17 +88,21 @@ export class Release {
   private readonly ask: Ask
   private readonly timing: Timing
   private readonly log: (line: string) => void
+  /** Set if the runner may open the whole site, and not only the check routes. */
+  private readonly publicHost: string | undefined
 
   constructor(
     dokploy: Pick<Dokploy, 'read' | 'apply'>,
     ask: Ask,
     timing: Timing,
-    log: (line: string) => void = console.log
+    log: (line: string) => void = console.log,
+    publicHost?: string
   ) {
     this.dokploy = dokploy
     this.ask = ask
     this.timing = timing
     this.log = log
+    this.publicHost = publicHost
   }
 
   private async state() {
@@ -118,13 +129,22 @@ export class Release {
       )
     }
     this.log(`  worker: ${settings.WORKER_TAG}`)
+
+    const health = await this.deepHealth()
+    if (health) for (const problem of dependencyProblems(health)) this.warn(problem)
+    else this.log('This version does not tell about Redis, file storage and the worker.')
+    if (!this.publicHost) return
+    const site = await checkSitePatiently(this.ask, this.publicHost, this.timing.retryMs)
+    if (site.challenged) this.warn('Cloudflare stopped some of the checks.')
+    for (const problem of site.problems.values()) this.warn(problem)
+    if (!site.problems.size) this.log('The site passed the smoke test.')
   }
 
   async release(commit: string) {
     if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`Not a full commit id: ${commit}`)
     const { settings, active } = await this.state()
     const target = isColor(active) ? other(active) : 'blue'
-    return this.moveTo(target, `sha-${commit}`, active, settings)
+    return this.moveTo(target, `sha-${commit}`, active, settings, true)
   }
 
   async rollback() {
@@ -132,7 +152,7 @@ export class Release {
     if (!isColor(active)) throw new Error('There is no release to roll back.')
     const target = other(active)
     const tag = settings[key(target, 'TAG')]
-    if (commitOf(tag)) return this.moveTo(target, tag!, active, settings)
+    if (commitOf(tag)) return this.moveTo(target, tag!, active, settings, false)
 
     if (!settings.LEGACY_TAG) throw new Error('There is no previous version.')
     this.log('Going back to the version from before the conversion.')
@@ -145,13 +165,20 @@ export class Release {
     await this.stop(active)
   }
 
+  /**
+   * Only a `strict` move is undone when the smoke test fails. A rollback is the way out of a
+   * problem, so there it only warns.
+   */
   private async moveTo(
     target: Color,
     tag: string,
     active: Active,
-    settings: Record<string, string>
+    settings: Record<string, string>,
+    strict: boolean
   ) {
     const commit = commitOf(tag)!
+    // What visitors see now. The new version is not to blame for a problem that is here already.
+    const before = this.publicHost ? await checkSite(this.ask, this.publicHost) : undefined
     // After a failure the copy gets its old version back, so a rollback never picks the broken one.
     const giveUp = () => this.stop(target, { [key(target, 'TAG')]: settings[key(target, 'TAG')]! })
     this.log(`Visitors get ${active}. Starting ${commit} as ${target}.`)
@@ -164,7 +191,7 @@ export class Release {
         },
         `Start ${target} ${commit.slice(0, 7)}`
       )
-      await this.checkCopy(target, commit)
+      await this.checkCopy(target, commit, strict)
     } catch (error) {
       await giveUp()
       throw new Error(`${message(error)} Visitors were not affected: they still get ${active}.`, {
@@ -184,6 +211,8 @@ export class Release {
         throw new Error(`Visitors did not get ${target}.`)
       }
       await this.watch()
+      await this.checkWorker(commit, strict)
+      if (before) await this.checkVisitors(before, strict)
     } catch (error) {
       this.log(`${message(error)} Going back to ${active}.`)
       await this.dokploy.apply(settingsFor(active, settings.WORKER_TAG!), `Back to ${active}`)
@@ -219,7 +248,7 @@ export class Release {
     }
   }
 
-  private async checkCopy(color: Color, commit: string) {
+  private async checkCopy(color: Color, commit: string, strict: boolean) {
     const ready = await this.until(
       (health) => health.ok && health.commit === commit && health.release === color,
       this.timing.startMs,
@@ -230,6 +259,63 @@ export class Release {
     if (page.status !== 200 || !page.body.includes('__nuxt')) {
       throw new Error(`The login page of ${color} does not work (HTTP ${page.status}).`)
     }
+
+    let health = await this.deepHealth(color)
+    for (let retry = 1; retry <= 5 && health?.redis === 'failed'; retry++) {
+      await sleep(this.timing.retryMs)
+      health = await this.deepHealth(color)
+    }
+    if (!health) return this.log(`${color} can't tell about Redis, file storage and the worker.`)
+    if (health.redis === 'failed' && strict) throw new Error(`${color} can't use Redis.`)
+    // The worker is still the previous one here, and this release may be what repairs it.
+    for (const problem of dependencyProblems(health)) this.warn(problem)
+  }
+
+  private async deepHealth(color?: Color): Promise<DeepHealth | null> {
+    const answer = await this.ask(DEEP_HEALTH, color).catch(() => null)
+    return answer && parseDeepHealth(answer)
+  }
+
+  private async checkWorker(commit: string, strict: boolean) {
+    const deadline = Date.now() + this.timing.workerMs
+    while (Date.now() < deadline) {
+      const answer = await this.ask(DEEP_HEALTH).catch(() => null)
+      const health = answer && parseDeepHealth(answer)
+      if (health?.worker.commit === commit) return this.log('The worker runs the new version.')
+      // Without Redis there are no background jobs. A version from before this check never tells.
+      if (health?.redis === 'not_configured') return
+      if (answer && !health && parseHealth(answer).ok) return
+      await sleep(this.timing.pollMs)
+    }
+    this.fail(`The worker did not report that it runs ${commit}.`, strict)
+  }
+
+  private async checkVisitors(before: SiteResult, strict: boolean) {
+    const now = await checkSitePatiently(
+      this.ask,
+      this.publicHost!,
+      this.timing.retryMs,
+      before.problems
+    )
+    if (now.challenged) {
+      return this.warn('Cloudflare stopped the check of the public pages, so they are not checked.')
+    }
+    const added: string[] = []
+    for (const [name, problem] of now.problems) {
+      if (before.problems.has(name)) this.warn(`${problem} It was wrong before this release too.`)
+      else added.push(problem)
+    }
+    if (added.length) this.fail(added.join(' '), strict)
+    else this.log('The public pages passed the smoke test.')
+  }
+
+  private fail(problem: string, strict: boolean) {
+    if (strict) throw new Error(problem)
+    this.warn(problem)
+  }
+
+  private warn(problem: string) {
+    this.log(`::warning::${problem}`)
   }
 
   /**
@@ -275,34 +361,13 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function askSite(config: ReleaseConfig): Ask {
   const host = config.hosts[0]!
   const asVisitor = config.checkMiddlewares ? 'visitor' : undefined
-  return (path, color) =>
-    new Promise((resolve, reject) => {
-      const check = color ?? asVisitor
-      const request = https.get(
-        {
-          host: config.connectTo ?? host,
-          servername: host,
-          path,
-          // A new connection each time: a kept one could hide a problem from the checks.
-          agent: false,
-          timeout: 10_000,
-          headers: {
-            host,
-            'user-agent': 'coach-watts-release-check',
-            ...(check ? { [CHECK_HEADER]: check } : {})
-          }
-        },
-        (response) => {
-          let body = ''
-          response.setEncoding('utf8')
-          response.on('data', (chunk) => (body += chunk))
-          response.on('end', () => resolve({ status: response.statusCode ?? 0, body }))
-          response.on('error', reject)
-        }
-      )
-      request.on('timeout', () => request.destroy(new Error('timeout')))
-      request.on('error', reject)
+  return (path, color) => {
+    const check = color ?? asVisitor
+    return askHost(host, path, {
+      connectTo: config.connectTo,
+      headers: check ? { [CHECK_HEADER]: check } : {}
     })
+  }
 }
 
 async function main() {
@@ -311,13 +376,21 @@ async function main() {
   if (!apiKey) throw new Error('DOKPLOY_API_KEY is not set for this GitHub environment.')
 
   const dokploy = new Dokploy({ url: config.dokployUrl, apiKey, composeId: config.composeId })
-  const release = new Release(dokploy, askSite(config), {
-    pollMs: 2_000,
-    startMs: 10 * 60_000,
-    switchMs: 2 * 60_000,
-    watchMs: 30_000,
-    drainMs: (config.drainSeconds ?? 60) * 1_000
-  })
+  const release = new Release(
+    dokploy,
+    askSite(config),
+    {
+      pollMs: 2_000,
+      startMs: 10 * 60_000,
+      switchMs: 2 * 60_000,
+      watchMs: 30_000,
+      drainMs: (config.drainSeconds ?? 60) * 1_000,
+      workerMs: 5 * 60_000,
+      retryMs: 5_000
+    },
+    console.log,
+    config.checkMiddlewares ? undefined : config.hosts[0]
+  )
 
   const [action, commit] = process.argv.slice(2)
   if (action === 'status') return release.status()

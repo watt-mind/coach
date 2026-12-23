@@ -26,6 +26,16 @@ const getStorage = () => {
 
 const storage = getStorage()
 
+export const isStorageConfigured = () => !!process.env.GCS_KEY_JSON
+
+/** Asks Google if this account may add files to the bucket, without adding one. */
+export const canUploadPublicAssets = async (): Promise<boolean> => {
+  const [granted] = await storage
+    .bucket(BUCKET_NAME)
+    .iam.testPermissions(['storage.objects.create'])
+  return granted['storage.objects.create'] === true
+}
+
 /**
  * Uploads a file to the public assets bucket
  * @param fileBuffer - The file content

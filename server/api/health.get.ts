@@ -1,3 +1,5 @@
+import { getQuery } from 'h3'
+import { getDeepHealth } from '../utils/deep-health'
 import { prisma } from '../utils/db'
 
 export default defineEventHandler(async (event) => {
@@ -16,8 +18,13 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 503)
   }
 
-  setResponseHeader(event, 'Cache-Control', 'no-cache, no-store, must-revalidate')
   const duration = Math.round(performance.now() - start)
+
+  // For releases (scripts/deploy/release.ts). It never changes the status: this address also
+  // decides if the app is up, and a short problem with Redis or storage must not take it down.
+  const deep = getQuery(event).deep === '1' ? await getDeepHealth() : undefined
+
+  setResponseHeader(event, 'Cache-Control', 'no-cache, no-store, must-revalidate')
 
   return {
     status: dbStatus === 'connected' ? 'ok' : 'error',
@@ -30,7 +37,8 @@ export default defineEventHandler(async (event) => {
       database: {
         status: dbStatus,
         latency: `${duration}ms`
-      }
+      },
+      ...deep
     },
     error: error ? error : undefined
   }

@@ -217,6 +217,26 @@ jobs:
               echo "::warning::The previous image is gone, so a rollback needs a new build."
           fi
 
+      # The runner may open the whole site only if it is public. It runs after the
+      # switch and does not move visitors: Chrome from a data centre is too easily
+      # stopped on the way for that.
+      - name: Open the site in a browser
+        if: >-
+          env.RELEASE_CONFIG != '' && steps.blue-green.outcome == 'success' &&
+          fromJSON(env.RELEASE_CONFIG || '{}').checkMiddlewares == null
+        run: |
+          set -euo pipefail
+          SITE="https://$(jq -r '.hosts[0]' <<< "${RELEASE_CONFIG}")"
+          # Outside the checkout, so that npm does not install the whole app.
+          TOOL="$(mktemp -d)"
+          cp scripts/deploy/browser-check.mjs "${TOOL}/"
+          cd "${TOOL}"
+          npm install --no-audit --no-fund --ignore-scripts playwright-core@1.62.0
+          if ! node browser-check.mjs "${SITE}"; then
+            echo "::error::Visitors already get this version. To go back, run this workflow with the action rollback."
+            exit 1
+          fi
+
       # Registry-side retag of the image the build job pushed: no layers move.
       - name: Tag image for ${{ github.ref_name }}
         if: env.RELEASE_CONFIG == ''
