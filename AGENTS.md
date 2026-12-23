@@ -35,6 +35,7 @@ Task state lives in Linear, never in git-tracked markdown. Files under `docs/iss
 PRs to `develop` merge through GitHub's merge queue. It tests each PR on top of the ones ahead of it, so you never need to update a branch only because `develop` moved.
 
 1. When the PR is reviewed and its checks (Playwright E2E included) pass, add it to the queue: `gh pr merge <number> --auto --squash`, or "Merge when ready" on the PR.
+   CodeQL and `Security checks` (workflow lint, plus a check that the PR adds no high or critical package advisories) are required too, and a new high CodeQL alert blocks the merge. A PR last pushed before those checks existed needs its branch updated once.
 2. If the queue drops it, the PR timeline says why. Fix the branch and turn on auto-merge again.
 
 A PR that only changes documentation also goes through the queue, but skips the heavy checks, so it merges within a few minutes. In Claude Code cloud sessions, where `gh pr` is refused, use `gh api -X PUT repos/watt-mind/coach/pulls/<number>/ccr/auto_merge -f merge_method=squash`. The queue settings are in [`.github/rulesets/develop-merge-queue.json`](./.github/rulesets/develop-merge-queue.json); changing them on GitHub takes a repository admin.
