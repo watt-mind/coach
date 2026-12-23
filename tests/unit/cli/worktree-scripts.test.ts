@@ -304,3 +304,31 @@ describe('nuxt prepare', () => {
     expect(prepares()).toBe(2)
   })
 })
+
+describe('dependency install', () => {
+  const calls = (prefix: string) => stubLog().filter((line) => line.startsWith(`pnpm ${prefix}`))
+  const up = (ticket: string, ...args: string[]) => {
+    const { status, output } = run('worktree-up.sh', [ticket, ...args])
+    expect(status, output).toBe(0)
+  }
+
+  it('installs once without CI and leaves generating to postinstall', () => {
+    up('CW-101')
+
+    expect(calls('install')).toEqual([expect.stringMatching(/confirmModulesPurge=false CI=unset$/)])
+    expect(calls('exec prisma generate')).toEqual([])
+  })
+
+  it('generates the client when the install is skipped or node_modules is cloned', () => {
+    up('CW-101')
+    up('CW-101')
+    expect(calls('exec prisma generate')).toHaveLength(1)
+
+    cpSync(join(main, 'pnpm-lock.yaml'), join(root, 'wt/.warm/pnpm-lock.yaml'))
+    mkdirSync(join(root, 'wt/.warm/node_modules'), { recursive: true })
+    up('CW-102', '--clone-node-modules')
+
+    expect(calls('install')).toHaveLength(1)
+    expect(calls('exec prisma generate')).toHaveLength(2)
+  })
+})

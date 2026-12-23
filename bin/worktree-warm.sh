@@ -67,7 +67,10 @@ fi
 
 # ------------------------------------------------------------- dependencies ---
 info "installing dependencies (pnpm install --frozen-lockfile) — the slow part, once"
-(cd "$WARM_DIR" && CI=1 pnpm install --frozen-lockfile) \
+FRESH_INSTALL=0
+[[ -d "$WARM_DIR/node_modules" ]] || FRESH_INSTALL=1
+# No CI=1, for the reason given in worktree-up.sh.
+(cd "$WARM_DIR" && pnpm install --frozen-lockfile --config.confirmModulesPurge=false) \
   || die "pnpm install failed in $WARM_DIR — fix the cause, then re-run bin/worktree-warm.sh"
 LOCK="$(lock_hash "$WARM_DIR" || true)"
 [[ -n "$LOCK" ]] && printf '%s' "$LOCK" >"$WARM_DIR/$LOCK_STAMP_REL"
@@ -87,9 +90,12 @@ drop_db "$DB_BUILD"
 info "creating $DB_BUILD"
 create_db "$DB_BUILD"
 
-info "generating Prisma Client (prisma generate)"
-(cd "$WARM_DIR" && pnpm exec prisma generate >/dev/null) \
-  || die "prisma generate failed in $WARM_DIR"
+# A first install has just generated the client from its postinstall script.
+if [[ "$FRESH_INSTALL" -eq 0 ]]; then
+  info "generating Prisma Client (prisma generate)"
+  (cd "$WARM_DIR" && pnpm exec prisma generate >/dev/null) \
+    || die "prisma generate failed in $WARM_DIR"
+fi
 
 migrate_deploy "$WARM_DIR" "$DB_BUILD" \
   || die "migrate deploy failed — keeping the previous $DB_TEMPLATE"

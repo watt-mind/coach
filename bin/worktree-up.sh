@@ -129,6 +129,10 @@ fi
 LOCK="$(lock_hash "$WT" || true)"
 STAMP="$WT/$LOCK_STAMP_REL"
 
+# Set when this run installed into an empty node_modules, where the
+# postinstall script has just generated the Prisma Client.
+GENERATED_BY_INSTALL=0
+
 install_deps() {
   require_cmd pnpm "install it with: corepack enable && corepack prepare pnpm@11 --activate"
 
@@ -152,15 +156,20 @@ install_deps() {
     fi
   fi
 
+  local fresh=0
+  [[ -d "$WT/node_modules" ]] || fresh=1
+  # No CI=1: later `pnpm exec` calls run without it, see different settings and
+  # install all over again. confirmModulesPurge=false covers the prompt instead.
   info "installing dependencies (pnpm install --frozen-lockfile)"
-  (cd "$WT" && CI=1 pnpm install --frozen-lockfile --prefer-offline) \
+  (cd "$WT" && pnpm install --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false) \
     || die "pnpm install failed in $WT — fix the cause, then re-run: bin/worktree-up.sh $TICKET"
+  GENERATED_BY_INSTALL="$fresh"
   printf '%s' "$LOCK" >"$STAMP"
 }
 
-# The warm cache carries the Prisma Client generated for the warm commit's
-# schema, which predates anything merged since. Regenerating (~4s) means the
-# first typecheck reports real errors instead of cache-shaped phantoms.
+# A skipped install or a cloned node_modules can carry a Prisma Client for an
+# older schema. Regenerating (~4s) means the first typecheck reports real errors
+# instead of cache-shaped phantoms.
 generate_prisma_client() {
   info "generating Prisma Client (prisma generate)"
   (cd "$WT" && pnpm exec prisma generate >/dev/null) \
@@ -177,7 +186,7 @@ fi
 # W-5: generated, never hand-edited.
 generate_env "$WT/.env" "$TICKET" "$PORT" "$DB" "$REDIS_DB"
 
-if [[ "$INSTALL" -eq 1 ]]; then
+if [[ "$INSTALL" -eq 1 && "$GENERATED_BY_INSTALL" -eq 0 ]]; then
   generate_prisma_client
 fi
 
