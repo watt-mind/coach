@@ -1682,15 +1682,16 @@
       throw new Error('Exercise name is required before saving to the library')
     }
 
+    // Empty fields are sent as '' so that updating a saved exercise clears them.
     return {
       title: cleaned.name,
-      movementPattern: cleaned.movementPattern,
-      intent: cleaned.intent,
-      notes: cleaned.notes,
-      videoUrl: cleaned.videoUrl,
+      movementPattern: cleaned.movementPattern || '',
+      intent: cleaned.intent || '',
+      notes: cleaned.notes || '',
+      videoUrl: cleaned.videoUrl || '',
       prescriptionMode: cleaned.prescriptionMode,
       loadMode: cleaned.loadMode,
-      defaultRest: cleaned.defaultRest,
+      defaultRest: cleaned.defaultRest || '',
       setRows: cleaned.setRows
     }
   }
