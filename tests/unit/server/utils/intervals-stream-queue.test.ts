@@ -55,4 +55,27 @@ describe('intervals stream queue', () => {
 
     expect(streamsQueue.add).not.toHaveBeenCalled()
   })
+
+  it.each(['completed', 'failed'])(
+    'removes a kept %s job first, because BullMQ ignores a new job with its id',
+    async (state) => {
+      const remove = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(streamsQueue.getJob).mockResolvedValue({
+        getState: vi.fn().mockResolvedValue(state),
+        remove
+      } as any)
+
+      await enqueueIntervalsStreamSync({
+        userId: 'user-1',
+        workoutId: 'workout-1',
+        activityId: 'i123'
+      })
+
+      expect(remove).toHaveBeenCalledTimes(1)
+      expect(streamsQueue.add).toHaveBeenCalledTimes(1)
+      expect(remove.mock.invocationCallOrder[0]!).toBeLessThan(
+        vi.mocked(streamsQueue.add).mock.invocationCallOrder[0]!
+      )
+    }
+  )
 })

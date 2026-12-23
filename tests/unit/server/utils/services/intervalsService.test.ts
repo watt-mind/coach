@@ -645,6 +645,24 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     }
   )
 
+  it('stores the power of an indoor ride and fills an empty power summary from it', async () => {
+    mockStreams([130, 150], [180, 220])
+    vi.mocked(prisma.workout.findUnique).mockImplementation(async (args: any) =>
+      args?.select?.type
+        ? ({ type: 'VirtualRide' } as any)
+        : ({ averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 } as any)
+    )
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
+    expect(payload.watts).toEqual([180, 220])
+    expect(prisma.workout.update).toHaveBeenCalledWith({
+      where: { id: workoutId },
+      data: expect.objectContaining({ averageWatts: 200, maxWatts: 220, normalizedPower: 200 })
+    })
+  })
+
   it('publishes a workout update once the streams are stored', async () => {
     mockStoredWorkoutType('Run')
     mockStreams([130, 150], [100, 200])

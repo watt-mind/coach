@@ -24,6 +24,10 @@ export async function enqueueIntervalsStreamSync(input: {
     if (state !== 'completed' && state !== 'failed' && state !== 'unknown') {
       return
     }
+    // BullMQ ignores a new job while a finished one with the same id is still kept
+    // (an hour after success, a day after failure). The activity was just updated, so
+    // its streams have to be read again. Removal fails only if the job is running again.
+    await existing.remove().catch(() => undefined)
   }
 
   await streamsQueue.add(
