@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto'
 import { Storage } from '@google-cloud/storage'
 
 const BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'coach-wattz-public-assets'
@@ -36,7 +37,19 @@ const getStorage = () => {
 
 const storage = getStorage()
 
-export const isStorageConfigured = () => !!process.env.GCS_KEY_JSON
+/** Whether GCS_KEY_JSON holds credentials; a service account key must also be able to sign. */
+export const isStorageConfigured = () => {
+  try {
+    const { type, client_email, private_key } = JSON.parse(process.env.GCS_KEY_JSON || '')
+    // Other credential types, such as external_account, have no key of their own.
+    if (type && type !== 'service_account') return true
+    createPrivateKey(private_key)
+    return Boolean(client_email)
+  } catch {
+    // Never logged: the error can quote part of the key.
+    return false
+  }
+}
 
 /** Asks Google if this account may add files to the bucket, without adding one. */
 export const canUploadPublicAssets = async (): Promise<boolean> => {

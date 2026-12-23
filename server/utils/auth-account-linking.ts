@@ -89,15 +89,25 @@ export async function findSessionUser(event: H3Event | null) {
 /** Tells the user what has to be renewed after a reset, if it ended anything. */
 async function notifyAccessEnded(
   userId: string,
-  ended: { methods: number; sessions: number; appTokens: number; apiKeys: number }
+  ended: {
+    methods: number
+    sessions: number
+    appTokens: number
+    apiKeys: number
+    telegram: number
+    coachingInvites: number
+  }
 ) {
-  if (!ended.sessions && !ended.appTokens && !ended.apiKeys) return
+  const { methods, ...access } = ended
+  if (!Object.values(access).some(Boolean)) return
 
   const steps = [
     ended.sessions && 'sign in again on your other browsers',
     ended.appTokens && 'sign in again in the mobile app and connected apps',
     ended.apiKeys && 'create new API keys',
-    ended.methods && 'link your earlier login methods again in your profile settings'
+    ended.telegram && 'connect Telegram again in your app settings',
+    ended.coachingInvites && 'send your coaching invite or request again',
+    methods && 'link your earlier login methods again in your profile settings'
   ].filter(Boolean)
   try {
     await createUserNotification(userId, {
@@ -147,11 +157,30 @@ export async function linkConfirmingAccount(
       await deleteUserHandoffs(tx, userId)
       const appTokens = await tx.oAuthToken.deleteMany({ where: { userId } })
       const apiKeys = await tx.apiKey.deleteMany({ where: { userId } })
+      // The link token goes first: a redemption in progress then finishes before the
+      // connection is removed, or fails.
+      await tx.shareToken.deleteMany({ where: { userId, resourceType: 'TELEGRAM_LINK' } })
+      const telegram = await tx.integration.deleteMany({
+        where: { userId, provider: 'telegram' }
+      })
+      // The mobile app registers its device again when it signs in.
+      await tx.mobilePushDevice.deleteMany({ where: { userId } })
+      // Invitations and requests that would still let a coach in. Existing coaches stay.
+      const invites = await tx.coachingInvite.updateMany({
+        where: { athleteId: userId, status: 'PENDING', expiresAt: { gt: resetAt } },
+        data: { status: 'EXPIRED' }
+      })
+      const requests = await tx.coachingRequest.updateMany({
+        where: { athleteId: userId, status: 'PENDING' },
+        data: { status: 'CANCELLED', reviewedAt: resetAt }
+      })
       ended = {
         methods: methods.count,
         sessions: sessions.count,
         appTokens: appTokens.count,
-        apiKeys: apiKeys.count
+        apiKeys: apiKeys.count,
+        telegram: telegram.count,
+        coachingInvites: invites.count + requests.count
       }
     }
     return { linked: await tx.account.create({ data: account }), ended }

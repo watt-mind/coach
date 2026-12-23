@@ -33,6 +33,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await planService.replanStructure(user.id, planId!, newBlockConfigs)
   } catch (error: any) {
-    throw createError({ statusCode: 400, message: error.message })
+    throw createError({ statusCode: error.statusCode || 400, message: error.message })
   }
 })

@@ -35,7 +35,9 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/plan-logic', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/plan-logic')>()),

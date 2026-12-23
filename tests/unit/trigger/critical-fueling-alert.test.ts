@@ -39,6 +39,12 @@ describe('critical-fueling-alert-cron (CW-1134)', () => {
     expect(h.check).toHaveBeenCalledExactlyOnceWith('America/New_York', 12, tomorrow)
   })
 
+  it('also considers sessions without a start time', async () => {
+    await run()
+
+    expect(h.candidates.mock.calls[0]![0].where).not.toHaveProperty('startTime')
+  })
+
   it('reports a failed athlete without throwing', async () => {
     h.state.mockRejectedValueOnce(new Error('simulation failed'))
 

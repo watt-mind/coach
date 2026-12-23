@@ -30,6 +30,7 @@ import {
   getProfileForItem,
   getDateKey
 } from '../nutrition-domain'
+import { DEFAULT_WORKOUT_START_HOUR } from '../nutrition-domain/workout'
 import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
@@ -2022,16 +2023,17 @@ export const metabolicService = {
     const timezone = await getUserTimezone(userId)
     const localNow = formatUserTime(new Date(), timezone)
 
-    // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
+    // `startTime` is the athlete's local "HH:mm". A session without one (weekly plan) is simulated
+    // at the default mid-morning hour, so it counts as a morning session.
+    const defaultStartTime = `${DEFAULT_WORKOUT_START_HOUR}:00`
     // Today's session that has passed is no alert.
     const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
     const morningHardWorkout = planned.find(
       (workout) =>
         !workout.completed &&
         workout.completionStatus !== 'SKIPPED' &&
-        !!workout.startTime &&
-        Number(workout.startTime.split(':')[0]) < 10 &&
-        (!isToday || workout.startTime.padStart(5, '0') > localNow) &&
+        (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
+        (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
         (workout.workIntensity ?? 0) >= 0.85 &&
         (workout.durationSec ?? 0) >= 45 * 60
     )
@@ -2040,6 +2042,7 @@ export const metabolicService = {
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
     const day = isToday ? 'today' : 'tomorrow'
+    const at = morningHardWorkout.startTime ? ` at ${morningHardWorkout.startTime}` : ''
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
@@ -2077,7 +2080,7 @@ export const metabolicService = {
         userId,
         {
           title: 'Low fuel before a hard session',
-          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day} at ${morningHardWorkout.startTime}. Eat carbohydrates before you start.`,
+          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day}${at}. Eat carbohydrates before you start.`,
           icon: 'i-heroicons-bolt',
           link: '/nutrition'
         },

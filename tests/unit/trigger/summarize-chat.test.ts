@@ -17,7 +17,11 @@ vi.mock('../../../server/utils/chat/memory-extraction', () => ({
   extractMemoryCandidatesFromConversation: vi.fn()
 }))
 vi.mock('../../../server/utils/services/userMemoryService', () => ({
-  userMemoryService: { listMemories: vi.fn(), saveMemoryCandidates: vi.fn() }
+  userMemoryService: {
+    listMemories: vi.fn(),
+    saveMemoryCandidates: vi.fn(),
+    lockUserMemories: vi.fn()
+  }
 }))
 vi.mock('../../../server/utils/db', () => {
   const client: any = {
@@ -125,6 +129,33 @@ describe('summarize-chat incremental summary', () => {
       historySummary: 'Updated goals',
       lastSummarizedMessageId: 'new-11',
       summarizedCount: 92
+    })
+  })
+
+  it('saves extracted memories in the transaction that moves the cursor', async () => {
+    newMessages(batch(12))
+    const candidates = [{ content: 'Prefers mornings' }]
+    vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates } as any)
+    let inTransaction = false
+    let savedInTransaction = false
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (run: any) => {
+      inTransaction = true
+      const result = await run(prisma)
+      inTransaction = false
+      return result
+    }) as any)
+    vi.mocked(userMemoryService.saveMemoryCandidates).mockImplementationOnce((async () => {
+      savedInTransaction = inTransaction
+      throw new Error('save failed')
+    }) as any)
+
+    await expect(run(false)).rejects.toThrow('save failed')
+
+    expect(savedInTransaction).toBe(true)
+    expect(userMemoryService.saveMemoryCandidates).toHaveBeenCalledWith({
+      userId: 'user',
+      candidates,
+      tx: prisma
     })
   })
 

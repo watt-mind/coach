@@ -6,7 +6,10 @@ const db = vi.hoisted(() => {
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('getHeader', (event: any, name: string) => event.headers[name])
-  return { links: [] as Array<{ userId: string; provider: string; externalUserId: string }> }
+  return {
+    links: [] as Array<{ userId: string; provider: string; externalUserId: string }>,
+    deactivatedAt: null as Date | null
+  }
 })
 
 vi.mock('../../../../server/utils/telegram', () => ({
@@ -25,11 +28,16 @@ vi.mock('../../../../server/utils/db', () => ({
       findUnique: async () => ({
         userId: 'user-2',
         resourceType: 'TELEGRAM_LINK',
-        expiresAt: new Date(Date.now() + 60_000)
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { deactivatedAt: db.deactivatedAt }
       }),
       delete: async () => ({})
     },
     integration: {
+      findFirst: async ({ where }: any) => {
+        const link = db.links.find((item) => item.externalUserId === where.externalUserId)
+        return link ? { ...link, user: { deactivatedAt: db.deactivatedAt } } : null
+      },
       deleteMany: async ({ where }: any) => {
         db.links = db.links.filter(
           (link) =>
@@ -63,6 +71,7 @@ describe('Telegram webhook linking (CW-1112)', () => {
   beforeEach(() => {
     vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', 'secret')
     db.links = []
+    db.deactivatedAt = null
   })
   afterEach(() => vi.unstubAllEnvs())
 
@@ -82,6 +91,19 @@ describe('Telegram webhook linking (CW-1112)', () => {
     db.links = [{ userId: 'user-2', provider: 'telegram', externalUserId: 'old' }]
     await expect(link()).resolves.toEqual({ status: 'linked' })
     expect(db.links).toEqual([{ userId: 'user-2', provider: 'telegram', externalUserId: '1' }])
+  })
+
+  it('answers no message and links no chat for a deactivated account (CW-1163)', async () => {
+    db.deactivatedAt = new Date()
+    await expect(link()).resolves.toEqual({ status: 'invalid_token' })
+    expect(db.links).toEqual([])
+
+    db.links = [{ userId: 'user-2', provider: 'telegram', externalUserId: '1' }]
+    const message = (webhook as any)({
+      headers: { 'x-telegram-bot-api-secret-token': 'secret' },
+      body: { message: { text: 'How did my ride go?', chat: { id: 1 } } }
+    })
+    await expect(message).resolves.toEqual({ status: 'deactivated' })
   })
 
   it.each([undefined, ''])('rejects every request when the secret is %j', async (secret) => {

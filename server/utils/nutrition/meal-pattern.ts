@@ -30,6 +30,26 @@ export function pickSlotScheduledTime(slotName: string, mealPattern: unknown): s
   return hit?.time || null
 }
 
+const MEAL_ALIASES: Record<string, string[]> = {
+  breakfast: ['breakfast', 'morning'],
+  lunch: ['lunch', 'noon', 'midday'],
+  dinner: ['dinner', 'supper', 'evening'],
+  snacks: ['snack', 'snacks']
+}
+
+/** The meal a pattern slot stands for, or null for a name that does not say. */
+export function mealTypeForSlotName(name: unknown) {
+  const words = String(name || '')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+  // Snacks first: "Evening snack" is a snack.
+  return (
+    (['snacks', 'breakfast', 'lunch', 'dinner'] as const).find((type) =>
+      MEAL_ALIASES[type]!.some((alias) => words.includes(alias))
+    ) ?? null
+  )
+}
+
 export function pickMealScheduledTime(
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snacks',
   mealPattern: unknown
@@ -44,17 +64,10 @@ export function pickMealScheduledTime(
   )
   if (exact?.time) return exact.time
 
-  const aliases: Record<string, string[]> = {
-    breakfast: ['breakfast', 'morning'],
-    lunch: ['lunch', 'noon', 'midday'],
-    dinner: ['dinner', 'supper', 'evening'],
-    snacks: ['snack', 'snacks']
-  }
-
   const aliasHit = pattern.find((slot) => {
     if (typeof slot?.name !== 'string') return false
     const n = slot.name.toLowerCase()
-    return aliases[normalizedType]?.some((alias) => n.includes(alias))
+    return MEAL_ALIASES[normalizedType]?.some((alias) => n.includes(alias))
   })
   if (aliasHit?.time) return aliasHit.time
 

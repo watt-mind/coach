@@ -1,5 +1,13 @@
+import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+
+/** Matches planned workouts that count as not done, neither by status nor by a linked activity. */
+export const NOT_COMPLETED = {
+  OR: [{ completed: false }, { completed: null }],
+  completionStatus: { not: 'COMPLETED' },
+  completedWorkouts: { none: {} }
+} satisfies Prisma.PlannedWorkoutWhereInput
 
 /**
  * Moves the upcoming workouts of these weeks. Completed and past ones keep the date they had.
@@ -19,9 +27,7 @@ export async function shiftUpcomingWorkouts(
     where: {
       trainingWeekId: { in: weekIds },
       date: { gte: today },
-      OR: [{ completed: false }, { completed: null }],
-      completionStatus: { not: 'COMPLETED' },
-      completedWorkouts: { none: {} }
+      ...NOT_COMPLETED
     },
     select: { id: true, date: true }
   })

@@ -26,6 +26,7 @@ import {
 } from '../server/utils/intervals-sync'
 import { isIntervalsEventId } from '../server/utils/intervals'
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
   validateGeneratedBlockWeeks,
@@ -93,15 +94,18 @@ const trainingBlockSchema = {
   required: ['weeks']
 }
 
-export async function runGenerateTrainingBlock(payload: {
-  userId: string
-  blockId: string
-  anchorWorkoutIds?: string[]
-  triggerStructureForWeekNumber?: number
-  countsTowardQuota?: boolean
-  /** When the run was asked for, so that a retried attempt finds the unit already taken. */
-  requestedAt?: string
-}) {
+export async function runGenerateTrainingBlock(
+  payload: {
+    userId: string
+    blockId: string
+    anchorWorkoutIds?: string[]
+    triggerStructureForWeekNumber?: number
+    countsTowardQuota?: boolean
+    /** When the run was asked for, so that a retried attempt finds the unit already taken. */
+    requestedAt?: string
+  },
+  context?: { attemptNumber?: number }
+) {
   const { userId, blockId, anchorWorkoutIds, triggerStructureForWeekNumber } = payload
 
   logger.log('Starting training block generation', {
@@ -466,19 +470,15 @@ Return valid JSON matching the schema provided.`
   // A run takes at most one unit of the allowance, so a corrective retry is not counted.
   // The same goes for a new attempt after one that failed once the model had answered.
   let isQuotaCounted = payload.countsTowardQuota === false
-  if (!isQuotaCounted && payload.requestedAt) {
-    const earlierAttempt = await prisma.llmUsage.findFirst({
-      where: {
-        userId,
-        entityId: blockId,
-        operation: 'weekly_plan_generation',
-        success: true,
-        counted: true,
-        createdAt: { gte: new Date(payload.requestedAt) }
-      },
-      select: { id: true }
+  if (!isQuotaCounted) {
+    // Only a new attempt of this run looks: another request for the same block takes its own unit.
+    isQuotaCounted = await hasRetriedRunUsage({
+      userId,
+      entityId: blockId,
+      operation: 'weekly_plan_generation',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.attemptNumber
     })
-    isQuotaCounted = Boolean(earlierAttempt)
   }
   const generateWeeks = async (promptText: string) => {
     const weeks = await generateStructuredAnalysis<any>(
@@ -936,15 +936,18 @@ export const generateTrainingBlockTask = task({
   queue: userReportsQueue,
   // Up to two AI calls of 240s each, then Intervals.icu requests for every workout of the block.
   maxDuration: 1200,
-  run: (payload: {
-    userId: string
-    blockId: string
-    anchorWorkoutIds?: string[]
-    triggerStructureForWeekNumber?: number
-    countsTowardQuota?: boolean
-    /** When the run was asked for, so that a retried attempt finds the unit already taken. */
-    requestedAt?: string
-  }) => runGenerateTrainingBlock(payload)
+  run: (
+    payload: {
+      userId: string
+      blockId: string
+      anchorWorkoutIds?: string[]
+      triggerStructureForWeekNumber?: number
+      countsTowardQuota?: boolean
+      /** When the run was asked for, so that a retried attempt finds the unit already taken. */
+      requestedAt?: string
+    },
+    { ctx }
+  ) => runGenerateTrainingBlock(payload, { attemptNumber: ctx.attempt.number })
 })
 
 function getIntensityScore(intensity: string): number {

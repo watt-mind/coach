@@ -195,6 +195,11 @@ export function buildMemoryCandidate(input: {
 }
 
 class UserMemoryService {
+  /** Makes saves of one user's memories take turns, so that two cannot both insert the same one. */
+  async lockUserMemories(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`user-memory:${userId}`}))`
+  }
+
   async listMemories(params: {
     userId: string
     scope?: UserMemoryScope
@@ -228,7 +233,20 @@ class UserMemoryService {
   async saveMemory(
     userId: string,
     candidate: MemoryCandidate,
-    options: { touchConfirmedAt?: boolean } = {}
+    options: { touchConfirmedAt?: boolean; tx?: Prisma.TransactionClient } = {}
+  ) {
+    const write = async (tx: Prisma.TransactionClient) => {
+      await this.lockUserMemories(tx, userId)
+      return this.writeMemory(tx, userId, candidate, options)
+    }
+    return options.tx ? write(options.tx) : prisma.$transaction(write)
+  }
+
+  private async writeMemory(
+    db: Prisma.TransactionClient,
+    userId: string,
+    candidate: MemoryCandidate,
+    options: { touchConfirmedAt?: boolean }
   ) {
     const now = new Date()
     const sameOwner = {
@@ -236,7 +254,7 @@ class UserMemoryService {
       scope: candidate.scope,
       roomId: candidate.scope === 'ROOM' ? candidate.roomId || null : null
     }
-    const exact = await prisma.userMemory.findFirst({
+    const exact = await db.userMemory.findFirst({
       where: {
         ...sameOwner,
         normalizedKey: candidate.normalizedKey,
@@ -251,7 +269,7 @@ class UserMemoryService {
     // wrong match cannot overwrite any other kind of memory.
     let restated: UserMemory | null = null
     if (!exact && candidate.restatesMemoryId && isProhibitionMemory(candidate)) {
-      const match = await prisma.userMemory.findFirst({
+      const match = await db.userMemory.findFirst({
         where: { ...sameOwner, id: candidate.restatesMemoryId, status: ACTIVE_MEMORY_STATUS }
       })
       if (match && isProhibitionMemory(match)) restated = match
@@ -276,7 +294,7 @@ class UserMemoryService {
 
     if (!existing) {
       return {
-        memory: await prisma.userMemory.create({ data }),
+        memory: await db.userMemory.create({ data }),
         created: true,
         updated: false
       }
@@ -284,14 +302,14 @@ class UserMemoryService {
 
     // Wording the athlete saved themselves is not replaced by an automatic extraction.
     if (restated && candidate.source === 'AUTO' && restated.source !== 'AUTO') {
-      const memory = await prisma.userMemory.update({
+      const memory = await db.userMemory.update({
         where: { id: restated.id },
         data: { lastConfirmedAt: now }
       })
       return { memory, created: false, updated: true }
     }
 
-    const memory = await prisma.userMemory.update({
+    const memory = await db.userMemory.update({
       where: { id: existing.id },
       data: {
         ...(restated ? { normalizedKey: candidate.normalizedKey, lastConfirmedAt: now } : {}),
@@ -528,10 +546,14 @@ class UserMemoryService {
     }
   }
 
-  async saveMemoryCandidates(params: { userId: string; candidates: MemoryCandidate[] }) {
+  async saveMemoryCandidates(params: {
+    userId: string
+    candidates: MemoryCandidate[]
+    tx?: Prisma.TransactionClient
+  }) {
     const saved: UserMemory[] = []
     for (const candidate of params.candidates) {
-      const result = await this.saveMemory(params.userId, candidate)
+      const result = await this.saveMemory(params.userId, candidate, { tx: params.tx })
       saved.push(result.memory)
     }
 

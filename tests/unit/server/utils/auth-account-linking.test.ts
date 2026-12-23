@@ -26,6 +26,10 @@ const h = vi.hoisted(() => ({
     oAuthAuthCode: { deleteMany: vi.fn() },
     oAuthToken: { deleteMany: vi.fn() },
     apiKey: { deleteMany: vi.fn() },
+    shareToken: { deleteMany: vi.fn() },
+    mobilePushDevice: { deleteMany: vi.fn() },
+    coachingInvite: { updateMany: vi.fn() },
+    coachingRequest: { updateMany: vi.fn() },
     verificationToken: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
     integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
@@ -196,7 +200,10 @@ describe('provider callback', () => {
       h.prisma.account.updateMany,
       h.prisma.session.deleteMany,
       h.prisma.oAuthToken.deleteMany,
-      h.prisma.apiKey.deleteMany
+      h.prisma.apiKey.deleteMany,
+      h.prisma.integration.deleteMany,
+      h.prisma.coachingInvite.updateMany,
+      h.prisma.coachingRequest.updateMany
     ]) {
       ended.mockResolvedValue({ count: 0 })
     }
@@ -446,6 +453,35 @@ describe('provider callback', () => {
       h.notify.mockRejectedValueOnce(new Error('offline'))
       expect((await signIn('google', google)).redirect).toBe('/dashboard')
       expect(h.notify).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the Telegram link and pending invitations, and names them (CW-1163)', async () => {
+      userIs(false)
+      emailInUse()
+      h.prisma.integration.deleteMany.mockResolvedValue({ count: 1 })
+      h.prisma.coachingInvite.updateMany.mockResolvedValue({ count: 1 })
+
+      await signIn('google', google)
+
+      expect(h.prisma.integration.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', provider: 'telegram' }
+      })
+      expect(h.prisma.shareToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', resourceType: 'TELEGRAM_LINK' }
+      })
+      expect(h.prisma.mobilePushDevice.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' }
+      })
+      for (const pending of [h.prisma.coachingInvite, h.prisma.coachingRequest]) {
+        expect(pending.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ athleteId: 'user-1', status: 'PENDING' })
+          })
+        )
+      }
+      const { message } = h.notify.mock.calls[0]![1]
+      expect(message).toContain('connect Telegram again')
+      expect(message).toContain('coaching invite')
     })
 
     it.each([null, true])('ends nothing for an account with the state %s', async (state) => {

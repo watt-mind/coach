@@ -1,5 +1,8 @@
 import { fromZonedTime } from 'date-fns-tz'
 
+/** The hour a session without a start time is simulated at. */
+export const DEFAULT_WORKOUT_START_HOUR = 10
+
 export function getWorkoutDate(workout: any, timezone: string): number {
   const d = new Date(workout.date)
   if (isNaN(d.getTime())) {
@@ -26,7 +29,7 @@ export function getWorkoutDate(workout: any, timezone: string): number {
     }
   }
 
-  let h = 10
+  let h = DEFAULT_WORKOUT_START_HOUR
   let m = 0
 
   if (workout.startTime) {

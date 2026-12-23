@@ -55,7 +55,8 @@ export type PartnerRedemptionResult = {
   redemption: {
     grantedTier: SubscriptionTier
     startsAt: string
-    endsAt: string
+    /** Null when the access from an earlier redemption is over. */
+    endsAt: string | null
   }
   entitlements: UserEntitlements
   paidSubscriptionPreserved: boolean
@@ -327,21 +328,25 @@ export async function redeemPartnerCampaign(
       promotionalGrantTier: activeGrant?.tier ?? null
     })
 
+    const isOver = existingRedemption.endsAt <= now
+
     return {
       status: 'ALREADY_REDEEMED',
       redemption: {
         grantedTier: existingRedemption.grantedTier,
         startsAt: existingRedemption.startsAt.toISOString(),
-        endsAt: existingRedemption.endsAt.toISOString()
+        endsAt: isOver ? null : existingRedemption.endsAt.toISOString()
       },
       entitlements,
       paidSubscriptionPreserved: hasActivePaidSubscription(user),
-      message: buildRedemptionMessage({
-        grantedTier: existingRedemption.grantedTier,
-        endsAt: existingRedemption.endsAt,
-        paidSubscriptionPreserved: hasActivePaidSubscription(user),
-        existingPaidTier: hasActivePaidSubscription(user) ? user.subscriptionTier : null
-      })
+      message: isOver
+        ? `Your complimentary ${existingRedemption.grantedTier} access from this offer has ended.`
+        : buildRedemptionMessage({
+            grantedTier: existingRedemption.grantedTier,
+            endsAt: existingRedemption.endsAt,
+            paidSubscriptionPreserved: hasActivePaidSubscription(user),
+            existingPaidTier: hasActivePaidSubscription(user) ? user.subscriptionTier : null
+          })
     }
   }
 

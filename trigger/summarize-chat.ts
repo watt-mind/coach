@@ -227,8 +227,11 @@ export const summarizeChatTask = task({
       memoryCandidates = memoryExtraction.candidates
     }
 
-    // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile
+    // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile. The memories
+    // are saved with them: once the cursor has moved, these messages are not read again.
     const written = await prisma.$transaction(async (tx) => {
+      // Before the room lock: saving a room memory locks in this order too.
+      if (memoryCandidates.length > 0) await userMemoryService.lockUserMemories(tx, userId)
       await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${roomId} FOR UPDATE`
 
       const room = await tx.chatRoom.findUnique({
@@ -278,19 +281,19 @@ export const summarizeChatTask = task({
           name: newTitle || undefined
         }
       })
+      if (memoryCandidates.length > 0) {
+        await userMemoryService.saveMemoryCandidates({
+          userId,
+          candidates: memoryCandidates,
+          tx
+        })
+      }
       return true
     })
 
     if (!written) {
       logger.info(`Conversation in room ${roomId} changed during summarization, discarding result`)
       return { success: false, reason: 'conversation_changed' }
-    }
-
-    if (memoryCandidates.length > 0) {
-      await userMemoryService.saveMemoryCandidates({
-        userId,
-        candidates: memoryCandidates
-      })
     }
 
     logger.info(`Successfully processed room ${roomId}`)

@@ -89,6 +89,33 @@ function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
   return last.isDuplicate ? undefined : last
 }
 
+type SeparationCheck = (w1: any, w2: any) => boolean
+
+/**
+ * Tells whether the athlete separated two workouts by hand. A separation also applies to the
+ * copies merged with either of them, so that it cannot be undone through a third workout.
+ */
+function separationCheck(workouts: any[], workoutsById: Map<string, any>): SeparationCheck {
+  const separations = workouts.flatMap((w) =>
+    (w.separatedFromIds ?? []).map((id: string) => [w, workoutsById.get(id)])
+  )
+  if (separations.length === 0) return () => false
+
+  const rootOf = (w: any) => followDuplicateLinks(w, workoutsById).at(-1).id
+  const separatedRoots = new Map<string, Set<string>>()
+  const add = (from: string, to: string) =>
+    separatedRoots.set(from, (separatedRoots.get(from) ?? new Set()).add(to))
+  for (const [workout, other] of separations) {
+    if (!other) continue
+    const [root, otherRoot] = [rootOf(workout), rootOf(other)]
+    // They were merged again since.
+    if (root === otherRoot) continue
+    add(root, otherRoot)
+    add(otherRoot, root)
+  }
+  return (w1, w2) => separatedRoots.get(rootOf(w1))?.has(rootOf(w2)) ?? false
+}
+
 export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts.
@@ -96,9 +123,14 @@ export const deduplicationService = {
   findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
-    const legs = this.assignFitLegs(workouts)
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(workouts, legs)
+    const areSeparated = separationCheck(workouts, workoutsById)
+    const legs = this.assignFitLegs(workouts)
+    const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
+      workouts,
+      legs,
+      areSeparated
+    )
     // A copy of the whole file is not a copy of any one leg, so it is never matched below.
     for (const id of wholeCopyIds) processed.add(id)
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
@@ -122,6 +154,7 @@ export const deduplicationService = {
           return otherLeg && memberLeg && isSameFitFile(otherLeg, memberLeg)
         })
         if (isOtherLeg) continue
+        if (duplicates.some((member) => areSeparated(member, other))) continue
 
         if (this.areDuplicates(workout, other)) {
           duplicates.push(other)
@@ -251,7 +284,11 @@ export const deduplicationService = {
    * leg, the legs that are hidden behind one of those copies. It has no entry for a file whose legs
    * were all merged into one visible workout, because each part then counts once already.
    */
-  findWholeCopies(workouts: any[], legByWorkout: Map<string, any>) {
+  findWholeCopies(
+    workouts: any[],
+    legByWorkout: Map<string, any>,
+    areSeparated: SeparationCheck = () => false
+  ) {
     const wholeCopyIds = new Set<string>()
     const copiesByLeg = new Map<string, any[]>()
     const legsToShow = new Map<string, string[]>()
@@ -268,12 +305,13 @@ export const deduplicationService = {
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       if (legs.length < 2) continue
 
-      const copies = workouts.filter(
+      const wholeCopies = workouts.filter(
         (w) => !allLegIds.has(w.id) && !wholeCopyIds.has(w.id) && this.coversAllLegs(w, legs)
       )
+      for (const copy of wholeCopies) wholeCopyIds.add(copy.id)
+      const copies = wholeCopies.filter((copy) => !legs.some((leg) => areSeparated(copy, leg)))
       if (copies.length === 0) continue
       const copyIds = new Set(copies.map((copy) => copy.id))
-      for (const id of copyIds) wholeCopyIds.add(id)
 
       // The links may lead through other copies, but not through another leg or a copy of one.
       const primary = findVisiblePrimary(legs[0], workoutsById)

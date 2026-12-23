@@ -20,7 +20,6 @@ export const criticalFuelingAlertCron = task({
     const candidates = await prisma.plannedWorkout.findMany({
       where: {
         date: { gte: new Date(now.getTime() - DAY_MS), lte: new Date(now.getTime() + 2 * DAY_MS) },
-        startTime: { not: null },
         workIntensity: { gte: 0.85 },
         durationSec: { gte: 45 * 60 },
         user: { deactivatedAt: null, nutritionTrackingEnabled: true }

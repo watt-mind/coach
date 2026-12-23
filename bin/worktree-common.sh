@@ -163,7 +163,7 @@ rename_db() {
 
 # ---------------------------------------------------------------------- locks ---
 # A mkdir lock in the shared git directory, so it covers every worktree of this
-# repository (macOS has no flock). The caller removes it with rmdir.
+# repository (macOS has no flock). The caller removes it with release_lock.
 lock_path() {
   printf '%s/%s.lock' "$(git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir)" "$1"
 }
@@ -178,12 +178,18 @@ take_lock() {
   done
 }
 
+# The work is done by now, so a lock that is already gone is reported but doesn't
+# fail the script.
+release_lock() {
+  rmdir "$1" 2>/dev/null || warn "the lock $1 was already gone"
+}
+
 # Run a command while holding the lock for writes to the shared .git: parallel
 # fetches and branch setup otherwise fail on each other's ref and config locks.
 with_git_lock() (
   GIT_LOCK="$(lock_path worktree-git)"
   take_lock "$GIT_LOCK" 120
-  trap 'rmdir "$GIT_LOCK"' EXIT
+  trap 'release_lock "$GIT_LOCK"' EXIT
   "$@"
 )
 
