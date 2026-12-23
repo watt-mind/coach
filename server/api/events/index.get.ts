@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
     const events = await prisma.event.findMany({
       where: { userId: user.id },
       orderBy: { date: 'asc' },
-      include: { goals: true }
+      include: { goals: { where: { userId: user.id } } }
     })
 
     return events
