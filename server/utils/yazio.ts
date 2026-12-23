@@ -1,5 +1,11 @@
 import { Yazio } from 'yazio'
 import type { Integration } from '@prisma/client'
+import { prisma } from './db'
+import {
+  decryptCredential,
+  encryptCredential,
+  isEncryptedCredential
+} from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
 import { recalculateNutritionTotals } from './nutrition/totals'
 
@@ -224,11 +230,34 @@ function getRecipePortionWeight(item: YazioRecipePortion): number {
   return Math.max(portionCount, amount, servingQuantity, 1)
 }
 
+/** Throws an error that can be shown to the athlete when the password cannot be decrypted. */
+export function getYazioPassword(integration: Pick<Integration, 'refreshToken'>): string {
+  try {
+    return decryptCredential(integration.refreshToken!)
+  } catch {
+    throw new Error('Stored Yazio credentials can no longer be read. Please reconnect Yazio.')
+  }
+}
+
+/** Encrypt a password stored before encryption, unless the athlete changed it meanwhile. */
+export async function encryptLegacyYazioPassword(
+  integration: Pick<Integration, 'id' | 'refreshToken'>
+) {
+  const stored = integration.refreshToken
+  if (!stored || isEncryptedCredential(stored)) return
+  const encrypted = encryptCredential(stored)
+  if (encrypted === stored) return
+  await prisma.integration.updateMany({
+    where: { id: integration.id, refreshToken: stored },
+    data: { refreshToken: encrypted }
+  })
+}
+
 export async function createYazioClient(integration: Integration): Promise<Yazio> {
   return new Yazio({
     credentials: {
       username: integration.accessToken, // Stored in accessToken field
-      password: integration.refreshToken! // Stored in refreshToken field
+      password: getYazioPassword(integration) // Stored encrypted in refreshToken field
     }
   })
 }
