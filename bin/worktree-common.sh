@@ -178,6 +178,15 @@ take_lock() {
   done
 }
 
+# Run a command while holding the lock for writes to the shared .git: parallel
+# fetches and branch setup otherwise fail on each other's ref and config locks.
+with_git_lock() (
+  GIT_LOCK="$(lock_path worktree-git)"
+  take_lock "$GIT_LOCK" 120
+  trap 'rmdir "$GIT_LOCK"' EXIT
+  "$@"
+)
+
 # ------------------------------------------------------ migration bookkeeping ---
 # The committed migration set is the source of truth (W-7). A database is only
 # usable when its _prisma_migrations history is exactly that set — same names,

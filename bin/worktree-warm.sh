@@ -42,7 +42,7 @@ if [[ "$REBUILD" -eq 1 && -d "$WARM_DIR" ]]; then
 fi
 
 info "fetching origin/$BASE_BRANCH"
-git -C "$REPO" fetch origin "$BASE_BRANCH" --quiet \
+with_git_lock git -C "$REPO" fetch origin "$BASE_BRANCH" --quiet \
   || die "could not fetch origin/$BASE_BRANCH — check network/credentials, then re-run"
 
 if [[ -d "$WARM_DIR" ]]; then
@@ -51,7 +51,7 @@ if [[ -d "$WARM_DIR" ]]; then
     || die "could not reset $WARM_DIR — rebuild it with: bin/worktree-warm.sh --rebuild"
 else
   info "creating the warm worktree at $WARM_DIR"
-  git -C "$REPO" worktree add --detach "$WARM_DIR" "origin/$BASE_BRANCH" \
+  with_git_lock git -C "$REPO" worktree add --detach "$WARM_DIR" "origin/$BASE_BRANCH" \
     || die "git worktree add failed — remove a stale entry with: git -C $REPO worktree prune"
 fi
 

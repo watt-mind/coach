@@ -86,14 +86,7 @@ assert_safe_db "$DB"
   || warn "$TICKET is a scratch worktree — it shares $TICKET_BASE's port ($PORT)"
 
 # ---------------------------------------------------------------- worktree ---
-if [[ -d "$WT" ]]; then
-  info "worktree already exists: $WT"
-  CURRENT_BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"
-  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
-    warn "$WT is on '$CURRENT_BRANCH', not '$BRANCH' — leaving it alone (W-4: a refresh never moves your branch)"
-    BRANCH="$CURRENT_BRANCH"
-  fi
-else
+create_worktree() {
   info "fetching origin/$BASE_BRANCH"
   git -C "$REPO" fetch origin "$BASE_BRANCH" --quiet \
     || die "could not fetch origin/$BASE_BRANCH — check network/credentials, then re-run"
@@ -106,6 +99,17 @@ else
     git -C "$REPO" worktree add "$WT" -b "$BRANCH" "origin/$BASE_BRANCH" \
       || die "git worktree add failed — remove a stale entry with: git worktree prune"
   fi
+}
+
+if [[ -d "$WT" ]]; then
+  info "worktree already exists: $WT"
+  CURRENT_BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"
+  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+    warn "$WT is on '$CURRENT_BRANCH', not '$BRANCH' — leaving it alone (W-4: a refresh never moves your branch)"
+    BRANCH="$CURRENT_BRANCH"
+  fi
+else
+  with_git_lock create_worktree
 fi
 
 # ------------------------------------------------------------ dependencies ---

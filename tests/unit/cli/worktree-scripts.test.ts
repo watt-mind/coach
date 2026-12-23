@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -330,5 +330,39 @@ describe('dependency install', () => {
 
     expect(calls('install')).toHaveLength(1)
     expect(calls('exec prisma generate')).toHaveLength(2)
+  })
+})
+
+describe('parallel provisioning', () => {
+  const upAsync = (ticket: string) =>
+    new Promise<{ status: number | null; output: string }>((done) => {
+      const child = spawn('bash', [join(main, 'bin/worktree-up.sh'), ticket], { cwd: main, env })
+      let output = ''
+      child.stdout.on('data', (chunk) => (output += chunk))
+      child.stderr.on('data', (chunk) => (output += chunk))
+      child.on('close', (status) => done({ status, output }))
+    })
+
+  it('provisions eight tickets at once, each tracking the base branch', async () => {
+    const tickets = Array.from({ length: 8 }, (_, i) => `CW-${101 + i}`)
+
+    const results = await Promise.all(tickets.map(upAsync))
+
+    for (const [i, { status, output }] of results.entries()) {
+      expect(status, output).toBe(0)
+      expect(git(join(root, 'wt', tickets[i]!), 'rev-parse', '--abbrev-ref', '@{u}')).toBe(
+        'origin/develop'
+      )
+    }
+  })
+
+  it('gives up with a clear error when the lock stays taken', () => {
+    mkdirSync(join(main, '.git/worktree-git.lock'))
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'], { CW_LOCK_TIMEOUT: '1' })
+
+    expect(status).not.toBe(0)
+    expect(output).toContain('remove the stale lock')
+    expect(existsSync(join(root, 'wt/CW-101'))).toBe(false)
   })
 })
