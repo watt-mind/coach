@@ -37,14 +37,14 @@ vi.mock('../../../../../server/utils/subscription-tier', () => ({
 const readBody = vi.fn(async (event: any) => event.body)
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('readBody', readBody)
-vi.stubGlobal('useRuntimeConfig', () => ({ public: {} }))
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { stripeProAnnualPriceId: 'price_new' } }))
 vi.stubGlobal('createError', (err: any) =>
   Object.assign(new Error(err.message), { statusCode: err.statusCode })
 )
 
-const changePlan = async (headers: Record<string, string> = {}) => {
+const changePlan = async (headers: Record<string, string> = {}, priceId = 'price_new') => {
   const handler = (await import('../../../../../server/api/stripe/change-plan.post')).default as any
-  return handler({ body: { priceId: 'price_new' }, context: {}, node: { req: { headers } } })
+  return handler({ body: { priceId }, context: {}, node: { req: { headers } } })
 }
 
 const signInAs = (id: string, isAdmin = false) =>
@@ -101,5 +101,24 @@ describe('POST /api/stripe/change-plan', () => {
     vi.mocked(getBaseSession).mockResolvedValue(null as any)
     await expect(changePlan()).rejects.toMatchObject({ statusCode: 401 })
     expect(update).not.toHaveBeenCalled()
+  })
+
+  it.each(['price_old', ''])('refuses the unpublished price "%s"', async (priceId) => {
+    await expect(changePlan({}, priceId)).rejects.toMatchObject({ statusCode: 400 })
+    expect(assertNoStore).not.toHaveBeenCalled()
+    expect(userUpdate).not.toHaveBeenCalled()
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('lets a subscriber on an old price change to a published one', async () => {
+    retrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', price: { id: 'price_old' } }] } })
+
+    await expect(changePlan()).resolves.toMatchObject({ status: 'success' })
+
+    expect(update).toHaveBeenCalledWith(
+      'sub_coach-1',
+      expect.objectContaining({ items: [{ id: 'si_1', price: 'price_new' }] })
+    )
   })
 })

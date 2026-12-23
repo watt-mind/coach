@@ -7,6 +7,7 @@ import { stripe } from '../../utils/stripe'
 import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
 
 const changePlanSchema = z.object({
   priceId: z.string(),
@@ -51,6 +52,8 @@ export default defineEventHandler(async (event) => {
   // Validate request body
   const body = await readBody(event)
   const { priceId } = changePlanSchema.parse(body)
+  const config = useRuntimeConfig()
+  assertPublishedStripePrice(priceId, config.public)
 
   // Get user with Stripe subscription ID
   const user = await prisma.user.findUnique({
@@ -116,7 +119,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const config = useRuntimeConfig()
   const currentTier = await resolveSubscriptionTier(subscriptionItem, config, stripe)
   const targetItem = { price: { id: priceId } } as Stripe.SubscriptionItem
   const targetTier = await resolveSubscriptionTier(targetItem, config, stripe)

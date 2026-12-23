@@ -5,6 +5,7 @@ import { stripe } from '../../utils/stripe'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { requireStripeRedirectUrl } from '../../utils/stripe-redirect-url'
+import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
 
 const checkoutSessionSchema = z.object({
   priceId: z.string(),
@@ -32,6 +33,14 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { priceId, successUrl, cancelUrl } = checkoutSessionSchema.parse(body)
 
+  let config: any
+  try {
+    config = useRuntimeConfig()
+  } catch {
+    config = {}
+  }
+  assertPublishedStripePrice(priceId, config?.public ?? {})
+
   // Get or create Stripe customer
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -55,12 +64,6 @@ export default defineEventHandler(async (event) => {
 
   const { customerId } = await ensureStripeCustomerForUser(user)
 
-  let config: any
-  try {
-    config = useRuntimeConfig()
-  } catch {
-    config = {}
-  }
   const baseUrl = config?.public?.siteUrl || 'http://localhost:3099'
 
   const success_url = requireStripeRedirectUrl(
