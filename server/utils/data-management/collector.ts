@@ -215,7 +215,7 @@ export class UserUniverseCollector {
     const integrations = await this.prisma.integration.findMany({ where: { userId: this.userId } })
     return {
       // Yazio stores the athlete's password in this column.
-      integrations: integrations.map((item) =>
+      integrations: integrations.map((item: (typeof integrations)[number]) =>
         item.provider === 'yazio' ? { ...item, refreshToken: null } : item
       ),
       shareTokens: await this.prisma.shareToken.findMany({ where: { userId: this.userId } }),
