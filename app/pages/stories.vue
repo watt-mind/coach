@@ -77,6 +77,7 @@
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     auth: false
   })
 

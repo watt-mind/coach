@@ -149,8 +149,7 @@
               {{ t('login.and') }}
               <NuxtLink to="/privacy" class="underline underline-offset-2 hover:text-white">{{
                 t('login.privacy')
-              }}</NuxtLink
-              >.
+              }}</NuxtLink>.
             </p>
           </div>
 
@@ -187,6 +186,7 @@
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     middleware: ['guest'],
     auth: false
   })

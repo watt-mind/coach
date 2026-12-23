@@ -147,8 +147,7 @@
               {{ joinAnd }}
               <NuxtLink to="/privacy" class="underline underline-offset-2 hover:text-white">{{
                 joinPrivacy
-              }}</NuxtLink
-              >.
+              }}</NuxtLink>.
             </p>
           </div>
         </div>
@@ -184,6 +183,7 @@
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     middleware: ['guest'],
     auth: false
   })
