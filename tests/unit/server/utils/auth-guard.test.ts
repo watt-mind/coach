@@ -147,6 +147,29 @@ describe('requireAuth OAuth policy (CW-669)', () => {
     expect(event.context.oauthScopes).toEqual([])
   })
 
+  it('accepts the official app when only that one is allowed (CW-778)', async () => {
+    getAccessTokenMock.mockResolvedValue({ ...OAUTH_TOKEN, app: { isOfficial: true } })
+    const event = oauthEvent()
+    await expect(
+      requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
+    ).resolves.toEqual(ACTIVE_USER)
+    expect(event.context.authType).toBe('oauth')
+  })
+
+  it.each([
+    ['a third-party app with matching scopes', { app: { isOfficial: false } }],
+    ['a token without app details', {}],
+    [
+      'the official app without the required scope',
+      { app: { isOfficial: true }, scopes: ['profile:read'] }
+    ]
+  ])('refuses %s when only the official app is allowed (CW-778)', async (_name, token) => {
+    getAccessTokenMock.mockResolvedValue({ ...OAUTH_TOKEN, ...token })
+    await expect(
+      requireAuth(oauthEvent(), ['profile:write'], { allowOAuth: 'official' })
+    ).rejects.toMatchObject({ statusCode: 403 })
+  })
+
   it.each(['session', 'api_key'])('preserves default %s authentication', async (authType) => {
     if (authType === 'session')
       getServerSessionMock.mockResolvedValue({ user: { id: ACTIVE_USER.id } })
