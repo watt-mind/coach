@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
-import { createPlannedWorkoutForUser } from '../../utils/planned-workout-service'
+import {
+  assertPlannedDuration,
+  createPlannedWorkoutForUser
+} from '../../utils/planned-workout-service'
 
 defineRouteMeta({
   openAPI: {
@@ -19,7 +22,7 @@ defineRouteMeta({
               description: { type: 'string' },
               type: { type: 'string', default: 'Ride' },
               category: { type: 'string' },
-              durationSec: { type: 'integer' },
+              durationSec: { type: 'integer', minimum: 0, maximum: 86400 },
               tss: { type: 'number' },
               workIntensity: { type: 'number' },
               structuredWorkout: { type: 'object' },
@@ -55,6 +58,7 @@ export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['workout:write'])
   const userId = authUser.id
   const body = await readBody(event)
+  assertPlannedDuration(body)
 
   try {
     return await createPlannedWorkoutForUser(userId, body)

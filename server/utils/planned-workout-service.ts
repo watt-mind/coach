@@ -36,6 +36,24 @@ export function normalizePlannedWorkoutDate(value: string | Date) {
   return new Date(Date.UTC(rawDate.getUTCFullYear(), rawDate.getUTCMonth(), rawDate.getUTCDate()))
 }
 
+/** One day, the same limit as for adjusting a workout and in the chat tools. */
+const MAX_PLANNED_DURATION_SEC = 1440 * 60
+
+/** Checks the duration in the body of a request that creates or updates a planned workout. */
+export function assertPlannedDuration(body: any) {
+  const isValid = (value: unknown, max: number) =>
+    value == null || (typeof value === 'number' && value >= 0 && value <= max)
+  if (
+    !isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) ||
+    !isValid(body?.duration_minutes, MAX_PLANNED_DURATION_SEC / 60)
+  ) {
+    throw createError({
+      statusCode: 400,
+      message: 'The duration of a planned workout must be between 0 and 24 hours.'
+    })
+  }
+}
+
 async function buildWorkoutDoc(userId: string, workout: any, body: any) {
   const structuredWorkout = body?.structuredWorkout ?? workout?.structuredWorkout
   if (!structuredWorkout) return ''
