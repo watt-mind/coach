@@ -245,14 +245,14 @@ async function ensureStressScore(
     // This handles cases where TSS wasn't in the FIT file header but can be derived
 
     // REFACTOR: Use userRepository to get the FTP correct for THIS workout's date
-    const ftp = await userRepository.getFtpForDate(userId, workout.date)
+    const ftp = await userRepository.findFtpForDate(userId, workout.date)
     if (verboseWorkoutStressLogs) {
       console.log(
         `[calculateWorkoutStress] Using FTP ${ftp}W for date ${workout.date.toISOString().split('T')[0]}`
       )
     }
 
-    if (ftp > 0) {
+    if (ftp) {
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
 
       if (streams?.watts && Array.isArray(streams.watts) && streams.watts.length > 0) {

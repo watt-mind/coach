@@ -7,6 +7,8 @@
 #   bin/worktree-up.sh CW-363                     # feat/CW-363
 #   bin/worktree-up.sh CW-363 fix modal-zindex    # fix/CW-363-modal-zindex
 #   bin/worktree-up.sh CW-363 --no-prepare        # skip `nuxt prepare`
+#   bin/worktree-up.sh CW-363 --force-prepare     # run `nuxt prepare` even if
+#                                                 # its inputs have not changed
 #   bin/worktree-up.sh CW-363 --clone-node-modules  # APFS-clone node_modules from the
 #                                                   # warm cache instead of installing
 #                                                   # (only faster on a cold pnpm store)
@@ -19,12 +21,17 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
+# Nothing here is interactive: keep child processes from reading the caller's
+# stdin (a `while read` loop over tickets) or waiting on a prompt.
+exec </dev/null
+
 # ---------------------------------------------------------------- arguments ---
 TICKET=""
 TYPE="feat"
 SLUG=""
 INSTALL=1
 PREPARE=1
+FORCE_PREPARE=0
 MIGRATE=1
 CLONE_MODULES=0
 POS=0
@@ -34,6 +41,7 @@ while [[ $# -gt 0 ]]; do
     --no-install) INSTALL=0 ;;
     --clone-node-modules) CLONE_MODULES=1 ;;
     --no-prepare) PREPARE=0 ;;
+    --force-prepare) FORCE_PREPARE=1 ;;
     --no-migrate) MIGRATE=0 ;;
     -h | --help)
       sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -53,7 +61,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ -n "$TICKET" ]] || die "usage: worktree-up.sh <TICKET-ID> [type] [slug] [--clone-node-modules] [--no-install] [--no-prepare] [--no-migrate]"
+[[ -n "$TICKET" ]] || die "usage: worktree-up.sh <TICKET-ID> [type] [slug] [--clone-node-modules] [--no-install] [--no-prepare] [--force-prepare] [--no-migrate]"
 
 # A plain ticket (CW-363), optionally with a scratch suffix (CW-363-verify) for
 # throwaway worktrees that test the tooling itself.
@@ -78,14 +86,7 @@ assert_safe_db "$DB"
   || warn "$TICKET is a scratch worktree — it shares $TICKET_BASE's port ($PORT)"
 
 # ---------------------------------------------------------------- worktree ---
-if [[ -d "$WT" ]]; then
-  info "worktree already exists: $WT"
-  CURRENT_BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"
-  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
-    warn "$WT is on '$CURRENT_BRANCH', not '$BRANCH' — leaving it alone (W-4: a refresh never moves your branch)"
-    BRANCH="$CURRENT_BRANCH"
-  fi
-else
+create_worktree() {
   info "fetching origin/$BASE_BRANCH"
   git -C "$REPO" fetch origin "$BASE_BRANCH" --quiet \
     || die "could not fetch origin/$BASE_BRANCH — check network/credentials, then re-run"
@@ -98,6 +99,17 @@ else
     git -C "$REPO" worktree add "$WT" -b "$BRANCH" "origin/$BASE_BRANCH" \
       || die "git worktree add failed — remove a stale entry with: git worktree prune"
   fi
+}
+
+if [[ -d "$WT" ]]; then
+  info "worktree already exists: $WT"
+  CURRENT_BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"
+  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+    warn "$WT is on '$CURRENT_BRANCH', not '$BRANCH' — leaving it alone (W-4: a refresh never moves your branch)"
+    BRANCH="$CURRENT_BRANCH"
+  fi
+else
+  with_git_lock create_worktree
 fi
 
 # ------------------------------------------------------------ dependencies ---
@@ -120,6 +132,10 @@ fi
 # built from, so a refresh reinstalls only when the lockfile actually moved.
 LOCK="$(lock_hash "$WT" || true)"
 STAMP="$WT/$LOCK_STAMP_REL"
+
+# Set when this run installed into an empty node_modules, where the
+# postinstall script has just generated the Prisma Client.
+GENERATED_BY_INSTALL=0
 
 install_deps() {
   require_cmd pnpm "install it with: corepack enable && corepack prepare pnpm@11 --activate"
@@ -144,15 +160,20 @@ install_deps() {
     fi
   fi
 
+  local fresh=0
+  [[ -d "$WT/node_modules" ]] || fresh=1
+  # No CI=1: later `pnpm exec` calls run without it, see different settings and
+  # install all over again. confirmModulesPurge=false covers the prompt instead.
   info "installing dependencies (pnpm install --frozen-lockfile)"
-  (cd "$WT" && CI=1 pnpm install --frozen-lockfile --prefer-offline) \
+  (cd "$WT" && pnpm install --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false) \
     || die "pnpm install failed in $WT — fix the cause, then re-run: bin/worktree-up.sh $TICKET"
+  GENERATED_BY_INSTALL="$fresh"
   printf '%s' "$LOCK" >"$STAMP"
 }
 
-# The warm cache carries the Prisma Client generated for the warm commit's
-# schema, which predates anything merged since. Regenerating (~4s) means the
-# first typecheck reports real errors instead of cache-shaped phantoms.
+# A skipped install or a cloned node_modules can carry a Prisma Client for an
+# older schema. Regenerating (~4s) means the first typecheck reports real errors
+# instead of cache-shaped phantoms.
 generate_prisma_client() {
   info "generating Prisma Client (prisma generate)"
   (cd "$WT" && pnpm exec prisma generate >/dev/null) \
@@ -169,7 +190,7 @@ fi
 # W-5: generated, never hand-edited.
 generate_env "$WT/.env" "$TICKET" "$PORT" "$DB" "$REDIS_DB"
 
-if [[ "$INSTALL" -eq 1 ]]; then
+if [[ "$INSTALL" -eq 1 && "$GENERATED_BY_INSTALL" -eq 0 ]]; then
   generate_prisma_client
 fi
 
@@ -184,25 +205,43 @@ ensure_db_container
 # invite the next reader to assume coverage that was not there.
 assert_safe_db "$DB_TEMPLATE"
 
+# A template that is merely behind is still cloned: the migrate step below
+# applies the difference. Only a divergent one is refused.
 TEMPLATE_USABLE=0
+TEMPLATE_BEHIND=0
 if db_exists "$DB_TEMPLATE"; then
-  if check_db_migrations "$WT" "$DB_TEMPLATE"; then
-    TEMPLATE_USABLE=1
-  else
+  TEMPLATE_STATUS=0
+  check_db_migrations "$WT" "$DB_TEMPLATE" || TEMPLATE_STATUS=$?
+  if [[ "$TEMPLATE_STATUS" -eq 2 ]]; then
     warn "template $DB_TEMPLATE does not match prisma/migrations/ — refusing to clone it"
     list_migrations "never applied to the template:" "$MIG_MISSING"
     list_migrations "applied but not in git (phantom \`migrate dev --name\` migrations):" "$MIG_EXTRA"
     warn "  refresh it with: bin/worktree-warm.sh --rebuild"
     warn "  continuing from an empty database instead — correct, just slower"
+  else
+    TEMPLATE_USABLE=1
+    if [[ "$TEMPLATE_STATUS" -eq 1 ]]; then
+      TEMPLATE_BEHIND="$(printf '%s\n' "$MIG_MISSING" | wc -l | tr -d ' ')"
+    fi
   fi
+else
+  warn "no template database $DB_TEMPLATE — build one with: bin/worktree-warm.sh"
 fi
 
 FRESH_DB=0
 if db_exists "$DB"; then
   info "database $DB already exists"
 elif [[ "$TEMPLATE_USABLE" -eq 1 ]]; then
-  info "creating $DB from template $DB_TEMPLATE (migration history verified)"
-  create_db "$DB" "$DB_TEMPLATE"
+  if [[ "$TEMPLATE_BEHIND" -gt 0 ]]; then
+    info "creating $DB from template $DB_TEMPLATE, which is $TEMPLATE_BEHIND migration(s) behind this branch"
+  else
+    info "creating $DB from template $DB_TEMPLATE (migration history verified)"
+  fi
+  # The template can be replaced or in use between the check and the clone.
+  if ! create_db "$DB" "$DB_TEMPLATE"; then
+    warn "could not clone $DB_TEMPLATE — continuing from an empty database"
+    create_db "$DB"
+  fi
   FRESH_DB=1
 else
   info "creating empty database $DB"
@@ -251,7 +290,7 @@ if [[ "$MIGRATE" -eq 1 ]]; then
     # instead of the per-ticket one. This is the only write path that could
     # otherwise escape the worktree's own database.
     (cd "$WT" && DATABASE_URL="$(database_url "$DB")" pnpm exec tsx scripts/seed-dev-user.ts >/dev/null) \
-      || warn "seeding the dev user failed — log-in via the auth bypass will 401 until you run: cd $WT && DATABASE_URL=\"\$(bin/worktree-common.sh database_url $DB)\" pnpm exec tsx scripts/seed-dev-user.ts"
+      || warn "seeding the dev user failed — log-in via the auth bypass will 401 until you run: cd '$WT' && env -u DATABASE_URL pnpm exec tsx scripts/seed-dev-user.ts"
   fi
 else
   warn "skipping migrations (--no-migrate) — $DB may not match prisma/migrations/"
@@ -261,10 +300,23 @@ fi
 # `pnpm lint` and `pnpm typecheck` need .nuxt/ types. It is deliberately NOT
 # warm-cloned: .nuxt/tsconfig*.json contains absolute paths, so a cloned one
 # would point typecheck at the warm worktree's files.
+# A refresh skips it when its inputs are unchanged: it is slow, and it clears
+# .nuxt/ under a running dev server. The stamp lives outside .nuxt/, which a dev
+# server clears on start.
+PREPARE_STAMP="$WT/node_modules/.cw-prepare-stamp"
 if [[ "$PREPARE" -eq 1 && "$INSTALL" -eq 1 ]]; then
-  info "generating Nuxt types (nuxt prepare)"
-  (cd "$WT" && pnpm exec nuxt prepare >/dev/null 2>&1) \
-    || warn "'nuxt prepare' failed — run it manually before typecheck: cd $WT && pnpm exec nuxt prepare"
+  PREPARE_HASH="$(cd "$WT" && cat pnpm-lock.yaml nuxt.config.ts package.json | shasum -a 256 | cut -d' ' -f1)"
+  if [[ "$FORCE_PREPARE" -eq 0 && -f "$WT/.nuxt/tsconfig.json" && -f "$PREPARE_STAMP" && "$(cat "$PREPARE_STAMP")" == "$PREPARE_HASH" ]]; then
+    info "Nuxt types are current — skipping 'nuxt prepare' (--force-prepare runs it anyway)"
+  else
+    info "generating Nuxt types (nuxt prepare)"
+    rm -f "$PREPARE_STAMP"
+    if (cd "$WT" && pnpm exec nuxt prepare >/dev/null 2>&1); then
+      printf '%s' "$PREPARE_HASH" >"$PREPARE_STAMP"
+    else
+      warn "'nuxt prepare' failed — run it manually before typecheck: cd $WT && pnpm exec nuxt prepare"
+    fi
+  fi
 else
   warn "skipping 'nuxt prepare' — run it before typecheck: cd $WT && pnpm exec nuxt prepare"
 fi
@@ -281,10 +333,9 @@ $(info "ready")
   dev server http://localhost:$PORT
 
   cd $WT
-  bin/worktree-dev.sh           # dev server on $PORT — NOT bare 'pnpm dev', which
-                                # ignores .env's PORT and binds 3099, the main checkout's
+  bin/worktree-dev.sh           # dev server on $PORT
 
-  apply migrations that landed on $BASE_BRANCH:
+  apply this branch's migrations (merge $BASE_BRANCH first to get newer ones):
     pnpm exec prisma migrate deploy
   new migration (never 'prisma migrate dev --name' in automation — it prompts and invents migrations):
     pnpm exec prisma migrate dev --name my_change     # interactive shells only

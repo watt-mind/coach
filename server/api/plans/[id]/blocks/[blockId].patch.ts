@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -52,6 +53,8 @@ export default defineEventHandler(async (event) => {
   ) {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
+
+  const today = getUserLocalDate(await getUserTimezone(user.id))
 
   let movedPublishedIds: string[] = []
   const result = await prisma.$transaction(async (tx) => {
@@ -137,9 +140,9 @@ export default defineEventHandler(async (event) => {
       }
 
       // 3. Shift all subsequent blocks/weeks/workouts
-      const weekIds = await shiftPlanDates(planId!, block.order, deltaDays, tx)
+      const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
-        trainingWeekId: { in: weekIds }
+        id: { in: movedIds }
       })
     }
 

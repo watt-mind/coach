@@ -84,5 +84,18 @@
   "success_message": "Deine Anfrage wartet auf die Freigabe durch den Coach. Sobald sie geprüft wurde, kannst du weitermachen.",
   "go_home": "Zur Startseite",
   "log_in": "Anmelden",
-  "not_now": "Nicht jetzt"
+  "not_now": "Nicht jetzt",
+  "join_default_headline": "{coach} beitreten",
+  "join_default_intro": "Erstelle dein Konto oder melde dich an, um dich in Coach Watts mit diesem Coach zu verbinden.",
+  "join_default_cta": "Diesem Coach beitreten",
+  "join_default_welcome_title": "Was der Beitritt bedeutet",
+  "join_default_welcome_body": "Du trittst diesem Coach in Coach Watts bei, damit Kommunikation, Pläne und Trainingsdaten verbunden bleiben.",
+  "join_default_trust_title": "Warum du unbesorgt beitreten kannst",
+  "join_default_trust_note": "Du trittst diesem Coach in Coach Watts bei und machst von dort aus weiter.",
+  "join_default_unavailable": "Dieser Coach hat derzeit keinen aktiven öffentlichen Beitrittslink. Du kannst trotzdem dein Coach-Watts-Konto erstellen und später beitreten.",
+  "start_default_headline": "Starte mit {coach}",
+  "start_default_intro": "Erfahre, wie dieser Coach arbeitet, beantworte ein paar Fragen und sende eine Coaching-Anfrage.",
+  "start_default_intro_body": "Nutze diese Seite, um deine Arbeitsweise vorzustellen, Erwartungen zu klären und genug zu erfahren, um zu entscheiden, mit wem du arbeiten möchtest.",
+  "start_default_trust_note": "Diese Anfrage geht direkt an den Coach, der vor dem gemeinsamen Start entscheiden kann, ob es passt.",
+  "start_default_form_intro": "Beantworte ein paar kurze Fragen, damit der Coach weiß, wobei du Hilfe brauchst."
 }

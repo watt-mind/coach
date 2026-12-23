@@ -110,7 +110,10 @@ export default defineEventHandler(async (event) => {
 
   // Re-calculate duration/load if structure changed
   if (data.structuredWorkout && !data.durationSec) {
-    data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout)
+    data.durationSec = computeStructuredWorkoutDurationSec(
+      data.structuredWorkout,
+      data.type ?? existing.type
+    )
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)

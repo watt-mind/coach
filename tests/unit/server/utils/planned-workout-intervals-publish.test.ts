@@ -160,6 +160,20 @@ describe('planned-workout-intervals-publish', () => {
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
   })
 
+  it.each([
+    [0, 0],
+    [null, 3600]
+  ])('sends a duration of %s as %s', async (durationSec, sent) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      ...baseWorkout,
+      durationSec
+    } as any)
+
+    await publishPlannedWorkoutToIntervals(userId, workoutId)
+
+    expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1].durationSec).toBe(sent)
+  })
+
   it('recreates on intervals when update returns 404', async () => {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
       ...baseWorkout,

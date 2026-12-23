@@ -34,6 +34,7 @@ vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
     getActiveInvite: () => stop(),
     approveCoachingRequest: () => stop(),
     connectAthleteWithCode: () => stop(),
+    setRelationshipStatus: () => stop(),
     createAthleteInviteForCoach: () => stop(),
     getPendingAthleteInvitesForCoach: () => stop()
   }
@@ -150,6 +151,16 @@ const routes = [
     'POST /api/coaching/athletes/connect',
     () => import(`${api}/coaching/athletes/connect.post`),
     { body: { code: 'ABCDEFGH' } }
+  ],
+  [
+    'PATCH /api/coaching/coaches/[id]/status',
+    () => import(`${api}/coaching/coaches/[id]/status.patch`),
+    { params: { id: 'coach-2' }, body: { status: 'ACTIVE' } }
+  ],
+  [
+    'PATCH /api/coaching/athletes/[id]/status',
+    () => import(`${api}/coaching/athletes/[id]/status.patch`),
+    { params: { id: 'athlete-2' }, body: { status: 'ACTIVE' } }
   ],
   ['GET /api/coaching/athletes/invites', () => import(`${api}/coaching/athletes/invites.get`), {}],
   [

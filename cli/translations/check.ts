@@ -1,5 +1,5 @@
 import { Command } from 'commander'
-import { execSync } from 'child_process'
+import { execFileSync, execSync } from 'child_process'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import chalk from 'chalk'

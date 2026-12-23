@@ -5,6 +5,10 @@ import {
   waveRangeSpanDays
 } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
+import {
+  insertUserNotification,
+  pushUserNotification
+} from '../../../../../server/utils/notifications'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
@@ -65,6 +69,11 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
   plannedWorkoutRepository: {
     list: vi.fn()
   }
+}))
+
+vi.mock('../../../../../server/utils/notifications', () => ({
+  insertUserNotification: vi.fn(),
+  pushUserNotification: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
@@ -400,7 +409,9 @@ describe('metabolicService smoke coverage', () => {
       auditLog: {
         findFirst: vi.fn(
           async ({ where }: any) =>
-            alerts.find((a) => a.metadata.date === where.metadata.equals) || null
+            alerts.find((a) =>
+              where.OR.some(({ metadata }: any) => a.metadata[metadata.path[0]] === metadata.equals)
+            ) || null
         ),
         create: vi.fn(async ({ data }: any) => void alerts.push(data))
       }
@@ -415,9 +426,18 @@ describe('metabolicService smoke coverage', () => {
       vi.mocked(formatUserTime).mockReturnValue('02:10')
       alerts = []
       queue = Promise.resolve()
+      vi.mocked(insertUserNotification).mockResolvedValue({ id: 'notification-1' } as any)
       ;(prisma as any).$transaction = vi.fn((run: any) => {
-        const result = queue.then(() => run(tx))
-        queue = result
+        const result = queue.then(async () => {
+          const before = [...alerts]
+          try {
+            return await run(tx)
+          } catch (error) {
+            alerts = before
+            throw error
+          }
+        })
+        queue = result.catch(() => {})
         return result
       })
       vi.mocked(nutritionRepository.getByDate).mockResolvedValue({ id: 'nutrition-1' } as any)
@@ -491,6 +511,44 @@ describe('metabolicService smoke coverage', () => {
 
       expect(alerts).toHaveLength(1)
       expect(tx.$executeRaw).toHaveBeenCalled()
+      expect(pushUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it("warns about tomorrow's early session however late it is now", async () => {
+      vi.mocked(formatUserTime).mockReturnValue('19:10')
+      planned()
+
+      await metabolicService.checkCriticalAlerts(userId, 10, new Date('2026-02-14T00:00:00Z'))
+
+      expect(insertUserNotification).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ message: expect.stringContaining('tomorrow at 07:00') }),
+        tx
+      )
+    })
+
+    it('can repeat an alert whose notification was not saved', async () => {
+      planned()
+      vi.mocked(insertUserNotification).mockRejectedValueOnce(new Error('insert failed'))
+
+      await expect(metabolicService.checkCriticalAlerts(userId, 10, day)).rejects.toThrow(
+        'insert failed'
+      )
+      expect(alerts).toEqual([])
+      expect(pushUserNotification).not.toHaveBeenCalled()
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+      expect(alerts).toHaveLength(1)
+      expect(pushUserNotification).toHaveBeenCalledExactlyOnceWith({ id: 'notification-1' })
+    })
+
+    it('warns once about a workout that moves to another day', async () => {
+      planned()
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+      await metabolicService.checkCriticalAlerts(userId, 10, new Date('2026-02-14T00:00:00Z'))
+
+      expect(pushUserNotification).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -783,6 +841,40 @@ describe('metabolicService smoke coverage', () => {
       const withGhostIncludedLast = withGhostIncluded[withGhostIncluded.length - 1]
 
       expect(withGhostIncludedLast.level).toBeLessThan(finalizedEndingGlycogen)
+    })
+
+    it.each([
+      ['a snack before dinner', { snacks: [{ name: 'Banana', carbs: 25, date: '17:30' }] }, true],
+      ['no dinner yet', {}, true],
+      ['a small dinner', { dinner: [{ name: 'Salad', carbs: 5, date: '18:15' }] }, false]
+    ])("expects the rest of the evening in tomorrow's start (%s)", async (_, logged, eats) => {
+      const today = new Date('2026-02-13T00:00:00.000Z')
+      const evening = new Date('2026-02-13T19:10:00.000Z')
+      vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+        id: 'nutrition-today',
+        date: today,
+        carbsGoal: 400,
+        breakfast: [{ name: 'Oats', carbs: 60, date: '08:00' }],
+        lunch: [{ name: 'Rice', carbs: 80, date: '13:00' }],
+        ...logged
+      } as any)
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([] as any)
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([] as any)
+      const state = vi
+        .spyOn(metabolicService, 'getMetabolicStateForDate')
+        .mockResolvedValue({ startingGlycogen: 25, startingFluid: 0 })
+
+      const expected = await metabolicService.getExpectedStartingGlycogen(
+        userId,
+        new Date('2026-02-14T00:00:00.000Z'),
+        evening
+      )
+      const { points } = await metabolicService.getDailyTimeline(userId, today, 25, 0, evening)
+      state.mockRestore()
+
+      const difference = expected - points.at(-1).level
+      if (eats) expect(difference).toBeGreaterThan(8)
+      else expect(difference).toBe(0)
     })
 
     it('keeps including planned-but-not-yet-completed workouts for getDailyTimeline on today/future days (unchanged behavior)', async () => {

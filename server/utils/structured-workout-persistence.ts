@@ -3,6 +3,7 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
@@ -406,6 +407,9 @@ export function selectStepIntensity(
   return 0.75
 }
 
+/** Speed assumed for ride steps that are planned by distance, in the app and in downloads. */
+export const RIDE_SPEED_MPS = 30 / 3.6
+
 export function estimateStepDurationSeconds(
   step: any,
   context: {
@@ -430,6 +434,9 @@ export function estimateStepDurationSeconds(
       return Math.round(explicitDistance * 2)
     }
 
+    if (normalizeWorkoutSport(workoutType) === 'ride') {
+      return Math.round(explicitDistance / RIDE_SPEED_MPS)
+    }
     return Math.round(explicitDistance * 0.36)
   }
 
@@ -746,7 +753,10 @@ export function computeStructuredWorkoutMetrics(
   return { durationSec, distanceMeters, tss, workIntensity }
 }
 
-export function computeStructuredWorkoutDurationSec(structuredWorkout: any) {
+export function computeStructuredWorkoutDurationSec(
+  structuredWorkout: any,
+  workoutType?: string | null
+) {
   return computeStructuredWorkoutMetrics(structuredWorkout, {
     refs: {
       ftp: 0,
@@ -754,7 +764,8 @@ export function computeStructuredWorkoutDurationSec(structuredWorkout: any) {
       maxHr: 0,
       thresholdPace: 0
     },
-    fallbackOrder: ['power', 'heartRate', 'pace', 'rpe']
+    fallbackOrder: ['power', 'heartRate', 'pace', 'rpe'],
+    workoutType
   }).durationSec
 }
 

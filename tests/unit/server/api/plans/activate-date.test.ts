@@ -67,7 +67,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
   beforeEach(() => {
     vi.clearAllMocks()
     repo.getById.mockResolvedValue(template)
-    repo.list.mockResolvedValue([{ id: 'old-plan', isTemplate: false }])
+    repo.list.mockResolvedValue([{ id: 'new-plan' }, { id: 'old-plan', isTemplate: false }])
     repo.create.mockResolvedValue({ id: 'new-plan' })
     getUserTimezone.mockResolvedValue('Europe/Budapest')
   })

@@ -3,6 +3,35 @@ import { defineStore, skipHydrate } from 'pinia'
 const ACT_AS_COOKIE_NAME = 'coach_wattz_act_as_user'
 const ACT_AS_DASHBOARD_PATH = '/dashboard'
 
+/** The act-as cookie is the only copy of the identity that the server reads. */
+function readActAsCookie(): string | null {
+  return (
+    useCookie<string | null>(ACT_AS_COOKIE_NAME, {
+      readonly: true,
+      decode: decodeURIComponent
+    }).value || null
+  )
+}
+
+/** The name saved with this athlete's id, or the id when none was saved for it. */
+function readActAsName(userId: string | null): string | null {
+  if (!import.meta.client) return userId
+  try {
+    const savedId = localStorage.getItem('coaching_act_as_id')
+    if (userId && savedId === userId) {
+      return localStorage.getItem('coaching_act_as_name') || userId
+    }
+    // Left over from an act-as session whose cookie is gone.
+    if (!userId && savedId) {
+      localStorage.removeItem('coaching_act_as_id')
+      localStorage.removeItem('coaching_act_as_name')
+    }
+  } catch {
+    // Storage is unavailable; the cookie decides anyway.
+  }
+  return userId
+}
+
 function persistActAsCookie(userId: string | null) {
   if (!import.meta.client) return
 
@@ -35,25 +64,15 @@ export interface PendingActAsRequest {
 }
 
 export const useCoachingStore = defineStore('coaching', () => {
-  // `skipHydrate` is load-bearing, not decoration (CW-637).
+  // Both the server render and the browser start from the cookie, so they agree on
+  // `isCoachingMode` (CW-644). It only states intent: the server checks the coaching
+  // relationship on every request.
   //
-  // `app/plugins/coaching-interceptor.ts` has no `.client` suffix, so it is
-  // universal and instantiates this store during SSR. The localStorage restore
-  // below is inside `if (import.meta.client)`, so the value Pinia serialises
-  // into the SSR payload is always `null`. On the client, @pinia/nuxt assigns
-  // `pinia.state.value = nuxtApp.payload.pinia`, and pinia's `createSetupStore`
-  // then walks every writable ref and applies `prop.value = initialState[key]`
-  // *after* the setup body has run — clobbering the restore with that `null`.
-  //
-  // The visible result was that `isCoachingMode` was false on the client after
-  // every full page load, so `CoachingBanner` never rendered, while the
-  // `coach_wattz_act_as_user` cookie kept the *server* impersonating. That
-  // combination — server impersonating, no client exit affordance — is what
-  // "no way out" actually was; the duplicate banner mounts were a red herring.
-  //
-  // Opting these two refs out of hydration lets the localStorage restore stand.
-  const actingAsUserId = skipHydrate(ref<string | null>(null))
-  const actingAsUserName = skipHydrate(ref<string | null>(null))
+  // `skipHydrate` keeps Pinia from replacing these with the server-rendered payload, which
+  // does not know the saved name and may be older than the cookie (CW-637).
+  const cookieUserId = readActAsCookie()
+  const actingAsUserId = skipHydrate(ref<string | null>(cookieUserId))
+  const actingAsUserName = skipHydrate(ref<string | null>(readActAsName(cookieUserId)))
 
   /**
    * Act-as switches identity for the whole app and survives reloads, so it is
@@ -61,17 +80,6 @@ export const useCoachingStore = defineStore('coaching', () => {
    * `CoachingBanner` renders the confirmation that commits it (CW-541).
    */
   const pendingActAs = ref<PendingActAsRequest | null>(null)
-
-  // Load from localStorage on init
-  if (import.meta.client) {
-    const savedId = localStorage.getItem('coaching_act_as_id')
-    const savedName = localStorage.getItem('coaching_act_as_name')
-    if (savedId) {
-      actingAsUserId.value = savedId
-      actingAsUserName.value = savedName
-      persistActAsCookie(savedId)
-    }
-  }
 
   const isCoachingMode = computed(() => !!actingAsUserId.value)
   const hasPendingActAsRequest = computed(() => !!pendingActAs.value)

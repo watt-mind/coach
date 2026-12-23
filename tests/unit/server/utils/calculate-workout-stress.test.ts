@@ -8,6 +8,8 @@ import {
   recalculateStressAfterMove,
   recalculateStressAfterRecentChanges
 } from '../../../../server/utils/calculate-workout-stress'
+import { userRepository } from '../../../../server/utils/repositories/userRepository'
+import { workoutStreamRepository } from '../../../../server/utils/repositories/workoutStreamRepository'
 import { normalizeTSS } from '../../../../server/utils/normalize-tss'
 import {
   backfillPMCMetrics,
@@ -72,7 +74,11 @@ vi.mock('../../../../server/utils/db', () => {
 })
 
 vi.mock('../../../../server/utils/repositories/userRepository', () => ({
-  userRepository: { getFtpForDate: vi.fn(async () => 0) }
+  userRepository: { findFtpForDate: vi.fn(async () => null) }
+}))
+
+vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: { findByWorkoutId: vi.fn(async () => null) }
 }))
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -124,6 +130,19 @@ describe('calculate-workout-stress', () => {
     vi.clearAllMocks()
     db.workouts = []
     db.bulkUpdates = 0
+  })
+
+  it('derives no load from power when no FTP is known (CW-1160)', async () => {
+    const watts = Array(3600).fill(200)
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValue({ watts } as any)
+    add('x', '2026-03-10', null)
+
+    await calculateWorkoutStress('x', 'user-1')
+    expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
+
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+    await calculateWorkoutStress('x', 'user-1')
+    expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
   })
 
   describe.each(['single', 'bulk'] as const)('%s path', (path) => {

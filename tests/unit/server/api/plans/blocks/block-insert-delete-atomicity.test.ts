@@ -30,7 +30,10 @@ const { state, tx, globalClient } = vi.hoisted(() => {
       findMany: async () => [{ id: 'week-3' }],
       create: async () => log('createWeek')
     },
-    plannedWorkout: { deleteMany: async () => log('deleteWorkouts') }
+    plannedWorkout: {
+      deleteMany: async () => log('deleteWorkouts'),
+      findMany: async () => [{ id: 'workout-1', date: new Date('2999-01-01') }]
+    }
   })
   const write = (name: string) => {
     if (state.failOn === name) throw new Error(`${name} failed`)
@@ -50,6 +53,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn()
@@ -131,7 +138,7 @@ describe.each([
     })
     await run()
     expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'user-a', {
-      trainingWeekId: { in: ['week-3'] }
+      id: { in: ['workout-1'] }
     })
     expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
   })

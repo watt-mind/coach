@@ -4,7 +4,7 @@ const { dispatchTaskMock, prismaMock, streamTextMock, executeToolMock } = vi.hoi
   dispatchTaskMock: vi.fn(),
   prismaMock: {
     chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
-    chatMessage: { findMany: vi.fn(), findFirst: vi.fn() },
+    chatMessage: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },
     llmUsage: { create: vi.fn(), update: vi.fn() }
   },
   streamTextMock: vi.fn(),
@@ -824,6 +824,9 @@ describe('chat room summary scheduling', () => {
   })
 
   it('skips scheduling once title and summary metadata already exist', async () => {
+    prismaMock.chatMessage.findUnique.mockResolvedValue({ createdAt: new Date() })
+    prismaMock.chatMessage.findMany.mockResolvedValue([])
+
     await expect(
       scheduleChatRoomSummaryIfNeeded({
         roomId: 'room_2',

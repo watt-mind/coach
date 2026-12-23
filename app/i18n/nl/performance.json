@@ -73,6 +73,7 @@
   "workout_technical_title": "Technisch",
   "zone_chart_empty": "Geen tijd in zones in deze periode. Deze grafiek heeft trainingen nodig met vermogen of hartslag per seconde; handmatige invoer of alleen samenvattingen tellen niet mee.",
   "zone_chart_hr_zones_missing": "Voor hartslagzones is je maximale hartslag of drempelhartslag nodig. Stel er een in bij je sportinstellingen.",
+  "zone_chart_power_zones_missing": "Voor vermogenszones is je FTP nodig. Stel die in bij je sportinstellingen.",
   "zone_chart_no_power": "Geen vermogensgegevens in deze periode. Schakel over naar hartslag of synchroniseer trainingen met een vermogensmeter.",
   "zone_chart_no_hr": "Geen hartslaggegevens in deze periode. Schakel over naar vermogen of synchroniseer trainingen met een hartslagmeter."
 }

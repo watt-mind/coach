@@ -1,3 +1,4 @@
+import type { Prisma, UserNotification } from '@prisma/client'
 import { prisma } from './db'
 import { sendToUser } from './ws-state'
 
@@ -8,36 +9,47 @@ export interface NotificationData {
   link?: string
 }
 
+/** Stores a notification. Inside a transaction, push it only after the commit. */
+export async function insertUserNotification(
+  userId: string,
+  data: NotificationData,
+  client: Prisma.TransactionClient = prisma
+) {
+  return client.userNotification.create({
+    data: {
+      userId,
+      title: data.title,
+      message: data.message,
+      icon: data.icon,
+      link: data.link
+    }
+  })
+}
+
+/** Sends a stored notification via WebSocket if the user is connected. */
+export async function pushUserNotification(notification: UserNotification) {
+  await sendToUser(notification.userId, {
+    type: 'notification_new',
+    channel: 'notification',
+    notification: {
+      id: notification.id,
+      title: notification.title,
+      message: notification.message,
+      icon: notification.icon,
+      link: notification.link,
+      createdAt: notification.createdAt,
+      read: notification.read
+    }
+  })
+}
+
 /**
  * Creates a notification in the database and sends it via WebSocket if the user is connected.
  */
 export async function createUserNotification(userId: string, data: NotificationData) {
   try {
-    const notification = await prisma.userNotification.create({
-      data: {
-        userId,
-        title: data.title,
-        message: data.message,
-        icon: data.icon,
-        link: data.link
-      }
-    })
-
-    // Send real-time update via WebSocket
-    await sendToUser(userId, {
-      type: 'notification_new',
-      channel: 'notification',
-      notification: {
-        id: notification.id,
-        title: notification.title,
-        message: notification.message,
-        icon: notification.icon,
-        link: notification.link,
-        createdAt: notification.createdAt,
-        read: notification.read
-      }
-    })
-
+    const notification = await insertUserNotification(userId, data)
+    await pushUserNotification(notification)
     return notification
   } catch (error) {
     console.error(`Failed to create notification for user ${userId}:`, error)

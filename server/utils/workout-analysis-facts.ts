@@ -17,6 +17,10 @@ import {
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
 import { formatPromptPace } from './ai-prompt-format'
+import {
+  listExecutablePlannedSteps,
+  plannedStepDurationSeconds
+} from '../../shared/planned-step-traversal'
 
 type FactConfidence = 'low' | 'medium' | 'high'
 type FactSeverity = 'low' | 'moderate' | 'high' | 'unknown'
@@ -1762,100 +1766,86 @@ function flattenPlannedSteps(
 ): FlattenedPlannedStep[] {
   const flattened: FlattenedPlannedStep[] = []
 
-  const visit = (nodes: any[]) => {
-    for (const step of nodes || []) {
-      if (!step || typeof step !== 'object') continue
-      const reps = Math.max(1, Math.trunc(Number(step.reps || 1)) || 1)
-      if (Array.isArray(step.steps) && step.steps.length > 0) {
-        for (let rep = 0; rep < reps; rep++) visit(step.steps)
-        continue
-      }
+  for (const { step } of listExecutablePlannedSteps(steps)) {
+    const durationSeconds = plannedStepDurationSeconds(step)
+    if (durationSeconds <= 0) continue
 
-      const durationSeconds =
-        Number(
-          step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0
-        ) || 0
-      if (durationSeconds <= 0) continue
+    const stepType = String(step.type || 'Interval')
+    const stepName = String(step.name || '').toLowerCase()
+    const normalizedType = stepType.toLowerCase()
+    const recoveryTokens = [
+      'rest',
+      'recovery',
+      'cooldown',
+      'warmup',
+      'recuperación',
+      'enfriamiento'
+    ]
+    const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
+    const targetValue =
+      metric === 'power'
+        ? getTargetValue(step.power)
+        : metric === 'pace'
+          ? getTargetValue(step.pace)
+          : metric === 'heartRate'
+            ? getTargetValue(step.heartRate || step.hr)
+            : metric === 'rpe'
+              ? Number(step.rpe)
+              : null
+    let intensityFactor: number | null = null
+    if (metric === 'power') intensityFactor = toIntensityFactorFromTarget(step.power, 'power', refs)
+    else if (metric === 'pace')
+      intensityFactor = toIntensityFactorFromTarget(step.pace, 'pace', refs)
+    else if (metric === 'heartRate')
+      intensityFactor = toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
+    else if (metric === 'rpe' && typeof step.rpe === 'number')
+      intensityFactor = clamp(step.rpe / 10, 0.3, 1.5)
 
-      const stepType = String(step.type || 'Interval')
-      const stepName = String(step.name || '').toLowerCase()
-      const normalizedType = stepType.toLowerCase()
-      const recoveryTokens = [
-        'rest',
-        'recovery',
-        'cooldown',
-        'warmup',
-        'recuperación',
-        'enfriamiento'
-      ]
-      const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
-      const targetValue =
+    // Same rule as the shared `normalizePlannedStepType` (which was lifted
+    // from here): a recovery label only sticks when the step's own numeric
+    // target does not contradict it. Kept inline because this path needs the
+    // work/recovery split rather than the four detection types, but the
+    // threshold is the shared constant so the two cannot drift apart.
+    const hasRecoveryLabel = recoveryTokens.some(
+      (token) => normalizedType.includes(token) || stepName.includes(token)
+    )
+    const isWarmOrCool = normalizedType.includes('warm') || normalizedType.includes('cool')
+    const isRecovery =
+      isWarmOrCool ||
+      (hasRecoveryLabel &&
+        (intensityFactor === null ||
+          !Number.isFinite(intensityFactor) ||
+          intensityFactor < PLANNED_WORK_INTENSITY_FACTOR))
+
+    flattened.push({
+      type: stepType,
+      durationSeconds,
+      metric,
+      targetValue,
+      targetUnits:
         metric === 'power'
-          ? getTargetValue(step.power)
+          ? String(step.power?.units || '')
+              .trim()
+              .toLowerCase() || null
           : metric === 'pace'
-            ? getTargetValue(step.pace)
-            : metric === 'heartRate'
-              ? getTargetValue(step.heartRate || step.hr)
-              : metric === 'rpe'
-                ? Number(step.rpe)
-                : null
-      let intensityFactor: number | null = null
-      if (metric === 'power')
-        intensityFactor = toIntensityFactorFromTarget(step.power, 'power', refs)
-      else if (metric === 'pace')
-        intensityFactor = toIntensityFactorFromTarget(step.pace, 'pace', refs)
-      else if (metric === 'heartRate')
-        intensityFactor = toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-      else if (metric === 'rpe' && typeof step.rpe === 'number')
-        intensityFactor = clamp(step.rpe / 10, 0.3, 1.5)
-
-      // Same rule as the shared `normalizePlannedStepType` (which was lifted
-      // from here): a recovery label only sticks when the step's own numeric
-      // target does not contradict it. Kept inline because this path needs the
-      // work/recovery split rather than the four detection types, but the
-      // threshold is the shared constant so the two cannot drift apart.
-      const hasRecoveryLabel = recoveryTokens.some(
-        (token) => normalizedType.includes(token) || stepName.includes(token)
-      )
-      const isWarmOrCool = normalizedType.includes('warm') || normalizedType.includes('cool')
-      const isRecovery =
-        isWarmOrCool ||
-        (hasRecoveryLabel &&
-          (intensityFactor === null ||
-            !Number.isFinite(intensityFactor) ||
-            intensityFactor < PLANNED_WORK_INTENSITY_FACTOR))
-
-      flattened.push({
-        type: stepType,
-        durationSeconds,
-        metric,
-        targetValue,
-        targetUnits:
-          metric === 'power'
-            ? String(step.power?.units || '')
+            ? String(step.pace?.units || '')
                 .trim()
                 .toLowerCase() || null
-            : metric === 'pace'
-              ? String(step.pace?.units || '')
+            : metric === 'heartRate'
+              ? String((step.heartRate || step.hr)?.units || '')
                   .trim()
                   .toLowerCase() || null
-              : metric === 'heartRate'
-                ? String((step.heartRate || step.hr)?.units || '')
-                    .trim()
-                    .toLowerCase() || null
-                : null,
-        intensityFactor,
-        cadence:
-          typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
-        ramp: Boolean(
-          step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
-        ),
-        classification: isRecovery ? 'recovery' : 'work'
-      })
-    }
+              : null,
+      intensityFactor,
+      cadence:
+        typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
+      ramp: Boolean(
+        step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
+      ),
+      classification: isRecovery ? 'recovery' : 'work'
+    })
   }
 
-  visit(steps)
   return flattened
 }
 
@@ -2037,58 +2027,47 @@ function toDetectionPlannedSteps(
     ramp?: boolean
   }> = []
 
-  const visit = (nodes: any[]) => {
-    for (const step of nodes || []) {
-      if (!step || typeof step !== 'object') continue
-      if (Array.isArray(step.steps) && step.steps.length > 0) {
-        const reps = Math.max(1, Math.trunc(Number(step.reps || 1)) || 1)
-        for (let index = 0; index < reps; index++) visit(step.steps)
-        continue
-      }
+  for (const { step } of listExecutablePlannedSteps(steps)) {
+    const metric = resolvePlannedStepMetric(step)
+    const intensity =
+      metric === 'power'
+        ? toIntensityFactorFromTarget(step.power, 'power', refs)
+        : metric === 'pace'
+          ? toIntensityFactorFromTarget(step.pace, 'pace', refs)
+          : metric === 'heartRate'
+            ? toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
+            : metric === 'rpe' && typeof step.rpe === 'number'
+              ? clamp(step.rpe / 10, 0.3, 1.5)
+              : null
+    // One call, one rule: the recovery label (from the type or the name) is
+    // honoured unless this step's own numeric target says otherwise. The
+    // RECOVERY -> WORK promotion of CW-402 is the intensity veto inside
+    // `normalizePlannedStepType`; the name demotion the adherence path has
+    // always applied now happens here too, gated by the same intensity, so
+    // both sides of the analysis classify a step identically (CW-414).
+    const type = normalizePlannedStepType({
+      type: step.type,
+      name: step.name,
+      intensityFactor: intensity
+    })
 
-      const metric = resolvePlannedStepMetric(step)
-      const intensity =
-        metric === 'power'
-          ? toIntensityFactorFromTarget(step.power, 'power', refs)
-          : metric === 'pace'
-            ? toIntensityFactorFromTarget(step.pace, 'pace', refs)
-            : metric === 'heartRate'
-              ? toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-              : metric === 'rpe' && typeof step.rpe === 'number'
-                ? clamp(step.rpe / 10, 0.3, 1.5)
-                : null
-      // One call, one rule: the recovery label (from the type or the name) is
-      // honoured unless this step's own numeric target says otherwise. The
-      // RECOVERY -> WORK promotion of CW-402 is the intensity veto inside
-      // `normalizePlannedStepType`; the name demotion the adherence path has
-      // always applied now happens here too, gated by the same intensity, so
-      // both sides of the analysis classify a step identically (CW-414).
-      const type = normalizePlannedStepType({
-        type: step.type,
-        name: step.name,
-        intensityFactor: intensity
-      })
-
-      planned.push({
-        name: step.name,
-        durationSeconds:
-          Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
-        duration:
-          Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
-        type,
-        power: step.power,
-        heartRate: step.heartRate || step.hr,
-        pace: step.pace,
-        cadence:
-          typeof step.cadence === 'number' && Number.isFinite(step.cadence)
-            ? step.cadence
-            : undefined,
-        ramp: Boolean(step.ramp)
-      })
-    }
+    planned.push({
+      name: step.name,
+      durationSeconds:
+        Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
+      duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
+      type,
+      power: step.power,
+      heartRate: step.heartRate || step.hr,
+      pace: step.pace,
+      cadence:
+        typeof step.cadence === 'number' && Number.isFinite(step.cadence)
+          ? step.cadence
+          : undefined,
+      ramp: Boolean(step.ramp)
+    })
   }
 
-  visit(steps)
   return planned
 }
 

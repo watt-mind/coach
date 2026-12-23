@@ -173,7 +173,7 @@ So, when you encounter them:
 Typecheck and lint cannot catch a missing translation — the only gate is looking at a page. Load it under `?lang=hu` (or any locale whose JSON is behind `en`) and confirm English words render where the translation is missing, and that no `snake_case` identifiers appear as visible text:
 
 ```bash
-bin/worktree-dev.sh   # NOT bare `pnpm dev` — that binds the main checkout's port
+bin/worktree-dev.sh
 curl -sL "http://localhost:<port>/activities?lang=hu" | grep -o 'controls_view_calendar'
 ```
 

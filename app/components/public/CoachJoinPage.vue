@@ -46,10 +46,10 @@
 
             <div class="space-y-3">
               <h1 class="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                {{ joinPage.headline }}
+                {{ copy.headline }}
               </h1>
               <p class="max-w-2xl text-base leading-7 text-slate-300">
-                {{ joinPage.intro }}
+                {{ copy.intro }}
               </p>
             </div>
 
@@ -66,7 +66,7 @@
                   }
                 "
               >
-                {{ session ? joinPage.ctaLabel : t('join_create_to_join') }}
+                {{ session ? copy.ctaLabel : t('join_create_to_join') }}
               </UButton>
               <UButton
                 v-else
@@ -113,7 +113,7 @@
               v-if="!activeInviteAvailable"
               class="rounded-2xl border border-white/10 bg-black/20 px-4 py-4 text-sm leading-6 text-slate-300"
             >
-              {{ joinPage.unavailableMessage }}
+              {{ copy.unavailableMessage }}
             </div>
           </div>
         </div>
@@ -126,7 +126,7 @@
               class="rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6"
             >
               <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                {{ joinPage.welcomeTitle }}
+                {{ copy.welcomeTitle }}
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -->
               <div
@@ -185,9 +185,9 @@
               class="rounded-none border-y border-white/10 bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(15,23,42,0.96))] p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6"
             >
               <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                {{ joinPage.trustTitle }}
+                {{ copy.trustTitle }}
               </div>
-              <p class="mt-3 text-sm leading-6 text-slate-300">{{ joinPage.trustNote }}</p>
+              <p class="mt-3 text-sm leading-6 text-slate-300">{{ copy.trustNote }}</p>
 
               <div class="mt-5 space-y-4">
                 <div
@@ -270,7 +270,7 @@
                     }
                   "
                 >
-                  {{ session ? joinPage.ctaLabel : t('join_create_to_join') }}
+                  {{ session ? copy.ctaLabel : t('join_create_to_join') }}
                 </UButton>
                 <UButton
                   v-else
@@ -300,6 +300,7 @@
   const props = defineProps<{
     coach: {
       name: string
+      headlineName?: string | null
       image?: string | null
       brand?: string | null
       headline?: string | null
@@ -307,14 +308,14 @@
       profileUrl?: string | null
     }
     joinPage: {
-      headline: string
-      intro: string
-      ctaLabel: string
-      welcomeTitle: string
+      headline?: string | null
+      intro?: string | null
+      ctaLabel?: string | null
+      welcomeTitle?: string | null
       welcomeBody?: string | null
-      trustTitle: string
-      trustNote: string
-      unavailableMessage: string
+      trustTitle?: string | null
+      trustNote?: string | null
+      unavailableMessage?: string | null
       steps: Array<{ id: string; title: string; description: string }>
       faq: Array<{ id: string; question: string; answer: string }>
     }
@@ -341,7 +342,24 @@
 
   const { t } = useTranslate('public-coach')
 
-  const welcomeHtml = computed(() => renderSafeMarkdown(props.joinPage.welcomeBody || ''))
+  // Texts the coach has not written themselves
+  const copy = computed(() => {
+    const page = props.joinPage
+    const name = props.coach.headlineName
+    return {
+      headline:
+        page.headline ||
+        (name ? t.value('join_default_headline', { coach: name }) : t.value('join_badge')),
+      intro: page.intro || t.value('join_default_intro'),
+      ctaLabel: page.ctaLabel || t.value('join_default_cta'),
+      welcomeTitle: page.welcomeTitle || t.value('join_default_welcome_title'),
+      welcomeBody: page.welcomeBody || t.value('join_default_welcome_body'),
+      trustTitle: page.trustTitle || t.value('join_default_trust_title'),
+      trustNote: page.trustNote || t.value('join_default_trust_note'),
+      unavailableMessage: page.unavailableMessage || t.value('join_default_unavailable')
+    }
+  })
+  const welcomeHtml = computed(() => renderSafeMarkdown(copy.value.welcomeBody))
   const canJoinNow = computed(() => Boolean(props.activeInviteAvailable))
   const fallbackJoinUrl = computed(() => props.signupUrl)
 

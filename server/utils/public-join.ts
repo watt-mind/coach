@@ -19,28 +19,19 @@ export function buildCoachProof(profile: any) {
 }
 
 export function buildResolvedCoachJoinPage(profile: any) {
-  const settings = profile?.settings || {}
   const joinPage = profile?.joinPage || {}
 
   return {
     enabled: Boolean(joinPage.enabled),
-    headline:
-      joinPage.headline || `Join ${settings.displayName || settings.coachingBrand || 'this coach'}`,
-    intro:
-      joinPage.intro ||
-      'Create your account or log in to connect with this coach inside Coach Watts.',
-    ctaLabel: joinPage.ctaLabel || 'Join this coach',
-    welcomeTitle: joinPage.welcomeTitle || 'What joining means',
-    welcomeBody:
-      joinPage.welcomeBody ||
-      'You are joining this coach inside Coach Watts so your communication, plans, and training context all stay connected.',
-    trustTitle: joinPage.trustTitle || 'Why join with confidence',
-    trustNote:
-      joinPage.trustNote ||
-      'You will join under this coach inside Coach Watts and continue from there.',
-    unavailableMessage:
-      joinPage.unavailableMessage ||
-      'This coach does not have an active public join link right now. You can still create your account on Coach Watts and join later.',
+    // Left empty when the coach has not written their own, so the page can translate them.
+    headline: joinPage.headline || null,
+    intro: joinPage.intro || null,
+    ctaLabel: joinPage.ctaLabel || null,
+    welcomeTitle: joinPage.welcomeTitle || null,
+    welcomeBody: joinPage.welcomeBody || null,
+    trustTitle: joinPage.trustTitle || null,
+    trustNote: joinPage.trustNote || null,
+    unavailableMessage: joinPage.unavailableMessage || null,
     steps: Array.isArray(joinPage.steps) ? joinPage.steps : [],
     faq: Array.isArray(joinPage.faq) ? joinPage.faq : []
   }
@@ -60,6 +51,8 @@ export function buildCoachJoinExperience(input: {
     coach: {
       id: user.id,
       name: profile?.settings?.displayName || user.name || user.email,
+      // Used in default headlines: only a name the coach chose for their public page.
+      headlineName: profile?.settings?.displayName || profile?.settings?.coachingBrand || null,
       image: user.image || null,
       brand: profile?.settings?.coachingBrand || null,
       headline: profile?.settings?.headline || null,

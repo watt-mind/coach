@@ -74,7 +74,8 @@ function buildIntervalsPayload(
     title: workout.title,
     description: cleanIntervalsDescription(workout.description || ''),
     type: intervalsType,
-    durationSec: workout.durationSec || 3600,
+    // Only a missing duration gets the default: an explicit zero stays zero
+    durationSec: workout.durationSec ?? 3600,
     tss: workout.tss ?? undefined,
     workout_doc: workoutDoc,
     managedBy: workout.managedBy

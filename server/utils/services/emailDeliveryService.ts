@@ -148,6 +148,33 @@ function isRetryableDispatchError(error: unknown) {
 }
 
 /**
+ * Why optional mail may no longer go to this delivery's recipient, or null. Consent can change while
+ * a delivery waits, so this applies the `runSendEmail` rules again to the stored destination.
+ */
+async function getOptOutReason(delivery: EmailDelivery) {
+  if (delivery.audience === 'TRANSACTIONAL') return null
+
+  const user = await prisma.user.findUnique({
+    where: delivery.userId ? { id: delivery.userId } : { email: delivery.toEmail },
+    include: { emailPreferences: true }
+  })
+  if (user && user.emailStatus !== 'VALID') return 'Recipient email status is not valid'
+
+  const preference = user?.emailPreferences.find((p) => p.channel === 'EMAIL')
+  if (preference?.globalUnsubscribe) return 'Recipient globally unsubscribed'
+
+  const key = getEmailTemplateDefinition(delivery.templateKey)?.preferenceKey
+  if (key && preference && !(preference as any)[key]) {
+    return 'Recipient disabled this email preference'
+  }
+
+  const suppression = await prisma.emailSuppression.findFirst({
+    where: { email: delivery.toEmail, active: true }
+  })
+  return suppression ? 'Destination email is suppressed' : null
+}
+
+/**
  * Sends a delivery with a body that the caller has claimed (`SENDING`) and stores the result. With
  * `keepRetryable` a failure that may pass leaves it `SENDING`, for the next recovery to pick up.
  */
@@ -157,6 +184,14 @@ async function sendClaimedDelivery(
   { keepRetryable = false } = {}
 ) {
   try {
+    const optOutReason = await getOptOutReason(delivery)
+    if (optOutReason) {
+      return await prisma.emailDelivery.update({
+        where: { id: delivery.id },
+        data: { status: 'SUPPRESSED', errorCode: null, errorMessage: optOutReason }
+      })
+    }
+
     const from =
       delivery.fromEmail || process.env.MAIL_FROM_ADDRESS || 'Coach Watts <onboarding@resend.dev>'
 
@@ -305,8 +340,8 @@ export const EmailDeliveryService = {
         if (claim.count === 0) continue
 
         try {
-          await sendClaimedDelivery(resend, delivery, { keepRetryable: true })
-          sent++
+          const result = await sendClaimedDelivery(resend, delivery, { keepRetryable: true })
+          if (result.status === 'SENT') sent++
         } catch {
           // Logged and stored on the row.
           failed++
@@ -571,7 +606,7 @@ export const EmailDeliveryService = {
 
     try {
       const sent = await EmailDeliveryService.dispatch(delivery.id)
-      return { success: true, deliveryId: sent.id, status: 'SENT' }
+      return { success: true, deliveryId: sent.id, status: sent.status }
     } catch (dispatchError: any) {
       if (!isRetryableDispatchError(dispatchError)) {
         // Permanent failure (invalid recipient, malformed content, bad

@@ -84,5 +84,18 @@
   "success_message": "La tua richiesta è in attesa di approvazione. Potrai continuare dopo che il coach l'avrà esaminata.",
   "go_home": "Vai alla home",
   "log_in": "Accedi",
-  "not_now": "Non ora"
+  "not_now": "Non ora",
+  "join_default_headline": "Unisciti a {coach}",
+  "join_default_intro": "Crea il tuo account o accedi per collegarti a questo coach in Coach Watts.",
+  "join_default_cta": "Unisciti a questo coach",
+  "join_default_welcome_title": "Cosa significa unirsi",
+  "join_default_welcome_body": "Ti unisci a questo coach in Coach Watts, così comunicazione, piani e dati di allenamento restano collegati.",
+  "join_default_trust_title": "Perché unirti con fiducia",
+  "join_default_trust_note": "Ti unirai a questo coach in Coach Watts e continuerai da lì.",
+  "join_default_unavailable": "Al momento questo coach non ha un link pubblico di iscrizione attivo. Puoi comunque creare il tuo account Coach Watts e unirti più tardi.",
+  "start_default_headline": "Inizia con {coach}",
+  "start_default_intro": "Scopri come lavora questo coach, rispondi ad alcune domande e invia una richiesta di coaching.",
+  "start_default_intro_body": "Usa questa pagina per presentare il tuo modo di allenare, chiarire le aspettative e raccogliere le informazioni utili a decidere con chi lavorare.",
+  "start_default_trust_note": "Questa richiesta arriva direttamente al coach, che può valutare se siete compatibili prima di iniziare.",
+  "start_default_form_intro": "Rispondi ad alcune brevi domande così il coach saprà in cosa ti serve aiuto."
 }

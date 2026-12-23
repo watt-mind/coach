@@ -194,7 +194,7 @@
     <template #footer>
       <div class="flex gap-2">
         <UButton
-          class="flex-1 font-bold"
+          class="flex-1 font-bold min-h-11 sm:min-h-0"
           :label="
             athlete.isMasked
               ? 'Private Profile'
@@ -223,6 +223,7 @@
             variant="ghost"
             icon="i-heroicons-chat-bubble-left-right"
             size="sm"
+            class="min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0"
             @click.stop="$emit('message', athlete)"
           />
         </UTooltip>
@@ -232,6 +233,7 @@
             variant="ghost"
             icon="i-heroicons-eye"
             size="sm"
+            class="min-h-11 sm:min-h-0"
             :label="t('athlete_card_act_as')"
             :aria-label="actAsLabel"
             :title="actAsLabel"

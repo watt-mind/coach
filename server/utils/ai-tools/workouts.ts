@@ -18,6 +18,7 @@ import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
+import { isAnalysisInProgress } from '../../../shared/analysis-status'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
@@ -402,6 +403,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           aiAnalysis: true,
           aiAnalysisJson: true,
           aiAnalysisStatus: true,
+          updatedAt: true,
           overallScore: true,
           technicalScore: true,
           effortScore: true,
@@ -417,7 +419,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
       if (!workout) return { error: 'Workout not found' }
 
-      const { aiAnalysis, ...analysisResult } = workout
+      const { aiAnalysis, updatedAt, ...analysisResult } = workout
       const hasStructuredAnalysis =
         workout.aiAnalysisJson !== null &&
         typeof workout.aiAnalysisJson === 'object' &&
@@ -426,6 +428,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
       const quotaSkipped = status === 'QUOTA_EXCEEDED'
+      const isInterrupted =
+        (status === 'PENDING' || status === 'PROCESSING') &&
+        !isAnalysisInProgress(status, updatedAt)
       if (quotaSkipped) {
         const quota = await getQuotaStatus(userId, 'workout_analysis')
         if (quota && !quota.allowed) {
@@ -442,12 +447,19 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         }
       }
 
-      if (!status || status === 'NOT_STARTED' || status === 'FAILED' || quotaSkipped) {
+      if (
+        !status ||
+        status === 'NOT_STARTED' ||
+        status === 'FAILED' ||
+        quotaSkipped ||
+        isInterrupted
+      ) {
         try {
           queueResult = await enqueueWorkoutAnalysis({
             workoutId: workout_id,
             userId,
             currentStatus: status,
+            updatedAt,
             source: 'MANUAL',
             allowReanalysis: quotaSkipped
           })
@@ -494,6 +506,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           workoutId: workout_id,
           userId,
           currentStatus: workout.aiAnalysisStatus,
+          updatedAt: workout.updatedAt,
           source: 'MANUAL',
           allowReanalysis: true
         })

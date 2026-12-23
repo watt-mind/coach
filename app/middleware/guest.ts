@@ -10,14 +10,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const deactivatedAt = (data.value?.user as { deactivatedAt?: string | Date | null } | undefined)
     ?.deactivatedAt
 
-  if (status.value === 'authenticated' && deactivatedAt) {
-    return signOut({
-      callbackUrl: '/login?error=deactivated'
-    }) as Promise<void>
+  const isDeactivated = status.value === 'authenticated' && !!deactivatedAt
+  const showsDeactivated = to.query.error === 'deactivated'
+
+  if (isDeactivated && !(to.path === '/login' && showsDeactivated)) {
+    return leaveDeactivatedSession(to, signOut)
   }
 
   // Surface deactivated-account messaging on the sign-in page (owned-path UX).
-  if (import.meta.client && to.query.error === 'deactivated') {
+  if (import.meta.client && showsDeactivated) {
     const toast = useToast()
     toast.add({
       title: 'Account deactivated',
@@ -25,11 +26,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
         'Your account has been deactivated. Contact support if you believe this is a mistake.',
       color: 'error'
     })
+    if (isDeactivated) return
 
     const restQuery = { ...to.query }
     delete restQuery.error
     return navigateTo({ path: to.path, query: restQuery }, { replace: true })
   }
+
+  if (isDeactivated) return
 
   // ?preview=1 keeps guest pages visible under AUTH_BYPASS_USER (local review only)
   if (status.value === 'authenticated' && to.query.preview !== '1') {

@@ -3,6 +3,13 @@
     "id": "adjust-fueling-post-workout"
   },
   {
+    "id": "critical-fueling-alert-cron",
+    "schedule": {
+      "cron": "10 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "finalize-daily-nutrition"
   },
   {

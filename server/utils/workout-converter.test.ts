@@ -554,6 +554,24 @@ describe('WorkoutConverter', () => {
       expect(result).toContain('- HR Build 5m Z3 HR')
     })
 
+    it.each([
+      ['heartRate', 'hr_zone', { start: 2, end: 3 }, 'Z2-3 HR'],
+      ['heartRate', 'zone', { start: 4, end: 2 }, 'Z2-4 HR'],
+      ['heartRate', 'hr_zone', { start: 2, end: 2 }, 'Z2 HR'],
+      ['pace', 'pace_zone', { start: 2, end: 3 }, 'Z2-3 Pace'],
+      ['pace', 'pace_zone', { start: 2, end: 2 }, 'Z2 Pace']
+    ])('writes a %s range in %s as %j: %s', (metric, units, range, expected) => {
+      const result = WorkoutConverter.toIntervalsICU({
+        title: 'Zones',
+        description: '',
+        type: 'Run',
+        steps: [{ type: 'Active', durationSeconds: 600, name: 'Main', [metric]: { range, units } }]
+      } as any)
+
+      expect(result).toContain(`- Main 10m ${expected}`)
+      expect(result.trim().endsWith(expected)).toBe(true)
+    })
+
     it('infers watts for absolute power values when units are missing', () => {
       const workout = {
         title: 'Infer Watts Missing Units',

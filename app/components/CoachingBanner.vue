@@ -8,7 +8,8 @@
     <div
       v-if="coachingStore.isCoachingMode"
       role="status"
-      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary-600 text-white py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
+      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary-600 text-white py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
+      :class="impersonationMeta ? 'bottom-20' : 'bottom-4'"
     >
       <div class="flex items-center gap-2 text-sm font-medium min-w-0">
         <UIcon name="i-heroicons-eye" class="w-5 h-5 shrink-0" />
@@ -37,6 +38,7 @@
       :open="coachingStore.hasPendingActAsRequest"
       :title="t('act_as_confirm_title', { name: pendingName })"
       :description="t('act_as_confirm_description', { name: pendingName })"
+      :content="{ onOpenAutoFocus: focusCancel }"
       @update:open="
         (open) => {
           if (!open) coachingStore.cancelActingAs()
@@ -62,6 +64,7 @@
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton
+            ref="cancelButton"
             color="neutral"
             variant="ghost"
             :label="t('act_as_confirm_cancel')"
@@ -87,11 +90,21 @@
 </template>
 
 <script setup lang="ts">
+  import type { ComponentPublicInstance } from 'vue'
   import { useTranslate } from '@tolgee/vue'
 
   const { t: tCommon } = useTranslate('common')
   const { t } = useTranslate('coaching')
   const coachingStore = useCoachingStore()
+  // ImpersonationBanner takes the bottom position while an admin views as a user.
+  const impersonationMeta = useCookie('auth.impersonation_meta')
 
   const pendingName = computed(() => coachingStore.pendingActAs?.userName ?? '')
+
+  const cancelButton = useTemplateRef<ComponentPublicInstance>('cancelButton')
+
+  function focusCancel(event: Event) {
+    event.preventDefault()
+    cancelButton.value?.$el.focus()
+  }
 </script>

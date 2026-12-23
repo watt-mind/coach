@@ -45,7 +45,8 @@ export function buildPowerZonesFromFtp(ftp: number) {
 }
 
 export function buildHrZonesFromThreshold(lthr?: number | null, maxHrInput?: number | null) {
-  const threshold = lthr || (maxHrInput ? Math.round(maxHrInput * 0.85) : 160)
+  const threshold = lthr || (maxHrInput ? Math.round(maxHrInput * 0.85) : null)
+  if (!threshold) return []
   const maxHr = maxHrInput || Math.round(threshold * 1.1)
 
   return HR_PCT.map((pct, i) => {

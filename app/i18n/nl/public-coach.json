@@ -84,5 +84,18 @@
   "success_message": "Je aanvraag wacht op goedkeuring van de coach. Zodra die is beoordeeld, kun je verder.",
   "go_home": "Naar de homepage",
   "log_in": "Inloggen",
-  "not_now": "Niet nu"
+  "not_now": "Niet nu",
+  "join_default_headline": "Sluit je aan bij {coach}",
+  "join_default_intro": "Maak je account aan of log in om in Coach Watts met deze coach verbonden te worden.",
+  "join_default_cta": "Aansluiten bij deze coach",
+  "join_default_welcome_title": "Wat aansluiten betekent",
+  "join_default_welcome_body": "Je sluit je in Coach Watts aan bij deze coach, zodat communicatie, plannen en trainingsgegevens verbonden blijven.",
+  "join_default_trust_title": "Waarom je je met vertrouwen kunt aansluiten",
+  "join_default_trust_note": "Je sluit je in Coach Watts aan bij deze coach en gaat van daaruit verder.",
+  "join_default_unavailable": "Deze coach heeft nu geen actieve openbare aanmeldlink. Je kunt wel alvast je Coach Watts-account aanmaken en je later aansluiten.",
+  "start_default_headline": "Begin met {coach}",
+  "start_default_intro": "Ontdek hoe deze coach werkt, beantwoord een paar vragen en stuur een coachingaanvraag.",
+  "start_default_intro_body": "Gebruik deze pagina om te laten zien hoe je coacht, verwachtingen te scheppen en genoeg informatie te verzamelen om te bepalen met wie je wilt werken.",
+  "start_default_trust_note": "Deze aanvraag gaat rechtstreeks naar de coach, die vooraf kan bepalen of jullie bij elkaar passen.",
+  "start_default_form_intro": "Beantwoord een paar korte vragen, zodat de coach weet waar je hulp bij nodig hebt."
 }

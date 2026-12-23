@@ -335,7 +335,14 @@ export default defineEventHandler(async (event) => {
         ownerId,
         workout.type || 'Cycling'
       )
-      const ftp = sportSettings?.ftp || 200
+      const ftp = sportSettings?.ftp
+      if (!ftp) {
+        return {
+          labels: [],
+          datasets: [],
+          unsupportedReason: 'Set an FTP to see surges.'
+        }
+      }
       const surges = detectSurgesAndFades(slicedTime, slicedWatts, ftp).slice(0, 6)
 
       if (surges.length === 0) {

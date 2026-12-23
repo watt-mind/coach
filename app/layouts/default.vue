@@ -22,7 +22,7 @@
   provide('isTReady', isTReady)
 
   const config = useRuntimeConfig()
-  const { data, refresh } = useAuth()
+  const { data } = useAuth()
   const { logout } = useAppLogout()
   const user = computed(() => data.value?.user)
   const toast = useToast()
@@ -107,14 +107,17 @@
     stoppingImpersonation.value = true
     try {
       await ($fetch as any)('/api/admin/stop-impersonation', { method: 'POST' })
+      // An athlete chosen while impersonating a coach must not stay chosen for the admin.
+      useCoachingStore().clearActingAs()
       toast.add({
         title: 'Impersonation stopped',
         description: 'Returning to admin account',
         color: 'success'
       })
-      // Refresh session and redirect
-      await refresh()
-      await navigateTo('/admin/users')
+      // The impersonated user's in-memory data must not survive: clear it and load a new
+      // document, like ImpersonationBanner does.
+      resetClientState()
+      window.location.href = '/admin/users'
     } catch (error) {
       console.error('Failed to stop impersonation:', error)
       toast.add({
@@ -1429,8 +1432,7 @@
     <ClientOnly>
       <AiQuickCapture />
       <DashboardTriggerMonitor v-model="showTriggerMonitor" />
-      <ImpersonationBanner />
-      <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
+      <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>
 </template>

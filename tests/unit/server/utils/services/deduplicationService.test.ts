@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -718,4 +718,344 @@ describe('deduplicationService with a changed winner (CW-798)', () => {
       expect(await run()).toBe(0)
     }
   )
+})
+
+describe('deduplicationService with a whole copy of a split FIT file (CW-1137)', () => {
+  const minutes = (n: number) => new Date(Date.UTC(2026, 4, 3, 8, n))
+  const leg = (n: number, type: string, start: number, length: number, extra = {}) => ({
+    id: `leg-${n}`,
+    source: 'fit_file',
+    externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+    title: 'tri',
+    type,
+    date: minutes(start),
+    durationSec: length * 60,
+    plannedWorkoutId: 'planned-existing',
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const whole = (extra = {}) => ({
+    ...leg(9, 'Ride', 0, 48),
+    id: 'whole',
+    source: 'strava',
+    externalId: 'strava-1',
+    title: 'Morning Ride',
+    // Outranks every leg.
+    averageHr: 150,
+    averageWatts: 200,
+    normalizedPower: 210,
+    tss: 60,
+    distanceMeters: 20000,
+    streams: { id: 'stream-whole' },
+    exercises: [{ id: 'exercise' }],
+    ...extra
+  })
+  const brick = () => [leg(1, 'Ride', 0, 25), leg(2, 'Run', 26, 22)]
+
+  async function runUntilStable(rows: Record<string, any>[]) {
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: rows.map((row) => row.id),
+      duplicateHasStreams: true
+    })
+    const set = (row: any, data: any) => Object.assign(row, data)
+    tx.workout.update = vi.fn(async ({ where, data }: any) =>
+      set(
+        rows.find((row) => row.id === where.id),
+        data
+      )
+    ) as any
+    ;(tx.workout as any).updateMany = vi.fn(async ({ where, data }: any) =>
+      rows
+        .filter((r) => where.id.in.includes(r.id) && where.duplicateOf.in.includes(r.duplicateOf))
+        .forEach((row) => set(row, data))
+    )
+    let runs = 0
+    for (; runs < 5; runs++) {
+      const groups = deduplicationService.findDuplicateGroups(structuredClone(rows))
+      if (groups.length === 0) break
+      for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+    }
+    const visible = rows
+      .filter((row) => !row.isDuplicate)
+      .map((row) => row.id)
+      .sort()
+    return { tx, runs, visible }
+  }
+
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0]
+  ]
+
+  it.each(orders)('hides the whole copy and keeps both legs (order %s %s %s)', async (...order) => {
+    const all = [...brick(), whole()]
+    const rows = order.map((index) => all[index]!)
+    const { tx, runs, visible } = await runUntilStable(rows)
+
+    expect(visible).toEqual(['leg-1', 'leg-2'])
+    expect(runs).toBe(1)
+    // Values of the whole activity must not end up on one part of it.
+    const ride = rows.find((row) => row.id === 'leg-1') as any
+    expect(ride).not.toHaveProperty('tss')
+    expect(ride).not.toHaveProperty('distanceMeters')
+    expect(tx.workoutStream.update).not.toHaveBeenCalled()
+    expect(tx.workoutStreamV2.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { workoutId: { in: [] } } })
+    )
+    expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('shows a leg again that an earlier run hid behind the whole copy', async () => {
+    const [ride, run] = brick()
+    const rows = [{ ...ride!, isDuplicate: true, duplicateOf: 'whole' }, run!, whole()]
+    expect((await runUntilStable(rows)).visible).toEqual(['leg-1', 'leg-2'])
+  })
+
+  it('shows every hidden leg again when only some were hidden', async () => {
+    const hidden = { isDuplicate: true, duplicateOf: 'whole' }
+    const rows = [
+      leg(1, 'Swim', 0, 8, hidden),
+      leg(2, 'Ride', 9, 20, hidden),
+      leg(3, 'Run', 30, 18),
+      whole()
+    ]
+    const { visible, runs } = await runUntilStable(rows)
+    expect(visible).toEqual(['leg-1', 'leg-2', 'leg-3'])
+    expect(runs).toBe(1)
+  })
+
+  it('leaves a whole copy alone that all legs were merged into', async () => {
+    const rows = [
+      ...brick().map((row) => ({ ...row, isDuplicate: true, duplicateOf: 'whole' })),
+      whole()
+    ]
+    expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['whole'] })
+  })
+
+  const linkTo = (id: string | null) => ({ isDuplicate: id !== null, duplicateOf: id })
+  const copyOf = (row: any, extra = {}) => ({
+    ...row,
+    id: `copy-${row.id}`,
+    source: 'garmin',
+    externalId: `garmin-${row.id}`,
+    ...extra
+  })
+
+  it.each([
+    ['each leg to another copy', 'whole-2', 'whole'],
+    ['both legs to the hidden copy', 'whole', 'whole']
+  ])('leaves legs alone that a chain links to one visible copy (%s)', async (_name, ride, run) => {
+    const rows = [
+      leg(1, 'Ride', 0, 25, linkTo(ride)),
+      leg(2, 'Run', 26, 22, linkTo(run)),
+      whole(linkTo('whole-2')),
+      whole({ id: 'whole-2', externalId: 'strava-2' })
+    ]
+    expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['whole-2'] })
+  })
+
+  it('shows legs again that a chain hid while another leg stayed visible', async () => {
+    const rows = [
+      leg(1, 'Swim', 0, 8),
+      leg(2, 'Ride', 9, 20, linkTo('whole')),
+      leg(3, 'Run', 30, 18, linkTo('whole')),
+      whole(linkTo('whole-2')),
+      whole({ id: 'whole-2', externalId: 'strava-2' })
+    ]
+    const { visible, runs } = await runUntilStable(rows)
+    expect(visible).toEqual(['leg-1', 'leg-2', 'leg-3'])
+    expect(runs).toBe(1)
+  })
+
+  it('counts each part once whatever links earlier runs left', async () => {
+    let seed = 7
+    const random = (n: number) => {
+      seed = (seed * 48271) % 2147483647
+      return seed % n
+    }
+    const pick = <T>(items: T[]) => items[random(items.length)]!
+    const failures: string[] = []
+
+    for (let i = 0; i < 2000; i++) {
+      const legs = pick([
+        [leg(1, 'Ride', 0, 25), leg(2, 'Run', 26, 22)],
+        [leg(1, 'Swim', 0, 8), leg(2, 'Ride', 9, 20), leg(3, 'Run', 30, 18)]
+      ])
+      const copies = [whole(), whole({ id: 'whole-2', externalId: 'strava-2' })]
+      const legCopies = legs.filter(() => random(3) === 0).map((row) => copyOf(row))
+      const rows: any[] = [...legs, ...copies, ...legCopies]
+      for (const row of rows) {
+        const targets = copies.includes(row)
+          ? rows
+          : [...copies, ...rows.filter((r) => r.type === row.type && !copies.includes(r))]
+        const target = random(3) === 0 ? null : pick(targets.filter((r) => r !== row)).id
+        // A few points of score decide which copy of a part wins.
+        Object.assign(row, linkTo(target), { maxHr: pick([0, 170]), calories: pick([0, 500]) })
+      }
+      rows.sort(() => random(3) - 1)
+      const before = rows.map((row) => `${row.id}>${row.duplicateOf}`).join(' ')
+
+      const { visible, runs } = await runUntilStable(rows)
+      const counts = legs.map(
+        ({ id }) => visible.filter((v) => v === id || v === `copy-${id}` || /^whole/.test(v)).length
+      )
+      if (runs === 5 || counts.some((count) => count !== 1)) {
+        failures.push(`${before} => ${visible} (${runs} runs)`)
+      }
+    }
+
+    expect(failures).toEqual([])
+  })
+
+  it('counts each part once with copies of the legs and two whole copies', async () => {
+    const rows = [
+      whole(),
+      ...brick().map((row) => copyOf(row)),
+      ...brick(),
+      whole({ id: 'whole-2', source: 'intervals', externalId: 'i1' })
+    ]
+    expect((await runUntilStable(rows)).visible).toEqual(['copy-leg-1', 'copy-leg-2'])
+  })
+
+  it('matches a whole copy that is shifted by whole hours, if the sport fits', async () => {
+    const date = minutes(120)
+    expect((await runUntilStable([...brick(), whole({ date })])).visible).toEqual([
+      'leg-1',
+      'leg-2'
+    ])
+    expect((await runUntilStable([...brick(), whole({ date, type: 'Yoga' })])).visible).toContain(
+      'whole'
+    )
+  })
+
+  it.each([
+    ['another start', { date: minutes(45) }],
+    ['another length', { durationSec: 100 * 60 }]
+  ])('does not treat a workout with %s as a whole copy', (_name, extra) => {
+    expect(deduplicationService.coversAllLegs(whole(extra), brick())).toBe(false)
+  })
+
+  it('still pairs a copy of a long leg with that leg when the other leg is short', () => {
+    const legs = [leg(1, 'Ride', 0, 120), leg(2, 'Run', 121, 3)]
+    const groups = deduplicationService.findDuplicateGroups([
+      ...legs,
+      whole({ durationSec: 120 * 60 })
+    ])
+    expect(groups).toMatchObject([{ bestWorkoutId: 'whole', toDelete: ['leg-1'] }])
+    expect(groups[0]).not.toHaveProperty('wholeCopyIds')
+  })
+})
+
+describe('deduplicationService merge transaction (CW-310)', () => {
+  const startError = () =>
+    Object.assign(
+      new Error('Transaction API error: Unable to start a transaction in the given time.'),
+      { code: 'P2028' }
+    )
+  const merged = { deletedCount: 1, keptCount: 1 }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('retries with growing delays when the transaction cannot start, and finishes the run', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['a', 'b', 'c', 'd'] })
+    vi.mocked(prisma.$transaction as any)
+      .mockRejectedValueOnce(startError())
+      .mockRejectedValueOnce(startError())
+    const timeout = vi.spyOn(globalThis, 'setTimeout')
+
+    const run = (async () => [
+      await deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b')),
+      await deduplicationService.mergeDuplicateGroup(buildGroup('c', 'd'))
+    ])()
+    await vi.runAllTimersAsync()
+
+    expect(await run).toEqual([merged, merged])
+    expect(prisma.$transaction).toHaveBeenCalledTimes(4)
+    // Two writes per group: nothing was written by the attempts that did not start.
+    expect(workoutUpdate).toHaveBeenCalledTimes(4)
+    const delays = timeout.mock.calls.map(([, ms]) => ms!)
+    expect(delays).toHaveLength(2)
+    expect(delays[1]).toBeGreaterThan(delays[0]!)
+  })
+
+  it('surfaces the error when the transaction can never start', async () => {
+    installTransactionDouble({ liveWorkoutIds: ['a', 'b'] })
+    vi.mocked(prisma.$transaction as any).mockImplementation(async () => {
+      throw startError()
+    })
+    const run = deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b'))
+    const check = expect(run).rejects.toThrow('Unable to start a transaction')
+    await vi.runAllTimersAsync()
+    await check
+    expect(prisma.$transaction).toHaveBeenCalledTimes(4)
+  })
+
+  it('does not repeat a transaction that failed after it started', async () => {
+    installTransactionDouble({ liveWorkoutIds: ['a', 'b'] })
+    vi.mocked(prisma.$transaction as any).mockRejectedValue(
+      Object.assign(new Error('Transaction API error: Transaction already closed'), {
+        code: 'P2028'
+      })
+    )
+    await expect(deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b'))).rejects.toThrow(
+      'already closed'
+    )
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('merges many groups through a pool with a single connection', async () => {
+    const ids = Array.from({ length: 200 }, (_, i) => i)
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: ids.flatMap((i) => [`best-${i}`, `dup-${i}`])
+    })
+    let inUse = 0
+    const readDuplicates = vi.mocked(prisma.workout.findMany).getMockImplementation() as any
+    const withConnection = async (work: () => Promise<any>) => {
+      if (inUse > 0) throw startError()
+      inUse += 1
+      try {
+        return await work()
+      } finally {
+        inUse -= 1
+      }
+    }
+    // A query outside the transaction while it is open would need a second connection.
+    vi.mocked(prisma.workout.findMany).mockImplementation(((args: any) =>
+      withConnection(() => readDuplicates(args))) as any)
+    vi.mocked(prisma.$transaction as any).mockImplementation((callback: any) =>
+      withConnection(() => callback(tx))
+    )
+    const score = vi.spyOn(deduplicationService, 'calculateCompletenessScore')
+    const inUseWhileScoring: number[] = []
+    score.mockImplementation(() => {
+      inUseWhileScoring.push(inUse)
+      return 1
+    })
+
+    for (const i of ids) {
+      const result = await deduplicationService.mergeDuplicateGroup(
+        buildGroup(`best-${i}`, `dup-${i}`)
+      )
+      expect(result).toEqual(merged)
+    }
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(200)
+    expect(inUseWhileScoring).toEqual(ids.map(() => 0))
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      maxWait: expect.any(Number),
+      timeout: expect.any(Number)
+    })
+  })
 })

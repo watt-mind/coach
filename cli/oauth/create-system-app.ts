@@ -3,6 +3,7 @@ import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
+import bcrypt from 'bcrypt'
 import chalk from 'chalk'
 
 const createSystemAppCommand = new Command('create-system-app')
@@ -65,6 +66,8 @@ const createSystemAppCommand = new Command('create-system-app')
       })
 
       let app
+      // Only set for a new app: the stored value is a hash and cannot be shown.
+      let newSecret: string | undefined
       if (existingApp) {
         // Merge redirect URIs without duplicates
         const mergedRedirectUris = Array.from(
@@ -84,7 +87,8 @@ const createSystemAppCommand = new Command('create-system-app')
         })
         console.log(chalk.green('\n✅ System application updated successfully!'))
       } else {
-        const clientSecret = crypto.randomBytes(32).toString('hex')
+        newSecret = crypto.randomBytes(32).toString('hex')
+        const clientSecret = await bcrypt.hash(newSecret, 12)
         app = await prisma.oAuthApp.create({
           data: {
             owner: { connect: { id: user.id } },
@@ -107,7 +111,18 @@ const createSystemAppCommand = new Command('create-system-app')
         console.log(`${chalk.bold('Source Name:')}     ${app.sourceName}`)
       }
       console.log(`${chalk.bold('Client ID:')}       ${app.clientId}`)
-      console.log(`${chalk.bold('Client Secret:')}   ${chalk.yellow(app.clientSecret)}`)
+      if (!app.isPublicClient) {
+        if (newSecret) {
+          console.log(`${chalk.bold('Client Secret:')}   ${chalk.yellow(newSecret)}`)
+          console.log(chalk.red('Copy the secret now, it will not be shown again.'))
+        } else {
+          console.log(
+            `${chalk.bold('Client Secret:')}   unchanged. For a new one, run: ` +
+              `pnpm cw:cli oauth rotate-secret --client-id ${app.clientId}` +
+              (isProd ? ' (with DATABASE_URL set to the production database)' : '')
+          )
+        }
+      }
       console.log(`${chalk.bold('Redirect URIs:')}   ${app.redirectUris.join(', ')}`)
       console.log(`${chalk.bold('Trusted:')}         true`)
       console.log(`${chalk.bold('Official:')}        ${Boolean(app.isOfficial)}`)

@@ -73,6 +73,7 @@
   "workout_technical_title": "Technisch",
   "zone_chart_empty": "Keine Zonenzeit in diesem Zeitraum. Dieses Diagramm benötigt Einheiten mit sekundengenauen Leistungs- oder Herzfrequenzdaten; manuelle Einträge oder reine Zusammenfassungen zählen nicht.",
   "zone_chart_hr_zones_missing": "Für Herzfrequenzzonen wird deine maximale Herzfrequenz oder Schwellenherzfrequenz benötigt. Trage eine davon in deinen Sporteinstellungen ein.",
+  "zone_chart_power_zones_missing": "Für Leistungszonen wird dein FTP benötigt. Trage ihn in deinen Sporteinstellungen ein.",
   "zone_chart_no_power": "Keine Leistungsdaten in diesem Zeitraum. Wechsle zur Herzfrequenz oder synchronisiere Einheiten mit Leistungsmesser.",
   "zone_chart_no_hr": "Keine Herzfrequenzdaten in diesem Zeitraum. Wechsle zur Leistung oder synchronisiere Einheiten mit Herzfrequenzmesser."
 }

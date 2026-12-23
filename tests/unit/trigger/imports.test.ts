@@ -20,7 +20,8 @@
  *
  *   1. MODULE RESOLVES     — the module imports without throwing. Catches bad module specifiers
  *                            and import-time crashes.
- *   2. BINDINGS EXIST      — every value-level named import (and named re-export) in the source
+ *   2. BINDINGS EXIST      — every value-level named import (and named re-export, and destructured
+ *                            `await import()`) in the source
  *                            actually exists on the module it is imported from. Catches the
  *                            typo'd export name that check 1 is blind to. Type-only imports are
  *                            skipped: they are erased at runtime and have nothing to check.
@@ -49,6 +50,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { schedules, schemaTask, task } from '@trigger.dev/sdk/v3'
 
 const testDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(testDir, '../../..')
@@ -87,6 +89,28 @@ function collectModuleFiles(dir: string): string[] {
     }
   }
   return found
+}
+
+/**
+ * The names a destructured `await import('literal')` takes from the module:
+ * `const { a, b: local } = await import('./x')`. Rest and computed keys name nothing.
+ */
+function readDynamicImportBinding(node: ts.Node): NamedBindingUse | undefined {
+  if (!ts.isVariableDeclaration(node) || !ts.isObjectBindingPattern(node.name)) return
+  const { initializer } = node
+  if (!initializer || !ts.isAwaitExpression(initializer)) return
+  const call = initializer.expression
+  if (!ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword) return
+  const [specifier] = call.arguments
+  if (!specifier || !ts.isStringLiteral(specifier)) return
+
+  const names = node.name.elements.flatMap((element) => {
+    if (element.dotDotDotToken) return []
+    const key = element.propertyName ?? element.name
+    return ts.isIdentifier(key) || ts.isStringLiteral(key) ? [key.text] : []
+  })
+
+  return names.length > 0 ? { specifier: specifier.text, names } : undefined
 }
 
 /**
@@ -129,6 +153,14 @@ function readNamedBindings(source: ts.SourceFile): NamedBindingUse[] {
 
     if (names.length > 0) uses.push({ specifier: moduleSpecifier.text, names })
   }
+
+  // Dynamic imports sit inside function bodies, so these need the whole tree.
+  const visit = (node: ts.Node): void => {
+    const use = readDynamicImportBinding(node)
+    if (use) uses.push(use)
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
 
   return uses
 }
@@ -188,15 +220,12 @@ function readDeclaredTaskIds(source: ts.SourceFile): string[] {
 }
 
 /** Parse an inline snippet with the same settings used for real trigger modules. */
+function parseSnippet(snippet: string): ts.SourceFile {
+  return ts.createSourceFile('snippet.ts', snippet, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+}
+
 function declaredIdsForSnippet(snippet: string): string[] {
-  const source = ts.createSourceFile(
-    'snippet.ts',
-    snippet,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS
-  )
-  return readDeclaredTaskIds(source)
+  return readDeclaredTaskIds(parseSnippet(snippet))
 }
 
 describe('readDeclaredTaskIds', () => {
@@ -249,6 +278,75 @@ describe('readDeclaredTaskIds', () => {
   })
 })
 
+describe('readNamedBindings: dynamic imports', () => {
+  const bindings = (snippet: string) => readNamedBindings(parseSnippet(snippet))
+
+  test('finds destructured awaited imports inside function bodies', () => {
+    expect(
+      bindings(`
+        export const run = async () => {
+          if (ready) {
+            const { plain, original: alias, 'quoted-name': q, fallback = 1 } = await import('./x')
+          }
+        }
+      `)
+    ).toEqual([{ specifier: './x', names: ['plain', 'original', 'quoted-name', 'fallback'] }])
+  })
+
+  test('invents no names for rest, computed or non-destructured forms', () => {
+    for (const snippet of [
+      `const { ...rest } = await import('./x')`,
+      `const { [key]: value } = await import('./x')`,
+      `const { a } = await import(path)`,
+      `const module = await import('./x')`,
+      `const [a] = await import('./x')`,
+      `const { a } = await load('./x')`,
+      `import type { a } from './x'`
+    ]) {
+      expect(bindings(snippet)).toEqual([])
+    }
+  })
+
+  test('reports a typo in a dynamic import as a missing binding', async () => {
+    const uses = bindings(`async () => { const { procesItem } = await import('./x') }`)
+
+    const missing = await findMissingBindings('/repo/trigger/a.ts', uses, async () => ({
+      processItem: () => {}
+    }))
+
+    expect(missing).toEqual([expect.stringContaining("{ procesItem } from './x'")])
+  })
+})
+
+describe('exportedTaskIdsOf', () => {
+  test('rejects exports that are not tasks', () => {
+    expect(
+      exportedTaskIdsOf({
+        config: { id: 'declared-task' },
+        uncallable: { id: 'declared-task', trigger: true },
+        numeric: { id: 1, trigger: () => {} },
+        missingId: { trigger: () => {} },
+        nothing: null,
+        undef: undefined,
+        text: 'declared-task',
+        count: 1
+      })
+    ).toEqual([])
+  })
+
+  test('accepts the objects the SDK creates', () => {
+    const run = async () => {}
+
+    expect(
+      exportedTaskIdsOf({
+        plain: task({ id: 'guard-plain', run }),
+        scheduled: schedules.task({ id: 'guard-scheduled', run }),
+        withSchema: schemaTask({ id: 'guard-schema', schema: (value: unknown) => value, run })
+      })
+    ).toEqual(['guard-plain', 'guard-scheduled', 'guard-schema'])
+  })
+})
+
 const modules: TriggerModule[] = collectModuleFiles(triggerDir)
   .sort()
   .map((abs) => {
@@ -283,7 +381,13 @@ function loadNamespace(id: string): Promise<Record<string, unknown>> {
   return pending
 }
 
-/** Relative specifiers must be resolved against the importing file, not against this test. */
+/**
+ * Relative specifiers must be resolved against the importing file, not against this test.
+ *
+ * The result has no extension and may name a directory. This relies on Vite adding the extension
+ * or the directory's index file, as for `../server/utils/nutrition-domain`, which is
+ * `nutrition-domain/index.ts`.
+ */
 function resolveSpecifier(fromFile: string, specifier: string): string {
   return specifier.startsWith('.') ? path.resolve(path.dirname(fromFile), specifier) : specifier
 }
@@ -299,6 +403,46 @@ function describeAvailable(name: string, available: string[]): string {
   const suffix =
     available.length > shown.length ? `, …+${available.length - shown.length} more` : ''
   return `exports: ${shown.map((n) => `'${n}'`).join(', ')}${suffix}`
+}
+
+/**
+ * Ids of the exports that are shaped like a task: a string `id` and a callable `trigger`. A plain
+ * config object that repeats a task's id does not count.
+ */
+function exportedTaskIdsOf(namespace: Record<string, unknown>): string[] {
+  return Object.values(namespace).flatMap((value) => {
+    const candidate = value as { id?: unknown; trigger?: unknown } | null | undefined
+    return typeof candidate?.id === 'string' && typeof candidate.trigger === 'function'
+      ? [candidate.id]
+      : []
+  })
+}
+
+async function findMissingBindings(
+  fromFile: string,
+  uses: NamedBindingUse[],
+  load = loadNamespace
+): Promise<string[]> {
+  const missing: string[] = []
+  for (const use of uses) {
+    const id = resolveSpecifier(fromFile, use.specifier)
+    let target: Record<string, unknown>
+    try {
+      target = await load(id)
+    } catch (error) {
+      missing.push(`  from '${use.specifier}' — module failed to load: ${(error as Error).message}`)
+      continue
+    }
+    const available = Object.keys(target)
+    for (const name of use.names) {
+      if (!(name in target)) {
+        missing.push(
+          `  { ${name} } from '${use.specifier}' — ${describeAvailable(name, available)}`
+        )
+      }
+    }
+  }
+  return missing
 }
 
 describe('trigger/ module guard', () => {
@@ -319,6 +463,12 @@ describe('trigger/ module guard', () => {
       0
     )
     expect(namedBindingCount).toBeGreaterThan(500)
+    expect(
+      modules.find((m) => m.rel === 'trigger/process-sync-queue.ts')?.namedBindings
+    ).toContainEqual({
+      specifier: '../server/utils/intervals-sync',
+      names: ['processSyncQueueItem']
+    })
 
     const declaredTaskIdCount = modules.reduce(
       (total, module) => total + module.declaredTaskIds.length,
@@ -334,27 +484,7 @@ describe('trigger/ module guard', () => {
       const namespace = (await import(/* @vite-ignore */ module.abs)) as Record<string, unknown>
 
       // 2. BINDINGS EXIST — the check a bare import cannot make.
-      const missing: string[] = []
-      for (const use of module.namedBindings) {
-        const id = resolveSpecifier(module.abs, use.specifier)
-        let target: Record<string, unknown>
-        try {
-          target = await loadNamespace(id)
-        } catch (error) {
-          missing.push(
-            `  from '${use.specifier}' — module failed to load: ${(error as Error).message}`
-          )
-          continue
-        }
-        const available = Object.keys(target)
-        for (const name of use.names) {
-          if (!(name in target)) {
-            missing.push(
-              `  { ${name} } from '${use.specifier}' — ${describeAvailable(name, available)}`
-            )
-          }
-        }
-      }
+      const missing = await findMissingBindings(module.abs, module.namedBindings)
       if (missing.length > 0) {
         throw new Error(
           `${rel} imports ${missing.length} binding(s) that do not exist.\n` +
@@ -364,9 +494,7 @@ describe('trigger/ module guard', () => {
       }
 
       // 3. TASKS ARE EXPORTED — a task defined but not exported never registers with Trigger.dev.
-      const exportedTaskIds = Object.values(namespace)
-        .map((value) => (value as { id?: unknown } | null)?.id)
-        .filter((id): id is string => typeof id === 'string')
+      const exportedTaskIds = exportedTaskIdsOf(namespace)
       const unexported = module.declaredTaskIds.filter((id) => !exportedTaskIds.includes(id))
       if (unexported.length > 0) {
         throw new Error(
@@ -378,6 +506,14 @@ describe('trigger/ module guard', () => {
     },
     30000
   )
+
+  test('the task-export check matches the real tasks', async () => {
+    let found = 0
+    for (const module of modules) {
+      found += exportedTaskIdsOf(await import(/* @vite-ignore */ module.abs)).length
+    }
+    expect(found).toBeGreaterThan(40)
+  }, 30000)
 
   test('task ids are unique across trigger/', () => {
     const seen = new Map<string, string[]>()

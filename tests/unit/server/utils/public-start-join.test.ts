@@ -56,6 +56,24 @@ describe('public start and join payloads (CW-1144)', () => {
     })
   })
 
+  it('leaves texts the coach has not written empty, for the page to translate (CW-1160)', () => {
+    const profile = { ...profileWith(true, true), joinPage: {} }
+    const { steps, faq, enabled, ...texts } = join(profile).joinPage
+    expect(Object.values(texts).every((text) => text === null)).toBe(true)
+
+    const page = start({
+      startPage: { sections: [section('intro', true), section('proof', true)] }
+    })
+    expect(page.startPage).toMatchObject({
+      introBody: null,
+      trustNote: null,
+      settings: { headline: null, intro: null },
+      form: { title: null, intro: null }
+    })
+    expect(page.coach.headlineName).toBeNull()
+    expect(join({ settings: { coachingBrand: 'Peak' } }).coach.headlineName).toBe('Peak')
+  })
+
   it('shows proof for the combined credibility section', () => {
     const profile = { ...profileWith(false, true), sections: [section('credibility', true)] }
     expect(join(profile).proof).toEqual(full)

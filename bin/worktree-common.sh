@@ -21,6 +21,8 @@ DB_PORT="${CW_DB_PORT:-5439}"
 DB_USER="${CW_DB_USER:-watts}"
 DB_PASS="${CW_DB_PASS:-password}"
 DB_MAIN="${CW_DB_MAIN:-watts}"
+# Ticket databases are cloned from the template. Postgres refuses to clone (or
+# rename) a database with open connections, so never leave a session on it.
 DB_TEMPLATE="${CW_DB_TEMPLATE:-watts_wt_template}"
 DB_QUERY="connection_limit=20&pool_timeout=10&connect_timeout=10"
 
@@ -94,7 +96,15 @@ require_docker() {
   docker info >/dev/null 2>&1 || die "docker daemon is not running — start Docker Desktop"
 }
 
-port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif command -v ss >/dev/null 2>&1; then
+    ss -ltn | awk -v port="$1" '$4 ~ ":" port "$" { found = 1 } END { exit !found }'
+  else
+    die "cannot check whether port $1 is free — install lsof or ss"
+  fi
+}
 
 # Idempotent: start the repo's shared Postgres if it isn't already up.
 ensure_db_container() {
@@ -124,7 +134,7 @@ ensure_db_container() {
 }
 
 psql_run() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
 }
 db_exists() { [[ "$(psql_run "SELECT 1 FROM pg_database WHERE datname='$1'")" == "1" ]]; }
 
@@ -143,6 +153,39 @@ create_db() {
     psql_run "CREATE DATABASE \"$db\"" >/dev/null
   fi
 }
+
+rename_db() {
+  local from="$1" to="$2"
+  assert_safe_db "$from"
+  assert_safe_db "$to"
+  psql_run "ALTER DATABASE \"$from\" RENAME TO \"$to\"" >/dev/null
+}
+
+# ---------------------------------------------------------------------- locks ---
+# A mkdir lock in the shared git directory, so it covers every worktree of this
+# repository (macOS has no flock). The caller removes it with rmdir.
+lock_path() {
+  printf '%s/%s.lock' "$(git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir)" "$1"
+}
+
+take_lock() {
+  local dir="$1" timeout="${CW_LOCK_TIMEOUT:-$2}" waited=0
+  until mkdir "$dir" 2>/dev/null; do
+    [[ "$waited" -lt "$timeout" ]] \
+      || die "timed out after ${timeout}s waiting for another worktree script — if none is running, remove the stale lock: rmdir '$dir'"
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+# Run a command while holding the lock for writes to the shared .git: parallel
+# fetches and branch setup otherwise fail on each other's ref and config locks.
+with_git_lock() (
+  GIT_LOCK="$(lock_path worktree-git)"
+  take_lock "$GIT_LOCK" 120
+  trap 'rmdir "$GIT_LOCK"' EXIT
+  "$@"
+)
 
 # ------------------------------------------------------ migration bookkeeping ---
 # The committed migration set is the source of truth (W-7). A database is only
@@ -166,7 +209,7 @@ disk_migrations() {
 
 # Migration names Prisma considers successfully applied in a database.
 applied_migrations() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
     "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL" \
     2>/dev/null | sed '/^$/d' | LC_ALL=C sort
 }

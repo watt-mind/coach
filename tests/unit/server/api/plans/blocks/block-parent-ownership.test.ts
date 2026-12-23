@@ -13,11 +13,17 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: { $transaction: vi.fn(), $queryRaw: vi.fn(), plannedWorkout: { deleteMany: vi.fn() } }
 }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn()
 }))
-vi.mock('../../../../../../server/utils/plan-logic', () => ({ shiftPlanDates: vi.fn() }))
+vi.mock('../../../../../../server/utils/plan-logic', () => ({
+  shiftPlanDates: vi.fn(async () => [])
+}))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
   trainingBlockRepository: {
     getById: vi.fn(),
@@ -113,7 +119,7 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
   const handler = await handlers.DELETE()
   await expect(handler(request())).resolves.toEqual({ success: true })
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, expect.any(Date), prisma)
   expect(trainingBlockRepository.updateMany).toHaveBeenCalledExactlyOnceWith(
     { trainingPlanId: 'plan-a', order: { gt: 1 } },
     { order: { decrement: 1 } },
@@ -129,7 +135,7 @@ it('shrinks a matching owned block and updates its schedule', async () => {
   const handler = await handlers.PATCH()
   await handler(request())
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, expect.any(Date), prisma)
   expect(trainingWeekRepository.deleteMany).toHaveBeenCalledExactlyOnceWith(
     { id: { in: ['week-2'] } },
     prisma

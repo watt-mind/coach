@@ -84,5 +84,18 @@
   "success_message": "Votre demande attend l'approbation du coach. Vous pourrez continuer après son examen.",
   "go_home": "Aller à l'accueil",
   "log_in": "Se connecter",
-  "not_now": "Pas maintenant"
+  "not_now": "Pas maintenant",
+  "join_default_headline": "Rejoindre {coach}",
+  "join_default_intro": "Créez votre compte ou connectez-vous pour rejoindre ce coach dans Coach Watts.",
+  "join_default_cta": "Rejoindre ce coach",
+  "join_default_welcome_title": "Ce que signifie rejoindre un coach",
+  "join_default_welcome_body": "Vous rejoignez ce coach dans Coach Watts afin que vos échanges, vos plans et votre contexte d'entraînement restent liés.",
+  "join_default_trust_title": "Pourquoi rejoindre en toute confiance",
+  "join_default_trust_note": "Vous rejoindrez ce coach dans Coach Watts et poursuivrez à partir de là.",
+  "join_default_unavailable": "Ce coach n'a pas de lien public actif pour le moment. Vous pouvez tout de même créer votre compte Coach Watts et le rejoindre plus tard.",
+  "start_default_headline": "Commencez avec {coach}",
+  "start_default_intro": "Découvrez comment travaille ce coach, répondez à quelques questions et envoyez une demande de coaching.",
+  "start_default_intro_body": "Utilisez cette page pour présenter votre façon de coacher, fixer les attentes et recueillir assez d'informations pour décider avec qui travailler.",
+  "start_default_trust_note": "Cette demande est transmise directement au coach, qui peut décider si vous êtes faits pour travailler ensemble avant de commencer.",
+  "start_default_form_intro": "Répondez à quelques questions rapides pour que le coach sache en quoi vous aider."
 }

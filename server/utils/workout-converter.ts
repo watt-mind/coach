@@ -4,6 +4,7 @@ import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -142,11 +143,8 @@ function expandRepeats(
   return expanded
 }
 
-// The threshold pace is a running pace, so rides are estimated at 30 km/h instead.
-const RIDE_SPEED_MPS = 30 / 3.6
-
-// ZWO, ERG and MRC are timed formats: a distance step needs a duration estimated from
-// its own pace target, or else from the threshold pace or the usual ride speed.
+// ZWO, ERG and MRC are timed formats: a distance step needs a duration estimated from its own
+// pace target, or else from the usual ride speed or, as it is a running pace, the threshold pace.
 function downloadSeconds(step: WorkoutStep, workout: WorkoutData) {
   const seconds = step.durationSeconds || step.duration || 0
   if (seconds || !step.distance) return seconds
@@ -648,6 +646,11 @@ export const WorkoutConverter = {
       }
       return null
     }
+    const zoneRangeToken = (start: number, end: number) => {
+      const low = Math.max(1, Math.round(Math.min(start, end)))
+      const high = Math.max(1, Math.round(Math.max(start, end)))
+      return low === high ? `Z${low}` : `Z${low}-${high}`
+    }
     const paceTargetToZoneLabel = (target: {
       value?: number
       range?: { start: number; end: number }
@@ -658,12 +661,10 @@ export const WorkoutConverter = {
         .trim()
         .toLowerCase()
       if (units === 'pace_zone' || units === 'zone') {
-        const zoneValue =
-          typeof target.value === 'number'
-            ? Math.round(target.value)
-            : target.range
-              ? Math.round((target.range.start + target.range.end) / 2)
-              : null
+        if (typeof target.value !== 'number' && target.range) {
+          return `${zoneRangeToken(target.range.start, target.range.end)} Pace`
+        }
+        const zoneValue = Math.round(target.value ?? 0)
         return zoneValue ? `Z${zoneValue} Pace` : null
       }
 
@@ -761,8 +762,7 @@ export const WorkoutConverter = {
         if (kind === 'hr') {
           if (units === 'bpm') return formatHrZoneFromBpm(Math.round(start), Math.round(end))
           if (isHrZoneUnit) {
-            const midpoint = (start + end) / 2
-            return `Z${Math.max(1, Math.round(midpoint))} HR`
+            return `${zoneRangeToken(start, end)} HR`
           }
           const pct = toRangePct(start, end)
           return `${pct.start}-${pct.end}% ${hrLabel}`

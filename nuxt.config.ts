@@ -434,8 +434,9 @@ export default defineNuxtConfig({
     }
   },
 
+  // A worktree's generated .env sets NUXT_PORT; the main checkout stays on 3099.
   devServer: {
-    port: 3099
+    port: Number(process.env.NUXT_PORT || process.env.PORT) || 3099
   },
 
   build: {

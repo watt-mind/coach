@@ -1,4 +1,5 @@
 import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from './zones'
+import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -677,27 +678,11 @@ function getPlannedTargetForMetric(
 
 function flattenPlannedStepsForDetection(
   steps: PlannedStep[] | undefined,
-  metricType: 'power' | 'heartrate' | 'pace',
-  path = 'step'
+  metricType: 'power' | 'heartrate' | 'pace'
 ): NormalizedPlannedDetectionStep[] {
   const flattened: NormalizedPlannedDetectionStep[] = []
-  for (let index = 0; index < (steps || []).length; index++) {
-    const step = steps?.[index]
-    if (!step || typeof step !== 'object') continue
+  for (const { step, path } of listExecutablePlannedSteps(steps)) {
     const durationSeconds = Number(step.durationSeconds || step.duration || 0)
-    if (Array.isArray((step as any).steps) && (step as any).steps.length > 0) {
-      const reps = Math.max(1, Math.trunc(Number((step as any).reps || 1)) || 1)
-      for (let rep = 0; rep < reps; rep++) {
-        flattened.push(
-          ...flattenPlannedStepsForDetection(
-            (step as any).steps,
-            metricType,
-            `${path}-${index}-${rep}`
-          )
-        )
-      }
-      continue
-    }
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) continue
     // The free-text name is offered ONLY when the step carries no type at all.
     //
@@ -717,14 +702,14 @@ function flattenPlannedStepsForDetection(
         name: step.type ? undefined : step.name
       }) ?? 'WORK'
     flattened.push({
-      id: `${path}-${index}`,
+      id: `step-${path}`,
       name: step.name,
       durationSeconds,
       type: resolvedType,
       metricTarget: getPlannedTargetForMetric(step, metricType),
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
-      ramp: Boolean((step as any).ramp || resolvedType === 'COOLDOWN')
+      ramp: Boolean(step.ramp || resolvedType === 'COOLDOWN')
     })
   }
   return flattened

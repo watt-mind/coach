@@ -89,14 +89,20 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Archive the other active plans and cleanup their workouts
-  const archiveOtherPlans = async (activePlanId: string, client?: Prisma.TransactionClient) => {
-    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' }, client)
-    const plansToArchive = activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId)
+  // Archive the other active plans. Overlapping activations take turns, so the last one archives
+  // the plans of the others, and a plan that was archived meanwhile archives nothing.
+  const lockUserPlans = (tx: Prisma.TransactionClient) =>
+    tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+  const archiveOtherPlans = async (activePlanId: string, tx: Prisma.TransactionClient) => {
+    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' }, tx)
+    if (!activePlans.some((p) => p.id === activePlanId)) return []
 
-    await trainingPlanRepository.archiveAllExcept(userId, activePlanId, client)
-    for (const p of plansToArchive) {
-      await trainingPlanRepository.cleanupWorkouts(userId, p.id, startDate, client)
+    await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
+    return activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId).map((p) => p.id)
+  }
+  const cleanupArchivedPlans = async (planIds: string[], client?: Prisma.TransactionClient) => {
+    for (const id of planIds) {
+      await trainingPlanRepository.cleanupWorkouts(userId, id, startDate, client)
     }
   }
 
@@ -220,13 +226,12 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // The clone and the archiving succeed or fail together. Overlapping activations take turns,
-    // so the last one archives the plans of the others.
+    // The clone and the archiving succeed or fail together.
     const newPlan = await prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+        await lockUserPlans(tx)
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
-        await archiveOtherPlans(created.id, tx)
+        await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
         return created
       },
       { maxWait: 10_000, timeout: 60_000 }
@@ -307,7 +312,14 @@ export default defineEventHandler(async (event) => {
 
   // The new plan is under way, so a failure here must not report the activation as failed.
   try {
-    await archiveOtherPlans(planId)
+    const archivedIds = await prisma.$transaction(
+      async (tx) => {
+        await lockUserPlans(tx)
+        return archiveOtherPlans(planId, tx)
+      },
+      { maxWait: 10_000, timeout: 60_000 }
+    )
+    await cleanupArchivedPlans(archivedIds)
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

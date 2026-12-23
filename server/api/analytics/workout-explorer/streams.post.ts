@@ -207,7 +207,7 @@ export default defineEventHandler(async (event) => {
     }
 
     return calculateVirtualStream(field as VirtualField, rawStreams, {
-      ftp: ftp || 200,
+      ftp: ftp || undefined,
       w_prime: wPrime
     })
   }
@@ -223,7 +223,10 @@ export default defineEventHandler(async (event) => {
     return {
       labels: [],
       datasets: [],
-      unsupportedReason: `No ${analysis.field} data was available for this workout.`
+      unsupportedReason:
+        primarySeries?.field === 'w_balance' && !ftp
+          ? "Set an FTP to see the W' balance of this workout."
+          : `No ${analysis.field} data was available for this workout.`
     }
   }
 

@@ -6,14 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WeeklyZoneChart from '../../../../app/components/WeeklyZoneChart.vue'
 
-const state = vi.hoisted(() => ({ power: 0, hr: 0, hrLabels: ['Z1'] }))
+const state = vi.hoisted(() => ({ power: 0, hr: 0, hrLabels: ['Z1'], powerLabels: ['Z1'] }))
 
 mockNuxtImport('useFetch', () => () => ({
   data: ref({
     weeks: [
       { weekStart: '2026-12-14', powerZones: [state.power], hrZones: [state.hr], totalDuration: 1 }
     ],
-    zoneLabels: { power: ['Z1'], hr: state.hrLabels }
+    zoneLabels: { power: state.powerLabels, hr: state.hrLabels }
   }),
   pending: ref(false),
   refresh: vi.fn()
@@ -33,6 +33,7 @@ describe('weekly zone chart without data (CW-595)', () => {
     state.power = 0
     state.hr = 0
     state.hrLabels = ['Z1']
+    state.powerLabels = ['Z1']
   })
 
   it('explains an empty period instead of drawing blank axes', async () => {
@@ -63,6 +64,11 @@ describe('weekly zone chart without data (CW-595)', () => {
 
     expect(wrapper.text()).toContain('[zone_chart_hr_zones_missing]')
     expect(wrapper.text()).not.toContain('[zone_chart_no_hr]')
+  })
+
+  it('asks for an FTP when power zones are not set', async () => {
+    state.powerLabels = []
+    expect((await mount()).text()).toContain('[zone_chart_power_zones_missing]')
   })
 
   it('says so when the chosen metric has no recordings', async () => {
