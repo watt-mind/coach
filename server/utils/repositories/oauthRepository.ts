@@ -321,8 +321,10 @@ export const oauthRepository = {
     const where = { userId, appId }
     // Codes go first: redeemAuthCode claims the code row first, so waiting on that
     // row means the next statement sees the token a concurrent exchange created.
-    const [, , consents] = await prisma.$transaction([
+    // The second token delete does the same for a token that a concurrent refresh rotated in.
+    const [, , , consents] = await prisma.$transaction([
       prisma.oAuthAuthCode.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
       prisma.oAuthToken.deleteMany({ where }),
       prisma.oAuthConsent.deleteMany({ where })
     ])

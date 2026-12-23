@@ -127,7 +127,7 @@ describe('DELETE /api/oauth/consents/[appId]', () => {
   it('removes codes, tokens and consent in that order and leaves other grants alone', async () => {
     await expect(revoke()).resolves.toEqual({ success: true })
 
-    expect(calls).toEqual(['codes', 'tokens', 'consents'])
+    expect(calls).toEqual(['codes', 'tokens', 'tokens', 'consents'])
     for (const table of ['codes', 'tokens', 'consents'] as const) {
       expect(owners(table)).toEqual(['user-2/app-1', 'user-1/app-2'])
     }

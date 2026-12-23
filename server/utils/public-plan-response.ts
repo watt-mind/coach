@@ -1,5 +1,5 @@
 import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
-import { resolveCoachPublicProfile } from './public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
 
 function sortWeeks(weeks: any[]) {
   return [...(weeks || [])].sort((a, b) => a.weekNumber - b.weekNumber)
@@ -32,8 +32,10 @@ export function getPlanLengthWeeks(plan: any) {
 
 export function getPublicAuthorSummary(user: any) {
   const coachProfile = resolveCoachPublicProfile(user || {})
+  // The slug links to the coach page, so it is only given while visitors can open that page.
+  const hasPublicPage = Boolean(user?.coachProfileEnabled) && canViewPublicPage(user)
   return {
-    slug: coachProfile.settings.slug || user.publicAuthorSlug || null,
+    slug: (hasPublicPage && (coachProfile.settings.slug || user.publicAuthorSlug)) || null,
     displayName:
       coachProfile.settings.displayName ||
       user.publicDisplayName ||

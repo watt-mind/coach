@@ -133,6 +133,25 @@ describe('GET /api/library/plans?type=favorites', () => {
     expect(result[0]).toMatchObject({ id: 'plan-team', isFavorite: true })
   })
 
+  it('leaves the author’s notes out of plans of other people', async () => {
+    const notes = { coachNotes: 'c', athleteNotes: 'a', customInstructions: 'i', goalId: 'g' }
+    vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([
+      { id: 'public', userId: 'coach-9', teamId: null, favorites: [], ...notes },
+      { id: 'own', userId: 'user-b', teamId: null, favorites: [], ...notes }
+    ] as any)
+    const handler = await getHandler()
+
+    const result = await callHandler(handler, { type: 'public' }, { id: 'user-b' })
+
+    expect(result[0]).toMatchObject({
+      coachNotes: null,
+      athleteNotes: null,
+      customInstructions: null,
+      goalId: null
+    })
+    expect(result[1]).toMatchObject(notes)
+  })
+
   it('preserves athlete scope in coaching mode', async () => {
     vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([] as any)
     const handler = await getHandler()

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildFeaturedPublicPlanPreview } from '../../../../server/utils/public-plan-response'
+import {
+  buildFeaturedPublicPlanPreview,
+  getPublicAuthorSummary
+} from '../../../../server/utils/public-plan-response'
 
 function makePlan(accessState: 'FREE' | 'RESTRICTED', sampleWeekIds: string[] = []) {
   return {
@@ -46,5 +49,16 @@ describe('buildFeaturedPublicPlanPreview', () => {
 
   it('falls back to the first, middle and last week of a free plan', () => {
     expect(weekIds(makePlan('FREE')).shown).toEqual(['week-1', 'week-3', 'week-5'])
+  })
+})
+
+describe('getPublicAuthorSummary', () => {
+  it.each([
+    ['Public', true, 'coach-a'],
+    ['Private', true, null],
+    ['Public', false, null]
+  ])('links to the coach page only when visitors can open it (%s, %s)', (visibility, on, slug) => {
+    const author = { id: 'u', visibility, coachProfileEnabled: on, coachProfileSlug: 'coach-a' }
+    expect(getPublicAuthorSummary(author).slug).toBe(slug)
   })
 })
