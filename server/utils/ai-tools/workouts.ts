@@ -17,6 +17,7 @@ import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
+import { getQuotaStatus } from '../quotas/engine'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -367,13 +368,32 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         !Array.isArray(workout.aiAnalysisJson)
 
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
-      if (workout.aiAnalysisStatus === 'NOT_STARTED' || workout.aiAnalysisStatus === 'FAILED') {
+      const status = workout.aiAnalysisStatus
+      const quotaSkipped = status === 'QUOTA_EXCEEDED'
+      if (quotaSkipped) {
+        const quota = await getQuotaStatus(userId, 'workout_analysis')
+        if (quota && !quota.allowed) {
+          const reset = quota.resetsAt
+            ? ` It resets on ${formatUserDate(new Date(quota.resetsAt), timezone, 'yyyy-MM-dd HH:mm')} (${timezone}).`
+            : ''
+          return {
+            ...analysisResult,
+            ...(hasStructuredAnalysis ? {} : { aiAnalysis }),
+            date: formatUserDate(workout.date, timezone),
+            analysis_queued: false,
+            message: `Deep analysis was not queued because the workout analysis quota is used up.${reset} Tell the athlete this and summarize the available metrics.`
+          }
+        }
+      }
+
+      if (!status || status === 'NOT_STARTED' || status === 'FAILED' || quotaSkipped) {
         try {
           queueResult = await enqueueWorkoutAnalysis({
             workoutId: workout_id,
             userId,
-            currentStatus: workout.aiAnalysisStatus,
-            source: 'MANUAL'
+            currentStatus: status,
+            source: 'MANUAL',
+            allowReanalysis: quotaSkipped
           })
         } catch (error: any) {
           return {

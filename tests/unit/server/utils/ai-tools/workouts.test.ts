@@ -3,6 +3,8 @@ import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -17,11 +19,20 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   attachStreamToWorkout: vi.fn(async (workout) => ({ ...workout, streams: null }))
 }))
 
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/quotas/engine', () => ({
+  getQuotaStatus: vi.fn()
+}))
+
 // Mock prisma
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      updateMany: vi.fn()
     },
     plannedWorkout: {
       findFirst: vi.fn()
@@ -426,6 +437,69 @@ describe('workoutTools', () => {
         aiAnalysis: '# Legacy workout report',
         aiAnalysisJson: null
       })
+    })
+
+    const analyse = async (aiAnalysisStatus: string | null) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysis: null,
+        aiAnalysisJson: null,
+        aiAnalysisStatus
+      } as any)
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+
+      return (await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [] }
+      )) as any
+    }
+
+    const quota = (allowed: boolean) =>
+      ({ allowed, resetsAt: new Date('2026-07-19T00:00:00Z') }) as any
+
+    it.each([null, 'NOT_STARTED', 'FAILED'])('queues an analysis for status %s', async (status) => {
+      const result = await analyse(status)
+
+      expect(prisma.workout.updateMany).toHaveBeenCalledWith({
+        where: { id: 'w1', userId, aiAnalysisStatus: status },
+        data: { aiAnalysisStatus: 'PENDING' }
+      })
+      expect(dispatchTask).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ analysis_queued: true, aiAnalysisStatus: 'PENDING' })
+    })
+
+    it('queues a quota-skipped workout once quota is available', async () => {
+      vi.mocked(getQuotaStatus).mockResolvedValue(quota(true))
+
+      const result = await analyse('QUOTA_EXCEEDED')
+
+      expect(getQuotaStatus).toHaveBeenCalledWith(userId, 'workout_analysis')
+      expect(dispatchTask).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ analysis_queued: true, aiAnalysisStatus: 'PENDING' })
+    })
+
+    it('reports the reset time instead of queueing while quota is used up', async () => {
+      vi.mocked(getQuotaStatus).mockResolvedValue(quota(false))
+
+      const result = await analyse('QUOTA_EXCEEDED')
+
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(prisma.workout.updateMany).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        analysis_queued: false,
+        aiAnalysisStatus: 'QUOTA_EXCEEDED'
+      })
+      expect(result.message).toContain('quota is used up. It resets on 2026-07-19 00:00 (UTC).')
+    })
+
+    it.each(['COMPLETED', 'PENDING', 'PROCESSING'])('queues nothing for %s', async (status) => {
+      const result = await analyse(status)
+
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(result).toMatchObject({ aiAnalysisStatus: status })
+      expect(result).not.toHaveProperty('analysis_queued')
     })
   })
 
