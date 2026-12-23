@@ -1417,7 +1417,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         .describe(
           'High-level adjustment request requiring AI judgment (e.g. "make it easier overall", "adapt for HR only", "turn this into a tempo workout"). If the user specifies exact structural edits, prefer patch_planned_workout_structure instead.'
         ),
-      duration_minutes: z.number().optional(),
+      duration_minutes: z.number().int().positive().max(1440).optional(),
       intensity: z.enum(['recovery', 'easy', 'moderate', 'hard', 'very_hard']).optional(),
       targeting_override: targetingOverrideSchema.describe(
         'Optional per-workout targeting override for this adjustment only (does not change profile defaults).'
