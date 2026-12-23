@@ -6,6 +6,13 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
+import {
+  findCurrentStripeSubscription,
+  previewStripeSubscription,
+  recordStripeSubscription,
+  stripeSyncTime,
+  toStripeProviderState
+} from '../../server/utils/stripe-subscription-sync'
 
 const syncCommand = new Command('sync')
   .description('Audit and sync user subscription statuses with Stripe')
@@ -63,6 +70,8 @@ const syncCommand = new Command('sync')
     const pool = new pg.Pool({ connectionString })
     const adapter = new PrismaPg(pool)
     const prisma = new PrismaClient({ adapter })
+    // The shared subscription helpers must use the database chosen above.
+    globalThis.prismaGlobalV2 = prisma
 
     try {
       console.log(chalk.blue('Fetching users with Stripe data...'))
@@ -79,7 +88,8 @@ const syncCommand = new Command('sync')
           subscriptionStatus: true,
           subscriptionPeriodEnd: true,
           stripeSubscriptionId: true,
-          stripeCustomerId: true
+          stripeCustomerId: true,
+          providerSubscriptions: true
         }
       })
 
@@ -102,59 +112,46 @@ const syncCommand = new Command('sync')
         }
 
         try {
-          // List subscriptions for this customer
+          const syncedAt = stripeSyncTime()
           const subscriptions = await stripe.subscriptions.list({
             customer: u.stripeCustomerId!,
             status: 'all',
-            expand: ['data.default_payment_method', 'data.items.data.price']
+            expand: ['data.items.data.price'],
+            limit: 100
           })
 
-          // Find active or trialing subscription
-          const activeSub = subscriptions.data.find((s) =>
-            ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status)
+          const current = findCurrentStripeSubscription(subscriptions.data)
+          const state = current
+            ? toStripeProviderState(
+                current,
+                await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
+              )
+            : null
+          const { expected, hasMismatch } = previewStripeSubscription(
+            u,
+            u.providerSubscriptions,
+            state
           )
-
-          let stripeTier: 'FREE' | 'SUPPORTER' | 'PRO' = 'FREE'
-          let stripeStatus = 'NONE'
-          let stripePeriodEnd: Date | null = null
-          let stripeSubId: string | null = null
-
-          if (activeSub) {
-            stripeSubId = activeSub.id
-            stripeStatus = activeSub.status.toUpperCase()
-            stripePeriodEnd = new Date(activeSub.current_period_end * 1000)
-            stripeTier = await resolveSubscriptionTier(activeSub.items.data[0], tierConfig, stripe)
-          }
-
-          const hasMismatch =
-            u.subscriptionTier !== stripeTier ||
-            u.subscriptionStatus !== stripeStatus ||
-            (stripeSubId && u.stripeSubscriptionId !== stripeSubId)
 
           if (hasMismatch) {
             console.log(chalk.red('MISMATCH'))
             results.push({
               Email: u.email,
               'DB Tier': u.subscriptionTier,
-              'Stripe Tier': stripeTier,
+              'Expected Tier': expected.subscriptionTier,
               'DB Status': u.subscriptionStatus,
-              'Stripe Status': stripeStatus,
+              'Expected Status': expected.subscriptionStatus,
+              'DB End': u.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
+              'Expected End': expected.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
+              'Stripe Status': current?.status ?? 'NONE',
               'DB Sub ID': u.stripeSubscriptionId
                 ? `${u.stripeSubscriptionId.substring(0, 8)}...`
                 : 'NONE',
-              'Stripe Sub ID': stripeSubId ? `${stripeSubId.substring(0, 8)}...` : 'NONE'
+              'Stripe Sub ID': current ? `${current.id.substring(0, 8)}...` : 'NONE'
             })
 
             if (fix) {
-              await prisma.user.update({
-                where: { id: u.id },
-                data: {
-                  subscriptionTier: stripeTier,
-                  subscriptionStatus: stripeStatus as any,
-                  subscriptionPeriodEnd: stripePeriodEnd,
-                  stripeSubscriptionId: stripeSubId
-                }
-              })
+              await recordStripeSubscription(u.id, state, syncedAt)
               fixCount++
             }
           } else {

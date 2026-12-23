@@ -82,6 +82,19 @@ function legacyStatus(status: ProviderSubscriptionStatus) {
   return 'NONE' as const
 }
 
+/** The `User.subscription*` fields that a provider projection resolves to. */
+export function canonicalSubscriptionFields(
+  projection: ReturnType<typeof projectProviderSubscriptions>
+) {
+  const ranks = { FREE: 0, SUPPORTER: 1, PRO: 2 }
+  const primary = [...projection.valid].sort((a, b) => ranks[b.tier] - ranks[a.tier])[0]
+  return {
+    subscriptionTier: projection.tier,
+    subscriptionStatus: primary ? legacyStatus(primary.status) : ('NONE' as const),
+    subscriptionPeriodEnd: primary?.entitlementEnd ?? null
+  }
+}
+
 export async function recomputeCanonicalSubscription(userId: string) {
   const [user, subscriptions] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionStatus: true } }),
@@ -89,17 +102,9 @@ export async function recomputeCanonicalSubscription(userId: string) {
   ])
   const projection = projectProviderSubscriptions(subscriptions)
   if (user.subscriptionStatus !== 'CONTRIBUTOR') {
-    const primary = projection.valid.sort((a, b) => {
-      const ranks = { FREE: 0, SUPPORTER: 1, PRO: 2 }
-      return ranks[b.tier] - ranks[a.tier]
-    })[0]
     await prisma.user.update({
       where: { id: userId },
-      data: {
-        subscriptionTier: projection.tier,
-        subscriptionStatus: primary ? legacyStatus(primary.status) : 'NONE',
-        subscriptionPeriodEnd: primary?.entitlementEnd ?? null
-      }
+      data: canonicalSubscriptionFields(projection)
     })
   }
   if (projection.hasCollision) {

@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
+import { getSubscriptionPeriodEnd } from '../../server/utils/stripe-subscription-period'
 
 const listCommand = new Command('list')
   .description('List users with active or past Stripe subscriptions')
@@ -87,7 +88,7 @@ const listCommand = new Command('list')
               try {
                 const sub = await stripe.subscriptions.retrieve(u.stripeSubscriptionId)
                 startedAt = new Date(sub.created * 1000).toISOString().split('T')[0]
-                periodEnd = new Date(sub.current_period_end * 1000).toISOString().split('T')[0]
+                periodEnd = getSubscriptionPeriodEnd(sub)?.toISOString().split('T')[0] ?? 'N/A'
               } catch (e: any) {
                 // Silently skip if sub not found or other Stripe error
               }

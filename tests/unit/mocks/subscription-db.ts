@@ -1,0 +1,81 @@
+import { vi } from 'vitest'
+
+type Row = Record<string, any>
+
+function matches(row: Row, where: Row = {}): boolean {
+  return Object.entries(where).every(([key, condition]) => {
+    if (key === 'OR') return condition.some((item: Row) => matches(row, item))
+    if (key === 'provider_externalId') return matches(row, condition)
+    const value = row[key] ?? null
+    if (condition === null || typeof condition !== 'object') return value === condition
+    return Object.entries(condition as Row).every(([operator, expected]) => {
+      if (operator === 'not') return value !== expected
+      if (operator === 'in') return expected.includes(value)
+      if (operator === 'notIn') return !expected.includes(value)
+      if (operator === 'startsWith') return value !== null && value.startsWith(expected)
+      if (operator === 'lt') return value !== null && value < expected
+      throw new Error(`Unsupported filter '${operator}'`)
+    })
+  })
+}
+
+/** In-memory users and provider rows, enough to run the real entitlement recompute. */
+export function createSubscriptionDb() {
+  const users: Row[] = []
+  const rows: Row[] = []
+  const copy = (row?: Row) => (row ? { ...row } : null)
+
+  const findOne = (table: Row[]) =>
+    vi.fn(async ({ where }: Row) => copy(table.find((r) => matches(r, where))))
+  const findMany = (table: Row[]) =>
+    vi.fn(async ({ where }: Row) => table.filter((r) => matches(r, where)).map((r) => ({ ...r })))
+
+  const prisma = {
+    user: {
+      findUnique: findOne(users),
+      findUniqueOrThrow: findOne(users),
+      findMany: findMany(users),
+      update: vi.fn(async ({ where, data }: Row) => {
+        const user = users.find((r) => matches(r, where))
+        if (!user) throw new Error('User not found')
+        return { ...Object.assign(user, data) }
+      })
+    },
+    providerSubscription: {
+      findUnique: findOne(rows),
+      findFirst: findOne(rows),
+      findMany: findMany(rows),
+      updateMany: vi.fn(async ({ where, data }: Row) => {
+        const found = rows.filter((r) => matches(r, where))
+        found.forEach((r) => Object.assign(r, data))
+        return { count: found.length }
+      }),
+      upsert: vi.fn(async ({ where, create, update }: Row) => {
+        const existing = rows.find((r) => matches(r, where))
+        if (existing) return { ...Object.assign(existing, update) }
+        rows.push({ ...create })
+        return { ...create }
+      })
+    },
+    auditLog: { create: vi.fn(async () => ({})) }
+  }
+
+  return {
+    prisma,
+    users,
+    rows,
+    seed(user: Row, providerRows: Row[] = []) {
+      users.splice(0, users.length, {
+        subscriptionTier: 'FREE',
+        subscriptionStatus: 'NONE',
+        subscriptionPeriodEnd: null,
+        subscriptionStartedAt: null,
+        stripeSubscriptionId: null,
+        pendingSubscriptionTier: null,
+        pendingSubscriptionPeriodEnd: null,
+        ...user
+      })
+      rows.splice(0, rows.length, ...providerRows.map((r) => ({ userId: user.id, ...r })))
+    }
+  }
+}

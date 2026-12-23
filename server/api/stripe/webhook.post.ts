@@ -1,36 +1,16 @@
 import type Stripe from 'stripe'
-import type { SubscriptionStatus } from '@prisma/client'
+import { isProviderSubscriptionEntitled } from '../../../shared/provider-subscriptions'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { getPriceProductId, resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { upsertProviderSubscription } from '../../utils/provider-subscriptions'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
-import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
-
-/**
- * Map Stripe subscription status to internal status
- */
-function mapStripeStatus(subscription: Stripe.Subscription): SubscriptionStatus {
-  if (subscription.cancel_at_period_end) {
-    return 'CANCELED'
-  }
-
-  switch (subscription.status) {
-    case 'active':
-    case 'trialing':
-      return 'ACTIVE'
-    case 'past_due':
-    case 'incomplete':
-      return 'PAST_DUE'
-    case 'canceled':
-    case 'unpaid':
-      return 'CANCELED'
-    default:
-      return 'NONE'
-  }
-}
+import {
+  hasOtherPaidStripeSubscription,
+  toStripeProviderState
+} from '../../utils/stripe-subscription-sync'
 
 /**
  * Handle subscription created or updated
@@ -47,29 +27,26 @@ async function handleSubscriptionChange(subscription: Stripe.Subscription, event
   }
   const tier = await resolveSubscriptionTier(firstItem, config, stripe)
 
-  const productId =
-    getPriceProductId((firstItem.price.product as any) ?? null) || '(unknown-product)'
-  console.log(`Resolved tier '${tier}' for price '${firstItem.price.id}' product '${productId}'`)
+  const state = toStripeProviderState(subscription, tier)
+  console.log(
+    `Resolved tier '${tier}' for price '${firstItem.price.id}' product '${state.productId}'`
+  )
 
-  const status = mapStripeStatus(subscription)
-  const periodEnd = getSubscriptionEntitlementEnd(subscription)
   const startedAt = new Date(subscription.created * 1000)
   const matchingUsers = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
-  const providerStatus =
-    status === 'ACTIVE' ? 'ACTIVE' : status === 'CANCELED' ? 'CANCELED' : 'PAST_DUE'
 
   for (const user of matchingUsers) {
+    if (
+      !isProviderSubscriptionEntitled(state) &&
+      (await hasOtherPaidStripeSubscription(user.id, subscriptionId))
+    ) {
+      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
+      continue
+    }
+
     const result = await upsertProviderSubscription({
       userId: user.id,
-      provider: 'STRIPE',
-      externalId: subscriptionId,
-      productId,
-      tier,
-      status: providerStatus,
-      rawStatus: subscription.status,
-      entitlementEnd: periodEnd,
-      autoRenew: !subscription.cancel_at_period_end,
-      environment: subscription.livemode ? 'PRODUCTION' : 'SANDBOX',
+      ...state,
       lastEventAt: eventAt
     })
     if (result.stale) {
@@ -77,15 +54,13 @@ async function handleSubscriptionChange(subscription: Stripe.Subscription, event
       continue
     }
 
-    const shouldSetStartedAt = tier !== 'FREE' && status === 'ACTIVE' && !user.subscriptionStartedAt
+    const shouldSetStartedAt =
+      tier !== 'FREE' && state.status === 'ACTIVE' && !user.subscriptionStartedAt
     if (user.subscriptionStatus !== 'CONTRIBUTOR') {
       await prisma.user.update({
         where: { id: user.id },
         data: {
           stripeSubscriptionId: subscriptionId,
-          subscriptionTier: tier,
-          subscriptionStatus: status,
-          subscriptionPeriodEnd: periodEnd,
           ...(shouldSetStartedAt ? { subscriptionStartedAt: startedAt } : {})
         }
       })
@@ -118,7 +93,7 @@ async function handleSubscriptionChange(subscription: Stripe.Subscription, event
     await trackStripeInRevenueCat(user.id, subscriptionId)
   }
 
-  console.log(`Updated subscription for customer ${customerId}: ${tier} (${status})`)
+  console.log(`Updated subscription for customer ${customerId}: ${tier} (${state.status})`)
 }
 
 /**
@@ -129,19 +104,24 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
   const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
 
   for (const user of users) {
+    if (await hasOtherPaidStripeSubscription(user.id, subscription.id)) {
+      console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
+      continue
+    }
+
+    // The user's tier can come from an Apple or Google plan.
+    const recorded = await prisma.providerSubscription.findUnique({
+      where: { provider_externalId: { provider: 'STRIPE', externalId: subscription.id } },
+      select: { tier: true }
+    })
+    const tier = recorded?.tier ?? user.subscriptionTier
+
     const result = await upsertProviderSubscription({
       userId: user.id,
-      provider: 'STRIPE',
-      externalId: subscription.id,
-      productId:
-        getPriceProductId((subscription.items.data[0]?.price.product as any) ?? null) ||
-        '(unknown-product)',
-      tier: user.subscriptionTier,
+      ...toStripeProviderState(subscription, tier),
       status: 'EXPIRED',
-      rawStatus: subscription.status,
       entitlementEnd: eventAt,
       autoRenew: false,
-      environment: subscription.livemode ? 'PRODUCTION' : 'SANDBOX',
       lastEventAt: eventAt
     })
     if (result.stale) {
@@ -153,12 +133,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
 
     await prisma.user.update({
       where: { id: user.id },
-      data: {
-        stripeSubscriptionId: null,
-        subscriptionTier: 'FREE',
-        subscriptionStatus: 'NONE',
-        subscriptionPeriodEnd: null
-      }
+      data: { stripeSubscriptionId: null }
     })
 
     try {
@@ -170,7 +145,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
         subject: 'Your Coach Watts subscription has been canceled',
         props: {
           name: user.name || 'Athlete',
-          tier: user.subscriptionTier
+          tier
         }
       })
     } catch (emailErr) {
@@ -178,7 +153,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
     }
   }
 
-  console.log(`Subscription deleted for customer ${customerId}, downgraded to FREE`)
+  console.log(`Subscription deleted for customer ${customerId}`)
 }
 
 /**
