@@ -597,6 +597,17 @@ describe('Main task worker failure reporting', () => {
     })
   })
 
+  it('tags the Gemini error class', () => {
+    const error = Object.assign(new Error('boom'), { geminiErrorType: 'timeout' })
+
+    handleMainTaskFailure(makeJob(1, 3), error)
+
+    expect(capture).toHaveBeenCalledWith(error, {
+      tags: { worker: 'mainTaskWorker', taskId: 'ingest-withings', gemini_error_type: 'timeout' },
+      extra: { jobId: 'job-1', attemptsMade: 1 }
+    })
+  })
+
   it('captures other errors on every attempt, without touching the job', () => {
     const job = makeJob(1, 3)
     const before = structuredClone(job)

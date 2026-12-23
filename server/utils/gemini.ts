@@ -395,12 +395,9 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
  * `consoleLoggingIntegration` with `enableLogs`); the Trigger worker does NOT, since
  * `trigger/init.ts` initialises Sentry with `defaultIntegrations: false`.
  *
- * What this does NOT do (CW-328): it does not change Sentry *issue* grouping. The error is
- * rethrown unchanged, so issues still group by call site, and grouping them apart would
- * mean throwing distinct error types — a behavioural change across every call site.
- * The queryable, works-everywhere signal is `LlmUsage.errorType`; the prefix is the human
- * one. To get the classification into Sentry proper, tag it in the single
- * `tasks.onFailure` hook in `trigger/init.ts` from the error properties set below.
+ * This does not change Sentry *issue* grouping: the error is rethrown unchanged, so issues
+ * still group by call site. `LlmUsage.errorType` and the `gemini_error_type` tag on task
+ * failures are what relate them.
  *
  * The original error is rethrown unchanged by callers: dozens of call sites already catch
  * these, so this deliberately does not wrap or re-type the error, only annotate it.
@@ -434,10 +431,8 @@ function reportGeminiFailure(params: {
   // re-classifying, and without this module depending on a Sentry SDK (it is bundled into
   // both the Nitro server and the Trigger.dev worker).
   //
-  // NOTE: these properties are NOT captured by Sentry today — no `extraErrorDataIntegration`
-  // is registered, and Sentry does not serialise arbitrary own properties of an Error by
-  // default (the Trigger worker disables default integrations entirely). They exist so the
-  // `tasks.onFailure` hook in `trigger/init.ts` can promote them to Sentry tags in one line.
+  // Sentry does not serialise arbitrary own properties of an Error by default. The task failure
+  // handlers of both job drivers turn the class into a tag (see `gemini-error-tag.ts`).
   try {
     Object.assign(params.error, {
       geminiErrorType: classification.type,

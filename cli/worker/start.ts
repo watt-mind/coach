@@ -33,6 +33,7 @@ import {
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError } from '../../server/utils/task-retry'
+import { getGeminiErrorTags } from '../../server/utils/gemini-error-tag'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
@@ -394,7 +395,7 @@ export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
   if (err && process.env.SENTRY_DSN) {
     Sentry.captureException(err, {
-      tags: { worker: 'mainTaskWorker', taskId: job?.name },
+      tags: { worker: 'mainTaskWorker', taskId: job?.name, ...getGeminiErrorTags(err) },
       extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
     })
   }
