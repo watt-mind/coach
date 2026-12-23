@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { calculateHrZones, calculatePowerZones } from '../../../../../server/utils/zones'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -282,6 +283,52 @@ describe('sportSettingsRepository', () => {
         preferRangesForSteady: true
       })
       expect(result[0]?.loadPreference).toBe('POWER_HR_PACE')
+    })
+  })
+
+  describe('zones when a threshold changes', () => {
+    const save = async (existing: any, setting: any) => {
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue({
+        id: 's-1',
+        userId,
+        isDefault: false,
+        ...existing
+      } as any)
+      vi.mocked(prisma.sportSettings.update).mockResolvedValue({ id: 's-1' } as any)
+      await sportSettingsRepository.upsertSettings(userId, [{ id: 's-1', ...setting }])
+      return vi.mocked(prisma.sportSettings.update).mock.calls[0]![0].data as any
+    }
+    const custom = [{ name: 'Easy', min: 0, max: 180 }]
+
+    it('rebuilds calculated power zones when the client omits or resends them', async () => {
+      const existing = { ftp: 250, powerZones: calculatePowerZones(250) }
+
+      expect((await save(existing, { ftp: 270 })).powerZones).toEqual(calculatePowerZones(270))
+      vi.clearAllMocks()
+      expect(
+        (await save(existing, { ftp: 270, powerZones: existing.powerZones })).powerZones
+      ).toEqual(calculatePowerZones(270))
+    })
+
+    it('rebuilds calculated HR zones', async () => {
+      const existing = { lthr: 160, maxHr: 185, hrZones: calculateHrZones(160, 185) }
+
+      expect((await save(existing, { lthr: 165 })).hrZones).toEqual(calculateHrZones(165, 185))
+    })
+
+    it('keeps custom zones', async () => {
+      const data = await save({ ftp: 250, powerZones: custom }, { ftp: 270, powerZones: custom })
+
+      expect(data.powerZones).toEqual(custom)
+    })
+
+    it('stores zones that the client changed together with the threshold', async () => {
+      const data = await save(
+        { ftp: 250, powerZones: calculatePowerZones(250) },
+        { ftp: 270, powerZones: custom }
+      )
+
+      expect(data.powerZones).toEqual(custom)
     })
   })
 })

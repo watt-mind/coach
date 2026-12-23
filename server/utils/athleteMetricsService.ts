@@ -135,9 +135,17 @@ export const athleteMetricsService = {
     // Update Default Sport Profile
     const defaultProfile = await sportSettingsRepository.getDefault(userId)
     if (defaultProfile) {
+      const defaultUpdateData = { ...sportUpdateData }
+      // A new Default profile starts without zones
+      if (!defaultProfile.powerZones?.length && ftp) {
+        defaultUpdateData.powerZones = calculatePowerZones(ftp)
+      }
+      if (!defaultProfile.hrZones?.length && (maxHr || lthr)) {
+        defaultUpdateData.hrZones = calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr)
+      }
       await prisma.sportSettings.update({
         where: { id: defaultProfile.id },
-        data: sportUpdateData
+        data: defaultUpdateData
       })
     }
 

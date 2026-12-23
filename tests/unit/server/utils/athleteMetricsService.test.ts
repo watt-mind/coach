@@ -247,7 +247,9 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     const { sportSettingsRepository } =
       await import('../../../../server/utils/repositories/sportSettingsRepository')
     vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
-      id: 'default-profile'
+      id: 'default-profile',
+      powerZones: [{ name: 'Custom', min: 0, max: 300 }],
+      hrZones: [{ name: 'Custom', min: 0, max: 200 }]
     } as any)
   })
 
@@ -271,5 +273,17 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     [{ maxHr: 190 }, 'hrZones']
   ])('recalculates only the zones affected by %o', async (metrics, zones) => {
     expect(await writtenZoneKeys(metrics)).toEqual([zones])
+  })
+
+  it('fills the empty zones of a new Default profile', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      powerZones: [],
+      hrZones: []
+    } as any)
+
+    expect(await writtenZoneKeys({ ftp: 250 })).toEqual(['powerZones', 'hrZones'])
   })
 })

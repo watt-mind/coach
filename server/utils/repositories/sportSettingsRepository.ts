@@ -3,6 +3,7 @@ import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
+import { areCalculatedZones, calculatePowerZones, calculateProfileHrZones } from '../zones'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -47,6 +48,43 @@ function normalizePersistedSetting(setting: any) {
     loadPreference,
     targetFormatPolicy
   }
+}
+
+const sameZones = (a: any, b: any) =>
+  Array.isArray(a) &&
+  Array.isArray(b) &&
+  a.length === b.length &&
+  a.every((zone, i) => zone?.min === b[i]?.min && zone?.max === b[i]?.max)
+
+/**
+ * Zones to store for an update. Clients may send a new threshold without zones or with the
+ * old ones. Calculated zones then follow the threshold; custom zones are kept.
+ */
+function resolveZonesForUpdate(existing: any, setting: any) {
+  const ftp = setting.ftp ?? existing.ftp
+  const lthr = setting.lthr ?? existing.lthr
+  const maxHr = setting.maxHr ?? existing.maxHr
+  let { powerZones, hrZones } = setting
+
+  if (
+    ftp &&
+    ftp !== existing.ftp &&
+    (!powerZones || sameZones(powerZones, existing.powerZones)) &&
+    areCalculatedZones(existing.powerZones, existing.ftp ? calculatePowerZones(existing.ftp) : [])
+  ) {
+    powerZones = calculatePowerZones(ftp)
+  }
+
+  if (
+    (lthr || maxHr) &&
+    (lthr !== existing.lthr || maxHr !== existing.maxHr) &&
+    (!hrZones || sameZones(hrZones, existing.hrZones)) &&
+    areCalculatedZones(existing.hrZones, calculateProfileHrZones(existing.lthr, existing.maxHr))
+  ) {
+    hrZones = calculateProfileHrZones(lthr, maxHr)
+  }
+
+  return { powerZones: powerZones || undefined, hrZones: hrZones || undefined }
 }
 
 export const sportSettingsRepository = {
@@ -204,6 +242,7 @@ export const sportSettingsRepository = {
           }
           const { targetPolicy, loadPreference, targetFormatPolicy } =
             resolveTargetPolicyAndLoadPreference(setting)
+          const zones = resolveZonesForUpdate(existing, setting)
           const updated = await prisma.sportSettings.update({
             where: { id: existing.id, userId },
             data: {
@@ -212,7 +251,7 @@ export const sportSettingsRepository = {
               ftp: setting.ftp,
               indoorFtp: setting.indoorFtp,
               wPrime: setting.wPrime,
-              powerZones: setting.powerZones || undefined,
+              powerZones: zones.powerZones,
               eFtp: setting.eFtp,
               eWPrime: setting.eWPrime,
               pMax: setting.pMax,
@@ -221,7 +260,7 @@ export const sportSettingsRepository = {
               eftpMinDuration: setting.eftpMinDuration,
               lthr: setting.lthr,
               maxHr: setting.maxHr,
-              hrZones: setting.hrZones || undefined,
+              hrZones: zones.hrZones,
               restingHr: setting.restingHr,
               hrLoadType: setting.hrLoadType,
               thresholdPace: setting.thresholdPace,
