@@ -13,6 +13,8 @@ import {
   type SettingsStaleness
 } from '../../shared/workout-settings-staleness'
 
+const MAX_PUBLISH_ATTEMPTS = 3
+
 export type ManualStructureSyncStatus = 'LOCAL_ONLY' | 'SYNCED' | 'PENDING'
 
 export type PlannedWorkoutOperationalContext = {
@@ -86,6 +88,7 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
     structuredWorkout?: unknown
     lastGenerationSettingsSnapshot?: unknown
     createdFromSettingsSnapshot?: unknown
+    structureRevision?: number
     [key: string]: unknown
   }
   canonical: {
@@ -103,37 +106,61 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
     return { synced: false, sync_status: 'PENDING' }
   }
 
-  const syncText = serializeCanonicalForIntervals({
-    title: options.updatedWorkout.title,
-    description: options.updatedWorkout.description || '',
-    type: options.updatedWorkout.type,
-    structure: options.canonical,
-    zoneProfileSnapshot: options.canonical.zoneProfileSnapshot as ZoneProfileSnapshot | undefined,
-    workout: options.updatedWorkout,
-    liveSportSettings: options.sportSettings,
-    liveUserFtp: options.liveUserFtp
-  })
+  let workout = options.updatedWorkout
+  let canonical = options.canonical
 
-  const syncResult = await syncPlannedWorkoutToIntervals(
-    'UPDATE',
-    {
-      ...options.updatedWorkout,
-      workout_doc: syncText
-    },
-    options.userId
-  )
-
-  if (syncResult.synced) {
-    await prisma.plannedWorkout.update({
-      where: { id: options.plannedWorkoutId },
-      data: {
-        ...buildStructurePublishFields(options.updatedWorkout.structuredWorkout),
-        syncStatus: 'SYNCED',
-        lastSyncedAt: new Date(),
-        syncError: null
-      }
+  // An edit saved while we publish skips its own push (status is PENDING), so push it here.
+  for (let attempt = 0; attempt < MAX_PUBLISH_ATTEMPTS; attempt++) {
+    const syncText = serializeCanonicalForIntervals({
+      title: workout.title,
+      description: workout.description || '',
+      type: workout.type,
+      structure: canonical,
+      zoneProfileSnapshot: canonical.zoneProfileSnapshot as ZoneProfileSnapshot | undefined,
+      workout,
+      liveSportSettings: options.sportSettings,
+      liveUserFtp: options.liveUserFtp
     })
-    return { synced: true, sync_status: 'SYNCED' }
+
+    const syncResult = await syncPlannedWorkoutToIntervals(
+      'UPDATE',
+      {
+        ...workout,
+        workout_doc: syncText
+      },
+      options.userId
+    )
+
+    if (syncResult.synced) {
+      // Only the revision that was published may be marked clean.
+      const marked = await prisma.plannedWorkout.updateMany({
+        where: {
+          id: options.plannedWorkoutId,
+          structureRevision: workout.structureRevision as number
+        },
+        data: {
+          ...buildStructurePublishFields(workout.structuredWorkout),
+          syncStatus: 'SYNCED',
+          lastSyncedAt: new Date(),
+          syncError: null
+        }
+      })
+      if (marked.count > 0) return { synced: true, sync_status: 'SYNCED' }
+    }
+
+    const latest = await prisma.plannedWorkout.findUnique({
+      where: { id: options.plannedWorkoutId }
+    })
+    const hasNewerUnpublishedEdit =
+      latest &&
+      latest.structureRevision !== workout.structureRevision &&
+      latest.syncStatus === 'PENDING' &&
+      latest.lastStructureEditSource === 'USER' &&
+      !latest.syncConflict
+    if (!hasNewerUnpublishedEdit) break
+
+    workout = latest
+    canonical = latest.structuredWorkout as typeof canonical
   }
 
   return { synced: false, sync_status: 'PENDING' }

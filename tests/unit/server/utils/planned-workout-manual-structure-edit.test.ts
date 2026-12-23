@@ -13,7 +13,8 @@ import {
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     plannedWorkout: {
-      update: vi.fn()
+      updateMany: vi.fn(),
+      findUnique: vi.fn()
     }
   }
 }))
@@ -41,7 +42,8 @@ describe('planned-workout-manual-structure-edit', () => {
     vi.clearAllMocks()
     vi.mocked(serializeCanonicalForIntervals).mockReturnValue('workout text')
     vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ synced: true } as any)
-    vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({} as any)
+    vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 1 } as any)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(null)
     vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(false)
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       ftp: 250,
@@ -97,7 +99,8 @@ describe('planned-workout-manual-structure-edit', () => {
         title: 'Tempo',
         description: 'Hard',
         type: 'Ride',
-        structuredWorkout: { steps: [] }
+        structuredWorkout: { steps: [] },
+        structureRevision: 1
       },
       canonical: { zoneProfileSnapshot: { thresholds: { ftp: 250 } }, steps: [] },
       sportSettings: { ftp: 250 },
@@ -125,7 +128,9 @@ describe('planned-workout-manual-structure-edit', () => {
         expect.objectContaining({ workout_doc: 'workout text' }),
         'user-1'
       )
-      expect(prisma.plannedWorkout.update).toHaveBeenCalled()
+      expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'pw-1', structureRevision: 1 } })
+      )
       expect(result).toEqual({ synced: true, sync_status: 'SYNCED' })
     })
 
@@ -138,7 +143,106 @@ describe('planned-workout-manual-structure-edit', () => {
       })
 
       expect(result).toEqual({ synced: false, sync_status: 'PENDING' })
-      expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('an edit saved while an earlier one is publishing', () => {
+    let row: any
+
+    const revision = (n: number) => ({
+      id: 'pw-1',
+      title: `Edit ${n}`,
+      type: 'Ride',
+      structuredWorkout: { steps: [{ name: `edit-${n}` }] },
+      structureRevision: n,
+      syncStatus: 'PENDING',
+      modifiedLocally: true,
+      lastStructureEditSource: 'USER',
+      syncConflict: false
+    })
+
+    const publishA = () =>
+      syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+        userId: 'user-1',
+        plannedWorkoutId: 'pw-1',
+        priorSyncStatus: 'SYNCED',
+        updatedWorkout: row,
+        canonical: row.structuredWorkout,
+        sportSettings: { ftp: 250 }
+      })
+
+    // B saves (and skips its own push, being PENDING) while A's push is in flight.
+    const saveBDuringPush = (result: { synced: boolean }, overrides: object = {}) =>
+      vi.mocked(syncPlannedWorkoutToIntervals).mockImplementationOnce(async () => {
+        row = { ...revision(2), ...overrides }
+        return result as any
+      })
+
+    beforeEach(() => {
+      row = revision(1)
+      vi.mocked(prisma.plannedWorkout.updateMany).mockImplementation((async ({
+        where,
+        data
+      }: any) => {
+        if (where.structureRevision !== row.structureRevision) return { count: 0 }
+        row = { ...row, ...data }
+        return { count: 1 }
+      }) as any)
+      vi.mocked(prisma.plannedWorkout.findUnique).mockImplementation((async () => row) as any)
+    })
+
+    it('publishes the newer edit after the superseded one completes', async () => {
+      saveBDuringPush({ synced: true })
+
+      await expect(publishA()).resolves.toEqual({ synced: true, sync_status: 'SYNCED' })
+
+      const pushed = vi.mocked(syncPlannedWorkoutToIntervals).mock.calls.map((call) => call[1])
+      expect(pushed.map((p: any) => p.structureRevision)).toEqual([1, 2])
+      expect(row).toMatchObject({
+        syncStatus: 'SYNCED',
+        modifiedLocally: false,
+        structuredWorkout: { steps: [{ name: 'edit-2' }] }
+      })
+    })
+
+    it('keeps the newer edit pending and dirty when its push fails', async () => {
+      vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ synced: false } as any)
+      saveBDuringPush({ synced: true })
+
+      await expect(publishA()).resolves.toEqual({ synced: false, sync_status: 'PENDING' })
+
+      expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(2)
+      expect(row).toEqual(revision(2))
+    })
+
+    it('publishes the newer edit when the earlier push fails', async () => {
+      saveBDuringPush({ synced: false })
+
+      await expect(publishA()).resolves.toEqual({ synced: true, sync_status: 'SYNCED' })
+      expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not mark or push a newer revision that was not a manual edit', async () => {
+      saveBDuringPush({ synced: true }, { lastStructureEditSource: 'AI' })
+
+      await expect(publishA()).resolves.toEqual({ synced: false, sync_status: 'PENDING' })
+
+      expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(1)
+      expect(row).toEqual({ ...revision(2), lastStructureEditSource: 'AI' })
+    })
+
+    it('stops after three pushes while edits keep arriving', async () => {
+      let n = 1
+      vi.mocked(syncPlannedWorkoutToIntervals).mockImplementation(async () => {
+        row = revision(++n)
+        return { synced: true } as any
+      })
+
+      await expect(publishA()).resolves.toEqual({ synced: false, sync_status: 'PENDING' })
+
+      expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(3)
+      expect(row).toEqual(revision(4))
     })
   })
 
