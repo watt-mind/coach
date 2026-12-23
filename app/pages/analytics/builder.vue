@@ -118,7 +118,10 @@
         name: (widget as any).name || '',
         source: config.source || 'workouts',
         type: config.type || 'line',
-        timeRange: config.timeRange || { type: 'rolling', value: '90d' },
+        timeRange:
+          config.timeRange?.type === 'ytd'
+            ? { type: 'ytd', value: 'ytd' }
+            : config.timeRange || { type: 'rolling', value: '90d' },
         grouping: config.grouping || 'weekly',
         metrics: Array.isArray(config.metrics) ? [...config.metrics] : [],
         scope: config.scope || { target: 'self' }
@@ -154,7 +157,7 @@
         body: {
           id: widgetId.value || undefined,
           name: state.value.name,
-          config: state.value
+          config: previewConfig.value
         }
       })
       toast.add({
