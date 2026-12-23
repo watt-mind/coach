@@ -32,7 +32,12 @@ export function createSubscriptionDb() {
 
   const prisma = {
     user: {
-      findUnique: findOne(users),
+      findUnique: vi.fn(async ({ where }: Row) => {
+        const user = copy(users.find((r) => matches(r, where)))
+        if (!user) return null
+        const providerSubscriptions = rows.filter((r) => r.userId === user.id)
+        return { ...user, providerSubscriptions: providerSubscriptions.map((r) => ({ ...r })) }
+      }),
       findUniqueOrThrow: findOne(users),
       findMany: findMany(users),
       update: vi.fn(async ({ where, data }: Row) => {
@@ -45,6 +50,15 @@ export function createSubscriptionDb() {
       findUnique: findOne(rows),
       findFirst: findOne(rows),
       findMany: findMany(rows),
+      createMany: vi.fn(async ({ data, skipDuplicates }: Row) => {
+        const created = data.filter(
+          (item: Row) =>
+            !rows.some((r) => r.provider === item.provider && r.externalId === item.externalId)
+        )
+        if (!skipDuplicates && created.length < data.length) throw new Error('Duplicate row')
+        rows.push(...created.map((item: Row) => ({ ...item })))
+        return { count: created.length }
+      }),
       updateMany: vi.fn(async ({ where, data }: Row) => {
         const found = rows.filter((r) => matches(r, where))
         found.forEach((r) => Object.assign(r, data))

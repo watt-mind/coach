@@ -7,6 +7,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { upsertProviderSubscription } from '../../utils/provider-subscriptions'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
+import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
 import {
   hasOtherPaidStripeSubscription,
   toStripeProviderState
@@ -15,8 +16,13 @@ import {
 /**
  * Handle subscription created or updated
  */
-async function handleSubscriptionChange(subscription: Stripe.Subscription, eventAt: Date) {
+async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: Date) {
   const config = useRuntimeConfig()
+  // A late event can predate a renewal; storing its ended period would remove paid access.
+  const periodEnd = getSubscriptionPeriodEnd(snapshot)
+  const isOutdated =
+    ['active', 'trialing'].includes(snapshot.status) && periodEnd && periodEnd <= new Date()
+  const subscription = isOutdated ? await stripe.subscriptions.retrieve(snapshot.id) : snapshot
   const customerId = subscription.customer as string
   const subscriptionId = subscription.id
 

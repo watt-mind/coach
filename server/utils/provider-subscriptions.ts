@@ -229,6 +229,10 @@ export async function subscriptionSummary(userId: string) {
   }
 }
 
+/**
+ * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
+ * a projection of all rows, so it is never copied when a row already accounts for it.
+ */
 export async function ensureLegacyStripeSubscription(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -236,7 +240,8 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       stripeSubscriptionId: true,
       subscriptionTier: true,
       subscriptionStatus: true,
-      subscriptionPeriodEnd: true
+      subscriptionPeriodEnd: true,
+      providerSubscriptions: { select: { tier: true, entitlementEnd: true } }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -248,28 +253,41 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         : user.subscriptionStatus === 'PAST_DUE'
           ? 'PAST_DUE'
           : 'UNKNOWN'
-  await prisma.providerSubscription.upsert({
-    where: { provider_externalId: { provider: 'STRIPE', externalId: user.stripeSubscriptionId } },
-    create: {
+  const planHasRow = user.providerSubscriptions.some(
+    (row) =>
+      row.tier === user.subscriptionTier &&
+      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
+  )
+  if (!planHasRow && user.subscriptionStatus !== 'CONTRIBUTOR') {
+    await prisma.providerSubscription.createMany({
+      data: [
+        {
+          userId,
+          provider: 'STRIPE',
+          externalId: user.stripeSubscriptionId,
+          productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
+          tier: user.subscriptionTier,
+          status,
+          rawStatus: user.subscriptionStatus,
+          entitlementEnd: user.subscriptionPeriodEnd,
+          environment: 'PRODUCTION'
+        }
+      ],
+      skipDuplicates: true
+    })
+  }
+
+  // The user's id can lag behind a newer subscription, which an ended row must not displace.
+  const liveRow = await prisma.providerSubscription.findFirst({
+    where: {
       userId,
       provider: 'STRIPE',
       externalId: user.stripeSubscriptionId,
-      productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
-      tier: user.subscriptionTier,
-      status,
-      rawStatus: user.subscriptionStatus,
-      entitlementEnd: user.subscriptionPeriodEnd,
-      environment: 'PRODUCTION'
+      status: { notIn: ['EXPIRED', 'REVOKED'] }
     },
-    update: {
-      userId,
-      tier: user.subscriptionTier,
-      status,
-      rawStatus: user.subscriptionStatus,
-      entitlementEnd: user.subscriptionPeriodEnd
-    }
+    select: { id: true }
   })
-  await expireSupersededStripeProviderRows(userId, user.stripeSubscriptionId)
+  if (liveRow) await expireSupersededStripeProviderRows(userId, user.stripeSubscriptionId)
 }
 
 /**

@@ -389,6 +389,36 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       )
     })
 
+    it.each(['active', 'trialing'])(
+      'reads the renewed period when a late %s event carries an ended one',
+      async (status) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
+          stripeRow({ tier: 'PRO', entitlementEnd: at(now - 60) })
+        ])
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
+
+        await deliver('customer.subscription.updated', { ...withPeriods(now - 60), status })
+
+        expect(accessAt()).toBe('PRO')
+        expect(db.rows[0]).toMatchObject({
+          entitlementEnd: at(itemEnd),
+          lastEventAt: at(1785000000)
+        })
+      }
+    )
+
+    it('leaves the plan alone when the renewed period cannot be read', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow({ tier: 'PRO' })])
+      const before = [{ ...db.users[0] }, { ...db.rows[0] }]
+      vi.mocked(stripe.subscriptions.retrieve).mockRejectedValue(new Error('Stripe unavailable'))
+
+      await expect(
+        deliver('customer.subscription.updated', withPeriods(now - 60))
+      ).rejects.toMatchObject({ statusCode: 500 })
+
+      expect([db.users[0], db.rows[0]]).toEqual(before)
+    })
+
     it('keeps a scheduled cancellation paid until the item period ends', async () => {
       await deliver('customer.subscription.updated', {
         ...withPeriods(itemEnd),
