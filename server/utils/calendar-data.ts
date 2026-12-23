@@ -4,7 +4,8 @@ import {
   getTimestampDateKey,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
-  formatDateUTC
+  formatDateUTC,
+  formatStoredDay
 } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { wellnessRepository } from './repositories/wellnessRepository'
@@ -267,15 +268,20 @@ export async function getCalendarDataForUser(
     orderBy: { startDate: 'asc' }
   })
 
+  // Goal dates are stored as UTC midnight or as a local time, so fetch both kinds of day.
+  const goalWindow = {
+    gte: rangeStart < calendarStart ? rangeStart : calendarStart,
+    lte: rangeEnd > calendarEnd ? rangeEnd : calendarEnd
+  }
+  const firstDay = formatDateUTC(calendarStart)
+  const lastDay = formatDateUTC(calendarEnd)
+
   const [goals, metricHistory, personalBests] = await Promise.all([
     includeGoals
       ? prisma.goal.findMany({
           where: {
             userId,
-            OR: [
-              { targetDate: { gte: calendarStart, lte: calendarEnd } },
-              { eventDate: { gte: calendarStart, lte: calendarEnd } }
-            ]
+            OR: [{ targetDate: goalWindow }, { eventDate: goalWindow }]
           },
           orderBy: { targetDate: 'asc' }
         })
@@ -304,14 +310,15 @@ export async function getCalendarDataForUser(
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
     if (!goalDate) continue
-    const dateKey = goalDate.toISOString().split('T')[0] ?? ''
+    const dateKey = formatStoredDay(goalDate, timezone)
+    if (dateKey < firstDay || dateKey > lastDay) continue
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     const existing = activitiesByDate.get(dateKey)!
     if (existing.some((a: any) => a.id === g.id && a.source === 'goal')) continue
     existing.push({
       id: g.id,
       title: g.title,
-      date: goalDate.toISOString(),
+      date: `${dateKey}T00:00:00.000Z`,
       type: 'Goal',
       source: 'goal',
       status: g.status === 'ACTIVE' ? 'active' : 'completed',

@@ -3,6 +3,7 @@ import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
   formatDateUTC,
+  formatStoredDay,
   getUserLocalDate,
   getUserTimezone,
   calculateAge
@@ -418,7 +419,7 @@ ATHLETE CONTEXT:
       prompt += `\nACTIVE ATHLETE GOALS:\n`
       activeGoals.forEach((g) => {
         const targetStr = g.targetDate
-          ? formatDateUTC(g.targetDate, 'yyyy-MM-dd')
+          ? formatStoredDay(g.targetDate, userTimezone)
           : 'No target date'
         prompt += `- [${g.type}] ${g.title} (Target: ${targetStr})\n`
       })

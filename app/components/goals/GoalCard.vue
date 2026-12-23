@@ -26,10 +26,10 @@
               {{ goal.priority }} Priority
             </UBadge>
             <UBadge v-if="goal.targetDate" color="neutral" variant="subtle" size="xs">
-              Due {{ formatDate(goal.targetDate) }}
+              Due {{ formatStoredDay(goal.targetDate, timezone) }}
             </UBadge>
             <UBadge v-if="effectiveEventDate" color="neutral" variant="subtle" size="xs">
-              Event: {{ formatDate(effectiveEventDate) }}
+              Event: {{ formatDateUTC(effectiveEventDate) }}
             </UBadge>
           </div>
         </div>
@@ -100,7 +100,7 @@
 <script setup lang="ts">
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
 
   const props = defineProps<{
     goal: any
@@ -166,12 +166,15 @@
     }
   })
 
+  // As YYYY-MM-DD. Unlike the goal's own dates, linked events carry their local time read as UTC.
   const effectiveEventDate = computed(() => {
-    if (props.goal.eventDate) return props.goal.eventDate
+    if (props.goal.eventDate) {
+      return formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
+    }
     if (props.goal.events && props.goal.events.length > 0) {
       // Find the latest event date (assuming main event is last)
       const dates = props.goal.events.map((e: any) => new Date(e.date).getTime())
-      return new Date(Math.max(...dates)).toISOString()
+      return new Date(Math.max(...dates)).toISOString().slice(0, 10)
     }
     return null
   })
@@ -201,9 +204,9 @@
   function daysUntil(dateString: string) {
     if (!dateString) return 0
     const today = getUserLocalDate()
-    const target = new Date(dateString)
-    // Both are UTC midnight or relative.
+    const target = new Date(formatDateUTC(dateString, 'yyyy-MM-dd'))
+    // Both are UTC midnight
     const diffTime = target.getTime() - today.getTime()
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    return Math.round(diffTime / (1000 * 60 * 60 * 24))
   }
 </script>

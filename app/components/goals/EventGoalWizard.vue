@@ -130,7 +130,7 @@
               </div>
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                {{ formatDate(event.date) }}
+                {{ formatDateUTC(event.date) }}
                 <span class="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
                 {{ event.type }}
               </div>
@@ -446,7 +446,7 @@
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
                 <div>
                   <span class="text-[10px] text-muted block uppercase font-bold">Date</span>
-                  <span class="text-sm font-medium">{{ formatDate(event.date) }}</span>
+                  <span class="text-sm font-medium">{{ formatDateUTC(event.date) }}</span>
                 </div>
                 <div>
                   <span class="text-[10px] text-muted block uppercase font-bold">Type</span>
@@ -516,8 +516,7 @@
   }>()
 
   const emit = defineEmits(['close', 'created', 'updated'])
-  const { formatDate, formatDateUTC, getUserLocalDate, getUserDateFromLocal, timezone } =
-    useFormat()
+  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
 
   const isEditMode = computed(() => !!props.goal)
   const step = ref(1)
@@ -803,7 +802,8 @@
             externalId: form.externalId,
             source: form.source,
             title: form.title,
-            date: payload.eventDate || payload.targetDate,
+            // Events are stored as a calendar day, unlike the goal's own dates
+            date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
             subType: form.eventType,
             distance: form.distance,
             elevation: form.elevation,
@@ -841,13 +841,11 @@
       form.priority = props.goal.priority || 'MEDIUM'
       form.startValue = props.goal.startValue
       form.targetValue = props.goal.targetValue
-      // Use UTC format to get local date string YYYY-MM-DD from absolute date
-      // This prevents timezone shifting for date-only fields
       form.targetDate = props.goal.targetDate
-        ? formatDateUTC(props.goal.targetDate, 'yyyy-MM-dd')
+        ? formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
         : undefined
       form.eventDate = props.goal.eventDate
-        ? formatDateUTC(props.goal.eventDate, 'yyyy-MM-dd')
+        ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined
       form.eventType = props.goal.eventType || 'Road Race'
       form.distance = props.goal.distance

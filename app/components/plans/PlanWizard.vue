@@ -220,7 +220,7 @@
                     class="text-sm text-primary mt-2 flex items-center gap-1"
                   >
                     <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                    Target: {{ formatDate(goal.eventDate || goal.targetDate) }}
+                    Target: {{ formatStoredDay(goal.eventDate || goal.targetDate, timezone) }}
                   </div>
 
                   <!-- Events List -->
@@ -676,7 +676,7 @@
                 >Target Event Date</label
               >
               <div class="font-bold text-lg">
-                {{ endDate ? formatDate(endDate) : 'Select Goal Event' }}
+                {{ endDate ? formatDateUTC(endDate) : 'Select Goal Event' }}
               </div>
               <div class="text-xs text-muted mt-1">AI will backwards plan from this date.</div>
             </div>
@@ -754,7 +754,7 @@
                       {{ block.durationWeeks }} Weeks
                     </span>
                     <span class="text-xs text-muted">
-                      Starts: {{ formatDate(block.startDate, 'MMM d') }}
+                      Starts: {{ formatDateUTC(block.startDate, 'MMM d') }}
                     </span>
                   </div>
 
@@ -782,7 +782,7 @@
                       <div class="flex-1 min-w-0">
                         <div class="text-xs font-bold truncate">{{ event.title }}</div>
                         <div class="text-[10px] text-muted">
-                          {{ formatDate(event.date, 'EEE, MMM d') }}
+                          {{ formatDateUTC(event.date, 'EEE, MMM d') }}
                         </div>
                       </div>
                     </div>
@@ -880,7 +880,7 @@
                         >{{ workout.title }}</span
                       >
                       <span class="text-xs text-muted font-mono">{{
-                        formatDate(workout.date)
+                        formatDateUTC(workout.date)
                       }}</span>
                     </div>
                     <div class="flex items-center gap-2 mt-0.5">
@@ -1021,7 +1021,7 @@
                 >
                   <h4 class="font-bold">{{ block.name.split('[')[0].trim() }}</h4>
                   <span class="text-xs px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 w-fit">{{
-                    formatDate(block.startDate, 'MMM d')
+                    formatDateUTC(block.startDate, 'MMM d')
                   }}</span>
                 </div>
                 <div class="text-sm text-muted mb-2">{{ getBlockDescription(block.type) }}</div>
@@ -1175,7 +1175,7 @@
   const emit = defineEmits(['close', 'plan-created'])
   const toast = useToast()
   const upgradeModal = useUpgradeModal()
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone, calculateAge } = useFormat()
+  const { formatDateUTC, getUserLocalDate, timezone, calculateAge } = useFormat()
   const userStore = useUserStore()
 
   // State
@@ -1383,7 +1383,7 @@
     selectedGoal.value = goal
     const targetDate = goal.eventDate || goal.targetDate
     if (targetDate) {
-      endDate.value = formatDate(targetDate, 'yyyy-MM-dd')
+      endDate.value = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
       isEventBased.value = true
     } else {
       // Default to 12 weeks if no event date

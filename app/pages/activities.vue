@@ -2635,6 +2635,7 @@
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
+    if (activity.source === 'goal') return formatDateUTC(activity.date, 'MMM dd, yyyy')
     if (activity.source === 'planned') {
       const dateLabel = formatDateUTC(activity.date, 'MMM dd, yyyy')
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''

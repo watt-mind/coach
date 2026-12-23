@@ -367,10 +367,10 @@
       }
 
       form.targetDate = props.goal.targetDate
-        ? formatUserDate(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
+        ? formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
         : undefined
       form.eventDate = props.goal.eventDate
-        ? formatUserDate(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
+        ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined
       form.eventType = props.goal.eventType || 'Race'
       form.metric = props.goal.metric || ''
