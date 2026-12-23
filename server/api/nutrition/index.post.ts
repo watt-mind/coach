@@ -241,23 +241,22 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: rawJson || (existing as any)?.rawJson || null,
-      waterMl: totals.waterMl ?? (existing as any)?.waterMl ?? 0
+      rawJson: rawJson || (existing as any)?.rawJson || null
     }
 
-    const mergedTotals = recalculateNutritionTotals(finalData)
+    const mergedTotals: Record<string, any> = recalculateNutritionTotals(finalData)
+    mergedTotals.calories = Math.round(mergedTotals.calories)
 
-    // Use overrides if provided, otherwise use recalculated totals from the merged day.
-    finalData.calories =
-      totals.calories !== undefined ? totals.calories : Math.round(mergedTotals.calories)
-    finalData.carbs = totals.carbs !== undefined ? totals.carbs : mergedTotals.carbs
-    finalData.protein = totals.protein !== undefined ? totals.protein : mergedTotals.protein
-    finalData.fat = totals.fat !== undefined ? totals.fat : mergedTotals.fat
-    finalData.fiber = mergedTotals.fiber
-    finalData.sugar = mergedTotals.sugar
-    if (totals.waterMl === undefined) {
-      finalData.waterMl = mergedTotals.waterMl
+    // A day without items has nothing to derive from, so its stored totals are kept.
+    const hasItems = Object.values<any[]>(finalMeals).some((meal) => meal.length > 0)
+    const baseTotals: Record<string, any> = !hasItems && existing ? existing : mergedTotals
+
+    // Explicit values override the totals of the merged day.
+    for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {
+      finalData[key] = totals[key] ?? baseTotals[key]
     }
+    finalData.fiber = baseTotals.fiber
+    finalData.sugar = baseTotals.sugar
 
     const saved = await nutritionRepository.saveWithVersionCheck(
       userId,
