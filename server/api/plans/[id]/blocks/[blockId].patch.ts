@@ -2,6 +2,10 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
 import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts
+} from '../../../../utils/planned-workout-service'
+import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
@@ -49,7 +53,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  return await prisma.$transaction(async (tx) => {
+  let movedPublishedIds: string[] = []
+  const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -132,7 +137,10 @@ export default defineEventHandler(async (event) => {
       }
 
       // 3. Shift all subsequent blocks/weeks/workouts
-      await shiftPlanDates(planId!, block.order, deltaDays, tx)
+      const weekIds = await shiftPlanDates(planId!, block.order, deltaDays, tx)
+      movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
+        trainingWeekId: { in: weekIds }
+      })
     }
 
     // Update the block metadata
@@ -151,4 +159,8 @@ export default defineEventHandler(async (event) => {
 
     return updatedBlock
   })
+
+  await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+
+  return result
 })

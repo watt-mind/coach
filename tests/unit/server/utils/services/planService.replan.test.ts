@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts
+} from '../../../../../server/utils/planned-workout-service'
 import { planService } from '../../../../../server/utils/services/planService'
 
 // In-memory stand-in for the rows a replan reads and rewrites.
@@ -83,6 +87,11 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
       db.weeks = db.weeks.filter((w) => !where.id.in.includes(w.id))
     })
   }
+}))
+
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn()
 }))
 
 const PLAN_START = new Date('2026-01-05T00:00:00.000Z')
@@ -173,6 +182,10 @@ describe('planService.replanStructure', () => {
     expect(workoutDates('b')).toEqual(['2026-01-27', '2026-02-03'])
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(6)
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'user-1', {
+      trainingWeekId: { in: ['b-w1', 'b-w2'] }
+    })
+    expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-1', ['workout-1'])
   })
 
   it('places extension weeks once when an extended block moves earlier', async () => {
@@ -211,6 +224,7 @@ describe('planService.replanStructure', () => {
     await replan(['a', 3])
 
     expect(tx.$executeRawUnsafe).not.toHaveBeenCalled()
+    expect(markMovedPlannedWorkouts).not.toHaveBeenCalled()
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(3)
   })

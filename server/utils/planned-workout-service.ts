@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import {
   createIntervalsPlannedWorkout,
@@ -60,8 +61,11 @@ async function buildWorkoutDoc(userId: string, workout: any, body: any) {
   })
 }
 
-async function getPlannedWorkoutSyncSettings(userId: string) {
-  const integration = await prisma.integration.findFirst({
+async function getPlannedWorkoutSyncSettings(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const integration = await client.integration.findFirst({
     where: { userId, provider: 'intervals' }
   })
   const settings = (integration?.settings as any) || {}
@@ -203,9 +207,38 @@ async function refreshFueling(userId: string, dates: Date[], action: string) {
 }
 
 /** Whether date changes of published workouts are sent to Intervals.icu. */
-export async function isPlannedWorkoutSyncEnabled(userId: string) {
-  const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+export async function isPlannedWorkoutSyncEnabled(
+  userId: string,
+  client?: Prisma.TransactionClient
+) {
+  const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, client)
   return Boolean(integration) && importPlannedWorkouts
+}
+
+/**
+ * Marks workouts whose date changed in this transaction, so that an import does not remove or
+ * move back the published ones before Intervals.icu has the new dates. Returns the ids to pass
+ * to `queueMovedPlannedWorkouts` after the commit; none when sync is off.
+ */
+export async function markMovedPlannedWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  moved: Prisma.PlannedWorkoutWhereInput
+): Promise<string[]> {
+  const workouts = await tx.plannedWorkout.findMany({
+    where: { ...moved, userId },
+    select: { id: true, externalId: true }
+  })
+  const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
+  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
+    return []
+  }
+
+  await tx.plannedWorkout.updateMany({
+    where: { id: { in: publishedIds } },
+    data: { syncStatus: 'PENDING', modifiedLocally: true }
+  })
+  return publishedIds
 }
 
 /**
@@ -462,7 +495,9 @@ export async function movePlannedWorkoutForUser(
     }
   })
 
-  await prisma.$transaction(async (tx) => {
+  const dateChanged = sourceWorkout.date.getTime() !== targetDate.getTime()
+
+  const movedPublishedIds = await prisma.$transaction(async (tx) => {
     if (conflictingWorkout) {
       await tx.plannedWorkout.update({
         where: { id: conflictingWorkout.id },
@@ -474,9 +509,15 @@ export async function movePlannedWorkoutForUser(
       where: { id: workoutId },
       data: { date: targetDate }
     })
+
+    if (!dateChanged) return []
+    return await markMovedPlannedWorkouts(tx, userId, {
+      id: { in: conflictingWorkout ? [workoutId, conflictingWorkout.id] : [workoutId] }
+    })
   })
 
-  if (sourceWorkout.date.getTime() !== targetDate.getTime()) {
+  if (dateChanged) {
+    await queueMovedPlannedWorkouts(userId, movedPublishedIds)
     await refreshFueling(userId, [targetDate, sourceWorkout.date], 'Move')
   }
 

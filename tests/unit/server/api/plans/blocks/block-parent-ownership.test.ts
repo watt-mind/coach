@@ -13,6 +13,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: { $transaction: vi.fn(), $queryRaw: vi.fn(), plannedWorkout: { deleteMany: vi.fn() } }
 }))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn()
+}))
 vi.mock('../../../../../../server/utils/plan-logic', () => ({ shiftPlanDates: vi.fn() }))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
   trainingBlockRepository: {

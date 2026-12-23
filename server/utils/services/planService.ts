@@ -4,6 +4,7 @@ import {
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../plans/week-targets'
+import { markMovedPlannedWorkouts, queueMovedPlannedWorkouts } from '../planned-workout-service'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
@@ -30,7 +31,9 @@ export const planService = {
       plan.blocks.flatMap((b) => (b as any).weeks || [])
     )
 
-    return await prisma.$transaction(async (tx) => {
+    const movedPublishedIds = await prisma.$transaction(async (tx) => {
+      const movedWeekIds: string[] = []
+
       // 1. Delete blocks that are no longer in the plan
       const newBlockIds = new Set(
         newBlockConfigs.map((b) => b.id).filter((id) => id && !id.startsWith('new-'))
@@ -165,6 +168,7 @@ export const planService = {
                WHERE "trainingWeekId" = ANY($1)`,
               weekIds
             )
+            movedWeekIds.push(...weekIds)
           }
         }
 
@@ -175,7 +179,13 @@ export const planService = {
       // 5. Update Plan End Date
       await trainingPlanRepository.update(planId, userId, { targetDate: currentCursor })
 
-      return { success: true }
+      return movedWeekIds.length > 0
+        ? await markMovedPlannedWorkouts(tx, userId, { trainingWeekId: { in: movedWeekIds } })
+        : []
     })
+
+    await queueMovedPlannedWorkouts(userId, movedPublishedIds)
+
+    return { success: true }
   }
 }

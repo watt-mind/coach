@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts
+} from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so any write
@@ -31,6 +35,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn()
+}))
 
 const resize = async () => {
   const { default: handler } =
@@ -76,6 +84,18 @@ describe('PATCH block resize', () => {
       'PlannedWorkout',
       'meta'
     ])
+  })
+
+  it('marks the shifted workouts in the transaction and queues them after the commit', async () => {
+    vi.mocked(queueMovedPlannedWorkouts).mockClear()
+    vi.mocked(queueMovedPlannedWorkouts).mockImplementationOnce(async () => {
+      expect(state.committed).toContain('meta')
+    })
+    await resize()
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-a', {
+      trainingWeekId: { in: ['week-3'] }
+    })
+    expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
   })
 
   it.each(['TrainingWeek', 'PlannedWorkout', 'meta'])(
