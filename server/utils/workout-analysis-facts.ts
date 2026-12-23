@@ -4375,7 +4375,11 @@ function deriveAdherence(params: {
     // the denominator as a miss (CW-386).
     if (measuredCadence === null) continue
     const tolerance = planned.ramp ? 8 : 5
-    if (Math.abs(measuredCadence - planned.cadence) <= tolerance) cadenceHits++
+    // Run plans and recordings may each be per leg or in steps per minute.
+    const isRun = family === 'run'
+    const delta =
+      toCanonicalCadence(measuredCadence, isRun)! - toCanonicalCadence(planned.cadence, isRun)!
+    if (Math.abs(delta) <= tolerance) cadenceHits++
   }
 
   const workIntervalHitRate =

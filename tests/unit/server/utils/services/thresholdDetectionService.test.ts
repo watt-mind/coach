@@ -660,6 +660,35 @@ describe('thresholdDetectionService', () => {
       )
     })
 
+    it('does not nominate one from artifact-flagged heart rate telemetry', async () => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 250
+      } as any)
+
+      const streams = sessionWith20mEffort({
+        warmupHr: 115,
+        effortHr: 180,
+        warmupWatts: 150,
+        effortWatts: 260
+      })
+      streams.heartrate!.fill(250, 100, 200)
+
+      const results = await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-lthr-artifact',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Noisy Strap',
+        durationSec: 3600,
+        date: new Date('2025-05-01T06:00:00Z'),
+        streams,
+        user: {}
+      })
+
+      expect(results?.lthr?.detected).toBe(false)
+      expect(recommendedMetrics()).not.toContain('LTHR')
+    })
+
     it('nominates one when the 20 minute peak coincides with threshold pace', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Running',

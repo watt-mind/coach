@@ -546,11 +546,12 @@ export const thresholdDetectionService = {
             ftp: currentFtp,
             thresholdPaceSecPerKm: currentThresholdPace ? 1000 / currentThresholdPace : null
           })
-          accepted = minMet && evidence.corroborated
+          accepted = minMet && evidence.corroborated && hrTrustworthy
 
           if (!accepted) {
-            logger.log('LTHR nomination rejected: no threshold-intensity evidence', {
+            logger.log('LTHR nomination rejected', {
               workoutId: workout.id,
+              hrTrustworthy,
               reason: evidence.reason,
               axis: evidence.axis,
               avgValue: evidence.avgValue,
