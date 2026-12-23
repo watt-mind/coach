@@ -355,7 +355,9 @@ export async function dispatchTaskAndWait<T = unknown>(
         })
         return { ok: true, output: output as T }
       } catch (error) {
-        if (attemptNumber === maxAttempts) return { ok: false, error }
+        if (attemptNumber === maxAttempts || parentExecution?.signal?.aborted) {
+          return { ok: false, error }
+        }
         const factor = definition?.retry?.factor || 2
         const minimum = definition?.retry?.minTimeoutInMs || DEFAULT_REDIS_BACKOFF_MS
         const maximum = definition?.retry?.maxTimeoutInMs || 60_000

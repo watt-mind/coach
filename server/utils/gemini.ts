@@ -20,6 +20,7 @@ import { metresPerSecondToKmh } from '../../shared/units'
 import type { GeminiModel } from './ai-config'
 import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
 import { getLlmOperationSettings } from './ai-operation-settings'
+import { getCurrentTaskExecution } from './task-registry'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 
 const google = createGoogle({
@@ -844,6 +845,10 @@ export async function generateCoachAnalysis(
     ? {}
     : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
+  // Set when a background task runs this call: its deadline also ends the call.
+  const taskSignal = getCurrentTaskExecution()?.signal
+  taskSignal?.throwIfAborted()
+
   try {
     const { text, usage } = await generateText({
       model: google(modelName),
@@ -851,8 +856,10 @@ export async function generateCoachAnalysis(
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
       maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
       timeout: { totalMs: trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS },
+      abortSignal: taskSignal,
       providerOptions
     })
+    taskSignal?.throwIfAborted()
     if (trackingContext) {
       await logUsage({
         userId: trackingContext.userId,
@@ -962,6 +969,10 @@ export async function generateStructuredAnalysis<T>(
     ? {}
     : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
+  // Set when a background task runs this call: its deadline also ends the call.
+  const taskSignal = getCurrentTaskExecution()?.signal
+  taskSignal?.throwIfAborted()
+
   try {
     const { object, usage } = await generateObject({
       model: google(modelName),
@@ -975,9 +986,13 @@ export async function generateStructuredAnalysis<T>(
       // (conditional spreads skip excess-property checking) but did nothing, so every
       // caller passing `timeoutMs` was in fact running unbounded. `abortSignal` is the
       // supported mechanism and bounds total wall clock across all retries.
-      abortSignal: AbortSignal.timeout(trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS),
+      abortSignal: AbortSignal.any([
+        AbortSignal.timeout(trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS),
+        ...(taskSignal ? [taskSignal] : [])
+      ]),
       providerOptions
     })
+    taskSignal?.throwIfAborted()
     if (trackingContext) {
       await logUsage({
         userId: trackingContext.userId,
