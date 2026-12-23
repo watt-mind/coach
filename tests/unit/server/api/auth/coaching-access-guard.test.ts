@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { impersonationCookies } from '../../../mocks/impersonation-cookies'
 import { getServerSession as getBaseSession } from '#auth'
 
 // The real session and auth-guard utilities run here, so the act-as header and
@@ -218,7 +219,7 @@ describe.each(routes)('access guard for coaching sessions: %s', (_name, load, re
 
   it('lets admin impersonation through', async () => {
     signInAs('admin-1', true)
-    await call({ cookie: `auth.impersonated_user_id=${ATHLETE}` }).catch(() => {})
+    await call({ cookie: impersonationCookies(ATHLETE) }).catch(() => {})
     expect(reached).toHaveBeenCalled()
   })
 })
