@@ -28,7 +28,7 @@ export const wellnessPatchSchema = z.object({
   stress: z.number().int().nullable().optional(),
   mood: z.number().int().nullable().optional(),
   motivation: z.number().int().nullable().optional(),
-  weight: z.number().positive().nullable().optional(),
+  weight: z.number().nullable().optional(), // New values must be positive, checked below
   spO2: z.number().nullable().optional(),
   ctl: z.number().nullable().optional(),
   atl: z.number().nullable().optional(),
@@ -110,6 +110,12 @@ export async function handleWellnessPatch(event: H3Event) {
   }
 
   const body = result.data
+
+  // The web form sends every field back, so a stored zero weight may return unchanged.
+  if (body.weight != null && body.weight <= 0 && body.weight !== wellness.weight) {
+    throw createError({ statusCode: 400, message: 'Weight must be greater than zero' })
+  }
+
   const incomingData: Record<string, any> = {}
 
   for (const [key, value] of Object.entries(body)) {
@@ -202,14 +208,26 @@ export async function handleWellnessPatch(event: H3Event) {
         }
       })
 
+      if (updateData.date) {
+        await tx.bodyMeasurementEntry.updateMany({
+          where: {
+            userId: user.id,
+            sourceRefType: 'wellness',
+            sourceRefId: updated.id,
+            isDeleted: false
+          },
+          data: { recordedAt: updated.date }
+        })
+      }
+
+      // Only what this edit changed is the user's own; the rest may come from a provider.
       await bodyMeasurementService.recordWellnessMetrics(
         user.id,
         {
           id: updated.id,
           date: updated.date,
-          weight: updated.weight,
-          bodyFat: updated.bodyFat,
-          rawJson: updated.rawJson
+          weight: updateData.weight,
+          bodyFat: updateData.bodyFat
         },
         'manual_edit',
         clearedMetricKeys,

@@ -203,3 +203,56 @@ describe('provider writes over user-edited entries', () => {
     expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('readings after a correction', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  const input = {
+    userId: 'user-1',
+    recordedAt: new Date('2026-03-04'),
+    metricKey: 'weight',
+    unit: 'kg',
+    source: 'withings',
+    sourceRefType: 'wellness',
+    sourceRefId: 'wellness-1'
+  }
+  const corrected = {
+    id: 'entry-1',
+    value: 79,
+    isDeleted: false,
+    customMetrics: { userEdited: true, previousValues: [80, 81] }
+  }
+
+  it.each([80, 81])('ignores a resync of the replaced value %s', async (value) => {
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(corrected as any)
+
+    await bodyMeasurementService.recordEntry({ ...input, value })
+
+    expect(prisma.bodyMeasurementEntry.update).not.toHaveBeenCalled()
+  })
+
+  it('records a new reading and remembers the value it replaces', async () => {
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(corrected as any)
+
+    await bodyMeasurementService.recordEntry({ ...input, value: 78 })
+
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          value: 78,
+          customMetrics: { userEdited: true, previousValues: [80, 81, 79] }
+        })
+      })
+    )
+  })
+
+  it('does not record a zero weight from a provider', async () => {
+    await bodyMeasurementService.recordWellnessMetrics(
+      'user-1',
+      { id: 'wellness-1', date: new Date('2026-03-04'), weight: 0 },
+      'withings'
+    )
+
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+})

@@ -572,6 +572,32 @@ describe('GarminService.processStressDetails', () => {
   })
 })
 
+describe('GarminService.processBodyComp measurements', () => {
+  it('records what Garmin sent, not what the merged record holds', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
+      record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
+      isNew: false
+    })
+    const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
+
+    await GarminService.processBodyComp('user-1', [
+      { measurementTimeInSeconds: 1773097200, weightInGrams: 71000 }
+    ])
+
+    expect(record).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
+      'garmin'
+    )
+
+    vi.restoreAllMocks()
+  })
+})
+
 describe('GarminService.runIngestGarmin', () => {
   it('triggers backfill when direct REST pulls fail with InvalidPullTokenException', async () => {
     prismaMock.integration.findUnique.mockResolvedValue({

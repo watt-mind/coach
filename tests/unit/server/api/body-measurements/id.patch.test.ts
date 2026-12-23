@@ -39,10 +39,27 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
 
       expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledWith({
         where: { id: 'entry-1' },
-        data: expect.objectContaining({ customMetrics: { other: 1, userEdited: true } })
+        data: expect.objectContaining({
+          customMetrics: { other: 1, userEdited: true, previousValues: [80] }
+        })
       })
     }
   )
+
+  it('keeps the stored kilograms when only a unit is sent', async () => {
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+    await handler({ params: { id: 'entry-1' }, body: { unit: 'lb' } } as any)
+
+    const { data } = vi.mocked(prisma.bodyMeasurementEntry.update).mock.calls[0]![0]
+    expect(data).not.toHaveProperty('value')
+  })
+
+  it.each([0, -1])('rejects a new weight of %s', async (value) => {
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+
+    await expect(handler({ params: { id: 'entry-1' }, body: { value } } as any)).rejects.toThrow()
+    expect(prisma.bodyMeasurementEntry.update).not.toHaveBeenCalled()
+  })
 
   it('leaves the entry open to syncs when only the notes change', async () => {
     const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default

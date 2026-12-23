@@ -12,19 +12,6 @@ const backfillBodyMeasurementsCommand = new Command('body-measurements')
 const DEFAULT_BATCH_SIZE = 1000
 const DEFAULT_CONCURRENCY = 20
 
-type BodyMeasurementWriteInput = {
-  userId: string
-  recordedAt: Date
-  metricKey: string
-  value: number
-  unit: string
-  displayName?: string | null
-  source: string
-  sourceRefType?: string | null
-  sourceRefId?: string | null
-  notes?: string | null
-}
-
 async function runWithConcurrency<T>(
   items: T[],
   limit: number,
@@ -36,54 +23,12 @@ async function runWithConcurrency<T>(
   }
 }
 
-async function recordEntry(prisma: PrismaClient, input: BodyMeasurementWriteInput) {
-  const normalized = bodyMeasurementService.normalizeMetricUnit(input.value, input.unit)
-
-  if (input.sourceRefType && input.sourceRefId) {
-    const existing = await prisma.bodyMeasurementEntry.findFirst({
-      where: {
-        userId: input.userId,
-        metricKey: input.metricKey,
-        source: input.source,
-        sourceRefType: input.sourceRefType,
-        sourceRefId: input.sourceRefId
-      },
-      select: {
-        id: true,
-        displayName: true,
-        notes: true
-      }
-    })
-
-    if (existing) {
-      return prisma.bodyMeasurementEntry.update({
-        where: { id: existing.id },
-        data: {
-          recordedAt: input.recordedAt,
-          value: normalized.value,
-          unit: normalized.unit,
-          displayName: input.displayName ?? existing.displayName,
-          notes: input.notes ?? existing.notes,
-          isDeleted: false
-        }
-      })
-    }
-  }
-
-  return prisma.bodyMeasurementEntry.create({
-    data: {
-      userId: input.userId,
-      recordedAt: input.recordedAt,
-      metricKey: input.metricKey,
-      displayName: input.displayName ?? null,
-      value: normalized.value,
-      unit: normalized.unit,
-      source: input.source,
-      sourceRefType: input.sourceRefType ?? null,
-      sourceRefId: input.sourceRefId ?? null,
-      notes: input.notes ?? null
-    }
-  })
+// Goes through the service for its unit check and to leave the user's corrections alone.
+function recordEntry(
+  prisma: PrismaClient,
+  input: Parameters<typeof bodyMeasurementService.recordEntry>[0]
+) {
+  return bodyMeasurementService.recordEntry({ ...input, keepUserEdits: true }, prisma)
 }
 
 async function recordWellnessMetrics(
@@ -268,7 +213,7 @@ backfillBodyMeasurementsCommand
             }
           }
 
-          if (user.weight != null) {
+          if (user.weight != null && user.weight > 0) {
             const latestWeight = latestByUserMetric.get(`${user.id}:weight`)
             if (!latestWeight || Math.abs(latestWeight.value - user.weight) > 0.01) {
               await recordEntry(prisma, {

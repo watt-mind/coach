@@ -1,5 +1,6 @@
 import { prisma } from '../db'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import { getWellnessAnalysisInputs } from '../wellness'
 import { normalizeWellnessFields } from '../wellnessNormalization'
 
 function areEquivalentValues(left: unknown, right: unknown) {
@@ -219,6 +220,19 @@ export const wellnessRepository = {
           }
         }
       }
+    }
+
+    // Stored advice no longer describes the record once one of its inputs changes.
+    if (
+      existing &&
+      getWellnessAnalysisInputs(existing) !==
+        getWellnessAnalysisInputs({ ...existing, ...finalUpdateData })
+    ) {
+      Object.assign(finalUpdateData, {
+        aiAnalysisJson: Prisma.DbNull,
+        aiAnalysisStatus: 'NOT_STARTED',
+        aiAnalyzedAt: null
+      })
     }
 
     // 3. Prepare History Entry
