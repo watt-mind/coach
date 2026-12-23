@@ -1,9 +1,15 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
-import { subDays, format, isSameDay } from 'date-fns'
-import { prisma } from '../../utils/db'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { subDays } from 'date-fns'
+import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
+import {
+  formatDateUTC,
+  getStartOfYearUTC,
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 
 defineRouteMeta({
@@ -70,10 +76,10 @@ export default defineEventHandler(async (event) => {
   const tags = parseTagQueryParam(query.tags)
 
   const now = new Date()
+  const timezone = await getUserTimezone(userId)
   let startDate: Date
 
   if (query.days === 'YTD') {
-    const timezone = await getUserTimezone(userId)
     startDate = getStartOfYearUTC(timezone)
   } else {
     const days = Number(query.days) || 30
@@ -88,19 +94,13 @@ export default defineEventHandler(async (event) => {
     includeDuplicates: false
   })
 
-  // 2. Fetch Daily Metrics (Recovery/Readiness)
-  const dailyMetrics = await prisma.dailyMetric.findMany({
-    where: {
-      userId,
-      date: {
-        gte: startDate,
-        lte: now
-      }
-    },
-    orderBy: {
-      date: 'asc'
-    }
+  // 2. Fetch Wellness (Recovery/Readiness), stored per calendar date
+  const wellness = await wellnessRepository.getForUser(userId, {
+    startDate: getUserLocalDate(timezone, startDate),
+    endDate: getUserLocalDate(timezone, now),
+    select: { date: true, recoveryScore: true, sleepScore: true }
   })
+  const wellnessByDate = new Map(wellness.map((day) => [formatDateUTC(day.date), day]))
 
   // 3. Correlate Data
   // We want to see if High Recovery leads to High Performance (e.g. TSS or Intensity)
@@ -109,8 +109,8 @@ export default defineEventHandler(async (event) => {
   const points = []
 
   for (const workout of workouts) {
-    // Find metric for the same day
-    const metric = dailyMetrics.find((m) => isSameDay(new Date(m.date), new Date(workout.date)))
+    // Find recovery for the athlete's local day of the workout
+    const metric = wellnessByDate.get(getTimestampDateKey(workout.date, timezone))
 
     // We prioritize recoveryScore (Whoop style 0-100)
     // If not available, maybe HRV or Sleep Score
