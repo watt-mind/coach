@@ -61,6 +61,21 @@ describe('ImpersonationBanner (CW-638)', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/stop-impersonation', { method: 'POST' })
   })
 
+  it('ends an act-as session that was started while impersonating', async () => {
+    cookies['auth.impersonation_meta'] = meta
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({}))
+    vi.useFakeTimers()
+    const store = useCoachingStore()
+    store.actingAsUserId = 'athlete-1'
+    const wrapper = await mountSuspended(ImpersonationBanner, { global: { stubs } })
+
+    await wrapper.get('button').trigger('click')
+    await vi.waitFor(() => expect(store.actingAsUserId).toBeNull())
+
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  })
+
   it.each([
     [false, 'bottom-4'],
     [true, 'bottom-20']

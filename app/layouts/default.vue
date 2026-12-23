@@ -107,6 +107,8 @@
     stoppingImpersonation.value = true
     try {
       await ($fetch as any)('/api/admin/stop-impersonation', { method: 'POST' })
+      // An athlete chosen while impersonating a coach must not stay chosen for the admin.
+      useCoachingStore().clearActingAs()
       toast.add({
         title: 'Impersonation stopped',
         description: 'Returning to admin account',

@@ -143,8 +143,9 @@ export default defineEventHandler(async (event) => {
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
 
-    // If no time is provided, anchor to configured meal schedule.
-    if (!normalizedLoggedAt) {
+    // If no time is provided, or one that no clock shows, anchor to configured meal schedule.
+    const clock = /^(\d{2}):(\d{2})/.exec(normalizedLoggedAt || '')
+    if (!normalizedLoggedAt || (clock && (Number(clock[1]) > 24 || Number(clock[2]) > 59))) {
       const effectiveMealType = (item.mealType || mealType || 'snacks') as
         'breakfast' | 'lunch' | 'dinner' | 'snacks'
       normalizedLoggedAt = pickMealScheduledTime(effectiveMealType, settings.mealPattern)

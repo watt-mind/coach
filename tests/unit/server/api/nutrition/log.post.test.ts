@@ -124,6 +124,32 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(typeof data.calories).toBe('number')
   })
 
+  it('uses the scheduled meal time when the parsed time is not a clock time', async () => {
+    const existing = {
+      id: 'n1',
+      date: new Date('2026-07-21T00:00:00Z'),
+      updatedAt: new Date('2026-07-21T10:00:00Z'),
+      lunch: []
+    }
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      mealPattern: [{ name: 'Lunch', time: '12:30' }]
+    } as any)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [{ name: 'Banana', calories: 90, logged_at: '25:10', mealType: 'lunch' }]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(existing as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(existing as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: '2026-07-21' },
+      body: { query: 'ate a banana', mealType: 'lunch' }
+    } as any)
+
+    const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
+    expect((data.lunch as any)[0].logged_at).toBe('2026-07-21T12:30:00.000Z')
+  })
+
   it('returns a 409 conflict instead of silently dropping a concurrent log entry', async () => {
     const existing = {
       id: 'n1',

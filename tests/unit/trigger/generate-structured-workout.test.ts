@@ -27,6 +27,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     llmUsage: { findFirst: mocks.findUsage },
+    workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',

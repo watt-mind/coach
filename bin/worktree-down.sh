@@ -68,8 +68,8 @@ if [[ -d "$WT" ]]; then
 
   if [[ "$DELETE_BRANCH" -eq 1 ]]; then
     info "deleting branch $BRANCH"
-    with_git_lock git -C "$REPO" branch -d "$BRANCH" 2>/dev/null \
-      || warn "branch $BRANCH is not fully merged; delete it manually with: git -C $REPO branch -D $BRANCH"
+    with_git_lock git -C "$REPO" branch -d "$BRANCH" \
+      || warn "branch $BRANCH was not deleted; if it is not merged, delete it with: git -C $REPO branch -D $BRANCH"
   fi
 else
   info "no worktree at $WT (already removed?)"
