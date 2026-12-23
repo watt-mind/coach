@@ -685,7 +685,8 @@ export const WorkoutConverter = {
       const formatValue = (value: number) => {
         if (!Number.isFinite(value)) return ''
         if (kind === 'power') {
-          if (inferredPowerUnits === 'power_zone') return `Z${Math.round(value)}`
+          if (inferredPowerUnits === 'power_zone' || inferredPowerUnits === 'zone')
+            return `Z${Math.round(value)}`
           if (inferredPowerUnits === 'w' || inferredPowerUnits === 'watts')
             return `${Math.round(value)}w`
           if (inferredPowerUnits?.startsWith('z')) return inferredPowerUnits.toUpperCase()
@@ -709,9 +710,12 @@ export const WorkoutConverter = {
 
       const formatRange = (start: number, end: number) => {
         if (kind === 'power') {
-          if (inferredPowerUnits === 'power_zone') return `Z${Math.round(start)}-${Math.round(end)}`
-          if (inferredPowerUnits === 'w' || inferredPowerUnits === 'watts')
-            return `${Math.round(start)}-${Math.round(end)}w`
+          if (inferredPowerUnits === 'power_zone' || inferredPowerUnits === 'zone')
+            return `Z${Math.round(start)}-${Math.round(end)}`
+          if (inferredPowerUnits === 'w' || inferredPowerUnits === 'watts') {
+            const watts = `${Math.round(start)}-${Math.round(end)}w`
+            return target.ramp === true ? `ramp ${watts}` : watts
+          }
           if (inferredPowerUnits?.startsWith('z')) return inferredPowerUnits.toUpperCase()
           const pct = toRangePct(start, end)
           return target.ramp === true ? `ramp ${pct.start}-${pct.end}%` : `${pct.start}-${pct.end}%`

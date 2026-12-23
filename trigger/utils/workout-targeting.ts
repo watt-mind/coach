@@ -616,6 +616,14 @@ function looksLikeAbsolutePaceMps(value: number, thresholdPace: number, paceZone
   return false
 }
 
+function zoneBounds(target: any, zones: any[]) {
+  const midpoint = targetMidpoint(target)
+  const zone = midpoint === null ? null : zones?.[Math.round(midpoint) - 1]
+  const start = Number(zone?.min)
+  const end = Number(zone?.max)
+  return end > 0 ? { start: Number.isFinite(start) ? start : 0, end } : null
+}
+
 function normalizeHeartRateTarget(
   step: any,
   targetFormatPolicy: TargetFormatPolicy,
@@ -625,6 +633,20 @@ function normalizeHeartRateTarget(
   if (!original) return
   const target = { ...original }
   const mode = targetFormatPolicy.heartRate.mode
+
+  // A zone number is not a heart rate: convert through the zone bounds or keep it
+  if (
+    String(original.units || '')
+      .toLowerCase()
+      .includes('zone')
+  ) {
+    const bounds = zoneBounds(original, refs.hrZones)
+    if (mode === 'zone' || !bounds) return
+    target.range = bounds
+    target.value = undefined
+    target.units = 'bpm'
+    step.heartRate = target
+  }
 
   // null when the threshold needed for the conversion is unknown: never assume one
   const convert = (value: number, to: 'bpm' | 'lthr' | 'maxHr'): number | null => {
@@ -798,6 +820,23 @@ function normalizePaceTarget(
   const target = { ...original }
   const thresholdPace = refs.thresholdPace > 0 ? refs.thresholdPace : 0
   const mode = targetFormatPolicy.pace.mode
+
+  // A zone number is not a speed: convert through the zone bounds or keep it
+  if (
+    String(original.units || '')
+      .toLowerCase()
+      .includes('zone')
+  ) {
+    const bounds = zoneBounds(original, refs.paceZones)
+    if (!bounds) return
+    target.range = bounds
+    target.value = undefined
+    target.units = 'm/s'
+    step.pace = target
+    if (mode === 'zone') return
+  }
+  // Without a threshold pace a speed cannot be made relative, so it stays a speed
+  if (!thresholdPace && String(target.units || '').toLowerCase() === 'm/s') return
 
   if (mode === 'absolutePace' && thresholdPace > 0) {
     const toMinPerKm = (value: number) => {
