@@ -266,5 +266,18 @@
   "a11y_hide": "Masquer",
   "a11y_show": "Afficher",
   "a11y_publish": "Publier",
-  "a11y_sync": "Mettre à jour"
+  "a11y_sync": "Mettre à jour",
+  "library_cancel": "Annuler",
+  "library_plan_delete_title": "Supprimer le plan",
+  "library_plan_delete_description": "Supprimer « {name} » ? Cette action est irréversible. Les séances déjà présentes dans un calendrier et les plans lancés à partir de celui-ci sont conservés.",
+  "library_plan_delete_shared_description": "Supprimer « {name} » ? Il disparaîtra aussi pour toutes les personnes avec qui il est partagé. Cette action est irréversible. Les séances déjà présentes dans un calendrier et les plans lancés à partir de celui-ci sont conservés.",
+  "library_plan_deleted": "Plan supprimé",
+  "library_plan_delete_failed": "Impossible de supprimer le plan",
+  "library_use_session": "Utiliser la séance",
+  "library_use_session_date": "Date",
+  "library_use_session_description": "Ajouter « {name} » à votre calendrier.",
+  "library_use_session_athlete_description": "Ajouter « {name} » au calendrier de {athlete}.",
+  "library_use_session_confirm": "Ajouter au calendrier",
+  "library_use_session_done": "Ajouté au calendrier",
+  "library_use_session_failed": "Impossible d’ajouter au calendrier"
 }

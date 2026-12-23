@@ -329,5 +329,18 @@
   "a11y_hide": "Hide",
   "a11y_show": "Show",
   "a11y_publish": "Publish",
-  "a11y_sync": "Update"
+  "a11y_sync": "Update",
+  "library_cancel": "Cancel",
+  "library_plan_delete_title": "Delete plan",
+  "library_plan_delete_description": "Delete “{name}”? This cannot be undone. Workouts already in a calendar and plans started from it are kept.",
+  "library_plan_delete_shared_description": "Delete “{name}”? It will also disappear for everyone it is shared with. This cannot be undone. Workouts already in a calendar and plans started from it are kept.",
+  "library_plan_deleted": "Plan deleted",
+  "library_plan_delete_failed": "Could not delete the plan",
+  "library_use_session": "Use session",
+  "library_use_session_date": "Date",
+  "library_use_session_description": "Add “{name}” to your calendar.",
+  "library_use_session_athlete_description": "Add “{name}” to the calendar of {athlete}.",
+  "library_use_session_confirm": "Add to calendar",
+  "library_use_session_done": "Added to calendar",
+  "library_use_session_failed": "Could not add to calendar"
 }

@@ -266,5 +266,18 @@
   "a11y_hide": "Verbergen",
   "a11y_show": "Tonen",
   "a11y_publish": "Publiceren",
-  "a11y_sync": "Bijwerken"
+  "a11y_sync": "Bijwerken",
+  "library_cancel": "Annuleren",
+  "library_plan_delete_title": "Plan verwijderen",
+  "library_plan_delete_description": "‘{name}’ verwijderen? Dit kan niet ongedaan worden gemaakt. Trainingen die al in een agenda staan en plannen die hiermee zijn gestart, blijven behouden.",
+  "library_plan_delete_shared_description": "‘{name}’ verwijderen? Het verdwijnt ook voor iedereen met wie het is gedeeld. Dit kan niet ongedaan worden gemaakt. Trainingen die al in een agenda staan en plannen die hiermee zijn gestart, blijven behouden.",
+  "library_plan_deleted": "Plan verwijderd",
+  "library_plan_delete_failed": "Het plan kon niet worden verwijderd",
+  "library_use_session": "Sessie gebruiken",
+  "library_use_session_date": "Datum",
+  "library_use_session_description": "‘{name}’ aan je agenda toevoegen.",
+  "library_use_session_athlete_description": "‘{name}’ aan de agenda van {athlete} toevoegen.",
+  "library_use_session_confirm": "Aan agenda toevoegen",
+  "library_use_session_done": "Aan agenda toegevoegd",
+  "library_use_session_failed": "Kon niet aan de agenda worden toegevoegd"
 }

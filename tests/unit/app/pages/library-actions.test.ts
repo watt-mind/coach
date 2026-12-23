@@ -1,0 +1,84 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import PlansPage from '../../../../app/pages/library/plans/index.vue'
+import WorkoutsPage from '../../../../app/pages/library/workouts/index.vue'
+
+const fetchMock = vi.hoisted(() => vi.fn())
+
+mockNuxtImport('useRequestFetch', () => () => async () => [])
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+mockNuxtImport('useFormat', () => () => ({
+  getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z')
+}))
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return { useTranslate: () => ({ t: ref((key: string) => key) }) }
+})
+
+async function mountPage(page: any) {
+  const wrapper = await mountSuspended(page, { shallow: true })
+  return wrapper.vm as any
+}
+
+beforeEach(() => {
+  fetchMock.mockReset().mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetchMock)
+})
+
+describe('library plan deletion (CW-1166)', () => {
+  it('offers Delete on an editable plan only, and deletes after the confirmation', async () => {
+    const vm = await mountPage(PlansPage)
+    const labels = (plan: any) =>
+      vm
+        .getPlanActions(plan)
+        .flat()
+        .map((action: any) => action.label)
+
+    expect(labels({ id: 'shared', isEditable: false })).not.toContain('library_plan_delete_title')
+
+    const action = vm
+      .getPlanActions({ id: 'plan-1', isEditable: true })
+      .flat()
+      .find((item: any) => item.label === 'library_plan_delete_title')
+    action.onSelect()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/plans/plan-1', expect.anything())
+
+    await vm.deletePlan()
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/plans/plan-1', { method: 'DELETE' })
+  })
+})
+
+describe('library session scheduling (CW-1166)', () => {
+  it('adds the session to the calendar on the chosen day', async () => {
+    const vm = await mountPage(WorkoutsPage)
+
+    vm.openUseSession({ id: 'template-1', title: 'Sweet Spot', type: 'Ride', durationSec: 3600 })
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/planned-workouts', expect.anything())
+
+    await vm.scheduleSession()
+    expect(fetchMock).toHaveBeenCalledWith('/api/planned-workouts', {
+      method: 'POST',
+      body: expect.objectContaining({ date: '2026-07-31', title: 'Sweet Spot', durationSec: 3600 })
+    })
+  })
+})
+
+describe('library action strings (CW-1166)', () => {
+  it('has every new key in every locale', () => {
+    const dir = resolve(process.cwd(), 'app/i18n')
+    const read = (locale: string) =>
+      JSON.parse(readFileSync(resolve(dir, locale, 'common.json'), 'utf8'))
+    const keys = Object.keys(read('en')).filter((key) => key.startsWith('library_'))
+
+    expect(keys.length).toBeGreaterThan(0)
+    for (const locale of readdirSync(dir)) {
+      for (const key of keys) expect(read(locale)[key], `${locale}: ${key}`).toBeTruthy()
+    }
+  })
+})

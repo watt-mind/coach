@@ -266,5 +266,18 @@
   "a11y_hide": "Скрыть",
   "a11y_show": "Показать",
   "a11y_publish": "Опубликовать",
-  "a11y_sync": "Обновить"
+  "a11y_sync": "Обновить",
+  "library_cancel": "Отмена",
+  "library_plan_delete_title": "Удалить план",
+  "library_plan_delete_description": "Удалить «{name}»? Это действие нельзя отменить. Тренировки, уже добавленные в календарь, и планы, запущенные на его основе, сохранятся.",
+  "library_plan_delete_shared_description": "Удалить «{name}»? Он также исчезнет у всех, с кем им поделились. Это действие нельзя отменить. Тренировки, уже добавленные в календарь, и планы, запущенные на его основе, сохранятся.",
+  "library_plan_deleted": "План удалён",
+  "library_plan_delete_failed": "Не удалось удалить план",
+  "library_use_session": "Использовать тренировку",
+  "library_use_session_date": "Дата",
+  "library_use_session_description": "Добавить «{name}» в ваш календарь.",
+  "library_use_session_athlete_description": "Добавить «{name}» в календарь спортсмена {athlete}.",
+  "library_use_session_confirm": "Добавить в календарь",
+  "library_use_session_done": "Добавлено в календарь",
+  "library_use_session_failed": "Не удалось добавить в календарь"
 }

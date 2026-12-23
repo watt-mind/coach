@@ -266,5 +266,18 @@
   "a11y_hide": "隐藏",
   "a11y_show": "显示",
   "a11y_publish": "发布",
-  "a11y_sync": "更新"
+  "a11y_sync": "更新",
+  "library_cancel": "取消",
+  "library_plan_delete_title": "删除计划",
+  "library_plan_delete_description": "删除“{name}”？此操作无法撤销。日历中已有的训练以及由此开始的计划会保留。",
+  "library_plan_delete_shared_description": "删除“{name}”？与其共享的所有人也将无法再看到它。此操作无法撤销。日历中已有的训练以及由此开始的计划会保留。",
+  "library_plan_deleted": "计划已删除",
+  "library_plan_delete_failed": "无法删除计划",
+  "library_use_session": "使用此课程",
+  "library_use_session_date": "日期",
+  "library_use_session_description": "将“{name}”添加到你的日历。",
+  "library_use_session_athlete_description": "将“{name}”添加到 {athlete} 的日历。",
+  "library_use_session_confirm": "添加到日历",
+  "library_use_session_done": "已添加到日历",
+  "library_use_session_failed": "无法添加到日历"
 }

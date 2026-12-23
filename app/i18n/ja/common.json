@@ -266,5 +266,18 @@
   "a11y_hide": "非表示",
   "a11y_show": "表示",
   "a11y_publish": "公開",
-  "a11y_sync": "更新"
+  "a11y_sync": "更新",
+  "library_cancel": "キャンセル",
+  "library_plan_delete_title": "プランを削除",
+  "library_plan_delete_description": "「{name}」を削除しますか？この操作は元に戻せません。カレンダーに登録済みのワークアウトと、このプランから開始したプランは残ります。",
+  "library_plan_delete_shared_description": "「{name}」を削除しますか？共有相手からも表示されなくなります。この操作は元に戻せません。カレンダーに登録済みのワークアウトと、このプランから開始したプランは残ります。",
+  "library_plan_deleted": "プランを削除しました",
+  "library_plan_delete_failed": "プランを削除できませんでした",
+  "library_use_session": "セッションを使う",
+  "library_use_session_date": "日付",
+  "library_use_session_description": "「{name}」をあなたのカレンダーに追加します。",
+  "library_use_session_athlete_description": "「{name}」を {athlete} のカレンダーに追加します。",
+  "library_use_session_confirm": "カレンダーに追加",
+  "library_use_session_done": "カレンダーに追加しました",
+  "library_use_session_failed": "カレンダーに追加できませんでした"
 }

@@ -266,5 +266,18 @@
   "a11y_hide": "Ausblenden",
   "a11y_show": "Anzeigen",
   "a11y_publish": "Veröffentlichen",
-  "a11y_sync": "Aktualisieren"
+  "a11y_sync": "Aktualisieren",
+  "library_cancel": "Abbrechen",
+  "library_plan_delete_title": "Plan löschen",
+  "library_plan_delete_description": "„{name}“ löschen? Das kann nicht rückgängig gemacht werden. Bereits im Kalender eingetragene Workouts und daraus gestartete Pläne bleiben erhalten.",
+  "library_plan_delete_shared_description": "„{name}“ löschen? Der Plan verschwindet auch für alle, mit denen er geteilt ist. Das kann nicht rückgängig gemacht werden. Bereits im Kalender eingetragene Workouts und daraus gestartete Pläne bleiben erhalten.",
+  "library_plan_deleted": "Plan gelöscht",
+  "library_plan_delete_failed": "Der Plan konnte nicht gelöscht werden",
+  "library_use_session": "Einheit verwenden",
+  "library_use_session_date": "Datum",
+  "library_use_session_description": "„{name}“ in deinen Kalender eintragen.",
+  "library_use_session_athlete_description": "„{name}“ in den Kalender von {athlete} eintragen.",
+  "library_use_session_confirm": "Zum Kalender hinzufügen",
+  "library_use_session_done": "Zum Kalender hinzugefügt",
+  "library_use_session_failed": "Konnte nicht zum Kalender hinzugefügt werden"
 }

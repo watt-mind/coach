@@ -266,5 +266,18 @@
   "a11y_hide": "Ocultar",
   "a11y_show": "Mostrar",
   "a11y_publish": "Publicar",
-  "a11y_sync": "Actualizar"
+  "a11y_sync": "Actualizar",
+  "library_cancel": "Cancelar",
+  "library_plan_delete_title": "Eliminar plan",
+  "library_plan_delete_description": "¿Eliminar «{name}»? Esta acción no se puede deshacer. Se conservan los entrenamientos que ya están en un calendario y los planes iniciados a partir de él.",
+  "library_plan_delete_shared_description": "¿Eliminar «{name}»? También desaparecerá para todas las personas con las que se ha compartido. Esta acción no se puede deshacer. Se conservan los entrenamientos que ya están en un calendario y los planes iniciados a partir de él.",
+  "library_plan_deleted": "Plan eliminado",
+  "library_plan_delete_failed": "No se pudo eliminar el plan",
+  "library_use_session": "Usar sesión",
+  "library_use_session_date": "Fecha",
+  "library_use_session_description": "Añadir «{name}» a tu calendario.",
+  "library_use_session_athlete_description": "Añadir «{name}» al calendario de {athlete}.",
+  "library_use_session_confirm": "Añadir al calendario",
+  "library_use_session_done": "Añadido al calendario",
+  "library_use_session_failed": "No se pudo añadir al calendario"
 }

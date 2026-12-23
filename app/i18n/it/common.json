@@ -266,5 +266,18 @@
   "a11y_hide": "Nascondi",
   "a11y_show": "Mostra",
   "a11y_publish": "Pubblica",
-  "a11y_sync": "Aggiorna"
+  "a11y_sync": "Aggiorna",
+  "library_cancel": "Annulla",
+  "library_plan_delete_title": "Elimina piano",
+  "library_plan_delete_description": "Eliminare «{name}»? L’azione non può essere annullata. Gli allenamenti già in calendario e i piani avviati da questo restano.",
+  "library_plan_delete_shared_description": "Eliminare «{name}»? Scomparirà anche per tutte le persone con cui è condiviso. L’azione non può essere annullata. Gli allenamenti già in calendario e i piani avviati da questo restano.",
+  "library_plan_deleted": "Piano eliminato",
+  "library_plan_delete_failed": "Impossibile eliminare il piano",
+  "library_use_session": "Usa sessione",
+  "library_use_session_date": "Data",
+  "library_use_session_description": "Aggiungi «{name}» al tuo calendario.",
+  "library_use_session_athlete_description": "Aggiungi «{name}» al calendario di {athlete}.",
+  "library_use_session_confirm": "Aggiungi al calendario",
+  "library_use_session_done": "Aggiunto al calendario",
+  "library_use_session_failed": "Impossibile aggiungere al calendario"
 }

@@ -272,5 +272,18 @@
   "a11y_hide": "Elrejtés",
   "a11y_show": "Megjelenítés",
   "a11y_publish": "Közzététel",
-  "a11y_sync": "Frissítés"
+  "a11y_sync": "Frissítés",
+  "library_cancel": "Mégse",
+  "library_plan_delete_title": "Terv törlése",
+  "library_plan_delete_description": "Törlöd ezt: „{name}”? A művelet nem vonható vissza. A naptárban már szereplő edzések és az ebből indított tervek megmaradnak.",
+  "library_plan_delete_shared_description": "Törlöd ezt: „{name}”? Mindenkinél eltűnik, akivel meg van osztva. A művelet nem vonható vissza. A naptárban már szereplő edzések és az ebből indított tervek megmaradnak.",
+  "library_plan_deleted": "A terv törölve",
+  "library_plan_delete_failed": "A tervet nem sikerült törölni",
+  "library_use_session": "Edzés használata",
+  "library_use_session_date": "Dátum",
+  "library_use_session_description": "„{name}” hozzáadása a naptáradhoz.",
+  "library_use_session_athlete_description": "„{name}” hozzáadása {athlete} naptárához.",
+  "library_use_session_confirm": "Hozzáadás a naptárhoz",
+  "library_use_session_done": "Hozzáadva a naptárhoz",
+  "library_use_session_failed": "Nem sikerült hozzáadni a naptárhoz"
 }
