@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../../../shared/garmin'
 import {
   extractGarminActivityCadence,
   extractGarminBodyBatteryScore,
@@ -15,6 +16,7 @@ const { prismaMock } = vi.hoisted(() => ({
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       upsert: vi.fn()
     },
     user: {
@@ -1103,6 +1105,54 @@ describe('CW-1051: runIngestGarmin when historical data was not shared', () => {
     const result = await GarminService.runIngestGarmin({ userId: 'user-123' })
 
     expect(result.backfillTriggered).toBe(false)
+    const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
+    expect(finalWrite.data.syncStatus).toBe('SUCCESS')
+    expect(finalWrite.data.errorMessage).toBeUndefined()
+
+    vi.restoreAllMocks()
+  })
+})
+
+describe('CW-1117: the missing-history explanation stays until reconnect', () => {
+  it('is excluded when a permissions webhook clears messages', async () => {
+    prismaMock.integration.updateMany.mockReset().mockResolvedValue({ count: 1 })
+
+    await GarminService.processUserPermissionChanges([
+      { userId: 'garmin-1', permissions: ['ACTIVITY_EXPORT'] }
+    ])
+
+    const [scopeWrite, clearWrite] = prismaMock.integration.updateMany.mock.calls.map((c) => c[0])
+    expect(scopeWrite.data).not.toHaveProperty('errorMessage')
+    expect(clearWrite.where.errorMessage).toEqual({ not: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+  })
+
+  it('survives a later successful sync', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: {},
+      errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    for (const fetcher of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics',
+      'fetchGarminActivities'
+    ] as const) {
+      vi.spyOn(fetchers, fetcher).mockResolvedValue([])
+    }
+
+    await GarminService.runIngestGarmin({ userId: 'user-123' })
+
     const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
     expect(finalWrite.data.syncStatus).toBe('SUCCESS')
     expect(finalWrite.data.errorMessage).toBeUndefined()

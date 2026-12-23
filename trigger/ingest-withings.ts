@@ -567,7 +567,7 @@ export const ingestWithingsTask = task({
       logger.error('[Withings Ingest] Error ingesting data', { error })
 
       // Update error status
-      await writeSyncStatus(
+      const recorded = await writeSyncStatus(
         integration.id,
         {
           syncStatus: 'FAILED',
@@ -575,6 +575,10 @@ export const ingestWithingsTask = task({
         },
         { ingestionFailed: true }
       )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Withings', { userId, startDate, endDate })
+      }
 
       throw error
     }

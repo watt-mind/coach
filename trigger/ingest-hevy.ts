@@ -256,7 +256,7 @@ export const ingestHevyTask = task({
     } catch (error: any) {
       console.error('Hevy Sync Error:', error)
 
-      await writeSyncStatus(
+      const recorded = await writeSyncStatus(
         integration.id,
         {
           syncStatus: 'FAILED',
@@ -264,6 +264,10 @@ export const ingestHevyTask = task({
         },
         { ingestionFailed: true }
       )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
+      }
 
       throw error
     }

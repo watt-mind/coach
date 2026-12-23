@@ -64,6 +64,7 @@
       :polar-ingest-workouts="polarIngestWorkouts"
       :garmin-connected="garminConnected"
       :garmin-ingest-workouts="garminIngestWorkouts"
+      :garmin-error-message="garminErrorMessage"
       :wahoo-connected="wahooConnected"
       :wahoo-ingest-workouts="wahooIngestWorkouts"
       :ultrahuman-connected="ultrahumanConnected"
@@ -430,6 +431,8 @@
   const garminConnected = computed(() => isIntegrationConnected(integrations.value, 'garmin'))
 
   const garminIngestWorkouts = computed(() => isActivityIngestionEnabled('garmin'))
+
+  const garminErrorMessage = computed(() => getIntegration('garmin')?.errorMessage)
 
   const wahooConnected = computed(() => isIntegrationConnected(integrations.value, 'wahoo'))
 

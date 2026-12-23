@@ -378,7 +378,7 @@ export const ingestYazioTask = task({
     } catch (error) {
       logger.error('Error ingesting Yazio data', { error })
 
-      await writeSyncStatus(
+      const recorded = await writeSyncStatus(
         integration.id,
         {
           syncStatus: 'FAILED',
@@ -386,6 +386,10 @@ export const ingestYazioTask = task({
         },
         { ingestionFailed: true }
       )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Yazio', { userId, startDate, endDate })
+      }
 
       throw error
     }

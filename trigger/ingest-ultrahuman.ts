@@ -57,6 +57,11 @@ export const ingestUltrahumanTask = task({
 
       if (!wellnessEnabled) {
         logger.log('[Ultrahuman Ingest] Wellness Disabled - Skipping')
+        await writeSyncStatus(integration.id, {
+          syncStatus: 'SUCCESS',
+          lastSyncAt: new Date(),
+          errorMessage: null
+        })
         return {
           success: true,
           counts: { wellness: 0, workouts: 0 },
@@ -143,7 +148,7 @@ export const ingestUltrahumanTask = task({
       }
 
       logger.error('[Ultrahuman Ingest] Error ingesting data', { error })
-      await writeSyncStatus(
+      const recorded = await writeSyncStatus(
         integration.id,
         {
           syncStatus: 'FAILED',
@@ -151,6 +156,10 @@ export const ingestUltrahumanTask = task({
         },
         { ingestionFailed: true }
       )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
+      }
       throw error
     }
   }

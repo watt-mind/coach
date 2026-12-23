@@ -137,7 +137,7 @@ export const ingestRouvyTask = task({
     } catch (error) {
       logger.error('Error ingesting ROUVY data', { error })
 
-      await writeSyncStatus(
+      const recorded = await writeSyncStatus(
         integration.id,
         {
           syncStatus: 'FAILED',
@@ -145,6 +145,10 @@ export const ingestRouvyTask = task({
         },
         { ingestionFailed: true }
       )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('ROUVY', { userId, startDate, endDate })
+      }
 
       throw error
     }

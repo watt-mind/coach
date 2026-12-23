@@ -236,7 +236,7 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
     logger.error('[Whoop Ingest] Error ingesting data', { error })
 
     // Update error status
-    await writeSyncStatus(
+    const recorded = await writeSyncStatus(
       integration.id,
       {
         syncStatus: 'FAILED',
@@ -244,6 +244,10 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
       },
       { ingestionFailed: true }
     )
+    // Disconnected during the run: whatever failed, there is nothing left to retry.
+    if (!recorded) {
+      return integrationDisconnectedResult('Whoop', { userId, startDate, endDate })
+    }
 
     throw error
   }
