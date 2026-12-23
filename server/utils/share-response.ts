@@ -30,30 +30,6 @@ export function sanitizeSharedNutrition(nutrition: Record<string, unknown>) {
   return safe
 }
 
-export function sanitizeSharedPlannedWorkout(
-  workout: Record<string, unknown>,
-  accessMode?: string | null
-) {
-  const { userId: _userId, ...rest } = workout
-  const mode = resolveShareTokenAccessMode(accessMode)
-
-  if (mode === 'FULL') {
-    return rest
-  }
-
-  const {
-    structuredWorkout: _structuredWorkout,
-    description: _description,
-    shareToken: _shareToken,
-    ...preview
-  } = rest
-
-  return {
-    ...preview,
-    previewMode: true
-  }
-}
-
 const SHARED_WELLNESS_FIELDS = [
   'id',
   'date',
@@ -159,6 +135,48 @@ function sanitizeSharedPlanGoal(goal: unknown) {
   if (!goal || typeof goal !== 'object') return null
   const { title } = goal as Record<string, unknown>
   return title === undefined ? null : { title }
+}
+
+/** The nested context the shared planned-workout page shows: week, block and goal title. */
+function sanitizeSharedWorkoutContext(trainingWeek: unknown) {
+  if (!trainingWeek || typeof trainingWeek !== 'object') return null
+  const week = trainingWeek as Record<string, any>
+  const block = week.block
+  return {
+    ...pickFields(week, ['weekNumber', 'focus']),
+    block: block
+      ? {
+          ...pickFields(block, ['name', 'primaryFocus']),
+          plan: block.plan ? { goal: sanitizeSharedPlanGoal(block.plan.goal) } : null
+        }
+      : null
+  }
+}
+
+export function sanitizeSharedPlannedWorkout(
+  workout: Record<string, unknown>,
+  accessMode?: string | null
+) {
+  const shared = sanitizeSharedPlanWorkout(workout)
+  if ('trainingWeek' in workout) {
+    shared.trainingWeek = sanitizeSharedWorkoutContext(workout.trainingWeek)
+  }
+
+  if (resolveShareTokenAccessMode(accessMode) === 'FULL') {
+    return shared
+  }
+
+  const {
+    structuredWorkout: _structuredWorkout,
+    description: _description,
+    shareToken: _shareToken,
+    ...preview
+  } = shared
+
+  return {
+    ...preview,
+    previewMode: true
+  }
 }
 
 const SHARED_TRAINING_PLAN_FIELDS = [

@@ -1,7 +1,11 @@
 import { z } from 'zod/v3'
 import { sendEmail } from '../../utils/email'
 import { prisma } from '../../utils/db'
-import { resolveAthletePublicProfile, resolveCoachPublicProfile } from '../../utils/public-presence'
+import {
+  canViewPublicPage,
+  resolveAthletePublicProfile,
+  resolveCoachPublicProfile
+} from '../../utils/public-presence'
 
 const contactRequestSchema = z.object({
   role: z.enum(['coach', 'athlete']),
@@ -79,6 +83,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       name: true,
       email: true,
+      visibility: true,
       coachProfileEnabled: true,
       coachProfileSlug: true,
       coachPublicPage: true,
@@ -88,7 +93,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user)) {
     throw createError({ statusCode: 404, message: 'Public profile not found.' })
   }
 

@@ -68,3 +68,64 @@ describe('share-response sanitizers', () => {
     })
   })
 })
+
+describe('sanitizeSharedPlannedWorkout allowlist (CW-821)', () => {
+  const secret = 'private-sentinel'
+  // Every level carries private columns and one that does not exist yet.
+  const extra = {
+    userId: secret,
+    coachNotes: secret,
+    athleteNotes: secret,
+    customInstructions: secret,
+    rawJson: { secret },
+    createdFromSettingsSnapshot: { secret },
+    lastGenerationSettingsSnapshot: { secret },
+    lastGenerationContext: { secret },
+    aiContext: secret,
+    futureColumn: secret
+  }
+  const workout = {
+    ...extra,
+    id: 'planned-1',
+    title: 'Tempo Run',
+    description: 'Run steady',
+    structuredWorkout: { steps: [] },
+    shareToken: 'token',
+    trainingWeek: {
+      ...extra,
+      weekNumber: 3,
+      focus: 'Threshold',
+      block: {
+        ...extra,
+        name: 'Build',
+        primaryFocus: 'Speed',
+        plan: { ...extra, goal: { ...extra, title: 'Spring 10k', description: secret } }
+      }
+    }
+  }
+  const context = {
+    weekNumber: 3,
+    focus: 'Threshold',
+    block: { name: 'Build', primaryFocus: 'Speed', plan: { goal: { title: 'Spring 10k' } } }
+  }
+
+  it('returns only the allowed fields in full mode', () => {
+    expect(sanitizeSharedPlannedWorkout(workout, 'FULL')).toStrictEqual({
+      id: 'planned-1',
+      title: 'Tempo Run',
+      description: 'Run steady',
+      structuredWorkout: { steps: [] },
+      shareToken: 'token',
+      trainingWeek: context
+    })
+  })
+
+  it('returns only the allowed fields in preview mode', () => {
+    expect(sanitizeSharedPlannedWorkout(workout, 'PREVIEW')).toStrictEqual({
+      id: 'planned-1',
+      title: 'Tempo Run',
+      trainingWeek: context,
+      previewMode: true
+    })
+  })
+})

@@ -1,7 +1,7 @@
 import { getServerSession } from '#auth'
 import { prisma } from '../../../utils/db'
 import type { AthletePublicSectionType } from '../../../../shared/public-presence'
-import { resolveAthletePublicProfile } from '../../../utils/public-presence'
+import { canViewPublicPage, resolveAthletePublicProfile } from '../../../utils/public-presence'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')
@@ -22,11 +22,12 @@ export default defineEventHandler(async (event) => {
       image: true,
       athleteProfileEnabled: true,
       athleteProfileSlug: true,
-      athletePublicPage: true
+      athletePublicPage: true,
+      visibility: true
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Athlete profile not found.' })
   }
 
@@ -37,6 +38,8 @@ export default defineEventHandler(async (event) => {
   const isVisible = (type: AthletePublicSectionType) =>
     sections.some((section) => section.type === type)
 
+  const showsLinks = isVisible('socials') || isVisible('links')
+
   return {
     ownerId: user.id,
     author: {
@@ -45,6 +48,12 @@ export default defineEventHandler(async (event) => {
     },
     profile: {
       ...profile,
+      settings: {
+        ...profile.settings,
+        bio: isVisible('story') ? profile.settings.bio : null,
+        socialLinks: showsLinks ? profile.settings.socialLinks : [],
+        websiteUrl: showsLinks ? profile.settings.websiteUrl : null
+      },
       sections,
       // Section content is stored beside the sections, so hidden sections need it removed too.
       // The cover image belongs to the hero, which is always visible.

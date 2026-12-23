@@ -19,8 +19,8 @@ export default defineEventHandler(async (event) => {
     publicLocation: profile.settings.location,
     publicWebsiteUrl: profile.settings.websiteUrl,
     publicSocialLinks: toPrismaNullableJsonValue(profile.settings.socialLinks),
-    publicCoachingBrand: profile.settings.coachingBrand,
-    visibility: profile.settings.visibility
+    publicCoachingBrand: profile.settings.coachingBrand
+    // Not visibility: the form echoes what it loaded. The owner changes it through /api/profile.
   }
 
   try {

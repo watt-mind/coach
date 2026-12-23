@@ -65,129 +65,134 @@
 
       <div class="grid gap-0 xl:grid-cols-[minmax(0,1.4fr)_420px]">
         <div class="p-4 sm:p-8">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                Training Plan Sample Week
+          <template v-if="plan.sampleWeeks?.length">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                  Training Plan Sample Week
+                </div>
+                <h4 class="mt-2 text-xl font-black tracking-tight text-white">
+                  {{
+                    selectedWeek(plan)?.focus ||
+                    `Sample Workouts - Week ${selectedWeek(plan)?.weekNumber || ''}`
+                  }}
+                </h4>
               </div>
-              <h4 class="mt-2 text-xl font-black tracking-tight text-white">
+              <div class="text-sm text-slate-400">
                 {{
-                  selectedWeek(plan)?.focus ||
-                  `Sample Workouts - Week ${selectedWeek(plan)?.weekNumber || ''}`
+                  selectedWeek(plan)?.workouts?.filter((workout: any) => workout.durationSec > 0)
+                    .length || 0
                 }}
-              </h4>
+                active sessions
+              </div>
             </div>
-            <div class="text-sm text-slate-400">
-              {{
-                selectedWeek(plan)?.workouts?.filter((workout: any) => workout.durationSec > 0)
-                  .length || 0
-              }}
-              active sessions
-            </div>
-          </div>
 
-          <div v-if="plan.sampleWeeks?.length" class="mt-5 flex flex-wrap gap-2">
-            <button
-              v-for="week in plan.sampleWeeks"
-              :key="week.id"
-              class="rounded-full border px-4 py-2 text-sm font-semibold transition"
-              :class="
-                selectedWeekIdMap[plan.id] === week.id
-                  ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200'
-                  : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:text-white'
-              "
-              @click="
-                () => {
-                  selectedWeekIdMap[plan.id] = week.id
-                }
-              "
-            >
-              Week {{ week.weekNumber }}
-            </button>
-          </div>
-
-          <div class="mt-6 grid gap-4">
-            <div
-              class="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible sm:pb-0"
-            >
+            <div class="mt-5 flex flex-wrap gap-2">
               <button
-                v-for="day in buildDayPreview(selectedWeek(plan))"
-                :key="`${plan.id}-${day.dayIndex}`"
-                class="min-w-[64px] shrink-0 rounded-xl border px-2 py-3 text-center transition sm:min-w-0 sm:rounded-2xl sm:px-3 sm:py-4"
+                v-for="week in plan.sampleWeeks"
+                :key="week.id"
+                class="rounded-full border px-4 py-2 text-sm font-semibold transition"
                 :class="
-                  selectedDayMap[plan.id] === day.dayIndex
-                    ? 'border-emerald-400/50 bg-emerald-400/10 text-white'
-                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20'
+                  selectedWeekIdMap[plan.id] === week.id
+                    ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:text-white'
                 "
                 @click="
                   () => {
-                    selectedDayMap[plan.id] = day.dayIndex
+                    selectedWeekIdMap[plan.id] = week.id
                   }
                 "
               >
-                <div class="text-[11px] font-black uppercase tracking-[0.18em]">
-                  {{ day.label }}
-                </div>
-                <div
-                  class="mx-auto mt-3 h-2.5 w-2.5 rounded-full"
-                  :class="day.workout ? 'bg-emerald-300' : 'bg-slate-600'"
-                />
+                Week {{ week.weekNumber }}
               </button>
             </div>
 
-            <div
-              class="rounded-[1.3rem] border border-white/10 bg-white/5 p-4 sm:rounded-[1.5rem] sm:p-5"
-            >
+            <div class="mt-6 grid gap-4">
               <div
-                v-if="selectedWorkout(plan)"
-                class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
+                class="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible sm:pb-0"
               >
-                <div class="space-y-3">
-                  <div class="flex items-center gap-3">
-                    <div
-                      class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"
-                    >
-                      <UIcon :name="getWorkoutIcon(selectedWorkout(plan)?.type)" class="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
-                        {{ dayLabel(selectedWorkout(plan)?.dayIndex) }}
-                      </div>
-                      <div class="text-2xl font-black tracking-tight text-white">
-                        {{ selectedWorkout(plan)?.title }}
-                      </div>
-                    </div>
+                <button
+                  v-for="day in buildDayPreview(selectedWeek(plan))"
+                  :key="`${plan.id}-${day.dayIndex}`"
+                  class="min-w-[64px] shrink-0 rounded-xl border px-2 py-3 text-center transition sm:min-w-0 sm:rounded-2xl sm:px-3 sm:py-4"
+                  :class="
+                    selectedDayMap[plan.id] === day.dayIndex
+                      ? 'border-emerald-400/50 bg-emerald-400/10 text-white'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20'
+                  "
+                  @click="
+                    () => {
+                      selectedDayMap[plan.id] = day.dayIndex
+                    }
+                  "
+                >
+                  <div class="text-[11px] font-black uppercase tracking-[0.18em]">
+                    {{ day.label }}
                   </div>
-                  <div class="flex flex-wrap gap-2 text-sm text-slate-300">
-                    <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-                      {{ selectedWorkout(plan)?.type || 'Workout' }}
-                    </span>
-                    <span
-                      v-if="selectedWorkout(plan)?.durationSec"
-                      class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
-                    >
-                      {{ formatDuration(selectedWorkout(plan)?.durationSec) }}
-                    </span>
-                    <span
-                      v-if="selectedWorkout(plan)?.tss"
-                      class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
-                    >
-                      {{ Math.round(selectedWorkout(plan)?.tss) }} TSS
-                    </span>
-                  </div>
-                </div>
-                <div class="text-sm text-slate-400">
-                  {{ selectedWeek(plan)?.blockName || 'Sample week' }}
-                </div>
+                  <div
+                    class="mx-auto mt-3 h-2.5 w-2.5 rounded-full"
+                    :class="day.workout ? 'bg-emerald-300' : 'bg-slate-600'"
+                  />
+                </button>
               </div>
-              <div v-else class="space-y-2">
-                <div class="text-2xl font-black tracking-tight text-white">Recovery day</div>
-                <div class="text-sm text-slate-400">
-                  No structured workout scheduled for this day in the sample week.
+
+              <div
+                class="rounded-[1.3rem] border border-white/10 bg-white/5 p-4 sm:rounded-[1.5rem] sm:p-5"
+              >
+                <div
+                  v-if="selectedWorkout(plan)"
+                  class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
+                >
+                  <div class="space-y-3">
+                    <div class="flex items-center gap-3">
+                      <div
+                        class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"
+                      >
+                        <UIcon
+                          :name="getWorkoutIcon(selectedWorkout(plan)?.type)"
+                          class="h-6 w-6"
+                        />
+                      </div>
+                      <div>
+                        <div class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
+                          {{ dayLabel(selectedWorkout(plan)?.dayIndex) }}
+                        </div>
+                        <div class="text-2xl font-black tracking-tight text-white">
+                          {{ selectedWorkout(plan)?.title }}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-sm text-slate-300">
+                      <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+                        {{ selectedWorkout(plan)?.type || 'Workout' }}
+                      </span>
+                      <span
+                        v-if="selectedWorkout(plan)?.durationSec"
+                        class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
+                      >
+                        {{ formatDuration(selectedWorkout(plan)?.durationSec) }}
+                      </span>
+                      <span
+                        v-if="selectedWorkout(plan)?.tss"
+                        class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
+                      >
+                        {{ Math.round(selectedWorkout(plan)?.tss) }} TSS
+                      </span>
+                    </div>
+                  </div>
+                  <div class="text-sm text-slate-400">
+                    {{ selectedWeek(plan)?.blockName || 'Sample week' }}
+                  </div>
+                </div>
+                <div v-else class="space-y-2">
+                  <div class="text-2xl font-black tracking-tight text-white">Recovery day</div>
+                  <div class="text-sm text-slate-400">
+                    No structured workout scheduled for this day in the sample week.
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </template>
 
           <div class="mt-8 space-y-4">
             <div class="text-2xl font-black tracking-tight text-white">Stats</div>

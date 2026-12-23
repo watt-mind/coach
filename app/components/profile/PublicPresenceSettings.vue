@@ -17,6 +17,28 @@
         </template>
 
         <div class="space-y-4">
+          <UAlert
+            v-if="coachProfile.settings.enabled && !isProfilePublic"
+            color="warning"
+            variant="soft"
+            icon="i-heroicons-eye-slash"
+            :title="t('public_presence_offline_title', 'This page is offline')"
+            :description="
+              t(
+                'public_presence_offline_description',
+                'Visitors cannot open it until your profile visibility is Public. Private and Followers Only keep it visible to you alone. This setting applies to both your coach and athlete pages.'
+              )
+            "
+            :actions="[
+              {
+                label: t('public_presence_offline_action', 'Set visibility to Public'),
+                color: 'warning',
+                loading: savingVisibility,
+                onClick: () => void makeProfilePublic()
+              }
+            ]"
+          />
+
           <UFormField label="Enable coach page">
             <USwitch v-model="coachProfile.settings.enabled" />
           </UFormField>
@@ -404,6 +426,28 @@
         </template>
 
         <div class="space-y-4">
+          <UAlert
+            v-if="athleteProfile.settings.enabled && !isProfilePublic"
+            color="warning"
+            variant="soft"
+            icon="i-heroicons-eye-slash"
+            :title="t('public_presence_offline_title', 'This page is offline')"
+            :description="
+              t(
+                'public_presence_offline_description',
+                'Visitors cannot open it until your profile visibility is Public. Private and Followers Only keep it visible to you alone. This setting applies to both your coach and athlete pages.'
+              )
+            "
+            :actions="[
+              {
+                label: t('public_presence_offline_action', 'Set visibility to Public'),
+                color: 'warning',
+                loading: savingVisibility,
+                onClick: () => void makeProfilePublic()
+              }
+            ]"
+          />
+
           <UFormField label="Enable athlete page">
             <USwitch v-model="athleteProfile.settings.enabled" />
           </UFormField>
@@ -530,6 +574,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     buildDefaultAthletePublicProfile,
     buildDefaultCoachPublicProfile,
@@ -548,6 +593,8 @@
   import PublicRichTextEditor from '~/components/public/PublicRichTextEditor.vue'
 
   const toast = useToast()
+  const { t } = useTranslate('profile')
+  const emit = defineEmits<{ 'visibility-changed': [visibility: 'Public'] }>()
 
   const coachProfile = ref(buildDefaultCoachPublicProfile())
   const athleteProfile = ref(buildDefaultAthletePublicProfile())
@@ -685,6 +732,32 @@
   const athleteEditUrl = computed(() =>
     athletePreviewUrl.value ? `${athletePreviewUrl.value}?edit=1` : undefined
   )
+
+  // Account-wide, so both drafts carry the same value.
+  const isProfilePublic = computed(() => coachProfile.value.settings.visibility === 'Public')
+  const savingVisibility = ref(false)
+
+  async function makeProfilePublic() {
+    savingVisibility.value = true
+    try {
+      await $fetch<any, string & {}>('/api/profile', {
+        method: 'PATCH',
+        body: { visibility: 'Public' }
+      })
+      // Set in place: reloading the drafts would drop unsaved edits.
+      coachProfile.value.settings.visibility = 'Public'
+      athleteProfile.value.settings.visibility = 'Public'
+      emit('visibility-changed', 'Public')
+    } catch (error: any) {
+      toast.add({
+        title: t.value('public_presence_visibility_error', 'Could not change visibility'),
+        description: formatPublicPresenceApiError(error, ''),
+        color: 'error'
+      })
+    } finally {
+      savingVisibility.value = false
+    }
+  }
 
   function makeId(prefix: string) {
     return `${prefix}-${Math.random().toString(36).slice(2, 10)}`

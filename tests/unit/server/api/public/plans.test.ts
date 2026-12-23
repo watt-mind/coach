@@ -39,6 +39,8 @@ function makeUser() {
   return {
     name: 'Coach Jane',
     image: null,
+    visibility: 'Public',
+    coachProfileEnabled: true,
     publicAuthorSlug: 'coach-jane',
     publicDisplayName: 'Coach Jane',
     publicBio: 'Helps first-time marathoners.',

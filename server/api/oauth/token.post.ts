@@ -46,6 +46,13 @@ export default defineEventHandler(async (event) => {
       return sendOAuthError(event, 'invalid_grant', 'Redirect URI mismatch')
     }
 
+    if (
+      app.isPublicClient &&
+      (!authCode.codeChallenge || authCode.codeChallengeMethod !== 'S256')
+    ) {
+      return sendOAuthError(event, 'invalid_grant', 'S256 PKCE is required for public clients')
+    }
+
     const isMcpCode = !!authCode.resource
 
     if (client_secret) {

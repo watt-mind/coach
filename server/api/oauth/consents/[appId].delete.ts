@@ -1,5 +1,5 @@
-import { prisma } from '../../../utils/db'
 import { getEffectiveUserId } from '../../../utils/coaching'
+import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { logAction } from '../../../utils/audit'
 
 defineRouteMeta({
@@ -23,34 +23,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing appId' })
   }
 
-  try {
-    await prisma.oAuthConsent.delete({
-      where: {
-        userId_appId: {
-          userId,
-          appId
-        }
-      }
-    })
-
-    // Also delete associated tokens
-    await prisma.oAuthToken.deleteMany({
-      where: {
-        userId,
-        appId
-      }
-    })
-
-    await logAction({
-      userId,
-      action: 'OAUTH_ACCESS_REVOKED',
-      resourceType: 'OAuthApp',
-      resourceId: appId,
-      event
-    })
-
-    return { success: true }
-  } catch (error) {
+  const hadConsent = await oauthRepository.revokeAppAccess(userId, appId)
+  if (!hadConsent) {
     throw createError({ statusCode: 404, message: 'Access record not found' })
   }
+
+  await logAction({
+    userId,
+    action: 'OAUTH_ACCESS_REVOKED',
+    resourceType: 'OAuthApp',
+    resourceId: appId,
+    event
+  })
+
+  return { success: true }
 })

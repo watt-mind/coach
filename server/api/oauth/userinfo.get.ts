@@ -1,6 +1,11 @@
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
 import { prisma } from '../../utils/db'
 
+// Apps created before this date receive email without `profile:read`. The warning below
+// shows which apps still rely on that, so the exception can be removed later.
+const EMAIL_SCOPE_CUTOFF = new Date('2026-12-25T00:00:00.000Z')
+const warnedAppIds = new Set<string>()
+
 defineRouteMeta({
   openAPI: {
     tags: ['OAuth'],
@@ -17,7 +22,10 @@ defineRouteMeta({
               properties: {
                 sub: { type: 'string' },
                 name: { type: 'string' },
-                email: { type: 'string' },
+                email: {
+                  type: 'string',
+                  description: 'Requires the profile:read scope.'
+                },
                 image: { type: 'string' },
                 ftp: { type: 'integer' }
               }
@@ -64,14 +72,20 @@ export default defineEventHandler(async (event) => {
   const userInfo: any = {
     sub: user.id,
     name: user.name,
-    email: user.email,
     picture: user.image
   }
 
   // Conditional fields based on scopes
   if (token.scopes.includes('profile:read')) {
+    userInfo.email = user.email
     userInfo.ftp = user.ftp
     userInfo.weight = user.weight
+  } else if (token.app.createdAt < EMAIL_SCOPE_CUTOFF) {
+    userInfo.email = user.email
+    if (!warnedAppIds.has(token.appId)) {
+      warnedAppIds.add(token.appId)
+      console.warn('[OAuth] userinfo returned email without profile:read', { appId: token.appId })
+    }
   }
 
   return userInfo

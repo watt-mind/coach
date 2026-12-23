@@ -1,6 +1,7 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { isMcpResourceRequest } from '../../utils/oauth/resource'
+import { isRedirectUriAllowed } from '../../utils/oauth/mcp-dcr'
 import { issueAuthorizationCodeRedirect } from '../../utils/oauth/issue-authorization-code'
 
 function normalizeBodyValue(value: unknown) {
@@ -75,7 +76,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid client_id.' })
   }
 
-  if (!app.redirectUris.includes(redirect_uri)) {
+  if (!isRedirectUriAllowed(app, redirect_uri)) {
     throw createError({
       statusCode: 400,
       message:

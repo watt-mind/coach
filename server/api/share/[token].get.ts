@@ -110,14 +110,14 @@ export default defineEventHandler(async (event) => {
       where: { id: shareToken.resourceId },
       include: {
         trainingWeek: {
-          include: {
+          select: {
+            weekNumber: true,
+            focus: true,
             block: {
-              include: {
-                plan: {
-                  include: {
-                    goal: true
-                  }
-                }
+              select: {
+                name: true,
+                primaryFocus: true,
+                plan: { select: { goal: { select: { title: true } } } }
               }
             }
           }

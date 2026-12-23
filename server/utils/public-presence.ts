@@ -705,6 +705,26 @@ export function parseStoredAthletePublicProfile(input: unknown) {
   }
 }
 
+/**
+ * A switched-on public page is readable by others only while profile visibility is `Public`.
+ * Followers Only and an empty value count as Private. The signed-in owner always sees their own.
+ */
+export function canViewPublicPage(
+  owner: { id: string; visibility?: string | null },
+  viewerId?: string | null
+) {
+  return owner.visibility === 'Public' || (Boolean(viewerId) && owner.id === viewerId)
+}
+
+// Visibility belongs to the user; the copy stored with a page can be out of date.
+function userVisibility(user: Record<string, any>) {
+  if (user.visibility === undefined) return {}
+  return {
+    visibility:
+      PUBLIC_PROFILE_VISIBILITY_OPTIONS.find((option) => option === user.visibility) ?? 'Private'
+  }
+}
+
 export function buildCoachProfileFromLegacy(user: Record<string, any>) {
   const base = buildDefaultCoachPublicProfile()
   base.settings.enabled = Boolean(user.coachProfileEnabled ?? user.publicAuthorSlug)
@@ -733,7 +753,8 @@ export function resolveCoachPublicProfile(user: Record<string, any>) {
       ),
       slug: normalizePublicSlug(
         user.coachProfileSlug || stored.settings.slug || legacy.settings.slug
-      )
+      ),
+      ...userVisibility(user)
     }
   })
 }
@@ -745,7 +766,8 @@ export function resolveAthletePublicProfile(user: Record<string, any>) {
     settings: {
       ...base.settings,
       enabled: Boolean(user.athleteProfileEnabled ?? base.settings.enabled),
-      slug: normalizePublicSlug(user.athleteProfileSlug || base.settings.slug)
+      slug: normalizePublicSlug(user.athleteProfileSlug || base.settings.slug),
+      ...userVisibility(user)
     }
   })
 }

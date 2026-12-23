@@ -84,6 +84,9 @@ export default defineEventHandler(async (event) => {
 
   const annotated = templates.map((template: any) => ({
     ...template,
+    ...(ownerIds.includes(template.userId) || teamIds.includes(template.teamId)
+      ? {}
+      : { goalId: null, coachNotes: null, athleteNotes: null, customInstructions: null }),
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),

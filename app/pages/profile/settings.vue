@@ -112,7 +112,10 @@
             @saved="handleNutritionSaved"
           />
 
-          <ProfilePublicPresenceSettings v-if="activeTab === 'public-author'" />
+          <ProfilePublicPresenceSettings
+            v-if="activeTab === 'public-author'"
+            @visibility-changed="(visibility) => (profile.visibility = visibility)"
+          />
 
           <ProfileCommunicationSettings v-if="activeTab === 'communication'" />
         </div>

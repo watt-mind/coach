@@ -454,5 +454,9 @@
   "zones_header_min": "Min ({unit})",
   "zones_header_name": "Zonenname",
   "zones_title_hr": "Herzfrequenzzonen",
-  "zones_title_power": "Leistungszonen"
+  "zones_title_power": "Leistungszonen",
+  "public_presence_offline_title": "Diese Seite ist offline",
+  "public_presence_offline_description": "Besucher können sie erst öffnen, wenn die Sichtbarkeit deines Profils auf Öffentlich steht. Bei Privat oder Nur Follower siehst nur du sie. Die Einstellung gilt für deine Coach- und deine Athletenseite.",
+  "public_presence_offline_action": "Sichtbarkeit auf Öffentlich setzen",
+  "public_presence_visibility_error": "Sichtbarkeit konnte nicht geändert werden"
 }

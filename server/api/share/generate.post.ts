@@ -1,8 +1,18 @@
-import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
+
+// Sharing a resource needs the scope that its read endpoint requires.
+const SHARE_SCOPES = new Map([
+  ['WORKOUT', 'workout:read'],
+  ['PLANNED_WORKOUT', 'workout:read'],
+  ['NUTRITION', 'nutrition:read'],
+  ['WELLNESS', 'health:read'],
+  ['CHAT_ROOM', 'chat:read'],
+  ['REPORT', 'profile:read'],
+  ['TRAINING_PLAN', 'plan:read']
+])
 
 defineRouteMeta({
   openAPI: {
@@ -35,7 +45,8 @@ defineRouteMeta({
               },
               forceNew: {
                 type: 'boolean',
-                description: 'Force a new token instead of reusing the latest active token.'
+                description:
+                  'Apply expiresIn to every active link of this resource and return the latest one. A new link is created only when none is active.'
               }
             }
           }
@@ -57,7 +68,9 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Missing or unknown resource type' },
       401: { description: 'Unauthorized' },
+      403: { description: 'Insufficient scope' },
       404: { description: 'Resource not found' }
     }
   }
@@ -70,8 +83,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing resourceType or resourceId' })
   }
 
-  const authScope = resourceType === 'NUTRITION' ? ['nutrition:read'] : ['workout:read']
-  const user = await requireAuth(event, authScope)
+  const requiredScope = SHARE_SCOPES.get(resourceType)
+  if (!requiredScope) {
+    throw createError({ statusCode: 400, message: 'Unknown resourceType' })
+  }
+
+  const user = await requireAuth(event, [requiredScope])
   const userId = user.id
 
   // Verify resource existence and ownership
@@ -124,31 +141,36 @@ export default defineEventHandler(async (event) => {
         : defaultExpirySeconds
   const now = new Date()
 
-  // Reuse existing active token for this resource.
-  let shareToken = null
-  if (!forceNew) {
+  const expiresAt =
+    normalizedExpiresIn === null ? null : new Date(now.getTime() + normalizedExpiresIn * 1000)
+  const accessMode = resourceType === 'TRAINING_PLAN' ? 'FULL' : 'PREVIEW'
+  const active = {
+    userId,
+    resourceType,
+    resourceId,
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+  }
+
+  let shareToken
+  if (forceNew) {
+    // The expiry is a setting of the resource's link: links already sent keep their
+    // address and follow the new expiry.
+    const where = { ...active, accessMode }
+    shareToken = await prisma.$transaction(async (tx) => {
+      await tx.shareToken.updateMany({ where, data: { expiresAt } })
+      return tx.shareToken.findFirst({ where, orderBy: { createdAt: 'desc' } })
+    })
+  } else {
+    // Reuse existing active token for this resource.
     shareToken = await prisma.shareToken.findFirst({
-      where: {
-        userId,
-        resourceType,
-        resourceId,
-        ...(resourceType === 'TRAINING_PLAN' ? { accessMode: 'FULL' } : {}),
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
-      },
+      where: { ...active, ...(resourceType === 'TRAINING_PLAN' ? { accessMode } : {}) },
       orderBy: { createdAt: 'desc' }
     })
   }
 
   if (!shareToken) {
     shareToken = await prisma.shareToken.create({
-      data: {
-        userId,
-        resourceType,
-        resourceId,
-        accessMode: resourceType === 'TRAINING_PLAN' ? 'FULL' : 'PREVIEW',
-        expiresAt:
-          normalizedExpiresIn === null ? null : new Date(now.getTime() + normalizedExpiresIn * 1000)
-      }
+      data: { userId, resourceType, resourceId, accessMode, expiresAt }
     })
   }
 

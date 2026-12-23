@@ -454,5 +454,9 @@
   "zones_header_min": "Мин ({unit})",
   "zones_header_name": "Название зоны",
   "zones_title_hr": "Зоны частоты сердечных сокращений",
-  "zones_title_power": "Зоны мощности"
+  "zones_title_power": "Зоны мощности",
+  "public_presence_offline_title": "Эта страница недоступна",
+  "public_presence_offline_description": "Посетители не смогут открыть её, пока видимость профиля не станет «Публичный». В режимах «Приватный» и «Только подписчики» страницу видите только вы. Настройка действует и для страницы тренера, и для страницы спортсмена.",
+  "public_presence_offline_action": "Сделать профиль публичным",
+  "public_presence_visibility_error": "Не удалось изменить видимость"
 }

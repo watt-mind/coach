@@ -454,5 +454,9 @@
   "zones_header_min": "Mínimo ({unit})",
   "zones_header_name": "Nombre de la zona",
   "zones_title_hr": "Zonas de frecuencia cardíaca",
-  "zones_title_power": "Zonas de poder"
+  "zones_title_power": "Zonas de poder",
+  "public_presence_offline_title": "Esta página no está en línea",
+  "public_presence_offline_description": "Los visitantes no podrán abrirla hasta que la visibilidad de tu perfil sea Pública. Con Privado o Solo seguidores solo la ves tú. Este ajuste se aplica tanto a tu página de entrenador como a la de atleta.",
+  "public_presence_offline_action": "Cambiar la visibilidad a Pública",
+  "public_presence_visibility_error": "No se pudo cambiar la visibilidad"
 }

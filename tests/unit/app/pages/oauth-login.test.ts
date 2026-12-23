@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import OAuthLoginPage from '../../../../app/pages/oauth/login.vue'
 
-const { navigateToMock, signInMock } = vi.hoisted(() => ({
+const { navigateToMock, signInMock, routeQuery } = vi.hoisted(() => ({
+  routeQuery: {} as Record<string, unknown>,
   navigateToMock: vi.fn(),
   signInMock: vi.fn()
 }))
@@ -28,7 +29,7 @@ mockNuxtImport('useAuth', () => () => ({
   }),
   signIn: signInMock
 }))
-mockNuxtImport('useRoute', () => () => ({ query: { callbackUrl } }))
+mockNuxtImport('useRoute', () => () => ({ query: routeQuery }))
 
 const UButtonStub = defineComponent({
   name: 'UButton',
@@ -60,6 +61,7 @@ async function mountPage() {
 describe('OAuth login existing-account continuation (CW-734)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeQuery.callbackUrl = callbackUrl
     vi.stubGlobal(
       '$fetch',
       vi.fn().mockResolvedValue({ name: 'Coach Watts Mobile', logoUrl: null })
@@ -83,5 +85,52 @@ describe('OAuth login existing-account continuation (CW-734)', () => {
     expect(navigateToMock).toHaveBeenCalledTimes(1)
     expect(navigateToMock).toHaveBeenCalledWith(callbackUrl, { external: true })
     expect(signInMock).not.toHaveBeenCalled()
+  })
+
+  async function click(label: string) {
+    const wrapper = await mountPage()
+    const button = wrapper
+      .findAllComponents(UButtonStub)
+      .find((candidate) => candidate.text().includes(label))
+    await button!.trigger('click')
+    await flushPromises()
+  }
+
+  it.each([
+    'https://other.example',
+    '//other.example',
+    '/\\other.example',
+    '/\t/other.example',
+    ['https://other.example', callbackUrl]
+  ])('uses the dashboard instead of the callback %j', async (value) => {
+    routeQuery.callbackUrl = value
+
+    await click('Continue with this account')
+    expect(navigateToMock).toHaveBeenCalledWith('/dashboard', { external: true })
+
+    await click('Sign in with Google')
+    expect(signInMock).toHaveBeenCalledWith(
+      'google',
+      expect.objectContaining({ callbackUrl: '/dashboard' })
+    )
+  })
+
+  it.each([
+    [callbackUrl, callbackUrl],
+    [callbackUrl.replace('/api', ''), callbackUrl.replace('/api', '')],
+    [[callbackUrl, '/settings'], callbackUrl]
+  ])('passes the relative callback %j on unchanged', async (value, expected) => {
+    routeQuery.callbackUrl = value
+
+    await click('Sign in with Google')
+    expect(signInMock).toHaveBeenCalledWith(
+      'google',
+      expect.objectContaining({ callbackUrl: expected })
+    )
+  })
+
+  it('returns a cancellation to the authorize endpoint', async () => {
+    await click('Cancel')
+    expect(navigateToMock).toHaveBeenCalledWith(`${callbackUrl}&action=deny`, { external: true })
   })
 })

@@ -19,6 +19,12 @@ export function sanitizeCallbackUrl(
   const raw = normalizeCallbackParam(callbackUrl)
   if (!raw) return fallback
 
+  // Browsers drop tabs and line breaks inside URLs, so the checks below would not see
+  // the address that is actually opened.
+  if (/\p{Cc}/u.test(raw)) {
+    return fallback
+  }
+
   const trimmed = raw.trim()
   if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
     return fallback

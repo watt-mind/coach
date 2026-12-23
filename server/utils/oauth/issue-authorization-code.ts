@@ -5,7 +5,7 @@ import { parseScopeString, validateMcpOAuthScopes, validateRestOAuthScopes } fro
 import { assertMcpResource, isMcpResourceRequest } from './resource'
 
 export type IssueAuthorizationCodeInput = {
-  app: Pick<OAuthApp, 'id'>
+  app: Pick<OAuthApp, 'id' | 'isPublicClient'>
   userId: string
   redirectUri: string
   scope?: string
@@ -35,6 +35,19 @@ export async function issueAuthorizationCodeRedirect(
       throw createError({
         statusCode: 400,
         message: 'Only S256 PKCE is supported for MCP authorization.'
+      })
+    }
+  } else if (input.app.isPublicClient) {
+    if (!input.codeChallenge) {
+      throw createError({
+        statusCode: 400,
+        message: 'PKCE code_challenge is required for public clients.'
+      })
+    }
+    if (input.codeChallengeMethod && input.codeChallengeMethod !== 'S256') {
+      throw createError({
+        statusCode: 400,
+        message: 'Only S256 PKCE is supported for public clients.'
       })
     }
   }

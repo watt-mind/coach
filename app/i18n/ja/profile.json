@@ -454,5 +454,9 @@
   "zones_header_min": "最小 ({unit})",
   "zones_header_name": "ゾーン名",
   "zones_title_hr": "心拍数ゾーン",
-  "zones_title_power": "パワーゾーン"
+  "zones_title_power": "パワーゾーン",
+  "public_presence_offline_title": "このページは非公開の状態です",
+  "public_presence_offline_description": "プロフィールの公開範囲が「公開」になるまで、訪問者はこのページを開けません。「非公開」と「フォロワーのみ」では、あなただけが閲覧できます。この設定はコーチページとアスリートページの両方に適用されます。",
+  "public_presence_offline_action": "公開範囲を「公開」にする",
+  "public_presence_visibility_error": "公開範囲を変更できませんでした"
 }

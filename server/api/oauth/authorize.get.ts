@@ -2,6 +2,7 @@ import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
 import { parseScopeString, validateMcpOAuthScopes } from '../../utils/oauth/scopes'
 import { assertMcpResource, isMcpResourceRequest } from '../../utils/oauth/resource'
+import { isRedirectUriAllowed } from '../../utils/oauth/mcp-dcr'
 import { issueAuthorizationCodeRedirect } from '../../utils/oauth/issue-authorization-code'
 
 defineRouteMeta({
@@ -61,7 +62,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid client_id.' })
   }
 
-  if (!app.redirectUris.includes(redirectUri)) {
+  if (!isRedirectUriAllowed(app, redirectUri)) {
     throw createError({
       statusCode: 400,
       message:

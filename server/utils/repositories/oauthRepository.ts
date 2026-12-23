@@ -226,6 +226,14 @@ export const oauthRepository = {
     return secret
   },
 
+  async isPublicClient(clientId: string) {
+    const app = await prisma.oAuthApp.findUnique({
+      where: { clientId },
+      select: { isPublicClient: true }
+    })
+    return app?.isPublicClient ?? false
+  },
+
   async verifyClient(clientId: string, clientSecret: string) {
     const app = await prisma.oAuthApp.findUnique({
       where: { clientId }
@@ -304,6 +312,23 @@ export const oauthRepository = {
       if (claimed.count === 0) return null
       return this.createToken(data, tx)
     })
+  },
+
+  /**
+   * Removes everything a user granted to an app. Returns whether a consent existed.
+   */
+  async revokeAppAccess(userId: string, appId: string) {
+    const where = { userId, appId }
+    // Codes go first: redeemAuthCode claims the code row first, so waiting on that
+    // row means the next statement sees the token a concurrent exchange created.
+    // The second token delete does the same for a token that a concurrent refresh rotated in.
+    const [, , , consents] = await prisma.$transaction([
+      prisma.oAuthAuthCode.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
+      prisma.oAuthConsent.deleteMany({ where })
+    ])
+    return consents.count > 0
   },
 
   async createToken(
@@ -465,15 +490,17 @@ export const oauthRepository = {
     })
   },
 
-  async revokeToken(token: string) {
-    const byAccess = await prisma.oAuthToken.findUnique({ where: { accessToken: token } })
-    if (byAccess) {
-      return prisma.oAuthToken.delete({ where: { id: byAccess.id } })
-    }
-    const byRefresh = await prisma.oAuthToken.findUnique({ where: { refreshToken: token } })
-    if (byRefresh) {
-      return prisma.oAuthToken.delete({ where: { id: byRefresh.id } })
-    }
-    return null
+  /**
+   * Revokes an access or refresh token. With a clientId, only a token issued to that
+   * client is revoked.
+   */
+  async revokeToken(token: string, clientId?: string) {
+    const include = { app: { select: { clientId: true } } }
+    const found =
+      (await prisma.oAuthToken.findUnique({ where: { accessToken: token }, include })) ??
+      (await prisma.oAuthToken.findUnique({ where: { refreshToken: token }, include }))
+
+    if (!found || (clientId && found.app.clientId !== clientId)) return null
+    return prisma.oAuthToken.delete({ where: { id: found.id } })
   }
 }

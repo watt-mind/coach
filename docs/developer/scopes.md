@@ -25,6 +25,8 @@ When requesting authorization, you must specify which scopes your application ne
 | `recommendation:read` | Read activity recommendations          | Today recommendation          |
 | `offline_access`      | Long-lived access.                     | Returns a `refresh_token`     |
 
+`GET /api/oauth/userinfo` returns `email` only when the token has `profile:read`. Apps created before 2026-12-25 still receive it without that scope for now; request `profile:read` if you need the email, because this exception will be removed.
+
 ## MCP scopes
 
 These scopes are used by the remote MCP server at `/mcp` (see [mcp-server.md](./mcp-server.md)):

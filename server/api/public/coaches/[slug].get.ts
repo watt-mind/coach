@@ -1,10 +1,12 @@
 import { getServerSession } from '#auth'
+import type { CoachPublicSectionType } from '../../../../shared/public-presence'
 import { prisma } from '../../../utils/db'
 import {
   buildFeaturedPublicPlanPreview,
-  buildPublicPlanSummary
+  buildPublicPlanSummary,
+  getPublicAuthorSummary
 } from '../../../utils/public-plan-response'
-import { resolveCoachPublicProfile } from '../../../utils/public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from '../../../utils/public-presence'
 
 function getVisibleSections(profile: any) {
   return [...(profile.sections || [])]
@@ -24,7 +26,7 @@ export default defineEventHandler(async (event) => {
     where: {
       AND: [
         { OR: [{ coachProfileSlug: slug }, { publicAuthorSlug: slug }] },
-        { OR: [{ coachProfileEnabled: true }, { publicAuthorSlug: { not: null } }] }
+        { coachProfileEnabled: true }
       ]
     },
     select: {
@@ -101,12 +103,29 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user) {
+  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 
   const profile = resolveCoachPublicProfile(user)
-  const plans = user.trainingPlans.map((plan) => buildPublicPlanSummary(plan))
+  const sections = getVisibleSections(profile)
+  const isVisible = (...types: CoachPublicSectionType[]) =>
+    sections.some((section: any) => types.includes(section.type))
+  const showsBio = isVisible('about')
+  const showsLinks = isVisible('socials')
+  // Plan cards repeat the author's details, so they follow the same sections.
+  const hideFromAuthor = <T extends { author: ReturnType<typeof getPublicAuthorSummary> }>(
+    plan: T
+  ) => ({
+    ...plan,
+    author: {
+      ...plan.author,
+      bio: showsBio ? plan.author.bio : null,
+      socialLinks: showsLinks ? plan.author.socialLinks : [],
+      websiteUrl: showsLinks ? plan.author.websiteUrl : null
+    }
+  })
+  const plans = user.trainingPlans.map((plan) => hideFromAuthor(buildPublicPlanSummary(plan)))
   const featuredPlanMeta = [...(profile.settings.featuredPlanMeta || [])].sort(
     (a, b) => a.order - b.order
   )
@@ -115,11 +134,13 @@ export default defineEventHandler(async (event) => {
   const featuredPlans = user.trainingPlans
     .filter((plan) => featuredPlanIds.has(plan.id) || plan.isFeatured)
     .map((plan) =>
-      buildFeaturedPublicPlanPreview(plan, {
-        highlightWeekId: featuredPlanMetaMap.get(plan.id)?.highlightWeekId || null,
-        coachNote: featuredPlanMetaMap.get(plan.id)?.coachNote || null,
-        order: featuredPlanMetaMap.get(plan.id)?.order ?? Number.MAX_SAFE_INTEGER
-      })
+      hideFromAuthor(
+        buildFeaturedPublicPlanPreview(plan, {
+          highlightWeekId: featuredPlanMetaMap.get(plan.id)?.highlightWeekId || null,
+          coachNote: featuredPlanMetaMap.get(plan.id)?.coachNote || null,
+          order: featuredPlanMetaMap.get(plan.id)?.order ?? Number.MAX_SAFE_INTEGER
+        })
+      )
     )
     .sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name))
   const remainingPlans = plans.filter(
@@ -134,7 +155,21 @@ export default defineEventHandler(async (event) => {
     },
     profile: {
       ...profile,
-      sections: getVisibleSections(profile)
+      // Section content is stored beside the sections, so hidden sections need it removed too.
+      // The cover image belongs to the hero, which is always visible.
+      settings: {
+        ...profile.settings,
+        bio: showsBio ? profile.settings.bio : null,
+        socialLinks: showsLinks ? profile.settings.socialLinks : [],
+        websiteUrl: showsLinks ? profile.settings.websiteUrl : null,
+        specialties: isVisible('specialties', 'credibility') ? profile.settings.specialties : [],
+        credentials: isVisible('credentials', 'credibility') ? profile.settings.credentials : []
+      },
+      sections,
+      media: (profile.media ?? []).filter(
+        (item) => item.kind !== 'gallery' || isVisible('gallery')
+      ),
+      testimonials: isVisible('testimonials', 'credibility') ? profile.testimonials : []
     },
     plans,
     featuredPlans,
