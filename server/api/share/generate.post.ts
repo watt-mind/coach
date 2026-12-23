@@ -1,8 +1,18 @@
-import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
+
+// Sharing a resource needs the scope that its read endpoint requires.
+const SHARE_SCOPES = new Map([
+  ['WORKOUT', 'workout:read'],
+  ['PLANNED_WORKOUT', 'workout:read'],
+  ['NUTRITION', 'nutrition:read'],
+  ['WELLNESS', 'health:read'],
+  ['CHAT_ROOM', 'chat:read'],
+  ['REPORT', 'profile:read'],
+  ['TRAINING_PLAN', 'plan:read']
+])
 
 defineRouteMeta({
   openAPI: {
@@ -57,7 +67,9 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Missing or unknown resource type' },
       401: { description: 'Unauthorized' },
+      403: { description: 'Insufficient scope' },
       404: { description: 'Resource not found' }
     }
   }
@@ -70,8 +82,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing resourceType or resourceId' })
   }
 
-  const authScope = resourceType === 'NUTRITION' ? ['nutrition:read'] : ['workout:read']
-  const user = await requireAuth(event, authScope)
+  const requiredScope = SHARE_SCOPES.get(resourceType)
+  if (!requiredScope) {
+    throw createError({ statusCode: 400, message: 'Unknown resourceType' })
+  }
+
+  const user = await requireAuth(event, [requiredScope])
   const userId = user.id
 
   // Verify resource existence and ownership
