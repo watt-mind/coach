@@ -54,5 +54,6 @@
   "legend_proposed": "Proposé",
   "legend_threshold": "Seuil",
   "meta_description": "Consultez votre calendrier d'entraînement, analysez vos séances terminées et planifiez vos futures sessions.",
-  "meta_title": "Activités"
+  "meta_title": "Activités",
+  "navbar_tasks": "Tâches"
 }

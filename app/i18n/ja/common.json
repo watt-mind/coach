@@ -279,5 +279,6 @@
   "library_use_session_athlete_description": "「{name}」を {athlete} のカレンダーに追加します。",
   "library_use_session_confirm": "カレンダーに追加",
   "library_use_session_done": "カレンダーに追加しました",
-  "library_use_session_failed": "カレンダーに追加できませんでした"
+  "library_use_session_failed": "カレンダーに追加できませんでした",
+  "retry": "再試行"
 }

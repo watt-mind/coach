@@ -55,6 +55,7 @@
   "profile_sync": "同期: {date}",
   "toast_generation_started_desc": "AIがすべての指標に関するインサイトを生成しています。これには数分かかる場合があります。",
   "toast_generation_started_title": "洞察の生成が開始されました",
+  "toast_generation_failed_title": "生成に失敗しました",
   "toast_insights_ready_desc": "パフォーマンスの分析情報が生成されました。",
   "toast_insights_ready_title": "インサイト準備完了",
   "trajectory_nutrition_title": "燃料補給軌道",

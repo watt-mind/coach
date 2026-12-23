@@ -157,6 +157,8 @@
   "share_modal_title_default": "Помогите тренеру Уоттсу развиваться.",
   "share_modal_title_reward": "Поделитесь тренером Уоттсом",
   "sync_toast_description": "Ваши данные успешно обновлены!",
+  "sync_toast_failed_title": "Синхронизация не удалась",
+  "sync_toast_failed_description": "Не удалось синхронизировать данные",
   "sync_toast_title": "Синхронизация завершена",
   "system_message_no_commitment": "Никаких обязательств • Отменить можно в любое время",
   "system_message_reward": "Единоразовое вознаграждение • +3 дня",
@@ -245,5 +247,7 @@
   "upcoming_workouts_plan_part_of": "Часть плана: {name}",
   "upcoming_workouts_retry": "Повторить",
   "upcoming_workouts_view_plans": "Посмотреть планы",
-  "weekly_training_load": "Еженедельная тренировочная нагрузка"
+  "weekly_training_load": "Еженедельная тренировочная нагрузка",
+  "monthly_comparison_header": "Прогресс за месяц",
+  "monthly_comparison_error": "Не удалось загрузить данные для сравнения"
 }

@@ -279,5 +279,6 @@
   "library_use_session_athlete_description": "Добавить «{name}» в календарь спортсмена {athlete}.",
   "library_use_session_confirm": "Добавить в календарь",
   "library_use_session_done": "Добавлено в календарь",
-  "library_use_session_failed": "Не удалось добавить в календарь"
+  "library_use_session_failed": "Не удалось добавить в календарь",
+  "retry": "Повторить"
 }

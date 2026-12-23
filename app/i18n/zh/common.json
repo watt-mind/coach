@@ -279,5 +279,6 @@
   "library_use_session_athlete_description": "将“{name}”添加到 {athlete} 的日历。",
   "library_use_session_confirm": "添加到日历",
   "library_use_session_done": "已添加到日历",
-  "library_use_session_failed": "无法添加到日历"
+  "library_use_session_failed": "无法添加到日历",
+  "retry": "重试"
 }

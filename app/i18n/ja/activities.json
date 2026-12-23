@@ -54,5 +54,6 @@
   "legend_proposed": "提案",
   "legend_threshold": "しきい値",
   "meta_description": "トレーニング カレンダーを表示し、完了したワークアウトを分析し、今後のセッションを計画します。",
-  "meta_title": "活動"
+  "meta_title": "活動",
+  "navbar_tasks": "タスク"
 }

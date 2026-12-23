@@ -71,5 +71,6 @@
   "events_edit_title": "Edit Event",
   "events_add_title": "Add New Event",
   "events_edit_desc": "Update event details.",
-  "events_add_desc": "Create a new race or event record."
+  "events_add_desc": "Create a new race or event record.",
+  "navbar_tasks": "Tasks"
 }

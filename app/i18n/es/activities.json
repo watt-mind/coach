@@ -54,5 +54,6 @@
   "legend_proposed": "Propuesto",
   "legend_threshold": "Límite",
   "meta_description": "Vea su calendario de entrenamiento, analice los entrenamientos completados y planifique sesiones futuras.",
-  "meta_title": "Actividades"
+  "meta_title": "Actividades",
+  "navbar_tasks": "Tareas"
 }

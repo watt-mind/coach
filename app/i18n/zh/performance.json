@@ -55,6 +55,7 @@
   "profile_sync": "同步：{date}",
   "toast_generation_started_desc": "人工智能正在生成所有指标的分析结果。这可能需要几分钟时间。",
   "toast_generation_started_title": "洞察生成已启动",
+  "toast_generation_failed_title": "生成失败",
   "toast_insights_ready_desc": "已生成性能分析结果。",
   "toast_insights_ready_title": "洞察准备就绪",
   "trajectory_nutrition_title": "燃料轨迹",

@@ -285,5 +285,6 @@
   "library_use_session_athlete_description": "„{name}” hozzáadása {athlete} naptárához.",
   "library_use_session_confirm": "Hozzáadás a naptárhoz",
   "library_use_session_done": "Hozzáadva a naptárhoz",
-  "library_use_session_failed": "Nem sikerült hozzáadni a naptárhoz"
+  "library_use_session_failed": "Nem sikerült hozzáadni a naptárhoz",
+  "retry": "Újrapróbálkozás"
 }

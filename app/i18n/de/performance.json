@@ -55,6 +55,7 @@
   "profile_sync": "Synchronisierung: {date}",
   "toast_generation_started_desc": "KI generiert Erkenntnisse für alle Metriken. Dies kann einige Minuten dauern.",
   "toast_generation_started_title": "Erkenntnisgenerierung gestartet",
+  "toast_generation_failed_title": "Generierung fehlgeschlagen",
   "toast_insights_ready_desc": "Performance-Insights wurden generiert.",
   "toast_insights_ready_title": "Insights bereit",
   "trajectory_nutrition_title": "Ernährungsverlauf",

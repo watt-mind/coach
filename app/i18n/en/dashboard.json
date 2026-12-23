@@ -157,6 +157,8 @@
   "share_modal_title_default": "Help Coach Watts Grow",
   "share_modal_title_reward": "Share Coach Watts",
   "sync_toast_description": "Your data has been updated successfully!",
+  "sync_toast_failed_title": "Sync Failed",
+  "sync_toast_failed_description": "Data sync failed",
   "sync_toast_title": "Sync Complete",
   "sync_toast_partial_title": "Sync Partially Complete",
   "sync_toast_partial_description": "Your data was refreshed, but {count} connected app failed to sync. Check integrations for details. | Your data was refreshed, but {count} connected apps failed to sync. Check integrations for details.",
@@ -327,5 +329,7 @@
   "notifications_view_all": "View all notifications",
   "notifications_dropdown_empty": "No notifications yet",
   "notifications_dropdown_load_error_desc": "Could not load notifications.",
-  "wellness_modal_analyzing": "Analyzing..."
+  "wellness_modal_analyzing": "Analyzing...",
+  "monthly_comparison_header": "Monthly Progress",
+  "monthly_comparison_error": "Failed to load comparison data"
 }

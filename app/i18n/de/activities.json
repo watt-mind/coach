@@ -54,5 +54,6 @@
   "legend_proposed": "Vorgeschlagen",
   "legend_threshold": "Schwellenwert",
   "meta_description": "Trainingskalender einsehen, abgeschlossene Workouts analysieren und zukünftige Einheiten planen.",
-  "meta_title": "Aktivitäten"
+  "meta_title": "Aktivitäten",
+  "navbar_tasks": "Aufgaben"
 }

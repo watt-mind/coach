@@ -55,6 +55,7 @@
   "profile_sync": "Szinkronizálás: {date}",
   "toast_generation_started_desc": "Az MI elemzéseket készít minden mérőszámhoz. Ez igénybe vehet néhány percet.",
   "toast_generation_started_title": "Elemzések generálása megkezdődött",
+  "toast_generation_failed_title": "A generálás sikertelen",
   "toast_insights_ready_desc": "A teljesítményelemzések elkészültek.",
   "toast_insights_ready_title": "Elemzések elkészültek",
   "trajectory_nutrition_title": "Táplálkozási pálya",

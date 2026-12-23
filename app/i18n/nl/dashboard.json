@@ -157,6 +157,8 @@
   "share_modal_title_default": "Help Coach Watts groeien",
   "share_modal_title_reward": "Deel Coach Watts",
   "sync_toast_description": "Je gegevens zijn succesvol bijgewerkt!",
+  "sync_toast_failed_title": "Synchronisatie mislukt",
+  "sync_toast_failed_description": "Synchroniseren van gegevens mislukt",
   "sync_toast_title": "Sync voltooid",
   "sync_toast_partial_title": "Synchronisatie gedeeltelijk voltooid",
   "sync_toast_partial_description": "Je gegevens zijn bijgewerkt, maar {count} gekoppelde app kon niet synchroniseren. Controleer je integraties voor details. | Je gegevens zijn bijgewerkt, maar {count} gekoppelde apps konden niet synchroniseren. Controleer je integraties voor details.",
@@ -247,5 +249,7 @@
   "upcoming_workouts_plan_part_of": "Onderdeel van plan: {name}",
   "upcoming_workouts_retry": "Opnieuw proberen",
   "upcoming_workouts_view_plans": "Bekijk schema's",
-  "weekly_training_load": "Wekelijkse Trainingsbelasting"
+  "weekly_training_load": "Wekelijkse Trainingsbelasting",
+  "monthly_comparison_header": "Maandelijkse voortgang",
+  "monthly_comparison_error": "Laden van vergelijkingsgegevens mislukt"
 }

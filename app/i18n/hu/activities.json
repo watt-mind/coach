@@ -54,5 +54,6 @@
   "legend_proposed": "Javasolt",
   "legend_threshold": "Küszöb",
   "meta_description": "Tekintse meg edzésnaptárát, elemezze elvégzett edzéseit, és tervezze meg jövőbeli edzéseit.",
-  "meta_title": "Tevékenységek"
+  "meta_title": "Tevékenységek",
+  "navbar_tasks": "Feladatok"
 }

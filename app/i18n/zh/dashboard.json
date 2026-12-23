@@ -157,6 +157,8 @@
   "share_modal_title_default": "帮助沃茨教练成长",
   "share_modal_title_reward": "分享教练沃茨",
   "sync_toast_description": "您的数据已成功更新！",
+  "sync_toast_failed_title": "同步失败",
+  "sync_toast_failed_description": "数据同步失败",
   "sync_toast_title": "同步完成",
   "system_message_no_commitment": "无需承诺 • 随时取消",
   "system_message_reward": "一次性奖励 • +3 天",
@@ -245,5 +247,7 @@
   "upcoming_workouts_plan_part_of": "计划的一部分：{name}",
   "upcoming_workouts_retry": "重试",
   "upcoming_workouts_view_plans": "查看平面图",
-  "weekly_training_load": "每周训练负荷"
+  "weekly_training_load": "每周训练负荷",
+  "monthly_comparison_header": "月度进展",
+  "monthly_comparison_error": "加载对比数据失败"
 }

@@ -279,5 +279,6 @@
   "library_use_session_athlete_description": "„{name}“ in den Kalender von {athlete} eintragen.",
   "library_use_session_confirm": "Zum Kalender hinzufügen",
   "library_use_session_done": "Zum Kalender hinzugefügt",
-  "library_use_session_failed": "Konnte nicht zum Kalender hinzugefügt werden"
+  "library_use_session_failed": "Konnte nicht zum Kalender hinzugefügt werden",
+  "retry": "Erneut versuchen"
 }

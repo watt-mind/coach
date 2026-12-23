@@ -279,5 +279,6 @@
   "library_use_session_athlete_description": "‘{name}’ aan de agenda van {athlete} toevoegen.",
   "library_use_session_confirm": "Aan agenda toevoegen",
   "library_use_session_done": "Aan agenda toegevoegd",
-  "library_use_session_failed": "Kon niet aan de agenda worden toegevoegd"
+  "library_use_session_failed": "Kon niet aan de agenda worden toegevoegd",
+  "retry": "Opnieuw proberen"
 }

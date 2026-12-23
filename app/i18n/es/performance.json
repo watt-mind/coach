@@ -55,6 +55,7 @@
   "profile_sync": "Sincronización: {date}",
   "toast_generation_started_desc": "La IA genera información para todas las métricas. Esto puede tardar unos minutos.",
   "toast_generation_started_title": "Se inició la generación de conocimientos",
+  "toast_generation_failed_title": "Error en la generación",
   "toast_insights_ready_desc": "Se han generado información sobre el rendimiento.",
   "toast_insights_ready_title": "Perspectivas listas",
   "trajectory_nutrition_title": "Trayectoria de abastecimiento de combustible",

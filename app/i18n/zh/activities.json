@@ -54,5 +54,6 @@
   "legend_proposed": "建议的",
   "legend_threshold": "临界点",
   "meta_description": "查看您的训练日历，分析已完成的训练，并计划未来的训练。",
-  "meta_title": "活动"
+  "meta_title": "活动",
+  "navbar_tasks": "任务"
 }

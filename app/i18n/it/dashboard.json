@@ -157,6 +157,8 @@
   "share_modal_title_default": "Aiuta Coach Watts a crescere",
   "share_modal_title_reward": "Condividi Coach Watts",
   "sync_toast_description": "I tuoi dati sono stati aggiornati con successo!",
+  "sync_toast_failed_title": "Sincronizzazione non riuscita",
+  "sync_toast_failed_description": "Sincronizzazione dei dati non riuscita",
   "sync_toast_title": "Sincronizzazione completata",
   "system_message_no_commitment": "Senza impegno • Annulla in qualsiasi momento",
   "system_message_reward": "Ricompensa una tantum • +3 giorni",
@@ -245,5 +247,7 @@
   "upcoming_workouts_plan_part_of": "Parte del piano: {name}",
   "upcoming_workouts_retry": "Riprova",
   "upcoming_workouts_view_plans": "Visualizza piani",
-  "weekly_training_load": "Carico allenamento settimanale"
+  "weekly_training_load": "Carico allenamento settimanale",
+  "monthly_comparison_header": "Progressi mensili",
+  "monthly_comparison_error": "Impossibile caricare i dati di confronto"
 }

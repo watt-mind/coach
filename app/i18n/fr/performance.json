@@ -55,6 +55,7 @@
   "profile_sync": "Synchronisation : {date}",
   "toast_generation_started_desc": "L'IA génère des analyses pour toutes les métriques. Cela peut prendre quelques minutes.",
   "toast_generation_started_title": "Génération d'analyses lancée",
+  "toast_generation_failed_title": "Échec de la génération",
   "toast_insights_ready_desc": "Les analyses de performance ont été générées.",
   "toast_insights_ready_title": "Analyses prêtes",
   "trajectory_nutrition_title": "Trajectoire nutritionnelle",

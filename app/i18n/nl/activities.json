@@ -54,5 +54,6 @@
   "legend_proposed": "Voorgesteld",
   "legend_threshold": "Drempel",
   "meta_description": "Bekijk je trainingskalender, analyseer voltooide workouts en plan toekomstige sessies.",
-  "meta_title": "Activiteiten"
+  "meta_title": "Activiteiten",
+  "navbar_tasks": "Taken"
 }

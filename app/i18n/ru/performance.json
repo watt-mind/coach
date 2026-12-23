@@ -55,6 +55,7 @@
   "profile_sync": "Синхронизация: {date}",
   "toast_generation_started_desc": "Искусственный интеллект генерирует аналитические данные по всем показателям. Это может занять несколько минут.",
   "toast_generation_started_title": "Началось создание аналитических данных.",
+  "toast_generation_failed_title": "Не удалось выполнить генерацию",
   "toast_insights_ready_desc": "Получены данные об эффективности работы.",
   "toast_insights_ready_title": "Аналитические данные готовы.",
   "trajectory_nutrition_title": "Траектория заправки",
