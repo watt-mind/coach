@@ -12,6 +12,10 @@ on:
         type: choice
         default: release
         options: [release, rollback, status, prepare, finish]
+      no_cache:
+        description: Build the image without the cache and replace it (action release only)
+        type: boolean
+        default: false
 
 concurrency:
   # Never build two images for the same branch at once — they race on the `latest`
@@ -102,6 +106,9 @@ jobs:
             SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Manual recovery from a bad layer in the cache. `cache-to` still runs, so
+          # the next push starts from the fresh layers. Empty, so false, on a push.
+          no-cache: ${{ inputs.no_cache || false }}
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
           # zstd: gzip-compressing the mode=max cache took ~3 min ("preparing
           # build cache for export 179.8s") on every deploy. ignore-error: a

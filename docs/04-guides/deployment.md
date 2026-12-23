@@ -151,6 +151,10 @@ A rollback waits for a release that is already running, and newer pushes cannot 
 
 A rollback does not undo migrations.
 
+### Rebuilding without the cache
+
+Image builds reuse layers from the shared `:buildcache` image. If a build fails in a step that the commit did not touch, and running it again fails the same way, a cached layer may be bad. Run the workflow **Build and Deploy to Dokploy** on the branch with the action `release` and **no_cache** ticked. It rebuilds every layer, replaces the cache, and then releases the newest commit of that branch as usual. Leave it off otherwise, because the build takes longer. Other actions build nothing and ignore it. Re-running a build of the same commit after changing the Sentry token also needs **no_cache**, because the secret isn't part of the cache key.
+
 ### Migrations
 
 For a short time the previous version runs on the new schema, and after a rollback it stays there. So a migration must not break the version before it:
