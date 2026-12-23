@@ -61,10 +61,16 @@ describe('deduplicationService.areDuplicates', () => {
 
     it('are not both absorbed by one copy from another provider', () => {
       const garminBike = { ...bike, id: 'garmin-bike', source: 'garmin', externalId: 'g1' }
-      const groups = deduplicationService.findDuplicateGroups([garminBike, bike, run])
-      expect(groups.map((group) => group.workouts.map((w) => w.id).sort())).toEqual([
-        ['fit-1', 'garmin-bike']
-      ])
+      for (const order of [
+        [garminBike, bike, run],
+        [run, bike, garminBike],
+        [run, garminBike, bike]
+      ]) {
+        const groups = deduplicationService.findDuplicateGroups(order)
+        expect(groups.map((group) => group.workouts.map((w) => w.id).sort())).toEqual([
+          ['fit-1', 'garmin-bike']
+        ])
+      }
     })
   })
 

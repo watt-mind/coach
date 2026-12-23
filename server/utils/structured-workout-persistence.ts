@@ -715,7 +715,8 @@ export function computeStructuredWorkoutMetrics(
       } else {
         stepDuration = estimateStepDurationSeconds(step, context)
         stepDistance = estimateStepDistanceMeters(step, context)
-        if (stepDuration > 0 && !stepDistance) distanceKnown = false
+        // A rest without a pace is taken as standing still.
+        if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
         const intensity = selectStepIntensity(step, context.refs, context.fallbackOrder)
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0

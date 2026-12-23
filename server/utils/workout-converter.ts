@@ -107,6 +107,14 @@ function requireDownloadPower(
   })
 }
 
+function assertHasPowerTargets(workout: WorkoutData) {
+  if (workout.steps.some((step) => step.power)) return
+  throw createError({
+    statusCode: 422,
+    message: 'This workout has no power targets, so it cannot be exported in this format.'
+  })
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
     const root = create({ version: '1.0', encoding: 'UTF-8' })
@@ -284,6 +292,7 @@ export const WorkoutConverter = {
   },
 
   toMRC(workout: WorkoutData): string {
+    assertHasPowerTargets(workout)
     const lines: string[] = []
     lines.push('[COURSE HEADER]')
     lines.push('VERSION = 2')
@@ -328,6 +337,7 @@ export const WorkoutConverter = {
   },
 
   toERG(workout: WorkoutData): string {
+    assertHasPowerTargets(workout)
     const lines: string[] = []
     const ftp = workout.ftp
 

@@ -58,10 +58,14 @@ export const deduplicationService = {
 
         const other = workouts[j]
 
-        // Another provider's copy can resemble two legs of one file; only the first is its match.
+        // Another provider's copy can resemble several legs of one file; it belongs to one of them.
         if (duplicates.some((member) => isSameFitFile(member, other))) continue
 
-        if (this.areDuplicates(workout, other)) {
+        if (
+          this.areDuplicates(workout, other) &&
+          !this.hasCloserLeg(workout, other, workouts) &&
+          !this.hasCloserLeg(other, workout, workouts)
+        ) {
           duplicates.push(other)
           processed.add(other.id)
         }
@@ -99,6 +103,19 @@ export const deduplicationService = {
     }
 
     return groups
+  },
+
+  /** Whether another session of the leg's file matches the workout better than the leg does. */
+  hasCloserLeg(leg: any, workout: any, workouts: any[]): boolean {
+    const startGap = (w: any) =>
+      Math.abs(new Date(w.date).getTime() - new Date(workout.date).getTime())
+    const sameSport = (w: any) => this.areTypesSimilar(w.type, workout.type)
+
+    return workouts.some((other) => {
+      if (!isSameFitFile(other, leg) || !this.areDuplicates(other, workout)) return false
+      if (sameSport(other) !== sameSport(leg)) return sameSport(other)
+      return startGap(other) < startGap(leg)
+    })
   },
 
   /**

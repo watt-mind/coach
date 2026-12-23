@@ -332,6 +332,7 @@ describe('structured workout persistence', () => {
 
     expect(distanceOf({ type: 'Warmup', durationSeconds: 900, rpe: 3 })).toBe(0)
     expect(distanceOf({ type: 'Warmup', distance: 2000, rpe: 3 })).toBe(9200)
+    expect(distanceOf({ type: 'Rest', durationSeconds: 90 })).toBe(7200)
   })
 
   it('infers swim duration from distance and target split', () => {

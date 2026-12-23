@@ -83,6 +83,17 @@ describe('targets without athlete thresholds', () => {
     expect(WorkoutConverter.toFIT(relative).length).toBeGreaterThan(0)
   })
 
+  it('refuses trainer files for a workout without power targets', () => {
+    const heartRateOnly = {
+      title: 'HR',
+      description: '',
+      ftp: 250,
+      steps: [{ type: 'Active' as const, durationSeconds: 60, heartRate: { value: 0.8 } }]
+    }
+    expect(() => WorkoutConverter.toERG(heartRateOnly)).toThrow('no power targets')
+    expect(() => WorkoutConverter.toMRC(heartRateOnly)).toThrow('no power targets')
+  })
+
   it('omits relative Garmin targets instead of assuming a threshold', () => {
     const payload = JSON.stringify(
       buildGarminTrainingPayload({
