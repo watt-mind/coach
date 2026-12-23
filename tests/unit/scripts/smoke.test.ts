@@ -32,6 +32,8 @@ interface Faults {
   redis?: string
   storage?: string
   deadWorker?: string
+  /** The questions that Cloudflare stops once the new version serves. */
+  blocked?: (path: string) => boolean
   /** Changes what visitors get while this version serves. */
   visitor?: (path: string, commit: string) => Answer | undefined
 }
@@ -55,6 +57,9 @@ function site(faults: Faults = {}, host: string | undefined = HOST) {
     async (path, color) => {
       const copy = color ?? env.ACTIVE_COLOR!
       const commit = env[`${copy.toUpperCase()}_TAG`]!.replace('sha-', '')
+      if (!color && commit === NEW && faults.blocked?.(path)) {
+        return { status: 403, body: '<title>Just a moment', blocked: true }
+      }
       if (path === '/login' && color) return { status: 200, body: PAGE }
       if (!path.startsWith('/api/health')) {
         return faults.visitor?.(path, commit) ?? visitorAnswer(path)
@@ -142,14 +147,50 @@ describe('the smoke test of a release', () => {
     expect(log.join()).toContain('It was wrong before this release too.')
   })
 
-  it('does not go back because Cloudflare stops the runner', async () => {
-    const { env, log, release } = site({
-      visitor: (_path, commit) =>
-        commit === NEW ? { status: 403, body: '', challenged: true } : undefined
+  it('does not take one bad answer before the release for a problem that was there', async () => {
+    let asked = 0
+    const { env, release } = site({
+      visitor: (path, commit) => {
+        if (path !== '/api/profile') return
+        if (commit === NEW) return { status: 200, body: '{}' }
+        return asked++ === 0 ? { status: 502, body: '' } : undefined
+      }
     })
+    await expect(release.release(NEW)).rejects.toThrow('Visitors get blue again')
+    expect(env).toMatchObject(wentBack)
+  })
+
+  it('sees data that opens up on a page that was broken before', async () => {
+    const { log, release } = site({
+      visitor: (path, commit) =>
+        path === '/api/profile' ? { status: commit === NEW ? 200 : 500, body: '' } : undefined
+    })
+    await expect(release.release(NEW)).rejects.toThrow('Visitors get blue again')
+    expect(log.join()).toContain('/api/profile answers 200 without a sign-in.')
+  })
+
+  it('does not go back because Cloudflare stops the checks of the pages and the worker', async () => {
+    const { env, log, release } = site({ blocked: (path) => path !== '/api/health' })
     await release.release(NEW)
     expect(env).toMatchObject(moved)
-    expect(log.join()).toContain('Cloudflare stopped the check')
+    expect(log).toContain('::warning::Cloudflare stopped the check of the worker.')
+    expect(log.join()).toContain('Cloudflare stopped these checks: /, /login')
+    expect(log.join()).not.toContain('passed the smoke test')
+  })
+
+  it('still sees a broken page when Cloudflare stops another check', async () => {
+    const { release } = site({
+      blocked: (path) => path === '/api/admin/users',
+      visitor: (path, commit) =>
+        path === '/pricing' && commit === NEW ? { status: 500, body: '' } : undefined
+    })
+    await expect(release.release(NEW)).rejects.toThrow('Visitors get blue again')
+  })
+
+  it('keeps both versions when Cloudflare hides whether visitors have moved', async () => {
+    const { env, release } = site({ blocked: () => true })
+    await expect(release.release(NEW)).rejects.toThrow('Both versions keep running')
+    expect(env).toMatchObject({ ACTIVE_COLOR: 'green', BLUE_REPLICAS: '1', GREEN_REPLICAS: '1' })
   })
 
   it('asks nothing but the check routes when the site is private', async () => {

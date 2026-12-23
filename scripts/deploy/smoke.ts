@@ -13,8 +13,8 @@ export interface Answer {
   status: number
   body: string
   contentType?: string
-  /** Cloudflare asked for proof of a human, so this says nothing about the site. */
-  challenged?: boolean
+  /** Cloudflare stopped the question, so this says nothing about the site. */
+  blocked?: boolean
 }
 export type AskPage = (path: string) => Promise<Answer>
 
@@ -49,9 +49,10 @@ export function dependencyProblems(health: DeepHealth): string[] {
 }
 
 export interface SiteResult {
-  challenged: boolean
   /** By check, so that two runs can be compared. */
   problems: Map<string, string>
+  /** Checks that Cloudflare stopped. */
+  blocked: Set<string>
 }
 
 const PAGES = ['/', '/login', '/pricing']
@@ -60,11 +61,14 @@ const PRIVATE = ['/api/profile', '/api/workouts', '/api/wellness', '/api/admin/u
 /** What a visitor without an account gets. */
 export async function checkSite(ask: AskPage, host: string): Promise<SiteResult> {
   const problems = new Map<string, string>()
-  let challenged = false
+  const blocked = new Set<string>()
 
   const check = async (name: string, path: string, wrong: (answer: Answer) => string | false) => {
     const answer = await ask(path).catch(() => null)
-    if (answer?.challenged) challenged = true
+    if (answer?.blocked) {
+      blocked.add(name)
+      return ''
+    }
     const problem = answer ? wrong(answer) : 'does not answer'
     if (problem) problems.set(name, `${name} ${problem}.`)
     return answer?.body ?? ''
@@ -96,7 +100,7 @@ export async function checkSite(ask: AskPage, host: string): Promise<SiteResult>
       })
     )
   ])
-  return { challenged, problems }
+  return { problems, blocked }
 }
 
 /** The files a page starts with. The chunks it loads later come from the same folder. */
@@ -114,7 +118,10 @@ function signInReturnsTo(body: string, host: string): boolean {
   }
 }
 
-/** Repeats the checks while something is wrong, because one bad answer can be a hiccup. */
+/**
+ * Repeats the checks while something is wrong, because one bad answer can be a hiccup, and
+ * reports only what is wrong every time.
+ */
 export async function checkSitePatiently(
   ask: AskPage,
   host: string,
@@ -123,11 +130,22 @@ export async function checkSitePatiently(
 ): Promise<SiteResult> {
   let result = await checkSite(ask, host)
   for (let retry = 1; retry <= 2; retry++) {
-    if (![...result.problems.keys()].some((name) => !known.has(name))) break
+    if ([...result.problems].every(([name, problem]) => known.get(name) === problem)) break
     await sleep(retryMs)
-    result = await checkSite(ask, host)
+    const next = await checkSite(ask, host)
+    const again = [...next.problems].filter(([name]) => result.problems.has(name))
+    result = { problems: new Map(again), blocked: next.blocked }
   }
   return result
+}
+
+/** A challenge, a rate limit, or the block page of the firewall. */
+function isBlocked(status: number, mitigated: unknown, body: string): boolean {
+  return (
+    mitigated === 'challenge' ||
+    status === 429 ||
+    (status === 403 && body.includes('cf-error-details'))
+  )
 }
 
 /** Asks the site over a new connection each time: a kept one could hide a problem. */
@@ -155,7 +173,7 @@ export function askHost(
             status: response.statusCode ?? 0,
             body,
             contentType: response.headers['content-type'],
-            challenged: response.headers['cf-mitigated'] === 'challenge'
+            blocked: isBlocked(response.statusCode ?? 0, response.headers['cf-mitigated'], body)
           })
         )
         response.on('error', reject)
@@ -175,7 +193,9 @@ async function main() {
     ? dependencyProblems(health)
     : ['The health page does not tell about Redis, file storage and the worker.']
   const site = await checkSitePatiently(ask, host, 5_000)
-  if (site.challenged) problems.push('Cloudflare did not let this computer through.')
+  if (site.blocked.size) {
+    problems.push(`Cloudflare stopped these checks: ${[...site.blocked].join(', ')}.`)
+  }
   problems.push(...site.problems.values())
 
   for (const problem of problems) console.log(`✗ ${problem}`)

@@ -15,7 +15,6 @@ import { Dokploy, readSettings, sleep } from './dokploy.ts'
 import {
   DEEP_HEALTH,
   askHost,
-  checkSite,
   checkSitePatiently,
   dependencyProblems,
   parseDeepHealth
@@ -37,6 +36,7 @@ export interface Timing {
 }
 
 const other = (color: Color): Color => (color === 'blue' ? 'green' : 'blue')
+type Outcome = 'right' | 'wrong' | 'blocked'
 const isColor = (value: string | undefined): value is Color => value === 'blue' || value === 'green'
 const key = (color: Color, name: string) => `${color.toUpperCase()}_${name}`
 
@@ -135,9 +135,9 @@ export class Release {
     else this.log('This version does not tell about Redis, file storage and the worker.')
     if (!this.publicHost) return
     const site = await checkSitePatiently(this.ask, this.publicHost, this.timing.retryMs)
-    if (site.challenged) this.warn('Cloudflare stopped some of the checks.')
+    this.warnBlocked(site)
     for (const problem of site.problems.values()) this.warn(problem)
-    if (!site.problems.size) this.log('The site passed the smoke test.')
+    if (!site.problems.size && !site.blocked.size) this.log('The site passed the smoke test.')
   }
 
   async release(commit: string) {
@@ -157,9 +157,11 @@ export class Release {
     if (!settings.LEGACY_TAG) throw new Error('There is no previous version.')
     this.log('Going back to the version from before the conversion.')
     await this.dokploy.apply(settingsFor('legacy', settings.LEGACY_TAG), 'Rollback to legacy')
-    if (
-      !(await this.until((health) => health.ok && !isColor(health.release), this.timing.switchMs))
-    ) {
+    const back = await this.until(
+      (health) => health.ok && !isColor(health.release),
+      this.timing.switchMs
+    )
+    if (back !== 'right') {
       throw new Error('ATTENTION: the version from before the conversion does not answer.')
     }
     await this.stop(active)
@@ -178,7 +180,9 @@ export class Release {
   ) {
     const commit = commitOf(tag)!
     // What visitors see now. The new version is not to blame for a problem that is here already.
-    const before = this.publicHost ? await checkSite(this.ask, this.publicHost) : undefined
+    const before = this.publicHost
+      ? await checkSitePatiently(this.ask, this.publicHost, this.timing.retryMs)
+      : undefined
     // After a failure the copy gets its old version back, so a rollback never picks the broken one.
     const giveUp = () => this.stop(target, { [key(target, 'TAG')]: settings[key(target, 'TAG')]! })
     this.log(`Visitors get ${active}. Starting ${commit} as ${target}.`)
@@ -202,17 +206,19 @@ export class Release {
     this.log(`${target} passed its checks. Moving visitors and the worker to it.`)
     const serves = (health: ReturnType<typeof parseHealth>) =>
       health.ok && health.commit === commit && health.release === target
+    let switched: Outcome
     try {
       await this.dokploy.apply(
         settingsFor(target, tag),
         `Switch to ${target} ${commit.slice(0, 7)}`
       )
-      if (!(await this.until(serves, this.timing.switchMs, undefined, true))) {
-        throw new Error(`Visitors did not get ${target}.`)
+      switched = await this.until(serves, this.timing.switchMs, undefined, true)
+      if (switched === 'wrong') throw new Error(`Visitors did not get ${target}.`)
+      if (switched === 'right') {
+        await this.watch()
+        await this.checkWorker(commit, strict)
+        if (before) await this.checkVisitors(before, strict)
       }
-      await this.watch()
-      await this.checkWorker(commit, strict)
-      if (before) await this.checkVisitors(before, strict)
     } catch (error) {
       this.log(`${message(error)} Going back to ${active}.`)
       await this.dokploy.apply(settingsFor(active, settings.WORKER_TAG!), `Back to ${active}`)
@@ -221,7 +227,7 @@ export class Release {
           health.ok && (isColor(active) ? health.release === active : !isColor(health.release)),
         this.timing.switchMs
       )
-      if (!back)
+      if (back !== 'right')
         throw new Error(`ATTENTION: visitors could not be moved back to ${active}.`, {
           cause: error
         })
@@ -231,6 +237,12 @@ export class Release {
       })
     }
 
+    if (switched === 'blocked') {
+      // Nothing says that the new version is bad, or that visitors have left the previous one.
+      throw new Error(
+        `ATTENTION: Cloudflare stopped the checks after the switch to ${target}, so it is not confirmed. Both versions keep running. Look at the site, and run the action "rollback" if it does not work.`
+      )
+    }
     this.log(`Visitors get ${target} (${commit}).`)
     if (isColor(active)) {
       await sleep(this.timing.drainMs)
@@ -254,18 +266,18 @@ export class Release {
       this.timing.startMs,
       color
     )
-    if (!ready) throw new Error(`${color} did not become healthy with commit ${commit}.`)
+    if (ready !== 'right') throw new Error(`${color} did not become healthy with commit ${commit}.`)
     const page = await this.ask('/login', color)
     if (page.status !== 200 || !page.body.includes('__nuxt')) {
       throw new Error(`The login page of ${color} does not work (HTTP ${page.status}).`)
     }
 
     let health = await this.deepHealth(color)
-    for (let retry = 1; retry <= 5 && health?.redis === 'failed'; retry++) {
+    for (let retry = 1; retry <= 5 && (!health || health.redis === 'failed'); retry++) {
       await sleep(this.timing.retryMs)
       health = await this.deepHealth(color)
     }
-    if (!health) return this.log(`${color} can't tell about Redis, file storage and the worker.`)
+    if (!health) return this.warn(`${color} can't tell about Redis, file storage and the worker.`)
     if (health.redis === 'failed' && strict) throw new Error(`${color} can't use Redis.`)
     // The worker is still the previous one here, and this release may be what repairs it.
     for (const problem of dependencyProblems(health)) this.warn(problem)
@@ -278,8 +290,10 @@ export class Release {
 
   private async checkWorker(commit: string, strict: boolean) {
     const deadline = Date.now() + this.timing.workerMs
+    let blocked = false
     while (Date.now() < deadline) {
       const answer = await this.ask(DEEP_HEALTH).catch(() => null)
+      blocked = !!answer?.blocked
       const health = answer && parseDeepHealth(answer)
       if (health?.worker.commit === commit) return this.log('The worker runs the new version.')
       // Without Redis there are no background jobs. A version from before this check never tells.
@@ -287,6 +301,7 @@ export class Release {
       if (answer && !health && parseHealth(answer).ok) return
       await sleep(this.timing.pollMs)
     }
+    if (blocked) return this.warn('Cloudflare stopped the check of the worker.')
     this.fail(`The worker did not report that it runs ${commit}.`, strict)
   }
 
@@ -297,16 +312,21 @@ export class Release {
       this.timing.retryMs,
       before.problems
     )
-    if (now.challenged) {
-      return this.warn('Cloudflare stopped the check of the public pages, so they are not checked.')
-    }
+    this.warnBlocked(now)
     const added: string[] = []
     for (const [name, problem] of now.problems) {
-      if (before.problems.has(name)) this.warn(`${problem} It was wrong before this release too.`)
+      if (before.problems.get(name) === problem)
+        this.warn(`${problem} It was wrong before this release too.`)
       else added.push(problem)
     }
     if (added.length) this.fail(added.join(' '), strict)
-    else this.log('The public pages passed the smoke test.')
+    else if (!now.problems.size && !now.blocked.size) {
+      this.log('The public pages passed the smoke test.')
+    }
+  }
+
+  private warnBlocked({ blocked }: SiteResult) {
+    if (blocked.size) this.warn(`Cloudflare stopped these checks: ${[...blocked].join(', ')}.`)
   }
 
   private fail(problem: string, strict: boolean) {
@@ -319,28 +339,30 @@ export class Release {
   }
 
   /**
-   * True once three answers in a row are right. With `failFast`, false once three in a
-   * row fail: right after the switch the old version still answers, but an error is final.
+   * Right once three answers in a row are. With `failFast`, wrong once three in a row
+   * fail: right after the switch the old version still answers, but an error is final.
    */
   private async until(
     right: (health: ReturnType<typeof parseHealth>) => boolean,
     timeoutMs: number,
     color?: Color,
     failFast = false
-  ) {
+  ): Promise<Outcome> {
     const deadline = Date.now() + timeoutMs
     let inARow = 0
     let failed = 0
+    let blocked = false
     while (Date.now() < deadline) {
       const answer = await this.ask('/api/health', color).catch(() => null)
+      blocked = !!answer?.blocked
       const health = answer && parseHealth(answer)
       inARow = health && right(health) ? inARow + 1 : 0
-      failed = health?.ok ? 0 : failed + 1
-      if (inARow === 3) return true
-      if (failFast && failed === 3) return false
+      if (!blocked) failed = health?.ok ? 0 : failed + 1
+      if (inARow === 3) return 'right'
+      if (failFast && failed === 3) return 'wrong'
       await sleep(this.timing.pollMs)
     }
-    return false
+    return blocked ? 'blocked' : 'wrong'
   }
 
   /** One slow answer is no reason to go back, three in a row are. */
@@ -349,7 +371,7 @@ export class Release {
     let failed = 0
     while (Date.now() < deadline) {
       const answer = await this.ask('/api/health').catch(() => null)
-      failed = answer && parseHealth(answer).ok ? 0 : failed + 1
+      if (!answer?.blocked) failed = answer && parseHealth(answer).ok ? 0 : failed + 1
       if (failed === 3) throw new Error('The site stopped answering after the switch.')
       await sleep(this.timing.pollMs)
     }
