@@ -232,6 +232,7 @@
 
   const {
     data: selectedWorkoutsData,
+    status: selectedWorkoutsStatus,
     pending: loadingSelectedWorkouts,
     error: selectedWorkoutsError,
     refresh: refreshSelectedWorkouts
@@ -239,19 +240,19 @@
     method: 'POST',
     body: computed(() => ({
       workoutIds: workoutIds.value
-    })),
-    immediate: workoutIds.value.length > 0,
-    watch: [workoutIds]
+    }))
   })
 
   const selectedWorkoutDetails = computed(() =>
     Array.isArray(selectedWorkoutsData.value) ? (selectedWorkoutsData.value as any[]) : []
   )
 
+  // While a new selection loads, the data still belongs to the previous one. Once it has loaded,
+  // workouts missing from it no longer exist and leave the basket.
   watch(
-    selectedWorkoutsData,
-    (workouts) => {
-      if (!Array.isArray(workouts) || workouts.length === 0) return
+    [selectedWorkoutsData, selectedWorkoutsStatus],
+    ([workouts, status]) => {
+      if (status !== 'success' || !Array.isArray(workouts)) return
 
       comparisonStore.replaceWorkouts(
         workouts.map((workout: any) => ({

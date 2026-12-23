@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, skipHydrate } from 'pinia'
 import { useStorage } from '@vueuse/core'
 
 export interface WorkoutComparisonSnapshot {
@@ -15,11 +15,33 @@ function sameIds(left: string[], right: string[]) {
 }
 
 export const useWorkoutComparisonStore = defineStore('workout-comparison', () => {
-  const selectedWorkoutIds = useStorage<string[]>('workout-comparison:selected-ids', [])
-  const snapshots = useStorage<Record<string, WorkoutComparisonSnapshot>>(
-    'workout-comparison:snapshots',
-    {}
-  )
+  // The server always renders an empty basket, and Pinia would copy that over the stored one when it
+  // hydrates. So these refs opt out, and the stored basket is restored once hydration is done.
+  const selectedWorkoutIds = skipHydrate(ref<string[]>([]))
+  const snapshots = skipHydrate(ref<Record<string, WorkoutComparisonSnapshot>>({}))
+
+  if (import.meta.client) {
+    const storedIds = useStorage<string[]>('workout-comparison:selected-ids', [])
+    const storedSnapshots = useStorage<Record<string, WorkoutComparisonSnapshot>>(
+      'workout-comparison:snapshots',
+      {}
+    )
+
+    const restore = () => {
+      snapshots.value = { ...storedSnapshots.value, ...snapshots.value }
+      if (selectedWorkoutIds.value.length === 0) selectedWorkoutIds.value = storedIds.value
+
+      watch(snapshots, (value) => (storedSnapshots.value = value), { immediate: true })
+      watch(selectedWorkoutIds, (value) => (storedIds.value = value), { immediate: true })
+      // Another tab changed the basket
+      watch(storedSnapshots, (value) => (snapshots.value = value))
+      watch(storedIds, (value) => (selectedWorkoutIds.value = value))
+    }
+
+    const nuxtApp = useNuxtApp()
+    if (nuxtApp.isHydrating) nuxtApp.hooks.hookOnce('app:suspense:resolve', restore)
+    else restore()
+  }
 
   const selectedWorkouts = computed(() =>
     selectedWorkoutIds.value
