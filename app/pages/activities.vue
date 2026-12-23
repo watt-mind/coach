@@ -1189,7 +1189,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { nextTick } from 'vue'
-  import { format, isSameMonth, getISOWeek, getISOWeekYear } from 'date-fns'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
@@ -1204,7 +1203,13 @@
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
-  import { getCalendarActivityDateKey } from '~/utils/calendar'
+  import {
+    getCalendarActivityDateKey,
+    getCalendarWeekNumber,
+    isSameCalendarMonth,
+    isSameCalendarWeek,
+    shiftCalendarMonth
+  } from '~/utils/calendar'
   import {
     getStructuredWorkoutObject,
     hasStructuredWorkoutPreviewData
@@ -1505,11 +1510,15 @@
   // Bulk fetch streams for visible activities
   const streamsMap = ref<Record<string, any>>({})
   const streamsLoading = ref(false)
+  let latestStreamsRequest = 0
 
   watch(
     activities,
     async (newActivities) => {
       if (import.meta.server) return
+
+      const request = ++latestStreamsRequest
+      streamsLoading.value = false
 
       if (!newActivities?.length) {
         streamsMap.value = {}
@@ -1536,6 +1545,7 @@
             points: 150
           }
         })) as any[]
+        if (request !== latestStreamsRequest) return
 
         // Create map
         const map: Record<string, any> = {}
@@ -1544,7 +1554,7 @@
       } catch (e) {
         console.error('Error fetching bulk streams:', e)
       } finally {
-        streamsLoading.value = false
+        if (request === latestStreamsRequest) streamsLoading.value = false
       }
     },
     { immediate: true }
@@ -1774,22 +1784,16 @@
 
   const currentMonthLabel = computed(() => formatDateUTC(currentDate.value, 'MMMM yyyy'))
 
-  const isCurrentMonth = computed(() => isSameMonth(currentDate.value, getUserLocalDate()))
+  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
 
   // Navigation
   function nextMonth() {
-    // Add 1 month in UTC
-    const next = new Date(currentDate.value)
-    next.setUTCMonth(next.getUTCMonth() + 1)
-    currentDate.value = next
+    currentDate.value = shiftCalendarMonth(currentDate.value, 1)
   }
 
   function prevMonth() {
-    // Sub 1 month in UTC
-    const prev = new Date(currentDate.value)
-    prev.setUTCMonth(prev.getUTCMonth() - 1)
-    currentDate.value = prev
+    currentDate.value = shiftCalendarMonth(currentDate.value, -1)
   }
 
   function goToToday() {
@@ -1867,12 +1871,11 @@
 
   // Helpers
   function getWeekNumber(date: Date) {
-    return getISOWeek(date)
+    return getCalendarWeekNumber(date)
   }
 
   function isCurrentWeek(date: Date) {
-    const today = getUserLocalDate()
-    return getISOWeek(date) === getISOWeek(today) && getISOWeekYear(date) === getISOWeekYear(today)
+    return isSameCalendarWeek(date, getUserLocalDate())
   }
 
   function getTSBColor(tsb: number | null): string {
