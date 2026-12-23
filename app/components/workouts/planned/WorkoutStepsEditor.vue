@@ -373,12 +373,17 @@
     return step?.type === 'Warmup' || step?.type === 'Cooldown'
   }
 
+  // Minutes shown in the duration input; fractions keep short intervals visible.
+  function toDurationMin(seconds: number) {
+    return Math.round((seconds / 60) * 100) / 100
+  }
+
   function initializeSteps(sourceSteps: any[]) {
     return sourceSteps.map((step) => {
       const s = JSON.parse(JSON.stringify(step)) // Deep copy
       if (!s.uid) s.uid = generateUid()
       const dur = s.durationSeconds || s.duration || 0
-      s._durationMin = Math.round(dur / 60)
+      s._durationMin = toDurationMin(dur)
 
       const target = getTargetForMetric(s, activeMetric.value)
 
@@ -527,7 +532,7 @@
       if (s.durationSeconds) news.durationSeconds = Math.round(s.durationSeconds * factor)
       if (s.duration) news.duration = Math.round(s.duration * factor)
       if (s.distance) news.distance = Math.round(s.distance * factor)
-      news._durationMin = Math.round((news.durationSeconds || news.duration || 0) / 60)
+      news._durationMin = toDurationMin(news.durationSeconds || news.duration || 0)
 
       // Initialize internal intensity fields based on selected metric
       const target = getTargetForMetric(s, activeMetric.value)
