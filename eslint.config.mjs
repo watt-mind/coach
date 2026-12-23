@@ -9,4 +9,11 @@ export default withNuxt({
     'vue/multi-word-component-names': 'off',
     'vue/no-multiple-template-root': 'off'
   }
-}).append(eslintConfigPrettier)
+}).append(
+  {
+    // Optional email props are declared in TypeScript and must stay undefined when omitted
+    files: ['app/emails/**/*.vue'],
+    rules: { 'vue/require-default-prop': 'off' }
+  },
+  eslintConfigPrettier
+)
