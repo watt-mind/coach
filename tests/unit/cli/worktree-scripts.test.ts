@@ -183,3 +183,38 @@ describe('worktree-up.sh template database', () => {
     expect(output).toContain('bin/worktree-warm.sh')
   })
 })
+
+describe('template rebuild', () => {
+  it('keeps the old template when the build fails', () => {
+    setDb(TEMPLATE, ['001_init'])
+
+    const { status, output } = run('worktree-warm.sh', [], { STUB_FAIL_MIGRATE: '1' })
+
+    expect(status, output).not.toBe(0)
+    expect(readDb(TEMPLATE)).toEqual(['001_init'])
+  })
+
+  it('swaps the new template in only after it is migrated and seeded', () => {
+    setDb(TEMPLATE, ['001_init'])
+
+    const { status, output } = run('worktree-warm.sh')
+
+    expect(status, output).toBe(0)
+    const log = stubLog()
+    const seeded = log.findIndex((line) => line.includes('seed-dev-user'))
+    const dropped = log.findIndex((line) => line.includes(`DROP DATABASE IF EXISTS "${TEMPLATE}"`))
+    expect(dropped).toBeGreaterThan(seeded)
+    expect(readDb(TEMPLATE)).toEqual(['001_init', '002_more'])
+    expect(readDb(`${TEMPLATE}_build`)).toBeNull()
+  })
+
+  it('falls back to an empty database when the clone fails', () => {
+    setDb(TEMPLATE, ['001_init', '002_more'])
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'], { STUB_FAIL_CLONE: '1' })
+
+    expect(status, output).toBe(0)
+    expect(output).toContain('continuing from an empty database')
+    expect(readDb('watts_wt_cw_101')).toEqual(['001_init', '002_more'])
+  })
+})

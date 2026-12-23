@@ -26,6 +26,11 @@ esac
 REPO="$(repo_root)"
 require_cmd pnpm "install it with: corepack enable && corepack prepare pnpm@11 --activate"
 
+# One warm run at a time: they share the warm worktree and the build database.
+WARM_LOCK="$(lock_path worktree-warm)"
+take_lock "$WARM_LOCK" 900
+trap 'rmdir "$WARM_LOCK"' EXIT
+
 if [[ "$REBUILD" -eq 1 && -d "$WARM_DIR" ]]; then
   info "discarding the existing warm worktree"
   git -C "$REPO" worktree remove "$WARM_DIR" --force \
@@ -71,27 +76,27 @@ assert_safe_db "$DB_TEMPLATE"
 # ticket band so the warm cache can never answer on a ticket's port.
 generate_env "$WARM_DIR/.env" "the warm cache" "$((PORT_BASE - 1))" "$DB_TEMPLATE" "$((REDIS_DBS - 1))"
 
-if db_exists "$DB_TEMPLATE"; then
-  info "dropping the stale template $DB_TEMPLATE"
-  drop_db "$DB_TEMPLATE"
-fi
-info "creating template database $DB_TEMPLATE"
-create_db "$DB_TEMPLATE"
+# Build beside the live template and swap at the end, so ticket worktrees can
+# keep cloning the old one, and a failed build leaves it in place.
+DB_BUILD="${DB_TEMPLATE}_build"
+drop_db "$DB_BUILD"
+info "creating $DB_BUILD"
+create_db "$DB_BUILD"
 
 info "generating Prisma Client (prisma generate)"
 (cd "$WARM_DIR" && pnpm exec prisma generate >/dev/null) \
   || die "prisma generate failed in $WARM_DIR"
 
-migrate_deploy "$WARM_DIR" "$DB_TEMPLATE" \
-  || die "migrate deploy failed — $DB_TEMPLATE is not usable as a template"
+migrate_deploy "$WARM_DIR" "$DB_BUILD" \
+  || die "migrate deploy failed — keeping the previous $DB_TEMPLATE"
 
 if [[ -f "$WARM_DIR/scripts/seed-dev-user.ts" ]]; then
-  info "seeding the dev bypass user into $DB_TEMPLATE"
+  info "seeding the dev bypass user into $DB_BUILD"
   # Pin DATABASE_URL as migrate_deploy does — see the same note in
   # worktree-up.sh. Unpinned, an inherited DATABASE_URL would seed *that*
   # database and leave the template without a dev user, silently, so every
   # worktree cloned from it would 401 on the auth bypass.
-  (cd "$WARM_DIR" && DATABASE_URL="$(database_url "$DB_TEMPLATE")" pnpm exec tsx scripts/seed-dev-user.ts >/dev/null) \
+  (cd "$WARM_DIR" && DATABASE_URL="$(database_url "$DB_BUILD")" pnpm exec tsx scripts/seed-dev-user.ts >/dev/null) \
     || warn "seeding failed — ticket databases cloned from this template will have no dev user"
 fi
 
@@ -99,12 +104,16 @@ fi
 # (W-7). worktree-up.sh re-checks this on every use; failing here means a bad
 # template never reaches a ticket worktree in the first place.
 MIG_STATUS=0
-check_db_migrations "$WARM_DIR" "$DB_TEMPLATE" || MIG_STATUS=$?
+check_db_migrations "$WARM_DIR" "$DB_BUILD" || MIG_STATUS=$?
 if [[ "$MIG_STATUS" -ne 0 ]]; then
   list_migrations "missing from the template:" "$MIG_MISSING"
   list_migrations "applied but not in git:" "$MIG_EXTRA"
-  die "$DB_TEMPLATE does not match prisma/migrations/ — refusing to leave a broken template behind. Retry with: bin/worktree-warm.sh --rebuild"
+  die "$DB_BUILD does not match prisma/migrations/ — keeping the previous $DB_TEMPLATE. Retry with: bin/worktree-warm.sh --rebuild"
 fi
+
+info "replacing $DB_TEMPLATE"
+drop_db "$DB_TEMPLATE"
+rename_db "$DB_BUILD" "$DB_TEMPLATE"
 
 cat <<EOF
 

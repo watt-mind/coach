@@ -216,7 +216,11 @@ elif [[ "$TEMPLATE_USABLE" -eq 1 ]]; then
   else
     info "creating $DB from template $DB_TEMPLATE (migration history verified)"
   fi
-  create_db "$DB" "$DB_TEMPLATE"
+  # The template can be replaced or in use between the check and the clone.
+  if ! create_db "$DB" "$DB_TEMPLATE"; then
+    warn "could not clone $DB_TEMPLATE — continuing from an empty database"
+    create_db "$DB"
+  fi
   FRESH_DB=1
 else
   info "creating empty database $DB"

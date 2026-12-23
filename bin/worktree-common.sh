@@ -21,6 +21,8 @@ DB_PORT="${CW_DB_PORT:-5439}"
 DB_USER="${CW_DB_USER:-watts}"
 DB_PASS="${CW_DB_PASS:-password}"
 DB_MAIN="${CW_DB_MAIN:-watts}"
+# Ticket databases are cloned from the template. Postgres refuses to clone (or
+# rename) a database with open connections, so never leave a session on it.
 DB_TEMPLATE="${CW_DB_TEMPLATE:-watts_wt_template}"
 DB_QUERY="connection_limit=20&pool_timeout=10&connect_timeout=10"
 
@@ -142,6 +144,30 @@ create_db() {
   else
     psql_run "CREATE DATABASE \"$db\"" >/dev/null
   fi
+}
+
+rename_db() {
+  local from="$1" to="$2"
+  assert_safe_db "$from"
+  assert_safe_db "$to"
+  psql_run "ALTER DATABASE \"$from\" RENAME TO \"$to\"" >/dev/null
+}
+
+# ---------------------------------------------------------------------- locks ---
+# A mkdir lock in the shared git directory, so it covers every worktree of this
+# repository (macOS has no flock). The caller removes it with rmdir.
+lock_path() {
+  printf '%s/%s.lock' "$(git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir)" "$1"
+}
+
+take_lock() {
+  local dir="$1" timeout="${CW_LOCK_TIMEOUT:-$2}" waited=0
+  until mkdir "$dir" 2>/dev/null; do
+    [[ "$waited" -lt "$timeout" ]] \
+      || die "timed out after ${timeout}s waiting for another worktree script — if none is running, remove the stale lock: rmdir '$dir'"
+    sleep 1
+    waited=$((waited + 1))
+  done
 }
 
 # ------------------------------------------------------ migration bookkeeping ---
