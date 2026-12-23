@@ -155,7 +155,7 @@ Do `staging` first. For each environment:
    }
    ```
 
-   `checkMiddlewares` is for a site that only a private network may open: it lets the runner reach the check route, which shows nothing but the health page and the login page. Leave it out otherwise, and the check route gets the same middlewares as the site.
+   `checkMiddlewares` is for a site that only a private network may open: it lets the runner reach the check routes, which show nothing but the health page and the login page. One of them follows the visitors, so the runner can see a switch. Leave it out otherwise, and the check route gets the same middlewares as the site.
 
 3. Run the workflow with the action `prepare`. It adds both copies, stopped, next to the current service, which keeps serving. It also replaces the domains in Dokploy with labels in the stack file. **Don't add domains in Dokploy afterwards:** its routes would not have the same middlewares and TLS options.
 4. Release: push to the branch, or run the workflow with the action `release`.

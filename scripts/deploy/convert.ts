@@ -12,10 +12,11 @@ import type { Document } from 'yaml'
 import { CHECK_HEADER, CHECK_PATHS, PRIORITY, parseConfig } from './config.ts'
 import type { Active, Color, ReleaseConfig } from './config.ts'
 import { Dokploy, readSettings, writeSettings } from './dokploy.ts'
-import { imagesToTag, settingsFor, writeOutputs } from './release.ts'
+import { settingsFor, writeOutputs } from './release.ts'
 
 const COLORS: Color[] = ['blue', 'green']
 const ENVIRONMENT = 'x-app-environment'
+const NETWORK = 'dokploy-network'
 
 /** Runs in the container. Asks only if the server answers: a slow database must not restart the app. */
 const HEALTHCHECK = {
@@ -53,7 +54,7 @@ export function traefikLabels(stackName: string, copy: Active, config: ReleaseCo
 
   const labels = [
     'traefik.enable=true',
-    'traefik.swarm.network=dokploy-network',
+    `traefik.swarm.network=${NETWORK}`,
     `traefik.http.services.${name}.loadbalancer.server.port=${config.port}`
   ]
   config.hosts.forEach((host, index) => {
@@ -67,16 +68,16 @@ export function traefikLabels(stackName: string, copy: Active, config: ReleaseCo
       `traefik.http.routers.${id}-http.middlewares=redirect-to-https@file`
     )
   })
+  const checkMiddlewares = config.checkMiddlewares ?? config.middlewares
+  const paths = CHECK_PATHS.map((path) => `Path(\`${path}\`)`).join(' || ')
+  const checkRule = (value: string) =>
+    `Host(\`${config.hosts[0]}\`) && Header(\`${CHECK_HEADER}\`, \`${value}\`) && (${paths})`
   if (copy !== 'legacy') {
-    const paths = CHECK_PATHS.map((path) => `Path(\`${path}\`)`).join(' || ')
-    labels.push(
-      ...route(
-        `${name}-check`,
-        `Host(\`${config.hosts[0]}\`) && Header(\`${CHECK_HEADER}\`, \`${copy}\`) && (${paths})`,
-        PRIORITY.check,
-        config.checkMiddlewares ?? config.middlewares
-      )
-    )
+    labels.push(...route(`${name}-check`, checkRule(copy), PRIORITY.check, checkMiddlewares))
+  }
+  if (config.checkMiddlewares) {
+    // "1" in front of the priority: above every visitor route, in the same order as those.
+    labels.push(...route(`${name}-visitor`, checkRule('visitor'), `1${priority}`, checkMiddlewares))
   }
   return labels
 }
@@ -88,11 +89,28 @@ function parse(composeFile: string): Document {
   return doc
 }
 
+/** Dokploy adds this network only to a service with a domain, and `prepare` deletes the domains. */
+function joinTraefikNetwork(doc: Document, service: string) {
+  const networks = doc.toJS().services[service].networks ?? []
+  const joined = Array.isArray(networks) ? networks.includes(NETWORK) : NETWORK in networks
+  if (!joined) {
+    const all = Array.isArray(networks) ? [...networks, NETWORK] : { ...networks, [NETWORK]: {} }
+    doc.setIn(['services', service, 'networks'], doc.createNode(all))
+  }
+  if (!doc.hasIn(['networks', NETWORK])) {
+    if (!doc.get('networks')) doc.set('networks', doc.createNode({}))
+    doc.setIn(['networks', NETWORK], doc.createNode({ external: true }))
+  }
+}
+
 const splitImage = (image: string) => {
   const match = image.match(/^(.+\/[^:@]+):([^:@/]+)$/)
   if (!match) throw new Error('The images in the stack file must have a tag and no digest.')
   return { repository: match[1]!, tag: match[2]! }
 }
+
+export const isConverted = (composeFile: string, config: ReleaseConfig) =>
+  parse(composeFile).hasIn(['services', `${config.app}-blue`])
 
 export function prepareStack(composeFile: string, stackName: string, config: ReleaseConfig) {
   const doc = parse(composeFile)
@@ -100,9 +118,9 @@ export function prepareStack(composeFile: string, stackName: string, config: Rel
   const worker = doc.getIn(['services', config.worker])
   if (!service || !worker)
     throw new Error('The stack file does not have the app or the worker service.')
-  if (doc.hasIn(['services', `${config.app}-blue`]))
-    throw new Error('The stack is already converted.')
+  if (isConverted(composeFile, config)) throw new Error('The stack is already converted.')
 
+  joinTraefikNetwork(doc, config.app)
   const stack = doc.toJS()
   const app = stack.services[config.app]
   const { repository, tag } = splitImage(app.image)
@@ -171,9 +189,8 @@ function moveToTop(doc: Document, name: string): Document {
 
 export function finishStack(composeFile: string, config: ReleaseConfig): string {
   const doc = parse(composeFile)
-  if (!doc.hasIn(['services', `${config.app}-blue`]))
-    throw new Error('The stack is not converted yet.')
-  if (!doc.deleteIn(['services', config.app])) throw new Error('The old service is already gone.')
+  if (!isConverted(composeFile, config)) throw new Error('The stack is not converted yet.')
+  doc.deleteIn(['services', config.app])
   return doc.toString({ lineWidth: 0 })
 }
 
@@ -186,9 +203,14 @@ async function main() {
   if (stack.composeStatus === 'running')
     throw new Error('Another deployment is running in Dokploy.')
 
+  // Both actions can run again if the deployment after the change failed.
   if (process.argv[2] === 'prepare') {
-    const { composeFile, settings } = prepareStack(stack.composeFile, stack.appName, config)
-    await dokploy.update({ composeFile, env: writeSettings(stack.env, settings) })
+    const again =
+      isConverted(stack.composeFile, config) && readSettings(stack.env).ACTIVE_COLOR === 'legacy'
+    if (!again) {
+      const { composeFile, settings } = prepareStack(stack.composeFile, stack.appName, config)
+      await dokploy.update({ composeFile, env: writeSettings(stack.env, settings) })
+    }
     // Dokploy adds its own routes for these at every deployment, without the settings of ours.
     for (const domain of stack.domains ?? []) await dokploy.deleteDomain(domain.domainId)
     await dokploy.deploy(stack, 'Prepare blue-green')
@@ -208,7 +230,7 @@ async function main() {
       env: writeSettings(stack.env, { LEGACY_TAG: '' })
     })
     await dokploy.deploy(stack, 'Finish blue-green')
-    writeOutputs(imagesToTag({ ...settings, LEGACY_TAG: '' }))
+    writeOutputs({ ...settings, LEGACY_TAG: '' })
     console.log('The old service is gone.')
   } else {
     throw new Error('Use: prepare or finish.')

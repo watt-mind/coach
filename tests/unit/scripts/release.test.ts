@@ -3,7 +3,7 @@ import { parse } from 'yaml'
 import type { ReleaseConfig } from '../../../scripts/deploy/config'
 import { finishStack, prepareStack, traefikLabels } from '../../../scripts/deploy/convert'
 import { readSettings, writeSettings } from '../../../scripts/deploy/dokploy'
-import { Release } from '../../../scripts/deploy/release'
+import { Release, imagesToTag } from '../../../scripts/deploy/release'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -152,16 +152,14 @@ describe('a rollback', () => {
 describe('the branch tags', () => {
   it('stay where they are while the old service still runs on them', async () => {
     const { state, release } = fakeStack(converted)
-    const none = { commit: undefined, previous: undefined }
     await release.release(A)
-    expect(await release.imagesToTag()).toEqual(none)
+    expect(imagesToTag(state.env)).toEqual({ commit: A, previous: '', branch: false })
     await release.release(B)
-    expect(await release.imagesToTag()).toEqual(none)
+    expect(imagesToTag(state.env)).toEqual({ commit: B, previous: A, branch: false })
 
     state.env.LEGACY_TAG = ''
-    expect(await release.imagesToTag()).toEqual({ commit: B, previous: A })
     await release.rollback()
-    expect(await release.imagesToTag()).toEqual({ commit: A, previous: B })
+    expect(imagesToTag(state.env)).toEqual({ commit: A, previous: B, branch: true })
   })
 })
 
@@ -254,6 +252,35 @@ describe('the conversion', () => {
     const { app: _app, ...others } = after.services
     expect(parse(finishStack(composeFile, config)).services).toEqual(others)
     expect(() => finishStack(liveStack, config)).toThrow('not converted')
+  })
+
+  it('keeps the app reachable when Dokploy had added the network for a domain', () => {
+    const bare = liveStack
+      .replace('    networks: [dokploy-network]\n', '')
+      .replace(/networks:\n {2}dokploy-network:\n {4}external: true\n/, '')
+    const stack = parse(prepareStack(bare, 'stack', config).composeFile)
+    for (const name of ['app', 'app-blue', 'app-green']) {
+      expect(stack.services[name].networks).toEqual(['dokploy-network'])
+    }
+    expect(stack.networks['dokploy-network']).toEqual({ external: true })
+  })
+
+  it('lets the runner follow the visitors of a private site, without opening it', () => {
+    const closed = { ...config, checkMiddlewares: [] }
+    for (const [copy, priority] of [
+      ['legacy', '150'],
+      ['blue', '1${BLUE_PRIORITY}']
+    ] as const) {
+      const labels = traefikLabels('stack', copy, closed)
+      const id = `traefik.http.routers.stack-${copy}`
+      expect(labels).toContain(`${id}-visitor.priority=${priority}`)
+      expect(labels).toContain(
+        `${id}-visitor.rule=Host(\`example.com\`) && Header(\`X-Release-Check\`, \`visitor\`) && (Path(\`/api/health\`) || Path(\`/login\`))`
+      )
+      expect(labels).toContain(`${id}-0.middlewares=only-proxy@file`)
+      expect(labels.some((label) => label.startsWith(`${id}-visitor.middlewares`))).toBe(false)
+    }
+    expect(traefikLabels('stack', 'blue', config).join()).not.toContain('-visitor.')
   })
 
   it('does not quote the stack file in an error', () => {
