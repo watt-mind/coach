@@ -43,6 +43,12 @@ vi.mock('../../../../server/utils/db', () => {
       )
     },
     wellness: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, ids: string[]) =>
+      db.workouts
+        .filter((row) => ids.includes(row.id))
+        .filter(({ rawJson }) => [rawJson?.icu_ctl, rawJson?.icu_atl].every(Number.isFinite))
+        .map(({ id, rawJson }) => ({ id, ctl: rawJson.icu_ctl, atl: rawJson.icu_atl }))
+    ),
     $executeRaw: vi.fn(async (sql: TemplateStringsArray, value: string) => {
       if (!sql.join('').includes('UPDATE "Workout"')) return 0
       db.bulkUpdates++

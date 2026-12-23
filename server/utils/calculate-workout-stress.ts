@@ -83,10 +83,24 @@ async function updateDailyLoads(
           trimp: true,
           ctl: true,
           atl: true,
-          source: true,
-          rawJson: true
+          source: true
         }
       })
+
+      // Only the two loads: the full payloads of a long history are large.
+      const intervalsIds = workouts.filter((w) => w.source === 'intervals').map((w) => w.id)
+      const rawLoads = intervalsIds.length
+        ? await tx.$queryRaw<{ id: string; ctl: number; atl: number }[]>`
+            SELECT "id",
+              ("rawJson"->>'icu_ctl')::float8 AS "ctl",
+              ("rawJson"->>'icu_atl')::float8 AS "atl"
+            FROM "Workout"
+            WHERE "id" = ANY(${intervalsIds})
+              AND jsonb_typeof("rawJson"->'icu_ctl') = 'number'
+              AND jsonb_typeof("rawJson"->'icu_atl') = 'number'
+          `
+        : []
+      const intervalsLoads = new Map(rawLoads.map(({ id, ctl, atl }) => [id, { ctl, atl }]))
 
       const workoutsByDay = new Map<number, typeof workouts>()
       for (const workout of workouts) {
@@ -115,7 +129,9 @@ async function updateDailyLoads(
       let workoutCount = 0
 
       for (const [day, dayWorkouts] of workoutsByDay) {
-        const intervalsLoad = dayWorkouts.map(getIntervalsSourceLoad).findLast((load) => load)
+        const intervalsLoad = dayWorkouts
+          .map((workout) => intervalsLoads.get(workout.id))
+          .findLast((load) => load)
 
         if (day === baselineDay) {
           ctl = intervalsLoad?.ctl ?? baseline!.ctl!
