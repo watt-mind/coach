@@ -4,7 +4,8 @@ import { prisma } from '../../utils/db'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import {
   bodyMeasurementService,
-  MeasurementUnitError
+  MeasurementUnitError,
+  USER_EDITED_KEY
 } from '../../utils/services/bodyMeasurementService'
 
 const schema = z.object({
@@ -69,6 +70,14 @@ export default defineEventHandler(async (event) => {
   if (body.displayName !== undefined) updateData.displayName = body.displayName
   if (body.notes !== undefined) updateData.notes = body.notes
   if (body.isDeleted !== undefined) updateData.isDeleted = body.isDeleted
+
+  // Marks the entry so that a later provider sync does not overwrite or restore it.
+  if (Object.keys(updateData).length > 0) {
+    updateData.customMetrics = {
+      ...(existing.customMetrics as Record<string, unknown> | null),
+      [USER_EDITED_KEY]: true
+    }
+  }
 
   const entry = await prisma.bodyMeasurementEntry.update({
     where: { id },

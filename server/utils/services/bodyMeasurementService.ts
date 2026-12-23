@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { BodyMeasurementEntry, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
 
@@ -24,6 +24,16 @@ type WellnessMeasurementInput = {
 }
 
 const CM_PER_INCH = 2.54
+
+// Set in `customMetrics` once the user corrects or deletes an entry.
+export const USER_EDITED_KEY = 'userEdited'
+
+function isLockedByUserEdit(entry: { customMetrics?: unknown }, source: string) {
+  // Manual wellness edits are the user's own writes, so they still apply.
+  if (source === 'manual_edit') return false
+
+  return (entry.customMetrics as Record<string, unknown> | null)?.[USER_EDITED_KEY] === true
+}
 
 function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase()
@@ -172,7 +182,11 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
 export const bodyMeasurementService = {
   normalizeMetricUnit,
 
-  async recordEntry(input: BodyMeasurementInput, client: Prisma.TransactionClient = prisma) {
+  async recordEntry(
+    input: BodyMeasurementInput,
+    client: Prisma.TransactionClient = prisma,
+    isRetry = false
+  ): Promise<BodyMeasurementEntry> {
     const normalized = normalizeMetricUnit(input.value, input.unit, input.metricKey)
     const referenceWhere = buildReferenceWhere(input)
 
@@ -182,17 +196,25 @@ export const bodyMeasurementService = {
       })
 
       if (existing) {
-        return client.bodyMeasurementEntry.update({
-          where: { id: existing.id },
-          data: {
-            recordedAt: input.recordedAt,
-            value: normalized.value,
-            unit: normalized.unit,
-            displayName: input.displayName ?? existing.displayName,
-            notes: input.notes ?? existing.notes,
-            isDeleted: false
-          }
-        })
+        if (isLockedByUserEdit(existing, input.source)) return existing
+
+        try {
+          return await client.bodyMeasurementEntry.update({
+            // `updatedAt` stops this write if the user edits the entry after the read above.
+            where: { id: existing.id, updatedAt: existing.updatedAt },
+            data: {
+              recordedAt: input.recordedAt,
+              value: normalized.value,
+              unit: normalized.unit,
+              displayName: input.displayName ?? existing.displayName,
+              notes: input.notes ?? existing.notes,
+              isDeleted: false
+            }
+          })
+        } catch (error) {
+          if (isRetry || (error as { code?: string }).code !== 'P2025') throw error
+          return this.recordEntry(input, client, true)
+        }
       }
     }
 
