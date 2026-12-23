@@ -228,6 +228,56 @@ describe('POST /api/oauth/authorize', () => {
     })
   })
 
+  it('rejects approval from a coaching session', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'athlete-1', isCoaching: true } })
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        body: {
+          client_id: 'client-1',
+          redirect_uri: 'https://example.com/callback',
+          action: 'approve'
+        }
+      })
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('Exit the athlete view')
+    })
+    expect(createAuthCode).not.toHaveBeenCalled()
+  })
+
+  it('still redirects a denied request from a coaching session', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'athlete-1', isCoaching: true } })
+    const handler = await getHandler()
+
+    const result = await handler({
+      body: {
+        client_id: 'client-1',
+        redirect_uri: 'https://example.com/callback',
+        action: 'deny'
+      }
+    })
+
+    expect(result.location).toContain('error=access_denied')
+    expect(createAuthCode).not.toHaveBeenCalled()
+  })
+
+  it('still approves while an admin impersonates a user', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
+    const handler = await getHandler()
+
+    await handler({
+      body: {
+        client_id: 'client-1',
+        redirect_uri: 'https://example.com/callback',
+        action: 'approve'
+      }
+    })
+
+    expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
+  })
+
   it('rejects deactivated users with 403 before issuing consent', async () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1', deactivatedAt: new Date() } })
     const handler = await getHandler()

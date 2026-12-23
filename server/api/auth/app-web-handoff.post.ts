@@ -27,7 +27,8 @@ defineRouteMeta({
           }
         }
       },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'OAuth bearer token, or acting as an athlete' }
     }
   }
 })
@@ -37,6 +38,13 @@ export default defineEventHandler(async (event) => {
   // minted with a scoped third-party OAuth token: cookie session or dedicated
   // API key only.
   const user = await requireAuth(event, undefined, { allowOAuth: false })
+  if (event.context.authType === 'session' && event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Web sign-in handoff is not available while acting as an athlete'
+    })
+  }
+
   const body = await readBody(event).catch(() => ({}))
   const returnTo = sanitizeReturnTo(body?.returnTo)
 

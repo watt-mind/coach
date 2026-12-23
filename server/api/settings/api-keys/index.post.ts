@@ -40,7 +40,8 @@ defineRouteMeta({
           }
         }
       },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' }
     }
   }
 })
@@ -51,6 +52,12 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 401,
       message: 'Unauthorized'
+    })
+  }
+  if (session.user.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'API keys cannot be created while acting as an athlete'
     })
   }
 

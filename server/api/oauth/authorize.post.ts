@@ -110,6 +110,13 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, errorUrl.toString(), 303)
   }
 
+  if (session.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Exit the athlete view before authorizing an application.'
+    })
+  }
+
   const location = await issueAuthorizationCodeRedirect({
     app,
     userId,

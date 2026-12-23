@@ -118,6 +118,13 @@ export default defineEventHandler(async (event) => {
   if (app.isOfficial && prompt !== 'consent') {
     const session = prompt === 'login' ? null : await getServerSession(event)
 
+    if (session?.user?.isCoaching) {
+      throw createError({
+        statusCode: 403,
+        message: 'Exit the athlete view before authorizing an application.'
+      })
+    }
+
     if (session?.user?.id) {
       const location = await issueAuthorizationCodeRedirect({
         app,
