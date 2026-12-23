@@ -12,7 +12,7 @@ import {
 } from '../../../shared/ui-locale'
 
 export default defineEventHandler(async (event) => {
-  const sessionUser = await requireAuth(event)
+  const sessionUser = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
 
   const body = await readBody(event)
   const { termsVersion, privacyPolicyVersion, healthConsentAccepted, uiLanguage } = body

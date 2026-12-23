@@ -51,7 +51,8 @@ export async function validateOAuthToken(event: H3Event) {
   return {
     user: token.user,
     scopes: token.scopes,
-    appId: token.appId
+    appId: token.appId,
+    isOfficialApp: Boolean(token.app?.isOfficial)
   }
 }
 
@@ -61,8 +62,10 @@ export interface RequireAuthOptions {
    * Nonempty requiredScopes explicitly permit scoped OAuth access. Set false
    * to reject OAuth even with required scopes, or true to deliberately permit
    * OAuth without required scopes (e.g. scope-preserving websocket tokens).
+   * 'official' permits only our own companion app, for actions that no
+   * third-party app may take for an athlete. Required scopes still apply.
    */
-  allowOAuth?: boolean
+  allowOAuth?: boolean | 'official'
 }
 
 /**
@@ -116,7 +119,8 @@ export async function requireAuth(
     ensureActiveUser(oauth.user)
     if (
       options?.allowOAuth === false ||
-      (options?.allowOAuth !== true && !requiredScopes?.length)
+      (options?.allowOAuth === 'official' && !oauth.isOfficialApp) ||
+      (!options?.allowOAuth && !requiredScopes?.length)
     ) {
       throw createError({
         statusCode: 403,

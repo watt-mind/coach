@@ -39,7 +39,9 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
 
     const result = await handler(event)
 
-    expect(requireAuthMock).toHaveBeenCalledWith(event, undefined, { allowOAuth: false })
+    expect(requireAuthMock).toHaveBeenCalledWith(event, ['profile:write'], {
+      allowOAuth: 'official'
+    })
     expect(createAppWebHandoffMock).toHaveBeenCalledWith('user-1')
     expect(result).toEqual({
       url: 'https://app.example.com/api/auth/app-web-handoff/consume?code=code-abc&returnTo=%2F',
@@ -79,7 +81,7 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
     expect(createAppWebHandoffMock).toHaveBeenCalledWith('user-1')
   })
 
-  it('rejects OAuth bearer tokens (guard throws 403)', async () => {
+  it('mints no code when the guard refuses a third-party token', async () => {
     const handler = await getHandler()
     const forbidden = Object.assign(
       new Error('OAuth bearer tokens are not accepted on this endpoint'),
@@ -88,8 +90,8 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
     requireAuthMock.mockRejectedValue(forbidden)
 
     await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 403 })
-    expect(requireAuthMock).toHaveBeenCalledWith(expect.anything(), undefined, {
-      allowOAuth: false
+    expect(requireAuthMock).toHaveBeenCalledWith(expect.anything(), ['profile:write'], {
+      allowOAuth: 'official'
     })
     expect(createAppWebHandoffMock).not.toHaveBeenCalled()
   })
