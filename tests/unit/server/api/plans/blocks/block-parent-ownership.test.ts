@@ -125,7 +125,7 @@ it('shrinks a matching owned block and updates its schedule', async () => {
   const handler = await handlers.PATCH()
   await handler(request())
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, prisma)
   expect(trainingWeekRepository.deleteMany).toHaveBeenCalledExactlyOnceWith(
     { id: { in: ['week-2'] } },
     prisma

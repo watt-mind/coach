@@ -121,7 +121,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 3. Shift all subsequent blocks/weeks/workouts
-      await shiftPlanDates(planId!, existingBlock.order, deltaDays)
+      await shiftPlanDates(planId!, existingBlock.order, deltaDays, tx)
     }
 
     // Update the block metadata
