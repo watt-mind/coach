@@ -42,6 +42,35 @@ const ItemSchema = z.object({
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
 
+/**
+ * Applies an edit to a stored item and keeps its fluid fields in step. Clients send the stored
+ * `water_ml` back unchanged, and it would otherwise win over a corrected amount or unit.
+ */
+function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
+  const merged: Record<string, any> = { ...stored, ...edit }
+  const amountChanged =
+    edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
+  const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
+  const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
+  const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
+
+  // A volume that amount and unit never described (e.g. 1 glass = 250 ml) is kept as it is
+  const describesFluid = ({ amount, unit }: Record<string, any>) =>
+    normalizeFluidFields({ amount, unit }).fluidMl > 0
+
+  if (waterChanged) {
+    const { fluidMl, waterMl, ...rest } = merged
+    return normalizeFluidFields(rest)
+  }
+
+  if ((amountChanged || unitChanged) && (describesFluid(stored) || describesFluid(merged))) {
+    const { fluidMl, water_ml, waterMl, hydrationFactor, hydrationContributionMl, ...rest } = merged
+    return normalizeFluidFields(rest)
+  }
+
+  return normalizeFluidFields(merged)
+}
+
 const PatchSchema = z.object({
   action: z.enum(['add', 'update', 'delete']),
   mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']),
@@ -185,8 +214,7 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...updatedItems[index],
-      ...normalizeFluidFields(item),
+      ...applyItemEdit(updatedItems[index], item),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),

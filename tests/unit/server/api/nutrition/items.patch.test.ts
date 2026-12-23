@@ -311,6 +311,63 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  describe('beverage edits', () => {
+    const water = {
+      id: 'w1',
+      name: 'Water',
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      amount: 250,
+      unit: 'ml',
+      water_ml: 250,
+      fluidMl: 250,
+      hydrationFactor: 1,
+      hydrationContributionMl: 250
+    }
+
+    const edit = async (changes: Record<string, unknown>, stored: any = water) => {
+      const nutrition = { ...baseNutrition(), breakfast: [stored] }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({
+        params: { id: 'n1' },
+        body: { action: 'update', mealType: 'breakfast', item: { ...stored, ...changes } }
+      } as any)
+      return vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2] as any
+    }
+
+    it('recomputes hydration when the amount changes', async () => {
+      const data = await edit({ amount: 500 })
+      expect(data.breakfast[0]).toMatchObject({
+        water_ml: 500,
+        fluidMl: 500,
+        hydrationContributionMl: 500
+      })
+      expect(data.waterMl).toBe(500)
+    })
+
+    it('keeps an explicitly changed water_ml', async () => {
+      const data = await edit({ amount: 500, water_ml: 400 })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 400, fluidMl: 400 })
+      expect(data.waterMl).toBe(400)
+    })
+
+    it('leaves hydration alone when only the name or macros change', async () => {
+      const data = await edit({ name: 'Spring water', calories: 5 })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+
+    it('keeps a volume that amount and unit do not describe', async () => {
+      const data = await edit({ amount: 2 }, { ...water, amount: 1, unit: 'glass' })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+  })
+
   describe('delete', () => {
     const remove = async (body: Record<string, unknown>) => {
       vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
