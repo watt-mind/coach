@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
     oAuthAuthCode: { deleteMany: vi.fn() },
     oAuthToken: { deleteMany: vi.fn() },
     apiKey: { deleteMany: vi.fn() },
+    verificationToken: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
     integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
   },
@@ -392,6 +393,11 @@ describe('provider callback', () => {
           expect.objectContaining({ where: { userId: 'user-1' } })
         )
       }
+      expect(h.prisma.verificationToken.deleteMany).toHaveBeenCalledWith({
+        where: {
+          identifier: { in: ['app-web-handoff:user-1', 'app-web-handoff-pending:user-1'] }
+        }
+      })
       // The new method is added after the earlier ones were marked, and gets a new session.
       expect(h.prisma.account.create.mock.invocationCallOrder[0]!).toBeGreaterThan(
         h.prisma.account.updateMany.mock.invocationCallOrder[0]!
@@ -449,7 +455,9 @@ describe('provider callback', () => {
       expect((await signIn('google', google)).redirect).toBe('/dashboard')
 
       expect(h.prisma.account.create).toHaveBeenCalledTimes(1)
-      for (const reset of resets()) expect(reset).not.toHaveBeenCalled()
+      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+        expect(reset).not.toHaveBeenCalled()
+      }
       expect(row.emailOwnershipConfirmed).toBe(true)
     })
 
@@ -472,7 +480,9 @@ describe('provider callback', () => {
         '/dashboard'
       )
 
-      for (const reset of resets()) expect(reset).not.toHaveBeenCalled()
+      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+        expect(reset).not.toHaveBeenCalled()
+      }
       expect(row.emailOwnershipConfirmed).toBe(expected)
     })
 

@@ -2,6 +2,7 @@ import { getCookie } from 'h3'
 import type { H3Event } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { sanitizeCallbackUrl } from '../../shared/safe-callback-url'
+import { deleteUserHandoffs } from './app-web-handoff'
 import { logAction } from './audit'
 import { prisma } from './db'
 import { createUserNotification } from './notifications'
@@ -143,6 +144,7 @@ export async function linkConfirmingAccount(
       })
       const sessions = await tx.session.deleteMany({ where: { userId } })
       await tx.oAuthAuthCode.deleteMany({ where: { userId } })
+      await deleteUserHandoffs(tx, userId)
       const appTokens = await tx.oAuthToken.deleteMany({ where: { userId } })
       const apiKeys = await tx.apiKey.deleteMany({ where: { userId } })
       ended = {
