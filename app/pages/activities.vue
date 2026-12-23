@@ -1014,8 +1014,7 @@
     <template #body>
       <p class="text-gray-700 dark:text-gray-300">
         Do you want to merge <strong>{{ mergeSource?.title }}</strong> into
-        <strong>{{ mergeTarget?.title }}</strong
-        >?
+        <strong>{{ mergeTarget?.title }}</strong>?
       </p>
       <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
         The dragged workout will be marked as a duplicate, and the target workout will be kept as
@@ -1059,8 +1058,7 @@
     <template #body>
       <p class="text-gray-700 dark:text-gray-300">
         Do you want to link the planned workout <strong>{{ linkPlanned?.title }}</strong> to the
-        completed activity <strong>{{ linkCompleted?.title }}</strong
-        >?
+        completed activity <strong>{{ linkCompleted?.title }}</strong>?
       </p>
     </template>
 
@@ -1919,10 +1917,11 @@
     return `${hours.toFixed(1)}h`
   }
 
-  // The week column is narrow, so it shows whole units: "109 km", not "108.78 km".
+  // The week column is narrow: "109 km", not "108.78 km". Short weeks keep a decimal: "2.5 km".
   function formatWeekDistance(meters: number): string {
     const [value, unit] = formatDistance(meters).split(' ')
-    return `${Math.round(Number(value))} ${unit}`
+    const distance = Number(value)
+    return `${distance < 10 ? Number(distance.toFixed(1)) : Math.round(distance)} ${unit}`
   }
 
   function formatDistance(meters: number): string {

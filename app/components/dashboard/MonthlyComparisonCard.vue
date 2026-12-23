@@ -472,10 +472,11 @@
     }
 
     // 4. Goal Line Logic
-    const targetValue = settings.targets?.[selectedMetric.value]
+    // Targets are stored like the API values: distance in kilometers, elevation in meters.
+    const targetValue = metricValue(settings.targets)
     if (targetValue && isCumulative) {
       datasets.push({
-        label: `Goal (${targetValue}${unitLabel.value})`,
+        label: `Goal (${formatValue(targetValue)}${unitLabel.value})`,
         data: labels.map(() => targetValue),
         borderColor: theme.isDark.value ? '#fbbf24' : '#d97706', // amber
         borderWidth: 1,

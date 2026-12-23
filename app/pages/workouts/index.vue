@@ -180,7 +180,7 @@
               :chart-data="relativeEffortData"
               :chart-options="relativeEffortChartOptions"
               :settings="chartSettings.relativeEffort"
-              :plugins="[]"
+              :plugins="chartSettings.relativeEffort.showLabels ? [ChartDataLabels] : []"
               :status-class="relativeEffortStatusClass"
               :status-title="relativeEffortStatusTitle"
               :status-message="relativeEffortStatusMessage"

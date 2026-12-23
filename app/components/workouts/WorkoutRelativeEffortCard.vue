@@ -85,7 +85,7 @@
       <div class="h-[220px]">
         <ClientOnly>
           <Line
-            :key="`relative-effort-${settings?.yScale}`"
+            :key="`relative-effort-${settings?.yScale}-${settings?.showLabels}`"
             :data="chartData"
             :options="chartOptions"
             :plugins="plugins"

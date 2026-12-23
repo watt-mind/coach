@@ -5,14 +5,6 @@
 
   // Define standard header height for sticky elements
   const headerHeight = '64px'
-
-  // The docs background is always dark, as on the landing page, so light-mode text would be unreadable.
-  const colorMode = useColorMode()
-  const prevPreference = colorMode.preference
-  colorMode.preference = 'dark'
-  onBeforeUnmount(() => {
-    colorMode.preference = prevPreference
-  })
 </script>
 
 <template>
