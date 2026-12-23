@@ -35,6 +35,8 @@ export default defineEventHandler(async (event) => {
         lt: today
       },
       managedBy: 'COACH_WATTS',
+      // Saved plan templates store their workouts with placeholder dates in January 1970
+      OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
       completed: false,
       completedWorkouts: {
         none: {}

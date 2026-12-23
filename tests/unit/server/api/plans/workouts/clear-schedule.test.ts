@@ -18,6 +18,7 @@ vi.mock('../../../../../../server/utils/session', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
+    trainingWeek: { findMany: vi.fn().mockResolvedValue([]) },
     integration: { findUnique: mocks.findIntegration },
     plannedWorkout: { findMany: mocks.findMany, deleteMany: mocks.deleteMany }
   }
@@ -31,6 +32,8 @@ const past = async () =>
   (await import('../../../../../../server/api/plans/workouts/past.delete')).default
 const future = async () =>
   (await import('../../../../../../server/api/plans/workouts/future.delete')).default
+const orphaned = async () =>
+  (await import('../../../../../../server/api/plans/workouts/orphaned.delete')).default
 
 describe('clear schedule endpoints', () => {
   beforeEach(() => {
@@ -68,5 +71,37 @@ describe('clear schedule endpoints', () => {
     expect(mocks.deleteMany.mock.calls[0]![0].where.date).toEqual({ gt: today })
     expect(mocks.fetchRemote.mock.calls[0]![1]).toEqual(new Date('2026-06-12T00:00:00Z'))
     expect(result.count).toBe(1)
+  })
+
+  it('never selects the workouts of saved plan templates', async () => {
+    const notTemplate = { block: { plan: { isTemplate: false } } }
+
+    await (
+      await past()
+    )({} as any)
+    expect(mocks.findMany.mock.calls[0]![0].where.OR).toEqual([
+      { trainingWeekId: null },
+      { trainingWeek: notTemplate }
+    ])
+
+    mocks.findMany.mockClear()
+    await (
+      await orphaned()
+    )({} as any)
+    const planOrphans = mocks.findMany.mock.calls[0]![0].where.OR[1]
+    expect(planOrphans.trainingWeek).toEqual(notTemplate)
+  })
+
+  it("uses the athlete's local day for orphans without a plan", async () => {
+    mocks.timezone = 'America/Los_Angeles'
+    vi.setSystemTime(new Date('2026-06-11T03:00:00Z')) // 10 June, 20:00 local
+
+    await (
+      await orphaned()
+    )({} as any)
+
+    const today = new Date('2026-06-10T00:00:00Z')
+    expect(mocks.findMany.mock.calls[0]![0].where.OR[0].date).toEqual({ lt: today })
+    expect(mocks.findMany.mock.calls[1]![0].where.date).toEqual({ gt: today })
   })
 })
