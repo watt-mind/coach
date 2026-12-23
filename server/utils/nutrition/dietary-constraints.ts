@@ -51,6 +51,7 @@ const TREE_NUT: Rule = {
   ),
   safe: list('water chestnut, tiger nut'),
   qualifiers: ['nut free'],
+  stems: ['(?:almond|cashew|hazelnut|walnut|pistachio|pecan|macadamia)\\p{L}*'],
   always: list(
     'nut, tree nut, almond, almondmilk, walnut, cashew, pecan, pistachio, hazelnut, macadamia, chestnut, marzipan, praline, nutella, gianduja, nougat, frangipane'
   )
@@ -75,7 +76,7 @@ const DAIRY: Rule = {
   ],
   qualifiers: list('dairy free, non dairy, vegan, plant based'),
   always: list('whey, casein'),
-  stems: ['\\p{L}*milk\\p{L}*']
+  stems: ['\\p{L}*milk\\p{L}*', '(?:cheese|buttercream)\\p{L}*']
 }
 
 const LACTOSE = extend(DAIRY, { terms: ['lactose'], qualifiers: ['lactose free'] })
@@ -104,7 +105,7 @@ const WHEAT: Rule = {
   ],
   qualifiers: list('gluten free, wheat free'),
   always: list('wheat, wholewheat'),
-  stems: ['wheat\\p{L}*']
+  stems: ['(?:whole)?wheat\\p{L}*', '\\p{L}*bread\\p{L}*', '\\p{L}*burger\\p{L}*']
 }
 
 const GLUTEN = extend(WHEAT, {
@@ -134,7 +135,8 @@ const SHELLFISH: Rule = {
     'shellfish, seafood, shrimp, prawn, crab, lobster, crayfish, crawfish, langoustine, scampi, mussel, clam, oyster, scallop, squid, calamari, octopus, cuttlefish, krill, cockle, whelk'
   ),
   safe: list('oyster mushroom'),
-  qualifiers: PLANT
+  qualifiers: PLANT,
+  stems: ['crab(?!apple)\\p{L}*']
 }
 
 const SESAME: Rule = {
@@ -261,7 +263,8 @@ const OTHER_RED_MEAT: Rule = {
     ...pairs('goat, goats', 'cheese, milk, yoghurt, yogurt'),
     ...list('salmon burger, fish burger, bean burger, beef tomato, white meat')
   ],
-  qualifiers: PLANT
+  qualifiers: PLANT,
+  stems: ['(?:ham|cheese|beef)burger\\p{L}*']
 }
 
 const RED_MEAT = [PORK, OTHER_RED_MEAT]
@@ -332,12 +335,19 @@ const RULES: Record<string, Rule | Rule[]> = {
   KOSHER: [PORK, SHELLFISH, { terms: list('catfish, eel') }]
 }
 
+/**
+ * One food of up to three words with a "free from" label in parentheses. Longer or combined names
+ * don't match, because the label may not cover all of it.
+ */
+const LABELLED_FOOD =
+  /(?<=^|[,;|]\s*)(?!\S*\s*(?:with|and|plus|in|on|or|not)\b)((?:[\p{L}-]+\s+(?!(?:with|and|plus|in|on|or|not)\b)){0,2}[\p{L}-]+)\s*\(((?:gluten|wheat|dairy|lactose|egg|nut)[\s-]free)\)/giu
+
 /** Lower case, no accents; punctuation becomes a `|` so phrases cannot match across it. */
 function normalize(text: string): string {
   return (
     text
       // "Yogurt (lactose-free)" reads as "lactose-free Yogurt"
-      .replace(/([^,;|()]+)\(([^,;|()]*\bfree)\)/gi, '$2 $1')
+      .replace(LABELLED_FOOD, '$2 $1')
       .normalize('NFD')
       .replace(/\p{M}/gu, '')
       .toLowerCase()
@@ -372,14 +382,14 @@ function compile(rule: Rule): (text: string) => boolean {
     const excusable = rule.terms.filter((term) => !rule.always?.includes(term))
     removals.push(
       new RegExp(
-        `${anyOf(rule.qualifiers)} (?:(?:brown|white|whole|whole grain|greek|dark|plain|natural|vanilla|low fat|reduced fat|fat free|full fat|skim|skimmed|semi skimmed) )*(?:${anyOf(excusable)} ?)+`,
+        `(?<!not )${anyOf(rule.qualifiers)} (?:(?:brown|white|whole|whole grain|greek|dark|plain|natural|vanilla|low fat|reduced fat|fat free|full fat|skim|skimmed|semi skimmed) )*(?:${anyOf(excusable)} ?)+`,
         'gu'
       )
     )
   }
 
   // "nut free", "dairy free"
-  removals.push(new RegExp(`${anyOf(rule.terms)} free(?! range)`, 'gu'))
+  removals.push(new RegExp(`(?<!not )${anyOf(rule.terms)} free(?! range)`, 'gu'))
 
   const present = new RegExp(
     [anyOf(rule.terms), ...(rule.stems?.length ? [wholeWord(rule.stems)] : [])].join('|'),

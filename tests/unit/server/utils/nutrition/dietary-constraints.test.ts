@@ -140,7 +140,24 @@ describe('namesExcludedFood', () => {
     ['PEANUTS', 'Peanutbutter'],
     ['GLUTEN_FREE', 'Wheatbran'],
     ['WHEAT', 'White bread, gluten-free oats'],
-    ['TREE_NUTS', 'Nut-free almond cake']
+    ['TREE_NUTS', 'Nut-free almond cake'],
+    ['TREE_NUTS', 'Granola (not nut-free)'],
+    ['TREE_NUTS', 'Cashewmilk'],
+    ['TREE_NUTS', 'Almondbutter'],
+    ['SHELLFISH', 'Crabsticks'],
+    ['GLUTEN_FREE', 'Udon noodles with tamari (gluten-free)'],
+    ['GLUTEN_FREE', 'Pasta + sauce (gluten free)'],
+    ['GLUTEN_FREE', 'Pasta & sauce (gluten free)'],
+    ['GLUTEN_FREE', 'Bread (not gluten-free)'],
+    ['GLUTEN_FREE', 'Not gluten-free bread'],
+    ['GLUTEN_FREE', 'Breadsticks'],
+    ['WHEAT', 'Cheeseburger'],
+    ['MILK', 'Cheese with crackers (dairy-free)'],
+    ['MILK', 'Yogurt (not dairy-free)'],
+    ['MILK', 'Buttercream'],
+    ['LACTOSE', 'Milk with cocoa (lactose-free)'],
+    ['EGGS', 'Omelette (not egg-free)'],
+    ['VEGETARIAN', 'Hamburger']
   ])('%s rejects %s', (value, name) => {
     expect(namesExcludedFood([name], [value])).toBe(true)
   })
@@ -162,6 +179,8 @@ describe('namesExcludedFood', () => {
     ['LACTOSE', 'Lactose-Free Whole Milk'],
     ['LACTOSE', 'Yogurt (lactose-free)'],
     ['WHEAT', 'Pasta (gluten-free)'],
+    ['WHEAT', 'Oats, brown bread (gluten-free)'],
+    ['MILK', 'Butternut Squash'],
     ['TREE_NUTS', 'Nut-Free Granola'],
     ['KETO', 'Banana'],
     ['VEGAN', 'Plant-Based Sausages'],
