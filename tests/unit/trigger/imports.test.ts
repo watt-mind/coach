@@ -50,6 +50,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { schedules, schemaTask, task } from '@trigger.dev/sdk/v3'
 
 const testDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(testDir, '../../..')
@@ -317,6 +318,35 @@ describe('readNamedBindings: dynamic imports', () => {
   })
 })
 
+describe('exportedTaskIdsOf', () => {
+  test('rejects exports that are not tasks', () => {
+    expect(
+      exportedTaskIdsOf({
+        config: { id: 'declared-task' },
+        uncallable: { id: 'declared-task', trigger: true },
+        numeric: { id: 1, trigger: () => {} },
+        missingId: { trigger: () => {} },
+        nothing: null,
+        undef: undefined,
+        text: 'declared-task',
+        count: 1
+      })
+    ).toEqual([])
+  })
+
+  test('accepts the objects the SDK creates', () => {
+    const run = async () => {}
+
+    expect(
+      exportedTaskIdsOf({
+        plain: task({ id: 'guard-plain', run }),
+        scheduled: schedules.task({ id: 'guard-scheduled', run }),
+        withSchema: schemaTask({ id: 'guard-schema', schema: (value: unknown) => value, run })
+      })
+    ).toEqual(['guard-plain', 'guard-scheduled', 'guard-schema'])
+  })
+})
+
 const modules: TriggerModule[] = collectModuleFiles(triggerDir)
   .sort()
   .map((abs) => {
@@ -351,7 +381,13 @@ function loadNamespace(id: string): Promise<Record<string, unknown>> {
   return pending
 }
 
-/** Relative specifiers must be resolved against the importing file, not against this test. */
+/**
+ * Relative specifiers must be resolved against the importing file, not against this test.
+ *
+ * The result has no extension and may name a directory. This relies on Vite adding the extension
+ * or the directory's index file, as for `../server/utils/nutrition-domain`, which is
+ * `nutrition-domain/index.ts`.
+ */
 function resolveSpecifier(fromFile: string, specifier: string): string {
   return specifier.startsWith('.') ? path.resolve(path.dirname(fromFile), specifier) : specifier
 }
@@ -367,6 +403,19 @@ function describeAvailable(name: string, available: string[]): string {
   const suffix =
     available.length > shown.length ? `, …+${available.length - shown.length} more` : ''
   return `exports: ${shown.map((n) => `'${n}'`).join(', ')}${suffix}`
+}
+
+/**
+ * Ids of the exports that are shaped like a task: a string `id` and a callable `trigger`. A plain
+ * config object that repeats a task's id does not count.
+ */
+function exportedTaskIdsOf(namespace: Record<string, unknown>): string[] {
+  return Object.values(namespace).flatMap((value) => {
+    const candidate = value as { id?: unknown; trigger?: unknown } | null | undefined
+    return typeof candidate?.id === 'string' && typeof candidate.trigger === 'function'
+      ? [candidate.id]
+      : []
+  })
 }
 
 async function findMissingBindings(
@@ -445,9 +494,7 @@ describe('trigger/ module guard', () => {
       }
 
       // 3. TASKS ARE EXPORTED — a task defined but not exported never registers with Trigger.dev.
-      const exportedTaskIds = Object.values(namespace)
-        .map((value) => (value as { id?: unknown } | null)?.id)
-        .filter((id): id is string => typeof id === 'string')
+      const exportedTaskIds = exportedTaskIdsOf(namespace)
       const unexported = module.declaredTaskIds.filter((id) => !exportedTaskIds.includes(id))
       if (unexported.length > 0) {
         throw new Error(
@@ -459,6 +506,14 @@ describe('trigger/ module guard', () => {
     },
     30000
   )
+
+  test('the task-export check matches the real tasks', async () => {
+    let found = 0
+    for (const module of modules) {
+      found += exportedTaskIdsOf(await import(/* @vite-ignore */ module.abs)).length
+    }
+    expect(found).toBeGreaterThan(40)
+  }, 30000)
 
   test('task ids are unique across trigger/', () => {
     const seen = new Map<string, string[]>()
