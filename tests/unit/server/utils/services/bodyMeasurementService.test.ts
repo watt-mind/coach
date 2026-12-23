@@ -64,7 +64,14 @@ describe('extractWellnessBodyMeasurements', () => {
 })
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { bodyMeasurementEntry: { updateMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() } }
+  prisma: {
+    bodyMeasurementEntry: {
+      updateMany: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn()
+    }
+  }
 }))
 
 describe('recordWellnessMetrics explicit clears', () => {
@@ -114,5 +121,85 @@ describe('recordWellnessMetrics explicit clears', () => {
     expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ metricKey: 'body_fat_pct', value: 18 })
     })
+  })
+})
+
+describe('weight units', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  const input = {
+    userId: 'user-1',
+    recordedAt: new Date('2026-03-04'),
+    metricKey: 'weight',
+    value: 180,
+    source: 'manual_measurement'
+  }
+
+  it('refuses to persist a non-mass weight', async () => {
+    await expect(bodyMeasurementService.recordEntry({ ...input, unit: 'cm' })).rejects.toThrow(
+      'Unsupported unit for weight'
+    )
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it('stores pounds as kilograms', async () => {
+    await bodyMeasurementService.recordEntry({ ...input, unit: 'lb' })
+    expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ value: 81.65, unit: 'kg' })
+    })
+  })
+})
+
+describe('provider writes over user-edited entries', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  const input = {
+    userId: 'user-1',
+    recordedAt: new Date('2026-03-04'),
+    metricKey: 'weight',
+    value: 82,
+    unit: 'kg',
+    source: 'withings',
+    sourceRefType: 'wellness',
+    sourceRefId: 'wellness-1'
+  }
+  const entry = { id: 'entry-1', value: 80, isDeleted: false, customMetrics: {} }
+  const found = (value: object) =>
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(value as any)
+
+  it.each([
+    ['corrected', {}],
+    ['deleted', { isDeleted: true }]
+  ])('leaves a %s entry untouched', async (_label, state) => {
+    const edited = { ...entry, ...state, customMetrics: { userEdited: true } }
+    found(edited)
+
+    await expect(bodyMeasurementService.recordEntry(input)).resolves.toBe(edited)
+    expect(prisma.bodyMeasurementEntry.update).not.toHaveBeenCalled()
+    expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it('still updates an unedited entry', async () => {
+    found(entry)
+    await bodyMeasurementService.recordEntry(input)
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ value: 82 }) })
+    )
+  })
+
+  it('still applies a manual wellness edit', async () => {
+    found({ ...entry, customMetrics: { userEdited: true } })
+    await bodyMeasurementService.recordEntry({ ...input, source: 'manual_edit' })
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalled()
+  })
+
+  it('re-reads when the user edits the entry during a provider write', async () => {
+    found({ ...entry, customMetrics: { userEdited: true } })
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValueOnce(entry as any)
+    vi.mocked(prisma.bodyMeasurementEntry.update).mockRejectedValue({ code: 'P2025' })
+
+    await bodyMeasurementService.recordEntry(input)
+
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledTimes(1)
   })
 })

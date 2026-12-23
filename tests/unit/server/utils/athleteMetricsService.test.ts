@@ -36,6 +36,9 @@ vi.mock('../../../../server/utils/db', () => ({
     goal: {
       findMany: findManyGoalMock
     },
+    metricHistory: {
+      createMany: vi.fn()
+    },
     recommendation: {
       updateMany: updateManyMock
     }
@@ -154,5 +157,133 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
         status: 'ACTIVE'
       }
     })
+  })
+
+  it('stores an applied threshold pace recommendation (s/km) as m/s', async () => {
+    findUniqueUserMock.mockResolvedValue({ id: 'user-1' })
+    findUniqueWorkoutMock.mockResolvedValue(null)
+
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile'
+    } as any)
+    const { calculatePaceZones } = await import('../../../../server/utils/zones')
+
+    await athleteMetricsService.applyThresholdRecommendation({
+      userId: 'user-1',
+      sourceType: 'workout',
+      metric: 'THRESHOLD_PACE',
+      history: { newValue: 250 }
+    })
+
+    expect(calculatePaceZones).toHaveBeenCalledWith(4)
+    expect(updateSportSettingsMock).toHaveBeenCalledWith({
+      where: { id: 'default-profile' },
+      data: { thresholdPace: 4, paceZones: [{ name: 'PZ1', min: 0, max: 4 }] }
+    })
+  })
+
+  it.each([
+    { metric: 'MAX_HR', newValue: 195, defaultArgs: [160, 195], runArgs: [175, 195] },
+    { metric: 'LTHR', newValue: 170, defaultArgs: [170, 185], runArgs: [170, 200] }
+  ])(
+    'calculates $metric zones from each profile own counterpart threshold',
+    async ({ metric, newValue, defaultArgs, runArgs }) => {
+      findUniqueUserMock.mockResolvedValue({ id: 'user-1', lthr: 160, maxHr: 185 })
+      findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
+      const { sportSettingsRepository } =
+        await import('../../../../server/utils/repositories/sportSettingsRepository')
+      // The default profile has no thresholds of its own: user values apply.
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+        id: 'default-profile',
+        lthr: null,
+        maxHr: null
+      } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        id: 'run-profile',
+        lthr: 175,
+        maxHr: 200
+      } as any)
+      const { calculateHrZones } = await import('../../../../server/utils/zones')
+      vi.mocked(calculateHrZones).mockImplementation(
+        (lthr, maxHr) => [{ name: `${lthr}/${maxHr}`, min: 0, max: 1 }] as any
+      )
+
+      await athleteMetricsService.applyThresholdRecommendation({
+        userId: 'user-1',
+        sourceType: 'workout',
+        metric,
+        history: { newValue, workoutId: 'workout-1' }
+      })
+
+      for (const [id, args] of [
+        ['default-profile', defaultArgs],
+        ['run-profile', runArgs]
+      ] as const) {
+        expect(updateSportSettingsMock).toHaveBeenCalledWith({
+          where: { id },
+          data: expect.objectContaining({
+            hrZones: [{ name: args.join('/'), min: 0, max: 1 }]
+          })
+        })
+      }
+    }
+  )
+})
+
+describe('athleteMetricsService.updateMetrics zone recalculation', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    findManyGoalMock.mockResolvedValue([])
+    const { userRepository } = await import('../../../../server/utils/repositories/userRepository')
+    vi.mocked(userRepository.getById).mockResolvedValue({
+      id: 'user-1',
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185
+    } as any)
+    findUniqueUserMock.mockResolvedValue({ ftp: 250, lthr: 165, maxHr: 185 })
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      powerZones: [{ name: 'Custom', min: 0, max: 300 }],
+      hrZones: [{ name: 'Custom', min: 0, max: 200 }]
+    } as any)
+  })
+
+  async function writtenZoneKeys(metrics: Record<string, number>) {
+    await athleteMetricsService.updateMetrics('user-1', metrics)
+    const { data } = updateSportSettingsMock.mock.calls[0]![0]
+    return Object.keys(data).filter((key) => key.endsWith('Zones'))
+  }
+
+  it('leaves zones alone when no threshold is supplied', async () => {
+    expect(await writtenZoneKeys({})).toEqual([])
+  })
+
+  it('leaves zones alone when unchanged thresholds are re-sent', async () => {
+    expect(await writtenZoneKeys({ ftp: 250, lthr: 165, maxHr: 185 })).toEqual([])
+  })
+
+  it.each([
+    [{ ftp: 260 }, 'powerZones'],
+    [{ lthr: 170 }, 'hrZones'],
+    [{ maxHr: 190 }, 'hrZones']
+  ])('recalculates only the zones affected by %o', async (metrics, zones) => {
+    expect(await writtenZoneKeys(metrics)).toEqual([zones])
+  })
+
+  it('fills the empty zones of a new Default profile', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      powerZones: [],
+      hrZones: []
+    } as any)
+
+    expect(await writtenZoneKeys({ ftp: 250 })).toEqual(['powerZones', 'hrZones'])
   })
 })

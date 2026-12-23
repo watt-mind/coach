@@ -190,6 +190,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useStorage } from '@vueuse/core'
+  import { LBS_TO_KG } from '~/utils/metrics'
   import ProfileBasicSettings from '~/components/profile/BasicSettings.vue'
   import ProfileSportSettings from '~/components/profile/SportSettings.vue'
   import ProfileMissingProfileFieldsGuide from '~/components/profile/MissingProfileFieldsGuide.vue'
@@ -274,6 +275,7 @@
   const sportSettings = ref<any[]>([])
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
+  const deletedSportSettingIds = ref<string[]>([])
   const sportSettingsSaveWarnings = ref<Array<{ id: string; name: string; issues: string[] }>>([])
 
   const showMissingFieldsGuide = computed(
@@ -468,17 +470,25 @@
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
+  // Forms and the API take weight in the user's unit; page state keeps kg.
+  function withWeightInKg(update: any) {
+    const units = update.weightUnits || profile.value.weightUnits
+    if (!update.weight || units !== 'Pounds') return update
+    return { ...update, weight: update.weight * LBS_TO_KG }
+  }
+
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
     const previousProfile = snapshotState(profile.value)
-    Object.assign(profile.value, payload)
+    Object.assign(profile.value, withWeightInKg(payload))
     savingProfile.value = true
 
     try {
-      await $fetch<any, string & {}>('/api/profile', {
+      const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
         body: payload
       })
+      applyServerProfile(response)
 
       await userStore.fetchProfile(true)
 
@@ -524,7 +534,7 @@
     }
 
     const updatePayload = { ...updatedProfile }
-    Object.assign(profile.value, updatePayload)
+    Object.assign(profile.value, withWeightInKg(updatePayload))
 
     try {
       await $fetch<any, string & {}>('/api/profile', {
@@ -805,11 +815,18 @@
 
   async function persistSportSettings(updatedSettings: any[]) {
     savingSportSettings.value = true
+    // A profile that is back in the list (cancelled or reloaded) is not deleted
+    const deletedIds = deletedSportSettingIds.value.filter(
+      (id) => !updatedSettings.some((setting: any) => setting.id === id)
+    )
     try {
-      await $fetch<any, string & {}>('/api/profile', {
+      const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
-        body: { sportSettings: updatedSettings }
+        body: { sportSettings: updatedSettings, deletedSportSettingIds: deletedIds }
       })
+      deletedSportSettingIds.value = []
+      // New profiles get their IDs here, so they can be deleted without a reload
+      sportSettings.value = response.profile.sportSettings
       await userStore.fetchProfile(true)
 
       toast.add({
@@ -844,7 +861,8 @@
   }
 
   // Save updated sport settings manually
-  async function updateSportSettings(updatedSettings: any[]) {
+  async function updateSportSettings(updatedSettings: any[], deletedId?: string) {
+    if (deletedId) deletedSportSettingIds.value.push(deletedId)
     sportSettingsBeforePendingSave.value = JSON.parse(JSON.stringify(sportSettings.value))
     sportSettings.value = updatedSettings
     const warnings = buildSportSettingsWarnings(updatedSettings)

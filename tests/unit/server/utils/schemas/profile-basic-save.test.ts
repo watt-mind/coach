@@ -49,4 +49,18 @@ describe('profileUpdateSchema basic settings save payload', () => {
       expect(result.data.weight).toBeNull()
     }
   })
+
+  it.each(['UTC', 'Europe/Berlin', null, undefined])('accepts timezone %s', (timezone) => {
+    const result = profileUpdateSchema.safeParse({ timezone })
+    expect(result.success && result.data.timezone).toBe(timezone)
+  })
+
+  it('normalizes an empty timezone to null', () => {
+    const result = profileUpdateSchema.safeParse({ timezone: '' })
+    expect(result.success && result.data.timezone).toBeNull()
+  })
+
+  it('rejects an unsupported timezone', () => {
+    expect(profileUpdateSchema.safeParse({ timezone: 'Europe/Berln' }).success).toBe(false)
+  })
 })

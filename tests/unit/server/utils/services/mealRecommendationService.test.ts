@@ -257,6 +257,104 @@ describe('mealRecommendationService', () => {
     })
   })
 
+  describe('catalog ingredient screening', () => {
+    const smoothie = {
+      id: 'smoothie',
+      title: 'Recovery Smoothie',
+      absorptionType: 'RAPID',
+      dietaryBuckets: [],
+      constraintTags: ['high-protein', 'rapid-recovery'],
+      baseMacros: { carbs: 50, protein: 25, fat: 2, kcal: 320 },
+      ingredients: [{ item: 'Skim Milk', quantity: 250, unit: 'ml', isScalable: true }],
+      prepMinutes: 3
+    }
+    const toast = {
+      ...smoothie,
+      id: 'toast',
+      title: 'Jam Toast',
+      ingredients: [{ item: 'Strawberry Jam', quantity: 30, unit: 'g', isScalable: true }]
+    }
+
+    it.each(['foodAllergies', 'foodIntolerances', 'lifestyleExclusions'])(
+      'drops templates whose ingredients name one of the %s',
+      async (field) => {
+        vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([smoothie, toast] as any)
+
+        const options = await mealRecommendationService.selectFromCatalog(
+          {
+            targetContext: { windowProgress: [] },
+            constraints: {
+              dietaryProfile: [],
+              foodAllergies: [],
+              foodIntolerances: [],
+              lifestyleExclusions: [],
+              [field]: ['MILK']
+            },
+            athlete: { weightKg: 70 }
+          },
+          'MEAL',
+          'POST_WORKOUT',
+          { carbs: 50 }
+        )
+
+        expect(options.map((option: any) => option.id)).toEqual(['toast'])
+        expect(options[0].totals.carbs).toBe(50)
+      }
+    )
+  })
+
+  describe('catalog fixed ingredients', () => {
+    const select = async (wheyMacros?: Record<string, number>) => {
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([
+        {
+          id: 'smoothie',
+          title: 'Smoothie',
+          absorptionType: 'RAPID',
+          dietaryBuckets: [],
+          constraintTags: [],
+          baseMacros: { carbs: 50, protein: 26, fat: 2, kcal: 320 },
+          ingredients: [
+            { item: 'Whey', quantity: 30, unit: 'g', isScalable: false, macros: wheyMacros },
+            { item: 'Banana', quantity: 2, unit: 'piece', isScalable: true }
+          ],
+          prepMinutes: 3
+        }
+      ] as any)
+
+      const [option] = await mealRecommendationService.selectFromCatalog(
+        {
+          targetContext: { windowProgress: [] },
+          constraints: {
+            dietaryProfile: [],
+            foodAllergies: [],
+            foodIntolerances: [],
+            lifestyleExclusions: []
+          },
+          athlete: { weightKg: 70 }
+        },
+        'MEAL',
+        'POST_WORKOUT',
+        { carbs: 26 }
+      )
+      return option as any
+    }
+
+    it('keeps the full macros of a fixed ingredient and scales the rest to the target', async () => {
+      const option = await select({ carbs: 2, protein: 24, fat: 2, kcal: 120 })
+
+      // Scale is (26 - 2) / (50 - 2) = 0.5
+      expect(option.totals).toEqual({ carbs: 26, protein: 25, fat: 2, kcal: 220 })
+      expect(option.ingredients.map((i: any) => i.quantity)).toEqual([30, 1])
+    })
+
+    it('scales every ingredient when a fixed one has no macros', async () => {
+      const option = await select()
+
+      expect(option.totals).toEqual({ carbs: 26, protein: 14, fat: 1, kcal: 166 })
+      expect(option.ingredients.map((i: any) => i.quantity)).toEqual([16, 1])
+    })
+  })
+
   describe('generateLlmRecommendation', () => {
     const baseContext = {
       targetContext: {

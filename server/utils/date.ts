@@ -50,10 +50,13 @@ export function getStartOfDayUTC(timezone: string, date: Date = new Date()): Dat
     // Get start of day in that zone (keeps the "face value" time but is just a Date struct)
     const zonedStart = startOfDay(zonedDate)
     // Convert that "face value" start time back to a real UTC timestamp
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return startOfDay(date)
+    return new Date(new Date(date).setUTCHours(0, 0, 0, 0))
   }
 }
 
@@ -64,10 +67,13 @@ export function getEndOfDayUTC(timezone: string, date: Date = new Date()): Date 
   try {
     const zonedDate = toZonedTime(date, timezone)
     const zonedEnd = endOfDay(zonedDate)
-    return fromZonedTime(zonedEnd, timezone)
+    const result = fromZonedTime(zonedEnd, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return endOfDay(date)
+    return new Date(new Date(date).setUTCHours(23, 59, 59, 999))
   }
 }
 

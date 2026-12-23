@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from './auth-guard'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
+import { WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
 export const wellnessPatchSchema = z.object({
@@ -27,7 +28,7 @@ export const wellnessPatchSchema = z.object({
   stress: z.number().int().nullable().optional(),
   mood: z.number().int().nullable().optional(),
   motivation: z.number().int().nullable().optional(),
-  weight: z.number().nullable().optional(),
+  weight: z.number().positive().nullable().optional(),
   spO2: z.number().nullable().optional(),
   ctl: z.number().nullable().optional(),
   atl: z.number().nullable().optional(),
@@ -182,12 +183,20 @@ export async function handleWellnessPatch(event: H3Event) {
     changes
   }
 
+  // Stored advice no longer describes the record once one of its inputs changes.
+  const analysisReset = changedFields.some((field) =>
+    WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)
+  )
+    ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
+    : {}
+
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const updated = await tx.wellness.update({
         where: { id: wellness.id },
         data: {
           ...updateData,
+          ...analysisReset,
           lastSource: 'manual_edit',
           history: [...existingHistory, historyEntry]
         }

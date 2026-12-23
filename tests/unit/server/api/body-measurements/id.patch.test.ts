@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
+import { requireAuth } from '../../../../../server/utils/auth-guard'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params?.[name])
+vi.stubGlobal('readValidatedBody', async (event: any, parse: any) => parse(event.body))
+vi.stubGlobal('createError', (err: any) =>
+  Object.assign(new Error(err.statusMessage), { statusCode: err.statusCode })
+)
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { bodyMeasurementEntry: { findFirst: vi.fn(), update: vi.fn() } }
+}))
+
+describe('PATCH /api/body-measurements/:id user-edit marker', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue({
+      id: 'entry-1',
+      userId: 'user-1',
+      metricKey: 'weight',
+      value: 80,
+      unit: 'kg',
+      recordedAt: new Date('2026-03-01'),
+      isDeleted: false,
+      customMetrics: { other: 1 }
+    } as any)
+  })
+
+  it.each([{ value: 79 }, { isDeleted: true }, { recordedAt: '2026-03-02' }])(
+    'marks the entry as user-edited for %o',
+    async (body) => {
+      const handler = (await import('../../../../../server/api/body-measurements/[id].patch'))
+        .default
+      await handler({ params: { id: 'entry-1' }, body } as any)
+
+      expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledWith({
+        where: { id: 'entry-1' },
+        data: expect.objectContaining({ customMetrics: { other: 1, userEdited: true } })
+      })
+    }
+  )
+
+  it('leaves the entry open to syncs when only the notes change', async () => {
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+    await handler({
+      params: { id: 'entry-1' },
+      body: { notes: 'After breakfast', value: 80, recordedAt: '2026-03-01' }
+    } as any)
+
+    const { data } = vi.mocked(prisma.bodyMeasurementEntry.update).mock.calls[0]![0]
+    expect(data).toMatchObject({ notes: 'After breakfast' })
+    expect(data).not.toHaveProperty('customMetrics')
+  })
+})

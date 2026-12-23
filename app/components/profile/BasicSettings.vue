@@ -583,7 +583,16 @@
   const { formatDateUTC } = useFormat()
   const { signIn } = useAuth()
 
-  const localProfile = ref({ ...props.modelValue })
+  // modelValue holds weight in kg; the form shows it in the selected unit.
+  function toFormProfile(profile: any) {
+    const formProfile = { ...profile }
+    if (formProfile.weight && formProfile.weightUnits === 'Pounds') {
+      formProfile.weight = Number((formProfile.weight / LBS_TO_KG).toFixed(1))
+    }
+    return formProfile
+  }
+
+  const localProfile = ref(toFormProfile(props.modelValue))
 
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
@@ -635,11 +644,6 @@
     signIn(provider, { callbackUrl: window.location.href })
   }
 
-  // Initialize weight for display based on units
-  if (localProfile.value.weight && localProfile.value.weightUnits === 'Pounds') {
-    localProfile.value.weight = Number((localProfile.value.weight / LBS_TO_KG).toFixed(1))
-  }
-
   // Imperial Height state
   const heightFt = ref(0)
   const heightIn = ref(0)
@@ -664,8 +668,10 @@
 
   // Handle weight unit conversion when user switches units manually
   watch(
-    () => localProfile.value.weightUnits,
-    (newUnits, oldUnits) => {
+    () => [localProfile.value, localProfile.value.weightUnits] as const,
+    ([profile, newUnits], [oldProfile, oldUnits]) => {
+      // A replaced profile (prop update) is already in its own unit.
+      if (profile !== oldProfile) return
       if (!localProfile.value.weight || newUnits === oldUnits) return
 
       if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
@@ -701,7 +707,7 @@
   watch(
     () => props.modelValue,
     (newVal) => {
-      localProfile.value = { ...newVal }
+      localProfile.value = toFormProfile(newVal)
       dobValue.value = toDateInputValue(newVal.dob)
       initializeHeightInputs()
     },

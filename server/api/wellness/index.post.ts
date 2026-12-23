@@ -21,7 +21,7 @@ const wellnessUploadSchema = z.object({
   sleepAwakeSecs: z.number().int().optional(),
   readiness: z.number().int().optional(),
   recoveryScore: z.number().int().optional(),
-  weight: z.number().optional(),
+  weight: z.number().positive().optional(),
   bodyFat: z.number().optional(),
   abdomen: z.number().optional(),
   bloodGlucose: z.number().optional(),
@@ -202,14 +202,16 @@ export default defineEventHandler(async (event) => {
     writeSource
   )
 
+  // Only measurements sent in this request belong to this source; the merged record
+  // also holds values from other sources.
   await bodyMeasurementService.recordWellnessMetrics(
     user.id,
     {
       id: record.id,
       date: record.date,
-      weight: record.weight,
-      bodyFat: record.bodyFat,
-      rawJson: record.rawJson
+      weight: data.weight,
+      bodyFat: data.bodyFat,
+      rawJson
     },
     writeSource
   )

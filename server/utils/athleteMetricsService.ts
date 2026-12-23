@@ -52,15 +52,21 @@ export const athleteMetricsService = {
     if (metrics.lthr !== undefined) sportUpdateData.lthr = metrics.lthr
 
     // 3. Recalculate Zones for Default Profile
+    // Only a changed threshold rebuilds its zones, so that custom zones survive
+    // unrelated updates and re-sent values.
+    const ftpChanged = metrics.ftp != null && metrics.ftp !== user.ftp
+    const hrThresholdChanged =
+      (metrics.maxHr != null && metrics.maxHr !== user.maxHr) ||
+      (metrics.lthr != null && metrics.lthr !== user.lthr)
     const ftp = metrics.ftp ?? user.ftp
     const maxHr = metrics.maxHr ?? user.maxHr
     const lthr = metrics.lthr ?? user.lthr
 
-    if (ftp) {
+    if (ftpChanged && ftp) {
       sportUpdateData.powerZones = calculatePowerZones(ftp)
     }
 
-    if (maxHr || lthr) {
+    if (hrThresholdChanged && (maxHr || lthr)) {
       const activeLthr = lthr || (maxHr ? Math.round(maxHr * 0.9) : null)
       sportUpdateData.hrZones = calculateHrZones(activeLthr, maxHr)
     }
@@ -129,9 +135,17 @@ export const athleteMetricsService = {
     // Update Default Sport Profile
     const defaultProfile = await sportSettingsRepository.getDefault(userId)
     if (defaultProfile) {
+      const defaultUpdateData = { ...sportUpdateData }
+      // A new Default profile starts without zones
+      if (!defaultProfile.powerZones?.length && ftp) {
+        defaultUpdateData.powerZones = calculatePowerZones(ftp)
+      }
+      if (!defaultProfile.hrZones?.length && (maxHr || lthr)) {
+        defaultUpdateData.hrZones = calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr)
+      }
       await prisma.sportSettings.update({
         where: { id: defaultProfile.id },
-        data: sportUpdateData
+        data: defaultUpdateData
       })
     }
 
@@ -265,14 +279,14 @@ export const athleteMetricsService = {
     } else if (metric === 'LTHR') {
       userUpdateData.lthr = Math.round(newValue)
       sportUpdateData.lthr = Math.round(newValue)
-      sportUpdateData.hrZones = calculateHrZones(Math.round(newValue), user.maxHr)
     } else if (metric === 'MAX_HR') {
       userUpdateData.maxHr = Math.round(newValue)
       sportUpdateData.maxHr = Math.round(newValue)
-      sportUpdateData.hrZones = calculateHrZones(user.lthr, Math.round(newValue))
     } else if (metric === 'THRESHOLD_PACE') {
-      sportUpdateData.thresholdPace = newValue
-      sportUpdateData.paceZones = calculatePaceZones(newValue)
+      // Recommendations carry s/km; sport settings store m/s.
+      const speed = 1000 / newValue
+      sportUpdateData.thresholdPace = speed
+      sportUpdateData.paceZones = calculatePaceZones(speed)
     }
 
     if (Object.keys(userUpdateData).length > 0) {
@@ -305,9 +319,17 @@ export const athleteMetricsService = {
     }
 
     for (const profile of profilesToUpdate.values()) {
+      // HR zones depend on the other threshold, which can differ per profile.
+      const data = { ...sportUpdateData }
+      if (metric === 'LTHR') {
+        data.hrZones = calculateHrZones(data.lthr, profile.maxHr ?? user.maxHr)
+      } else if (metric === 'MAX_HR') {
+        data.hrZones = calculateHrZones(profile.lthr ?? user.lthr, data.maxHr)
+      }
+
       await prisma.sportSettings.update({
         where: { id: profile.id },
-        data: sportUpdateData
+        data
       })
     }
 

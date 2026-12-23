@@ -42,6 +42,35 @@ const ItemSchema = z.object({
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
 
+/**
+ * Applies an edit to a stored item and keeps its fluid fields in step. Clients send the stored
+ * `water_ml` back unchanged, and it would otherwise win over a corrected amount or unit.
+ */
+function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
+  const merged: Record<string, any> = { ...stored, ...edit }
+  const amountChanged =
+    edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
+  const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
+  const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
+  const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
+
+  // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
+  const describesFluid =
+    merged.amount != null && normalizeFluidFields({ amount: 1, unit: merged.unit }).fluidMl > 0
+
+  if (waterChanged) {
+    const { fluidMl, waterMl, ...rest } = merged
+    return normalizeFluidFields(rest)
+  }
+
+  if ((amountChanged || unitChanged) && describesFluid) {
+    const { fluidMl, water_ml, waterMl, hydrationFactor, hydrationContributionMl, ...rest } = merged
+    return normalizeFluidFields(rest)
+  }
+
+  return normalizeFluidFields(merged)
+}
+
 const PatchSchema = z.object({
   action: z.enum(['add', 'update', 'delete']),
   mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']),
@@ -104,8 +133,24 @@ export default defineEventHandler(async (event) => {
   let movedFromMeal: string | null = null
   let movedFromMealItems: any[] | null = null
 
+  const countById = (items: any[], targetId: string) =>
+    items.filter((i) => i?.id === targetId).length
+  const countInDay = (targetId: string) =>
+    mealsList.reduce((n, m) => n + countById((nutrition[m] as any[]) || [], targetId), 0)
+  const ambiguousId = () =>
+    createError({
+      statusCode: 409,
+      message: 'More than one food item has this ID, so it cannot be changed safely.'
+    })
+
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
+    if (item.id && countInDay(item.id) > 0) {
+      throw createError({
+        statusCode: 409,
+        message: 'A food item with this ID already exists on this day.'
+      })
+    }
     updatedItems.push(
       normalizeFluidFields({
         ...item,
@@ -115,14 +160,15 @@ export default defineEventHandler(async (event) => {
     )
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
+    // Counted across meals: an update may also move the item, so either copy could be meant
+    if (item.id && countInDay(item.id) > 1) throw ambiguousId()
 
-    let index = -1
+    let index: number
     if (item.id) {
       index = updatedItems.findIndex((i) => i.id === item.id)
-    }
-
-    // Fallback matching for items without IDs
-    if (index === -1) {
+    } else {
+      // Fallback matching for items without IDs. A supplied ID is the identity, so
+      // a same-named food in this meal must never stand in for it.
       index = updatedItems.findIndex(
         (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
       )
@@ -168,8 +214,7 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...updatedItems[index],
-      ...normalizeFluidFields(item),
+      ...applyItemEdit(updatedItems[index], item),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
@@ -185,6 +230,8 @@ export default defineEventHandler(async (event) => {
       })
 
     if (itemId) {
+      // Only this meal matters here: a delete never reaches into another one
+      if (countById(currentItems, itemId) > 1) throw ambiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== itemId)
     } else if (item) {
       // Fallback matching for delete

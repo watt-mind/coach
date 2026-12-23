@@ -100,8 +100,8 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
 /**
  * Rejects an option whose ingredients name something the athlete cannot eat.
  *
- * The catalog path enforces constraints through tags, but the model only ever sees them as prose,
- * so its output is checked here rather than trusted.
+ * Catalog tags are mostly descriptive and the model only ever sees constraints as prose, so both
+ * catalog templates and model output are checked here rather than trusted.
  */
 function violatesConstraints(option: any, constraints: any): boolean {
   const banned: string[] = [
@@ -125,6 +125,26 @@ function violatesConstraints(option: any, constraints: any): boolean {
     .toUpperCase()
 
   return banned.some((term) => haystack.includes(term))
+}
+
+const MACRO_KEYS = ['carbs', 'protein', 'fat', 'kcal'] as const
+
+/**
+ * The share of a template's macros that stays put when it is scaled. Without macros on every
+ * non-scalable ingredient that share is unknown, so the whole template has to scale instead.
+ */
+function getFixedPortion(ingredients: any[]) {
+  const fixed = ingredients.filter((ingredient) => !ingredient.isScalable)
+  const scaleAll = !fixed.every((ingredient) => ingredient.macros)
+  const macros = { carbs: 0, protein: 0, fat: 0, kcal: 0 }
+
+  if (!scaleAll) {
+    for (const ingredient of fixed) {
+      for (const key of MACRO_KEYS) macros[key] += Number(ingredient.macros[key] || 0)
+    }
+  }
+
+  return { macros, scaleAll }
 }
 
 /** Drops options whose carbohydrate lands nowhere near what was asked for. */
@@ -450,7 +470,7 @@ export const mealRecommendationService = {
             constraints.lifestyleExclusions.includes(tag) ||
             constraints.foodIntolerances.includes(tag)
         )
-        if (hasConflict) return null
+        if (hasConflict || violatesConstraints(template, constraints)) return null
 
         const violatesDietaryProfile =
           dietaryProfile.length > 0 &&
@@ -461,31 +481,43 @@ export const mealRecommendationService = {
         const baseCarbs = Number(baseMacros?.carbs || 0)
         if (!Number.isFinite(baseCarbs) || baseCarbs <= 0) return null
 
-        const requestedScaleFactor = targetCarbs / baseCarbs
+        const templateIngredients = template.ingredients as any[]
+        const fixed = getFixedPortion(templateIngredients)
+        const scalableCarbs = baseCarbs - fixed.macros.carbs
+        if (scalableCarbs <= 0) return null
+
+        const requestedScaleFactor = (targetCarbs - fixed.macros.carbs) / scalableCarbs
         if (requestedScaleFactor > 2.5 || requestedScaleFactor < 0.4) return null
 
         const carbCap = 2.0 * athlete.weightKg
         const finalCarbs = Math.min(targetCarbs, carbCap)
-        const finalScaleFactor = finalCarbs / baseCarbs
+        const finalScaleFactor = (finalCarbs - fixed.macros.carbs) / scalableCarbs
+        if (finalScaleFactor <= 0) return null
         const splitRequired = targetCarbs > carbCap
         const postWorkoutDebtCarbs = Math.max(0, Math.round(targetCarbs - finalCarbs))
 
-        const ingredients = (template.ingredients as any[]).map((ingredient) => ({
+        const ingredients = templateIngredients.map(({ macros, ...ingredient }) => ({
           ...ingredient,
-          quantity: ingredient.isScalable
-            ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor)
-            : ingredient.quantity
+          quantity:
+            ingredient.isScalable || fixed.scaleAll
+              ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor)
+              : ingredient.quantity
         }))
+
+        const scaleMacro = (key: (typeof MACRO_KEYS)[number]) => {
+          const scalable = Math.max(0, Number(baseMacros?.[key] || 0) - fixed.macros[key])
+          return Math.round(fixed.macros[key] + scalable * finalScaleFactor)
+        }
 
         return normalizeOptionShape({
           id: template.id,
           title: template.title,
           ingredients,
           totals: {
-            carbs: Math.round(baseCarbs * finalScaleFactor),
-            protein: Math.round(Number(baseMacros?.protein || 0) * finalScaleFactor),
-            fat: Math.round(Number(baseMacros?.fat || 0) * finalScaleFactor),
-            kcal: Math.round(Number(baseMacros?.kcal || 0) * finalScaleFactor)
+            carbs: scaleMacro('carbs'),
+            protein: scaleMacro('protein'),
+            fat: scaleMacro('fat'),
+            kcal: scaleMacro('kcal')
           },
           scaleFactor: Number(finalScaleFactor.toFixed(4)),
           splitRequired,

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { adjustCalendarDate, parseCalendarDate, resolveRelativeDateReference } from './date'
+import {
+  adjustCalendarDate,
+  getEndOfDayUTC,
+  getStartOfDayUTC,
+  parseCalendarDate,
+  resolveRelativeDateReference
+} from './date'
 
 vi.mock('./db', () => ({
   prisma: {
@@ -59,5 +65,19 @@ describe('date utilities', () => {
     if (result.success) {
       expect(result.resolvedDateString).toBe('2026-03-09')
     }
+  })
+})
+
+describe('day bounds', () => {
+  const date = new Date('2026-03-29T12:00:00Z')
+
+  it('falls back to the UTC day for an invalid stored timezone', () => {
+    expect(getStartOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T00:00:00.000Z')
+    expect(getEndOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T23:59:59.999Z')
+  })
+
+  it('keeps DST-aware bounds for a valid timezone', () => {
+    expect(getStartOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-28T23:00:00.000Z')
+    expect(getEndOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-29T21:59:59.999Z')
   })
 })

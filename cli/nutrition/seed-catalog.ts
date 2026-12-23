@@ -15,7 +15,13 @@ const seedCatalogCommand = new Command('seed-catalog')
         keyIngredient: 'Oats',
         ingredients: [
           { item: 'Rolled Oats', quantity: 60, unit: 'g', isScalable: true },
-          { item: 'Banana', quantity: 1, unit: 'piece', isScalable: false },
+          {
+            item: 'Banana',
+            quantity: 1,
+            unit: 'piece',
+            isScalable: false,
+            macros: { carbs: 27, protein: 1, fat: 0, kcal: 105 }
+          },
           { item: 'Honey', quantity: 15, unit: 'ml', isScalable: true },
           { item: 'Water/Almond Milk', quantity: 200, unit: 'ml', isScalable: true }
         ],
@@ -44,7 +50,13 @@ const seedCatalogCommand = new Command('seed-catalog')
         baseMacros: { carbs: 50, protein: 25, fat: 2, kcal: 320 },
         keyIngredient: 'Banana',
         ingredients: [
-          { item: 'Whey Protein', quantity: 30, unit: 'g', isScalable: false },
+          {
+            item: 'Whey Protein',
+            quantity: 30,
+            unit: 'g',
+            isScalable: false,
+            macros: { carbs: 3, protein: 24, fat: 2, kcal: 120 }
+          },
           { item: 'Banana', quantity: 1, unit: 'piece', isScalable: true },
           { item: 'Skim Milk', quantity: 250, unit: 'ml', isScalable: true },
           { item: 'Maple Syrup', quantity: 10, unit: 'ml', isScalable: true }
@@ -62,8 +74,20 @@ const seedCatalogCommand = new Command('seed-catalog')
         ingredients: [
           { item: 'Pasta', quantity: 100, unit: 'g', isScalable: true },
           { item: 'Chicken Breast', quantity: 120, unit: 'g', isScalable: true },
-          { item: 'Tomato Sauce', quantity: 150, unit: 'ml', isScalable: false },
-          { item: 'Olive Oil', quantity: 5, unit: 'ml', isScalable: false }
+          {
+            item: 'Tomato Sauce',
+            quantity: 150,
+            unit: 'ml',
+            isScalable: false,
+            macros: { carbs: 10, protein: 2, fat: 1, kcal: 55 }
+          },
+          {
+            item: 'Olive Oil',
+            quantity: 5,
+            unit: 'ml',
+            isScalable: false,
+            macros: { carbs: 0, protein: 0, fat: 5, kcal: 44 }
+          }
         ],
         prepMinutes: 20,
         constraintTags: ['balanced-meal', 'high-carb']
@@ -77,7 +101,13 @@ const seedCatalogCommand = new Command('seed-catalog')
         keyIngredient: 'Rice Cake',
         ingredients: [
           { item: 'Rice Cake', quantity: 3, unit: 'piece', isScalable: true },
-          { item: 'Peanut Butter', quantity: 20, unit: 'g', isScalable: false },
+          {
+            item: 'Peanut Butter',
+            quantity: 20,
+            unit: 'g',
+            isScalable: false,
+            macros: { carbs: 4, protein: 5, fat: 10, kcal: 118 }
+          },
           { item: 'Honey', quantity: 10, unit: 'ml', isScalable: true }
         ],
         prepMinutes: 2,
@@ -123,7 +153,13 @@ const seedCatalogCommand = new Command('seed-catalog')
         ingredients: [
           { item: 'Carbohydrate Drink Powder', quantity: 65, unit: 'g', isScalable: true },
           { item: 'Water', quantity: 750, unit: 'ml', isScalable: true },
-          { item: 'Electrolyte Tablet', quantity: 1, unit: 'piece', isScalable: false }
+          {
+            item: 'Electrolyte Tablet',
+            quantity: 1,
+            unit: 'piece',
+            isScalable: false,
+            macros: { carbs: 1, protein: 0, fat: 0, kcal: 5 }
+          }
         ],
         prepMinutes: 2,
         constraintTags: ['low-fiber', 'liquid-only', 'fast-energy']
@@ -154,7 +190,13 @@ const seedCatalogCommand = new Command('seed-catalog')
           { item: 'White Rice', quantity: 90, unit: 'g', isScalable: true },
           { item: 'Salmon Fillet', quantity: 130, unit: 'g', isScalable: true },
           { item: 'Mixed Vegetables', quantity: 150, unit: 'g', isScalable: true },
-          { item: 'Olive Oil', quantity: 8, unit: 'ml', isScalable: false }
+          {
+            item: 'Olive Oil',
+            quantity: 8,
+            unit: 'ml',
+            isScalable: false,
+            macros: { carbs: 0, protein: 0, fat: 7, kcal: 71 }
+          }
         ],
         prepMinutes: 25,
         constraintTags: ['balanced-meal']
@@ -170,7 +212,13 @@ const seedCatalogCommand = new Command('seed-catalog')
           { item: 'Sweet Potato', quantity: 250, unit: 'g', isScalable: true },
           { item: 'Cooked Lentils', quantity: 180, unit: 'g', isScalable: true },
           { item: 'Spinach', quantity: 80, unit: 'g', isScalable: true },
-          { item: 'Olive Oil', quantity: 8, unit: 'ml', isScalable: false }
+          {
+            item: 'Olive Oil',
+            quantity: 8,
+            unit: 'ml',
+            isScalable: false,
+            macros: { carbs: 0, protein: 0, fat: 7, kcal: 71 }
+          }
         ],
         prepMinutes: 30,
         constraintTags: ['balanced-meal', 'plant-based']
@@ -185,7 +233,13 @@ const seedCatalogCommand = new Command('seed-catalog')
         ingredients: [
           { item: 'White Rice', quantity: 85, unit: 'g', isScalable: true },
           { item: 'Chicken Breast', quantity: 150, unit: 'g', isScalable: true },
-          { item: 'Soy Sauce', quantity: 10, unit: 'ml', isScalable: false }
+          {
+            item: 'Soy Sauce',
+            quantity: 10,
+            unit: 'ml',
+            isScalable: false,
+            macros: { carbs: 1, protein: 1, fat: 0, kcal: 8 }
+          }
         ],
         prepMinutes: 20,
         constraintTags: ['high-protein']
