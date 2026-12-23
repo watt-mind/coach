@@ -1,5 +1,6 @@
 import { prisma } from '../../../utils/db'
 import { deleteIntervalsPlannedWorkout } from '../../../utils/intervals'
+import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +10,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const now = new Date()
+  // PlannedWorkout.date is a calendar date, so the cutoff is the athlete's local day.
+  const today = getUserLocalDate(await getUserTimezone(userId))
 
   // Fetch user's Intervals integration
   const integration = await prisma.integration.findUnique({
@@ -30,7 +32,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId,
       date: {
-        lt: now
+        lt: today
       },
       managedBy: 'COACH_WATTS',
       completed: false,
@@ -62,12 +64,15 @@ export default defineEventHandler(async (event) => {
       )
 
       // Log errors if any
-            results.forEach((result, index) => {
-              if (result.status === 'rejected') {
-                const workout = pastWorkouts[index]
-                console.error(`Failed to delete past Intervals workout ${workout?.externalId || 'unknown'}:`, result.reason)
-              }
-            })
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          const workout = pastWorkouts[index]
+          console.error(
+            `Failed to delete past Intervals workout ${workout?.externalId || 'unknown'}:`,
+            result.reason
+          )
+        }
+      })
     }
 
     // 2. Delete from local DB
