@@ -48,7 +48,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
-/** The scopes that the mobile app asks for (watts-mobile src/auth/scopes.ts). */
+/** Some of the scopes that the mobile app asks for (watts-mobile src/auth/scopes.ts). */
 const MOBILE_SCOPES = [
   'profile:read',
   'profile:write',
@@ -64,8 +64,12 @@ const load = {
   handoff: () => import('../../../../../server/api/auth/app-web-handoff.post')
 }
 
-async function call(route: keyof typeof load, app: { isOfficial: boolean }) {
-  getAccessToken.mockResolvedValue({ id: 't', user: { id: 'user-1' }, scopes: MOBILE_SCOPES, app })
+async function call(
+  route: keyof typeof load,
+  app: { isOfficial: boolean },
+  scopes = MOBILE_SCOPES
+) {
+  getAccessToken.mockResolvedValue({ id: 't', user: { id: 'user-1' }, scopes, app })
   const { default: handler } = await load[route]()
   return (handler as any)({
     headers: { authorization: 'Bearer token' },
@@ -94,12 +98,19 @@ describe('sign-up in the mobile app with its bearer token (CW-778)', () => {
     await expect(call('handoff', official)).resolves.toMatchObject({ expiresIn: 60 })
   })
 
-  it('does not let a third-party app consent, finish onboarding or open a web session', async () => {
-    for (const route of ['consent', 'complete', 'handoff'] as const) {
+  it('refuses a third-party app on every step', async () => {
+    for (const route of ['status', 'consent', 'complete', 'handoff'] as const) {
       await expect(call(route, { isOfficial: false })).rejects.toMatchObject({ statusCode: 403 })
     }
     expect(updateUser).not.toHaveBeenCalled()
     expect(logAudit).not.toHaveBeenCalled()
     expect(createAppWebHandoff).not.toHaveBeenCalled()
+  })
+  it('needs profile:write for every step that changes something', async () => {
+    for (const route of ['consent', 'complete', 'handoff'] as const) {
+      await expect(call(route, { isOfficial: true }, ['profile:read'])).rejects.toMatchObject({
+        statusCode: 403
+      })
+    }
   })
 })
