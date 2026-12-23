@@ -21,6 +21,8 @@ type ExpoPushTicket = {
 }
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
+// Expo rejects a whole request that carries more messages than this.
+const EXPO_PUSH_BATCH_SIZE = 100
 
 function buildExpoPushHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
@@ -83,63 +85,83 @@ export async function sendExpoPushToUser(userId: string, payload: ExpoPushPayloa
       }
     }))
 
-    const response = await fetch(EXPO_PUSH_URL, {
-      method: 'POST',
-      headers: buildExpoPushHeaders(),
-      body: JSON.stringify(messages)
-    })
-
-    if (!response.ok) {
-      console.warn(`Expo push send failed for user ${userId}: HTTP ${response.status}`, {
-        userId,
-        type: payload.type,
-        notificationId: payload.notificationId,
-        deviceCount: devices.length,
-        httpStatus: response.status,
-        reason: 'http_error'
-      })
-      return
-    }
-
-    const json = (await response.json()) as { data?: ExpoPushTicket[] }
-    const tickets = json.data ?? []
     const staleTokens: string[] = []
     let okCount = 0
     let ticketErrorCount = 0
     let receiptIdCount = 0
+    let failedBatches = 0
 
-    for (let i = 0; i < tickets.length; i++) {
-      const ticket = tickets[i]
-      const device = devices[i]
-      if (!ticket) continue
-
-      if (ticket.status === 'ok') {
-        okCount++
-        if (ticket.id) receiptIdCount++
-        continue
-      }
-
-      ticketErrorCount++
-      const errorCode = ticket.details?.error
-
-      if (errorCode === 'DeviceNotRegistered') {
-        const token = device?.token
-        if (token) staleTokens.push(token)
-        continue
-      }
-
-      // MessageTooBig, MessageRateExceeded, InvalidCredentials, etc.
-      console.warn('Expo push ticket error', {
+    for (let start = 0; start < messages.length; start += EXPO_PUSH_BATCH_SIZE) {
+      const batchDevices = devices.slice(start, start + EXPO_PUSH_BATCH_SIZE)
+      const failureContext = {
         userId,
         type: payload.type,
         notificationId: payload.notificationId,
-        deviceId: device?.id,
-        tokenSuffix: tokenSuffix(device?.token),
-        ticketIndex: i,
-        error: errorCode ?? 'unknown',
-        message: ticket.message,
-        reason: 'ticket_error'
-      })
+        deviceCount: batchDevices.length
+      }
+      let tickets: ExpoPushTicket[]
+
+      try {
+        const response = await fetch(EXPO_PUSH_URL, {
+          method: 'POST',
+          headers: buildExpoPushHeaders(),
+          body: JSON.stringify(messages.slice(start, start + EXPO_PUSH_BATCH_SIZE))
+        })
+
+        if (!response.ok) {
+          failedBatches++
+          console.warn(`Expo push send failed for user ${userId}: HTTP ${response.status}`, {
+            ...failureContext,
+            httpStatus: response.status,
+            reason: 'http_error'
+          })
+          continue
+        }
+
+        const json = (await response.json()) as { data?: ExpoPushTicket[] }
+        tickets = json.data ?? []
+      } catch (error) {
+        failedBatches++
+        console.warn(`Expo push send failed for user ${userId}:`, error, {
+          ...failureContext,
+          reason: 'network_error'
+        })
+        continue
+      }
+
+      for (let i = 0; i < tickets.length; i++) {
+        const ticket = tickets[i]
+        const device = batchDevices[i]
+        if (!ticket) continue
+
+        if (ticket.status === 'ok') {
+          okCount++
+          if (ticket.id) receiptIdCount++
+          continue
+        }
+
+        ticketErrorCount++
+        const errorCode = ticket.details?.error
+
+        if (errorCode === 'DeviceNotRegistered') {
+          const token = device?.token
+          if (token) staleTokens.push(token)
+          continue
+        }
+
+        // MessageTooBig, MessageRateExceeded, InvalidCredentials, etc.
+        console.warn('Expo push ticket error', {
+          userId,
+          type: payload.type,
+          notificationId: payload.notificationId,
+          deviceId: device?.id,
+          tokenSuffix: tokenSuffix(device?.token),
+          ticketIndex: start + i,
+          error: errorCode ?? 'unknown',
+          message: ticket.message,
+          reason: 'ticket_error'
+        })
+      }
     }
 
     if (staleTokens.length > 0) {
@@ -157,6 +179,7 @@ export async function sendExpoPushToUser(userId: string, payload: ExpoPushPayloa
       ticketErrors: ticketErrorCount,
       pruned: staleTokens.length,
       receiptIdCount,
+      failedBatches,
       reason: 'send_completed'
     })
   } catch (error) {
