@@ -31,7 +31,7 @@ const INSTANCE_ID = process.env.HOSTNAME || randomUUID()
  * worktree (`REDIS_URL` database index + dev server port), so no change to the
  * worktree scripts is required.
  */
-function resolveChannelNamespace(): string {
+export function resolveChannelNamespace(): string {
   const explicit = process.env.REALTIME_CHANNEL_NAMESPACE?.trim()
   if (explicit) return explicit
 

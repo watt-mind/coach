@@ -308,3 +308,43 @@ describe('realtime Redis lifecycle', () => {
     expect(state.clients).toHaveLength(0)
   })
 })
+
+describe('resolveChannelNamespace', () => {
+  const resolve = (env: Record<string, string>) => {
+    for (const name of ['REDIS_URL', 'NITRO_PORT', 'NUXT_PORT', 'PORT']) vi.stubEnv(name, '')
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+    return bus.resolveChannelNamespace()
+  }
+
+  it.each(['', 'test', 'staging', 'production'])(
+    'uses no namespace with NODE_ENV=%j',
+    (NODE_ENV) => {
+      expect(resolve({ NODE_ENV, REDIS_URL: 'redis://localhost/3', PORT: '3000' })).toBe('')
+    }
+  )
+
+  it.each([
+    [{}, 'dev'],
+    [{ REDIS_URL: 'redis://localhost/3' }, 'dev-db3'],
+    [{ REDIS_URL: 'redis://localhost/3?family=4', NUXT_PORT: '3204' }, 'dev-db3-p3204'],
+    [{ NITRO_PORT: '3001', NUXT_PORT: '3002', PORT: '3003' }, 'dev-p3001'],
+    [{ REALTIME_CHANNEL_NAMESPACE: '   ', PORT: '3003' }, 'dev-p3003']
+  ])('derives the development namespace from %j', (env, expected) => {
+    expect(resolve({ NODE_ENV: 'development', ...env })).toBe(expected)
+  })
+
+  it.each(['development', 'production'])('lets an explicit value win in %s', (NODE_ENV) => {
+    expect(resolve({ NODE_ENV, REALTIME_CHANNEL_NAMESPACE: ' shared ' })).toBe('shared')
+  })
+
+  it('publishes to exactly app:realtime with a production environment', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('PORT', '3000')
+    vi.resetModules()
+    bus = await import('../../../../server/utils/realtime-bus')
+
+    await bus.publishRealtimeEvent('user', {})
+
+    expect(state.clients[0].publish).toHaveBeenCalledWith('app:realtime', expect.any(String))
+  })
+})
