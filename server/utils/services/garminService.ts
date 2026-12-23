@@ -1,6 +1,7 @@
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { writeSyncStatus } from '../integration-sync-status'
+import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -350,8 +351,19 @@ export function extractGarminBodyBatteryScore(record: Record<string, unknown> | 
 export type GarminBackfillStatus =
   'success' | 'partial' | 'failed' | 'no-integration' | 'history-not-shared'
 
-export const GARMIN_HISTORY_NOT_SHARED_MESSAGE =
-  'Historical data was not shared by Garmin. To import your history, allow Historical Data for this app in Garmin Connect, then disconnect and reconnect Garmin here.'
+export { GARMIN_HISTORY_NOT_SHARED_MESSAGE }
+
+/**
+ * `errorMessage` for a routine status write. The missing-history explanation stays until the
+ * athlete reconnects, so `undefined` (leave as is) is returned while it is there.
+ */
+async function unlessHistoryNotShared(integrationId: string, errorMessage: string | null) {
+  const current = await prisma.integration.findUnique({
+    where: { id: integrationId },
+    select: { errorMessage: true }
+  })
+  return current?.errorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE ? undefined : errorMessage
+}
 
 function isHistoryPermissionFailure({ error }: GarminBackfillTypeFailure): boolean {
   return error.includes('(412)') && error.includes('HISTORICAL_DATA_EXPORT')
@@ -549,18 +561,23 @@ export const GarminService = {
       const scope = permissions.length > 0 ? permissions.join(' ') : null
       const permissionsRemoved = permissions.length === 0
 
+      const where = { provider: 'garmin', externalUserId: userId }
       const result = await prisma.integration.updateMany({
-        where: {
-          provider: 'garmin',
-          externalUserId: userId
-        },
+        where,
         data: {
           scope,
-          errorMessage: permissionsRemoved
-            ? 'Garmin permissions were removed by the user in Garmin Connect.'
-            : null
+          ...(permissionsRemoved
+            ? { errorMessage: 'Garmin permissions were removed by the user in Garmin Connect.' }
+            : {})
         }
       })
+      if (!permissionsRemoved) {
+        // `not` also skips rows without a message, which have nothing to clear.
+        await prisma.integration.updateMany({
+          where: { ...where, errorMessage: { not: GARMIN_HISTORY_NOT_SHARED_MESSAGE } },
+          data: { errorMessage: null }
+        })
+      }
 
       updatedCount += result.count
     }
@@ -621,6 +638,11 @@ export const GarminService = {
     if (status === 'failed' && failed.every(isHistoryPermissionFailure)) {
       status = 'history-not-shared'
       await writeSyncStatus(integration.id, { errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+    } else if (requested.length > 0) {
+      await prisma.integration.updateMany({
+        where: { id: integration.id, errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE },
+        data: { errorMessage: null }
+      })
     }
 
     return { status, requested, failed }
@@ -1416,7 +1438,10 @@ export const GarminService = {
               // `undefined` keeps the explanation `startBackfill` just wrote.
               errorMessage: historyNotShared
                 ? undefined
-                : 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                : await unlessHistoryNotShared(
+                    integration.id,
+                    'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                  )
             }
           })
 
@@ -1442,9 +1467,12 @@ export const GarminService = {
         data: {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
-          errorMessage: results.some((r) => r.status === 'rejected')
-            ? 'Some data types failed to sync. Check logs for details.'
-            : null
+          errorMessage: await unlessHistoryNotShared(
+            integration.id,
+            results.some((r) => r.status === 'rejected')
+              ? 'Some data types failed to sync. Check logs for details.'
+              : null
+          )
         }
       })
 
@@ -1464,7 +1492,10 @@ export const GarminService = {
         where: { id: integration.id },
         data: {
           syncStatus: 'FAILED',
-          errorMessage: error instanceof Error ? error.message : 'Unknown error'
+          errorMessage: await unlessHistoryNotShared(
+            integration.id,
+            error instanceof Error ? error.message : 'Unknown error'
+          )
         }
       })
       throw error

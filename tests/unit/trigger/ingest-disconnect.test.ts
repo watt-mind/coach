@@ -131,7 +131,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.findUnique.mockResolvedValue(integration)
   mocks.update.mockResolvedValue(integration)
-  // Ultrahuman returns before writing status when wellness is off.
   mocks.wellnessEnabled.mockReturnValue(false)
   mocks.nutritionEnabled.mockReturnValue(false)
   mocks.activitiesEnabled.mockReturnValue(false)
@@ -189,22 +188,39 @@ describe.each(statusTasks)('ingest-$name sync-status writes', ({ name, run, fail
     expect(mocks.update).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['P2025', 'P1001'])(
-    'keeps the ingestion error when the write raises %s',
-    async (code) => {
-      succeed(name)
-      fail()
-      rejectFinalWrite(prismaError(code))
+  it('keeps the ingestion error when the status write fails', async () => {
+    succeed(name)
+    fail()
+    rejectFinalWrite(prismaError('P1001'))
 
-      await expect(run(payload)).rejects.toBe(ingestionError)
-      expect(mocks.update).toHaveBeenCalledTimes(2)
-    }
-  )
+    await expect(run(payload)).rejects.toBe(ingestionError)
+    expect(mocks.update).toHaveBeenCalledTimes(2)
+  })
+
+  // ingest-fitbit still rethrows the ingestion error here.
+  it.skipIf(name === 'fitbit')('skips a failing run whose row was deleted meanwhile', async () => {
+    succeed(name)
+    fail()
+    rejectFinalWrite(prismaError('P2025'))
+
+    await expect(run(payload)).resolves.toMatchObject({
+      success: false,
+      message: expect.stringContaining('disconnected')
+    })
+  })
 
   it('surfaces other status-write errors', async () => {
     succeed(name)
     rejectFinalWrite(prismaError('P1001'))
 
     await expect(run(payload)).rejects.toThrow('prisma P1001')
+  })
+})
+
+describe('ingest-ultrahuman with wellness turned off', () => {
+  it('does not leave the integration syncing', async () => {
+    await run(ingestUltrahumanTask)(payload)
+
+    expect(mocks.update.mock.lastCall![0].data.syncStatus).toBe('SUCCESS')
   })
 })

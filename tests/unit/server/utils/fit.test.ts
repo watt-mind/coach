@@ -4,6 +4,7 @@ import {
   extractFitStreams,
   parseFitFile,
   reconstructSessionFromRecords,
+  normalizeFitSession,
   toFitParserArrayBuffer
 } from '../../../../server/utils/fit'
 import { calculateLapSplits } from '../../../../server/utils/pacing'
@@ -137,6 +138,12 @@ describe('enhanced speed and altitude', () => {
     ])
 
     expect(session?.avg_speed).toBe(5)
+  })
+
+  it('takes the workout average speed from a session with only the enhanced field', () => {
+    const workout = normalizeFitSession({ enhanced_avg_speed: 7.5 }, 'user', 'ride.fit')
+
+    expect(workout.averageSpeed).toBe(7.5)
   })
 })
 

@@ -70,6 +70,9 @@ function parseFluidMlFromAmountAndUnit(item: Record<string, any>): number {
 }
 
 function inferFluidMl(item: Record<string, any>): number {
+  // A correction said this item holds no fluid
+  if (item.noFluid) return 0
+
   const explicit = toNumber(item.fluidMl) || toNumber(item.water_ml) || toNumber(item.waterMl) || 0
   if (explicit > 0) return explicit
 

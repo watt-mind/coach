@@ -1,4 +1,4 @@
-import { toZonedTime, fromZonedTime, format } from 'date-fns-tz'
+import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
 import { prisma } from './db'
 
@@ -187,7 +187,7 @@ export function getTimestampDateKey(date: Date, timezone: string): string {
  * without shifting them to the user's timezone.
  */
 export function formatDateUTC(date: Date, formatStr: string = 'yyyy-MM-dd'): string {
-  return format(date, formatStr, { timeZone: 'UTC' })
+  return formatInTimeZone(date, 'UTC', formatStr)
 }
 
 /**

@@ -535,6 +535,14 @@
         </div>
       </div>
 
+      <UAlert
+        v-if="garminConnected && garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE"
+        color="warning"
+        variant="subtle"
+        icon="i-heroicons-exclamation-triangle"
+        :description="garminErrorMessage"
+      />
+
       <div
         class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
       >
@@ -1270,6 +1278,7 @@
 </template>
 
 <script setup lang="ts">
+  import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '#shared/garmin'
   type ProviderSettingOption =
     | {
         key: string
@@ -1319,6 +1328,7 @@
     polarIngestWorkouts: boolean
     garminConnected: boolean
     garminIngestWorkouts: boolean
+    garminErrorMessage?: string | null
     ultrahumanConnected: boolean
     ultrahumanIngestWorkouts: boolean
     telegramConnected: boolean

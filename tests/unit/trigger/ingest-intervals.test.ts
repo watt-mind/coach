@@ -162,18 +162,18 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     expect(integrationUpdate).toHaveBeenCalledTimes(2)
   })
 
-  it('does not let a P2025 in the finally block mask the real ingestion error', async () => {
-    const realError = new Error('Intervals.icu API returned 502')
-    syncActivities.mockRejectedValue(realError)
+  it('skips instead of failing when the row was deleted during a failing run', async () => {
+    syncActivities.mockRejectedValue(new Error('Intervals.icu API returned 502'))
     integrationUpdate
       .mockResolvedValueOnce(INTEGRATION)
       .mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
 
-    // The original failure must be what propagates — not the P2025 from the
-    // finally block, which is what Sentry was actually capturing.
-    await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow('Intervals.icu API returned 502')
+    await expect(runIngestIntervals(PAYLOAD)).resolves.toMatchObject({
+      success: false,
+      message: expect.stringContaining('disconnected')
+    })
   })
 
   it('skips the sync when the row is deleted before the SYNCING status write', async () => {

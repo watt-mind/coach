@@ -148,6 +148,27 @@ describe('deduplicationService.areDuplicates', () => {
 
     expect(deduplicationService.areDuplicates(intervalsWorkout, stravaWorkout)).toBe(true)
   })
+
+  it('needs a compatible sport before matching a manual workout (CW-1116)', () => {
+    const imported = {
+      source: 'garmin',
+      title: 'Lunch Run',
+      type: 'Run',
+      date: '2026-03-01T12:10:00Z',
+      durationSec: 3600
+    }
+    const manual = {
+      source: 'manual',
+      title: 'Gym',
+      type: 'WeightTraining',
+      date: '2026-03-01T12:00:00Z',
+      durationSec: 3600
+    }
+
+    expect(deduplicationService.areDuplicates(manual, imported)).toBe(false)
+    expect(deduplicationService.areDuplicates(imported, manual)).toBe(false)
+    expect(deduplicationService.areDuplicates({ ...manual, type: 'Run' }, imported)).toBe(true)
+  })
 })
 
 describe('deduplicationService.areTypesSimilar', () => {

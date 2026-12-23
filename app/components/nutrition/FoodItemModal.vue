@@ -301,6 +301,11 @@
       emit('updated')
     } catch (e) {
       console.error('Save error:', e)
+      // The stored items changed, so the open one no longer points at what it showed
+      if ((e as any)?.data?.data?.reload) {
+        isOpen.value = false
+        emit('updated')
+      }
       toast.add({
         title: 'Save Failed',
         description:
@@ -339,7 +344,8 @@
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog
-      if ((e as any)?.statusCode === 404) emit('updated')
+      if ((e as any)?.data?.data?.reload) isOpen.value = false
+      if ((e as any)?.statusCode === 404 || (e as any)?.data?.data?.reload) emit('updated')
     } finally {
       loading.value = false
     }

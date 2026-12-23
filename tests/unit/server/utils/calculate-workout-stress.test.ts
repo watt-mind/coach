@@ -4,117 +4,255 @@ import {
   calculateWorkoutStress,
   recalculateStressAfterDate
 } from '../../../../server/utils/calculate-workout-stress'
-import { calculateATL, calculateCTL } from '../../../../server/utils/training-stress'
+import { normalizeTSS } from '../../../../server/utils/normalize-tss'
+import {
+  calculateATL,
+  calculateCTL,
+  calculatePMCForDateRange
+} from '../../../../server/utils/training-stress'
 
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
-    workout: {
-      findUnique: vi.fn(),
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      update: vi.fn()
-    }
+const db = vi.hoisted(() => ({ workouts: [] as any[], bulkUpdates: 0 }))
+
+vi.mock('../../../../server/utils/db', () => {
+  const matches = (row: any, where: any) =>
+    Object.entries(where).every(([key, value]: [string, any]) => {
+      if (value === null || typeof value !== 'object') return row[key] === value
+      if ('not' in value) return row[key] !== value.not
+      return (
+        (!value.gte || row[key] >= value.gte) &&
+        (!value.lt || row[key] < value.lt) &&
+        (!value.lte || row[key] <= value.lte)
+      )
+    })
+  const find = (where: any, descending = false) => {
+    const rows = db.workouts
+      .filter((row) => matches(row, where))
+      .sort((a, b) => a.date - b.date || a.id.localeCompare(b.id))
+    return (descending ? rows.reverse() : rows).map((row) => ({ ...row }))
   }
-}))
-
-vi.mock('../../../../server/utils/training-stress', () => ({
-  calculateCTL: vi.fn((previous: number, todayTss: number) => previous + todayTss + 0.1),
-  calculateATL: vi.fn((previous: number, todayTss: number) => previous + todayTss + 0.2),
-  getStressScore: vi.fn(
-    (workout: { tss?: number | null; trimp?: number | null }) => workout.tss ?? workout.trimp ?? 0
-  )
-}))
+  const client: any = {
+    workout: {
+      findUnique: vi.fn(async ({ where }) => find(where)[0] ?? null),
+      findFirst: vi.fn(async ({ where }) => find(where, true)[0] ?? null),
+      findMany: vi.fn(async ({ where }) => find(where)),
+      update: vi.fn(async ({ where, data }) =>
+        Object.assign(
+          db.workouts.find((row) => row.id === where.id),
+          data
+        )
+      )
+    },
+    wellness: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, ids: string[]) =>
+      db.workouts
+        .filter((row) => ids.includes(row.id))
+        .filter(({ rawJson }) => [rawJson?.icu_ctl, rawJson?.icu_atl].every(Number.isFinite))
+        .map(({ id, rawJson }) => ({ id, ctl: rawJson.icu_ctl, atl: rawJson.icu_atl }))
+    ),
+    $executeRaw: vi.fn(async (sql: TemplateStringsArray, value: string) => {
+      if (!sql.join('').includes('UPDATE "Workout"')) return 0
+      db.bulkUpdates++
+      for (const { id, ctl, atl } of JSON.parse(value)) {
+        Object.assign(
+          db.workouts.find((row) => row.id === id),
+          { ctl, atl }
+        )
+      }
+    })
+  }
+  client.$transaction = vi.fn(async (run: any) => run(client))
+  return { prisma: client }
+})
 
 vi.mock('../../../../server/utils/repositories/userRepository', () => ({
-  userRepository: {
-    getFtpForDate: vi.fn()
-  }
+  userRepository: { getFtpForDate: vi.fn(async () => 0) }
 }))
 
 vi.mock('../../../../server/utils/normalize-tss', () => ({
-  normalizeTSS: vi.fn()
+  normalizeTSS: vi.fn(async () => ({ tss: null }))
 }))
+
+function add(id: string, date: string, tss: number | null, overrides: Record<string, any> = {}) {
+  db.workouts.push({
+    id,
+    userId: 'user-1',
+    date: new Date(date.includes('T') ? date : `${date}T12:00:00.000Z`),
+    tss,
+    trimp: null,
+    ctl: null,
+    atl: null,
+    source: 'strava',
+    rawJson: null,
+    isDuplicate: false,
+    ...overrides
+  })
+}
+
+function loads(id: string) {
+  const { ctl, atl } = db.workouts.find((row) => row.id === id)
+  return { ctl, atl }
+}
+
+function afterDays(start: { ctl: number; atl: number }, dailyTss: number[]) {
+  return dailyTss.reduce(
+    ({ ctl, atl }, tss) => ({ ctl: calculateCTL(ctl, tss), atl: calculateATL(atl, tss) }),
+    start
+  )
+}
+
+const base = { ctl: 70, atl: 70 }
+const stale = { ctl: 1, atl: 2 }
+
+/** Both paths must store the same values for the day of workout 'x'. */
+const paths = {
+  single: () => calculateWorkoutStress('x', 'user-1'),
+  bulk: () =>
+    recalculateStressAfterDate('user-1', db.workouts.find((row) => row.id === 'x').date as Date)
+}
 
 describe('calculate-workout-stress', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    db.workouts = []
+    db.bulkUpdates = 0
   })
 
-  it('uses Intervals raw CTL/ATL as the source of truth for single-workout updates', async () => {
-    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
-      id: 'w-1',
-      date: new Date('2026-03-22T16:00:00.000Z'),
-      tss: 51,
-      trimp: null,
-      ctl: null,
-      atl: null,
-      source: 'intervals',
-      rawJson: {
-        icu_ctl: 56.63973,
-        icu_atl: 56.731964
-      }
-    } as any)
-    vi.mocked(prisma.workout.update).mockResolvedValue({ id: 'w-1' } as any)
+  describe.each(['single', 'bulk'] as const)('%s path', (path) => {
+    it('decays the loads on each rest day', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('x', '2026-03-08', 70, stale)
 
-    const result = await calculateWorkoutStress('w-1', 'user-1')
+      await paths[path]()
 
-    expect(result).toEqual({
-      ctl: 56.63973,
-      atl: 56.731964
+      expect(loads('x')).toEqual(afterDays(base, [0, 0, 0, 0, 0, 0, 70]))
+      expect(loads('base')).toEqual(base)
     })
-    expect(prisma.workout.update).toHaveBeenCalledWith({
-      where: { id: 'w-1' },
-      data: {
-        ctl: 56.63973,
-        atl: 56.731964
-      }
-    })
-  })
 
-  it('preserves Intervals raw CTL/ATL during bulk recalculation after dedupe', async () => {
-    vi.mocked(prisma.workout.findFirst).mockResolvedValue({
-      ctl: 40,
-      atl: 50,
-      source: 'strava',
-      rawJson: null
-    } as any)
-    vi.mocked(prisma.workout.findMany).mockResolvedValue([
-      {
-        id: 'intervals-workout',
+    it('updates once per UTC day from the summed TSS of its non-duplicate workouts', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('morning', '2026-03-02T00:00:00.000Z', 30, stale)
+      add('copy', '2026-03-02', 500, { ...stale, isDuplicate: true })
+      add('x', '2026-03-02T23:59:59.999Z', 40, stale)
+      add('other', '2026-03-02', 900, { ...stale, userId: 'user-2' })
+
+      await paths[path]()
+
+      const expected = afterDays(base, [70])
+      expect(loads('morning')).toEqual(expected)
+      expect(loads('x')).toEqual(expected)
+      expect(loads('copy')).toEqual(stale)
+      expect(loads('other')).toEqual(stale)
+    })
+
+    it('counts workouts that have no loads yet since the last known day', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('pending', '2026-03-03', 60)
+      add('x', '2026-03-04', 70)
+
+      await paths[path]()
+
+      expect(loads('x')).toEqual(afterDays(base, [0, 60, 70]))
+    })
+
+    it('starts from zero without earlier workouts', async () => {
+      add('x', '2026-03-04', 70, stale)
+
+      await paths[path]()
+
+      expect(loads('x')).toEqual(afterDays({ ctl: 0, atl: 0 }, [70]))
+    })
+
+    it('uses raw Intervals loads, including zero, as the values of their day', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('raw', '2026-03-02T06:00:00.000Z', 30, {
+        ...stale,
         source: 'intervals',
-        rawJson: {
-          icu_ctl: 55,
-          icu_atl: 65
-        },
-        ctl: 12,
-        atl: 14,
-        tss: 20,
-        trimp: null
-      },
-      {
-        id: 'strava-workout',
-        source: 'strava',
-        rawJson: null,
-        ctl: null,
-        atl: null,
-        tss: 30,
-        trimp: null
-      }
-    ] as any)
-    vi.mocked(prisma.workout.update).mockResolvedValue({} as any)
+        rawJson: { icu_ctl: 0, icu_atl: 12 }
+      })
+      add('x', '2026-03-02', 40, stale)
 
-    const updatedCount = await recalculateStressAfterDate('user-1', new Date('2026-03-08'))
+      await paths[path]()
 
-    expect(updatedCount).toBe(2)
-    expect(calculateCTL).toHaveBeenCalledWith(55, 30)
-    expect(calculateATL).toHaveBeenCalledWith(65, 30)
-    expect(prisma.workout.update).toHaveBeenNthCalledWith(1, {
-      where: { id: 'intervals-workout' },
-      data: { ctl: 55, atl: 65 }
+      expect(loads('raw')).toEqual({ ctl: 0, atl: 12 })
+      expect(loads('x')).toEqual({ ctl: 0, atl: 12 })
     })
-    expect(prisma.workout.update).toHaveBeenNthCalledWith(2, {
-      where: { id: 'strava-workout' },
-      data: { ctl: 85.1, atl: 95.2 }
+
+    it('ignores a partial raw Intervals pair', async () => {
+      add('base', '2026-03-01', 50, base)
+      add('x', '2026-03-02', 40, { ...stale, source: 'intervals', rawJson: { icu_ctl: 99 } })
+
+      await paths[path]()
+
+      expect(loads('x')).toEqual(afterDays(base, [40]))
     })
+  })
+
+  it('carries recalculated loads and raw anchors through later days in one update', async () => {
+    add('base', '2026-03-01', 50, base)
+    add('a', '2026-03-02', 10, stale)
+    add('b', '2026-03-04', null, stale)
+    add('c', '2026-03-05', 30, {
+      ...stale,
+      source: 'intervals',
+      rawJson: { icu_ctl: 55, icu_atl: 65 }
+    })
+    add('d', '2026-03-07', 40, stale)
+
+    const count = await recalculateStressAfterDate('user-1', new Date('2026-03-02T18:00:00.000Z'))
+
+    expect(count).toBe(4)
+    expect(loads('a')).toEqual(afterDays(base, [10]))
+    expect(loads('b')).toEqual(afterDays(base, [10, 0, 0]))
+    expect(loads('c')).toEqual({ ctl: 55, atl: 65 })
+    expect(loads('d')).toEqual(afterDays({ ctl: 55, atl: 65 }, [0, 40]))
+    expect(db.bulkUpdates).toBe(1)
+
+    await recalculateStressAfterDate('user-1', new Date('2026-03-02T18:00:00.000Z'))
+    expect(db.bulkUpdates).toBe(1)
+  })
+
+  it('stores the values that the fitness chart calculates itself', async () => {
+    add('a', '2026-03-01T23:30:00.000Z', 80)
+    add('b', '2026-03-04T00:30:00.000Z', 60)
+    add('c', '2026-03-04T20:00:00.000Z', 45)
+    add('d', '2026-03-09', 100)
+    const chart = () =>
+      calculatePMCForDateRange(
+        new Date('2026-03-01'),
+        new Date('2026-03-10'),
+        'user-1',
+        0,
+        0,
+        prisma
+      )
+    const calculated = await chart()
+
+    await recalculateStressAfterDate('user-1', new Date('2026-03-01'))
+
+    expect(await chart()).toEqual(calculated)
+    expect(loads('d')).toEqual({ ctl: calculated[8]!.ctl, atl: calculated[8]!.atl })
+  })
+
+  it('gives a duplicate the loads of its day without counting it', async () => {
+    add('base', '2026-03-01', 50, base)
+    add('x', '2026-03-03', 70, { isDuplicate: true })
+
+    const result = await calculateWorkoutStress('x', 'user-1')
+
+    expect(result).toEqual(afterDays(base, [0, 0]))
+    expect(loads('x')).toEqual(result)
+  })
+
+  it('counts a TSS that was derived for a workout without one', async () => {
+    add('base', '2026-03-01', 50, base)
+    add('x', '2026-03-02', null)
+    vi.mocked(normalizeTSS).mockImplementationOnce(async (id) => {
+      db.workouts.find((row) => row.id === id).tss = 36
+      return { tss: 36, source: 'estimated', confidence: 'low' }
+    })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(loads('x')).toEqual(afterDays(base, [36]))
   })
 })

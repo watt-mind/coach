@@ -5,6 +5,7 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
+import { getZoneIndex } from '../../utils/training-metrics'
 import { getServerSession } from '../../utils/session'
 import {
   getUserTimezone,
@@ -170,15 +171,16 @@ export default defineEventHandler(async (event) => {
 
       const w = watts[i]
       if (w !== undefined && w !== null) {
-        const zIndex = powerZones.findIndex((z: any) => w >= z.min && w <= z.max)
+        const zIndex = getZoneIndex(w, powerZones)
         if (zIndex !== -1 && bucket.powerZones[zIndex] !== undefined) {
           bucket.powerZones[zIndex] += delta
         }
       }
 
       const h = hr[i]
-      if (h !== undefined && h !== null) {
-        const zIndex = hrZones.findIndex((z: any) => h >= z.min && h <= z.max)
+      // 0 bpm is a sensor gap
+      if (h !== undefined && h !== null && h > 0) {
+        const zIndex = getZoneIndex(h, hrZones)
         if (zIndex !== -1 && bucket.hrZones[zIndex] !== undefined) {
           bucket.hrZones[zIndex] += delta
         }

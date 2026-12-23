@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -86,6 +87,14 @@ export default defineEventHandler(async (event) => {
     await prisma.workout.delete({
       where: { id }
     })
+
+    if (!workout.isDuplicate) {
+      try {
+        await recalculateStressAfterDate(userId, workout.date)
+      } catch (err) {
+        console.error('[WorkoutDelete] Failed to recalculate training load:', err)
+      }
+    }
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

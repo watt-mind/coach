@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
 defineRouteMeta({
   openAPI: {
@@ -119,6 +120,16 @@ export default defineEventHandler(async (event) => {
         }
       })
     })
+
+    try {
+      const earliestDate =
+        workoutToPromote.date < oldPrimaryWorkout.date
+          ? workoutToPromote.date
+          : oldPrimaryWorkout.date
+      await recalculateStressAfterDate(userId, earliestDate)
+    } catch (err) {
+      console.error('[WorkoutPromote] Failed to recalculate training load:', err)
+    }
 
     return { success: true }
   } catch (error) {

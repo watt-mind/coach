@@ -229,7 +229,7 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
     }
 
     logger.error('[Oura Ingest] Error ingesting data', { error })
-    await writeSyncStatus(
+    const recorded = await writeSyncStatus(
       integration.id,
       {
         syncStatus: 'FAILED',
@@ -237,6 +237,10 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
       },
       { ingestionFailed: true }
     )
+    // Disconnected during the run: whatever failed, there is nothing left to retry.
+    if (!recorded) {
+      return integrationDisconnectedResult('Oura', { userId, startDate, endDate })
+    }
     throw error
   }
 }

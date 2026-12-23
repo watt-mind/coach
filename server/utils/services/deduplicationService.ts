@@ -248,6 +248,9 @@ export const deduplicationService = {
 
     const typeSimilar = this.areTypesSimilar(w1.type, w2.type)
 
+    // A hand-logged entry often has only an approximate time, so it must also be the same sport.
+    if (!typeSimilar && (w1.source === 'manual' || w2.source === 'manual')) return false
+
     // For timezone-shift candidates, require stronger evidence than type alone.
     const isDuplicate = isTimezoneShiftCandidate
       ? Boolean(titleSimilar || (typeSimilar && strictDurationMatch))

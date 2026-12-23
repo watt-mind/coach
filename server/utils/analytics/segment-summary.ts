@@ -213,7 +213,7 @@ export async function calculateSegmentSummary(
   )
 
   const segmentWatts = watts?.slice(startIdx, endIdx + 1).filter((v) => v !== null) || []
-  const segmentHr = heartrate?.slice(startIdx, endIdx + 1).filter((v) => v !== null) || []
+  const segmentHr = heartrate?.slice(startIdx, endIdx + 1).filter((v) => v !== null && v > 0) || []
 
   // Zone Distribution for Segment
   const sportSettings = await sportSettingsRepository.getForActivityType(

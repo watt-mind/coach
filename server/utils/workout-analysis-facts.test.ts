@@ -1687,6 +1687,33 @@ describe('planned-to-actual alignment (CW-386)', () => {
         plannedWorkout: cadencePlan
       })
 
+    it('compares per-leg and steps-per-minute run cadence in the same unit', () => {
+      const facts = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({
+          type: 'Run',
+          durationSec: 600,
+          rawJson: {
+            icu_intervals: [
+              { type: 'WORK', moving_time: 300, average_cadence: 170, intensity: 100 },
+              { type: 'WORK', moving_time: 300, average_cadence: 85, intensity: 100 }
+            ]
+          }
+        }),
+        sportSettings: { ftp: 250 },
+        plannedWorkout: {
+          durationSec: 600,
+          structuredWorkout: {
+            steps: [
+              { type: 'Interval', durationSeconds: 300, cadence: 85 },
+              { type: 'Interval', durationSeconds: 300, cadence: 170 }
+            ]
+          }
+        }
+      })
+
+      expect(facts.adherence.cadenceHitRate).toBe(100)
+    })
+
     it('excludes aligned steps whose segment carries no cadence measurement', () => {
       // Every planned step is paired, the reps were executed on target power,
       // but the head unit had no cadence sensor. Before CW-419 this reported

@@ -154,6 +154,9 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // Serialises with summarize-chat, which writes the summary under the same lock.
+      await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${message.roomId} FOR UPDATE`
+
       // Read before the deletes below, so the summary cursor can still be located.
       const room = await tx.chatRoom.findUnique({
         where: { id: message.roomId },

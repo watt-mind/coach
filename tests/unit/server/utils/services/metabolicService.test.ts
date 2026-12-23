@@ -8,7 +8,6 @@ import { prisma } from '../../../../../server/utils/db'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
-import { auditLogRepository } from '../../../../../server/utils/repositories/auditLogRepository'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
 import { formatDateUTC, formatUserTime } from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
@@ -38,12 +37,6 @@ vi.mock('../../../../../server/utils/db', () => ({
     nutritionPlan: {
       findFirst: vi.fn()
     }
-  }
-}))
-
-vi.mock('../../../../../server/utils/repositories/auditLogRepository', () => ({
-  auditLogRepository: {
-    log: vi.fn()
   }
 }))
 
@@ -388,86 +381,116 @@ describe('metabolicService smoke coverage', () => {
   })
 
   describe('checkCriticalAlerts', () => {
+    const day = new Date('2026-02-13T00:00:00.000Z')
     const hardMorningWorkout = {
       id: 'w-hard-1',
       title: 'Threshold Intervals',
-      startTime: '2026-02-13T07:00:00.000Z',
-      intensityFactor: 0.9,
-      durationSec: 60 * 60
+      date: day,
+      startTime: '07:00',
+      workIntensity: 0.9,
+      durationSec: 60 * 60,
+      completed: false,
+      completionStatus: 'PENDING'
+    }
+    // Behaves like the audit table, with the lock serializing transactions.
+    let alerts: any[] = []
+    let queue: Promise<unknown> = Promise.resolve()
+    const tx = {
+      $executeRaw: vi.fn(),
+      auditLog: {
+        findFirst: vi.fn(
+          async ({ where }: any) =>
+            alerts.find((a) => a.metadata.date === where.metadata.equals) || null
+        ),
+        create: vi.fn(async ({ data }: any) => void alerts.push(data))
+      }
     }
 
+    const planned = (overrides: Record<string, unknown> = {}) =>
+      vi
+        .mocked(plannedWorkoutRepository.list)
+        .mockResolvedValue([{ ...hardMorningWorkout, ...overrides }] as any)
+
     beforeEach(() => {
+      vi.mocked(formatUserTime).mockReturnValue('02:10')
+      alerts = []
+      queue = Promise.resolve()
+      ;(prisma as any).$transaction = vi.fn((run: any) => {
+        const result = queue.then(() => run(tx))
+        queue = result
+        return result
+      })
       vi.mocked(nutritionRepository.getByDate).mockResolvedValue({ id: 'nutrition-1' } as any)
-      vi.mocked(prisma.auditLog.findMany).mockResolvedValue([] as any)
-      // Morning by default (7:00 local < 10:00 cutoff)
-      vi.mocked(formatUserTime).mockReturnValue('7:0')
     })
 
-    it('logs a CRITICAL_FUELING_ALERT when starting glycogen is critically low before a hard morning workout', async () => {
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([hardMorningWorkout] as any)
+    it("alerts for a hard planned morning workout on the athlete's day", async () => {
+      planned()
 
-      await metabolicService.checkCriticalAlerts(userId, 15, date)
+      await metabolicService.checkCriticalAlerts(userId, 15, day)
 
-      expect(auditLogRepository.log).toHaveBeenCalledWith(
+      expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(userId, {
+        startDate: day,
+        endDate: day
+      })
+      expect(alerts).toEqual([
         expect.objectContaining({
           userId,
           action: 'CRITICAL_FUELING_ALERT',
           resourceType: 'Nutrition',
           resourceId: 'nutrition-1',
-          metadata: expect.objectContaining({
+          metadata: {
+            date: '2026-02-13',
             startingGlycogen: 15,
             workoutId: 'w-hard-1',
             workoutTitle: 'Threshold Intervals'
-          })
+          }
         })
-      )
+      ])
     })
 
-    it('does not log an alert when starting glycogen is not critically low', async () => {
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([hardMorningWorkout] as any)
+    it('does not alert when starting glycogen is not critically low', async () => {
+      planned()
 
-      await metabolicService.checkCriticalAlerts(userId, 45, date)
+      await metabolicService.checkCriticalAlerts(userId, 45, day)
 
-      expect(workoutRepository.getForUser).not.toHaveBeenCalled()
-      expect(auditLogRepository.log).not.toHaveBeenCalled()
+      expect(alerts).toEqual([])
     })
 
-    it('does not log an alert when there is no hard morning workout', async () => {
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
-        { ...hardMorningWorkout, intensityFactor: 0.5 }
-      ] as any)
+    it.each([
+      ['easy', { workIntensity: 0.5 }],
+      ['short', { durationSec: 30 * 60 }],
+      ['in the afternoon', { startTime: '15:00' }],
+      ['without a start time', { startTime: null }],
+      ['already completed', { completed: true }],
+      ['skipped', { completionStatus: 'SKIPPED' }]
+    ])('does not alert for a session that is %s', async (_, overrides) => {
+      planned(overrides)
 
-      await metabolicService.checkCriticalAlerts(userId, 10, date)
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
 
-      expect(auditLogRepository.log).not.toHaveBeenCalled()
+      expect(alerts).toEqual([])
     })
 
-    it('does not log an alert for a hard workout later in the day', async () => {
-      // Afternoon local time (>= 10:00 cutoff)
-      vi.mocked(formatUserTime).mockReturnValue('15:0')
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([hardMorningWorkout] as any)
+    it('does not alert for a session that has passed', async () => {
+      vi.mocked(formatUserTime).mockReturnValue('18:10')
+      planned()
 
-      await metabolicService.checkCriticalAlerts(userId, 10, date)
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
 
-      expect(auditLogRepository.log).not.toHaveBeenCalled()
+      expect(alerts).toEqual([])
     })
 
-    it('does not throw and returns cleanly when no workouts exist for the day', async () => {
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([] as any)
+    it('alerts once per day, also when two runs overlap', async () => {
+      planned()
 
-      await expect(metabolicService.checkCriticalAlerts(userId, 5, date)).resolves.toBeUndefined()
-      expect(auditLogRepository.log).not.toHaveBeenCalled()
-    })
+      await Promise.all([
+        metabolicService.checkCriticalAlerts(userId, 12, day),
+        metabolicService.checkCriticalAlerts(userId, 12, day)
+      ])
+      await metabolicService.checkCriticalAlerts(userId, 11, day)
 
-    it('de-dupes and does not re-log an alert already recorded for the same date', async () => {
-      vi.mocked(workoutRepository.getForUser).mockResolvedValue([hardMorningWorkout] as any)
-      vi.mocked(prisma.auditLog.findMany).mockResolvedValue([
-        { metadata: { date: date.toISOString().split('T')[0] } }
-      ] as any)
-
-      await metabolicService.checkCriticalAlerts(userId, 12, date)
-
-      expect(auditLogRepository.log).not.toHaveBeenCalled()
+      expect(alerts).toHaveLength(1)
+      expect(tx.$executeRaw).toHaveBeenCalled()
     })
   })
 
@@ -938,6 +961,44 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
 
     expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
     expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+  })
+})
+
+describe('timeline local day boundaries (CW-1115)', () => {
+  const day = new Date('2026-02-15T00:00:00.000Z')
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    const actual = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    const dateModule = await import('../../../../../server/utils/date')
+    for (const name of [
+      'formatDateUTC',
+      'getStartOfDayUTC',
+      'getEndOfDayUTC',
+      'getStartOfLocalDateUTC',
+      'getEndOfLocalDateUTC'
+    ] as const) {
+      vi.mocked(dateModule[name] as any).mockImplementation(actual[name])
+    }
+    vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([])
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+  })
+
+  it.each([
+    ['America/New_York', '2026-02-15T05:00:00.000Z', '2026-02-16T04:59:59.999Z'],
+    ['Europe/Budapest', '2026-02-14T23:00:00.000Z', '2026-02-15T22:59:59.999Z']
+  ])('reads completed workouts of the %s calendar day', async (timezone, start, end) => {
+    const bounds = { startDate: new Date(start), endDate: new Date(end) }
+
+    await metabolicService.getRelevantWorkouts('user-123', day, timezone)
+    await metabolicService.getCompletedWorkoutsOnly('user-123', day, timezone)
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls.map(([, o]) => o)).toEqual([
+      expect.objectContaining(bounds),
+      expect.objectContaining(bounds)
+    ])
   })
 })
 
