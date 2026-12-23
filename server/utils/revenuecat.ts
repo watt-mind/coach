@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import {
   ensureLegacyStripeSubscription,
+  findRecordedTier,
   normalizeRevenueCatStatus,
   pickStripeSubscriptionId,
   providerFromRevenueCatStore,
@@ -95,7 +96,16 @@ export async function reconcileRevenueCatSubscriber(userId: string) {
       tier = resolveProviderProductTier(productId, entitlementByProduct.get(productId))
     } catch {
       mappingFailures.push(productId)
-      continue
+      // Only a refund of a plan we already recorded can be applied without the mapping.
+      const recordedTier = item.refunded_at
+        ? await findRecordedTier(
+            userId,
+            provider,
+            provider === 'STRIPE' ? pickStripeSubscriptionId(item.store_transaction_id) : externalId
+          )
+        : null
+      if (!recordedTier) continue
+      tier = recordedTier
     }
     const entitlementEnd = item.expires_date ? new Date(item.expires_date) : null
     const gracePeriodEnd = item.grace_period_expires_date

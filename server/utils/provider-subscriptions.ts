@@ -291,6 +291,20 @@ export async function upsertProviderSubscription(
   return result
 }
 
+/** Tier of a store or Stripe plan already recorded for this user, to end it without its mapping. */
+export async function findRecordedTier(
+  userId: string,
+  provider: SubscriptionProvider,
+  externalId: string | null
+): Promise<SubscriptionTier | null> {
+  if (!externalId) return null
+  const row = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider, externalId } },
+    select: { userId: true, tier: true }
+  })
+  return row?.userId === userId ? row.tier : null
+}
+
 /**
  * Store what RevenueCat reports. Stripe decides access for its own subscriptions, so for those
  * only a refund of an identified subscription (`stripeId`) changes the row's access.

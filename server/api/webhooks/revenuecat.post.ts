@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { isUniqueConstraintError } from '../../utils/invite-code'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import {
+  findRecordedTier,
   normalizeRevenueCatStatus,
   pickStripeSubscriptionId,
   providerFromRevenueCatStore,
@@ -177,6 +178,17 @@ export default defineEventHandler(async (h3Event) => {
       throw createError({ statusCode: 422, message: 'RevenueCat event could not be mapped' })
     }
 
+    const externalId = providerSubscriptionExternalId({
+      userId: user.id,
+      provider,
+      productId: event.product_id,
+      stripeSubscriptionId: user.stripeSubscriptionId,
+      originalTransactionId: event.original_transaction_id,
+      transactionId: event.transaction_id
+    })
+    const stripeId = pickStripeSubscriptionId(event.original_transaction_id, event.transaction_id)
+    const status = eventStatus(event)
+
     let tier
     try {
       tier = resolveProviderProductTier(
@@ -189,17 +201,14 @@ export default defineEventHandler(async (h3Event) => {
         productId: event.product_id,
         environment
       })
-      throw error
+      // Only a refund of a plan we already recorded can be applied without the mapping.
+      tier =
+        status === 'REVOKED'
+          ? await findRecordedTier(user.id, provider, provider === 'STRIPE' ? stripeId : externalId)
+          : null
+      if (!tier) throw error
     }
 
-    const externalId = providerSubscriptionExternalId({
-      userId: user.id,
-      provider,
-      productId: event.product_id,
-      stripeSubscriptionId: user.stripeSubscriptionId,
-      originalTransactionId: event.original_transaction_id,
-      transactionId: event.transaction_id
-    })
     const result = await recordRevenueCatSubscription(
       {
         userId: user.id,
@@ -207,7 +216,7 @@ export default defineEventHandler(async (h3Event) => {
         externalId,
         productId: event.product_id,
         tier,
-        status: eventStatus(event),
+        status,
         rawStatus: event.type,
         entitlementEnd: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
         autoRenew: !['CANCELLATION', 'EXPIRATION', 'SUBSCRIPTION_PAUSED'].includes(event.type),
@@ -219,7 +228,7 @@ export default defineEventHandler(async (h3Event) => {
           originalTransactionId: event.original_transaction_id ?? null
         }
       },
-      pickStripeSubscriptionId(event.original_transaction_id, event.transaction_id)
+      stripeId
     )
     await prisma.subscriptionLifecycleEvent.update({
       where: { id: claim.id },
