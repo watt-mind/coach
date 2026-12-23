@@ -8,6 +8,7 @@ import {
 } from '../../shared/referrals'
 import { prisma } from './db'
 import { generateInviteCode, isUniqueConstraintError, MAX_INVITE_CODE_RETRIES } from './invite-code'
+import { withActingAdmin } from './audit'
 import { auditLogRepository } from './repositories/auditLogRepository'
 
 export const REFERRAL_VIA_COOKIE = 'cw_via'
@@ -154,6 +155,7 @@ export async function attributeReferral(options: {
   refereeUserId: string
   code: string | null | undefined
   source?: ReferralShareMedium | string | null
+  event?: H3Event
 }): Promise<AttributeReferralResult> {
   const code = normalizeReferralCode(options.code)
   if (!code) {
@@ -233,12 +235,15 @@ export async function attributeReferral(options: {
     await auditLogRepository.log({
       userId: referee.id,
       action: 'REFERRAL_ATTRIBUTED',
-      metadata: {
-        referrer_user_id: confirmed.referrerUserId,
-        referee_user_id: referee.id,
-        code: confirmed.code,
-        source: confirmed.source
-      }
+      metadata: withActingAdmin(
+        {
+          referrer_user_id: confirmed.referrerUserId,
+          referee_user_id: referee.id,
+          code: confirmed.code,
+          source: confirmed.source
+        },
+        options.event
+      )
     })
   } catch (error) {
     console.error('[Referrals] Failed to audit referral attribution:', error)
@@ -260,7 +265,8 @@ export async function attributeReferralFromEvent(
   const result = await attributeReferral({
     refereeUserId,
     code: pending.code,
-    source: pending.source
+    source: pending.source,
+    event
   })
   if (result.status === 'attributed' || result.status === 'already_attributed') {
     clearReferralViaCookie(event)

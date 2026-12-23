@@ -58,7 +58,8 @@ export default defineEventHandler(async (event) => {
     ? await attributeReferral({
         refereeUserId: user.id,
         code,
-        source
+        source,
+        event
       })
     : await attributeReferralFromEvent(event, user.id)
 

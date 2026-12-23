@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { withActingAdmin } from '../../../utils/audit'
 import { auditLogRepository } from '../../../utils/repositories/auditLogRepository'
 import { prisma } from '../../../utils/db'
 
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event) => {
     await auditLogRepository.log({
       userId: user.id,
       action: 'FIRST_VALUE_VIEWED',
-      metadata: { value_type: valueType }
+      metadata: withActingAdmin({ value_type: valueType }, event)
     })
   }
 
