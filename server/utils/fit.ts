@@ -72,6 +72,9 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
       if (error) {
         reject(typeof error === 'string' ? new Error(error) : error)
       } else {
+        // A second copy of every record, which we never read. It would keep the
+        // memory in use after the caller has released the collections above.
+        delete data.messages
         resolve(data)
       }
     })
