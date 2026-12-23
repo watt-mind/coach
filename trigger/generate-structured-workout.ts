@@ -9,6 +9,7 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   hasRenderableStructure,
   estimateStepDistanceMeters,
@@ -755,11 +756,13 @@ type GenerateStructuredWorkoutPayload = {
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   quotaCheckedAtEnqueue?: boolean
+  /** When the run was requested, so that a retried attempt finds the usage of the earlier one. */
+  requestedAt?: string
 }
 
 export async function runGenerateStructuredWorkout(
   payload: GenerateStructuredWorkoutPayload,
-  context?: { runId?: string }
+  context?: { runId?: string; attemptNumber?: number }
 ) {
   const { plannedWorkoutId, workoutTemplateId } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -883,8 +886,17 @@ export async function runGenerateStructuredWorkout(
       })
     }
 
+    // A run takes one unit of the allowance, so only its first successful call is counted.
+    let hasCountedCall = await hasRetriedRunUsage({
+      userId: workout.userId,
+      entityId: entityId!,
+      operation: 'generate_structured_workout',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.attemptNumber
+    })
+
     // Check Quota (skip when already validated at enqueue time)
-    if (!payload.quotaCheckedAtEnqueue) {
+    if (!payload.quotaCheckedAtEnqueue && !hasCountedCall) {
       try {
         await checkQuota(workout.userId, 'generate_structured_workout')
       } catch (quotaError: any) {
@@ -1128,8 +1140,6 @@ OUTPUT JSON matching the schema.`
     let lastAiOutputForRetry: any = null
     let totals: { distance: number; duration: number; tss: number } | null = null
     const actualModelUsed = 'flash'
-    // A run takes one unit of the allowance, so only its first successful call is counted.
-    let hasCountedCall = false
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const aiStartedAt = Date.now()
@@ -1927,5 +1937,5 @@ export const generateStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: GenerateStructuredWorkoutPayload, { ctx }) =>
-    runGenerateStructuredWorkout(payload, { runId: ctx.run.id })
+    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
 })

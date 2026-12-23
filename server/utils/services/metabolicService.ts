@@ -120,9 +120,9 @@ export const metabolicService = {
     return `${window?.type}#1`
   },
 
-  matchPlanMealToWindow(planMeal: any, window: any, timezone: string) {
+  matchPlanMealToWindow(planMeal: any, window: any, timezone: string, dayWindows: any[] = []) {
     if (!planMeal || !window) return false
-    if (!mealMatchesWindowSession(planMeal, window)) return false
+    if (!mealMatchesWindowSession(planMeal, window, dayWindows)) return false
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
@@ -556,7 +556,7 @@ export const metabolicService = {
       const lockedMeal = plan?.meals.find(
         (pm) =>
           this.isActivePlanMeal(pm) &&
-          this.matchPlanMealToWindow(pm, w, timezone) &&
+          this.matchPlanMealToWindow(pm, w, timezone, windows) &&
           pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
       )
 
@@ -1756,7 +1756,7 @@ export const metabolicService = {
         const lockedMeal = planRecord?.meals.find(
           (pm) =>
             this.isActivePlanMeal(pm) &&
-            this.matchPlanMealToWindow(pm, w, timezone) &&
+            this.matchPlanMealToWindow(pm, w, timezone, windows) &&
             pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
         )
         return {

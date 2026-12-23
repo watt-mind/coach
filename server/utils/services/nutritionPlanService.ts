@@ -215,11 +215,12 @@ export const nutritionPlanService = {
     }
   },
 
-  matchPlanMealToWindow(planMeal: any, window: any) {
+  matchPlanMealToWindow(planMeal: any, window: any, dayWindows: any[] = []) {
     if (!planMeal || !window) return false
 
     return (
-      this.matchPlanMealToWindowKey(planMeal, window) && mealMatchesWindowSession(planMeal, window)
+      this.matchPlanMealToWindowKey(planMeal, window) &&
+      mealMatchesWindowSession(planMeal, window, dayWindows)
     )
   },
 
@@ -259,7 +260,7 @@ export const nutritionPlanService = {
     fuelingPlan.windows = windows.map((window: any) => {
       const activeMeal = (plan.meals || []).find(
         (planMeal: any) =>
-          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window)
+          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window, windows)
       )
 
       if (!activeMeal) {
@@ -718,7 +719,7 @@ export const nutritionPlanService = {
 
         if (existingMeal) {
           // Saved for another session: leave it as it is.
-          if (!this.matchPlanMealToWindow(existingMeal, window)) continue
+          if (!this.matchPlanMealToWindow(existingMeal, window, windows)) continue
 
           await prisma.nutritionPlanMeal.update({
             where: { id: existingMeal.id },
@@ -853,7 +854,9 @@ export const nutritionPlanService = {
     loggedItems: any[],
     usedIds: Set<string>
   ) {
-    const relevantWindow = windows.find((window) => this.matchPlanMealToWindow(planMeal, window))
+    const relevantWindow = windows.find((window) =>
+      this.matchPlanMealToWindow(planMeal, window, windows)
+    )
     if (!relevantWindow) return null
 
     const start = parseDateTimeInTimezone(relevantWindow.startTime, 'UTC')
@@ -942,7 +945,8 @@ export const nutritionPlanService = {
         // A meal saved for another session than the one now under its key keeps its state.
         const savedForAnotherSession = windows.some(
           (window: any) =>
-            this.matchPlanMealToWindowKey(meal, window) && !mealMatchesWindowSession(meal, window)
+            this.matchPlanMealToWindowKey(meal, window) &&
+            !mealMatchesWindowSession(meal, window, windows)
         )
         if (!automaticallyLogged || savedForAnotherSession) continue
         updates.push(

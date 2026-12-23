@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   const existingPlan = await prisma.trainingPlan.findFirst({
     where: { id, userId },
     include: {
+      sampleWeeks: { select: { weekId: true } },
       blocks: {
         select: {
           weeks: {
@@ -58,7 +59,10 @@ export default defineEventHandler(async (event) => {
   const availableWeekIds = new Set(
     existingPlan.blocks.flatMap((block) => block.weeks.map((week) => week.id))
   )
-  const sampleWeekIds = (body.sampleWeekIds || []).filter((weekId) => availableWeekIds.has(weekId))
+  // Left out of the request, the saved sample weeks stay.
+  const sampleWeekIds = (
+    body.sampleWeekIds ?? existingPlan.sampleWeeks.map(({ weekId }) => weekId)
+  ).filter((weekId) => availableWeekIds.has(weekId))
   // Links use the slug, so a saved one only changes when another is sent.
   const slug =
     normalizePublicPlanSlug(body.slug) ??
@@ -101,17 +105,19 @@ export default defineEventHandler(async (event) => {
         }
       })
 
-      await tx.trainingPlanPublicSampleWeek.deleteMany({
-        where: { planId: id }
-      })
-
-      if (sampleWeekIds.length > 0) {
-        await tx.trainingPlanPublicSampleWeek.createMany({
-          data: sampleWeekIds.map((weekId) => ({
-            planId: id,
-            weekId
-          }))
+      if (body.sampleWeekIds) {
+        await tx.trainingPlanPublicSampleWeek.deleteMany({
+          where: { planId: id }
         })
+
+        if (sampleWeekIds.length > 0) {
+          await tx.trainingPlanPublicSampleWeek.createMany({
+            data: sampleWeekIds.map((weekId) => ({
+              planId: id,
+              weekId
+            }))
+          })
+        }
       }
 
       return plan

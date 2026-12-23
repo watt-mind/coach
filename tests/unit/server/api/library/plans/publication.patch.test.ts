@@ -44,6 +44,7 @@ describe('plan publication team authorization', () => {
       visibility: 'PRIVATE',
       teamId: null,
       ...metadata,
+      sampleWeeks: [{ weekId: 'week' }],
       blocks: [{ weeks: [{ id: 'week' }] }]
     }
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'owner' } } as any)
@@ -119,7 +120,20 @@ describe('plan publication team authorization', () => {
   it.each(['PRIVATE', 'PUBLIC'])('preserves %s publication', async (visibility) => {
     await expect(handler({ ...metadata, visibility })).resolves.toMatchObject({ success: true })
     expect(prisma.teamMember.findFirst).not.toHaveBeenCalled()
-    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).toHaveBeenCalled()
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).not.toHaveBeenCalled()
+  })
+  it('keeps the sample weeks of a restricted plan on a visibility-only save', async () => {
+    plan.accessState = 'RESTRICTED'
+    await expect(handler({ visibility: 'PUBLIC' })).resolves.toMatchObject({
+      sampleWeekIds: ['week']
+    })
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.trainingPlanPublicSampleWeek.createMany).not.toHaveBeenCalled()
+  })
+  it('removes the sample weeks when an empty list is sent', async () => {
+    await handler({ visibility: 'PUBLIC', sampleWeekIds: [] })
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).toHaveBeenCalledTimes(1)
+    expect(prisma.trainingPlanPublicSampleWeek.createMany).not.toHaveBeenCalled()
   })
   const writtenSlug = () => vi.mocked(prisma.trainingPlan.update).mock.calls[0]![0].data.slug
 

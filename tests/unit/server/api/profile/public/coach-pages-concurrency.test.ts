@@ -112,4 +112,28 @@ describe('saving the coach profile from an old tab', () => {
     await legacy({ body: { publicAuthorSlug: 'coach' } })
     expect(resolveCoachPublicProfile(db.state.user).settings.headline).toBe('Stored headline')
   })
+
+  it('keeps fields left out of the older route and clears the ones sent empty', async () => {
+    const socialLinks = [{ label: 'Site', url: 'https://example.com' }]
+    await legacy({
+      body: {
+        enabled: true,
+        publicAuthorSlug: 'coach',
+        publicBio: 'Bio',
+        publicLocation: 'Here',
+        publicSocialLinks: socialLinks
+      }
+    })
+    await legacy({ body: { publicDisplayName: 'New name', publicBio: null } })
+
+    expect(db.state.user).toMatchObject({
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach',
+      publicAuthorSlug: 'coach',
+      publicDisplayName: 'New name',
+      publicLocation: 'Here',
+      publicSocialLinks: socialLinks,
+      publicBio: null
+    })
+  })
 })

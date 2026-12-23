@@ -5,27 +5,33 @@ import { toPrismaNullableJsonValue } from '../../utils/prisma-json'
 import { lockCoachPublicProfile } from '../../utils/coach-public-page'
 import { normalizeCoachPublicProfile } from '../../utils/public-presence'
 
+function definedValues(values: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
   const body = await readBody(event)
 
   const profile = await prisma.$transaction(async (tx) => {
-    // This route knows only these fields; the rest of the page keeps what is stored.
+    // Fields left out of the request, and those this route does not know, keep what is stored.
     const stored = await lockCoachPublicProfile(tx, user.id)
     const normalizedProfile = normalizeCoachPublicProfile({
       ...stored,
       settings: {
         ...stored.settings,
-        enabled: Boolean(body?.enabled ?? true),
-        slug: body?.publicAuthorSlug,
-        displayName: body?.publicDisplayName,
-        coachingBrand: body?.publicCoachingBrand,
-        location: body?.publicLocation,
-        websiteUrl: body?.publicWebsiteUrl,
-        bio: body?.publicBio,
-        visibility: body?.visibility || 'Private',
-        socialLinks: body?.publicSocialLinks || [],
-        ctaUrl: body?.publicWebsiteUrl
+        ...definedValues({
+          enabled: body?.enabled === undefined ? undefined : Boolean(body.enabled ?? true),
+          slug: body?.publicAuthorSlug,
+          displayName: body?.publicDisplayName,
+          coachingBrand: body?.publicCoachingBrand,
+          location: body?.publicLocation,
+          websiteUrl: body?.publicWebsiteUrl,
+          bio: body?.publicBio,
+          visibility: body?.visibility || undefined,
+          socialLinks: body?.publicSocialLinks === null ? [] : body?.publicSocialLinks,
+          ctaUrl: body?.publicWebsiteUrl
+        })
       }
     })
 
