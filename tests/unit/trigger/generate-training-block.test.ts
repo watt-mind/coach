@@ -110,6 +110,11 @@ const oldWorkout = (id: string, externalId: string, extra = {}) => ({
   externalId,
   managedBy: 'COACH_WATTS',
   trainingWeekId: 'old-week-1',
+  date: new Date('2026-10-13T00:00:00Z'),
+  type: 'Ride',
+  completed: false as boolean | null,
+  completionStatus: 'PENDING',
+  completedWorkouts: [] as Array<{ id: string }>,
   publishTargets: [] as Array<{ provider: string; externalId: string | null }>,
   ...extra
 })
@@ -240,8 +245,20 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
             row.trainingWeekId === where.trainingWeekId && !where.type.notIn.includes(row.type)
         )
       }
+      const isHistory = (row: ReturnType<typeof oldWorkout>) =>
+        row.completed === true ||
+        row.completionStatus === 'COMPLETED' ||
+        row.completedWorkouts.length > 0 ||
+        row.date < new Date(new Date().toISOString().slice(0, 10))
+      if (where.OR) {
+        return replacedRows.filter(
+          (row) => where.trainingWeekId.in.includes(row.trainingWeekId) && isHistory(row)
+        )
+      }
       expect(select.publishTargets.where).toEqual({ provider: 'intervals' })
+      expect(where.AND).toHaveLength(4)
       return replacedRows
+        .filter((row) => !isHistory(row))
         .filter(
           (row) =>
             where.trainingWeekId.in.includes(row.trainingWeekId) &&
@@ -261,8 +278,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     mocks.tx.plannedWorkout.deleteMany.mockImplementation(async ({ where }) => {
       expect(inTransaction).toBe(true)
-      const replacementRead = mocks.tx.plannedWorkout.findMany.mock.calls.find(([query]) =>
-        Array.isArray(query.where.trainingWeekId?.in)
+      const replacementRead = mocks.tx.plannedWorkout.findMany.mock.calls.find(
+        ([query]) => Array.isArray(query.where.trainingWeekId?.in) && !query.where.OR
       )
       expect(replacementRead?.[0].where).toEqual(where)
       return { count: 5 }
@@ -608,5 +625,54 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       'Next Monday',
       'Next Wednesday'
     ])
+  })
+
+  it('keeps completed, linked and past workouts and moves them to the new week', async () => {
+    vi.setSystemTime(new Date('2026-10-14T08:00:00Z'))
+    const today = new Date('2026-10-14T00:00:00Z')
+    replacedRows = [
+      oldWorkout('past', '101', { date: new Date('2026-10-12T00:00:00Z') }),
+      oldWorkout('completed', '102', { date: today, completed: true }),
+      oldWorkout('linked', '103', {
+        date: new Date('2026-10-20T00:00:00Z'),
+        completedWorkouts: [{ id: 'activity-1' }]
+      }),
+      oldWorkout('marked-done', '104', {
+        date: new Date('2026-10-21T00:00:00Z'),
+        completionStatus: 'COMPLETED'
+      }),
+      oldWorkout('future', '105', { date: new Date('2026-10-15T00:00:00Z'), completed: null })
+    ]
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [workout(3, 'Again'), workout(4, 'Thursday')] },
+        { weekNumber: 2, workouts: [workout(4, 'Next Thursday')] }
+      ]
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      triggerStructureForWeekNumber: 1
+    })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(['future'])
+    expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['past', 'completed'] } },
+      data: { trainingWeekId: 'new-week-1' }
+    })
+    expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['linked', 'marked-done'] } },
+      data: { trainingWeekId: 'new-week-2' }
+    })
+    // Today's ride is done, so it is not prescribed a second time.
+    expect(pending.map((row) => row.title)).toEqual(['Thursday', 'Next Thursday'])
+    expect(mocks.tx.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { notIn: ['past', 'completed', 'linked', 'marked-done'] }
+        })
+      })
+    )
   })
 })

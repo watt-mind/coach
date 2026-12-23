@@ -516,6 +516,10 @@ Return valid JSON matching the schema provided.`
 
   logger.log('Persisting generated plan...', { weeksCount: result.weeks.length })
 
+  // Completed, linked and past workouts are the athlete's history: they are never
+  // replaced, only moved to the new week that covers their date.
+  let keptWorkouts: Array<{ id: string; date: Date; type: string | null; managedBy: string }> = []
+
   const workoutIdsToStructure: string[] = []
   const createdExternalIds: string[] = []
   const intervalsDeleteItems: SyncQueue[] = []
@@ -545,10 +549,30 @@ Return valid JSON matching the schema provided.`
         const weekIds = existingWeeks.map((w) => w.id)
 
         if (weekIds.length > 0) {
+          keptWorkouts = await tx.plannedWorkout.findMany({
+            where: {
+              trainingWeekId: { in: weekIds },
+              OR: [
+                { completed: true },
+                { completionStatus: 'COMPLETED' },
+                { completedWorkouts: { some: {} } },
+                { date: { lt: userLocalToday } }
+              ]
+            },
+            select: { id: true, date: true, type: true, managedBy: true }
+          })
+
           const replacementWhere = {
             trainingWeekId: { in: weekIds },
             id: { notIn: anchorWorkoutIds || [] },
-            managedBy: { not: 'USER' }
+            managedBy: { not: 'USER' },
+            // The opposite of the kept rows above, checked again by the delete itself.
+            AND: [
+              { OR: [{ completed: false }, { completed: null }] },
+              { completionStatus: { not: 'COMPLETED' } },
+              { completedWorkouts: { none: {} } },
+              { date: { gte: userLocalToday } }
+            ]
           }
           const replacedWorkouts = await tx.plannedWorkout.findMany({
             where: replacementWhere,
@@ -590,7 +614,10 @@ Return valid JSON matching the schema provided.`
           }
 
           await tx.plannedWorkout.updateMany({
-            where: { id: { in: anchorWorkoutIds || [] }, trainingWeekId: { in: weekIds } },
+            where: {
+              id: { in: [...(anchorWorkoutIds || []), ...keptWorkouts.map((w) => w.id)] },
+              trainingWeekId: { in: weekIds }
+            },
             data: { trainingWeekId: null }
           })
           await tx.plannedWorkout.updateMany({
@@ -653,6 +680,19 @@ Return valid JSON matching the schema provided.`
             }
           })
 
+          const weekStartStr = formatDateUTC(schedule.startDate)
+          const weekEndStr = formatDateUTC(schedule.endDate)
+          const weekKept = keptWorkouts.filter((kept) => {
+            const keptDateStr = formatDateUTC(kept.date)
+            return keptDateStr >= weekStartStr && keptDateStr <= weekEndStr
+          })
+          if (weekKept.length > 0) {
+            await tx.plannedWorkout.updateMany({
+              where: { id: { in: weekKept.map((w) => w.id) } },
+              data: { trainingWeekId: createdWeek.id }
+            })
+          }
+
           if (!weekData) {
             logger.warn('[GenerateBlock] No AI data found for week, created skeleton only', {
               weekNumber: schedule.weekNumber,
@@ -690,13 +730,23 @@ Return valid JSON matching the schema provided.`
                   if (hasAnchor) return null
                 }
 
+                const type = normalizeGeneratedWorkoutType(workout.type)
+                // Don't prescribe again what the athlete already did that day.
+                const isAlreadyDone = weekKept.some(
+                  (kept) =>
+                    kept.managedBy !== 'USER' &&
+                    kept.type === type &&
+                    formatDateUTC(kept.date) === formatDateUTC(targetDate)
+                )
+                if (isAlreadyDone) return null
+
                 return {
                   userId,
                   trainingWeekId: createdWeek.id,
                   date: targetDate,
                   title: workout.title,
                   description: workout.description,
-                  type: normalizeGeneratedWorkoutType(workout.type),
+                  type,
                   durationSec: (workout.durationMinutes || 0) * 60,
                   tss: workout.tssEstimate,
                   workIntensity: getIntensityScore(workout.intensity),
@@ -716,6 +766,7 @@ Return valid JSON matching the schema provided.`
                 const justCreated = await tx.plannedWorkout.findMany({
                   where: {
                     trainingWeekId: createdWeek.id,
+                    id: { notIn: keptWorkouts.map((w) => w.id) },
                     managedBy: 'COACH_WATTS',
                     type: { notIn: ['Rest', 'Active Recovery'] }
                   },
