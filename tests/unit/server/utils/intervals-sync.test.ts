@@ -53,6 +53,29 @@ describe('intervals-sync helpers', () => {
     } as any)
   })
 
+  it('removes only published replaced workouts and queues a failed removal', async () => {
+    const { removeReplacedPlannedWorkoutsFromIntervals } =
+      await import('../../../../server/utils/intervals-sync')
+    vi.mocked(deleteIntervalsPlannedWorkout).mockRejectedValue(new Error('down'))
+    vi.mocked(prisma.syncQueue.create).mockRejectedValueOnce(new Error('queue down'))
+
+    await expect(
+      removeReplacedPlannedWorkoutsFromIntervals('user-1', [
+        { id: 'local', externalId: 'ai_gen_1' },
+        { id: 'a', externalId: '101' },
+        { id: 'b', externalId: '102' }
+      ])
+    ).resolves.toBeUndefined()
+
+    expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual([
+      '101',
+      '102'
+    ])
+    expect(prisma.syncQueue.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ entityId: 'b', operation: 'DELETE' })
+    })
+  })
+
   it('recreates the workout when an Intervals update returns 404', async () => {
     const { syncPlannedWorkoutToIntervals } =
       await import('../../../../server/utils/intervals-sync')

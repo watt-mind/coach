@@ -21,7 +21,13 @@ vi.mock('../../../server/utils/db', () => ({
       updateMany: vi.fn()
     },
     trainingWeek: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
-    weeklyTrainingPlan: { findFirst: vi.fn(), create: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+    weeklyTrainingPlan: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      upsert: vi.fn(),
+      update: vi.fn()
+    },
 
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
@@ -34,6 +40,11 @@ vi.mock('../../../server/utils/db', () => ({
     integration: { findMany: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(async (callback: any) => callback(prisma))
   }
+}))
+
+vi.mock('../../../server/utils/intervals-sync', () => ({
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(),
+  removeReplacedPlannedWorkoutsFromIntervals: vi.fn()
 }))
 
 vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
@@ -312,6 +323,32 @@ describe('generateWeeklyPlan task', () => {
       ).resolves.toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
       expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+      expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      expect(prisma.weeklyTrainingPlan.update).not.toHaveBeenCalled()
+    })
+
+    it('hands only the workouts it replaced to the Intervals.icu removal', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { removeReplacedPlannedWorkoutsFromIntervals } =
+        await import('../../../server/utils/intervals-sync')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: compliantDays,
+        weekSummary: 's',
+        totalTSS: 100
+      } as any)
+      const own = [
+        { id: 'gone', externalId: '101' },
+        { id: 'taken-over', externalId: '102' }
+      ]
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) => {
+        if (where.managedBy === 'COACH_WATTS') return own
+        if (where.id?.in) return [{ id: 'taken-over' }]
+        return []
+      }) as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [own[0]])
     })
 
     it('retries once with corrective feedback when the generated week exceeds the volume budget', async () => {

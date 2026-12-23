@@ -254,6 +254,38 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
 }
 
 /**
+ * Remove the published copies of workouts that have just been replaced locally.
+ * Failed deletions are queued for retry; this never throws.
+ */
+export async function removeReplacedPlannedWorkoutsFromIntervals(
+  userId: string,
+  workouts: { id: string; externalId: string }[]
+): Promise<void> {
+  const published = workouts.filter((w) => isIntervalsEventId(w.externalId))
+  if (published.length === 0) return
+
+  try {
+    const integration = await prisma.integration.findFirst({
+      where: { userId, provider: 'intervals' },
+      select: { settings: true }
+    })
+    const settings = (integration?.settings as Record<string, any> | null) || {}
+    if (!integration || settings.importPlannedWorkouts === false) return
+  } catch (error) {
+    console.error('Failed to check the Intervals.icu integration:', error)
+    return
+  }
+
+  for (const workout of published) {
+    try {
+      await syncPlannedWorkoutToIntervals('DELETE', workout, userId)
+    } catch (error) {
+      console.error(`Failed to remove replaced workout ${workout.id} from Intervals.icu:`, error)
+    }
+  }
+}
+
+/**
  * Sync a racing event to Intervals.icu with retry logic
  */
 export async function syncEventToIntervals(
