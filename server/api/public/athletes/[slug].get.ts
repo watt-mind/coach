@@ -37,6 +37,8 @@ export default defineEventHandler(async (event) => {
   const isVisible = (type: AthletePublicSectionType) =>
     sections.some((section) => section.type === type)
 
+  const showsLinks = isVisible('socials') || isVisible('links')
+
   return {
     ownerId: user.id,
     author: {
@@ -45,6 +47,12 @@ export default defineEventHandler(async (event) => {
     },
     profile: {
       ...profile,
+      settings: {
+        ...profile.settings,
+        bio: isVisible('story') ? profile.settings.bio : null,
+        socialLinks: showsLinks ? profile.settings.socialLinks : [],
+        websiteUrl: showsLinks ? profile.settings.websiteUrl : null
+      },
       sections,
       // Section content is stored beside the sections, so hidden sections need it removed too.
       // The cover image belongs to the hero, which is always visible.

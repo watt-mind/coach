@@ -23,7 +23,14 @@ function storedPage(hidden: string[]) {
   const page = buildDefaultAthletePublicProfile()
   return {
     ...page,
-    settings: { ...page.settings, enabled: true, visibility: 'Public' },
+    settings: {
+      ...page.settings,
+      enabled: true,
+      visibility: 'Public',
+      bio: 'bio-sentinel',
+      websiteUrl: 'https://example.com/website-sentinel',
+      socialLinks: [{ label: 'Social', url: 'https://example.com/social-sentinel' }]
+    },
     sections: page.sections.map((section) => ({
       ...section,
       enabled: !hidden.includes(section.type)
@@ -73,4 +80,19 @@ describe('GET /api/public/athletes/:slug', () => {
       expect(body).toContain('cover-sentinel')
     }
   )
+
+  it('omits the bio with the story section hidden', async () => {
+    expect(await getProfile([])).toContain('bio-sentinel')
+    expect(await getProfile(['story'])).not.toContain('bio-sentinel')
+  })
+
+  it('omits website and social links only with the socials section hidden', async () => {
+    const shown = await getProfile([])
+    const hidden = await getProfile(['socials', 'links'])
+
+    for (const sentinel of ['website-sentinel', 'social-sentinel']) {
+      expect(shown).toContain(sentinel)
+      expect(hidden).not.toContain(sentinel)
+    }
+  })
 })

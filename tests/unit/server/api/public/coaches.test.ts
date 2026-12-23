@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildDefaultCoachPublicProfile } from '../../../../../shared/public-presence'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => {
@@ -131,5 +132,83 @@ describe('public coach endpoint', () => {
     expect(result.featuredPlans[0].highlightedSampleWeekId).toBe('w1')
     expect(result.featuredPlans[0].coachNote).toBe('Best for first-time marathoners.')
     expect(result.remainingPlans).toHaveLength(1)
+  })
+
+  const sentinels = {
+    about: 'bio-sentinel',
+    socials: 'link-sentinel',
+    testimonials: 'quote-sentinel',
+    gallery: 'gallery-sentinel',
+    specialties: 'specialty-sentinel',
+    credentials: 'credential-sentinel'
+  }
+
+  async function getCoach(hidden: string[]) {
+    const page = buildDefaultCoachPublicProfile()
+    findFirst.mockResolvedValue({
+      id: 'user-1',
+      name: 'Coach Jane',
+      visibility: 'Public',
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach-jane',
+      publicBio: 'bio-sentinel',
+      publicWebsiteUrl: 'https://example.com/link-sentinel',
+      coachPublicPage: {
+        ...page,
+        settings: {
+          ...page.settings,
+          enabled: true,
+          slug: 'coach-jane',
+          bio: 'bio-sentinel',
+          websiteUrl: 'https://example.com/link-sentinel',
+          socialLinks: [{ label: 'Social', url: 'https://example.com/link-sentinel-social' }],
+          specialties: ['specialty-sentinel'],
+          credentials: ['credential-sentinel']
+        },
+        sections: page.sections.map((section) => ({
+          ...section,
+          enabled: !hidden.includes(section.type)
+        })),
+        testimonials: [{ id: 't', quote: 'quote-sentinel', authorName: 'A' }],
+        media: [
+          {
+            id: 'g',
+            type: 'external',
+            url: 'https://example.com/gallery-sentinel.jpg',
+            alt: '',
+            kind: 'gallery',
+            order: 0
+          }
+        ]
+      },
+      trainingPlans: [
+        makePlan('plan-featured', { isFeatured: true, user: { publicBio: 'bio-sentinel' } }),
+        makePlan('plan-other')
+      ]
+    })
+
+    const mod = await import('../../../../../server/api/public/coaches/[slug].get')
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+    return JSON.stringify(result)
+  }
+
+  it('returns the content of every enabled section', async () => {
+    const body = await getCoach([])
+
+    for (const sentinel of Object.values(sentinels)) expect(body).toContain(sentinel)
+  })
+
+  it('omits the content of hidden sections, plan authors included', async () => {
+    const body = await getCoach([...Object.keys(sentinels), 'credibility'])
+
+    for (const sentinel of Object.values(sentinels)) expect(body).not.toContain(sentinel)
+  })
+
+  it('keeps the content the credibility section shows', async () => {
+    const body = await getCoach(Object.keys(sentinels))
+
+    for (const type of ['testimonials', 'specialties', 'credentials'] as const) {
+      expect(body).toContain(sentinels[type])
+    }
   })
 })
