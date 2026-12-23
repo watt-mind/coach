@@ -3,7 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
-import { getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
+import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -210,7 +210,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
         let details = `- GOAL: "${g.title}" (${g.type})`
         if (g.description) details += `\n  Context: ${g.description}`
         if (g.targetValue && g.metric) details += `\n  Target: ${g.targetValue} ${g.metric}`
-        if (g.targetDate) details += `\n  Target Date: ${g.targetDate.toISOString().split('T')[0]}`
+        if (g.targetDate) details += `\n  Target Date: ${formatStoredDay(g.targetDate, timezone)}`
 
         if (g.events && g.events.length > 0) {
           details += `\n  LINKED EVENTS:`

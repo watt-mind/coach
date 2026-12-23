@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { getUserLocalDate, formatUserDate, formatDateUTC } from '../date'
+import { getUserLocalDate, formatStoredDay, formatUserDate, formatDateUTC } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -459,12 +459,13 @@ export async function buildAthleteContext(
 
       if (daysToTarget) {
         athleteContext += `- **Timeline**: ${daysToTarget} days remaining`
-        if (goal.targetDate) athleteContext += ` (Target: ${formatDateUTC(goal.targetDate)})`
+        if (goal.targetDate)
+          athleteContext += ` (Target: ${formatStoredDay(goal.targetDate, userTimezone)})`
         athleteContext += '\n'
       }
 
       if (goal.eventDate) {
-        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatDateUTC(goal.eventDate)} (${daysToEvent} days away)\n`
+        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
       if (goal.aiContext) {

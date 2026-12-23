@@ -26,10 +26,10 @@
               {{ goal.priority }} Priority
             </UBadge>
             <UBadge v-if="goal.targetDate" color="neutral" variant="subtle" size="xs">
-              Due {{ formatDate(goal.targetDate) }}
+              Due {{ formatStoredDay(goal.targetDate, timezone) }}
             </UBadge>
             <UBadge v-if="effectiveEventDate" color="neutral" variant="subtle" size="xs">
-              Event: {{ formatDate(effectiveEventDate) }}
+              Event: {{ formatStoredDay(effectiveEventDate, timezone) }}
             </UBadge>
           </div>
         </div>
@@ -100,7 +100,7 @@
 <script setup lang="ts">
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
 
   const props = defineProps<{
     goal: any
@@ -201,9 +201,9 @@
   function daysUntil(dateString: string) {
     if (!dateString) return 0
     const today = getUserLocalDate()
-    const target = new Date(dateString)
-    // Both are UTC midnight or relative.
+    const target = new Date(formatStoredDay(dateString, timezone.value, 'yyyy-MM-dd'))
+    // Both are UTC midnight
     const diffTime = target.getTime() - today.getTime()
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    return Math.round(diffTime / (1000 * 60 * 60 * 24))
   }
 </script>
