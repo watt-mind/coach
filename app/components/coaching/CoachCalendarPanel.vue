@@ -139,7 +139,7 @@
     'compare-activity': [athleteId: string, activity: CalendarActivity]
   }>()
 
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
     base: 'min-h-11 rounded-xl border-default/0 bg-transparent px-0 text-xl font-black tracking-tight text-highlighted shadow-none ring-0',
@@ -177,7 +177,7 @@
       key,
       date,
       isCurrentMonth,
-      isToday: key === formatDateUTC(new Date(), 'yyyy-MM-dd'),
+      isToday: key === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'),
       activities: getActivitiesForDate(date),
       readinessScore: props.data?.wellnessByDate?.[key]?.recoveryScore ?? null,
       daySummary: props.data?.daySummaries?.[key] ?? null

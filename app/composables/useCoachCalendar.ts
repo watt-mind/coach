@@ -18,7 +18,8 @@ function startOfMonthUtc(date: Date) {
 }
 
 export function useCoachCalendar() {
-  const today = startOfWeekUtc(new Date())
+  const { getUserLocalDate } = useFormat()
+  const today = startOfWeekUtc(getUserLocalDate())
 
   const primaryAthleteId = ref<string | null>(null)
   const secondaryAthleteId = ref<string | null>(null)
@@ -89,7 +90,7 @@ export function useCoachCalendar() {
   }
 
   function goToToday(panel?: CoachCalendarPanel) {
-    setPanelDate(panel || 'primary', new Date())
+    setPanelDate(panel || 'primary', getUserLocalDate())
   }
 
   watch(viewMode, (mode) => {

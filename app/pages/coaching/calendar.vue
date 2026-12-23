@@ -689,7 +689,7 @@
     middleware: 'auth'
   })
 
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
   const { tr } = useCoachingI18n()
 
@@ -1236,7 +1236,7 @@
   function openTemplateCalendarPicker({ template }: { template: any }) {
     calendarPickerTemplate.value = template
     calendarPickerAthleteId.value = primaryAthleteId.value
-    calendarPickerDate.value = toCalendarDate(new Date())
+    calendarPickerDate.value = toCalendarDate(getUserLocalDate())
     showTemplateCalendarPicker.value = true
   }
 

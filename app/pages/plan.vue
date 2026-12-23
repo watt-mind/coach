@@ -329,6 +329,9 @@
     startPolling()
   }
 
+  let pollingInterval: ReturnType<typeof setInterval> | undefined
+  onBeforeUnmount(() => clearInterval(pollingInterval))
+
   function startPolling() {
     if (isPolling.value) return
     isPolling.value = true
@@ -336,7 +339,7 @@
     let attempts = 0
     const maxAttempts = 20 // 1 minute
 
-    const interval = setInterval(async () => {
+    pollingInterval = setInterval(async () => {
       attempts++
       await refresh()
 
@@ -344,7 +347,7 @@
       const hasWorkouts = activePlan.value?.blocks?.[0]?.weeks?.[0]?.workouts?.length > 0
 
       if (hasWorkouts || attempts >= maxAttempts) {
-        clearInterval(interval)
+        clearInterval(pollingInterval)
         isPolling.value = false
         if (hasWorkouts) {
           toast.add({
