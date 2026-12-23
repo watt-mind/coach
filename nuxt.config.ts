@@ -103,6 +103,12 @@ const buildVersion = `v${pkg.version}+${buildDate}.${commitHash}.${buildCodename
 const sentryRelease = `${pkg.name}@${pkg.version}+${commitHash}`
 const sentryEnabled = process.env.NODE_ENV === 'production' || process.env.SENTRY_ENABLED === 'true'
 
+// Only the dev server may skip the login. The E2E stack must exercise the real one.
+const authBypassUser =
+  process.env.NODE_ENV === 'development' && process.env.E2E_MODE !== 'true'
+    ? process.env.AUTH_BYPASS_USER || ''
+    : ''
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   ignore: ['examples/**', 'coverage/**', 'backups/**'],
@@ -294,10 +300,9 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     authOrigin: process.env.NUXT_AUTH_ORIGIN || 'http://localhost:3099',
-    // E2E stack must exercise real auth redirects; ignore local AUTH_BYPASS_USER.
-    authBypassEnabled: process.env.E2E_MODE === 'true' ? false : !!process.env.AUTH_BYPASS_USER,
-    authBypassUser: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_USER || '',
-    authBypassName: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_NAME || '',
+    authBypassEnabled: !!authBypassUser,
+    authBypassUser,
+    authBypassName: authBypassUser ? process.env.AUTH_BYPASS_NAME || '' : '',
 
     // MCP server
     mcpEnabled: process.env.NUXT_MCP_ENABLED !== 'false',
@@ -355,9 +360,9 @@ export default defineNuxtConfig({
       sentryRelease,
       sentryEnabled,
       sentryDsn: process.env.SENTRY_DSN || '',
-      authBypassEnabled: process.env.E2E_MODE === 'true' ? false : !!process.env.AUTH_BYPASS_USER,
-      authBypassUser: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_USER || '',
-      authBypassName: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_NAME || '',
+      authBypassEnabled: !!authBypassUser,
+      authBypassUser,
+      authBypassName: authBypassUser ? process.env.AUTH_BYPASS_NAME || '' : '',
       stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY || '',
       stripeSupporterMonthlyPriceId: process.env.STRIPE_SUPPORTER_MONTHLY_PRICE_ID || '',
       stripeSupporterAnnualPriceId: process.env.STRIPE_SUPPORTER_ANNUAL_PRICE_ID || '',
