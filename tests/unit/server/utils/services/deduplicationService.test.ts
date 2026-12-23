@@ -59,16 +59,48 @@ describe('deduplicationService.areDuplicates', () => {
       ).toBe(true)
     })
 
-    it('are not both absorbed by one copy from another provider', () => {
-      const garminBike = { ...bike, id: 'garmin-bike', source: 'garmin', externalId: 'g1' }
-      for (const order of [
-        [garminBike, bike, run],
-        [run, bike, garminBike],
-        [run, garminBike, bike]
-      ]) {
-        const groups = deduplicationService.findDuplicateGroups(order)
-        expect(groups.map((group) => group.workouts.map((w) => w.id).sort())).toEqual([
-          ['fit-1', 'garmin-bike']
+    const permutations = (items: any[]): any[][] =>
+      items.length < 2
+        ? [items]
+        : items.flatMap((item, i) =>
+            permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [
+              item,
+              ...rest
+            ])
+          )
+    const copyOf = (leg: any, offsetSec: number) => ({
+      ...leg,
+      id: `copy-${leg.id}`,
+      source: 'garmin',
+      externalId: `garmin-${leg.id}`,
+      date: new Date(leg.date.getTime() + offsetSec * 1000)
+    })
+    const groupsOf = (workouts: any[]) =>
+      deduplicationService
+        .findDuplicateGroups(workouts)
+        .map((group) => group.workouts.map((w) => w.id).sort())
+        .sort()
+
+    it.each([-5, 0, 5])('pair only with their own copy in any order (%s s apart)', (offset) => {
+      const brick = [bike, run]
+      for (const order of permutations([...brick, copyOf(bike, offset)])) {
+        expect(groupsOf(order)).toEqual([['copy-fit-1', 'fit-1']])
+      }
+      for (const order of permutations([...brick, ...brick.map((leg) => copyOf(leg, offset))])) {
+        expect(groupsOf(order)).toEqual([
+          ['copy-fit-1', 'fit-1'],
+          ['copy-fit-2', 'fit-2']
+        ])
+      }
+    })
+
+    it('keep two legs of the same sport apart', () => {
+      const legs = [session(1, 'Run', 0, 8), session(2, 'Ride', 9, 12), session(3, 'Run', 22, 8)]
+      for (const order of permutations([...legs, ...legs.map((leg) => copyOf(leg, 5))])) {
+        expect(groupsOf(order)).toEqual([
+          ['copy-fit-1', 'fit-1'],
+          ['copy-fit-2', 'fit-2'],
+          ['copy-fit-3', 'fit-3']
         ])
       }
     })

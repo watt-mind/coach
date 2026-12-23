@@ -29,14 +29,17 @@ function isRecordNotFoundError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'P2025'
 }
 
+const FIT_SESSION_SUFFIX = /_session_\d+$/
+
+function fitFileId(workout: any): string {
+  return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
+}
+
 /** Sessions of one multisession FIT file (swim, bike, run) are separate workouts, however close. */
 function isSameFitFile(w1: any, w2: any): boolean {
   if (w1.source !== 'fit_file' || w2.source !== 'fit_file') return false
-  const fileId = (w: any) => String(w.externalId || '').replace(FIT_SESSION_SUFFIX, '')
-  return w1.externalId !== w2.externalId && fileId(w1) !== '' && fileId(w1) === fileId(w2)
+  return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
 }
-
-const FIT_SESSION_SUFFIX = /_session_\d+$/
 
 export const deduplicationService = {
   /**
@@ -45,6 +48,7 @@ export const deduplicationService = {
   findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
+    const legs = this.assignFitLegs(workouts)
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -58,14 +62,15 @@ export const deduplicationService = {
 
         const other = workouts[j]
 
-        // Another provider's copy can resemble several legs of one file; it belongs to one of them.
-        if (duplicates.some((member) => isSameFitFile(member, other))) continue
+        // Different legs of one file, or their copies, never share a group.
+        const otherLeg = legs.get(other.id)
+        const isOtherLeg = duplicates.some((member) => {
+          const memberLeg = legs.get(member.id)
+          return otherLeg && memberLeg && isSameFitFile(otherLeg, memberLeg)
+        })
+        if (isOtherLeg) continue
 
-        if (
-          this.areDuplicates(workout, other) &&
-          !this.hasCloserLeg(workout, other, workouts) &&
-          !this.hasCloserLeg(other, workout, workouts)
-        ) {
+        if (this.areDuplicates(workout, other)) {
           duplicates.push(other)
           processed.add(other.id)
         }
@@ -105,17 +110,33 @@ export const deduplicationService = {
     return groups
   },
 
-  /** Whether another session of the leg's file matches the workout better than the leg does. */
-  hasCloserLeg(leg: any, workout: any, workouts: any[]): boolean {
-    const startGap = (w: any) =>
-      Math.abs(new Date(w.date).getTime() - new Date(workout.date).getTime())
-    const sameSport = (w: any) => this.areTypesSimilar(w.type, workout.type)
+  /**
+   * Maps each session of a multisession FIT file to itself, and each workout that resembles some
+   * of those sessions to the best match: the same sport first, then the closest start.
+   */
+  assignFitLegs(workouts: any[]): Map<string, any> {
+    const splitFiles = new Set(
+      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
+    )
+    const legs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
+    if (legs.length === 0) return assigned
 
-    return workouts.some((other) => {
-      if (!isSameFitFile(other, leg) || !this.areDuplicates(other, workout)) return false
-      if (sameSport(other) !== sameSport(leg)) return sameSport(other)
-      return startGap(other) < startGap(leg)
-    })
+    for (const workout of workouts) {
+      if (assigned.has(workout.id)) continue
+
+      const rank = (leg: any) => ({
+        otherSport: this.areTypesSimilar(leg.type, workout.type) ? 0 : 1,
+        startGap: Math.abs(new Date(leg.date).getTime() - new Date(workout.date).getTime())
+      })
+      const best = legs
+        .filter((leg) => this.areDuplicates(leg, workout))
+        .map((leg) => ({ leg, ...rank(leg) }))
+        .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]
+      if (best) assigned.set(workout.id, best.leg)
+    }
+
+    return assigned
   },
 
   /**

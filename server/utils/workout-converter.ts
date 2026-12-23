@@ -108,7 +108,8 @@ function requireDownloadPower(
 }
 
 function assertHasPowerTargets(workout: WorkoutData) {
-  if (workout.steps.some((step) => step.power)) return
+  const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
+  if (workout.steps.some(hasPower)) return
   throw createError({
     statusCode: 422,
     message: 'This workout has no power targets, so it cannot be exported in this format.'
