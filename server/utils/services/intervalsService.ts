@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
   fetchIntervalsWorkouts,
@@ -413,7 +414,10 @@ export const IntervalsService = {
 
     // Update Sport Settings using Repository
     if (profile.sportSettings && profile.sportSettings.length > 0) {
-      await sportSettingsRepository.upsertSettings(userId, profile.sportSettings)
+      await sportSettingsRepository.upsertSettings(
+        userId,
+        withoutDeletedSportProfiles(profile.sportSettings, integration.settings)
+      )
     }
 
     return profile

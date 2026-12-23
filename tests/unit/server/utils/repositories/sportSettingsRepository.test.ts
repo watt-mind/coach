@@ -367,4 +367,38 @@ describe('sportSettingsRepository', () => {
       expect(data.powerZones).toEqual(custom)
     })
   })
+
+  describe('upsert by external ID', () => {
+    const stored = {
+      id: 's-1',
+      userId,
+      ftp: 200,
+      powerZones: calculatePowerZones(200),
+      hrZones: []
+    }
+    const setting = { source: 'intervals', externalId: 'ride', ftp: 250, powerZones: null }
+
+    beforeEach(() => {
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored as any)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue(stored as any)
+    })
+
+    it('moves calculated zones with a threshold that arrives without zones', async () => {
+      await sportSettingsRepository.upsertSettings(userId, [setting])
+
+      const call: any = vi.mocked(prisma.sportSettings.upsert).mock.calls[0]![0]
+      expect(call.update.powerZones).toEqual(calculatePowerZones(250))
+    })
+
+    it('keeps new zone names sent with a new threshold', async () => {
+      const renamed = stored.powerZones.map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
+
+      await sportSettingsRepository.upsertSettings(userId, [{ ...setting, powerZones: renamed }])
+
+      const call: any = vi.mocked(prisma.sportSettings.upsert).mock.calls[0]![0]
+      expect(call.update.powerZones).toEqual(
+        calculatePowerZones(250).map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
+      )
+    })
+  })
 })

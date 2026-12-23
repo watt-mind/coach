@@ -61,7 +61,8 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
 vi.mock('../../../../server/utils/zones', () => ({
   calculatePowerZones: vi.fn(() => [{ name: 'Z1', min: 0, max: 100 }]),
   calculateHrZones: vi.fn(() => [{ name: 'HRZ1', min: 0, max: 120 }]),
-  calculatePaceZones: vi.fn(() => [{ name: 'PZ1', min: 0, max: 4 }])
+  calculatePaceZones: vi.fn(() => [{ name: 'PZ1', min: 0, max: 4 }]),
+  calculateProfileHrZones: vi.fn(() => [{ name: 'HRZ1', min: 0, max: 120 }])
 }))
 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
@@ -248,8 +249,11 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
       await import('../../../../server/utils/repositories/sportSettingsRepository')
     vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
       id: 'default-profile',
-      powerZones: [{ name: 'Custom', min: 0, max: 300 }],
-      hrZones: [{ name: 'Custom', min: 0, max: 200 }]
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185,
+      powerZones: [{ name: 'Z1', min: 0, max: 100 }],
+      hrZones: [{ name: 'HRZ1', min: 0, max: 120 }]
     } as any)
   })
 
@@ -273,6 +277,21 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     [{ maxHr: 190 }, 'hrZones']
   ])('recalculates only the zones affected by %o', async (metrics, zones) => {
     expect(await writtenZoneKeys(metrics)).toEqual([zones])
+  })
+
+  it('keeps custom zones when the thresholds change', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185,
+      powerZones: [{ name: 'Custom', min: 0, max: 300 }],
+      hrZones: [{ name: 'Custom', min: 0, max: 200 }]
+    } as any)
+
+    expect(await writtenZoneKeys({ ftp: 260, lthr: 170 })).toEqual([])
   })
 
   it('fills the empty zones of a new Default profile', async () => {

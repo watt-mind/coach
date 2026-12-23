@@ -144,3 +144,15 @@ describe('formatStoredDay', () => {
     expect(formatStoredDay(new Date(stored), timezone)).toBe('2026-07-20')
   })
 })
+
+describe('period starts for an invalid stored timezone', () => {
+  const date = new Date('2026-03-15T12:00:00Z')
+
+  it('falls back to a valid date', async () => {
+    const { getStartOfDaysAgoUTC, getStartOfYearUTC } =
+      await import('../../../../server/utils/date')
+
+    expect(getStartOfDaysAgoUTC('Mars/Base', 7, date).getTime()).not.toBeNaN()
+    expect(getStartOfYearUTC('Mars/Base', date).getTime()).not.toBeNaN()
+  })
+})

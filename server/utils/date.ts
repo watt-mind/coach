@@ -89,7 +89,10 @@ export function getStartOfDaysAgoUTC(
     const zonedDate = toZonedTime(date, timezone)
     const pastDate = subDays(zonedDate, days)
     const zonedStart = startOfDay(pastDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfDay(subDays(date, days))
   }
@@ -102,7 +105,10 @@ export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Da
   try {
     const zonedDate = toZonedTime(date, timezone)
     const zonedStart = startOfYear(zonedDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfYear(date)
   }

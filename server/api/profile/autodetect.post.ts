@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { IntervalsService } from '../../utils/services/intervalsService'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { LBS_TO_KG } from '../../utils/number'
+import { withoutDeletedSportProfiles } from '../../utils/deleted-sport-profiles'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -97,7 +98,10 @@ export default defineEventHandler(async (event) => {
       const sportDiffs: any[] = []
       const existingSettings = sportSettings
 
-      for (const newSetting of intervalsProfile.sportSettings) {
+      for (const newSetting of withoutDeletedSportProfiles(
+        intervalsProfile.sportSettings,
+        intervalsIntegration.settings
+      )) {
         // Find matching existing setting by externalId (from Intervals)
         // OR by matching types if no externalId yet (first sync logic?)
         // IntervalsService.getAthlete normalizes this.

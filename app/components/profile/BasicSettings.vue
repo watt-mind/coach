@@ -667,18 +667,31 @@
   }
 
   // Handle weight unit conversion when user switches units manually
+  // Switching straight back restores the earlier number, since rounding twice can move it.
+  let lastConversion: { from: number; to: number } | null = null
   watch(
     () => [localProfile.value, localProfile.value.weightUnits] as const,
     ([profile, newUnits], [oldProfile, oldUnits]) => {
       // A replaced profile (prop update) is already in its own unit.
-      if (profile !== oldProfile) return
-      if (!localProfile.value.weight || newUnits === oldUnits) return
-
-      if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
-        localProfile.value.weight = Number((localProfile.value.weight / LBS_TO_KG).toFixed(1))
-      } else if (newUnits === 'Kilograms' && oldUnits === 'Pounds') {
-        localProfile.value.weight = Number((localProfile.value.weight * LBS_TO_KG).toFixed(1))
+      if (profile !== oldProfile) {
+        lastConversion = null
+        return
       }
+      const weight = localProfile.value.weight
+      if (!weight || newUnits === oldUnits) return
+
+      let converted: number
+      if (lastConversion?.to === weight) {
+        converted = lastConversion.from
+      } else if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
+        converted = Number((weight / LBS_TO_KG).toFixed(1))
+      } else if (newUnits === 'Kilograms' && oldUnits === 'Pounds') {
+        converted = Number((weight * LBS_TO_KG).toFixed(1))
+      } else {
+        return
+      }
+      lastConversion = { from: weight, to: converted }
+      localProfile.value.weight = converted
     }
   )
 
