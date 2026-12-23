@@ -39,6 +39,13 @@ defineRouteMeta({
   }
 })
 
+// A cached copy must not outlive the share link: at most one day, never past expiry.
+function shareImageCacheControl(expiresAt: Date | null) {
+  if (!expiresAt) return 'public, max-age=86400'
+  const secondsLeft = Math.floor((expiresAt.getTime() - Date.now()) / 1000)
+  return secondsLeft < 1 ? 'no-store' : `public, max-age=${Math.min(secondsLeft, 86400)}`
+}
+
 export default defineEventHandler(async (event) => {
   const token = getRouterParam(event, 'token')
   const query = getQuery(event)
@@ -85,7 +92,7 @@ export default defineEventHandler(async (event) => {
 
     if (cachedPngBuffer) {
       setResponseHeader(event, 'Content-Type', 'image/png')
-      setResponseHeader(event, 'Cache-Control', 'public, max-age=86400')
+      setResponseHeader(event, 'Cache-Control', shareImageCacheControl(shareToken.expiresAt))
       setResponseHeader(event, 'X-Share-Image-Cache', 'hit')
       return cachedPngBuffer
     }
@@ -97,9 +104,9 @@ export default defineEventHandler(async (event) => {
     })
     await setCachedWorkoutImage(cacheKey, pngBuffer)
 
-    // Set cache headers (1 day)
+    // Computed after generation, which takes time off the link's remaining validity
     setResponseHeader(event, 'Content-Type', 'image/png')
-    setResponseHeader(event, 'Cache-Control', 'public, max-age=86400')
+    setResponseHeader(event, 'Cache-Control', shareImageCacheControl(shareToken.expiresAt))
     setResponseHeader(event, 'X-Share-Image-Cache', 'miss')
 
     return pngBuffer
