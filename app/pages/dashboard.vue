@@ -205,6 +205,8 @@
 
               <DashboardSystemMessageCard />
 
+              <DashboardThresholdPaceNotice />
+
               <DashboardMissingDataBanner
                 v-if="missingFields.length > 0"
                 :missing-fields="missingFields"

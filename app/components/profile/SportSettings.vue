@@ -83,6 +83,23 @@
         >
           <template #sport-item="{ item, index }">
             <div class="p-4 space-y-8">
+              <UAlert
+                v-if="editingIndex !== index && isImplausibleThresholdPace(item.content)"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-triangle-alert"
+                :title="t('sports_pace_warning_title')"
+                :description="t('sports_pace_warning_desc')"
+                :actions="[
+                  {
+                    label: t('sports_pace_warning_button'),
+                    color: 'warning',
+                    variant: 'solid',
+                    onClick: () => editThresholdPace(index, item.content)
+                  }
+                ]"
+              />
+
               <!-- Header Actions -->
               <div
                 class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6"
@@ -922,7 +939,7 @@
               </section>
 
               <!-- Pace Settings -->
-              <section class="space-y-4">
+              <section :id="sectionDomId('sport-pace', index)" class="space-y-4">
                 <h4
                   class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800"
                 >
@@ -1672,6 +1689,7 @@
 </template>
 
 <script setup lang="ts">
+  import { isImplausibleThresholdPace } from '#shared/threshold-pace-plausibility'
   import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
@@ -1767,7 +1785,11 @@
 
     return sorted.map((s, i) => ({
       label: s.name || (s.isDefault ? 'Default Profile' : s.types.join(', ')),
-      icon: s.isDefault ? 'i-lucide-globe' : getIconForTypes(s.types),
+      icon: isImplausibleThresholdPace(s)
+        ? 'i-lucide-triangle-alert'
+        : s.isDefault
+          ? 'i-lucide-globe'
+          : getIconForTypes(s.types),
       content: s,
       value: String(i),
       slot: 'sport-item'
@@ -1883,6 +1905,11 @@
       addForm.value.thresholdPace,
       getPaceUnitForForm(addForm.value)
     )
+  }
+
+  function editThresholdPace(index: number, content: any) {
+    startEdit(index, content)
+    scrollToSection('sport-pace', index)
   }
 
   function startEdit(index: number, content: any) {
@@ -2088,7 +2115,11 @@
     return [
       otherSports.map((s) => ({
         label: s.name || (s.isDefault ? 'Default Profile' : s.types.join(', ')),
-        icon: s.isDefault ? 'i-lucide-globe' : getIconForTypes(s.types),
+        icon: isImplausibleThresholdPace(s)
+          ? 'i-lucide-triangle-alert'
+          : s.isDefault
+            ? 'i-lucide-globe'
+            : getIconForTypes(s.types),
         onSelect: () => copySettings(index, s)
       }))
     ]
