@@ -150,7 +150,12 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         resource,
         codeChallenge: challenge,
         codeChallengeMethod: 'S256',
-        app: { id: 'app-1', clientId: 'client-1', isPublicClient: true }
+        app: {
+          id: 'app-1',
+          clientId: 'client-1',
+          isPublicClient: true,
+          createdAt: new Date('2027-01-01T00:00:00Z')
+        }
       })
       // MCP token records can retain an expiry even when no refresh token was issued.
       redeemAuthCode.mockResolvedValue({
@@ -256,6 +261,57 @@ describe('POST /api/oauth/token MCP resource binding', () => {
 
     expect(result).toMatchObject({ access_token: 'access-1' })
   })
+
+  it.each([
+    { isMcp: false, includeRefreshToken: true },
+    { isMcp: true, includeRefreshToken: false }
+  ])(
+    'without offline_access, an app from before the requirement gets a refresh token: $includeRefreshToken (MCP: $isMcp)',
+    async ({ isMcp, includeRefreshToken }) => {
+      const handler = await getHandler()
+      const resource = isMcp ? 'https://app.coachwatts.com/mcp' : undefined
+      const crypto = await import('node:crypto')
+      const codeVerifier = 'verifier-value'
+      getAuthCode.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        userId: 'user-1',
+        redirectUri: 'http://127.0.0.1/cb',
+        scopes: ['health:write'],
+        resource,
+        codeChallenge: crypto.createHash('sha256').update(codeVerifier).digest('base64url'),
+        codeChallengeMethod: 'S256',
+        app: {
+          id: 'app-1',
+          clientId: 'client-1',
+          isPublicClient: true,
+          createdAt: new Date('2026-12-31T23:59:59Z')
+        }
+      })
+      redeemAuthCode.mockResolvedValue({
+        accessToken: 'access-1',
+        refreshToken: includeRefreshToken ? 'refresh-1' : null,
+        refreshTokenExpiresAt: null,
+        scopes: ['health:write'],
+        resource
+      })
+
+      const result = await handler({
+        body: {
+          grant_type: 'authorization_code',
+          code: 'code-1',
+          client_id: 'client-1',
+          code_verifier: codeVerifier,
+          resource
+        }
+      })
+
+      expect(redeemAuthCode).toHaveBeenCalledWith(
+        'code-1',
+        expect.objectContaining({ includeRefreshToken })
+      )
+      expect(result.refresh_token).toBe(includeRefreshToken ? 'refresh-1' : undefined)
+    }
+  )
 
   it('passes resource through refresh grant', async () => {
     const handler = await getHandler()

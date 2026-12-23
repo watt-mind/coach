@@ -1,6 +1,13 @@
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
 import { normalizeResourceUrl } from '../../utils/oauth/resource'
 
+/**
+ * REST apps registered before this date were always given a refresh token, and some of them
+ * don't request `offline_access`. They keep getting one, or their users would lose access an
+ * hour after connecting.
+ */
+const OFFLINE_ACCESS_REQUIRED_FROM = new Date('2027-01-01T00:00:00Z')
+
 defineRouteMeta({
   openAPI: {
     tags: ['OAuth'],
@@ -91,7 +98,9 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const includeRefreshToken = authCode.scopes.includes('offline_access')
+    const includeRefreshToken =
+      authCode.scopes.includes('offline_access') ||
+      (!isMcpCode && app.createdAt < OFFLINE_ACCESS_REQUIRED_FROM)
 
     const token = await oauthRepository.redeemAuthCode(code, {
       appId: app.id,
