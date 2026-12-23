@@ -305,7 +305,12 @@ export const EmailDeliveryService = {
             userId: user.id,
             templateKey: { in: throttleTemplateKeys },
             createdAt: { gte: lookbackFrom },
-            status: { in: activeStatuses }
+            status: { in: activeStatuses },
+            // This attempt's own row (left by a failed earlier try) is not a recent email: the
+            // duplicate handling below resumes or skips it. `not` alone would drop null keys.
+            ...(dedupeKey && {
+              OR: [{ idempotencyKey: null }, { idempotencyKey: { not: dedupeKey } }]
+            })
           },
           orderBy: { createdAt: 'desc' }
         })
