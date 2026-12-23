@@ -233,18 +233,28 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
     workout.userId
   )
 
-  await prisma.plannedWorkout.update({
-    where: { id: workout.id },
-    data: {
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
-      syncError: syncResult.error || null,
-      ...(syncResult.synced &&
-        syncResult.result?.id && {
-          externalId: String(syncResult.result.id)
-        })
+  try {
+    await prisma.plannedWorkout.update({
+      where: { id: workout.id },
+      data: {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? new Date() : undefined,
+        syncError: syncResult.error || null,
+        ...(syncResult.synced &&
+          syncResult.result?.id && {
+            externalId: String(syncResult.result.id)
+          })
+      }
+    })
+  } catch (error: any) {
+    if (error?.code !== 'P2025') throw error
+    // The workout was replaced while it was being published: take the event back.
+    if (syncResult.synced && syncResult.result?.id) {
+      await removeReplacedPlannedWorkoutsFromIntervals(workout.userId, [
+        { id: workout.id, externalId: String(syncResult.result.id) }
+      ])
     }
-  })
+  }
 
   return {
     attempted: true,

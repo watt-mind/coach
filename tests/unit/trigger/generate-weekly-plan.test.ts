@@ -38,6 +38,7 @@ vi.mock('../../../server/utils/db', () => ({
 
     sportSettings: { findMany: vi.fn(), upsert: vi.fn() },
     integration: { findMany: vi.fn(), findUnique: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (callback: any) => callback(prisma))
   }
 }))
@@ -305,6 +306,69 @@ describe('generateWeeklyPlan task', () => {
         ).toBe(true)
       }
     )
+
+    it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: compliantDays,
+        weekSummary: 's',
+        totalTSS: 100
+      } as any)
+      let workouts: any[] = []
+      const plans: any[] = []
+      const tick = () => new Promise((resolve) => setImmediate(resolve))
+      vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockImplementation((async () => {
+        await tick()
+        return plans[0] ?? null
+      }) as any)
+      vi.mocked(prisma.weeklyTrainingPlan.create).mockImplementation((async ({ data }: any) => {
+        await tick()
+        plans.push({ id: `wtp-${plans.length}`, ...data })
+        return plans.at(-1)
+      }) as any)
+      vi.mocked(prisma.weeklyTrainingPlan.update).mockImplementation((async ({ data }: any) =>
+        Object.assign(plans[0], data)) as any)
+      vi.mocked(prisma.plannedWorkout.deleteMany).mockImplementation((async () => {
+        await tick()
+        const count = workouts.length
+        workouts = []
+        return { count }
+      }) as any)
+      vi.mocked(prisma.plannedWorkout.createMany).mockImplementation((async ({ data }: any) => {
+        await tick()
+        workouts.push(...data)
+        return { count: data.length }
+      }) as any)
+
+      // A row lock is held until the transaction that took it ends
+      let tail = Promise.resolve()
+      vi.mocked(prisma.$transaction).mockImplementation((async (callback: any) => {
+        let release = () => {}
+        const tx = {
+          ...prisma,
+          $queryRaw: async () => {
+            const previous = tail
+            tail = new Promise<void>((resolve) => (release = resolve))
+            await previous
+          }
+        }
+        try {
+          return await callback(tx)
+        } finally {
+          release()
+        }
+      }) as any)
+
+      const run = () => runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      try {
+        await Promise.all([run(), run()])
+      } finally {
+        vi.mocked(prisma.$transaction).mockImplementation((async (cb: any) => cb(prisma)) as any)
+      }
+
+      expect(workouts).toHaveLength(compliantDays.length)
+      expect(plans).toHaveLength(1)
+    })
 
     it('links anchored workouts within the plan owner only', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')

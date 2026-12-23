@@ -1048,19 +1048,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // Replace the old schedule, the new one and its plan record together, or not at all.
   const { savedPlan, replaced, deleted, created } = await prisma.$transaction(async (tx) => {
-    // The plan may have been deleted while the new one was being generated.
-    const existingPlan = currentPlan
-      ? await tx.weeklyTrainingPlan.findUnique({
-          where: { id: currentPlan.id },
-          select: { id: true }
-        })
-      : null
-    if (currentPlan && !existingPlan) {
-      logger.warn(
-        'Weekly plan was deleted during generation, will create new instead of updating',
-        { planId: currentPlan.id }
-      )
-    }
+    // Runs for the same athlete take turns here, so that a later one replaces the earlier
+    // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+
+    // Read again: the plan may have been deleted, or created by another run, in the meantime.
+    const existingPlan = await tx.weeklyTrainingPlan.findFirst({
+      where: { userId, weekStartDate: alignedWeekStart },
+      select: { id: true }
+    })
     const savedPlan = existingPlan
       ? await tx.weeklyTrainingPlan.update({
           where: { id: existingPlan.id },
