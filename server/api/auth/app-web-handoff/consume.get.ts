@@ -1,22 +1,22 @@
-import { setCookie, sendRedirect } from 'h3'
+import { sendRedirect } from 'h3'
 import {
   consumeAppWebHandoff,
-  createWebSessionForUser,
-  isHttpsRequest,
+  createPendingHandoff,
   sanitizeReturnTo,
-  sessionCookieName,
   siteOriginForEvent
 } from '../../../utils/app-web-handoff'
+import { findSessionUser } from '../../../utils/auth-account-linking'
 
 defineRouteMeta({
   openAPI: {
     tags: ['Auth'],
     summary: 'Consume app→web session handoff',
     description:
-      'Validates a one-time handoff code, creates an Auth.js session cookie, and redirects to returnTo.',
+      'Redeems a one-time handoff code and redirects to a page that asks the person to confirm the sign-in. A browser already signed in as that user goes straight to returnTo.',
     responses: {
       302: {
-        description: 'Redirect to returnTo with session cookie, or to login on invalid/expired code'
+        description:
+          'Redirect to the confirmation page, to returnTo when already signed in, or to login on invalid/expired code'
       }
     }
   }
@@ -27,24 +27,21 @@ export default defineEventHandler(async (event) => {
   const code = typeof query.code === 'string' ? query.code : ''
   const returnTo = sanitizeReturnTo(query.returnTo)
   const origin = siteOriginForEvent(event)
-  const loginUrl = `${origin}/login?callbackUrl=${encodeURIComponent(returnTo)}`
 
   try {
     const userId = await consumeAppWebHandoff(code)
-    const { sessionToken, expires } = await createWebSessionForUser(userId)
-    const secure = isHttpsRequest(event)
-    const cookieName = sessionCookieName(secure)
+    const sessionUser = await findSessionUser(event)
+    if (sessionUser?.id === userId) {
+      return sendRedirect(event, `${origin}${returnTo}`, 302)
+    }
 
-    setCookie(event, cookieName, sessionToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      secure,
-      expires
-    })
-
-    return sendRedirect(event, `${origin}${returnTo}`, 302)
+    await createPendingHandoff(event, userId)
+    return sendRedirect(
+      event,
+      `${origin}/auth/handoff?returnTo=${encodeURIComponent(returnTo)}`,
+      302
+    )
   } catch {
-    return sendRedirect(event, loginUrl, 302)
+    return sendRedirect(event, `${origin}/login?callbackUrl=${encodeURIComponent(returnTo)}`, 302)
   }
 })

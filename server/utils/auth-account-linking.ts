@@ -39,14 +39,18 @@ export function decideUnlinkedSignIn(candidate: LinkCandidate): ProviderSignInDe
   return hasVerifiedEmail(candidate) ? 'allow' : 'refuse'
 }
 
-async function findSessionUser(event: H3Event | null) {
+/** The user whose browser session this is. Works on /api/auth routes, where getServerSession() does not. */
+export async function findSessionUser(event: H3Event | null) {
   if (!event) return null
   for (const name of SESSION_COOKIE_NAMES) {
     const sessionToken = getCookie(event, name)
     if (!sessionToken) continue
     const session = await prisma.session.findUnique({
       where: { sessionToken },
-      select: { expires: true, user: { select: { deactivatedAt: true } } }
+      select: {
+        expires: true,
+        user: { select: { id: true, name: true, email: true, deactivatedAt: true } }
+      }
     })
     if (session && session.expires > new Date()) return session.user
   }
