@@ -1,6 +1,6 @@
 import { AuthHandler } from 'next-auth/core'
 import GoogleProvider from 'next-auth/providers/google'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // @sidebase/nuxt-auth passes the public site URL to next-auth as `req.host`.
 // next-auth ignores it since 4.22, so patches/next-auth@*.patch restores it.
@@ -20,6 +20,8 @@ describe('patched next-auth', () => {
     cookies: {}
   })
 
+  afterEach(() => vi.unstubAllEnvs())
+
   it('builds callback URLs from the URL nuxt-auth passes', async () => {
     const response = await AuthHandler({ req: request('providers'), options })
 
@@ -28,9 +30,35 @@ describe('patched next-auth', () => {
     )
   })
 
-  it('uses secure cookie names on an HTTPS site', async () => {
-    const response = await AuthHandler({ req: request('csrf'), options })
+  it('does not let forwarded headers replace that URL', async () => {
+    vi.stubEnv('AUTH_TRUST_HOST', '1')
+    const req = request('providers')
+    req.headers = { ...req.headers, 'x-forwarded-host': 'evil.example' }
+    const response = await AuthHandler({ req, options })
 
-    expect(response.cookies?.map((cookie) => cookie.name)).toContain('__Host-next-auth.csrf-token')
+    expect((response.body as any).google.callbackUrl).toBe(
+      'https://coachwatts.com/api/auth/callback/google'
+    )
+  })
+
+  it('reads the existing secure session cookie on an HTTPS site', async () => {
+    const expires = new Date(Date.now() + 86_400_000)
+    const getSessionAndUser = vi.fn(async (sessionToken: string) => ({
+      session: { sessionToken, userId: 'user-1', expires },
+      user: { id: 'user-1', email: 'athlete@example.com', emailVerified: null }
+    }))
+    const req = request('session')
+    req.cookies = { '__Secure-next-auth.session-token': 'existing-token' }
+    const response = await AuthHandler({
+      req,
+      options: {
+        ...options,
+        adapter: { getSessionAndUser, updateSession: vi.fn() },
+        session: { strategy: 'database' }
+      }
+    })
+
+    expect(getSessionAndUser).toHaveBeenCalledWith('existing-token')
+    expect((response.body as any).user.email).toBe('athlete@example.com')
   })
 })
