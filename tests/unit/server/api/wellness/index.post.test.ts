@@ -12,11 +12,14 @@ vi.stubGlobal('createError', (err: any) =>
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: { upsert: vi.fn() }
+  wellnessRepository: { upsert: vi.fn(), getForUser: vi.fn(), findFirst: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     oAuthApp: { findUnique: vi.fn() },
+    wellness: { findUnique: vi.fn(), upsert: vi.fn() },
+    dailyMetric: { findMany: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
     bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
   }
 }))
@@ -85,5 +88,62 @@ describe('POST /api/wellness weight validation', () => {
   it.each([0, -70])('rejects weight %s', async (weight) => {
     await expect(upload({ weight })).rejects.toMatchObject({ statusCode: 400 })
     expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/wellness sleep corrections (CW-835)', () => {
+  let stored: any
+
+  beforeEach(async () => {
+    vi.resetAllMocks()
+    stored = null
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([])
+    vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => stored) as any)
+    vi.mocked(prisma.wellness.upsert).mockImplementation((async ({ create, update }: any) => {
+      stored = stored ? { ...stored, ...update } : { id: 'wellness-1', ...create }
+      return stored
+    }) as any)
+    const actual = await vi.importActual<any>(
+      '../../../../../server/utils/repositories/wellnessRepository'
+    )
+    vi.mocked(wellnessRepository.upsert).mockImplementation(actual.wellnessRepository.upsert)
+    vi.mocked(wellnessRepository.getForUser).mockImplementation((async () => [stored]) as any)
+    vi.mocked(wellnessRepository.findFirst).mockImplementation((async () => ({
+      ...stored
+    })) as any)
+  })
+
+  it.each([
+    ['seconds after hours', { sleepHours: 8 }, { sleepSecs: 21600 }, 6, 21600],
+    ['hours after seconds', { sleepSecs: 28800 }, { sleepHours: 6.5 }, 6.5, 23400],
+    ['zero seconds', { sleepHours: 8 }, { sleepSecs: 0 }, 0, 0],
+    ['zero hours', { sleepSecs: 28800 }, { sleepHours: 0 }, 0, 0],
+    ['neither unit', { sleepHours: 8 }, { hrv: 50 }, 8, 28800],
+    ['both units', { sleepHours: 8 }, { sleepHours: 7, sleepSecs: 21600 }, 7, 21600]
+  ])('stores and shows %s', async (_name, first, second, hours, secs) => {
+    await upload(first)
+    await upload(second)
+
+    expect(stored).toMatchObject({ sleepHours: hours, sleepSecs: secs, lastSource: 'manual' })
+
+    vi.stubGlobal('getQuery', () => ({ startDate: '2026-03-01', endDate: '2026-03-05' }))
+    const trend = (await import('../../../../../server/api/wellness/trend.get')).default
+    await expect(trend({} as any)).resolves.toMatchObject([{ hoursSlept: hours }])
+
+    vi.stubGlobal('getRouterParam', () => '2026-03-04')
+    const detail = (await import('../../../../../server/api/wellness/[wellnessId].get')).default
+    await expect(detail({} as any)).resolves.toMatchObject({ sleepHours: hours })
+  })
+
+  it('records both units in the history of a correction', async () => {
+    await upload({ sleepHours: 8 })
+    await upload({ sleepSecs: 21600 })
+
+    expect(stored.history).toHaveLength(2)
+    expect(stored.history[1].changes).toEqual({
+      sleepHours: { old: 8, new: 6 },
+      sleepSecs: { old: 28800, new: 21600 }
+    })
   })
 })
