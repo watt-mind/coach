@@ -190,6 +190,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useStorage } from '@vueuse/core'
+  import { LBS_TO_KG } from '~/utils/metrics'
   import ProfileBasicSettings from '~/components/profile/BasicSettings.vue'
   import ProfileSportSettings from '~/components/profile/SportSettings.vue'
   import ProfileMissingProfileFieldsGuide from '~/components/profile/MissingProfileFieldsGuide.vue'
@@ -468,17 +469,25 @@
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
+  // Forms and the API take weight in the user's unit; page state keeps kg.
+  function withWeightInKg(update: any) {
+    const units = update.weightUnits || profile.value.weightUnits
+    if (!update.weight || units !== 'Pounds') return update
+    return { ...update, weight: update.weight * LBS_TO_KG }
+  }
+
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
     const previousProfile = snapshotState(profile.value)
-    Object.assign(profile.value, payload)
+    Object.assign(profile.value, withWeightInKg(payload))
     savingProfile.value = true
 
     try {
-      await $fetch<any, string & {}>('/api/profile', {
+      const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
         body: payload
       })
+      applyServerProfile(response)
 
       await userStore.fetchProfile(true)
 
@@ -524,7 +533,7 @@
     }
 
     const updatePayload = { ...updatedProfile }
-    Object.assign(profile.value, updatePayload)
+    Object.assign(profile.value, withWeightInKg(updatePayload))
 
     try {
       await $fetch<any, string & {}>('/api/profile', {

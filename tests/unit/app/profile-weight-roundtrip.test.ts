@@ -1,0 +1,98 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
+import BasicSettings from '../../../app/components/profile/BasicSettings.vue'
+import SettingsPage from '../../../app/pages/profile/settings.vue'
+
+vi.mock('@tolgee/vue', () => ({
+  // The page calls t.value(key); templates call t(key).
+  useTranslate: () => ({ t: Object.assign((key: string) => key, { value: (key: string) => key }) })
+}))
+
+mockNuxtImport('useAuth', () => () => ({
+  signIn: vi.fn(),
+  status: { value: 'authenticated' },
+  data: { value: { user: {} } }
+}))
+mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+
+const LB = 0.45359237
+const stored = { weight: 70, weightUnits: 'Pounds', accounts: [], integrations: [] }
+const patched: any[] = []
+
+mockNuxtImport('useFetch', () => async (url: string) => ({
+  data: {
+    value:
+      url === '/api/profile' ? { profile: { ...stored } } : url === '/api/availability' ? [] : {}
+  },
+  refresh: vi.fn()
+}))
+
+vi.stubGlobal('$fetch', async (url: string, options: any = {}) => {
+  if (url === '/api/profile' && options.method === 'PATCH') {
+    patched.push(options.body)
+    stored.weight = Math.round(options.body.weight * LB * 100) / 100
+    return { success: true, profile: { ...stored } }
+  }
+  return { profile: { ...stored } }
+})
+
+const mountForm = (modelValue: any) =>
+  mountSuspended(BasicSettings, { shallow: true, props: { modelValue, email: 'a@example.com' } })
+
+describe('pounds weight across Basic Settings save and remount', () => {
+  it('keeps page state in kg and converts for display exactly once', async () => {
+    const page = await mountSuspended(SettingsPage, {
+      global: {
+        stubs: {
+          UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+          ProfileBasicSettings: true,
+          ProfileMissingProfileFieldsGuide: true,
+          SettingsAvailabilitySettings: true,
+          UModal: true
+        }
+      }
+    })
+    const basic = () => page.findComponent(BasicSettings)
+    const pageProfile = () => basic().props('modelValue')
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      // A fresh form is what returning to the Basic tab mounts.
+      const form = await mountForm({ ...pageProfile() })
+      const vm = form.vm as any
+      if (cycle === 0) vm.localProfile.weight = 154
+      expect(vm.localProfile.weight).toBe(154)
+
+      vm.saveProfile()
+      basic().vm.$emit('update:modelValue', form.emitted('update:modelValue')![0]![0])
+      await flushPromises()
+      await vi.waitFor(() => expect(patched).toHaveLength(cycle + 1))
+      await flushPromises()
+
+      expect(patched[cycle].weight).toBe(154)
+      expect(pageProfile().weight).toBe(69.85)
+    }
+  }, 120_000)
+
+  it('converts incoming props once, including unit changes and null', async () => {
+    const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
+    const vm = form.vm as any
+
+    await form.setProps({ modelValue: { ...stored, weight: 69.85, weightUnits: 'Pounds' } })
+    await nextTick()
+    expect(vm.localProfile.weight).toBe(154)
+
+    // The athlete switching units in the form still converts the shown value.
+    vm.localProfile.weightUnits = 'Kilograms'
+    await nextTick()
+    expect(vm.localProfile.weight).toBe(69.9)
+
+    await form.setProps({ modelValue: { ...stored, weight: null } })
+    await nextTick()
+    expect(vm.localProfile.weight).toBeNull()
+  })
+})
