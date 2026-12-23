@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { assertDeveloperRedirectUris } from '../../../utils/oauth/redirect-uri'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { logAction } from '../../../utils/audit'
@@ -73,6 +74,10 @@ export default defineEventHandler(async (event) => {
 
   if (existingApp.ownerId !== userId) {
     throw createError({ statusCode: 403, message: 'You do not own this application' })
+  }
+
+  if (validatedData.redirectUris) {
+    assertDeveloperRedirectUris(validatedData.redirectUris, existingApp.redirectUris)
   }
 
   const isAdmin = Boolean(session?.user?.isAdmin)

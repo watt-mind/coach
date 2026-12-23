@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { assertDeveloperRedirectUris } from '../../../utils/oauth/redirect-uri'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { logAction } from '../../../utils/audit'
@@ -71,6 +72,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   const validatedData = createAppSchema.parse(body)
+  assertDeveloperRedirectUris(validatedData.redirectUris)
 
   const app = await oauthRepository.createApp(userId, {
     name: validatedData.name,
