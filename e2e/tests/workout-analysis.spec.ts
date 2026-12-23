@@ -152,24 +152,6 @@ test.describe('PR #255 & Smoke Test 1: Workout Analysis & Enqueue', () => {
     await prisma.workout.delete({ where: { id: failedWorkout.id } })
   })
 
-  test('Respects auto-analysis enabled vs disabled user settings', async ({ authedPage }) => {
-    const athlete = await prisma.user.findUnique({ where: { email: E2E_ATHLETE_EMAIL } })
-    expect(athlete).toBeTruthy()
-
-    // Disable auto-analysis
-    await prisma.user.update({
-      where: { id: athlete!.id },
-      data: { aiAutoAnalyzeWorkouts: false }
-    })
-
-    const userSettings = await prisma.user.findUnique({
-      where: { id: athlete!.id },
-      select: { aiAutoAnalyzeWorkouts: true }
-    })
-
-    expect(userSettings?.aiAutoAnalyzeWorkouts).toBe(false)
-  })
-
   test('Unsupported activity types are skipped during analysis', async ({ authedPage }) => {
     const athlete = await prisma.user.findUnique({ where: { email: E2E_ATHLETE_EMAIL } })
     expect(athlete).toBeTruthy()

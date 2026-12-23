@@ -123,6 +123,8 @@ Never duplicate manual login flows inside test files. Use custom fixtures from `
 - **Read-Only Tests**: Safely share deterministic seed data created in `e2e/seed.ts` (e.g. seeded workouts, active training plan, recommendations).
 - **State-Mutating Tests**: If a test creates, updates, or deletes data (e.g., deleting a user or modifying a workout), generate unique dynamic UUIDs or timestamped emails (e.g. `test-workout-${Date.now()}`) so parallel workers never collide or pollute shared fixtures. Clean up only the rows the test created: never `deleteMany({ where: { userId } })` on a seeded user.
 
+Every test must exercise the app: a page, an endpoint, or a server module. A test that writes a row with Prisma and reads it back passes whatever the app does.
+
 ### 5. Timezone Awareness
 
 All E2E database dates are stored in UTC. Tests asserting date display strings should account for user local day boundaries, matching the project's strict timezone rules documented in `docs/04-guides/timezone-handling.md`.
@@ -204,6 +206,7 @@ Workflow: [`.github/workflows/e2e.yml`](../../.github/workflows/e2e.yml)
 - **Triggers**:
   - `workflow_dispatch` (Manual: Actions → **E2E** → Run workflow)
   - `pull_request` targeting `develop` or `master`
+  - `merge_group` (the merge queue on `develop`)
   - `pull_request` labeled with `run-e2e`
 - **Runner**: GitHub-hosted `ubuntu-latest`.
 - **Artifacts**: HTML reports and trace logs are retained for 14 days on workflow completion.

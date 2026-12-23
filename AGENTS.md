@@ -30,6 +30,15 @@ Task state lives in Linear, never in git-tracked markdown. Files under `docs/iss
 
 **Plan → Act → Verify → Push & Open PR → Log & Transition.** Confirm file locations and restate the approach on the ticket; implement inside the worktree; run the verification command; push branch (`git push origin <branch>`) and open Pull Request (`gh pr create --base develop --body "Fixes CW-XYZ"`); post results, PR link, and diff summary to Linear.
 
+## Merging to `develop`
+
+PRs to `develop` merge through GitHub's merge queue. It tests each PR on top of the ones ahead of it, so you never need to update a branch only because `develop` moved.
+
+1. When the PR is reviewed and its checks (Playwright E2E included) pass, add it to the queue: `gh pr merge <number> --auto --squash`, or "Merge when ready" on the PR.
+2. If the queue drops it, the PR timeline says why. Fix the branch and turn on auto-merge again.
+
+A PR that only changes documentation skips those checks and can merge straight away. The queue settings are in [`.github/rulesets/develop-merge-queue.json`](./.github/rulesets/develop-merge-queue.json); changing them on GitHub takes a repository admin.
+
 ## Worktrees
 
 Every ticket gets its own worktree, port, database and `.env`, all derived from the ticket number. The scripts are the only supported way to create one — **hand-rolling a worktree is a protocol violation, not a shortcut**: a hand-picked port lands on another agent's dev server, and a hand-pointed `DATABASE_URL` puts your `prisma migrate` on top of someone else's schema.

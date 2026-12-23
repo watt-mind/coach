@@ -2,11 +2,8 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '.gitignore'
-      - 'LICENSE'
+  # The merge queue on develop tests each PR on top of the ones ahead of it.
+  merge_group:
   # Called by deploy.yml so master/develop pushes gate the Dokploy release on
   # lint/typecheck/tests. Do not add a `push` trigger back — that would double-run CI.
   workflow_call:
@@ -39,8 +36,14 @@ concurrency:
 # Keep the job count low all the same: anything that takes seconds rides along
 # in an existing job instead of occupying a runner of its own.
 jobs:
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
   typecheck:
     name: Typecheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,6 +59,8 @@ jobs:
 
   lint:
     name: Lint
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -76,6 +81,8 @@ jobs:
 
   unit-tests:
     name: Unit tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
