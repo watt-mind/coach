@@ -60,7 +60,13 @@ import {
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { dispatchTask } from '../server/utils/task-dispatcher'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  BACKGROUND_AI_RETRY,
+  isRetryAttempt,
+  willRetryTask,
+  type TaskAttemptContext
+} from '../server/utils/task-retry'
+import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -154,18 +160,26 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
-export async function runRecommendTodayActivity(payload: {
-  userId: string
-  date: Date
-  recommendationId?: string
-  userFeedback?: string
-  source?: 'AUTOMATIC' | 'MANUAL'
-}) {
+export async function runRecommendTodayActivity(
+  payload: {
+    userId: string
+    date: Date
+    recommendationId?: string
+    userFeedback?: string
+    source?: 'AUTOMATIC' | 'MANUAL'
+  },
+  context?: TaskAttemptContext
+) {
   const { userId, date: payloadDate, recommendationId, userFeedback, source = 'MANUAL' } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
 
   try {
+    if (recommendationId && isRetryAttempt(context)) {
+      const current = await activityRecommendationRepository.findById(recommendationId, userId)
+      if (!current || current.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+    }
+
     const aiSettings = await getUserAiSettings(userId)
 
     // Check Quota
@@ -1205,7 +1219,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       error
     })
 
-    if (recommendationId) {
+    if (recommendationId && !willRetryTask(error, context)) {
       const failureMessage =
         error instanceof Error ? error.message : 'Recommendation generation failed'
       try {
@@ -1233,13 +1247,16 @@ export const recommendTodayActivityTask = task({
   // Up to two AI calls in a row, each bounded by the 240s request timeout.
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: {
-    userId: string
-    date: Date
-    recommendationId?: string
-    userFeedback?: string
-    source?: 'AUTOMATIC' | 'MANUAL'
-  }) => {
-    return runRecommendTodayActivity(payload)
+  run: async (
+    payload: {
+      userId: string
+      date: Date
+      recommendationId?: string
+      userFeedback?: string
+      source?: 'AUTOMATIC' | 'MANUAL'
+    },
+    context
+  ) => {
+    return runRecommendTodayActivity(payload, context)
   }
 })

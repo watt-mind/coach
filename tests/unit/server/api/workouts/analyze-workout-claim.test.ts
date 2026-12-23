@@ -46,6 +46,18 @@ describe('POST /api/workouts/:id/analyze (CW-1122)', () => {
     expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a live', 14, 0],
+    ['a dead', 16, 1]
+  ])('treats %s run by the age of its PROCESSING status', async (_run, ageMinutes, jobs) => {
+    mocks.getById.mockResolvedValue({
+      aiAnalysisStatus: 'PROCESSING',
+      updatedAt: new Date(Date.now() - ageMinutes * 60 * 1000)
+    })
+    await handler({} as H3Event)
+    expect(mocks.dispatch).toHaveBeenCalledTimes(jobs)
+  })
+
   it('restarts a request that has been pending too long', async () => {
     pendingSince(10 * 60 * 1000)
     await handler({} as H3Event)

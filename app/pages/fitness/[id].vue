@@ -261,7 +261,7 @@
                 </h2>
               </div>
               <UButton
-                v-if="wellness.aiAnalysisStatus !== 'PROCESSING'"
+                v-if="!isProcessing"
                 :icon="wellness.aiAnalysisJson ? 'i-heroicons-arrow-path' : 'i-heroicons-sparkles'"
                 color="neutral"
                 variant="ghost"
@@ -394,7 +394,7 @@
             </div>
           </div>
 
-          <div v-else-if="wellness.aiAnalysisStatus === 'PROCESSING'" class="py-12 text-center">
+          <div v-else-if="isProcessing" class="py-12 text-center">
             <UIcon
               name="i-heroicons-arrow-path"
               class="size-8 animate-spin text-primary-500 mb-4"
@@ -687,6 +687,7 @@
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatTemperature } from '~/utils/metrics'
   import { normalizeStressScore } from '~/utils/wellness'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
 
   definePageMeta({
     middleware: 'auth',
@@ -698,6 +699,9 @@
   const { formatDateUTC, formatWeight, timezone } = useFormat()
   const userStore = useUserStore()
   const wellness = ref<any>(null)
+  const isProcessing = computed(() =>
+    isAnalysisProcessing(wellness.value?.aiAnalysisStatus, wellness.value?.updatedAt)
+  )
   const loading = ref(true)
   const error = ref<string | null>(null)
 

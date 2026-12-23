@@ -37,7 +37,12 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 // Athlete Profile schema for structured JSON output.
 //
@@ -464,7 +469,10 @@ export const athleteProfileSchema = {
   ]
 }
 
-export async function runGenerateAthleteProfile(payload: { userId: string; reportId: string }) {
+export async function runGenerateAthleteProfile(
+  payload: { userId: string; reportId: string },
+  context?: TaskAttemptContext
+) {
   const { userId, reportId } = payload
 
   logger.log('Starting athlete profile generation', { userId, reportId })
@@ -485,10 +493,7 @@ export async function runGenerateAthleteProfile(payload: { userId: string; repor
   }
 
   // Update report status
-  await prisma.report.update({
-    where: { id: reportId },
-    data: { status: 'PROCESSING' }
-  })
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)
@@ -997,10 +1002,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
   } catch (error) {
     logger.error('Error generating athlete profile', { error })
 
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'FAILED' }
-    })
+    await failReportAttempt(reportId, error, context)
 
     throw error
   }
@@ -1013,7 +1015,7 @@ export const generateAthleteProfileTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
-    return runGenerateAthleteProfile(payload)
+  run: async (payload: { userId: string; reportId: string }, context) => {
+    return runGenerateAthleteProfile(payload, context)
   }
 })

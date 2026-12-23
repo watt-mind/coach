@@ -251,13 +251,6 @@
   {
     "id": "generate-daily-checkin",
     "maxDuration": 300,
-    "retry": {
-      "maxAttempts": 3,
-      "factor": 8,
-      "minTimeoutInMs": 30000,
-      "maxTimeoutInMs": 300000,
-      "randomize": true
-    },
     "queue": {
       "name": "user-reports",
       "concurrencyLimit": 5

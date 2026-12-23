@@ -585,6 +585,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
     mapNutritionToTimeline,
@@ -618,7 +619,9 @@
   const generatingPlan = ref(false)
   const analyzingNutrition = ref(false)
   const isAnalyzingNutrition = computed(
-    () => analyzingNutrition.value || nutrition.value?.aiAnalysisStatus === 'PROCESSING'
+    () =>
+      analyzingNutrition.value ||
+      isAnalysisProcessing(nutrition.value?.aiAnalysisStatus, nutrition.value?.updatedAt)
   )
 
   const showItemModal = ref(false)

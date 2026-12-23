@@ -18,6 +18,11 @@ import {
 } from '../server/utils/ai-prompt-format'
 import { buildReportAnalysisSchema } from '../server/utils/services/report-analysis-schema'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 /**
  * Analysis schema for structured JSON output.
@@ -150,16 +155,13 @@ export const analyzeLast3WorkoutsTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
+  run: async (payload: { userId: string; reportId: string }, context) => {
     const { userId, reportId } = payload
 
     logger.log('Starting Last 3 Workouts analysis', { userId, reportId })
 
     // Update report status to PROCESSING
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'PROCESSING' }
-    })
+    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
       const timezone = await getUserTimezone(userId)
@@ -304,10 +306,7 @@ export const analyzeLast3WorkoutsTask = task({
     } catch (error) {
       logger.error('Error generating Last 3 Workouts analysis', { error })
 
-      await prisma.report.update({
-        where: { id: reportId },
-        data: { status: 'FAILED' }
-      })
+      await failReportAttempt(reportId, error, context)
 
       throw error
     }

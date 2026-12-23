@@ -1,0 +1,66 @@
+import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
+import { prisma } from './db'
+import { isRecordNotFoundError } from './integration-sync-status'
+import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from './task-retry'
+
+/**
+ * Status rules of AI analyses that are stored on a row and can be started again by the user.
+ *
+ * A run whose attempt fails keeps the row PROCESSING while another attempt will follow, so the
+ * user is not told to start a second run. A later attempt therefore only owns a row that is still
+ * PROCESSING: any other status was written by a newer run, by an edit or by the user.
+ */
+export function getOwnedAnalysisStatuses(context?: TaskAttemptContext): string[] {
+  return isRetryAttempt(context)
+    ? ['PROCESSING']
+    : ['NOT_STARTED', 'PENDING', 'PROCESSING', 'FAILED']
+}
+
+/** A result is dropped when another run has completed the row or is queued to do so. */
+export const ANALYSIS_RESULT_STATUSES = ['NOT_STARTED', 'PROCESSING', 'FAILED']
+
+export function getFailedAttemptStatus(error: unknown, context?: TaskAttemptContext): string {
+  return willRetryTask(error, context) ? 'PROCESSING' : 'FAILED'
+}
+
+export const SUPERSEDED_RUN_RESULT = { success: true, skipped: true, reason: 'SUPERSEDED' }
+
+/**
+ * Marks a report as PROCESSING. Every request creates its own report, so a later attempt only has
+ * to stop when the report is completed or gone. Returns `false` in that case.
+ */
+export async function startReportAttempt(
+  reportId: string,
+  context?: TaskAttemptContext
+): Promise<boolean> {
+  if (isRetryAttempt(context)) {
+    const { count } = await prisma.report.updateMany({
+      where: { id: reportId, status: { not: 'COMPLETED' } },
+      data: { status: 'PROCESSING' }
+    })
+    return count > 0
+  }
+
+  try {
+    await prisma.report.update({ where: { id: reportId }, data: { status: 'PROCESSING' } })
+    return true
+  } catch (error) {
+    if (isRecordNotFoundError(error)) throw new AbortTaskRunError('Report not found')
+    throw error
+  }
+}
+
+/** Marks a report as FAILED, unless another attempt will follow. */
+export async function failReportAttempt(
+  reportId: string,
+  error: unknown,
+  context?: TaskAttemptContext
+): Promise<void> {
+  if (willRetryTask(error, context)) return
+  try {
+    await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+  } catch (updateError) {
+    // The user deleted the report meanwhile; the caller rethrows the original error.
+    if (!isRecordNotFoundError(updateError)) throw updateError
+  }
+}

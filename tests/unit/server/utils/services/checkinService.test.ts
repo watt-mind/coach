@@ -12,8 +12,10 @@ vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () =>
   dailyCheckinRepository: {
     getByDate: vi.fn(),
     getHistory: vi.fn().mockResolvedValue([]),
+    findById: vi.fn(),
     create: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    updateIfStatus: vi.fn().mockResolvedValue(true)
   }
 }))
 
@@ -102,7 +104,6 @@ vi.mock('../../../../../server/utils/db', () => ({
     event: { findMany: vi.fn().mockResolvedValue([]) },
     calendarNote: { findMany: vi.fn().mockResolvedValue([]) },
     athleteJourneyEvent: { findMany: vi.fn().mockResolvedValue([]) },
-    dailyCheckin: { findUnique: vi.fn().mockResolvedValue({ id: 'checkin' }) },
     workoutStreamV2: { findMany: vi.fn().mockResolvedValue([]) },
     workoutStream: { findMany: vi.fn().mockResolvedValue([]) }
   }
@@ -154,7 +155,7 @@ describe('check-in stream context', () => {
     )
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
-    vi.mocked(prisma.dailyCheckin.findUnique).mockResolvedValue({ id: 'checkin' } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',

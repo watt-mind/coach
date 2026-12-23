@@ -3753,6 +3753,7 @@
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
   import { marked } from 'marked'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
@@ -3865,7 +3866,7 @@
   // after 5 minutes, when the analyze endpoint accepts a new request for it.
   const isAnalyzingWorkout = computed(() => {
     const { aiAnalysisStatus: status, updatedAt } = workout.value || {}
-    if (analyzingWorkout.value || status === 'PROCESSING') return true
+    if (analyzingWorkout.value || isAnalysisProcessing(status, updatedAt)) return true
     return status === 'PENDING' && !(Date.now() - new Date(updatedAt).getTime() >= 5 * 60 * 1000)
   })
   const unlinkingPlannedWorkout = ref(false)

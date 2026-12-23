@@ -348,7 +348,7 @@
             </h4>
             <!-- AI Analyze Button (Only if NOT already analyzed) -->
             <UButton
-              v-if="wellnessData.aiAnalysisJson && wellnessData.aiAnalysisStatus !== 'PROCESSING'"
+              v-if="wellnessData.aiAnalysisJson && !isProcessing"
               color="neutral"
               variant="link"
               size="xs"
@@ -364,7 +364,7 @@
               Regenerate
             </UButton>
             <UButton
-              v-else-if="wellnessData.aiAnalysisStatus === 'PROCESSING'"
+              v-else-if="isProcessing"
               icon="i-heroicons-arrow-path"
               color="primary"
               variant="ghost"
@@ -430,7 +430,7 @@
           <button
             v-else-if="wellnessData.id"
             class="w-full text-left p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:ring-primary-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all group flex items-start gap-3"
-            :disabled="analyzingWellness || wellnessData.aiAnalysisStatus === 'PROCESSING'"
+            :disabled="analyzingWellness || isProcessing"
             @click="
               () => {
                 void analyzeWellness()
@@ -444,7 +444,7 @@
             />
             <div>
               <span class="font-bold text-gray-900 dark:text-white block">{{
-                analyzingWellness || wellnessData.aiAnalysisStatus === 'PROCESSING'
+                analyzingWellness || isProcessing
                   ? t('wellness_modal_analyzing')
                   : wellnessData.aiAnalysisStatus === 'FAILED'
                     ? 'Analysis failed. Try again'
@@ -846,6 +846,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { subDays, format as formatDateFns } from 'date-fns'
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const props = defineProps<{
     open: boolean
@@ -888,6 +889,9 @@
   const loading = ref(false)
   const fetchError = ref<string | null>(null)
   const wellnessData = ref<any>(null)
+  const isProcessing = computed(() =>
+    isAnalysisProcessing(wellnessData.value?.aiAnalysisStatus, wellnessData.value?.updatedAt)
+  )
   const trendData = ref<any[]>([])
   const analyzingWellness = ref(false)
   const savingWellness = ref(false)

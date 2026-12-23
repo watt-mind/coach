@@ -10,8 +10,8 @@ export function isRecordNotFoundError(error: unknown): boolean {
 
 /**
  * Result for an ingest run whose integration row is gone. The athlete disconnecting while a
- * sync is queued is expected, so this resolves instead of throwing: the self-hosted worker
- * does not honour `AbortTaskRunError` (CW-602), whereas a plain value is terminal everywhere.
+ * sync is queued is expected, so this resolves instead of throwing: `AbortTaskRunError` also ends
+ * the run at once on both drivers, but would record it as failed and report it.
  */
 export function integrationDisconnectedResult(
   providerName: string,

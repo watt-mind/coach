@@ -252,6 +252,22 @@ export const nutritionRepository = {
   },
 
   /**
+   * Update the analysis of an entry whose analysis status is still one of `statuses`.
+   * Returns whether it was updated.
+   */
+  async updateAnalysis(
+    id: string,
+    statuses: string[],
+    data: Prisma.NutritionUpdateManyMutationInput
+  ): Promise<boolean> {
+    const { count } = await prisma.nutrition.updateMany({
+      where: { id, aiAnalysisStatus: { in: statuses } },
+      data
+    })
+    return count > 0
+  },
+
+  /**
    * Update many nutrition entries
    */
   async updateMany(

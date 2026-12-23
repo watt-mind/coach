@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { isAnalysisProcessing } from '../../../shared/analysis-status'
 
 const analyzeSchema = z.object({
   wellnessId: z.string().uuid()
@@ -29,6 +30,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Access denied' })
   }
 
+  if (isAnalysisProcessing(wellness.aiAnalysisStatus, wellness.updatedAt)) {
+    return { status: 'PROCESSING' }
+  }
+
   await prisma.wellness.update({
     where: { id: wellnessId },
     data: { aiAnalysisStatus: 'PROCESSING' }
@@ -43,8 +48,8 @@ export default defineEventHandler(async (event) => {
       },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`],
-        id: wellnessId
+        // No fixed job id: a finished job kept under it would swallow this request.
+        tags: [`user:${userId}`]
       }
     )
 

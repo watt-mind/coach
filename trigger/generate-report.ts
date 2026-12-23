@@ -1,5 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
@@ -11,13 +11,21 @@ import {
 } from '../server/utils/report-engine'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  BACKGROUND_AI_RETRY,
+  isRetryAttempt,
+  type TaskAttemptContext
+} from '../server/utils/task-retry'
+import { failReportAttempt, SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 
-export async function runGenerateReport(payload: {
-  userId: string
-  reportId: string
-  templateId?: string
-}) {
+export async function runGenerateReport(
+  payload: {
+    userId: string
+    reportId: string
+    templateId?: string
+  },
+  context?: TaskAttemptContext
+) {
   const { userId, reportId, templateId } = payload
 
   logger.log('Starting unified report generation', { userId, reportId, templateId })
@@ -28,7 +36,8 @@ export async function runGenerateReport(payload: {
     include: { template: true }
   })
 
-  if (!report) throw new Error(`Report not found: ${reportId}`)
+  if (!report) throw new AbortTaskRunError(`Report not found: ${reportId}`)
+  if (isRetryAttempt(context) && report.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
 
   // Check Quota
   try {
@@ -51,7 +60,9 @@ export async function runGenerateReport(payload: {
     (templateId ? await prisma.reportTemplate.findUnique({ where: { id: templateId } }) : null)
 
   if (!template) {
-    throw new Error(`Report template not found for report ${reportId}`)
+    const error = new AbortTaskRunError(`Report template not found for report ${reportId}`)
+    await failReportAttempt(reportId, error, context)
+    throw error
   }
 
   // Update report status to PROCESSING and ensure templateId is set
@@ -166,10 +177,7 @@ export async function runGenerateReport(payload: {
   } catch (error) {
     logger.error('Error in unified report generation', { error })
 
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'FAILED' }
-    })
+    await failReportAttempt(reportId, error, context)
 
     throw error
   }
@@ -182,7 +190,7 @@ export const generateReportTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string; templateId?: string }) => {
-    return runGenerateReport(payload)
+  run: async (payload: { userId: string; reportId: string; templateId?: string }, context) => {
+    return runGenerateReport(payload, context)
   }
 })

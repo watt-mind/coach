@@ -20,7 +20,7 @@ export interface TaskRetryPolicy {
  * Retry schedule of background AI analysis (CW-607). The AI client already repeats a failing
  * request within seconds, so these later attempts are for an outage of a few minutes: they start
  * about 30-60s after the first failure and 4-5 minutes after the second. Interactive work (chat,
- * workout structure) keeps the short default because someone is waiting on it.
+ * workout structure, daily check-in) keeps the short default because someone is waiting on it.
  */
 export const BACKGROUND_AI_RETRY = {
   maxAttempts: 3,
@@ -28,6 +28,30 @@ export const BACKGROUND_AI_RETRY = {
   factor: 8,
   maxTimeoutInMs: 300_000,
   randomize: true
+}
+
+/**
+ * Where a run is in its attempts: `ctx` in a Trigger.dev run function (the Redis worker passes the
+ * same shape), the flat fields in a handler registered directly. Without it there is one attempt.
+ */
+export interface TaskAttemptContext {
+  attemptNumber?: number
+  maxAttempts?: number
+  ctx?: { attempt?: { number?: number }; run?: { maxAttempts?: number } }
+}
+
+export function isRetryAttempt(context?: TaskAttemptContext): boolean {
+  return (context?.ctx?.attempt?.number ?? context?.attemptNumber ?? 1) > 1
+}
+
+/** Whether the driver starts another attempt after this one fails with `error`. */
+export function willRetryTask(error: unknown, context?: TaskAttemptContext): boolean {
+  if (isAbortTaskError(error)) return false
+  const attempt = context?.ctx?.attempt?.number ?? context?.attemptNumber ?? 1
+  const maxAttempts = context?.ctx
+    ? (context.ctx.run?.maxAttempts ?? BACKGROUND_AI_RETRY.maxAttempts)
+    : (context?.maxAttempts ?? 1)
+  return attempt < maxAttempts
 }
 
 /** Wait before the next attempt, calculated the way Trigger.dev does it. */

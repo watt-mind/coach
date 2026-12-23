@@ -14,7 +14,10 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {} }) },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
-    planAdherence: { upsert: vi.fn(), update: vi.fn() }
+    planAdherence: {
+      upsert: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 })
+    }
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({

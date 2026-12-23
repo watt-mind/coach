@@ -295,6 +295,31 @@ export const workoutRepository = {
   },
 
   /**
+   * Update the analysis of a workout whose analysis status is still one of `statuses`.
+   * Returns whether it was updated.
+   */
+  async updateAnalysis(
+    id: string,
+    statuses: string[],
+    data: Prisma.WorkoutUpdateManyMutationInput
+  ): Promise<boolean> {
+    const [updated] = await prisma.workout.updateManyAndReturn({
+      where: { id, aiAnalysisStatus: { in: statuses } },
+      data,
+      select: { userId: true }
+    })
+    if (!updated) return false
+
+    await publishActivityEvent(updated.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
+    return true
+  },
+
+  /**
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)

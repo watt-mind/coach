@@ -12,6 +12,11 @@ import {
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 // Analysis schema for nutrition reports
 const nutritionAnalysisSchema = {
@@ -223,7 +228,7 @@ export const analyzeLast7NutritionTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
+  run: async (payload: { userId: string; reportId: string }, context) => {
     const { userId, reportId } = payload
 
     logger.log('Starting Last 7 Days Nutrition analysis', { userId, reportId })
@@ -231,10 +236,7 @@ export const analyzeLast7NutritionTask = task({
     const timezone = await getUserTimezone(userId)
 
     // Update report status to PROCESSING
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'PROCESSING' }
-    })
+    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
       // Calculate date range (last 7 days)
@@ -346,10 +348,7 @@ export const analyzeLast7NutritionTask = task({
     } catch (error) {
       logger.error('Error generating Last 7 Days Nutrition analysis', { error })
 
-      await prisma.report.update({
-        where: { id: reportId },
-        data: { status: 'FAILED' }
-      })
+      await failReportAttempt(reportId, error, context)
 
       throw error
     }

@@ -1,5 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
@@ -13,7 +13,13 @@ import {
   formatActualIntervalsForPrompt,
   getActualIntervalsSourceForAnalysis
 } from '../server/utils/workout-analysis-facts'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -189,7 +195,7 @@ export const analyzePlanAdherenceTask = task({
   retry: BACKGROUND_AI_RETRY,
   queue: userReportsQueue,
   maxDuration: 300,
-  run: async (payload: { workoutId: string; plannedWorkoutId: string }) => {
+  run: async (payload: { workoutId: string; plannedWorkoutId: string }, context) => {
     const { workoutId, plannedWorkoutId } = payload
 
     // Fetch data
@@ -205,7 +211,7 @@ export const analyzePlanAdherenceTask = task({
       })
     ])
 
-    if (!workoutRecord || !plan) throw new Error('Workout or Plan not found')
+    if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
 
     const workout = await attachStreamToWorkout(workoutRecord)
 
@@ -215,18 +221,35 @@ export const analyzePlanAdherenceTask = task({
       workout.type || ''
     )
 
-    // Create/Update initial adherence record
-    await prisma.planAdherence.upsert({
-      where: { workoutId },
-      create: {
-        workoutId,
-        plannedWorkoutId,
-        analysisStatus: 'PROCESSING'
-      },
-      update: {
-        analysisStatus: 'PROCESSING'
+    const owned = isRetryAttempt(context)
+      ? await prisma.planAdherence.updateMany({
+          where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
+          data: { analysisStatus: 'PROCESSING' }
+        })
+      : { count: 0 }
+    if (owned.count === 0) {
+      // Without a record, the earlier attempt failed before it created one.
+      if (
+        isRetryAttempt(context) &&
+        (await prisma.planAdherence.findUnique({ where: { workoutId }, select: { id: true } }))
+      ) {
+        logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
       }
-    })
+
+      // Create/Update initial adherence record
+      await prisma.planAdherence.upsert({
+        where: { workoutId },
+        create: {
+          workoutId,
+          plannedWorkoutId,
+          analysisStatus: 'PROCESSING'
+        },
+        update: {
+          analysisStatus: 'PROCESSING'
+        }
+      })
+    }
 
     try {
       try {
@@ -265,8 +288,8 @@ export const analyzePlanAdherenceTask = task({
       )
 
       // Save results
-      await prisma.planAdherence.update({
-        where: { workoutId },
+      const saved = await prisma.planAdherence.updateMany({
+        where: { workoutId, analysisStatus: { in: ANALYSIS_RESULT_STATUSES } },
         data: {
           overallScore: analysis.overallScore,
           intensityScore: analysis.intensityScore,
@@ -281,6 +304,10 @@ export const analyzePlanAdherenceTask = task({
           modelVersion: 'gemini-2.0-flash'
         }
       })
+      if (saved.count === 0) {
+        logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
+      }
 
       try {
         const emailResult = await queueWorkoutInsightEmail({
@@ -301,11 +328,12 @@ export const analyzePlanAdherenceTask = task({
     } catch (error: any) {
       logger.error('Plan adherence analysis failed', { error })
 
-      await prisma.planAdherence.update({
-        where: { workoutId },
+      const analysisStatus = getFailedAttemptStatus(error, context)
+      await prisma.planAdherence.updateMany({
+        where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
         data: {
-          analysisStatus: 'FAILED',
-          summary: 'Analysis failed: ' + error.message
+          analysisStatus,
+          ...(analysisStatus === 'FAILED' ? { summary: 'Analysis failed: ' + error.message } : {})
         }
       })
 
