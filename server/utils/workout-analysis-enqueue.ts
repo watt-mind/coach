@@ -51,8 +51,9 @@ export async function enqueueWorkoutAnalysis(input: {
       { workoutId: input.workoutId, source: input.source },
       {
         tags: [`user:${input.userId}`, `workout:${input.workoutId}`],
-        concurrencyKey: input.userId,
-        id: `workout-analysis-${input.workoutId}-${input.source.toLowerCase()}`
+        // No fixed job id: a finished job kept under it would swallow this request.
+        // The status claim above is what prevents duplicates.
+        concurrencyKey: input.userId
       }
     )
 

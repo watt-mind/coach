@@ -48,6 +48,8 @@ describe('workout analysis enqueue', () => {
       data: { aiAnalysisStatus: 'PENDING' }
     })
     expect(dispatchTask).toHaveBeenCalledOnce()
+    // A fixed id would be ignored while a finished job with it is still retained.
+    expect(vi.mocked(dispatchTask).mock.calls[0]![2]).not.toHaveProperty('id')
     expect(result).toEqual({ queued: true, status: 'PENDING', runId: 'run-1' })
   })
 

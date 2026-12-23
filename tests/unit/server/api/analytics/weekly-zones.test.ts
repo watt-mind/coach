@@ -217,3 +217,22 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
     expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
   })
 })
+
+describe('weekly zones above the top zone (CW-1122)', () => {
+  it('counts samples above the top bound in the top zone', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.attach.mockImplementation(async (records) =>
+      records.map((record: { id: string }) => ({
+        ...record,
+        streams: {
+          time: Array.from({ length: 361 }, (_, i) => i),
+          watts: Array(361).fill(900),
+          heartrate: Array(361).fill(400)
+        }
+      }))
+    )
+    const response = await handler(event)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+  })
+})

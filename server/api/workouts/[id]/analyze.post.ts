@@ -75,10 +75,29 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  try {
-    // Update status to PENDING
-    await workoutRepository.updateStatus(id, 'PENDING')
+  // Claim the workout so a double request queues one job. PENDING only blocks for a while,
+  // so that a request whose job was lost can be started again.
+  const pending = {
+    success: true,
+    workoutId: id,
+    status: 'PENDING',
+    message: 'Workout analysis started'
+  }
+  const isPending = workout.aiAnalysisStatus === 'PENDING'
+  if (isPending && Date.now() - workout.updatedAt.getTime() < 5 * 60 * 1000) return pending
 
+  const claimed = await workoutRepository.updateMany(
+    {
+      id,
+      userId,
+      aiAnalysisStatus: workout.aiAnalysisStatus,
+      ...(isPending ? { updatedAt: workout.updatedAt } : {})
+    },
+    { aiAnalysisStatus: 'PENDING' }
+  )
+  if (claimed.count === 0) return pending
+
+  try {
     // Trigger background job with per-user concurrency
     const handle = await dispatchTask(
       'analyze-workout',
@@ -87,8 +106,7 @@ export default defineEventHandler(async (event) => {
       },
       {
         concurrencyKey: user.id,
-        tags: [`user:${user.id}`],
-        id
+        tags: [`user:${user.id}`]
       }
     )
 
