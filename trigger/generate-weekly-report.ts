@@ -14,7 +14,8 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate,
-  calculateAge
+  calculateAge,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -152,12 +153,8 @@ export const generateWeeklyReportTask = task({
 CURRENT GOALS (for context):
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += ` - ${g.description}`
@@ -165,8 +162,8 @@ ${activeGoals
       goalInfo += ` | Target: ${g.metric} = ${g.targetValue}`
       if (g.currentValue) goalInfo += ` (Current: ${g.currentValue})`
     }
-    if (daysToTarget) goalInfo += ` | ${daysToTarget} days to target`
-    if (daysToEvent) goalInfo += ` | Event in ${daysToEvent} days`
+    if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
+    if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`
 
     return goalInfo
   })

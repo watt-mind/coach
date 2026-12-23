@@ -205,6 +205,18 @@ export function formatStoredDay(date: Date, timezone: string): string {
   return formatUserDate(date, isUtcMidnight ? 'UTC' : timezone)
 }
 
+/** The one form new writes use for such a column: UTC midnight of the chosen day. */
+export function toStoredDay(date: Date, timezone: string): Date {
+  if (Number.isNaN(date.getTime())) return date
+  return new Date(`${formatStoredDay(date, timezone)}T00:00:00Z`)
+}
+
+/** Calendar days from the athlete's today to a stored day, matching the printed date. */
+export function daysUntilStoredDay(date: Date, timezone: string, now: Date = new Date()): number {
+  const day = Date.parse(formatStoredDay(date, timezone))
+  return Math.round((day - Date.parse(formatUserDate(now, timezone))) / (24 * 60 * 60 * 1000))
+}
+
 export function parseCalendarDate(dateStr: string): Date | null {
   if (!ISO_DATE_RE.test(dateStr)) return null
 

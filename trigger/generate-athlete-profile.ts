@@ -20,7 +20,8 @@ import {
   formatStoredDay,
   formatUserDate,
   getUserLocalDate,
-  calculateAge
+  calculateAge,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -735,10 +736,10 @@ Recent sleep: ${recentWellness
         ? activeGoals
             .map((g) => {
               const daysToTarget = g.targetDate
-                ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                ? daysUntilStoredDay(new Date(g.targetDate), timezone)
                 : null
               const daysToEvent = g.eventDate
-                ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                ? daysUntilStoredDay(new Date(g.eventDate), timezone)
                 : null
 
               let goalInfo = `[${g.priority}] ${g.title} (${g.type})`
@@ -748,7 +749,7 @@ Recent sleep: ${recentWellness
                 if (g.currentValue)
                   goalInfo += ` (Current: ${g.currentValue}, Start: ${g.startValue || 'N/A'})`
               }
-              if (daysToTarget) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
+              if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
                 goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
               if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`

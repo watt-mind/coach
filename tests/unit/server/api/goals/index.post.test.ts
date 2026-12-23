@@ -22,6 +22,9 @@ vi.mock('../../../../../server/utils/db', () => ({
     goal: {
       create: vi.fn()
     },
+    user: {
+      findUnique: vi.fn().mockResolvedValue({ timezone: 'America/New_York' })
+    },
     event: {
       findMany: vi.fn(),
       upsert: vi.fn(),
@@ -151,6 +154,27 @@ describe('POST /api/goals event IDOR', () => {
         events: {
           connect: [{ id: 'owned-event-1' }, { id: 'owned-event-2' }]
         }
+      })
+    })
+  })
+
+  it('stores a chosen day as UTC midnight, whichever form the client sends', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.goal.create).mockResolvedValue({ id: 'goal-1' } as any)
+
+    await handler({
+      body: {
+        type: 'BODY_COMPOSITION',
+        title: 'Race weight',
+        targetDate: '2026-09-02T03:59:59.000Z',
+        eventDate: '2026-09-01T04:00:00.000Z'
+      }
+    } as any)
+
+    expect(prisma.goal.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        targetDate: new Date('2026-09-01T00:00:00.000Z'),
+        eventDate: new Date('2026-09-01T00:00:00.000Z')
       })
     })
   })

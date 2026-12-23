@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
   // ... (omitting openAPI for brevity)
@@ -226,7 +227,8 @@ export default defineEventHandler(async (event) => {
     }
 
     // Determine targetDate if not set (use latest event date)
-    let finalTargetDate = data.targetDate ? new Date(data.targetDate) : null
+    const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
+    let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
 
     if (!finalTargetDate && eventsToConnect.length > 0) {
       // We need to fetch the dates of the events to determine the latest one
@@ -242,7 +244,8 @@ export default defineEventHandler(async (event) => {
         // Find max date
         const firstDate = linkedEvents[0].date
         const maxDate = linkedEvents.reduce((max, e) => (e.date > max ? e.date : max), firstDate)
-        finalTargetDate = maxDate
+        // Events store their local time as UTC, so their day is the UTC one
+        finalTargetDate = toStoredDay(maxDate, 'UTC')
       }
     }
 
@@ -260,7 +263,8 @@ export default defineEventHandler(async (event) => {
 
         // For EVENT goals, we do NOT set these redundant fields
         // For other goals, we allow them
-        eventDate: isEventGoal ? null : data.eventDate ? new Date(data.eventDate) : null,
+        eventDate:
+          isEventGoal || !data.eventDate ? null : toStoredDay(new Date(data.eventDate), timezone),
         eventType: isEventGoal ? null : data.eventType || null,
         distance: isEventGoal ? null : data.distance || null,
         elevation: isEventGoal ? null : data.elevation || null,

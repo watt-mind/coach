@@ -1,5 +1,6 @@
 import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
+import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
   openAPI: {
@@ -224,11 +225,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Convert date strings to Date objects for Prisma
-  if (data.targetDate && typeof data.targetDate === 'string') {
-    data.targetDate = new Date(data.targetDate)
-  }
-  if (data.eventDate && typeof data.eventDate === 'string') {
-    data.eventDate = new Date(data.eventDate)
+  for (const field of ['targetDate', 'eventDate'] as const) {
+    if (data[field] && typeof data[field] === 'string') {
+      data[field] = toStoredDay(new Date(data[field]), await getUserTimezone(userId))
+    }
   }
   data.updatedAt = new Date()
 

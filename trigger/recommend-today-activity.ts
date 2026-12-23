@@ -15,7 +15,8 @@ import {
   calculateAge,
   getEndOfDayUTC,
   getStartOfDaysAgoUTC,
-  getTimestampDateKey
+  getTimestampDateKey,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { calculateProjectedPMC, getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
@@ -600,16 +601,14 @@ CURRENT GOALS:
 ${activeGoals
   .map((g) => {
     const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+      ? daysUntilStoredDay(new Date(g.targetDate), userTimezone)
       : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), userTimezone) : null
 
     let goalLine = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalLine += ` - ${g.description}`
-    if (daysToTarget) goalLine += ` | ${daysToTarget} days to target`
-    if (daysToEvent) goalLine += ` | Event in ${daysToEvent} days`
+    if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
+    if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
 
     return goalLine
   })
