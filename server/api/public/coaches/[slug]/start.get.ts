@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     where: {
       AND: [
         { OR: [{ coachProfileSlug: slug }, { publicAuthorSlug: slug }] },
-        { OR: [{ coachProfileEnabled: true }, { publicAuthorSlug: { not: null } }] }
+        { coachProfileEnabled: true }
       ]
     },
     select: {
