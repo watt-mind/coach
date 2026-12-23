@@ -6,6 +6,7 @@ import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import {
+  releaseStripeSubscriptionId,
   STRIPE_REFUNDED_STATUS,
   upsertProviderSubscription
 } from '../../utils/provider-subscriptions'
@@ -147,17 +148,14 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
       console.log(`Skipping stale Stripe deletion event for user ${user.id}`)
       continue
     }
+    if (user.subscriptionStatus === 'CONTRIBUTOR') continue
+
+    await releaseStripeSubscriptionId(user.id, subscription.id)
+
     if (hasOtherPaid) {
       console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
-
-    if (user.subscriptionStatus === 'CONTRIBUTOR') continue
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { stripeSubscriptionId: null }
-    })
 
     try {
       await dispatchTask('send-email', {

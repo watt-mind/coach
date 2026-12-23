@@ -563,6 +563,61 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       })
     })
 
+    describe('stored id when an older subscription is deleted', () => {
+      const deleteOld = () => deliver('customer.subscription.deleted', subscription)
+      const newRow = (overrides = {}) => stripeRow({ externalId: 'sub_new', ...overrides })
+
+      it.each([
+        ['is waiting for its renewal event', { entitlementEnd: at(now - 60) }],
+        ['is waiting for its first payment', { status: 'PAST_DUE', entitlementEnd: null }],
+        ['was refunded', { status: 'REVOKED', rawStatus: 'STRIPE_PAYMENT_REFUNDED' }]
+      ])('keeps the id of a newer one that %s', async (_name, overrides) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [stripeRow(), newRow(overrides)])
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('keeps an id stored while the deletion was handled', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow()])
+        const upsert = vi.mocked(upsertProviderSubscription).getMockImplementation()!
+        vi.mocked(upsertProviderSubscription).mockImplementationOnce(async (...args) => {
+          const result = await upsert(...args)
+          db.rows.push({ ...newRow(), userId: user.id })
+          db.users[0]!.stripeSubscriptionId = 'sub_new'
+          return result
+        })
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('clears the id of a newer one that ended before', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [
+          stripeRow(),
+          newRow({ status: 'EXPIRED' })
+        ])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      })
+
+      it('moves the id to the subscription that still pays', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow(), newRow()])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({
+          subscriptionTier: 'SUPPORTER',
+          stripeSubscriptionId: 'sub_new'
+        })
+        expect(dispatchTask).not.toHaveBeenCalled()
+      })
+    })
+
     it('does not count a RevenueCat copy of the deleted subscription as another plan', async () => {
       db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
         stripeRow({ tier: 'PRO' }),
