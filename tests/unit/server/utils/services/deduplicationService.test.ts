@@ -719,3 +719,164 @@ describe('deduplicationService with a changed winner (CW-798)', () => {
     }
   )
 })
+
+describe('deduplicationService with a whole copy of a split FIT file (CW-1137)', () => {
+  const minutes = (n: number) => new Date(Date.UTC(2026, 4, 3, 8, n))
+  const leg = (n: number, type: string, start: number, length: number, extra = {}) => ({
+    id: `leg-${n}`,
+    source: 'fit_file',
+    externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+    title: 'tri',
+    type,
+    date: minutes(start),
+    durationSec: length * 60,
+    plannedWorkoutId: 'planned-existing',
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const whole = (extra = {}) => ({
+    ...leg(9, 'Ride', 0, 48),
+    id: 'whole',
+    source: 'strava',
+    externalId: 'strava-1',
+    title: 'Morning Ride',
+    // Outranks every leg.
+    averageHr: 150,
+    averageWatts: 200,
+    normalizedPower: 210,
+    tss: 60,
+    distanceMeters: 20000,
+    streams: { id: 'stream-whole' },
+    exercises: [{ id: 'exercise' }],
+    ...extra
+  })
+  const brick = () => [leg(1, 'Ride', 0, 25), leg(2, 'Run', 26, 22)]
+
+  async function runUntilStable(rows: Record<string, any>[]) {
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: rows.map((row) => row.id),
+      duplicateHasStreams: true
+    })
+    const set = (row: any, data: any) => Object.assign(row, data)
+    tx.workout.update = vi.fn(async ({ where, data }: any) =>
+      set(
+        rows.find((row) => row.id === where.id),
+        data
+      )
+    ) as any
+    ;(tx.workout as any).updateMany = vi.fn(async ({ where, data }: any) =>
+      rows
+        .filter((r) => where.id.in.includes(r.id) && where.duplicateOf.in.includes(r.duplicateOf))
+        .forEach((row) => set(row, data))
+    )
+    let runs = 0
+    for (; runs < 5; runs++) {
+      const groups = deduplicationService.findDuplicateGroups(structuredClone(rows))
+      if (groups.length === 0) break
+      for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+    }
+    const visible = rows
+      .filter((row) => !row.isDuplicate)
+      .map((row) => row.id)
+      .sort()
+    return { tx, runs, visible }
+  }
+
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0]
+  ]
+
+  it.each(orders)('hides the whole copy and keeps both legs (order %s %s %s)', async (...order) => {
+    const all = [...brick(), whole()]
+    const rows = order.map((index) => all[index]!)
+    const { tx, runs, visible } = await runUntilStable(rows)
+
+    expect(visible).toEqual(['leg-1', 'leg-2'])
+    expect(runs).toBe(1)
+    // Values of the whole activity must not end up on one part of it.
+    const ride = rows.find((row) => row.id === 'leg-1') as any
+    expect(ride).not.toHaveProperty('tss')
+    expect(ride).not.toHaveProperty('distanceMeters')
+    expect(tx.workoutStream.update).not.toHaveBeenCalled()
+    expect(tx.workoutStreamV2.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { workoutId: { in: [] } } })
+    )
+    expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('shows a leg again that an earlier run hid behind the whole copy', async () => {
+    const [ride, run] = brick()
+    const rows = [{ ...ride!, isDuplicate: true, duplicateOf: 'whole' }, run!, whole()]
+    expect((await runUntilStable(rows)).visible).toEqual(['leg-1', 'leg-2'])
+  })
+
+  it('shows every hidden leg again when only some were hidden', async () => {
+    const hidden = { isDuplicate: true, duplicateOf: 'whole' }
+    const rows = [
+      leg(1, 'Swim', 0, 8, hidden),
+      leg(2, 'Ride', 9, 20, hidden),
+      leg(3, 'Run', 30, 18),
+      whole()
+    ]
+    const { visible, runs } = await runUntilStable(rows)
+    expect(visible).toEqual(['leg-1', 'leg-2', 'leg-3'])
+    expect(runs).toBe(1)
+  })
+
+  it('leaves a whole copy alone that all legs were merged into', async () => {
+    const rows = [
+      ...brick().map((row) => ({ ...row, isDuplicate: true, duplicateOf: 'whole' })),
+      whole()
+    ]
+    expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['whole'] })
+  })
+
+  it('counts each part once with copies of the legs and two whole copies', async () => {
+    const rows = [
+      whole(),
+      ...brick().map((row) => ({
+        ...row,
+        id: `copy-${row.id}`,
+        source: 'garmin',
+        externalId: `garmin-${row.id}`
+      })),
+      ...brick(),
+      whole({ id: 'whole-2', source: 'intervals', externalId: 'i1' })
+    ]
+    expect((await runUntilStable(rows)).visible).toEqual(['copy-leg-1', 'copy-leg-2'])
+  })
+
+  it('matches a whole copy that is shifted by whole hours, if the sport fits', async () => {
+    const date = minutes(120)
+    expect((await runUntilStable([...brick(), whole({ date })])).visible).toEqual([
+      'leg-1',
+      'leg-2'
+    ])
+    expect((await runUntilStable([...brick(), whole({ date, type: 'Yoga' })])).visible).toContain(
+      'whole'
+    )
+  })
+
+  it.each([
+    ['another start', { date: minutes(45) }],
+    ['another length', { durationSec: 100 * 60 }]
+  ])('does not treat a workout with %s as a whole copy', (_name, extra) => {
+    expect(deduplicationService.coversAllLegs(whole(extra), brick())).toBe(false)
+  })
+
+  it('still pairs a copy of a long leg with that leg when the other leg is short', () => {
+    const legs = [leg(1, 'Ride', 0, 120), leg(2, 'Run', 121, 3)]
+    const groups = deduplicationService.findDuplicateGroups([
+      ...legs,
+      whole({ durationSec: 120 * 60 })
+    ])
+    expect(groups).toMatchObject([{ bestWorkoutId: 'whole', toDelete: ['leg-1'] }])
+    expect(groups[0]).not.toHaveProperty('wholeCopyIds')
+  })
+})

@@ -9,6 +9,10 @@ export interface DuplicateGroup {
   toDelete: string[]
   /** The winner is a copy of a visible workout outside the group, so merging must not show it. */
   keepWinnerHidden?: boolean
+  /** Members that cover a whole multisession activity: hidden, but never a source of data. */
+  wholeCopyIds?: string[]
+  /** Parts that were hidden behind such a copy and count again once it is hidden. */
+  toShow?: string[]
 }
 
 export interface MergeDuplicateGroupResult {
@@ -64,6 +68,9 @@ export const deduplicationService = {
     const processed = new Set<string>()
     const legs = this.assignFitLegs(workouts)
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const { copiesByLeg, hiddenLegs } = this.findWholeCopies(workouts)
+    // A copy of the whole file is not a copy of any one leg, so it is never matched below.
+    for (const id of hiddenLegs.keys()) processed.add(id)
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -91,6 +98,10 @@ export const deduplicationService = {
         }
       }
 
+      const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
+      const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
+      duplicates.push(...wholeCopies)
+
       if (duplicates.length > 1) {
         // Calculate scores for all duplicates
         const scoredWorkouts = duplicates.map((w) => {
@@ -101,7 +112,11 @@ export const deduplicationService = {
           }
         })
 
-        scoredWorkouts.sort((a, b) => b.completenessScore - a.completenessScore)
+        scoredWorkouts.sort(
+          (a, b) =>
+            Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
+            b.completenessScore - a.completenessScore
+        )
 
         const bestWorkout = scoredWorkouts[0]
         // The user may have merged the winner into a workout that is not in this group.
@@ -112,6 +127,9 @@ export const deduplicationService = {
           .slice(1)
           .filter((w) => !keepWinnerHidden || findVisiblePrimary(w, workoutsById) !== primary)
           .map((w) => w.id)
+        const toShow = wholeCopies
+          .flatMap((copy) => hiddenLegs.get(copy.id) ?? [])
+          .filter((id) => !scoredWorkouts.some((w) => w.id === id))
 
         // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
         // This prevents re-surfacing resolved groups in the UI
@@ -119,14 +137,19 @@ export const deduplicationService = {
         const alreadyResolved = keepWinnerHidden
           ? toDelete.length === 0
           : !bestWorkout.isDuplicate &&
-            scoredWorkouts.slice(1).every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
+            scoredWorkouts
+              .slice(1)
+              .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id) &&
+            toShow.length === 0
 
         if (!alreadyResolved) {
           groups.push({
             workouts: scoredWorkouts,
             bestWorkoutId: bestWorkout.id,
             toDelete,
-            ...(keepWinnerHidden ? { keepWinnerHidden } : {})
+            ...(keepWinnerHidden ? { keepWinnerHidden } : {}),
+            ...(wholeCopies.length > 0 ? { wholeCopyIds: wholeCopies.map((w) => w.id) } : {}),
+            ...(toShow.length > 0 ? { toShow } : {})
           })
         }
       }
@@ -162,6 +185,82 @@ export const deduplicationService = {
     }
 
     return assigned
+  },
+
+  /**
+   * Finds workouts that cover all legs of a split FIT file at once. `copiesByLeg` attaches each
+   * to one leg, so that it gets hidden while the legs stay. `hiddenLegs` has an entry for every
+   * whole copy, listing the legs that are hidden directly behind it.
+   */
+  findWholeCopies(workouts: any[]) {
+    const copiesByLeg = new Map<string, any[]>()
+    const hiddenLegs = new Map<string, string[]>()
+    const splitFiles = new Set(
+      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
+    )
+    const allLegs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const allLegIds = new Set(allLegs.map((leg) => leg.id))
+
+    for (const fileId of splitFiles) {
+      const legs = allLegs
+        .filter((leg) => fitFileId(leg) === fileId)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      if (legs.length < 2) continue
+
+      for (const copy of workouts) {
+        if (allLegIds.has(copy.id) || hiddenLegs.has(copy.id)) continue
+        if (!this.coversAllLegs(copy, legs)) continue
+
+        const behindCopy = legs.filter((leg) => leg.isDuplicate && leg.duplicateOf === copy.id)
+        hiddenLegs.set(
+          copy.id,
+          behindCopy.map((leg) => leg.id)
+        )
+        // All legs were merged into the copy: each part counts once, so there is nothing to change.
+        if (behindCopy.length === legs.length && !legs.some((leg) => leg.id === copy.duplicateOf)) {
+          continue
+        }
+
+        const anchor = behindCopy[0] ?? legs[0]
+        copiesByLeg.set(anchor.id, [...(copiesByLeg.get(anchor.id) ?? []), copy])
+      }
+    }
+
+    return { copiesByLeg, hiddenLegs }
+  },
+
+  /** Whether a workout matches the whole of a split file, and not just one of its legs. */
+  coversAllLegs(workout: any, legs: any[]): boolean {
+    const startOf = (w: any) => new Date(w.date).getTime()
+    const startGap = Math.abs(startOf(workout) - startOf(legs[0]))
+    const gapInHours = startGap / (60 * 60 * 1000)
+    const isTimezoneShift =
+      workout.source !== 'fit_file' &&
+      gapInHours >= 0.95 &&
+      gapInHours <= 3.05 &&
+      Math.abs(gapInHours - Math.round(gapInHours)) < 5 / 60
+    if (startGap >= 10 * 60 * 1000 && !isTimezoneShift) return false
+
+    // A shifted or hand-logged time is weak evidence, so the sport must fit as well.
+    if (
+      (isTimezoneShift || workout.source === 'manual') &&
+      !/multi|triathlon|duathlon|brick/i.test(workout.type || '') &&
+      !legs.some((leg) => this.areTypesSimilar(leg.type, workout.type))
+    ) {
+      return false
+    }
+
+    // The copy may or may not include the transitions.
+    const moving = legs.reduce((sum, leg) => sum + leg.durationSec, 0)
+    const elapsed =
+      Math.max(...legs.map((leg) => startOf(leg) / 1000 + leg.durationSec)) -
+      startOf(legs[0]) / 1000
+    const shortest = Math.min(moving, elapsed)
+    const longest = Math.max(moving, elapsed)
+    const wholeGap = Math.max(shortest - workout.durationSec, workout.durationSec - longest, 0)
+    if (wholeGap > Math.max(3 * 60, longest * 0.05)) return false
+
+    return legs.every((leg) => wholeGap < Math.abs(workout.durationSec - leg.durationSec))
   },
 
   /**
@@ -503,7 +602,11 @@ export const deduplicationService = {
       'deviceName'
     ]
 
-    const duplicatesList = group.workouts.filter((w) => w.id !== group.bestWorkoutId)
+    // A copy of the whole activity would add the values of the other parts to this one.
+    const isDonor = (id: string) => !group.wholeCopyIds?.includes(id)
+    const duplicatesList = group.workouts.filter(
+      (w) => w.id !== group.bestWorkoutId && isDonor(w.id)
+    )
 
     for (const field of mergeFields) {
       // If best workout is missing this field (null, undefined, or 0 for numbers)
@@ -603,7 +706,7 @@ export const deduplicationService = {
 
         if (!existingBestStream) {
           // Find a donor that has streams
-          const donorWithStreams = duplicatesToDelete.find((w) => w.streams)
+          const donorWithStreams = duplicatesToDelete.find((w) => w.streams && isDonor(w.id))
           if (donorWithStreams) {
             logger.log(
               `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
@@ -622,7 +725,7 @@ export const deduplicationService = {
         })
         if (!existingBestStreamV2) {
           const donorV2 = await tx.workoutStreamV2.findFirst({
-            where: { workoutId: { in: group.toDelete } },
+            where: { workoutId: { in: group.toDelete.filter(isDonor) } },
             select: { id: true }
           })
           if (donorV2) {
@@ -662,6 +765,14 @@ export const deduplicationService = {
               isDuplicate: true,
               duplicateOf: group.bestWorkoutId
             }
+          })
+        }
+
+        // 6. Parts that were hidden behind a whole copy count again
+        if (group.toShow?.length) {
+          await tx.workout.updateMany({
+            where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
+            data: { isDuplicate: false, duplicateOf: null }
           })
         }
       })
