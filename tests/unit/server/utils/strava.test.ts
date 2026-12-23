@@ -1,7 +1,11 @@
 import type { Integration } from '@prisma/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
-import { fetchStravaActivityStreams, StravaStreamsError } from '../../../../server/utils/strava'
+import {
+  fetchStravaActivityDetails,
+  fetchStravaActivityStreams,
+  StravaStreamsError
+} from '../../../../server/utils/strava'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: { integration: { updateMany: vi.fn() } }
@@ -130,5 +134,23 @@ describe('Strava activity streams', () => {
     expect(error).toBeInstanceOf(AggregateError)
     expect(error.errors[0]).toMatchObject({ statusCode: 503, transient: true })
     expect(error.errors[1]).toBe(dbError)
+  })
+})
+
+describe('Strava activity details', () => {
+  it('keeps an HTML 502 body out of the exception and the log', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    fetchMock.mockResolvedValue(
+      new Response('<html><body>gateway page</body></html>', {
+        status: 502,
+        statusText: 'Bad Gateway'
+      })
+    )
+
+    await expect(fetchStravaActivityDetails(integration, 42)).rejects.toThrow(
+      new Error('Strava API error: 502 Bad Gateway')
+    )
+    expect(errorLog).toHaveBeenCalledWith('Strava API error:', '[HTML body omitted]')
+    errorLog.mockRestore()
   })
 })

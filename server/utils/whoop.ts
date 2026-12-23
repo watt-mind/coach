@@ -2,6 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { normalizeWhoopSport } from './activity-mapping'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface WhoopTokenResponse {
   access_token: string
@@ -49,14 +50,14 @@ export async function refreshWhoopToken(integration: Integration): Promise<Integ
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('Whoop token refresh failed:', errorText)
+    console.error('Whoop token refresh failed:', excerptUpstreamBody(errorText))
 
     if (response.status === 400 || response.status === 401) {
       await prisma.integration.update({
         where: { id: integration.id },
         data: {
           syncStatus: 'FAILED',
-          errorMessage: `Refresh token revoked or invalid: ${errorText}`
+          errorMessage: `Refresh token revoked or invalid (Status ${response.status})`
         }
       })
 
@@ -240,7 +241,7 @@ export async function fetchWhoopRecovery(
       console.error('[Whoop] API Error:', {
         status: response.status,
         statusText: response.statusText,
-        error: errorText
+        error: excerptUpstreamBody(errorText)
       })
       throw new Error(`Whoop API error: ${response.status} ${response.statusText}`)
     }
@@ -292,7 +293,7 @@ export async function fetchWhoopWorkouts(
       console.error('[Whoop] Workout API Error:', {
         status: response.status,
         statusText: response.statusText,
-        error: errorText
+        error: excerptUpstreamBody(errorText)
       })
       // Don't throw here, just return what we have so far or empty array to avoid blocking recovery sync
       return allWorkouts
