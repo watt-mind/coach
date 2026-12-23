@@ -23,7 +23,7 @@ vi.mock('../../../../../server/utils/db', async () => {
 vi.mock('../../../../../server/utils/stripe', () => ({
   stripe: {
     webhooks: { constructEvent: vi.fn() },
-    subscriptions: { retrieve: vi.fn() },
+    subscriptions: { retrieve: vi.fn(), list: vi.fn() },
     invoices: { list: vi.fn() },
     invoicePayments: { list: vi.fn() }
   }
@@ -123,6 +123,9 @@ beforeEach(() => {
   vi.mocked(stripe.subscriptions.retrieve).mockImplementation(
     (async (id: string) => subscriptions[id]) as any
   )
+  vi.mocked(stripe.subscriptions.list).mockImplementation((async () => ({
+    data: Object.values(subscriptions)
+  })) as any)
   vi.mocked(stripe.invoices.list).mockImplementation((async (params: any) => ({
     data: invoices
       .filter((i) => i.sub === params.subscription && (i.status ?? 'paid') === params.status)
@@ -256,6 +259,20 @@ describe('charge.refunded', () => {
     db.rows.push({ userId: 'user_coach', ...row({ externalId: 'sub_second', tier: 'SUPPORTER' }) })
     await refund('current')
     expect(tier()).toBe('SUPPORTER')
+  })
+
+  it('keeps access through a paid subscription that only Stripe knows of', async () => {
+    subscriptions.sub_second = subscription('sub_second')
+    await refund('current')
+    expect(tier()).toBe('PRO')
+    expect(db.rows.map((item) => item.status)).toEqual(['REVOKED', 'ACTIVE'])
+  })
+
+  it('does not return access of a refunded subscription when another one ends', async () => {
+    await refund('current')
+    db.rows.push({ userId: 'user_coach', ...row({ externalId: 'sub_second' }) })
+    await deliver('customer.subscription.deleted', subscription('sub_second'), now + 60)
+    expect(tier()).toBe('FREE')
   })
 
   it('returns access with the next payment, not with the renewal alone', async () => {

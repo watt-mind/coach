@@ -1,4 +1,5 @@
 import type Stripe from 'stripe'
+import type { SubscriptionTier } from '@prisma/client'
 import { prisma } from './db'
 import {
   hasOtherPaidStripeSubscription,
@@ -7,6 +8,8 @@ import {
   type StripeProviderState
 } from './stripe-subscription-sync'
 import { STRIPE_REFUNDED_STATUS, upsertProviderSubscription } from './provider-subscriptions'
+import { resolveSubscriptionTier } from './subscription-tier'
+import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 
 /** Invoice payments need Basil or later; the subscription CLI's client is older. */
 const API_VERSION = { apiVersion: '2025-12-15.clover' }
@@ -81,7 +84,81 @@ export async function applyRefundHold(
   }
 }
 
-async function endRefundedSubscription(client: Stripe, userId: string, subscriptionId: string) {
+type TierConfig = Parameters<typeof resolveSubscriptionTier>[1]
+export type StripeSubscriptionReading = { state: StripeProviderState; paymentSettled: boolean }
+
+/** What to store for each subscription that Stripe still shows as paid, except `exceptId`. */
+export async function readPaidStripeSubscriptions(
+  client: Stripe,
+  subscriptions: Stripe.Subscription[],
+  exceptId: string,
+  config: TierConfig
+): Promise<StripeSubscriptionReading[]> {
+  const readings: StripeSubscriptionReading[] = []
+  for (const subscription of subscriptions) {
+    if (subscription.id === exceptId) continue
+    if (!['active', 'trialing', 'past_due'].includes(subscription.status)) continue
+
+    let tier: SubscriptionTier
+    try {
+      tier = await resolveSubscriptionTier(subscription.items.data[0], config, client)
+    } catch (error: any) {
+      // Stripe could not be read: the caller must try again instead of ending access.
+      if (error?.type && error.type !== 'StripeInvalidRequestError') throw error
+      // The Stripe account is shared, so this can be a product of another application.
+      const row = await prisma.providerSubscription.findUnique({
+        where: { provider_externalId: { provider: 'STRIPE', externalId: subscription.id } },
+        select: { tier: true }
+      })
+      if (!row) {
+        console.error('Skipping a Stripe subscription with an unknown product', error)
+        continue
+      }
+      tier = row.tier
+    }
+    const reading = await applyRefundHold(client, toStripeProviderState(subscription, tier))
+    if (isProviderSubscriptionEntitled(reading.state)) readings.push(reading)
+  }
+  return readings
+}
+
+/**
+ * Whether the user still pays for a Stripe subscription other than `externalId`. When no stored
+ * row says so, Stripe is asked, and what it shows as paid is stored.
+ */
+export async function keepOtherPaidStripeSubscription(
+  client: Stripe,
+  userId: string,
+  customerId: string,
+  externalId: string,
+  config: TierConfig
+) {
+  if (await hasOtherPaidStripeSubscription(userId, externalId)) return true
+
+  const readAt = stripeSyncTime()
+  const { data: subscriptions } = await client.subscriptions
+    .list({ customer: customerId, limit: 100 })
+    .catch((error) => {
+      // Deleting a customer in Stripe ends all of its subscriptions.
+      if (error?.code === 'resource_missing') return { data: [] }
+      throw error
+    })
+  const paid = await readPaidStripeSubscriptions(client, subscriptions, externalId, config)
+  for (const { state, paymentSettled } of paid) {
+    await upsertProviderSubscription(
+      { userId, ...state, lastEventAt: readAt },
+      { supersede: false, paymentSettled }
+    )
+  }
+  return paid.length > 0 && hasOtherPaidStripeSubscription(userId, externalId)
+}
+
+async function endRefundedSubscription(
+  client: Stripe,
+  userId: string,
+  subscriptionId: string,
+  config: TierConfig
+) {
   const [row, user] = await Promise.all([
     prisma.providerSubscription.findUnique({
       where: { provider_externalId: { provider: 'STRIPE', externalId: subscriptionId } },
@@ -107,6 +184,13 @@ async function endRefundedSubscription(client: Stripe, userId: string, subscript
     if (['canceled', 'incomplete_expired'].includes(subscription.status)) return
     if ((await getCurrentPaymentState(client, subscriptionId)) !== 'refunded') return
 
+    const hasOtherPaid = await keepOtherPaidStripeSubscription(
+      client,
+      userId,
+      idOf(subscription.customer)!,
+      subscriptionId,
+      config
+    )
     const { stale } = await upsertProviderSubscription(
       {
         userId,
@@ -115,7 +199,7 @@ async function endRefundedSubscription(client: Stripe, userId: string, subscript
         rawStatus: STRIPE_REFUNDED_STATUS,
         lastEventAt: readAt
       },
-      { supersede: !(await hasOtherPaidStripeSubscription(userId, subscriptionId)) }
+      { supersede: !hasOtherPaid }
     )
     if (!stale) return
   }
@@ -123,7 +207,12 @@ async function endRefundedSubscription(client: Stripe, userId: string, subscript
 }
 
 /** End the plan a fully refunded charge paid for, unless another payment still covers it. */
-export async function applyChargeRefund(client: Stripe, userId: string, charge: Stripe.Charge) {
+export async function applyChargeRefund(
+  client: Stripe,
+  userId: string,
+  charge: Stripe.Charge,
+  config: TierConfig
+) {
   const paymentIntent = idOf(charge.payment_intent)
   if (!charge.refunded || !paymentIntent) return
 
@@ -142,5 +231,5 @@ export async function applyChargeRefund(client: Stripe, userId: string, charge: 
     const id = idOf(invoice.parent?.subscription_details?.subscription)
     if (id) subscriptionIds.add(id)
   }
-  for (const id of subscriptionIds) await endRefundedSubscription(client, userId, id)
+  for (const id of subscriptionIds) await endRefundedSubscription(client, userId, id, config)
 }

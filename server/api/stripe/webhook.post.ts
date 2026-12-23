@@ -12,12 +12,34 @@ import {
 } from '../../utils/provider-subscriptions'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
-import { applyChargeRefund, applyRefundHold } from '../../utils/stripe-refunds'
+import {
+  applyChargeRefund,
+  applyRefundHold,
+  keepOtherPaidStripeSubscription
+} from '../../utils/stripe-refunds'
 import {
   hasOtherPaidStripeSubscription,
   stripeSyncTime,
   toStripeProviderState
 } from '../../utils/stripe-subscription-sync'
+
+async function hasOtherPaidPlan(
+  user: { id: string; subscriptionStatus: string },
+  customerId: string,
+  subscriptionId: string
+) {
+  // Lifetime access does not depend on Stripe, and E2E runs have no Stripe account to ask.
+  if (user.subscriptionStatus === 'CONTRIBUTOR' || process.env.E2E_MODE === 'true') {
+    return hasOtherPaidStripeSubscription(user.id, subscriptionId)
+  }
+  return keepOtherPaidStripeSubscription(
+    stripe,
+    user.id,
+    customerId,
+    subscriptionId,
+    useRuntimeConfig()
+  )
+}
 
 /**
  * Handle subscription created or updated
@@ -53,7 +75,7 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
   for (const user of matchingUsers) {
     const hasOtherPaid =
       !isProviderSubscriptionEntitled(state) &&
-      (await hasOtherPaidStripeSubscription(user.id, subscriptionId))
+      (await hasOtherPaidPlan(user, customerId, subscriptionId))
 
     const result = await upsertProviderSubscription(
       {
@@ -69,6 +91,9 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
       continue
     }
     if (hasOtherPaid) {
+      if (user.subscriptionStatus !== 'CONTRIBUTOR') {
+        await releaseStripeSubscriptionId(user.id, subscriptionId)
+      }
       console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
@@ -124,7 +149,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
   const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
 
   for (const user of users) {
-    const hasOtherPaid = await hasOtherPaidStripeSubscription(user.id, subscription.id)
+    const hasOtherPaid = await hasOtherPaidPlan(user, customerId, subscription.id)
 
     // The user's tier can come from an Apple or Google plan.
     const recorded = await prisma.providerSubscription.findUnique({
@@ -311,7 +336,7 @@ export default defineEventHandler(async (event) => {
         break
 
       case 'charge.refunded':
-        await applyChargeRefund(stripe, userId, stripeEvent.data.object as Stripe.Charge)
+        await applyChargeRefund(stripe, userId, stripeEvent.data.object as Stripe.Charge, config)
         break
 
       case 'invoice.payment_failed': {

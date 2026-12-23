@@ -271,6 +271,27 @@ describe('POST /api/stripe/sync', () => {
     expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
   })
 
+  it('gives the highest tier of two paid subscriptions', async () => {
+    vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
+      item.price.id === 'price_cheap' ? 'SUPPORTER' : 'PRO'
+    )
+    const cheap = subscription('active', {
+      id: 'sub_cheap',
+      created: 1790000000,
+      items: { data: [{ current_period_end: itemEnd, price: { id: 'price_cheap' } }] }
+    })
+    db.seed({ ...user, subscriptionTier: 'SUPPORTER' }, [stripeRow({ status: 'EXPIRED' })])
+    stripeReports(cheap, subscription('active'))
+
+    await sync()
+
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'PRO',
+      stripeSubscriptionId: 'sub_cheap'
+    })
+    expect(db.rows.map((row) => row.status)).toEqual(['ACTIVE', 'ACTIVE'])
+  })
+
   it('accepts a webhook event from the same second as the sync', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: now * 1000 + 900 })
     stripeReports(subscription('active'))
@@ -397,6 +418,28 @@ describe('subscription sync CLI audit', () => {
 
     expect(db.users[0]).toMatchObject(expected)
     expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
+    expect(preview().hasMismatch).toBe(false)
+  })
+
+  it('restores a second paid subscription with a higher tier', async () => {
+    db.seed({ ...user, subscriptionTier: 'SUPPORTER' }, [
+      stripeRow({ tier: 'SUPPORTER' }),
+      stripeRow({ externalId: 'sub_other', status: 'EXPIRED' })
+    ])
+    const next = state('active', 'SUPPORTER')
+    const other = { ...state('active'), externalId: 'sub_other' }
+    const preview = () =>
+      previewStripeSubscription(db.users[0] as any, db.rows as any, next, [], [other])
+
+    const { expected, hasMismatch } = preview()
+    expect(hasMismatch).toBe(true)
+    expect(expected.subscriptionTier).toBe('PRO')
+
+    await recordStripeSubscription(user.id, next, at(now), [], false, [
+      { state: other, paymentSettled: false }
+    ])
+
+    expect(db.users[0]).toMatchObject(expected)
     expect(preview().hasMismatch).toBe(false)
   })
 
