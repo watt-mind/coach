@@ -1,0 +1,253 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { runDeleteUserAccount } from '../../../../../server/utils/services/accountDeletionService'
+
+const mocks = vi.hoisted(() => ({
+  findUser: vi.fn(),
+  deleteUser: vi.fn(),
+  list: vi.fn(),
+  retrieve: vi.fn(),
+  cancel: vi.fn(),
+  client: vi.fn(),
+  garmin: vi.fn(),
+  email: vi.fn()
+}))
+
+vi.mock('stripe', () => ({
+  default: class {
+    subscriptions = { list: mocks.list, retrieve: mocks.retrieve, cancel: mocks.cancel }
+    constructor(key: string) {
+      mocks.client(key)
+    }
+  }
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
+    integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) }
+  }
+}))
+vi.mock('../../../../../server/utils/garmin', () => ({ deRegisterGarminUser: mocks.garmin }))
+vi.mock('../../../../../server/utils/audit', () => ({ logAction: vi.fn() }))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
+vi.mock('../../../../../server/utils/services/emailDeliveryService', () => ({
+  EmailDeliveryService: { runSendEmail: mocks.email }
+}))
+
+const missing = () => Object.assign(new Error('No such subscription'), { code: 'resource_missing' })
+
+const subscription = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  status: 'active',
+  items: { data: [{ price: { id: 'price_retired', product: 'prod_pro' } }] },
+  ...overrides
+})
+const plan = (...prices: [id: string, product: string, name?: string][]) => ({
+  items: {
+    data: prices.map(([id, product, nickname]) => ({ price: { id, product, nickname } }))
+  }
+})
+
+/** What Stripe holds. Listing covers `listed`; every subscription can be read by id. */
+const stripeHas = (listed: any[], unlisted: any[] = []) => {
+  const all = [...listed, ...unlisted]
+  mocks.list.mockImplementation(async function* () {
+    yield* listed
+  })
+  mocks.retrieve.mockImplementation(async (id: string) => {
+    const found = all.find((item) => item.id === id)
+    if (!found) throw missing()
+    return found
+  })
+  mocks.cancel.mockImplementation(async (id: string) => {
+    const found = all.find((item) => item.id === id)
+    if (!found || found.status === 'canceled') throw missing()
+    return Object.assign(found, { status: 'canceled' })
+  })
+}
+const userHas = (overrides = {}) =>
+  mocks.findUser.mockResolvedValue({
+    id: 'user-1',
+    email: 'athlete@example.com',
+    name: 'Athlete',
+    stripeCustomerId: 'cus_1',
+    stripeSubscriptionId: 'sub_1',
+    providerSubscriptions: [],
+    ...overrides
+  })
+
+const run = () =>
+  runDeleteUserAccount({
+    userId: 'user-1',
+    notificationEmail: { requestedAt: '2026-01-01T00:00:00.000Z', initiatedBy: 'self' }
+  })
+const canceled = () => mocks.cancel.mock.calls.map(([id]) => id)
+
+describe('runDeleteUserAccount and Stripe', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const name of Object.keys(process.env)) {
+      if (/^(NUXT_)?STRIPE_/.test(name)) vi.stubEnv(name, '')
+    }
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test')
+    vi.stubEnv('STRIPE_PRO_PRODUCT_ID', 'prod_pro')
+    vi.stubEnv('STRIPE_SUPPORTER_MONTHLY_PRICE_ID', 'price_supporter')
+    mocks.deleteUser.mockResolvedValue({ id: 'user-1' })
+    userHas()
+    stripeHas([subscription('sub_1')])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each(['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'])(
+    'cancels a subscription that is %s before the user is deleted',
+    async (status) => {
+      stripeHas([subscription('sub_1', { status })])
+
+      await expect(run()).resolves.toEqual({ success: true, userId: 'user-1' })
+
+      expect(mocks.cancel).toHaveBeenCalledWith('sub_1', { invoice_now: false, prorate: false })
+      expect(mocks.cancel.mock.invocationCallOrder[0]!).toBeLessThan(
+        mocks.deleteUser.mock.invocationCallOrder[0]!
+      )
+      expect(mocks.garmin).toHaveBeenCalledTimes(1)
+      expect(mocks.email).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('cancels every Coach Watts subscription, stored or only listed', async () => {
+    userHas({
+      providerSubscriptions: [
+        { externalId: 'sub_1' },
+        { externalId: 'sub_other_customer' },
+        { externalId: 'user-1:STRIPE:prod_pro' }
+      ]
+    })
+    const listed = Array.from({ length: 120 }, (_, i) => subscription(`sub_${i + 1}`))
+    stripeHas(listed, [
+      subscription('sub_other_customer', plan(['price_supporter', 'prod_supporter']))
+    ])
+
+    await run()
+
+    expect(canceled()).toHaveLength(121)
+    expect(canceled()).toEqual(expect.arrayContaining(['sub_120', 'sub_other_customer']))
+    expect(mocks.list).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_1', status: 'all' })
+    )
+  })
+
+  it('leaves subscriptions alone that are not clearly for Coach Watts', async () => {
+    userHas({ stripeSubscriptionId: 'sub_named_pro' })
+    stripeHas([
+      subscription('sub_other_app', plan(['price_x', 'prod_x'])),
+      subscription('sub_named_pro', plan(['price_y', 'prod_y', 'Other App Pro'])),
+      subscription('sub_mixed', plan(['price_supporter', 'prod_supporter'], ['price_x', 'prod_x'])),
+      subscription('sub_empty', plan())
+    ])
+
+    await run()
+
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+    // The stored one is reported, so that support can look at it.
+    expect(console.error).toHaveBeenCalledTimes(1)
+    expect(console.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ subscriptionId: 'sub_named_pro' })
+    )
+  })
+
+  it.each(['list', 'retrieve', 'cancel'] as const)(
+    'keeps the user when Stripe fails to %s',
+    async (method) => {
+      userHas({ stripeSubscriptionId: 'sub_2' })
+      stripeHas([subscription('sub_1')], [subscription('sub_2')])
+      mocks[method].mockImplementation(() => {
+        throw Object.assign(new Error('Stripe unavailable'), { type: 'StripeAPIError' })
+      })
+
+      await expect(run()).rejects.toThrow('Stripe unavailable')
+
+      expect(mocks.deleteUser).not.toHaveBeenCalled()
+      expect(mocks.email).not.toHaveBeenCalled()
+    }
+  )
+
+  it('completes on a retry after a partial cancellation', async () => {
+    stripeHas([subscription('sub_1'), subscription('sub_2')])
+    const cancel = mocks.cancel.getMockImplementation()!
+    mocks.cancel.mockImplementationOnce(cancel).mockRejectedValueOnce(new Error('Timeout'))
+
+    await expect(run()).rejects.toThrow('Timeout')
+    expect(mocks.deleteUser).not.toHaveBeenCalled()
+
+    await run()
+
+    expect(canceled()).toEqual(['sub_1', 'sub_2', 'sub_2'])
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('deletes when the subscriptions are already over or gone', async () => {
+    userHas({ providerSubscriptions: [{ externalId: 'sub_gone' }] })
+    stripeHas([
+      subscription('sub_1', { status: 'canceled' }),
+      subscription('sub_2', { status: 'incomplete_expired' })
+    ])
+    await run()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+
+    // Canceled by someone else after it was listed.
+    stripeHas([subscription('sub_1')])
+    mocks.cancel.mockRejectedValue(missing())
+    await run()
+
+    // The whole customer no longer exists.
+    mocks.list.mockImplementation(() => {
+      throw missing()
+    })
+    mocks.retrieve.mockRejectedValue(missing())
+    await run()
+
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not contact Stripe for a user without Stripe data', async () => {
+    userHas({ stripeCustomerId: null, stripeSubscriptionId: null })
+
+    await run()
+
+    expect(mocks.client).not.toHaveBeenCalled()
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('deletes without a Stripe key', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', '')
+
+    await run()
+
+    expect(mocks.client).not.toHaveBeenCalled()
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the user when no plan is configured to compare a live subscription with', async () => {
+    vi.stubEnv('STRIPE_PRO_PRODUCT_ID', '')
+    vi.stubEnv('STRIPE_SUPPORTER_MONTHLY_PRICE_ID', '')
+
+    await expect(run()).rejects.toThrow('No Stripe product or price ids are configured')
+
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(mocks.deleteUser).not.toHaveBeenCalled()
+  })
+})
+
+it('tells the athlete to cancel store subscriptions in the store', () => {
+  const source = readFileSync('app/components/settings/DangerZone.vue', 'utf8')
+  const modal = source.slice(source.indexOf('isDeleteAccountModalOpen"'))
+  expect(modal).toMatch(/App Store or Google Play subscriptions: cancel those in the store/)
+})

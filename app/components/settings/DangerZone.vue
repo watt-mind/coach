@@ -592,6 +592,11 @@
         <template v-else>
           <p class="text-error font-semibold mb-2">Warning: This action is irreversible.</p>
           <p>All your data including workouts, metrics, and reports will be permanently deleted.</p>
+          <p class="mt-2">
+            A subscription you bought on the web ends immediately, without a refund. We cannot
+            cancel App Store or Google Play subscriptions: cancel those in the store, or you will
+            keep being charged.
+          </p>
         </template>
       </template>
       <template #footer>

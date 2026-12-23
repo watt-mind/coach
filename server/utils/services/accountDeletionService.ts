@@ -1,3 +1,4 @@
+import Stripe from 'stripe'
 import { prisma } from '../db'
 import { logAction } from '../audit'
 import { dispatchTask } from '../task-dispatcher'
@@ -5,6 +6,7 @@ import { registerTaskHandler } from '../task-registry'
 import { deRegisterGarminUser } from '../garmin'
 import { getEmailTemplateDefinition } from '../email-template-registry'
 import { EmailDeliveryService } from './emailDeliveryService'
+import { getPriceProductId } from '../subscription-tier'
 
 type DeletionActorType = 'self' | 'admin'
 
@@ -82,6 +84,116 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
   }
 }
 
+// Background workers have no Nuxt runtime config, so `utils/stripe` cannot be used here.
+const stripeEnv = (name: string) => process.env[`NUXT_${name}`] || process.env[name]
+
+const STRIPE_PLAN_ENV = [
+  'STRIPE_SUPPORTER_PRODUCT_ID',
+  'STRIPE_SUPPORTER_MONTHLY_PRICE_ID',
+  'STRIPE_SUPPORTER_ANNUAL_PRICE_ID',
+  'STRIPE_SUPPORTER_MONTHLY_EUR_PRICE_ID',
+  'STRIPE_SUPPORTER_ANNUAL_EUR_PRICE_ID',
+  'STRIPE_PRO_PRODUCT_ID',
+  'STRIPE_PRO_MONTHLY_PRICE_ID',
+  'STRIPE_PRO_ANNUAL_PRICE_ID',
+  'STRIPE_PRO_MONTHLY_EUR_PRICE_ID',
+  'STRIPE_PRO_ANNUAL_EUR_PRICE_ID'
+]
+
+const isMissingInStripe = (error: any) => error?.code === 'resource_missing'
+
+/**
+ * End the web subscriptions of an account that is about to be deleted. Throws when Stripe
+ * fails, because the user row is the only link to them.
+ *
+ * The Stripe account is shared with other applications and a stored id can come from a plan
+ * recognised by name, so only subscriptions to a configured product or price are canceled.
+ */
+async function cancelStripeSubscriptions(user: {
+  id: string
+  stripeCustomerId: string | null
+  stripeSubscriptionId: string | null
+  providerSubscriptions: { externalId: string }[]
+}) {
+  const storedIds = new Set(
+    [user.stripeSubscriptionId, ...user.providerSubscriptions.map((row) => row.externalId)].filter(
+      (id): id is string => Boolean(id?.startsWith('sub_'))
+    )
+  )
+  if (!user.stripeCustomerId && storedIds.size === 0) return
+
+  const secretKey = stripeEnv('STRIPE_SECRET_KEY')
+  if (!secretKey) {
+    console.warn('Stripe is not configured; subscriptions were not checked before deletion', {
+      userId: user.id,
+      subscriptionIds: [...storedIds]
+    })
+    return
+  }
+  const stripe = new Stripe(secretKey, { apiVersion: '2025-12-15.clover' as any })
+
+  const subscriptions = new Map<string, Stripe.Subscription>()
+  if (user.stripeCustomerId) {
+    try {
+      const listed = stripe.subscriptions.list({
+        customer: user.stripeCustomerId,
+        status: 'all',
+        limit: 100
+      })
+      for await (const subscription of listed) subscriptions.set(subscription.id, subscription)
+    } catch (error) {
+      if (!isMissingInStripe(error)) throw error
+    }
+  }
+  for (const id of storedIds) {
+    if (subscriptions.has(id)) continue
+    try {
+      subscriptions.set(id, await stripe.subscriptions.retrieve(id))
+    } catch (error) {
+      if (!isMissingInStripe(error)) throw error
+    }
+  }
+
+  const live = [...subscriptions.values()].filter(
+    (item) => !['canceled', 'incomplete_expired'].includes(item.status)
+  )
+  if (live.length === 0) return
+
+  const planIds = new Set(STRIPE_PLAN_ENV.map(stripeEnv).filter(Boolean))
+  if (planIds.size === 0) throw new Error('No Stripe product or price ids are configured')
+
+  for (const subscription of live) {
+    const items = subscription.items.data
+    const isCoachWatts =
+      items.length > 0 &&
+      items.every(
+        ({ price }) => planIds.has(price.id) || planIds.has(getPriceProductId(price.product) ?? '')
+      )
+    if (!isCoachWatts) {
+      if (storedIds.has(subscription.id)) {
+        console.error(
+          'Stripe subscription of a deleted account has an unknown plan; not canceled',
+          {
+            userId: user.id,
+            subscriptionId: subscription.id
+          }
+        )
+      }
+      continue
+    }
+
+    try {
+      await stripe.subscriptions.cancel(subscription.id, { invoice_now: false, prorate: false })
+    } catch (error) {
+      if (!isMissingInStripe(error)) throw error
+    }
+    console.log('Canceled Stripe subscription before account deletion', {
+      userId: user.id,
+      subscriptionId: subscription.id
+    })
+  }
+}
+
 export async function runDeleteUserAccount(payload: {
   userId: string
   notificationEmail?: {
@@ -98,13 +210,18 @@ export async function runDeleteUserAccount(payload: {
       select: {
         id: true,
         email: true,
-        name: true
+        name: true,
+        stripeCustomerId: true,
+        stripeSubscriptionId: true,
+        providerSubscriptions: { where: { provider: 'STRIPE' }, select: { externalId: true } }
       }
     })
 
     if (!user) {
       throw new Error(`User ${userId} not found`)
     }
+
+    await cancelStripeSubscriptions(user)
 
     const garminIntegration = await prisma.integration.findFirst({
       where: { userId, provider: 'garmin' }
