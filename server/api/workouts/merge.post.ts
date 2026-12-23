@@ -126,6 +126,27 @@ export default defineEventHandler(async (event) => {
         }
       })
 
+      // Merging by hand lifts an earlier separation of these activities and their copies
+      const ids = [primaryWorkout, secondaryWorkout].flatMap((w) =>
+        w.duplicateOf ? [w.id, w.duplicateOf] : [w.id]
+      )
+      const copies = await tx.workout.findMany({
+        where: {
+          userId: primaryWorkout.userId,
+          OR: [{ id: { in: ids } }, { duplicateOf: { in: ids } }]
+        },
+        select: { id: true, separatedFromIds: true }
+      })
+      const copyIds = new Set(copies.map((w) => w.id))
+      for (const copy of copies) {
+        const separatedFromIds = copy.separatedFromIds.filter((id) => !copyIds.has(id))
+        if (separatedFromIds.length === copy.separatedFromIds.length) continue
+        await tx.workout.update({
+          where: { id: copy.id },
+          data: { separatedFromIds: { set: separatedFromIds } }
+        })
+      }
+
       // Ensure primary is NOT a duplicate (in case it was previously)
       await tx.workout.update({
         where: { id: primaryWorkoutId },

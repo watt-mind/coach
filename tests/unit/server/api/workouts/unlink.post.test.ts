@@ -113,6 +113,7 @@ const workout = (id: string, plannedWorkoutId: string | null) => ({
   plannedWorkoutId,
   isDuplicate: false,
   duplicateOf: null as string | null,
+  separatedFromIds: [] as string[],
   autoLinkDisabledAt: null as Date | null,
   date: new Date('2026-03-28T12:00:00Z')
 })

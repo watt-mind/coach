@@ -65,7 +65,8 @@ async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, wor
       durationSec: true,
       isDuplicate: true,
       duplicateOf: true,
-      autoLinkDisabledAt: true
+      autoLinkDisabledAt: true,
+      separatedFromIds: true
     },
     // Groups depend on the order: use the one of the deduplication task.
     orderBy: { date: 'desc' }

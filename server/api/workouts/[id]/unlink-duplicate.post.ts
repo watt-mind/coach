@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       isDuplicate: true,
       duplicateOf: true,
+      separatedFromIds: true,
       date: true
     }
   })
@@ -71,12 +72,28 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: {
-        isDuplicate: false,
-        duplicateOf: null
-      }
+    await prisma.$transaction(async (tx) => {
+      // Remember the copies it was merged with, so that deduplication keeps them apart
+      const copies = workout.duplicateOf
+        ? await tx.workout.findMany({
+            where: {
+              userId,
+              OR: [{ id: workout.duplicateOf }, { duplicateOf: workout.duplicateOf }],
+              id: { not: workoutId }
+            },
+            select: { id: true }
+          })
+        : []
+      await tx.workout.update({
+        where: { id: workoutId },
+        data: {
+          isDuplicate: false,
+          duplicateOf: null,
+          separatedFromIds: {
+            set: [...new Set([...workout.separatedFromIds, ...copies.map((w) => w.id)])]
+          }
+        }
+      })
     })
 
     await recalculateStressAfterDate(userId, workout.date)

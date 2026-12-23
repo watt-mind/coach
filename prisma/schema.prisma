@@ -717,6 +717,8 @@ model Workout {
   plannedWorkoutId                String?
   /// Set when the athlete unlinks the activity; automatic matching skips it until a manual link.
   autoLinkDisabledAt              DateTime?
+  /// Activities the athlete separated this one from; deduplication keeps them apart.
+  separatedFromIds                String[]          @default([])
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?
