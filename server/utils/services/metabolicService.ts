@@ -2,6 +2,7 @@ import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
 import { prisma } from '../db'
+import { createUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
@@ -1996,14 +1997,15 @@ export const metabolicService = {
     const localNow = formatUserTime(new Date(), timezone)
 
     // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
-    // The nightly run is on the previous evening west of UTC: a session that has passed is no alert.
+    // Today's session that has passed is no alert.
+    const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
     const morningHardWorkout = planned.find(
       (workout) =>
         !workout.completed &&
         workout.completionStatus !== 'SKIPPED' &&
         !!workout.startTime &&
         Number(workout.startTime.split(':')[0]) < 10 &&
-        workout.startTime.padStart(5, '0') > localNow &&
+        (!isToday || workout.startTime.padStart(5, '0') > localNow) &&
         (workout.workIntensity ?? 0) >= 0.85 &&
         (workout.durationSec ?? 0) >= 45 * 60
     )
@@ -2012,19 +2014,22 @@ export const metabolicService = {
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
 
-    // One alert per athlete and day. The lock makes overlapping finalize runs take turns, so the
-    // check and the insert cannot interleave.
-    await prisma.$transaction(async (tx) => {
+    // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
+    // runs take turns, so the check and the insert cannot interleave.
+    const created = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fueling-alert:${userId}:${dateKey}`}))`
 
       const alreadyLogged = await tx.auditLog.findFirst({
         where: {
           userId,
           action: 'CRITICAL_FUELING_ALERT',
-          metadata: { path: ['date'], equals: dateKey }
+          OR: [
+            { metadata: { path: ['date'], equals: dateKey } },
+            { metadata: { path: ['workoutId'], equals: morningHardWorkout.id } }
+          ]
         }
       })
-      if (alreadyLogged) return
+      if (alreadyLogged) return false
 
       await tx.auditLog.create({
         data: {
@@ -2040,6 +2045,16 @@ export const metabolicService = {
           }
         }
       })
+      return true
+    })
+    if (!created) return
+
+    const day = isToday ? 'today' : 'tomorrow'
+    await createUserNotification(userId, {
+      title: 'Low fuel before a hard session',
+      message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day} at ${morningHardWorkout.startTime}. Eat carbohydrates before you start.`,
+      icon: 'i-heroicons-bolt',
+      link: '/nutrition'
     })
   },
 

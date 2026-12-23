@@ -5,6 +5,7 @@ import {
   waveRangeSpanDays
 } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
+import { createUserNotification } from '../../../../../server/utils/notifications'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
@@ -65,6 +66,10 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
   plannedWorkoutRepository: {
     list: vi.fn()
   }
+}))
+
+vi.mock('../../../../../server/utils/notifications', () => ({
+  createUserNotification: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
@@ -400,7 +405,9 @@ describe('metabolicService smoke coverage', () => {
       auditLog: {
         findFirst: vi.fn(
           async ({ where }: any) =>
-            alerts.find((a) => a.metadata.date === where.metadata.equals) || null
+            alerts.find((a) =>
+              where.OR.some(({ metadata }: any) => a.metadata[metadata.path[0]] === metadata.equals)
+            ) || null
         ),
         create: vi.fn(async ({ data }: any) => void alerts.push(data))
       }
@@ -415,6 +422,7 @@ describe('metabolicService smoke coverage', () => {
       vi.mocked(formatUserTime).mockReturnValue('02:10')
       alerts = []
       queue = Promise.resolve()
+      vi.mocked(createUserNotification).mockClear()
       ;(prisma as any).$transaction = vi.fn((run: any) => {
         const result = queue.then(() => run(tx))
         queue = result
@@ -491,6 +499,28 @@ describe('metabolicService smoke coverage', () => {
 
       expect(alerts).toHaveLength(1)
       expect(tx.$executeRaw).toHaveBeenCalled()
+      expect(createUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it("warns about tomorrow's early session however late it is now", async () => {
+      vi.mocked(formatUserTime).mockReturnValue('19:10')
+      planned()
+
+      await metabolicService.checkCriticalAlerts(userId, 10, new Date('2026-02-14T00:00:00Z'))
+
+      expect(createUserNotification).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ message: expect.stringContaining('tomorrow at 07:00') })
+      )
+    })
+
+    it('warns once about a workout that moves to another day', async () => {
+      planned()
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+      await metabolicService.checkCriticalAlerts(userId, 10, new Date('2026-02-14T00:00:00Z'))
+
+      expect(createUserNotification).toHaveBeenCalledTimes(1)
     })
   })
 
