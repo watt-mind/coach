@@ -438,6 +438,27 @@ describe('generateWeeklyPlan task', () => {
       expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [own[0]])
     })
 
+    it('removes the event recorded only on the publish target of a replaced workout', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { removeReplacedPlannedWorkoutsFromIntervals } =
+        await import('../../../server/utils/intervals-sync')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: compliantDays,
+        weekSummary: 's',
+        totalTSS: 100
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        where.managedBy === 'COACH_WATTS'
+          ? [{ id: 'gone', externalId: 'ai_gen_local', publishTargets: [{ externalId: '456' }] }]
+          : []) as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [
+        { id: 'gone', externalId: '456' }
+      ])
+    })
+
     it('retries once with corrective feedback when the generated week exceeds the volume budget', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis)
