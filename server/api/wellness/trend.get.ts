@@ -41,7 +41,13 @@ defineRouteMeta({
                   restingHr: { type: 'integer', nullable: true },
                   hoursSlept: { type: 'number', nullable: true },
                   sleepScore: { type: 'integer', nullable: true },
-                  recoveryScore: { type: 'integer', nullable: true }
+                  recoveryScore: { type: 'integer', nullable: true },
+                  readiness: { type: 'integer', nullable: true },
+                  weight: { type: 'number', nullable: true },
+                  spO2: { type: 'number', nullable: true },
+                  systolic: { type: 'integer', nullable: true },
+                  stress: { type: 'integer', nullable: true },
+                  mood: { type: 'integer', nullable: true }
                 }
               }
             }
@@ -101,7 +107,8 @@ export default defineEventHandler(async (event) => {
       restingHr: d.restingHr,
       hoursSlept: d.hoursSlept,
       sleepScore: d.sleepScore,
-      recoveryScore: d.recoveryScore
+      recoveryScore: d.recoveryScore,
+      spO2: d.spO2
     })
   }
 
@@ -116,7 +123,12 @@ export default defineEventHandler(async (event) => {
       hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
-      readiness: w.readiness ?? existing.readiness
+      readiness: w.readiness ?? existing.readiness,
+      weight: w.weight,
+      spO2: w.spO2 ?? existing.spO2,
+      systolic: w.systolic,
+      stress: w.stress,
+      mood: w.mood
     })
   }
 
