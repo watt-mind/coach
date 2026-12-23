@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
+import patchHandler from '../../../../../server/api/workouts/[id].patch'
+
+vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('defineRouteMeta', () => {})
+  vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context.params[key])
+  vi.stubGlobal('readValidatedBody', async (event: any, parse: any) => parse(event.body))
+  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+})
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
+}))
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: vi.fn()
+}))
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getById: vi.fn(), update: vi.fn() }
+}))
+
+const date = new Date('2026-03-10T08:00:00.000Z')
+const workout = { id: 'w', date, tss: 50, calories: 600, durationSec: 3600 }
+const patch = (body: any) => (patchHandler as any)({ context: { params: { id: 'w' } }, body })
+
+describe('fueling after a workout edit', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...workout } as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...workout, ...data }) as any
+    )
+  })
+
+  it.each([{ calories: 1200 }, { calories: 0 }, { durationSec: 5400 }, { durationSec: 0 }])(
+    'recalculates the day once for %o',
+    async (body) => {
+      await patch(body)
+
+      expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalledExactlyOnceWith(
+        'user-1',
+        date
+      )
+    }
+  )
+
+  it('leaves the plan alone for unchanged values and descriptive edits', async () => {
+    await patch({ title: 'Renamed', calories: 600, durationSec: 3600 })
+
+    expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
+  })
+
+  it('does not recalculate when nutrition tracking is off', async () => {
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+
+    await patch({ calories: 1200 })
+
+    expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
+  })
+})
