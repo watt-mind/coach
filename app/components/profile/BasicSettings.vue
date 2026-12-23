@@ -566,6 +566,7 @@
   import { countries } from '~/utils/countries'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { useTranslate } from '@tolgee/vue'
+  import { uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('profile')
@@ -583,9 +584,16 @@
   const { formatDateUTC } = useFormat()
   const { signIn } = useAuth()
 
+  const { $tolgee } = useNuxtApp()
+
   // modelValue holds weight in kg; the form shows it in the selected unit.
   function toFormProfile(profile: any) {
     const formProfile = { ...profile }
+    formProfile.uiLanguage = uiLanguageFormValue(
+      profile.uiLanguage,
+      profile.language,
+      $tolgee?.getLanguage()
+    )
     if (formProfile.weight && formProfile.weightUnits === 'Pounds') {
       formProfile.weight = Number((formProfile.weight / LBS_TO_KG).toFixed(1))
     }

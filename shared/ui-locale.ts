@@ -104,6 +104,33 @@ export function isDefaultLanguagePreference(
 }
 
 /**
+ * The UI language the settings form shows. A default preference follows the active
+ * UI locale, so that choosing English is a visible choice.
+ */
+export function uiLanguageFormValue<T extends string | null | undefined>(
+  uiLanguage: T,
+  language: string | null | undefined,
+  activeLocale: unknown
+): T | UiLocale {
+  if (!isDefaultLanguagePreference(uiLanguage, language)) return uiLanguage
+  return normalizeUiLocale(activeLocale) ?? uiLanguage
+}
+
+/** Switch the interface to a UI language the user has just saved, English included. */
+export async function applySavedUiLocale(
+  uiLanguage: unknown,
+  target: {
+    cookie: { value: string | null | undefined }
+    changeLanguage: (locale: UiLocale) => unknown
+  }
+): Promise<void> {
+  const locale = normalizeUiLocale(uiLanguage)
+  if (!locale) return
+  target.cookie.value = locale
+  await target.changeLanguage(locale)
+}
+
+/**
  * Prefer an explicit client choice, then the locale cookie, then Accept-Language.
  */
 export function resolvePreferredUiLocale(sources: {

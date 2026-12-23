@@ -5,7 +5,8 @@ import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import BasicSettings from '../../../../../app/components/profile/BasicSettings.vue'
 
-vi.mock('@tolgee/vue', () => ({
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   useTranslate: () => ({ t: (key: string) => key })
 }))
 
@@ -64,5 +65,20 @@ describe('BasicSettings imperial height', () => {
     await form.setProps({ modelValue: { ...base, height: 183 } })
     await nextTick()
     expect([vm.heightFt, vm.heightIn]).toEqual([6, 0])
+  })
+})
+
+describe('BasicSettings UI language', () => {
+  const shown = async (uiLanguage: string) => {
+    const vm = (await mountForm({ ...base, uiLanguage, language: 'English' })).vm as any
+    return vm.localProfile.uiLanguage
+  }
+
+  it('shows the active locale while the preference is the default', async () => {
+    // The Tolgee plugin does not install under the test environment
+    useNuxtApp().provide('tolgee', { getLanguage: () => 'de' })
+
+    expect(await shown('en')).toBe('de')
+    expect(await shown('fr')).toBe('fr')
   })
 })
