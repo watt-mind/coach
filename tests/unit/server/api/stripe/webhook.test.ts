@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stripe } from '../../../../../server/utils/stripe'
-import { prisma } from '../../../../../server/utils/db'
+import * as dbModule from '../../../../../server/utils/db'
 import { auditLogRepository } from '../../../../../server/utils/repositories/auditLogRepository'
 import { resolveSubscriptionTier } from '../../../../../server/utils/subscription-tier'
 import { upsertProviderSubscription } from '../../../../../server/utils/provider-subscriptions'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { trackStripeInRevenueCat } from '../../../../../server/utils/revenuecat'
 import { resolveEffectiveTier } from '../../../../../shared/effective-tier'
+import type { createSubscriptionDb } from '../../../mocks/subscription-db'
+
+const { prisma } = dbModule
+const { db } = dbModule as unknown as { db: ReturnType<typeof createSubscriptionDb> }
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -28,15 +32,11 @@ vi.mock('#app/nuxt', () => ({
   useNuxtApp: () => ({ $config: { stripeWebhookSecret: 'whsec_test_secret' } })
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
-    user: {
-      findUnique: vi.fn(),
-      findMany: vi.fn(),
-      update: vi.fn()
-    }
-  }
-}))
+vi.mock('../../../../../server/utils/db', async () => {
+  const { createSubscriptionDb } = await import('../../../mocks/subscription-db')
+  const db = createSubscriptionDb()
+  return { db, prisma: db.prisma }
+})
 
 vi.mock('../../../../../server/utils/stripe', () => ({
   stripe: {
@@ -64,9 +64,10 @@ vi.mock('../../../../../server/utils/subscription-tier', () => ({
   resolveSubscriptionTier: vi.fn(async () => 'PRO')
 }))
 
-vi.mock('../../../../../server/utils/provider-subscriptions', () => ({
-  upsertProviderSubscription: vi.fn(async () => ({ stale: false }))
-}))
+vi.mock('../../../../../server/utils/provider-subscriptions', async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return { ...actual, upsertProviderSubscription: vi.fn(actual.upsertProviderSubscription) }
+})
 
 vi.mock('../../../../../server/utils/revenuecat', () => ({
   trackStripeInRevenueCat: vi.fn()
@@ -175,17 +176,17 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     customer: customerId,
     status: 'active',
     created: 1780000000,
-    current_period_end: 1790000000,
+    current_period_end: Math.floor(Date.now() / 1000) + 86_400,
     livemode: true,
     cancel_at_period_end: false,
     items: { data: [{ price: { id: 'price_coach', product: 'prod_coach' } }] }
   }
 
-  async function deliver(type: string, object: Record<string, unknown>) {
+  async function deliver(type: string, object: Record<string, unknown>, created = 1785000000) {
     vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
       id: 'evt_ownership',
       type,
-      created: 1785000000,
+      created,
       data: { object }
     } as any)
     const handler = await getHandler()
@@ -197,10 +198,8 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     vi.stubEnv('E2E_MODE', 'false')
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
-    vi.mocked(prisma.user.findMany).mockResolvedValue([])
     vi.mocked(resolveSubscriptionTier).mockRejectedValue(new Error('Unrelated product'))
-    vi.mocked(upsertProviderSubscription).mockResolvedValue({ stale: false } as any)
+    db.seed({ id: 'user_unrelated', stripeCustomerId: 'cus_someone_else' })
   })
 
   afterEach(() => {
@@ -285,8 +284,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     'customer.subscription.updated',
     'checkout.session.completed'
   ])('continues processing %s for a Coach Watts customer', async (type) => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: user.id } as any)
-    vi.mocked(prisma.user.findMany).mockResolvedValue([user] as any)
+    db.seed({ ...user, subscriptionTier: 'FREE', subscriptionStatus: 'NONE' })
     vi.mocked(resolveSubscriptionTier).mockResolvedValue('PRO')
     vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(subscription as any)
 
@@ -298,19 +296,22 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect.objectContaining({ userId: user.id })
     )
     expect(upsertProviderSubscription).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' })
+      expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' }),
+      { supersede: true }
     )
-    expect(prisma.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: user.id },
-        data: expect.objectContaining({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
-      })
-    )
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'ACTIVE',
+      stripeSubscriptionId: subscription.id
+    })
   })
 
-  describe('subscription period end', () => {
-    const itemEnd = 1793601449
-    const rootEnd = 1790000000
+  describe('stored entitlement', () => {
+    const DAY = 86_400
+    const now = Math.floor(Date.now() / 1000)
+    const itemEnd = now + 30 * DAY
+    const rootEnd = now + 10 * DAY
+    const at = (seconds: number) => new Date(seconds * 1000)
 
     const withPeriods = (item?: number, root?: number) => ({
       ...subscription,
@@ -319,11 +320,40 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         data: [{ price: { id: 'price_coach', product: 'prod_coach' }, current_period_end: item }]
       }
     })
+    const stripeRow = (overrides = {}) => ({
+      provider: 'STRIPE',
+      externalId: 'sub_coach',
+      productId: 'prod_coach',
+      tier: 'SUPPORTER',
+      status: 'ACTIVE',
+      entitlementEnd: at(itemEnd),
+      lastEventAt: at(1784000000),
+      ...overrides
+    })
+    const storeRow = (provider = 'APPLE') => ({
+      provider,
+      externalId: 'store_1',
+      productId: 'store_pro',
+      tier: 'PRO',
+      status: 'ACTIVE',
+      entitlementEnd: at(now + 200 * DAY)
+    })
+    const storeEntitlement = {
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'ACTIVE',
+      subscriptionPeriodEnd: at(now + 200 * DAY)
+    }
+    const none = {
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null
+    }
+    const accessAt = (seconds?: number) =>
+      resolveEffectiveTier({ ...(db.users[0] as any), now: at(seconds ?? now) })
 
     beforeEach(() => {
-      vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: user.id } as any)
-      vi.mocked(prisma.user.findMany).mockResolvedValue([user] as any)
       vi.mocked(resolveSubscriptionTier).mockResolvedValue('PRO')
+      db.seed(user)
     })
 
     it.each([
@@ -332,22 +362,13 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       ['conflicting', itemEnd, rootEnd, itemEnd],
       ['absent', undefined, undefined, null]
     ])('writes the %s period to provider and user', async (_name, item, root, expected) => {
-      const periodEnd = expected ? new Date(expected * 1000) : null
-
       for (const type of ['customer.subscription.created', 'customer.subscription.updated']) {
-        vi.mocked(upsertProviderSubscription).mockClear()
-        vi.mocked(prisma.user.update).mockClear()
-
+        db.seed(user)
         await deliver(type, withPeriods(item, root))
 
-        expect(upsertProviderSubscription).toHaveBeenCalledWith(
-          expect.objectContaining({ entitlementEnd: periodEnd })
-        )
-        expect(prisma.user.update).toHaveBeenCalledWith(
-          expect.objectContaining({
-            data: expect.objectContaining({ subscriptionPeriodEnd: periodEnd })
-          })
-        )
+        const periodEnd = expected ? at(expected) : null
+        expect(db.rows[0]!.entitlementEnd).toEqual(periodEnd)
+        expect(db.users[0]!.subscriptionPeriodEnd).toEqual(periodEnd)
       }
     })
 
@@ -360,10 +381,43 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     ])('resolves a %s subscription with a future period to %s', async (status, tier) => {
       await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), status })
 
-      const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data as any
-      const provider = vi.mocked(upsertProviderSubscription).mock.calls[0]![0]
-      expect(resolveEffectiveTier({ ...data, now: new Date((itemEnd - 1) * 1000) })).toBe(tier)
-      expect(provider.entitlementEnd).toEqual(data.subscriptionPeriodEnd)
+      expect(accessAt()).toBe(tier)
+      expect(db.rows[0]!.entitlementEnd).toEqual(tier === 'FREE' ? null : at(itemEnd))
+      expect(db.users[0]).toMatchObject(
+        tier === 'FREE'
+          ? none
+          : { subscriptionStatus: 'PAST_DUE', subscriptionPeriodEnd: at(itemEnd) }
+      )
+    })
+
+    it.each(['active', 'trialing'])(
+      'reads the renewed period when a late %s event carries an ended one',
+      async (status) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
+          stripeRow({ tier: 'PRO', entitlementEnd: at(now - 60) })
+        ])
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
+
+        await deliver('customer.subscription.updated', { ...withPeriods(now - 60), status })
+
+        expect(accessAt()).toBe('PRO')
+        expect(db.rows[0]).toMatchObject({
+          entitlementEnd: at(itemEnd),
+          lastEventAt: at(1785000000)
+        })
+      }
+    )
+
+    it('leaves the plan alone when the renewed period cannot be read', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow({ tier: 'PRO' })])
+      const before = [{ ...db.users[0] }, { ...db.rows[0] }]
+      vi.mocked(stripe.subscriptions.retrieve).mockRejectedValue(new Error('Stripe unavailable'))
+
+      await expect(
+        deliver('customer.subscription.updated', withPeriods(now - 60))
+      ).rejects.toMatchObject({ statusCode: 500 })
+
+      expect([db.users[0], db.rows[0]]).toEqual(before)
     })
 
     it('keeps a scheduled cancellation paid until the item period ends', async () => {
@@ -372,12 +426,207 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         cancel_at_period_end: true
       })
 
-      const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data as any
-      expect(data.subscriptionStatus).toBe('CANCELED')
-      const tierAt = (seconds: number) =>
-        resolveEffectiveTier({ ...data, now: new Date(seconds * 1000) })
-      expect(tierAt(itemEnd - 1)).toBe('PRO')
-      expect(tierAt(itemEnd + 1)).toBe('FREE')
+      expect(db.users[0]!.subscriptionStatus).toBe('CANCELED')
+      expect(accessAt(itemEnd - 1)).toBe('PRO')
+      expect(accessAt(itemEnd + 1)).toBe('FREE')
+    })
+
+    it.each(['APPLE', 'GOOGLE'])(
+      'keeps a valid %s plan when the Stripe subscription is deleted',
+      async (provider) => {
+        db.seed({ ...user, ...storeEntitlement, stripeSubscriptionId: 'sub_coach' }, [
+          storeRow(provider),
+          stripeRow()
+        ])
+
+        await deliver('customer.subscription.deleted', subscription)
+
+        expect(db.users[0]).toMatchObject({ ...storeEntitlement, stripeSubscriptionId: null })
+        expect(db.rows[1]).toMatchObject({ status: 'EXPIRED', tier: 'SUPPORTER' })
+        expect(dispatchTask).toHaveBeenCalledWith(
+          'send-email',
+          expect.objectContaining({
+            templateKey: 'SubscriptionCanceled',
+            props: expect.objectContaining({ tier: 'SUPPORTER' })
+          })
+        )
+      }
+    )
+
+    it.each(['active', 'past_due', 'unpaid', 'incomplete'])(
+      'keeps a valid store plan when a cheaper Stripe subscription is %s',
+      async (status) => {
+        vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+        db.seed({ ...user, ...storeEntitlement }, [storeRow()])
+
+        await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), status })
+
+        expect(db.users[0]).toMatchObject({
+          ...storeEntitlement,
+          stripeSubscriptionId: 'sub_coach'
+        })
+      }
+    )
+
+    it('removes access when the only plan is deleted', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow({ tier: 'PRO' })])
+
+      await deliver('customer.subscription.deleted', subscription)
+
+      expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+    })
+
+    it.each([
+      ['customer.subscription.deleted', 'canceled'],
+      ['customer.subscription.updated', 'unpaid']
+    ])('keeps a paid subscription when %s arrives for an older one', async (type, status) => {
+      const paying = {
+        ...user,
+        stripeSubscriptionId: 'sub_new',
+        subscriptionPeriodEnd: at(itemEnd)
+      }
+      db.seed(paying, [
+        stripeRow({ status: 'EXPIRED' }),
+        stripeRow({ externalId: 'sub_new', tier: 'PRO' })
+      ])
+
+      await deliver(type, { ...withPeriods(itemEnd), status })
+
+      expect(db.users[0]).toMatchObject(paying)
+      expect(db.rows[1]!.status).toBe('ACTIVE')
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    describe('late events of a subscription that ended beside a paid one', () => {
+      const T1 = 1785000000
+      const T2 = T1 + 100
+      const paying = {
+        ...user,
+        stripeSubscriptionId: 'sub_new',
+        subscriptionPeriodEnd: at(itemEnd)
+      }
+      const newRow = stripeRow({ externalId: 'sub_new', tier: 'PRO' })
+      const oldRow = () => db.rows.find((row) => row.externalId === 'sub_coach')
+      const endings: [string, string][] = [
+        ['customer.subscription.deleted', 'canceled'],
+        ['customer.subscription.updated', 'unpaid']
+      ]
+
+      beforeEach(() => {
+        vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+      })
+
+      describe.each([
+        ['a stored row', [stripeRow({ status: 'EXPIRED' }), newRow]],
+        ['no row', [newRow]]
+      ])('with %s', (_name, rows) => {
+        it.each(endings)('keeps the paid plan after %s (%s)', async (type, status) => {
+          db.seed(paying, rows)
+
+          await deliver(type, { ...withPeriods(itemEnd), status }, T2)
+          expect(oldRow()).toMatchObject({ status: 'EXPIRED', lastEventAt: at(T2) })
+
+          await deliver('customer.subscription.updated', withPeriods(itemEnd), T1)
+
+          expect(db.users[0]).toMatchObject(paying)
+          expect(oldRow()!.status).toBe('EXPIRED')
+          expect(db.rows.find((row) => row.externalId === 'sub_new')!.status).toBe('ACTIVE')
+          expect(dispatchTask).not.toHaveBeenCalled()
+        })
+
+        it.each(endings)('stays free once both ended, first by %s (%s)', async (type, status) => {
+          db.seed(paying, rows)
+
+          await deliver(type, { ...withPeriods(itemEnd), status }, T2)
+          await deliver('customer.subscription.deleted', { ...subscription, id: 'sub_new' }, T2 + 1)
+          await deliver('customer.subscription.updated', withPeriods(itemEnd), T1)
+
+          expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+        })
+      })
+
+      it('returns access when the unpaid subscription is paid again', async () => {
+        db.seed(paying, [newRow])
+
+        await deliver(
+          'customer.subscription.updated',
+          { ...withPeriods(itemEnd), status: 'unpaid' },
+          T2
+        )
+        await deliver('customer.subscription.deleted', { ...subscription, id: 'sub_new' }, T2 + 1)
+        expect(accessAt()).toBe('FREE')
+
+        await deliver('customer.subscription.updated', withPeriods(itemEnd), T2 + 2)
+
+        expect(accessAt()).toBe('SUPPORTER')
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_coach')
+      })
+    })
+
+    it('does not count a RevenueCat copy of the deleted subscription as another plan', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
+        stripeRow({ tier: 'PRO' }),
+        stripeRow({ externalId: 'user_coach:STRIPE:prod_coach', tier: 'PRO' })
+      ])
+
+      await deliver('customer.subscription.deleted', subscription)
+
+      expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'EXPIRED'])
+    })
+
+    it.each(['customer.subscription.updated', 'customer.subscription.deleted'])(
+      'ignores a stale %s event',
+      async (type) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
+          stripeRow({ tier: 'PRO', lastEventAt: at(1786000000) })
+        ])
+        const before = { ...db.users[0] }
+
+        await deliver(type, { ...subscription, status: 'unpaid' })
+
+        expect(db.users[0]).toEqual(before)
+        expect(prisma.user.update).not.toHaveBeenCalled()
+        expect(dispatchTask).not.toHaveBeenCalled()
+      }
+    )
+
+    it.each([
+      ['customer.subscription.updated', 'unpaid'],
+      ['customer.subscription.deleted', 'canceled']
+    ])('leaves a contributor alone on %s', async (type, status) => {
+      const contributor = { ...user, subscriptionStatus: 'CONTRIBUTOR' }
+      db.seed(contributor)
+
+      await deliver(type, { ...subscription, status })
+
+      expect(db.users[0]).toMatchObject({
+        ...contributor,
+        subscriptionPeriodEnd: null,
+        stripeSubscriptionId: null
+      })
+    })
+
+    it('records the first start and sends one welcome email', async () => {
+      db.seed({ ...user, ...none, subscriptionStartedAt: null })
+
+      await deliver('customer.subscription.created', {
+        ...withPeriods(itemEnd),
+        status: 'incomplete'
+      })
+      expect(db.users[0]!.subscriptionStartedAt).toBeNull()
+      expect(dispatchTask).not.toHaveBeenCalled()
+
+      await deliver('customer.subscription.updated', withPeriods(itemEnd))
+      await deliver('customer.subscription.updated', withPeriods(itemEnd))
+
+      expect(db.users[0]!.subscriptionStartedAt).toEqual(at(subscription.created))
+      expect(dispatchTask).toHaveBeenCalledTimes(1)
+      expect(dispatchTask).toHaveBeenCalledWith(
+        'send-email',
+        expect.objectContaining({ eventKey: 'SUBSCRIPTION_STARTED_PRO' })
+      )
+      expect(trackStripeInRevenueCat).toHaveBeenCalledWith(user.id, 'sub_coach')
     })
   })
 })

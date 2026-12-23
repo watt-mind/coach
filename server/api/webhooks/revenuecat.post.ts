@@ -5,10 +5,11 @@ import { isUniqueConstraintError } from '../../utils/invite-code'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import {
   normalizeRevenueCatStatus,
+  pickStripeSubscriptionId,
   providerFromRevenueCatStore,
   providerSubscriptionExternalId,
-  resolveProviderProductTier,
-  upsertProviderSubscription
+  recordRevenueCatSubscription,
+  resolveProviderProductTier
 } from '../../utils/provider-subscriptions'
 import { reconcileRevenueCatSubscriber } from '../../utils/revenuecat'
 
@@ -177,28 +178,31 @@ export default defineEventHandler(async (h3Event) => {
       originalTransactionId: event.original_transaction_id,
       transactionId: event.transaction_id
     })
-    const result = await upsertProviderSubscription({
-      userId: user.id,
-      provider,
-      externalId,
-      productId: event.product_id,
-      tier,
-      status: eventStatus(event),
-      rawStatus: event.type,
-      entitlementEnd: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
-      autoRenew: !['CANCELLATION', 'EXPIRATION', 'SUBSCRIPTION_PAUSED'].includes(event.type),
-      environment,
-      lastEventId: event.id,
-      lastEventAt: eventAt,
-      metadata: {
-        transactionId: event.transaction_id ?? null,
-        originalTransactionId: event.original_transaction_id ?? null
-      }
-    })
+    const result = await recordRevenueCatSubscription(
+      {
+        userId: user.id,
+        provider,
+        externalId,
+        productId: event.product_id,
+        tier,
+        status: eventStatus(event),
+        rawStatus: event.type,
+        entitlementEnd: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
+        autoRenew: !['CANCELLATION', 'EXPIRATION', 'SUBSCRIPTION_PAUSED'].includes(event.type),
+        environment,
+        lastEventId: event.id,
+        lastEventAt: eventAt,
+        metadata: {
+          transactionId: event.transaction_id ?? null,
+          originalTransactionId: event.original_transaction_id ?? null
+        }
+      },
+      pickStripeSubscriptionId(event.original_transaction_id, event.transaction_id)
+    )
     await prisma.subscriptionLifecycleEvent.update({
       where: { id: claim.id },
       data: {
-        providerSubscriptionId: result.subscription.id,
+        providerSubscriptionId: result.subscription?.id,
         userId: user.id,
         provider
       }
@@ -207,7 +211,7 @@ export default defineEventHandler(async (h3Event) => {
       userId: user.id,
       action: result.stale ? 'REVENUECAT_WEBHOOK_STALE' : `REVENUECAT_WEBHOOK_${event.type}`,
       resourceType: 'SUBSCRIPTION',
-      resourceId: result.subscription.id,
+      resourceId: result.subscription?.id,
       metadata: { eventId: event.id, provider, environment }
     })
     return { received: true, stale: result.stale }
