@@ -93,7 +93,7 @@
     </div>
 
     <PublicProfileEditorRail
-      v-if="viewer?.isOwner"
+      v-if="viewer?.isOwner && editableProfile"
       v-model:profile="editableProfile"
       :open="ownerMode"
       :role="role"
@@ -161,6 +161,7 @@
   const ownerMode = computed(() => viewer.value?.isOwner && route.query.edit === '1')
   const previewMode = ref<'desktop' | 'mobile'>('desktop')
   const editableProfile = ref<any>(null)
+  let ownerDraftLoaded = false
   const saving = ref(false)
   const uploading = ref(false)
 
@@ -168,15 +169,27 @@
     [ownerMode, viewer, publicProfile],
     async () => {
       if (!ownerMode.value) {
+        ownerDraftLoaded = false
         editableProfile.value = publicProfile.value ? structuredClone(publicProfile.value) : null
         return
       }
 
       if (viewer.value?.isOwner) {
-        const response = await $fetch<any, string & {}>(privateEndpoint.value)
-        editableProfile.value = structuredClone((response as any).profile)
-        if (props.role === 'coach' && (response as any).availablePlans && data.value) {
-          ;(data.value as any).plans = (response as any).availablePlans
+        // The public copy leaves out hidden sections, so saving it would erase their content.
+        if (!ownerDraftLoaded) editableProfile.value = null
+        try {
+          const response = await $fetch<any, string & {}>(privateEndpoint.value)
+          editableProfile.value = structuredClone((response as any).profile)
+          ownerDraftLoaded = true
+          if (props.role === 'coach' && (response as any).availablePlans && data.value) {
+            ;(data.value as any).plans = (response as any).availablePlans
+          }
+        } catch (error: any) {
+          toast.add({
+            title: 'Could not load your page',
+            description: formatPublicPresenceApiError(error, 'Reload the page to edit it.'),
+            color: 'error'
+          })
         }
       }
     },
