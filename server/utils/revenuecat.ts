@@ -21,6 +21,7 @@ type RevenueCatSubscription = {
   unsubscribe_detected_at?: string | null
   billing_issues_detected_at?: string | null
   refunded_at?: string | null
+  is_sandbox?: boolean
 }
 
 type RevenueCatSubscriberResponse = {
@@ -36,6 +37,11 @@ type RevenueCatRequestOptions = {
   method?: 'POST'
   headers: Record<string, string>
   body?: Record<string, string>
+}
+
+/** RevenueCat's own flag decides; the test transaction prefix only counts when it is missing. */
+function isSandboxSubscription(item: RevenueCatSubscription) {
+  return item.is_sandbox ?? item.store_transaction_id?.startsWith('test') ?? false
 }
 
 // Lazy $fetch access (top-level $fetch breaks Nitro prerender) + cast to bypass
@@ -60,6 +66,7 @@ export async function fetchRevenueCatSubscriber(userId: string) {
 }
 
 export async function reconcileRevenueCatSubscriber(userId: string) {
+  const acceptSandbox = useRuntimeConfig().revenueCatAcceptSandbox === 'true'
   const response = await fetchRevenueCatSubscriber(userId)
   const eventAt = response.request_date ? new Date(response.request_date) : new Date()
   const seen: string[] = []
@@ -89,8 +96,11 @@ export async function reconcileRevenueCatSubscriber(userId: string) {
       storeTransactionId: item.store_transaction_id,
       stripeSubscriptionId: user?.stripeSubscriptionId
     })
-    // Always mark RC-present rows as seen so mapping failures cannot expire active subs.
+    // Always mark RC-present rows as seen, so that mapping failures and skipped sandbox
+    // purchases cannot expire active subs.
     seen.push(externalId)
+    const isSandbox = isSandboxSubscription(item)
+    if (isSandbox && !acceptSandbox) continue
     let tier
     try {
       tier = resolveProviderProductTier(productId, entitlementByProduct.get(productId))
@@ -138,9 +148,7 @@ export async function reconcileRevenueCatSubscriber(userId: string) {
             ? gracePeriodEnd
             : entitlementEnd,
         autoRenew: !item.unsubscribe_detected_at,
-        environment: (item.store_transaction_id?.startsWith('test')
-          ? 'SANDBOX'
-          : 'PRODUCTION') as SubscriptionEnvironment,
+        environment: (isSandbox ? 'SANDBOX' : 'PRODUCTION') as SubscriptionEnvironment,
         managementUrl: response.subscriber.management_url,
         lastEventAt: eventAt,
         metadata: { storeTransactionId: item.store_transaction_id ?? null }
