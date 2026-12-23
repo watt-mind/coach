@@ -117,6 +117,29 @@ describe('ResendService', () => {
       })
     })
 
+    it.each([
+      ['email.bounced', 'BOUNCE'],
+      ['email.complained', 'COMPLAINT']
+    ])('takes the address of a deleted account from %s', async (type, reason) => {
+      const deleted = { ...mockDelivery, toEmail: '' }
+      vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(deleted as any)
+
+      await ResendService.processWebhookEvent(type, { email_id: mockEmailId }, mockCreatedAt)
+      expect(prisma.emailSuppression.upsert).not.toHaveBeenCalled()
+
+      const data = { email_id: mockEmailId, to: ['gone@example.com'] }
+      await ResendService.processWebhookEvent(type, data, mockCreatedAt)
+      expect(prisma.emailSuppression.upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          create: { email: 'gone@example.com', reason, source: 'webhook' }
+        })
+      )
+      expect(prisma.emailDelivery.update).toHaveBeenLastCalledWith({
+        where: { id: mockDelivery.id },
+        data: expect.not.objectContaining({ toEmail: expect.anything() })
+      })
+    })
+
     it('should throw an error if delivery record is not found (for BullMQ retry)', async () => {
       vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(null)
 
