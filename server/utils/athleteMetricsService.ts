@@ -271,8 +271,10 @@ export const athleteMetricsService = {
       sportUpdateData.maxHr = Math.round(newValue)
       sportUpdateData.hrZones = calculateHrZones(user.lthr, Math.round(newValue))
     } else if (metric === 'THRESHOLD_PACE') {
-      sportUpdateData.thresholdPace = newValue
-      sportUpdateData.paceZones = calculatePaceZones(newValue)
+      // Recommendations carry s/km; sport settings store m/s.
+      const speed = 1000 / newValue
+      sportUpdateData.thresholdPace = speed
+      sportUpdateData.paceZones = calculatePaceZones(speed)
     }
 
     if (Object.keys(userUpdateData).length > 0) {

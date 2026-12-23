@@ -365,7 +365,7 @@ export const thresholdDetectionService = {
     const currentLthr = sportSettings?.lthr || workout.user?.lthr
     const currentFtp = sportSettings?.ftp || workout.user?.ftp
     const currentMaxHr = sportSettings?.maxHr || (workout.user as any)?.maxHr
-    const currentThresholdPace = sportSettings?.thresholdPace
+    const currentThresholdPace = sportSettings?.thresholdPace // stored as m/s
 
     // 2. Heart Rate Threshold & Max HR Detection
     if (
@@ -544,7 +544,7 @@ export const thresholdDetectionService = {
             startSec: peak20m.start_time,
             endSec: peak20m.end_time,
             ftp: currentFtp,
-            thresholdPaceSecPerKm: currentThresholdPace
+            thresholdPaceSecPerKm: currentThresholdPace ? 1000 / currentThresholdPace : null
           })
           accepted = minMet && evidence.corroborated
 
@@ -760,8 +760,8 @@ export const thresholdDetectionService = {
 
       if (peak40m && peak40mPace) {
         const detectedPacePerKm = 1000 / peak40mPace // s/km
-        const effectiveOldPace =
-          currentThresholdPace || (castWorkout.thresholdPace ? castWorkout.thresholdPace : null)
+        const oldSpeed = currentThresholdPace || castWorkout.thresholdPace // m/s
+        const effectiveOldPace = oldSpeed ? 1000 / oldSpeed : null // s/km
 
         // Two different questions, so two different tests.
         //

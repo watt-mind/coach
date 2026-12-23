@@ -235,7 +235,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 300
+      thresholdPace: 1000 / 300
     } as any)
 
     const results = await thresholdDetectionService.detectThresholdIncreases({
@@ -264,7 +264,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 300
+      thresholdPace: 1000 / 300
     } as any)
 
     // A brisk 35 minute run: fast enough to beat the stored threshold pace, but
@@ -297,7 +297,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 240
+      thresholdPace: 1000 / 240
     } as any)
 
     // 3.2 m/s over 40 minutes is 312.5 s/km, slower than the stored 240 s/km.
@@ -421,7 +421,7 @@ describe('thresholdDetectionService', () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Running',
         lthr: 170,
-        thresholdPace: 300
+        thresholdPace: 1000 / 300
       } as any)
 
       // Easy heart rate, but 250 s/km beats the stored 300 s/km by far more than
@@ -663,7 +663,7 @@ describe('thresholdDetectionService', () => {
     it('nominates one when the 20 minute peak coincides with threshold pace', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Running',
-        thresholdPace: 300
+        thresholdPace: 1000 / 300
       } as any)
 
       // 4 m/s clears the Z4 pace floor (0.95 x 3.33 m/s threshold speed). The
@@ -1265,7 +1265,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1293,7 +1293,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1320,7 +1320,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1347,7 +1347,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({

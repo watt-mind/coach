@@ -155,4 +155,29 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
       }
     })
   })
+
+  it('stores an applied threshold pace recommendation (s/km) as m/s', async () => {
+    findUniqueUserMock.mockResolvedValue({ id: 'user-1' })
+    findUniqueWorkoutMock.mockResolvedValue(null)
+
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile'
+    } as any)
+    const { calculatePaceZones } = await import('../../../../server/utils/zones')
+
+    await athleteMetricsService.applyThresholdRecommendation({
+      userId: 'user-1',
+      sourceType: 'workout',
+      metric: 'THRESHOLD_PACE',
+      history: { newValue: 250 }
+    })
+
+    expect(calculatePaceZones).toHaveBeenCalledWith(4)
+    expect(updateSportSettingsMock).toHaveBeenCalledWith({
+      where: { id: 'default-profile' },
+      data: { thresholdPace: 4, paceZones: [{ name: 'PZ1', min: 0, max: 4 }] }
+    })
+  })
 })
