@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Job } from 'bullmq'
+import { createKeyedLimiter, processMainTaskJob } from '../../../cli/worker/start'
+import { registerTaskHandler } from '../../../server/utils/task-registry'
+
+const { add } = vi.hoisted(() => ({ add: vi.fn() }))
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', vi.fn())
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getQuery', () => ({}))
+vi.stubGlobal('getRequestHeaders', () => ({}))
+vi.stubGlobal('prisma', {
+  integration: {
+    findFirst: async ({ where }: any) => ({ userId: `user-${where.externalUserId}` })
+  }
+})
+vi.mock('../../../server/utils/webhook-logger', () => ({
+  logWebhookRequest: vi.fn(async () => ({ id: 'log-1' })),
+  updateWebhookStatus: vi.fn()
+}))
+vi.mock('../../../server/utils/queue', () => ({
+  mainTaskQueue: { add },
+  webhookQueue: {},
+  pingQueue: {},
+  streamsQueue: {}
+}))
+vi.mock('../../../server/utils/task-run-events', () => ({
+  publishTaskRunUpdateEvent: vi.fn(async () => {})
+}))
+
+describe('Withings ingestion concurrency', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('caps webhook runs across users, not per user', async () => {
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'redis')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    add.mockResolvedValue({ id: 'job-1' })
+    const { default: webhook } =
+      await import('../../../server/api/integrations/withings/webhook.post')
+
+    for (let user = 1; user <= 6; user++) {
+      await (webhook as any)({
+        method: 'POST',
+        body: { userid: String(user), startdate: '1773100800', enddate: '1773187200' }
+      })
+    }
+
+    let active = 0
+    let peak = 0
+    registerTaskHandler('ingest-withings', async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      active--
+    })
+    const limiter = createKeyedLimiter()
+    await Promise.all(
+      add.mock.calls.map(([name, data], index) =>
+        processMainTaskJob(
+          { id: String(index), name, data, opts: {}, attemptsMade: 0, timestamp: 0 } as Job,
+          limiter
+        )
+      )
+    )
+
+    expect(add).toHaveBeenCalledTimes(6)
+    expect(peak).toBe(2)
+  })
+
+  it('does not admit a run that arrives while a slot is being handed over', async () => {
+    const limiter = createKeyedLimiter()
+    let active = 0
+    let peak = 0
+    const work = async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      active--
+    }
+    let late: Promise<void> | undefined
+    const first = limiter('queue', 1, work)
+    const second = limiter('queue', 1, work)
+    await first.then(() => (late = limiter('queue', 1, work)))
+    await Promise.all([second, late])
+
+    expect(peak).toBe(1)
+  })
+})

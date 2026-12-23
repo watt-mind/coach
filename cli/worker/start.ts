@@ -428,6 +428,31 @@ async function runWithDeadline<T>(
   }
 }
 
+/** Runs at most `limit` pieces of work at a time for each key, within this process. */
+export function createKeyedLimiter() {
+  const states = new Map<string, { active: number; waiters: Array<() => void> }>()
+  return async <T>(key: string | undefined, limit: number, work: () => Promise<T>) => {
+    if (!key) return work()
+
+    const state = states.get(key) || { active: 0, waiters: [] }
+    states.set(key, state)
+    // A finishing run hands its slot straight to the next waiter, so `active` does not move
+    // and a run arriving in between cannot take the same slot.
+    if (state.active >= limit) {
+      await new Promise<void>((resolve) => state.waiters.push(resolve))
+    } else {
+      state.active++
+    }
+    try {
+      return await work()
+    } finally {
+      const next = state.waiters.shift()
+      if (next) next()
+      else if (--state.active === 0) states.delete(key)
+    }
+  }
+}
+
 export async function processMainTaskJob(
   job: Job,
   runWithConcurrencyKey: <T>(
@@ -561,28 +586,7 @@ export const startCommand = new Command('start')
     const concurrency = parseInt(process.env.CW_WORKER_QUEUE_WEBHOOK_CONCURRENCY || '5')
     const streamConcurrency = parseInt(process.env.CW_WORKER_QUEUE_STREAM_CONCURRENCY || '2')
     let restartRequested = false
-    const taskConcurrencyByKey = new Map<string, { active: number; waiters: Array<() => void> }>()
-    const runWithConcurrencyKey = async <T>(
-      key: string | undefined,
-      limit: number,
-      work: () => Promise<T>
-    ) => {
-      if (!key) return work()
-
-      const state = taskConcurrencyByKey.get(key) || { active: 0, waiters: [] }
-      taskConcurrencyByKey.set(key, state)
-      if (state.active >= limit) {
-        await new Promise<void>((resolve) => state.waiters.push(resolve))
-      }
-      state.active++
-      try {
-        return await work()
-      } finally {
-        state.active--
-        state.waiters.shift()?.()
-        if (state.active === 0 && state.waiters.length === 0) taskConcurrencyByKey.delete(key)
-      }
-    }
+    const runWithConcurrencyKey = createKeyedLimiter()
 
     const requestRestart = (reason: string, error?: unknown) => {
       if (restartRequested) return

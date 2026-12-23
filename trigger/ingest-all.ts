@@ -207,7 +207,8 @@ export const ingestAllTask = task({
 
       try {
         const run = await dispatchTaskAndWait(item.taskId, item.payload, {
-          concurrencyKey: userId,
+          // Withings has an application-wide limit, which a concurrency key would split per user.
+          ...(item.taskId === 'ingest-withings' ? {} : { concurrencyKey: userId }),
           tags: [`user:${userId}`]
         })
 

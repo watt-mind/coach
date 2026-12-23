@@ -578,8 +578,8 @@
     "id": "ingest-withings",
     "maxDuration": 900,
     "queue": {
-      "name": "user-ingestion",
-      "concurrencyLimit": 5
+      "name": "withings-ingestion",
+      "concurrencyLimit": 2
     }
   },
   {

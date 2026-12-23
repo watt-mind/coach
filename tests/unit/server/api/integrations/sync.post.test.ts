@@ -193,6 +193,19 @@ describe('POST /api/integrations/sync', () => {
     )
   })
 
+  it('sends Withings to its shared queue without a per-user concurrency key', async () => {
+    const handler = await getHandler()
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'integration-withings',
+      provider: 'withings',
+      syncStatus: 'SUCCESS'
+    })
+
+    await handler({ body: { provider: 'withings' } } as any)
+
+    expect(vi.mocked(tasks.trigger).mock.calls[0]![2]).not.toHaveProperty('concurrencyKey')
+  })
+
   describe('Garmin ad-hoc pull compliance (CW-90)', () => {
     it('dispatches Garmin with the default 1-day recovery window when no override is given', async () => {
       const handler = await getHandler()
