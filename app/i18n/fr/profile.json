@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "Adaptation avancée des macros basée sur la phase d'entraînement et la tolérance.",
   "nutrition_desc_adaptive_engine_secondary": "Affiner les paramètres de nutrition adaptative et la stratégie de supplémentation.",
   "nutrition_desc_constraints": "Définissez vos préférences et exclusions alimentaires pour personnaliser la planification des repas.",
+  "nutrition_constraints_english_only": "La vérification des repas ne reconnaît que les noms d’aliments en anglais. Les repas rédigés dans d’autres langues ne sont pas vérifiés.",
   "nutrition_desc_enable": "Activer l'accompagnement nutritionnel périodisé et le suivi métabolique.",
   "nutrition_desc_fuel_calibration": "Calibrez les zones de ravitaillement pour correspondre à vos transitions d'état de glycogène.",
   "nutrition_desc_hydration": "Configurez les objectifs d'hydratation et de sodium pour l'entraînement et la compétition.",

@@ -1,3 +1,4 @@
+import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { dailyBaseWindowKey } from '../../../shared/window-keys'
 import { prisma } from '../db'
@@ -442,6 +443,8 @@ export const metabolicService = {
       include: { meals: true }
     })
 
+    const markMeal = plan?.meals?.length ? await loadMealMarker(userId) : <T>(meal: T) => meal
+
     const summary = plan?.summaryJson as unknown as NutritionPlanSummary
     const windows = Array.isArray(summary?.windows)
       ? [...(summary.windows as FuelingWindow[])]
@@ -613,7 +616,7 @@ export const metabolicService = {
         plannedCarbs,
         planMealId: lockedMeal?.id || null,
         planMealStatus: lockedMeal?.status || null,
-        lockedMeal: lockedMeal?.mealJson || null,
+        lockedMeal: markMeal(lockedMeal?.mealJson || null),
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
@@ -1721,6 +1724,7 @@ export const metabolicService = {
     )
 
     const days: any[] = []
+    let markMeal: Awaited<ReturnType<typeof loadMealMarker>> | undefined
 
     // Pass 1: Generate daily plans
     for (let i = 0; i < daysAhead; i++) {
@@ -1742,6 +1746,7 @@ export const metabolicService = {
 
       const plan = dayPlan.plan as any
       const windows = [...(plan?.windows || [])]
+      if (planRecord?.meals.length) markMeal ??= await loadMealMarker(userId)
 
       // Inject locked meals into windows
       const windowsWithLocks = windows.map((w: any) => {
@@ -1755,7 +1760,7 @@ export const metabolicService = {
           ...w,
           planMealId: lockedMeal?.id || null,
           planMealStatus: lockedMeal?.status || null,
-          lockedMeal: lockedMeal?.mealJson || null,
+          lockedMeal: lockedMeal?.mealJson ? markMeal!(lockedMeal.mealJson) : null,
           isLocked: !!lockedMeal
         }
       })

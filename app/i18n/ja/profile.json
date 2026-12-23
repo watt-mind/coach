@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "トレーニングフェーズと許容度に基づいた高度なマクロ適応。",
   "nutrition_desc_adaptive_engine_secondary": "適応型栄養パラメータとサプリメント戦略を微調整します。",
   "nutrition_desc_constraints": "食事の好みや除外事項を定義して、食事の計画をカスタマイズします。",
+  "nutrition_constraints_english_only": "食事のチェックは英語の食品名のみに対応しています。他の言語の食事はチェックされません。",
   "nutrition_desc_enable": "周期的な燃料補給ガイダンスと代謝追跡を有効にします。",
   "nutrition_desc_fuel_calibration": "グリコーゲンの状態の変化に合わせて燃料補給ゾーンを調整します。",
   "nutrition_desc_hydration": "トレーニングとレースの水分とナトリウムの目標を設定します。",

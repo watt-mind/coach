@@ -425,3 +425,44 @@ export function namesExcludedFood(texts: unknown[], values: string[]): boolean {
     return literal.length >= 3 && text.includes(literal)
   })
 }
+
+const CONSTRAINT_FIELDS = [
+  'dietaryProfile',
+  'foodAllergies',
+  'foodIntolerances',
+  'lifestyleExclusions'
+] as const
+
+/** The saved values of every constraint field, as `namesExcludedFood` takes them. */
+export function dietaryConstraintValues(settings: any): string[] {
+  return CONSTRAINT_FIELDS.flatMap((field) => {
+    const values: unknown = settings?.[field]
+    return Array.isArray(values)
+      ? values.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0
+        )
+      : []
+  })
+}
+
+/** Whether a meal's title or ingredients name an excluded food. */
+export function mealNamesExcludedFood(meal: any, values: string[]): boolean {
+  const ingredients = [meal?.ingredients, meal?.items].find(Array.isArray) || []
+
+  return namesExcludedFood(
+    [meal?.title, meal?.name, ...ingredients.map((i: any) => i?.item || i?.name)],
+    values
+  )
+}
+
+/**
+ * Sets `namesExcludedFood` on a saved meal that no longer fits, and drops an out-of-date mark.
+ * Nothing else about the meal changes.
+ */
+export function markExcludedMeal<T>(meal: T, values: string[]): T {
+  if (!meal || typeof meal !== 'object') return meal
+
+  const { namesExcludedFood: previous, ...rest } = meal as Record<string, unknown>
+  if (mealNamesExcludedFood(meal, values)) return { ...rest, namesExcludedFood: true } as T
+  return previous === undefined ? meal : (rest as T)
+}

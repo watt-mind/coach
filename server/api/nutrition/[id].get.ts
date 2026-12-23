@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { loadMealMarker } from '../../utils/nutrition/excluded-meals'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
@@ -160,6 +161,21 @@ export default defineEventHandler(async (event) => {
       statusCode: 404,
       message: 'Nutrition entry not found'
     })
+  }
+
+  // Saved plan meals inside the stored windows are checked against today's constraints
+  const storedPlan = nutrition.fuelingPlan as any
+  if (storedPlan?.windows?.some((window: any) => window.lockedMeal)) {
+    const markMeal = await loadMealMarker(userId)
+    nutrition = {
+      ...nutrition,
+      fuelingPlan: {
+        ...storedPlan,
+        windows: storedPlan.windows.map((window: any) =>
+          window.lockedMeal ? { ...window, lockedMeal: markMeal(window.lockedMeal) } : window
+        )
+      }
+    }
   }
 
   const llmUsage = nutrition.id

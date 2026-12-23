@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "Fejlett makró-adaptáció az edzési fázis és a tolerancia alapján.",
   "nutrition_desc_adaptive_engine_secondary": "Finomhangolja az adaptív táplálkozási paramétereket és az étrend-kiegészítő stratégiát.",
   "nutrition_desc_constraints": "Határozza meg az étrendi preferenciákat és kizárásokat az étkezéstervezés személyre szabásához.",
+  "nutrition_constraints_english_only": "Az étkezések ellenőrzése csak az angol élelmiszerneveket ismeri fel. A más nyelvű étkezéseket nem ellenőrizzük.",
   "nutrition_desc_enable": "Aktiválja a periodizált táplálkozási útmutatást és az anyagcsere-követést.",
   "nutrition_desc_fuel_calibration": "Kalibráld az üzemanyag-zónákat a glikogénállapot-átmeneteidhez.",
   "nutrition_desc_hydration": "Állítsa be a folyadék- és nátriumcélokat edzéshez és versenyzéshez.",
