@@ -52,15 +52,21 @@ export const athleteMetricsService = {
     if (metrics.lthr !== undefined) sportUpdateData.lthr = metrics.lthr
 
     // 3. Recalculate Zones for Default Profile
+    // Only a changed threshold rebuilds its zones, so that custom zones survive
+    // unrelated updates and re-sent values.
+    const ftpChanged = metrics.ftp != null && metrics.ftp !== user.ftp
+    const hrThresholdChanged =
+      (metrics.maxHr != null && metrics.maxHr !== user.maxHr) ||
+      (metrics.lthr != null && metrics.lthr !== user.lthr)
     const ftp = metrics.ftp ?? user.ftp
     const maxHr = metrics.maxHr ?? user.maxHr
     const lthr = metrics.lthr ?? user.lthr
 
-    if (ftp) {
+    if (ftpChanged && ftp) {
       sportUpdateData.powerZones = calculatePowerZones(ftp)
     }
 
-    if (maxHr || lthr) {
+    if (hrThresholdChanged && (maxHr || lthr)) {
       const activeLthr = lthr || (maxHr ? Math.round(maxHr * 0.9) : null)
       sportUpdateData.hrZones = calculateHrZones(activeLthr, maxHr)
     }

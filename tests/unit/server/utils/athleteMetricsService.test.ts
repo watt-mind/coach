@@ -36,6 +36,9 @@ vi.mock('../../../../server/utils/db', () => ({
     goal: {
       findMany: findManyGoalMock
     },
+    metricHistory: {
+      createMany: vi.fn()
+    },
     recommendation: {
       updateMany: updateManyMock
     }
@@ -227,4 +230,46 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
       }
     }
   )
+})
+
+describe('athleteMetricsService.updateMetrics zone recalculation', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    findManyGoalMock.mockResolvedValue([])
+    const { userRepository } = await import('../../../../server/utils/repositories/userRepository')
+    vi.mocked(userRepository.getById).mockResolvedValue({
+      id: 'user-1',
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185
+    } as any)
+    findUniqueUserMock.mockResolvedValue({ ftp: 250, lthr: 165, maxHr: 185 })
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile'
+    } as any)
+  })
+
+  async function writtenZoneKeys(metrics: Record<string, number>) {
+    await athleteMetricsService.updateMetrics('user-1', metrics)
+    const { data } = updateSportSettingsMock.mock.calls[0]![0]
+    return Object.keys(data).filter((key) => key.endsWith('Zones'))
+  }
+
+  it('leaves zones alone when no threshold is supplied', async () => {
+    expect(await writtenZoneKeys({})).toEqual([])
+  })
+
+  it('leaves zones alone when unchanged thresholds are re-sent', async () => {
+    expect(await writtenZoneKeys({ ftp: 250, lthr: 165, maxHr: 185 })).toEqual([])
+  })
+
+  it.each([
+    [{ ftp: 260 }, 'powerZones'],
+    [{ lthr: 170 }, 'hrZones'],
+    [{ maxHr: 190 }, 'hrZones']
+  ])('recalculates only the zones affected by %o', async (metrics, zones) => {
+    expect(await writtenZoneKeys(metrics)).toEqual([zones])
+  })
 })
