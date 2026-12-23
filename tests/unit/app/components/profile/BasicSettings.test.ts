@@ -1,0 +1,68 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { nextTick } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
+import BasicSettings from '../../../../../app/components/profile/BasicSettings.vue'
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: (key: string) => key })
+}))
+
+mockNuxtImport('useAuth', () => () => ({ signIn: vi.fn(), status: 'authenticated' }))
+mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+
+const base = {
+  accounts: [],
+  integrations: [],
+  dob: null,
+  weight: null,
+  weightUnits: 'Kilograms',
+  height: 175,
+  heightUnits: 'ft/in'
+}
+
+const mountForm = (modelValue: Record<string, unknown> = base) =>
+  mountSuspended(BasicSettings, {
+    shallow: true,
+    props: { modelValue, email: 'athlete@example.com' }
+  })
+
+describe('BasicSettings imperial height', () => {
+  it('shows the saved height on mount and remount without emitting', async () => {
+    for (let mount = 0; mount < 2; mount++) {
+      const form = await mountForm()
+      const vm = form.vm as any
+      expect([vm.heightFt, vm.heightIn]).toEqual([5, 9])
+      expect(vm.localProfile.height).toBe(175)
+      expect(form.emitted('update:modelValue')).toBeUndefined()
+      form.unmount()
+    }
+  })
+
+  it('keeps the other field when one is edited', async () => {
+    const vm = (await mountForm()).vm as any
+
+    vm.heightIn = 10
+    vm.syncHeightFromFtIn()
+    expect(vm.localProfile.height).toBe(178) // whole centimetres, as stored
+
+    vm.heightFt = 6
+    vm.syncHeightFromFtIn()
+    expect(vm.localProfile.height).toBe(208)
+  })
+
+  it('follows prop updates and unit changes', async () => {
+    const form = await mountForm({ ...base, heightUnits: 'cm' })
+    const vm = form.vm as any
+
+    vm.localProfile.heightUnits = 'ft/in'
+    vm.handleHeightUnitChange('ft/in')
+    expect([vm.heightFt, vm.heightIn]).toEqual([5, 9])
+
+    await form.setProps({ modelValue: { ...base, height: 183 } })
+    await nextTick()
+    expect([vm.heightFt, vm.heightIn]).toEqual([6, 0])
+  })
+})

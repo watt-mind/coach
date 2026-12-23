@@ -655,6 +655,8 @@
       heightIn.value = inches
     }
   }
+  // The prop watcher only runs on later changes; a remount needs this.
+  initializeHeightInputs()
 
   function syncHeightFromFtIn() {
     localProfile.value.height = ftInToCm(heightFt.value || 0, heightIn.value || 0)
