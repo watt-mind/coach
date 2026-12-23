@@ -35,6 +35,39 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 
 describe('deduplicationService.areDuplicates', () => {
+  describe('sessions of one FIT file', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
+    const session = (n: number, type: string, minute: number, minutes: number) => ({
+      id: `fit-${n}`,
+      source: 'fit_file',
+      externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+      title: 'tri',
+      type,
+      date: at(minute),
+      durationSec: minutes * 60
+    })
+    const bike = session(1, 'Ride', 0, 25)
+    const run = session(2, 'Run', 26, 22)
+
+    it('never match each other', () => {
+      expect(deduplicationService.areDuplicates(bike, run)).toBe(false)
+      expect(
+        deduplicationService.areDuplicates(session(1, 'Swim', 0, 8), session(2, 'Ride', 9, 20))
+      ).toBe(false)
+      expect(
+        deduplicationService.areDuplicates(bike, { ...bike, id: 'other', externalId: 'other.fit' })
+      ).toBe(true)
+    })
+
+    it('are not both absorbed by one copy from another provider', () => {
+      const garminBike = { ...bike, id: 'garmin-bike', source: 'garmin', externalId: 'g1' }
+      const groups = deduplicationService.findDuplicateGroups([garminBike, bike, run])
+      expect(groups.map((group) => group.workouts.map((w) => w.id).sort())).toEqual([
+        ['fit-1', 'garmin-bike']
+      ])
+    })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })

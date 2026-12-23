@@ -29,6 +29,15 @@ function isRecordNotFoundError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'P2025'
 }
 
+/** Sessions of one multisession FIT file (swim, bike, run) are separate workouts, however close. */
+function isSameFitFile(w1: any, w2: any): boolean {
+  if (w1.source !== 'fit_file' || w2.source !== 'fit_file') return false
+  const fileId = (w: any) => String(w.externalId || '').replace(FIT_SESSION_SUFFIX, '')
+  return w1.externalId !== w2.externalId && fileId(w1) !== '' && fileId(w1) === fileId(w2)
+}
+
+const FIT_SESSION_SUFFIX = /_session_\d+$/
+
 export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts.
@@ -48,6 +57,9 @@ export const deduplicationService = {
         if (processed.has(workouts[j].id)) continue
 
         const other = workouts[j]
+
+        // Another provider's copy can resemble two legs of one file; only the first is its match.
+        if (duplicates.some((member) => isSameFitFile(member, other))) continue
 
         if (this.areDuplicates(workout, other)) {
           duplicates.push(other)
@@ -140,6 +152,8 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
+    if (isSameFitFile(w1, w2)) return false
+
     // DEBUG: Check for specific problematic pair
     const debugIds = [
       '7f85cbdc-b95e-4d8a-83bc-b97898ca3376',

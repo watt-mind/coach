@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
       const sportDiffs: any[] = []
       const existingSettings = sportSettings
 
-      for (const newSetting of withoutDeletedSportProfiles(
+      for (const newSetting of withoutDeletedSportProfiles<any>(
         intervalsProfile.sportSettings,
         intervalsIntegration.settings
       )) {

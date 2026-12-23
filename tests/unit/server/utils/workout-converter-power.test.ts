@@ -90,7 +90,7 @@ describe('download power units', () => {
       steps: [{ type: 'Active' as const, durationSeconds: 60, power: { value: 200, units: 'w' } }]
     }
     expect(WorkoutConverter.toZWO(workout)).toContain('<FreeRide Duration="60"')
-    expect(WorkoutConverter.toMRC(workout)).toContain('0.00\t0')
+    expect(() => WorkoutConverter.toMRC(workout)).toThrow('Set your FTP')
     expect(WorkoutConverter.toERG(workout)).toContain('0.00\t200')
   })
 })

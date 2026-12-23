@@ -74,13 +74,12 @@ describe('targets without athlete thresholds', () => {
     const relative = workout({ value: 0.8, units: '%' })
     const watts = workout({ value: 200, units: 'w' })
 
-    const erg = WorkoutConverter.toERG(relative)
-    expect(erg).not.toContain('FTP =')
-    expect(erg).toContain('10.00\t0')
+    expect(() => WorkoutConverter.toERG(relative)).toThrow('Set your FTP')
+    expect(WorkoutConverter.toERG(watts)).not.toContain('FTP =')
     expect(WorkoutConverter.toERG(watts)).toContain('10.00\t200')
     expect(WorkoutConverter.toZWO(relative)).toContain('Power="0.8"')
     expect(WorkoutConverter.toZWO(watts)).toContain('<FreeRide Duration="600"')
-    expect(WorkoutConverter.toMRC(watts)).toContain('10.00\t0')
+    expect(() => WorkoutConverter.toMRC(watts)).toThrow('Set your FTP')
     expect(WorkoutConverter.toFIT(relative).length).toBeGreaterThan(0)
   })
 

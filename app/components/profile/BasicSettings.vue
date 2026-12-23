@@ -691,7 +691,7 @@
       if (!weight || newUnits === oldUnits) return
 
       let converted: number
-      if (lastConversion?.to === weight) {
+      if (lastConversion && lastConversion.to === weight) {
         converted = lastConversion.from
       } else if (newUnits === 'Pounds' && oldUnits === 'Kilograms') {
         converted = Number((weight / LBS_TO_KG).toFixed(1))

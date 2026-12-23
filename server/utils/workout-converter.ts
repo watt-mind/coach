@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
@@ -88,6 +89,22 @@ function downloadPower(power: WorkoutStep['power'], ftp: number | undefined, abs
       ? { start: convert(target.range.start ?? 0), end: convert(target.range.end ?? 0) }
       : undefined
   }
+}
+
+// ERG and MRC have no "no target" point: a 0 would tell the trainer to drop all resistance.
+function requireDownloadPower(
+  power: WorkoutStep['power'],
+  ftp: number | undefined,
+  absolute: boolean
+) {
+  const converted = downloadPower(power, ftp, absolute)
+  if (converted) return converted
+  throw createError({
+    statusCode: 422,
+    message: ftp
+      ? 'This workout uses power zones, which this format cannot express. Use ZWO or FIT instead.'
+      : 'Set your FTP to export this workout in this format.'
+  })
 }
 
 export const WorkoutConverter = {
@@ -284,8 +301,7 @@ export const WorkoutConverter = {
       const endTime = currentTime + durationMins
 
       // Safely access power
-      // The format has no "no target" point, so an inexpressible target is written as 0
-      const power = downloadPower(step.power, workout.ftp, false) || { value: 0, range: undefined }
+      const power = requireDownloadPower(step.power, workout.ftp, false)
 
       // Calculate start and end power as percentage (0-100)
       let startPercent: number
@@ -332,7 +348,7 @@ export const WorkoutConverter = {
       const endTime = currentTime + durationMins
 
       // Safely access power
-      const power = downloadPower(step.power, ftp, true) || { value: 0, range: undefined }
+      const power = requireDownloadPower(step.power, ftp, true)
 
       // Calculate start and end power in Watts
       let startWatts: number
