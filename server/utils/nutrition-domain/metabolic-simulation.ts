@@ -635,6 +635,12 @@ export function calculateEnergyTimeline(
 
   const sortedCandidates = syntheticCandidates.sort((a, b) => a.time.getTime() - b.time.getTime())
 
+  const baseSlotNames = new Set(
+    sortedCandidates
+      .filter((cand) => cand.type === 'DAILY_BASE')
+      .map((cand) => cand.slotName?.toLowerCase())
+  )
+
   sortedCandidates.forEach((cand: any, idx: number) => {
     const windowStartTime = cand.time
     const hasPassed = windowStartTime < now
@@ -655,9 +661,12 @@ export function calculateEnergyTimeline(
     const hasRealLog = actualMeals.some((m) => {
       const msBefore = windowStartTime.getTime() - m.time.getTime()
       const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS
-      // The chat stores a meal for a custom slot under snacks, with the slot's name in front.
-      const slotPrefix = `[${cand.slotName}]`.toLowerCase()
-      if (isNear && m.name?.toLowerCase().startsWith(slotPrefix)) return true
+      // The chat stores a meal for a custom slot under snacks, with the slot's name in front. It
+      // fills that slot, whenever it was eaten, and no other one.
+      const namedSlot = /^\[(.+?)\]/.exec(m.name || '')?.[1]?.toLowerCase()
+      if (namedSlot && baseSlotNames.has(namedSlot)) {
+        return cand.slotName?.toLowerCase() === namedSlot
+      }
       if (slotType && m.mealType) {
         return m.mealType === slotType && (isOnlyMainSlot || isNear)
       }

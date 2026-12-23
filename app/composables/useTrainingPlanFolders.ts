@@ -101,8 +101,6 @@ export function useTrainingPlanFolders(
     if (import.meta.server) return
 
     loading.value = true
-    // The signed-in cookie is not forwarded here on the server, so load in the browser.
-    if (import.meta.server) return
     try {
       const response = await ($fetch as any)('/api/library/plan-folders', {
         query: {
