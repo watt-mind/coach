@@ -226,7 +226,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       }
     } as any)
 
-    expect(result).toEqual({ success: true })
+    expect(result).toEqual({ success: true, idMap: {} })
     expect(prisma.$transaction).toHaveBeenCalled()
     expect(prisma.trainingBlock.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'block-attacker' } })
@@ -237,5 +237,178 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'workout-attacker' } })
     )
+  })
+
+  it('returns the database IDs of new blocks, weeks and workouts by temp ID', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.trainingBlock.create).mockResolvedValue({ id: 'block-new' } as any)
+    vi.mocked(prisma.trainingWeek.create).mockResolvedValue({ id: 'week-new' } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+
+    const result = await handler({
+      params: { id: 'plan-attacker' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'temp-block-1',
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'temp-week-1',
+                workouts: [{ ...baseBlockPayload.weeks[0].workouts[0], id: 'temp-workout-1' }]
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+    expect(result).toEqual({
+      success: true,
+      idMap: {
+        'temp-block-1': 'block-new',
+        'temp-week-1': 'week-new',
+        'temp-workout-1': 'workout-new'
+      }
+    })
+    expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
+  const plan = {
+    id: 'plan-1',
+    userId: 'coach-1',
+    blocks: [
+      {
+        id: 'block-1',
+        weeks: [
+          { id: 'week-1', workouts: [{ id: 'workout-1' }] },
+          { id: 'week-2', workouts: [{ id: 'workout-2' }] }
+        ]
+      },
+      { id: 'block-2', weeks: [{ id: 'week-3', workouts: [{ id: 'workout-3' }] }] }
+    ]
+  }
+
+  const week = (id: string, workoutIds: string[]) => ({
+    ...baseBlockPayload.weeks[0],
+    id,
+    workouts: workoutIds.map((workoutId) => ({
+      ...baseBlockPayload.weeks[0]!.workouts[0],
+      id: workoutId
+    }))
+  })
+  const block = (id: string, weeks: any[]) => ({ ...baseBlockPayload, id, weeks })
+  const save = async (blocks: any[]) =>
+    (await getHandler())({ params: { id: 'plan-1' }, body: { blocks } } as any)
+
+  const deletedIds = (model: any) =>
+    vi.mocked(model.deleteMany).mock.calls.flatMap(([args]: any) => args.where.id.in)
+  const lastUpdateOrder = (model: any) =>
+    Math.max(...vi.mocked(model.update).mock.invocationCallOrder)
+  const deleteOrder = (model: any) => vi.mocked(model.deleteMany).mock.invocationCallOrder[0]!
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(plan as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+  })
+
+  it.each([
+    [
+      'a later week',
+      'workout-1',
+      'week-2',
+      [
+        block('block-1', [week('week-1', []), week('week-2', ['workout-2', 'workout-1'])]),
+        block('block-2', [week('week-3', ['workout-3'])])
+      ]
+    ],
+    [
+      'an earlier week',
+      'workout-2',
+      'week-1',
+      [
+        block('block-1', [week('week-1', ['workout-1', 'workout-2']), week('week-2', [])]),
+        block('block-2', [week('week-3', ['workout-3'])])
+      ]
+    ],
+    [
+      'another block',
+      'workout-1',
+      'week-3',
+      [
+        block('block-1', [week('week-1', []), week('week-2', ['workout-2'])]),
+        block('block-2', [week('week-3', ['workout-3', 'workout-1'])])
+      ]
+    ]
+  ])('moves a saved workout to %s without deleting it', async (_label, id, weekId, blocks) => {
+    await save(blocks)
+
+    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+      where: { id },
+      data: expect.objectContaining({ trainingWeekId: weekId })
+    })
+    expect(prisma.plannedWorkout.create).not.toHaveBeenCalled()
+    expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('moves a workout out of a removed block before deleting the rest of it', async () => {
+    await save([block('block-2', [week('week-3', ['workout-3', 'workout-1'])])])
+
+    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+      where: { id: 'workout-1' },
+      data: expect.objectContaining({ trainingWeekId: 'week-3' })
+    })
+    expect(deletedIds(prisma.plannedWorkout)).toEqual(['workout-2'])
+    expect(deletedIds(prisma.trainingWeek)).toEqual(['week-1', 'week-2'])
+    expect(deletedIds(prisma.trainingBlock)).toEqual(['block-1'])
+
+    expect(deleteOrder(prisma.plannedWorkout)).toBeGreaterThan(
+      lastUpdateOrder(prisma.plannedWorkout)
+    )
+    expect(deleteOrder(prisma.trainingWeek)).toBeGreaterThan(deleteOrder(prisma.plannedWorkout))
+    expect(deleteOrder(prisma.trainingBlock)).toBeGreaterThan(deleteOrder(prisma.trainingWeek))
+  })
+
+  it('keeps a week that moved to another block when its old block is removed', async () => {
+    await save([block('block-2', [week('week-3', ['workout-3']), week('week-1', ['workout-1'])])])
+
+    expect(prisma.trainingWeek.update).toHaveBeenCalledWith({
+      where: { id: 'week-1' },
+      data: expect.objectContaining({ blockId: 'block-2' })
+    })
+    expect(deletedIds(prisma.trainingWeek)).toEqual(['week-2'])
+    expect(deleteOrder(prisma.trainingBlock)).toBeGreaterThan(lastUpdateOrder(prisma.trainingWeek))
+  })
+
+  it('deletes only the removed workout, scoped to this plan', async () => {
+    await save([
+      block('block-1', [week('week-1', []), week('week-2', ['workout-2'])]),
+      block('block-2', [week('week-3', ['workout-3'])])
+    ])
+
+    expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        id: { in: ['workout-1'] },
+        trainingWeek: { block: { trainingPlanId: 'plan-1' } }
+      }
+    })
+    expect(prisma.trainingWeek.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.trainingBlock.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('rejects a workout listed in two weeks before changing anything', async () => {
+    await expect(
+      save([
+        block('block-1', [week('week-1', ['workout-1']), week('week-2', ['workout-1'])]),
+        block('block-2', [week('week-3', ['workout-3'])])
+      ])
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })

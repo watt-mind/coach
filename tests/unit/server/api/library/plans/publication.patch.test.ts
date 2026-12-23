@@ -107,6 +107,15 @@ describe('plan publication team authorization', () => {
       data: [{ planId: 'plan', weekId: 'week' }]
     })
   })
+  it.each([[['new-week']], [['week', 'new-week']]])(
+    'accepts just-persisted restricted samples %j',
+    async (sampleWeekIds) => {
+      plan.blocks[0].weeks.push({ id: 'new-week' })
+      await expect(
+        handler({ ...metadata, visibility: 'PUBLIC', accessState: 'RESTRICTED', sampleWeekIds })
+      ).resolves.toMatchObject({ sampleWeekIds })
+    }
+  )
   it.each(['PRIVATE', 'PUBLIC'])('preserves %s publication', async (visibility) => {
     await expect(handler({ ...metadata, visibility })).resolves.toMatchObject({ success: true })
     expect(prisma.teamMember.findFirst).not.toHaveBeenCalled()
