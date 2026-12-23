@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
 
 defineRouteMeta({
@@ -64,7 +65,9 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const limit = query.limit ? parseInt(query.limit as string) : undefined
-  const startDate = query.startDate ? new Date(query.startDate as string) : new Date()
+  const startDate = query.startDate
+    ? new Date(query.startDate as string)
+    : getUserLocalDate(await getUserTimezone(userId))
   const endDate = query.endDate ? new Date(query.endDate as string) : undefined
   const independentOnly = query.independentOnly === 'true'
 

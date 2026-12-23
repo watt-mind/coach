@@ -1031,9 +1031,9 @@
   async function fetchDataSummary() {
     try {
       const [workouts, wellness, planned, nutrition] = await Promise.all([
-        $fetch<any, string & {}>('/api/workouts').catch((e: unknown) => {
+        $fetch<any, string & {}>('/api/workouts/count').catch((e: unknown) => {
           console.error('Workouts error:', e)
-          return []
+          return { count: 0 }
         }),
         $fetch<any, string & {}>('/api/wellness').catch((e: unknown) => {
           console.error('Wellness error:', e)
@@ -1049,7 +1049,7 @@
         })
       ])
 
-      dataSummary.value.workouts = Array.isArray(workouts) ? workouts.length : 0
+      dataSummary.value.workouts = workouts?.count || 0
       dataSummary.value.wellness = Array.isArray(wellness) ? wellness.length : 0
       dataSummary.value.plannedWorkouts = Array.isArray(planned) ? planned.length : 0
       dataSummary.value.nutrition = (nutrition as any)?.count || 0
