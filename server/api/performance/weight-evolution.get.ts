@@ -2,14 +2,15 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { userRepository } from '../../utils/repositories/userRepository'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
-import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../utils/date'
-import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
+import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
+import { bodyMetricResolver, normalizeSourceKey } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
   openAPI: {
     tags: ['Performance'],
     summary: 'Get weight evolution',
-    description: 'Returns the history of weight changes from wellness logs.',
+    description: 'Returns the history of weight changes from body measurements and wellness logs.',
     inputSchema: [
       {
         name: 'months',
@@ -56,6 +57,8 @@ defineRouteMeta({
   }
 })
 
+const toDayKey = (date: Date) => date.toISOString().slice(0, 10)
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['performance:read'])
 
@@ -78,16 +81,43 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCMonth(startDate.getUTCMonth() - months)
   }
 
-  // Fetch weight history from Wellness table
-  const weightHistory = await wellnessRepository.getForUser(user.id, {
+  // Body measurements carry the user's corrections and deletions, so they lead the history.
+  // Deleted ones are loaded too: they still shadow the Wellness row they came from.
+  const entries = await bodyMeasurementRepository.listForUser(user.id, {
+    metricKey: 'weight',
+    includeDeleted: true,
+    orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
+  })
+
+  // recordedAt is a timestamp: allow all of the local day, and anything recorded up to now.
+  const latestRecordedAt = Math.max(endDate.getTime() + 24 * 60 * 60 * 1000 - 1, Date.now())
+  const isPreferred = (source: string) =>
+    normalizeSourceKey(source) === effectiveWeight.preferredSource
+
+  // One entry per UTC day: the newest from the preferred source, otherwise the newest.
+  const entryByDay = new Map<string, (typeof entries)[number]>()
+  for (const entry of entries) {
+    if (entry.isDeleted || entry.isDuplicate || entry.value <= 0) continue
+    if (entry.recordedAt < startDate || entry.recordedAt.getTime() > latestRecordedAt) continue
+
+    const day = toDayKey(entry.recordedAt)
+    const chosen = entryByDay.get(day)
+    if (!chosen || (!isPreferred(chosen.source) && isPreferred(entry.source))) {
+      entryByDay.set(day, entry)
+    }
+  }
+
+  // Wellness only fills days without an entry
+  const wellnessHistory = await wellnessRepository.getForUser(user.id, {
     startDate,
     endDate,
     where: {
       weight: {
-        not: null
+        gt: 0
       }
     },
     select: {
+      id: true,
       date: true,
       weight: true
     },
@@ -96,22 +126,29 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // Format data points
-  const data = weightHistory.map((entry) => ({
-    date: entry.date,
-    weight: entry.weight
-  }))
+  const measuredWellnessIds = new Set(
+    entries.filter((e) => e.sourceRefType === 'wellness').map((e) => e.sourceRefId)
+  )
 
-  // Add current weight if recent history is missing or different
-  // Only if current profile weight is set
-  if (effectiveWeight.value) {
+  // Format data points
+  const data = [
+    ...wellnessHistory
+      .filter((row) => !measuredWellnessIds.has(row.id) && !entryByDay.has(toDayKey(row.date)))
+      .map((row) => ({ date: row.date, weight: row.weight! })),
+    ...[...entryByDay].map(([day, entry]) => ({
+      date: new Date(`${day}T00:00:00.000Z`),
+      weight: entry.value
+    }))
+  ].sort((a, b) => a.date.getTime() - b.date.getTime())
+
+  // The profile weight has no timestamp, so it is shown as today's value. Measured weights
+  // already appear on the day they were recorded.
+  if (effectiveWeight.source.type === 'profile' && effectiveWeight.value) {
     const lastEntry = data[data.length - 1]
     const today = getUserLocalDate(timezone)
 
     // Check if we already have an entry for today
-    const hasEntryForToday = lastEntry
-      ? formatDateUTC(new Date(lastEntry.date)) === formatDateUTC(today)
-      : false
+    const hasEntryForToday = lastEntry ? toDayKey(lastEntry.date) >= toDayKey(today) : false
 
     // If no history, or last entry is old/different (and not today), append current state
     if (!lastEntry || (lastEntry.weight !== effectiveWeight.value && !hasEntryForToday)) {
@@ -129,8 +166,8 @@ export default defineEventHandler(async (event) => {
   const firstEntry = data.length > 0 ? data[0] : null
   const startingWeight = firstEntry ? firstEntry.weight : null
 
-  const minWeight = data.length > 0 ? Math.min(...data.map((d) => d.weight!)) : null
-  const maxWeight = data.length > 0 ? Math.max(...data.map((d) => d.weight!)) : null
+  const minWeight = data.length > 0 ? Math.min(...data.map((d) => d.weight)) : null
+  const maxWeight = data.length > 0 ? Math.max(...data.map((d) => d.weight)) : null
 
   const change = startingWeight && currentWeight ? currentWeight - startingWeight : 0
 

@@ -15,7 +15,7 @@ type ResolverUser = {
   dashboardSettings?: any
 }
 
-function normalizeSourceKey(source: string | null | undefined) {
+export function normalizeSourceKey(source: string | null | undefined) {
   if (!source) return 'unknown'
   if (source === 'profile_manual' || source === 'profile_locked') return 'profile'
   if (source === 'manual_measurement' || source === 'manual' || source === 'manual_edit')
