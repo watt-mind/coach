@@ -49,4 +49,59 @@ describe('usePlanArchitect Composable', () => {
     expect(loading.value).toBe(false)
     expect(viewMode.value).toBe('board')
   })
+
+  it('appends a week to the end of a later block after a plan-wide renumber', async () => {
+    const fetchMock = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', fetchMock)
+    const { draftPlan, addBlock, addWeekToBlock, savePlan } = usePlanArchitect('plan-123')
+
+    const makeBlock = (blockNumber: number) => ({
+      id: `block-${blockNumber}`,
+      order: blockNumber,
+      weeks: [1, 2, 3, 4].map((n) => ({
+        id: `b${blockNumber}-w${n}`,
+        weekNumber: n,
+        workouts: [{ id: `b${blockNumber}-w${n}-workout`, dayIndex: 0, title: `Session ${n}` }]
+      }))
+    })
+    draftPlan.value = { id: 'plan-123', blocks: [makeBlock(1), makeBlock(2)] }
+
+    addBlock()
+    addWeekToBlock('block-2')
+
+    const [, block2, block3] = draftPlan.value.blocks
+    const newWeek = block2.weeks[4]
+    expect(block2.weeks.map((week: any) => week.id)).toEqual([
+      'b2-w1',
+      'b2-w2',
+      'b2-w3',
+      'b2-w4',
+      newWeek.id
+    ])
+    expect(newWeek.id).toMatch(/^temp-week-/)
+    expect(newWeek.focus).toBe('Week 5 focus')
+    expect(block2.weeks.map((week: any) => week.weekNumber)).toEqual([5, 6, 7, 8, 9])
+    expect(block3.weeks.map((week: any) => week.weekNumber)).toEqual([10, 11, 12, 13])
+
+    await savePlan()
+
+    const architectCall = fetchMock.mock.calls.find(
+      ([url, options]) => url.endsWith('/architect') && options?.method === 'PATCH'
+    )
+    const savedWeeks = architectCall![1].body.blocks[1].weeks
+    expect(savedWeeks.map((week: any) => [week.id, week.weekNumber])).toEqual([
+      ['b2-w1', 1],
+      ['b2-w2', 2],
+      ['b2-w3', 3],
+      ['b2-w4', 4],
+      [newWeek.id, 5]
+    ])
+    expect(savedWeeks.map((week: any) => week.workouts.map((w: any) => w.title))).toEqual([
+      ['Session 1'],
+      ['Session 2'],
+      ['Session 3'],
+      ['Session 4'],
+      []
+    ])
+  })
 })

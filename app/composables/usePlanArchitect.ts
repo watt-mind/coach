@@ -421,9 +421,11 @@ export function usePlanArchitect(planId: string) {
     const block = draftPlan.value.blocks.find((entry: any) => entry.id === blockId)
     if (!block) return
     const nextWeekNum = block.weeks.length + 1
+    // weekNumber is plan-wide after renumberPlan, so sort after the block's last week
+    const sortKey = Math.max(0, ...block.weeks.map((week: any) => week.weekNumber)) + 1
     block.weeks.push({
       id: `temp-week-${Date.now()}`,
-      weekNumber: nextWeekNum,
+      weekNumber: sortKey,
       volumeTargetMinutes: 240,
       tssTarget: 150,
       focus: `Week ${nextWeekNum} focus`,
