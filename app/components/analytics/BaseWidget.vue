@@ -178,23 +178,7 @@
   }
 
   function resolveTimeRange() {
-    let startDate = props.config.timeRange?.startDate
-    let endDate = props.config.timeRange?.endDate
-
-    if (props.config.timeRange?.type === 'rolling') {
-      const days = parseInt(props.config.timeRange.value || '30', 10)
-      const now = new Date()
-      const start = new Date()
-      start.setDate(now.getDate() - days)
-      startDate = start.toISOString()
-      endDate = now.toISOString()
-    } else if (props.config.timeRange?.type === 'ytd') {
-      const now = new Date()
-      startDate = new Date(now.getFullYear(), 0, 1).toISOString()
-      endDate = now.toISOString()
-    }
-
-    return { startDate, endDate }
+    return resolveAnalyticsTimeRange(props.config.timeRange)
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
