@@ -1,6 +1,12 @@
 @import 'tailwindcss' theme(static);
 @import '@nuxt/ui';
 
+/*
+ * `prose` styles raw HTML (v-html, the TipTap editors). Do not put it around <MDC> or
+ * <ContentRenderer>: Nuxt UI's prose components style those, and would be styled twice.
+ */
+@plugin '@tailwindcss/typography';
+
 /* Hallmark · macrostructure: Workbench · genre: atmospheric · tone: athletic
  * theme: custom green-ink · display: Oswald roman · body: Public Sans
  * nav: N9 edge-aligned · footer: Ft2 statement · enrichment: none

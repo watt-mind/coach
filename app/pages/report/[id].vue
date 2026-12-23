@@ -637,7 +637,7 @@
           <!-- Content - Markdown Fallback -->
           <UCard
             v-else-if="report.status === 'COMPLETED' && report.markdown"
-            class="prose prose-lg max-w-none"
+            class="max-w-none"
             :ui="mobileListCardUi"
           >
             <MDC :value="report.markdown" :components="{}" />

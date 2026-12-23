@@ -245,9 +245,7 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
-        <div
-          class="prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty"
-        >
+        <div class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty">
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
         </div>
         <div

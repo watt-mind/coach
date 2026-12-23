@@ -50,7 +50,7 @@
       </header>
 
       <!-- Main Body -->
-      <div class="prose dark:prose-invert max-w-none">
+      <div class="max-w-none">
         <ContentRenderer :value="page" />
       </div>
 

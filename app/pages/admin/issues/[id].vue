@@ -778,15 +778,7 @@
                           : ''
                       ]"
                     >
-                      <MDC
-                        :value="comment.content"
-                        class="prose prose-sm max-w-none"
-                        :class="
-                          comment.isAdmin && comment.type === 'MESSAGE'
-                            ? 'prose-invert'
-                            : 'dark:prose-invert'
-                        "
-                      />
+                      <MDC :value="comment.content" class="max-w-none" />
                     </div>
                     <div class="mt-1 flex items-center justify-between">
                       <div v-if="!comment.isAdmin">
