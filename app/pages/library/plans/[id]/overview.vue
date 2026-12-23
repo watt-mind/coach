@@ -797,7 +797,7 @@
         await $fetch<any, string & {}>(`/api/plans/${plan.value.id}/activate`, {
           method: 'POST',
           body: {
-            startDate: new Date(`${startDate.value}T00:00:00`).toISOString()
+            startDate: startDate.value
           }
         })
 
@@ -816,7 +816,7 @@
         {
           method: 'POST',
           body: {
-            startDate: new Date(`${startDate.value}T00:00:00`).toISOString(),
+            startDate: startDate.value,
             athleteId: selectedTargetUserId.value,
             replaceFutureWorkouts: replaceFutureWorkouts.value
           }

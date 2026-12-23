@@ -459,7 +459,7 @@
       const response = (await ($fetch as any)(`/api/plans/${selectedTemplate.value.id}/activate`, {
         method: 'POST',
         body: {
-          startDate: new Date(startDate.value + 'T00:00:00').toISOString()
+          startDate: startDate.value
         }
       })) as { planId?: string }
 
