@@ -95,6 +95,23 @@ export function buildStructureEditFields(
   }
 }
 
+/** Removes a session's executable structure, as when it becomes a rest day. */
+export function buildStructureClearFields(now = new Date()) {
+  return {
+    structuredWorkout: Prisma.JsonNull,
+    distanceMeters: null,
+    workIntensity: null,
+    lastStructureEditedAt: now,
+    lastStructureEditSource: 'AI',
+    structureHash: null,
+    structureRevision: { increment: 1 },
+    // A generation still running for the old session must not write it back.
+    generationRevision: { increment: 1 },
+    syncConflict: false,
+    pendingRemoteStructuredWorkout: Prisma.DbNull
+  }
+}
+
 export function buildStructurePublishFields(structuredWorkout: unknown, now = new Date()) {
   const structureHash = computeStructuredWorkoutHash(structuredWorkout)
   return {

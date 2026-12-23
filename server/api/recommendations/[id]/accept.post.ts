@@ -5,6 +5,8 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../../utils/intervals-sync'
 import { isIntervalsEventId } from '../../../utils/intervals'
+import { buildStructureClearFields } from '../../../utils/planned-workout-structure-sync'
+import { supersedeActiveStructureGenerationRuns } from '../../../utils/structure-generation-run'
 import { validateRecommendationAcceptanceTarget } from '../../../utils/recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../utils/planned-workout-structure-trigger'
 
@@ -125,6 +127,7 @@ export default defineEventHandler(async (event) => {
   let updatedWorkout
 
   if (targetPlannedWorkoutId) {
+    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
@@ -135,7 +138,8 @@ export default defineEventHandler(async (event) => {
         description: newDescription,
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
-        syncError: null
+        syncError: null,
+        ...(type === 'Rest' ? buildStructureClearFields() : {})
       }
     })
   } else {
