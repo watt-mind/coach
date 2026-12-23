@@ -164,6 +164,9 @@ export const GEMINI_CONNECT_TIMEOUT_MS = 10_000
 /**
  * Overall per-call timeout, in ms.
  *
+ * This is one deadline for the whole call: all `maxRetries` attempts and the waits between
+ * them share it. A caller's `timeoutMs` has to cover every attempt it allows.
+ *
  * 240s. Previously there was effectively NO bound at all on `generateObject`:
  * `trackingContext.timeoutMs` was opt-in, none of the four tasks in the incident
  * passed it, and — see the comment at the `generateObject` call — the option it fed

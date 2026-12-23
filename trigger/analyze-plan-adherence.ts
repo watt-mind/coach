@@ -62,7 +62,8 @@ const adherenceSchema = {
   required: ['overallScore', 'summary', 'deviations']
 }
 
-const PLAN_ADHERENCE_AI_TIMEOUT_MS = 60_000
+// One budget for all in-process attempts of the call, inside the task's 300s limit (CW-613).
+const PLAN_ADHERENCE_AI_TIMEOUT_MS = 180_000
 
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {

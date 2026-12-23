@@ -79,6 +79,8 @@ import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.
 
+const ATHLETE_PROFILE_AI_TIMEOUT_MS = 270_000
+
 /**
  * Local factory for the four `*_explanation_json` blocks under
  * `athleteProfileSchema.properties.athlete_scores` (CW-653).
@@ -913,11 +915,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
-        entityId: reportId
+        entityId: reportId,
+        // Two of these must fit in the task's 600s limit.
+        timeoutMs: ATHLETE_PROFILE_AI_TIMEOUT_MS
       })
 
     // The model sometimes loops inside one string and returns truncated JSON. One more attempt
-    // only: each is bounded by the 240s request timeout and both must fit in `maxDuration`.
+    // only: each is bounded by its request timeout and both must fit in `maxDuration`.
     const profileJson = await generateProfile().catch((error) => {
       if (!NoObjectGeneratedError.isInstance(error)) throw error
       logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
