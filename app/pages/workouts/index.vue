@@ -571,6 +571,7 @@
   import WorkoutRelativeEffortCard from '~/components/workouts/WorkoutRelativeEffortCard.vue'
   import WorkoutDistributionCard from '~/components/workouts/WorkoutDistributionCard.vue'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { fetchAllPages } from '~/utils/fetch-all-pages'
 
   // Register Chart.js components
   ChartJS.register(
@@ -776,19 +777,22 @@
   )
 
   // Fetch all workouts
+  let latestFetch = 0
+
   async function fetchWorkouts() {
+    const fetchId = ++latestFetch
     loading.value = true
     try {
-      // Fetch up to 1000 workouts for better history in charts
-      // The payload is now optimized (COACH-WATTS-7) so this is safe
-      const workouts = await $fetch<any, string & {}>('/api/workouts', {
-        query: {
-          limit: 1000,
-          tags: selectedWorkoutTags.value.join(',') || undefined
-        }
-      })
+      // Page through the whole history so All Time totals are complete
+      const tags = selectedWorkoutTags.value.join(',') || undefined
+      const workouts = await fetchAllPages<any>((offset, limit) =>
+        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags } })
+      )
+      // A tag change while paging starts a newer fetch; drop this stale result
+      if (fetchId !== latestFetch) return
       allWorkouts.value = workouts
     } catch (error) {
+      if (fetchId !== latestFetch) return
       console.error('Error fetching workouts:', error)
       toast.add({
         title: 'Error',
@@ -796,7 +800,7 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (fetchId === latestFetch) loading.value = false
     }
   }
 

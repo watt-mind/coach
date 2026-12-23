@@ -15,6 +15,7 @@
   import ChatSidebar from '~/components/chat/ChatSidebar.vue'
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { shouldHideAssistantBubble } from '~/utils/chat-message-state'
   import {
     CHAT_OUTGOING_QUEUE_STORAGE_KEY,
@@ -1850,17 +1851,22 @@
     return scope === 'ROOM' ? 'This chat' : 'Across chats'
   }
 
-  const loadMemoryState = async () => {
-    if (!currentRoomId.value) return
+  const memoryRequest = createLatestRequest(() => currentRoomId.value)
 
+  const loadMemoryState = async () => {
+    const roomId = currentRoomId.value
+    if (!roomId) return
+
+    const isCurrent = memoryRequest.begin()
     loadingMemoryPanel.value = true
 
     try {
       const [memoryResponse, roomMemoryResponse, settingsResponse] = await Promise.all([
         ($fetch as any)('/api/chat/memory'),
-        ($fetch as any)(`/api/chat/rooms/${currentRoomId.value}/memory`),
+        ($fetch as any)(`/api/chat/rooms/${roomId}/memory`),
         ($fetch as any)('/api/settings/ai')
       ])
+      if (!isCurrent()) return
 
       globalMemories.value = memoryResponse?.grouped?.global || []
       roomMemories.value = roomMemoryResponse?.memories || []
@@ -1874,6 +1880,7 @@
         resetMemoryDraft()
       }
     } catch (error) {
+      if (!isCurrent()) return
       console.error('[Chat] Failed to load memory state:', error)
       toast.add({
         title: 'Memory unavailable',
@@ -1881,7 +1888,7 @@
         color: 'error'
       })
     } finally {
-      loadingMemoryPanel.value = false
+      if (isCurrent()) loadingMemoryPanel.value = false
     }
   }
 
@@ -1972,14 +1979,19 @@
           content: editingMemory.value.content,
           category: editingMemory.value.category,
           scope: editingMemory.value.scope,
-          roomId: editingMemory.value.scope === 'ROOM' ? currentRoomId.value : null,
+          roomId:
+            editingMemory.value.scope === 'ROOM'
+              ? editingMemory.value.roomId || currentRoomId.value
+              : null,
           pinned: editingMemory.value.pinned,
           sensitive: editingMemory.value.sensitive
         }
       })
-      cancelEditingMemory()
+      // The user may have moved on to another memory or chat while this was saving.
+      const stillEditing = editingMemory.value?.id === editingMemoryId
+      if (stillEditing) cancelEditingMemory()
       await loadMemoryState()
-      selectedMemoryId.value = editingMemoryId
+      if (stillEditing) selectedMemoryId.value = editingMemoryId
       toast.add({
         title: 'Memory updated',
         color: 'success'
@@ -2167,6 +2179,13 @@
   })
 
   watch(currentRoomId, () => {
+    roomMemories.value = []
+    roomHistorySummary.value = ''
+    roomLastSummarizedAt.value = null
+    loadingMemoryPanel.value = false
+    if (editingMemory.value?.roomId) editingMemory.value = null
+    selectedMemoryId.value = editingMemory.value?.id || null
+
     if (isMemoryPanelOpen.value && currentRoomId.value) {
       void loadMemoryState()
     }

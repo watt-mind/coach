@@ -1,18 +1,27 @@
-import { ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 
 export function useResourceShare(
   resourceType: string,
   resourceId: Ref<string | undefined> | Ref<string | null>
 ) {
   const shareLink = ref('')
-  const generatingShareLink = ref(false)
+  const pendingIds = ref(new Set<string>())
+  const generatingShareLink = computed(() => pendingIds.value.has(resourceId.value || ''))
   const toast = useToast()
+
+  watch(
+    resourceId,
+    () => {
+      shareLink.value = ''
+    },
+    { flush: 'sync' }
+  )
 
   const generateShareLink = async (options?: { expiresIn?: number | null; forceNew?: boolean }) => {
     const id = resourceId.value
-    if (!id || generatingShareLink.value) return
+    if (!id || pendingIds.value.has(id)) return
 
-    generatingShareLink.value = true
+    pendingIds.value.add(id)
     try {
       // API expects uppercase enum values
       const normalizedType = resourceType.toUpperCase()
@@ -35,10 +44,13 @@ export function useResourceShare(
         body
       })
 
+      if (resourceId.value !== id) return
+
       shareLink.value = response.url
       return response.url
     } catch (error: any) {
       console.error('Failed to generate share link:', error)
+      if (resourceId.value !== id) return
       toast.add({
         title: 'Error',
         description: error?.data?.message || 'Failed to generate share link. Please try again.',
@@ -46,7 +58,7 @@ export function useResourceShare(
       })
       throw error
     } finally {
-      generatingShareLink.value = false
+      pendingIds.value.delete(id)
     }
   }
 

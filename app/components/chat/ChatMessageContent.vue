@@ -60,6 +60,26 @@
     return null
   }
 
+  // A later user message cancels a pending draft, as in server/utils/chat/approval-continuation.ts.
+  // One sent while the draft was still being generated does not.
+  const isDraftCancelled = computed(() => {
+    const index = props.allMessages.findIndex((msg) => msg.id === props.message.id)
+    if (index === -1) return false
+    const finishedAt = props.message.metadata?.turnFinishedAt
+    return props.allMessages
+      .slice(index + 1)
+      .some(
+        (msg) =>
+          msg.role === 'user' &&
+          !msg.metadata?.localOnly &&
+          (!finishedAt || new Date(msg.createdAt) > new Date(finishedAt))
+      )
+  })
+
+  const getApprovalCardResult = (approvalId: string) =>
+    getApprovalResult(approvalId) ??
+    (isDraftCancelled.value ? 'Cancelled by a later message.' : null)
+
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {
     if (!props.showCharts) return []
@@ -309,7 +329,7 @@
           args: (part as any).toolCall?.args || (part as any).args || (part as any).input
         }"
         :result="
-          getApprovalResult(
+          getApprovalCardResult(
             (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
           )
         "

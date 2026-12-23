@@ -131,3 +131,70 @@ describe('weekly zones local-day upper bound', () => {
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
+
+describe('weekly zones athlete-local buckets (CW-914)', () => {
+  const run = async (timezone: string, now: string, weeks: string, dates: string[]) => {
+    vi.setSystemTime(new Date(now))
+    mocks.timezone.mockResolvedValue({ timezone })
+    mocks.query = { weeks }
+    const records = dates.map((date, i) => ({ id: String(i), date: new Date(date) }))
+    mocks.workouts.mockImplementation(async (_user, options) =>
+      records.filter((w) => w.date >= options.startDate && w.date <= options.endDate)
+    )
+    const response = await handler(event)
+    const hours = Object.fromEntries(
+      response.weeks.filter((w) => w.totalDuration > 0).map((w) => [w.weekStart, w.totalDuration])
+    )
+    return { weeks: response.weeks, hours }
+  }
+
+  // Local Sunday 23:59:59.999 is already Monday in UTC.
+  const sundays = [
+    ['2026-03-02', '2026-03-02T04:59:59.999Z'],
+    ['2026-03-09', '2026-03-09T03:59:59.999Z'],
+    ['2026-10-26', '2026-10-26T03:59:59.999Z'],
+    ['2026-11-02', '2026-11-02T04:59:59.999Z']
+  ]
+  const expected = {
+    '2026-02-23': 0.1,
+    '2026-03-02': 0.1,
+    '2026-10-19': 0.1,
+    '2026-10-26': 0.1
+  }
+
+  for (const [weeks, count] of [
+    ['40', 41],
+    ['YTD', 46]
+  ] as const) {
+    it(`${weeks}: counts late Sunday workouts around both DST changes`, async () => {
+      const result = await run(
+        'America/New_York',
+        '2026-11-11T12:00:00Z',
+        weeks,
+        sundays.map(([, date]) => date!)
+      )
+
+      expect(result.hours).toEqual(expected)
+      expect(result.weeks).toHaveLength(count)
+    })
+  }
+
+  it.each([
+    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-17T04:00:00.000Z'],
+    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-16T15:00:00.000Z']
+  ])('starts the rolling range at local midnight in %s', async (timezone, now, start) => {
+    const beforeStart = new Date(new Date(start).getTime() - 1).toISOString()
+    const result = await run(timezone, now, '12', [start, beforeStart])
+
+    expect(result.weeks).toHaveLength(13)
+    expect(result.weeks[0]!.weekStart).toBe('2026-08-17')
+    expect(result.hours).toEqual({ '2026-08-17': 0.1 })
+  })
+
+  it('starts YTD on the local year east of UTC', async () => {
+    const result = await run('Asia/Tokyo', '2024-01-10T03:00:00Z', 'YTD', ['2023-12-31T15:00:00Z'])
+
+    expect(result.weeks.map((w) => w.weekStart)).toEqual(['2024-01-01', '2024-01-08'])
+    expect(result.hours).toEqual({ '2024-01-01': 0.1 })
+  })
+})

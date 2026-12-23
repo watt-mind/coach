@@ -167,6 +167,36 @@ describe('workoutStreamRepository', () => {
         })
       )
     })
+
+    // CW-1053: two writers both take the create branch and the loser hits workoutId.
+    it('retries once when a concurrent writer wins the insert', async () => {
+      workoutStreamV2.upsert.mockRejectedValueOnce(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      )
+
+      await expect(workoutStreamRepository.upsert('workout-1', { watts: [200] })).resolves.toEqual({
+        id: 'stream-1'
+      })
+
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
+      const { update } = workoutStreamV2.upsert.mock.calls[1]![0]
+      expect(update.watts).toEqual([200])
+      expect(update).not.toHaveProperty('heartrate')
+    })
+
+    it('does not retry other errors, and retries a P2002 only once', async () => {
+      workoutStreamV2.upsert.mockRejectedValueOnce(new Error('connection lost'))
+      await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toThrow(
+        'connection lost'
+      )
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(1)
+
+      workoutStreamV2.upsert.mockClear()
+      const conflict = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      workoutStreamV2.upsert.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict)
+      await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toBe(conflict)
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('findManyByWorkoutIds', () => {

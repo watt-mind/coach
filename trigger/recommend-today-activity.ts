@@ -1038,6 +1038,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
+    // The planned workout may have been deleted while the model ran (CW-1062)
+    const linkedWorkout = primaryPlannedWorkout?.id
+      ? await prisma.plannedWorkout.findFirst({
+          where: { id: primaryPlannedWorkout.id, userId },
+          select: { id: true }
+        })
+      : null
+    const plannedWorkoutLink = linkedWorkout ? { connect: { id: linkedWorkout.id } } : undefined
+
     // Update or create the recommendation
     let recommendation
     if (recommendationId) {
@@ -1060,9 +1069,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           primaryPlannedWorkout,
           plannedWorkouts
         ) as any,
-        plannedWorkout: primaryPlannedWorkout?.id
-          ? { connect: { id: primaryPlannedWorkout.id } }
-          : undefined,
+        plannedWorkout: plannedWorkoutLink,
         status: 'COMPLETED',
         modelVersion: 'gemini-2.0-flash-exp'
       })
@@ -1079,9 +1086,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           primaryPlannedWorkout,
           plannedWorkouts
         ) as any,
-        plannedWorkout: primaryPlannedWorkout?.id
-          ? { connect: { id: primaryPlannedWorkout.id } }
-          : undefined,
+        plannedWorkout: plannedWorkoutLink,
         status: 'COMPLETED',
         modelVersion: 'gemini-2.0-flash-exp'
       })

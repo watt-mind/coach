@@ -259,7 +259,13 @@ export const generateCustomReportTask = task({
       })
 
       if (workouts.length === 0 && nutrition.length === 0) {
-        throw new Error('No data available for analysis')
+        // An empty range is expected, so no throw: it would be retried and reported.
+        logger.warn('No data available for custom report', { userId, reportId })
+        await prisma.report.update({
+          where: { id: reportId },
+          data: { status: 'FAILED' }
+        })
+        return { success: false, reportId, userId, reason: 'NO_DATA' }
       }
 
       // Build custom prompt based on config

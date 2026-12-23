@@ -1072,13 +1072,23 @@ export const workoutStreamRepository = {
     enforceNoNullStreamElements(writeData, workoutId)
     enforceNoNullStreamElements(updateData, workoutId)
 
-    return (prisma as any).workoutStreamV2.upsert({
-      where: { workoutId },
-      create: {
-        workout: { connect: { id: workoutId } },
-        ...writeData
-      },
-      update: { ...updateData, updatedAt: new Date() }
-    })
+    const write = () =>
+      (prisma as any).workoutStreamV2.upsert({
+        where: { workoutId },
+        create: {
+          workout: { connect: { id: workoutId } },
+          ...writeData
+        },
+        update: { ...updateData, updatedAt: new Date() }
+      })
+
+    // This upsert is not a native ON CONFLICT, so a concurrent writer can win the
+    // insert. Retrying once updates its row (CW-1053).
+    try {
+      return await write()
+    } catch (error: any) {
+      if (error?.code !== 'P2002') throw error
+      return write()
+    }
   }
 }

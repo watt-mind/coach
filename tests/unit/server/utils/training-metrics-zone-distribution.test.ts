@@ -11,6 +11,9 @@ vi.mock('../../../../server/utils/db', () => ({
     workoutStream: {
       findMany: vi.fn()
     },
+    workoutStreamV2: {
+      findMany: vi.fn()
+    },
     workout: {
       findMany: vi.fn()
     }
@@ -27,6 +30,8 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
 describe('calculateZoneDistribution sport profile selection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([])
   })
 
   it('uses the matching sport profile when all workouts are the same sport', async () => {
@@ -92,5 +97,59 @@ describe('calculateZoneDistribution sport profile selection', () => {
     expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
     expect(result.hr?.zones[0]?.name).toBe('Default Z1')
     expect(result.power?.zones[0]?.name).toBe('Default Z1')
+  })
+})
+
+describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
+  const zones = [
+    { name: 'Z1', min: 0, max: 100 },
+    { name: 'Z2', min: 101, max: 200 }
+  ]
+  const samples = { time: [0, 1, 2, 3], heartrate: [90, 90, 90, 150], watts: [90, 150, 150, 150] }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([{ id: 'w1', type: 'Run' }] as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: zones,
+      powerZones: zones
+    } as any)
+  })
+
+  const percentages = async (ids: string[]) => {
+    const result = await calculateZoneDistribution(ids, 'user-1')
+    return {
+      hr: result.hr?.zones.map((z) => z.percentage),
+      power: result.power?.zones.map((z) => z.percentage)
+    }
+  }
+
+  it('reads a workout stored only in V2', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', ...samples }
+    ])
+
+    expect(await percentages(['w1'])).toEqual({ hr: [75, 25], power: [25, 75] })
+  })
+
+  it('reads a workout stored only in V1', async () => {
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+      { workoutId: 'w1', ...samples }
+    ] as any)
+
+    expect(await percentages(['w1'])).toEqual({ hr: [75, 25], power: [25, 75] })
+  })
+
+  it('combines V1 and V2 workouts in one selection', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', hrZoneTimes: [30, 10, 0, 0, 0] }
+    ])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+      { workoutId: 'w2', hrZoneTimes: [0, 40, 0, 0, 0] }
+    ] as any)
+
+    expect((await percentages(['w1', 'w2'])).hr).toEqual([37.5, 62.5])
   })
 })
