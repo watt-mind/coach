@@ -6,6 +6,9 @@ import { runDeleteUserAccount } from '../../../../../server/utils/services/accou
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   deleteUser: vi.fn(),
+  redactUsage: vi.fn(),
+  transaction: vi.fn(),
+  lockUser: vi.fn(),
   list: vi.fn(),
   retrieve: vi.fn(),
   cancel: vi.fn(),
@@ -27,7 +30,10 @@ vi.mock('stripe', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
-    integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) }
+    integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
+    llmUsage: { updateMany: mocks.redactUsage },
+    $queryRaw: mocks.lockUser,
+    $transaction: mocks.transaction
   }
 }))
 vi.mock('../../../../../server/utils/garmin', () => ({ deRegisterGarminUser: mocks.garmin }))
@@ -100,6 +106,7 @@ describe('runDeleteUserAccount and Stripe', () => {
     vi.stubEnv('STRIPE_PRO_PRODUCT_ID', 'prod_pro')
     vi.stubEnv('STRIPE_SUPPORTER_MONTHLY_PRICE_ID', 'price_supporter')
     mocks.deleteUser.mockResolvedValue({ id: 'user-1' })
+    mocks.transaction.mockImplementation((steps) => Promise.all(steps))
     mocks.sessions.mockResolvedValue({ data: [] })
     userHas()
     stripeHas([subscription('sub_1')])
@@ -258,6 +265,43 @@ describe('runDeleteUserAccount and Stripe', () => {
 
     expect(mocks.cancel).not.toHaveBeenCalled()
     expect(mocks.deleteUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('runDeleteUserAccount and AI usage', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    userHas({ stripeCustomerId: null, stripeSubscriptionId: null })
+  })
+
+  it('clears the content in one transaction with the deletion', async () => {
+    const steps = ['lock', 'redact', 'delete']
+    mocks.lockUser.mockReturnValue(steps[0])
+    mocks.redactUsage.mockReturnValue(steps[1])
+    mocks.deleteUser.mockReturnValue(steps[2])
+
+    await run()
+
+    expect(mocks.transaction).toHaveBeenCalledExactlyOnceWith(steps)
+    expect(mocks.redactUsage).toHaveBeenCalledExactlyOnceWith({
+      where: { userId: 'user-1' },
+      data: {
+        promptFull: null,
+        responseFull: null,
+        promptPreview: null,
+        responsePreview: null,
+        errorMessage: null,
+        feedbackText: null,
+        entityId: null,
+        turnId: null
+      }
+    })
+  })
+
+  it('fails the deletion when the transaction is rolled back', async () => {
+    mocks.transaction.mockRejectedValue(new Error('rolled back'))
+    await expect(run()).rejects.toThrow('rolled back')
   })
 })
 
