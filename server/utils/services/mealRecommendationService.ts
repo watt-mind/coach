@@ -3,6 +3,7 @@ import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
 import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
+import { namesExcludedFood } from '../nutrition/dietary-constraints'
 
 export interface MealRecommendationOptions {
   scope: 'MEAL' | 'DAY'
@@ -104,27 +105,29 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
  * catalog templates and model output are checked here rather than trusted.
  */
 function violatesConstraints(option: any, constraints: any): boolean {
-  const banned: string[] = [
-    ...toUpperStringArray(constraints?.foodAllergies),
-    ...toUpperStringArray(constraints?.foodIntolerances),
-    ...toUpperStringArray(constraints?.lifestyleExclusions)
-  ]
-    .map((entry) => entry.replace(/[_-]+/g, ' ').trim())
-    .filter((entry) => entry.length >= 3)
+  const ingredients = Array.isArray(option?.ingredients) ? option.ingredients : []
 
-  if (banned.length === 0) return false
+  return namesExcludedFood(
+    [option?.title, ...ingredients.map((i: any) => i?.item || i?.name)],
+    [
+      ...toStringArray(constraints?.dietaryProfile),
+      ...toStringArray(constraints?.foodAllergies),
+      ...toStringArray(constraints?.foodIntolerances),
+      ...toStringArray(constraints?.lifestyleExclusions)
+    ]
+  )
+}
 
-  const haystack = [
-    option?.title,
-    ...(Array.isArray(option?.ingredients) ? option.ingredients : []).map(
-      (i: any) => i?.item || i?.name
+/** Drops suggested swaps that would bring an excluded food back into an accepted meal. */
+function withSafeSubstitutions(option: any, constraints: any) {
+  if (!Array.isArray(option?.substitutions)) return option
+
+  return {
+    ...option,
+    substitutions: option.substitutions.filter(
+      (entry: unknown) => !violatesConstraints({ title: entry }, constraints)
     )
-  ]
-    .filter((entry) => typeof entry === 'string')
-    .join(' ')
-    .toUpperCase()
-
-  return banned.some((term) => haystack.includes(term))
+  }
 }
 
 const MACRO_KEYS = ['carbs', 'protein', 'fat', 'kcal'] as const
@@ -613,7 +616,7 @@ GUIDELINES:
 6. Meal titles must be plain dish names only.
    - Do NOT include list labels or prefixes such as "Option 1:", "Option 2 -", "Daily Base:", "Meal 1:", or equivalents in any language.
 7. Use "items" for ingredient rows and keep them suitable for a future grocery list aggregation flow.
-8. No ingredient may contain anything listed under Allergies, Intolerances or Exclusions.
+8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions.
 ${repairNote ? `\nCORRECTION REQUIRED: ${repairNote}\n` : ''}
 Return the options in a structured JSON format.`
 
@@ -641,6 +644,7 @@ Return the options in a structured JSON format.`
         .map((option) => normalizeOptionShape(option))
         .filter((option) => !violatesConstraints(option, constraints))
         .filter((option) => !missesTarget(option, targetCarbs))
+        .map((option) => withSafeSubstitutions(option, constraints))
 
     try {
       let accepted = screen(await requestOptions())
@@ -650,6 +654,7 @@ Return the options in a structured JSON format.`
         accepted = screen(
           await requestOptions(
             `The previous response was rejected. Every option must avoid ${joinOrNone([
+              ...toStringArray(constraints.dietaryProfile),
               ...toStringArray(constraints.foodAllergies),
               ...toStringArray(constraints.foodIntolerances),
               ...toStringArray(constraints.lifestyleExclusions)

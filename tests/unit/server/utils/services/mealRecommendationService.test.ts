@@ -407,6 +407,33 @@ describe('mealRecommendationService', () => {
       expect(result.options[0].title).toBe('Jam Toast')
     })
 
+    it('drops the same plural allergy value from AI meals and their substitutions', async () => {
+      const meal = (title: string, item: string, substitutions: string[] = []) => ({
+        title,
+        items: [{ item, quantity: 30, unit: 'g', isScalable: true }],
+        totals: { carbs: 60, protein: 10, fat: 12, kcal: 400 },
+        substitutions
+      })
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        options: [
+          meal('Satay Noodles', 'Peanut Sauce'),
+          meal('Jam Toast', 'Strawberry Jam', ['Peanut butter', 'Honey'])
+        ]
+      } as any)
+
+      const result: any = await mealRecommendationService.generateLlmRecommendation(
+        userId,
+        date,
+        { ...baseContext, constraints: { ...baseContext.constraints, foodAllergies: ['PEANUTS'] } },
+        'MEAL',
+        'PRE_WORKOUT',
+        { carbs: 60 }
+      )
+
+      expect(result.options.map((option: any) => option.title)).toEqual(['Jam Toast'])
+      expect(result.options[0].substitutions).toEqual(['Honey'])
+    })
+
     it('rejects options whose carbohydrate misses the target badly', async () => {
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({
         options: [
