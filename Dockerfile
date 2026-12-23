@@ -159,11 +159,9 @@ EOS
 # Stage 2: Build the application
 FROM base AS builder
 ARG COMMIT_SHA
-ARG SENTRY_AUTH_TOKEN
 ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ENV COMMIT_SHA=${COMMIT_SHA}
-ENV SENTRY_AUTH_TOKEN=${SENTRY_AUTH_TOKEN}
 ENV SENTRY_ORG=${SENTRY_ORG}
 ENV SENTRY_PROJECT=${SENTRY_PROJECT}
 # Nuxt evaluates its Sentry module configuration during `pnpm build`.
@@ -174,7 +172,12 @@ COPY . .
 # Typecheck is NOT run here: the CI workflow (.github/workflows/ci.yml) runs it on a
 # GitHub-hosted runner and gates the deploy job, so it fails minutes earlier and we
 # don't pay for it twice per push. Run `pnpm typecheck` locally before building by hand.
-RUN NODE_OPTIONS=--max-old-space-size=8192 pnpm build
+#
+# SENTRY_AUTH_TOKEN is a build secret, not an ARG or ENV: those are stored in the
+# image history and in the registry cache. It exists only while this command runs.
+# Without it the build still succeeds and just skips the source map upload.
+RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
+  NODE_OPTIONS=--max-old-space-size=8192 pnpm build
 
 # Stage 3: Production image
 FROM base AS runner

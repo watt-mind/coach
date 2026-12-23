@@ -94,9 +94,12 @@ jobs:
           sbom: false
           build-args: |
             COMMIT_SHA=${{ github.sha }}
-            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
             SENTRY_ORG=watt-mind
             SENTRY_PROJECT=coach-watts-web
+          # A secret mount, not a build-arg: build-args end up in the image history
+          # and in the registry cache.
+          secrets: |
+            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
