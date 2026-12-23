@@ -38,6 +38,7 @@
       :open="coachingStore.hasPendingActAsRequest"
       :title="t('act_as_confirm_title', { name: pendingName })"
       :description="t('act_as_confirm_description', { name: pendingName })"
+      :content="{ onOpenAutoFocus: focusCancel }"
       @update:open="
         (open) => {
           if (!open) coachingStore.cancelActingAs()
@@ -63,6 +64,7 @@
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton
+            ref="cancelButton"
             color="neutral"
             variant="ghost"
             :label="t('act_as_confirm_cancel')"
@@ -88,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+  import type { ComponentPublicInstance } from 'vue'
   import { useTranslate } from '@tolgee/vue'
 
   const { t: tCommon } = useTranslate('common')
@@ -97,4 +100,11 @@
   const impersonationMeta = useCookie('auth.impersonation_meta')
 
   const pendingName = computed(() => coachingStore.pendingActAs?.userName ?? '')
+
+  const cancelButton = useTemplateRef<ComponentPublicInstance>('cancelButton')
+
+  function focusCancel(event: Event) {
+    event.preventDefault()
+    cancelButton.value?.$el.focus()
+  }
 </script>
