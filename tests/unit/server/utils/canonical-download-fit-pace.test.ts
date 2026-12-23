@@ -76,8 +76,8 @@ describe('FIT download targets', () => {
     expect(fit.workout.sport).toBe('cycling')
     expect(fit.workout_step).toMatchObject({
       target_type: 'power',
-      custom_target_value_low: 190,
-      custom_target_value_high: 210
+      custom_target_value_low: 1190,
+      custom_target_value_high: 1210
     })
   })
 })
