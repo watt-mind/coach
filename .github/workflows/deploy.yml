@@ -116,10 +116,11 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # One job runs and one waits. A push cannot replace a waiting rollback here:
-    # its run only starts when the run that is releasing now has ended.
+    # One job runs and one waits, and a newer one replaces the one that waits. A
+    # push cannot replace a rollback that waits for another push: its own run only
+    # starts when that one has ended. `status` only reads, so it stays outside.
     concurrency:
-      group: release-${{ github.ref }}
+      group: release-${{ github.ref }}${{ inputs.action == 'status' && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: false
     # NOTE (CW-129): this must be the environment that actually has
     # DOKPLOY_WEBHOOK_URL configured (Settings > Environments). Environment
