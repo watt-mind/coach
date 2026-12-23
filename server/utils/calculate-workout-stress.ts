@@ -25,7 +25,8 @@ function getIntervalsSourceLoad(workout: {
   return { ctl, atl }
 }
 
-function getAuthoritativeLoad(workout: {
+/** Loads to continue from after a workout that is not itself being recalculated. */
+function getBaselineLoad(workout: {
   source?: string | null
   rawJson?: any
   ctl?: number | null
@@ -70,7 +71,7 @@ export async function calculateWorkoutStress(
     throw new Error(`Workout ${workoutId} not found`)
   }
 
-  const authoritativeLoad = getAuthoritativeLoad(workout)
+  const authoritativeLoad = getIntervalsSourceLoad(workout)
 
   // Intervals raw CTL/ATL are the source of truth. If they exist, keep columns aligned to them.
   if (authoritativeLoad) {
@@ -217,7 +218,7 @@ export async function recalculateStressAfterDate(userId: string, afterDate: Date
     select: { ctl: true, atl: true, source: true, rawJson: true }
   })
 
-  const lastGoodLoad = lastGoodWorkout ? getAuthoritativeLoad(lastGoodWorkout) : null
+  const lastGoodLoad = lastGoodWorkout ? getBaselineLoad(lastGoodWorkout) : null
   let ctl = lastGoodLoad?.ctl ?? 0
   let atl = lastGoodLoad?.atl ?? 0
 
@@ -233,7 +234,8 @@ export async function recalculateStressAfterDate(userId: string, afterDate: Date
 
   // Recalculate each workout
   for (const workout of workoutsToUpdate) {
-    const authoritativeLoad = getAuthoritativeLoad(workout)
+    // Stored columns are stale here; only Intervals raw loads may override the calculation.
+    const authoritativeLoad = getIntervalsSourceLoad(workout)
     if (authoritativeLoad) {
       ctl = authoritativeLoad.ctl
       atl = authoritativeLoad.atl

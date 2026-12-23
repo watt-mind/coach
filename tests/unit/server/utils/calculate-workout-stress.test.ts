@@ -117,4 +117,50 @@ describe('calculate-workout-stress', () => {
       data: { ctl: 85.1, atl: 95.2 }
     })
   })
+
+  it('recomputes stored local loads for a single workout after its stress changes', async () => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      id: 'w-1',
+      date: new Date('2026-03-22T16:00:00.000Z'),
+      tss: 80,
+      trimp: null,
+      ctl: 12,
+      atl: 14,
+      source: 'strava',
+      rawJson: null
+    } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ ctl: 40, atl: 50 } as any)
+
+    const result = await calculateWorkoutStress('w-1', 'user-1')
+
+    expect(result).toEqual({ ctl: 120.1, atl: 130.2 })
+    expect(prisma.workout.update).toHaveBeenCalledWith({ where: { id: 'w-1' }, data: result })
+  })
+
+  it('overwrites stale stored loads in bulk and keeps raw Intervals zeros as an anchor', async () => {
+    const local = { source: 'strava', rawJson: null, ctl: 1, atl: 2, trimp: null }
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ ...local, ctl: 40, atl: 50 } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { ...local, id: 'a', tss: 10 },
+      // A partial raw pair does not make the stored columns authoritative.
+      { ...local, id: 'b', tss: 20, source: 'intervals', rawJson: { icu_ctl: 99 } },
+      { ...local, id: 'c', tss: 30, source: 'intervals', rawJson: { icu_ctl: 0, icu_atl: 0 } },
+      { ...local, id: 'd', tss: 40 }
+    ] as any)
+
+    await recalculateStressAfterDate('user-1', new Date('2026-03-08'))
+
+    expect(calculateCTL).toHaveBeenNthCalledWith(1, 40, 10)
+    expect(calculateCTL).toHaveBeenNthCalledWith(2, 50.1, 20)
+    expect(calculateCTL).toHaveBeenNthCalledWith(3, 0, 40)
+    expect(vi.mocked(prisma.workout.update).mock.calls.map(([call]) => call.where.id)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd'
+    ])
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      isDuplicate: false
+    })
+  })
 })
