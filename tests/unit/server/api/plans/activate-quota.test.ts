@@ -120,16 +120,19 @@ describe('plan activation generation quota', () => {
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
   })
 
-  it('queues every block when the old plan cannot be archived, and archives it on retry', async () => {
+  it('archives the old plan and reports success when its workouts cannot be removed', async () => {
     repo.cleanupWorkouts.mockRejectedValueOnce(new Error('database busy'))
 
-    await expect(activate({ body: {} })).rejects.toThrow('database busy')
-    expect(dispatchTask).toHaveBeenCalledTimes(2)
+    await expect(activate({ body: {} })).resolves.toEqual({ success: true })
 
-    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'ACTIVE', startDate, blocks: [] })
-    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
-    expect(repo.cleanupWorkouts).toHaveBeenLastCalledWith('user-1', 'old-plan', startDate)
-    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1')
     expect(dispatchTask).toHaveBeenCalledTimes(2)
+    expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1')
+  })
+
+  it('leaves the old plan alone when the plan is already being activated', async () => {
+    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'ACTIVE', startDate, blocks: [] })
+
+    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
   })
 })

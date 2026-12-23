@@ -58,21 +58,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found' })
   }
 
-  // Archive the other active plans and cleanup their workouts
-  const archiveOtherPlans = async (fromDate: Date) => {
-    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
-    for (const p of activePlans.filter((p) => !p.isTemplate && p.id !== planId)) {
-      await trainingPlanRepository.cleanupWorkouts(userId, p.id, fromDate)
-    }
-
-    await trainingPlanRepository.archiveAllExcept(userId, planId)
-  }
-
   if (plan.status !== 'DRAFT' && !plan.isTemplate) {
-    // Finishes an activation that stopped before the previous plan was archived.
-    if (plan.status === 'ACTIVE') {
-      await archiveOtherPlans(plan.startDate ?? getUserLocalDate(await getUserTimezone(userId)))
-    }
     return { success: true, message: 'Plan is already active or archived' }
   }
 
@@ -101,9 +87,20 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Archive the other active plans and cleanup their workouts
+  const archiveOtherPlans = async () => {
+    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
+    const plansToArchive = activePlans.filter((p) => !p.isTemplate && p.id !== planId)
+
+    await trainingPlanRepository.archiveAllExcept(userId, planId)
+    for (const p of plansToArchive) {
+      await trainingPlanRepository.cleanupWorkouts(userId, p.id, startDate)
+    }
+  }
+
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
-    await archiveOtherPlans(startDate)
+    await archiveOtherPlans()
 
     const settingsByType = new Map<string, any>()
     for (const block of plan.blocks) {
@@ -284,9 +281,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Last, so that a failure here can't keep blocks from being queued. Activating again
-  // finishes it.
-  await archiveOtherPlans(startDate)
+  // The new plan is under way, so a failure here must not report the activation as failed.
+  try {
+    await archiveOtherPlans()
+  } catch (error) {
+    console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
+  }
 
   return { success: true }
 })
