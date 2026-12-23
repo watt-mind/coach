@@ -67,7 +67,9 @@ case "$*" in
     [[ -n "\${STUB_FAIL_MIGRATE:-}" ]] && exit 1
     name="\${DATABASE_URL##*/}"
     ls prisma/migrations >"$STUB_STATE/db/\${name%%\\?*}" ;;
-  "exec nuxt prepare") mkdir -p .nuxt && touch .nuxt/tsconfig.json ;;
+  "exec nuxt prepare")
+    [[ -z "\${STUB_FAIL_PREPARE:-}" ]] || exit 1
+    mkdir -p .nuxt && touch .nuxt/tsconfig.json ;;
 esac
 `
 
@@ -272,5 +274,33 @@ describe('shared helpers', () => {
 
     expect(command).toContain('seed-dev-user')
     expect(spawnSync('bash', ['-c', command], { env }).status).toBe(0)
+  })
+})
+
+describe('nuxt prepare', () => {
+  const prepares = () =>
+    stubLog().filter((line) => line.startsWith('pnpm exec nuxt prepare')).length
+  const up = (args: string[] = [], extraEnv: NodeJS.ProcessEnv = {}) => {
+    const { status, output } = run('worktree-up.sh', ['CW-101', ...args], extraEnv)
+    expect(status, output).toBe(0)
+  }
+
+  it('runs on a refresh only when its inputs changed or it is forced', () => {
+    up()
+    up()
+    expect(prepares()).toBe(1)
+
+    up(['--force-prepare'])
+    expect(prepares()).toBe(2)
+
+    writeFileSync(join(root, 'wt/CW-101/nuxt.config.ts'), '// changed\n')
+    up()
+    expect(prepares()).toBe(3)
+  })
+
+  it('runs again after a failed run', () => {
+    up([], { STUB_FAIL_PREPARE: '1' })
+    up()
+    expect(prepares()).toBe(2)
   })
 })

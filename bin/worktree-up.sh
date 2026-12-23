@@ -7,6 +7,8 @@
 #   bin/worktree-up.sh CW-363                     # feat/CW-363
 #   bin/worktree-up.sh CW-363 fix modal-zindex    # fix/CW-363-modal-zindex
 #   bin/worktree-up.sh CW-363 --no-prepare        # skip `nuxt prepare`
+#   bin/worktree-up.sh CW-363 --force-prepare     # run `nuxt prepare` even if
+#                                                 # its inputs have not changed
 #   bin/worktree-up.sh CW-363 --clone-node-modules  # APFS-clone node_modules from the
 #                                                   # warm cache instead of installing
 #                                                   # (only faster on a cold pnpm store)
@@ -29,6 +31,7 @@ TYPE="feat"
 SLUG=""
 INSTALL=1
 PREPARE=1
+FORCE_PREPARE=0
 MIGRATE=1
 CLONE_MODULES=0
 POS=0
@@ -38,6 +41,7 @@ while [[ $# -gt 0 ]]; do
     --no-install) INSTALL=0 ;;
     --clone-node-modules) CLONE_MODULES=1 ;;
     --no-prepare) PREPARE=0 ;;
+    --force-prepare) FORCE_PREPARE=1 ;;
     --no-migrate) MIGRATE=0 ;;
     -h | --help)
       sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -57,7 +61,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ -n "$TICKET" ]] || die "usage: worktree-up.sh <TICKET-ID> [type] [slug] [--clone-node-modules] [--no-install] [--no-prepare] [--no-migrate]"
+[[ -n "$TICKET" ]] || die "usage: worktree-up.sh <TICKET-ID> [type] [slug] [--clone-node-modules] [--no-install] [--no-prepare] [--force-prepare] [--no-migrate]"
 
 # A plain ticket (CW-363), optionally with a scratch suffix (CW-363-verify) for
 # throwaway worktrees that test the tooling itself.
@@ -283,10 +287,23 @@ fi
 # `pnpm lint` and `pnpm typecheck` need .nuxt/ types. It is deliberately NOT
 # warm-cloned: .nuxt/tsconfig*.json contains absolute paths, so a cloned one
 # would point typecheck at the warm worktree's files.
+# A refresh skips it when its inputs are unchanged: it is slow, and it clears
+# .nuxt/ under a running dev server. The stamp lives outside .nuxt/, which a dev
+# server clears on start.
+PREPARE_STAMP="$WT/node_modules/.cw-prepare-stamp"
 if [[ "$PREPARE" -eq 1 && "$INSTALL" -eq 1 ]]; then
-  info "generating Nuxt types (nuxt prepare)"
-  (cd "$WT" && pnpm exec nuxt prepare >/dev/null 2>&1) \
-    || warn "'nuxt prepare' failed — run it manually before typecheck: cd $WT && pnpm exec nuxt prepare"
+  PREPARE_HASH="$(cd "$WT" && cat pnpm-lock.yaml nuxt.config.ts package.json | shasum -a 256 | cut -d' ' -f1)"
+  if [[ "$FORCE_PREPARE" -eq 0 && -f "$WT/.nuxt/tsconfig.json" && -f "$PREPARE_STAMP" && "$(cat "$PREPARE_STAMP")" == "$PREPARE_HASH" ]]; then
+    info "Nuxt types are current — skipping 'nuxt prepare' (--force-prepare runs it anyway)"
+  else
+    info "generating Nuxt types (nuxt prepare)"
+    rm -f "$PREPARE_STAMP"
+    if (cd "$WT" && pnpm exec nuxt prepare >/dev/null 2>&1); then
+      printf '%s' "$PREPARE_HASH" >"$PREPARE_STAMP"
+    else
+      warn "'nuxt prepare' failed — run it manually before typecheck: cd $WT && pnpm exec nuxt prepare"
+    fi
+  fi
 else
   warn "skipping 'nuxt prepare' — run it before typecheck: cd $WT && pnpm exec nuxt prepare"
 fi
