@@ -134,6 +134,7 @@ export default defineEventHandler(async (event) => {
     try {
       const newToken = await oauthRepository.rotateRefreshToken(refresh_token, {
         clientId: client_id,
+        clientAuthenticated: Boolean(client_secret),
         resource: requestResource || undefined
       })
       if (!newToken) {
@@ -141,10 +142,10 @@ export default defineEventHandler(async (event) => {
       }
 
       return serializeTokenResponse(newToken)
-    } catch (error) {
+    } catch (error: any) {
       return sendOAuthError(
         event,
-        'invalid_grant',
+        error?.oauthError ?? 'invalid_grant',
         error instanceof Error ? error.message : 'Refresh token rejected'
       )
     }

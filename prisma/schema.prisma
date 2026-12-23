@@ -354,6 +354,7 @@ model OAuthToken {
   scopes                String[]
   resource              String?
   refreshTokenRotatedAt DateTime?
+  clientAuthRequired    Boolean   @default(false) // set once a refresh sent the client secret
   createdAt             DateTime  @default(now())
   lastUsedAt            DateTime?
   lastIp                String?

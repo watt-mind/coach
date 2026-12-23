@@ -334,6 +334,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
 
     expect(rotateRefreshToken).toHaveBeenCalledWith('refresh-1', {
       clientId: 'client-1',
+      clientAuthenticated: false,
       resource: 'https://app.coachwatts.com/mcp'
     })
     expect(result).toMatchObject({ access_token: 'access-2' })
