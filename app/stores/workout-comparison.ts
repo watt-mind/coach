@@ -38,8 +38,8 @@ export const useWorkoutComparisonStore = defineStore('workout-comparison', () =>
       watch(storedIds, (value) => (selectedWorkoutIds.value = value))
     }
 
-    const nuxtApp = useNuxtApp()
-    if (nuxtApp.isHydrating) nuxtApp.hooks.hookOnce('app:suspense:resolve', restore)
+    const nuxtApp = tryUseNuxtApp()
+    if (nuxtApp?.isHydrating) nuxtApp.hooks.hookOnce('app:suspense:resolve', restore)
     else restore()
   }
 
