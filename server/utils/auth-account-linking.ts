@@ -18,6 +18,8 @@ interface LinkCandidate {
   sessionUser: { deactivatedAt: Date | null } | null
   emailUser: { id: string; deactivatedAt: Date | null } | null
   integrationUserId: string | null
+  /** The provider account is connected to some user, but in a way that proves nothing. */
+  hasUnprovenConnection?: boolean
 }
 
 /**
@@ -47,7 +49,8 @@ export function decideUnlinkedSignIn(candidate: LinkCandidate): ProviderSignInDe
   const { sessionUser, emailUser, integrationUserId } = candidate
 
   if (sessionUser) return sessionUser.deactivatedAt ? 'deactivated' : 'allow-with-session'
-  if (!emailUser) return 'allow'
+  // A new account here would be a second, empty one: the connection stays with the other user.
+  if (!emailUser) return candidate.hasUnprovenConnection ? 'refuse' : 'allow'
   if (emailUser.deactivatedAt) return 'deactivated'
   if (integrationUserId === emailUser.id) return 'allow'
   return hasVerifiedEmail(candidate) ? 'allow' : 'refuse'
@@ -97,6 +100,8 @@ export async function evaluateProviderSignIn(
     })
   ])
 
+  const isProven = Boolean(integration && provesAccountOwnership(integration))
+
   return decideUnlinkedSignIn({
     provider,
     providerAccountId,
@@ -104,8 +109,8 @@ export async function evaluateProviderSignIn(
     emailVerified: profile?.email_verified,
     sessionUser,
     emailUser,
-    integrationUserId:
-      integration && provesAccountOwnership(integration) ? integration.userId : null
+    integrationUserId: isProven ? integration!.userId : null,
+    hasUnprovenConnection: Boolean(integration) && !isProven
   })
 }
 

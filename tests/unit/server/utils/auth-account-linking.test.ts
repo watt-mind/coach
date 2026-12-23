@@ -241,8 +241,11 @@ describe('provider callback', () => {
     )
   })
 
-  it('does not link on a connection made with an API key', async () => {
-    emailInUse()
+  it.each([
+    ['whose email is in use', true],
+    ['whose email is unknown', false]
+  ])('refuses an athlete connected with an API key %s', async (_name, inUse) => {
+    if (inUse) emailInUse()
     h.prisma.integration.findUnique.mockResolvedValue({
       userId: 'user-1',
       provider: 'intervals',
@@ -251,6 +254,7 @@ describe('provider callback', () => {
     })
     expect((await signIn('intervals')).redirect).toContain('OAuthAccountNotLinked')
     expect(h.adapter.linkAccount).not.toHaveBeenCalled()
+    expect(h.adapter.createUser).not.toHaveBeenCalled()
   })
 
   it('creates an account for an unknown email', async () => {
