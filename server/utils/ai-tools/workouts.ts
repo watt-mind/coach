@@ -577,11 +577,15 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         if (distance_meters !== undefined) updateData.distanceMeters = distance_meters
         if (training_load !== undefined) updateData.trainingLoad = training_load
         if (tss !== undefined) updateData.tss = tss
-        if (rpe !== undefined) {
-          updateData.rpe = rpe
-          const durationSec = duration_seconds ?? workout?.durationSec
-          if (typeof durationSec === 'number' && durationSec > 0) {
-            updateData.sessionRpe = Math.round(rpe * (durationSec / 60))
+        if (rpe !== undefined) updateData.rpe = rpe
+        // Session-RPE load is derived from both values, so either edit recomputes it
+        if (rpe !== undefined || duration_seconds !== undefined) {
+          const effort = rpe ?? workout.rpe
+          const durationSec = duration_seconds ?? workout.durationSec
+          if (!(Number(durationSec) > 0)) {
+            updateData.sessionRpe = null
+          } else if (effort) {
+            updateData.sessionRpe = Math.round(effort * (durationSec / 60))
           }
         }
         if (feel !== undefined) updateData.feel = feel

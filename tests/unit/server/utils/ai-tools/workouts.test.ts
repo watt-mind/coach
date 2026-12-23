@@ -590,6 +590,35 @@ describe('workoutTools', () => {
       )
     })
 
+    it.each([
+      ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
+      ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
+      ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
+      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined],
+      ['nonpositive duration', { duration_seconds: 0 }, { rpe: 6 }, null]
+    ])('keeps session-RPE load consistent: %s', async (_name, input, stored, expected) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z'),
+        durationSec: 3600,
+        sessionRpe: 360,
+        ...stored
+      } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z')
+      } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', ...input },
+        { toolCallId: '1', messages: [] }
+      )
+
+      const data = vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
+      expect(data.sessionRpe).toBe(expected)
+      expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId)
+    })
+
     it('does not route planned workout IDs through the completed workout tool', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
 
