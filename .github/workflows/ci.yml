@@ -103,3 +103,31 @@ jobs:
       - name: Run MCP server tests
         if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
         run: pnpm test:mcp
+
+  security-checks:
+    name: Security checks
+    # Not before a deploy: the merge queue has checked the same commit already.
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The commit and its first parent, which is what it will be merged onto.
+          fetch-depth: 2
+
+      - name: Lint the workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
+
+      - name: Setup pnpm
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - name: Check for added vulnerabilities
+        if: ${{ !cancelled() }}
+        run: .github/scripts/check-new-vulnerabilities.sh HEAD^1 HEAD
