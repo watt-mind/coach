@@ -122,6 +122,8 @@ The state is in the Environment tab of the stack in Dokploy (`ACTIVE_COLOR`, `BL
 
 Run the workflow **Build and Deploy to Dokploy** on the branch with the action `rollback`. It starts the previous version again, checks it and switches, without a new build. This takes a minute or two, plus the time to download the image if the server no longer has it. The action `status` shows what runs.
 
+A rollback waits for a release that is already running, and newer pushes cannot cancel it. It does not wait for a push that is still in CI or building, and it does not stop later ones: **the next release puts the newest code back**. Cancel a run that is still building, and revert the faulty change before you merge anything else.
+
 A rollback does not undo migrations.
 
 ### Migrations
