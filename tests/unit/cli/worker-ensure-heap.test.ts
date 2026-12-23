@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   appendNodeOption,
@@ -68,6 +71,10 @@ describe('worker parent process (CW-214)', () => {
       )})
       await ensureWorkerHeapLimit()
       if (process.argv[2] === 'abort') process.abort()
+      if (process.env.OUT_OF_MEMORY) {
+        const kept: number[][] = []
+        for (;;) kept.push(Array.from({ length: 10_000 }, (_, i) => i + Math.random()))
+      }
       process.on('SIGTERM', () => setTimeout(() => {
         console.log('closed')
         process.exit(0)
@@ -78,10 +85,16 @@ describe('worker parent process (CW-214)', () => {
   })
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-  function run(mode: string, onOutput?: (output: string, kill: () => void) => void) {
+  function run(
+    mode: string,
+    onOutput?: (output: string, kill: () => void) => void,
+    extraEnv: Record<string, string> = {}
+  ) {
     const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test' }
     delete env.NODE_OPTIONS
     delete env.CW_WORKER_HEAP_READY
+    delete env.SENTRY_DSN
+    Object.assign(env, extraEnv)
     const child = spawn(process.execPath, ['--import', 'tsx', script, mode], { cwd: root, env })
     let output = ''
     for (const stream of [child.stdout, child.stderr]) {
@@ -111,6 +124,43 @@ describe('worker parent process (CW-214)', () => {
     expect(output).toContain('closed')
     expect(code).toBe(0)
   })
+
+  it('sends an out-of-memory crash to Sentry, also when the heap limit was already set (CW-482)', async () => {
+    const bodies: string[] = []
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk) => chunks.push(chunk))
+      req.on('end', () => {
+        const body = Buffer.concat(chunks)
+        bodies.push(
+          (req.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString()
+        )
+        res.end('{}')
+      })
+    })
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    const { port } = server.address() as AddressInfo
+
+    try {
+      const { code, output } = await run('start', undefined, {
+        NODE_ENV: 'production',
+        NODE_OPTIONS: '--max-old-space-size=60',
+        OUT_OF_MEMORY: '1',
+        NO_PROXY: '127.0.0.1',
+        no_proxy: '127.0.0.1',
+        SECRET_FOR_TEST: 'do-not-send',
+        SENTRY_DSN: `http://key@127.0.0.1:${port}/1`
+      })
+      expect(code).toBe(134)
+      expect(output).toContain('[Worker] Crash: {"exitCode":134,"signal":"SIGABRT"')
+      const sent = bodies.join('\n')
+      expect(sent).toMatch(/Worker process crashed: .*heap/i)
+      expect(sent).toContain('"heapLimitMb"')
+      expect(sent).not.toContain('do-not-send')
+    } finally {
+      server.close()
+    }
+  }, 60_000)
 
   it('keeps an ordinary exit code', () => {
     expect(getExitCode(0, null)).toBe(0)
