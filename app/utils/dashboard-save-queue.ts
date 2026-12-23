@@ -18,7 +18,8 @@ interface DashboardSaveQueueOptions {
  */
 export function createDashboardSaveQueue({ save, refresh, onError }: DashboardSaveQueueOptions) {
   const drafts = new Map<string, DashboardDraft>()
-  let running: Promise<void> | null = null
+  let flushing: Promise<void> | null = null
+  let tail: Promise<void> = Promise.resolve()
 
   function remove(draft: DashboardDraft) {
     if (drafts.get(draft.id) === draft) drafts.delete(draft.id)
@@ -49,19 +50,36 @@ export function createDashboardSaveQueue({ save, refresh, onError }: DashboardSa
     }
   }
 
+  function runExclusive(task: () => Promise<void>) {
+    const result = tail.then(task)
+    tail = result.catch(() => {})
+    return result
+  }
+
   function flush() {
-    running ??= Promise.resolve()
-      .then(saveDrafts)
-      .finally(() => {
-        running = null
-      })
-    return running
+    flushing ??= runExclusive(saveDrafts).finally(() => {
+      flushing = null
+    })
+    return flushing
+  }
+
+  /** Runs apart from other saves, so a slower save can't bring back the old name or layout. */
+  function rename(id: string, name: string, getStored: () => DashboardDraft) {
+    return runExclusive(async () => {
+      const draft = drafts.get(id)
+      await save({ ...(draft ?? getStored()), name })
+      await refresh()
+
+      if (draft) remove(draft)
+      const later = drafts.get(id)
+      if (later) later.name = name
+    })
   }
 
   return {
     add: (draft: DashboardDraft) => void drafts.set(draft.id, draft),
     get: (id: string | null | undefined) => (id ? drafts.get(id) : undefined),
-    remove,
+    rename,
     flush
   }
 }

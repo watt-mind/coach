@@ -63,16 +63,53 @@ describe('createDashboardSaveQueue', () => {
     expect(queue.get('a')).toBeUndefined()
   })
 
-  it('removes a draft only if it is still the latest edit', () => {
-    const { queue } = setup()
-    const first = draft('a', ['1'])
-    const second = draft('a', ['1', '2'])
-    queue.add(first)
-    queue.add(second)
+  it('renames only after a running save and the edits waiting behind it', async () => {
+    const { queue, save } = setup()
+    const sent: string[] = []
+    let finishFirstSave = () => {}
+    save.mockImplementation(async ({ name, layout }) => {
+      sent.push(`${name}:${layout.length}`)
+      if (sent.length === 1) await new Promise<void>((resolve) => (finishFirstSave = resolve))
+    })
+    queue.add(draft('a', ['1']))
+    const flushed = queue.flush()
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
 
-    queue.remove(first)
-    expect(queue.get('a')).toBe(second)
-    queue.remove(second)
+    queue.add(draft('a', ['1', '2']))
+    const renamed = queue.rename('a', 'New', () => draft('a', ['1', '2']))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(sent).toEqual(['a:1'])
+
+    finishFirstSave()
+    await Promise.all([flushed, renamed])
+    expect(sent).toEqual(['a:1', 'a:2', 'New:2'])
+  })
+
+  it('saves an edit made during a rename under the new name', async () => {
+    const { queue, save } = setup()
+    let flushed
+    save.mockImplementationOnce(async () => {
+      queue.add(draft('a', ['1', '2']))
+      flushed = queue.flush()
+    })
+    await queue.rename('a', 'New', () => draft('a', ['1']))
+    await flushed
+
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith({ ...draft('a', ['1', '2']), name: 'New' })
+  })
+
+  it('removes the draft a rename has sent and keeps it when the rename fails', async () => {
+    const { queue, save } = setup()
+    const pending = draft('a', ['1'])
+    queue.add(pending)
+    save.mockRejectedValueOnce(new Error('offline'))
+
+    await expect(queue.rename('a', 'New', () => draft('a', []))).rejects.toThrow('offline')
+    expect(queue.get('a')).toBe(pending)
+    expect(pending.name).toBe('a')
+
+    await queue.rename('a', 'New', () => draft('a', []))
     expect(queue.get('a')).toBeUndefined()
   })
 })

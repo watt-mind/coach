@@ -464,31 +464,23 @@
     )
     if (!dashboard) return
 
-    const name = renameDashboardName.value.trim()
-    const draft = saveQueue.get(dashboard.id)
-    // A pending save may go out while the rename is running, so it needs the new name too
-    if (draft) draft.name = name
+    const { id } = dashboard
 
     try {
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          name,
-          layout: draft?.layout || dashboard.layout || [],
-          scope: draft?.scope || (dashboard as any).scope || { target: 'self' },
-          dateRange: draft ? draft.dateRange : (dashboard as any).dateRange || null
+      await saveQueue.rename(id, renameDashboardName.value.trim(), () => {
+        const stored: any = (dashboards.value || []).find((entry: any) => entry.id === id)
+        return {
+          id,
+          name: stored?.name ?? dashboard.name,
+          layout: (stored ?? dashboard).layout || [],
+          scope: (stored ?? dashboard).scope || { target: 'self' },
+          dateRange: (stored ?? dashboard).dateRange || null
         }
       })
-      const laterDraft = saveQueue.get(dashboard.id)
-      if (laterDraft) laterDraft.name = name
-      await refreshDashboards()
-      if (draft) saveQueue.remove(draft)
       isRenameDashboardModalOpen.value = false
       toast.add({ title: 'Dashboard renamed', color: 'success' })
     } catch (error) {
       console.error(error)
-      if (draft) draft.name = dashboard.name
       toast.add({ title: 'Failed to rename dashboard', color: 'error' })
     }
   }
