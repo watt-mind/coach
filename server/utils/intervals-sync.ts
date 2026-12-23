@@ -194,6 +194,11 @@ type PlannedWorkoutForAutoUpload = {
 export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
   workout: PlannedWorkoutForAutoUpload
 ): Promise<{ attempted: boolean; synced: boolean; error?: string }> {
+  // A rest day has nothing to publish
+  if (workout.type === 'Rest') {
+    return { attempted: false, synced: false }
+  }
+
   const integration = await prisma.integration.findFirst({
     where: {
       userId: workout.userId,
@@ -226,7 +231,8 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
       title: workout.title,
       description: workout.description || '',
       type: workout.type || 'Ride',
-      durationSec: workout.durationSec || 3600,
+      // Only a missing duration gets the default: an explicit zero stays zero
+      durationSec: workout.durationSec ?? 3600,
       tss: workout.tss ?? undefined,
       managedBy: workout.managedBy || undefined
     },
