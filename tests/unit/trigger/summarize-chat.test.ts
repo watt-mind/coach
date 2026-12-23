@@ -128,6 +128,33 @@ describe('summarize-chat incremental summary', () => {
     })
   })
 
+  it('saves extracted memories in the transaction that moves the cursor', async () => {
+    newMessages(batch(12))
+    const candidates = [{ content: 'Prefers mornings' }]
+    vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates } as any)
+    let inTransaction = false
+    let savedInTransaction = false
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (run: any) => {
+      inTransaction = true
+      const result = await run(prisma)
+      inTransaction = false
+      return result
+    }) as any)
+    vi.mocked(userMemoryService.saveMemoryCandidates).mockImplementationOnce((async () => {
+      savedInTransaction = inTransaction
+      throw new Error('save failed')
+    }) as any)
+
+    await expect(run(false)).rejects.toThrow('save failed')
+
+    expect(savedInTransaction).toBe(true)
+    expect(userMemoryService.saveMemoryCandidates).toHaveBeenCalledWith({
+      userId: 'user',
+      candidates,
+      tx: prisma
+    })
+  })
+
   it('leaves the cursor alone below both thresholds', async () => {
     newMessages(batch(11))
 
