@@ -50,6 +50,22 @@ export function toFitParserArrayBuffer(buffer: Buffer): ArrayBuffer {
 }
 
 /**
+ * A crashed device or a partial download leaves a file shorter than its header
+ * says, and the parser refuses it. Correcting the size on a copy lets it read the
+ * records that are there.
+ */
+function correctTruncatedSize(data: ArrayBuffer): ArrayBuffer {
+  if (data.byteLength < 12 || Buffer.from(data, 8, 4).toString('latin1') !== '.FIT') return data
+  const view = new DataView(data)
+  const available = data.byteLength - view.getUint8(0)
+  if (available <= 0 || view.getUint32(4, true) <= available) return data
+
+  const copy = data.slice(0)
+  new DataView(copy).setUint32(4, available, true)
+  return copy
+}
+
+/**
  * Parse a FIT file buffer into a structured object
  */
 export function parseFitFile(buffer: Buffer): Promise<FitData> {
@@ -66,7 +82,7 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
     // Prefer the Buffer's underlying ArrayBuffer when it already owns the full
     // byte range (no slice). Only copy when the Buffer is a view into a larger
     // slab — see toFitParserArrayBuffer.
-    const cleanBuffer = toFitParserArrayBuffer(buffer)
+    const cleanBuffer = correctTruncatedSize(toFitParserArrayBuffer(buffer))
 
     fitParser.parse(cleanBuffer as any, (error: any, data: any) => {
       if (error) {
