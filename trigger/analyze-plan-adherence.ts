@@ -32,7 +32,9 @@ interface AdherenceAnalysis {
   recommendations: string[]
 }
 
-const adherenceSchema = {
+// Gemini is sent `description` but not `maxLength`, and responses are not validated against it, so
+// the descriptions are what keeps the model from running on inside one field (CW-569).
+export const adherenceSchema = {
   type: 'object',
   properties: {
     overallScore: { type: 'integer', description: '0-100 score of overall adherence' },
@@ -46,11 +48,31 @@ const adherenceSchema = {
       items: {
         type: 'object',
         properties: {
-          metric: { type: 'string' },
-          planned: { type: 'string' },
-          actual: { type: 'string' },
-          deviation: { type: 'string', description: "e.g. '+15%'" },
-          impact: { type: 'string', description: 'Impact on training goal' }
+          metric: {
+            type: 'string',
+            maxLength: 60,
+            description: "Short metric name, e.g. 'Duration' (max 60 characters)"
+          },
+          planned: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short planned value, e.g. '36m' or '330W' (max 40 characters)"
+          },
+          actual: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short measured value, e.g. '41m' or '312W' (max 40 characters)"
+          },
+          deviation: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short difference, e.g. '+15%' (max 40 characters)"
+          },
+          impact: {
+            type: 'string',
+            maxLength: 300,
+            description: 'Impact on training goal, one sentence (max 300 characters)'
+          }
         }
       }
     },

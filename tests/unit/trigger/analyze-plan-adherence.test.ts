@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
+import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
 
 const { generate } = vi.hoisted(() => ({ generate: vi.fn() }))
 
@@ -38,5 +38,16 @@ describe('analyze-plan-adherence AI budget (CW-613)', () => {
     const { timeoutMs } = generate.mock.calls[0]![3]
     expect(timeoutMs).toBe(180_000)
     expect(timeoutMs).toBeLessThan(definition.maxDuration * 1000)
+  })
+})
+
+describe('plan adherence schema (CW-569)', () => {
+  it('declares a length and an expected form for every deviation field', () => {
+    const fields = adherenceSchema.properties.deviations.items.properties
+
+    for (const field of Object.values(fields)) {
+      expect(field).toMatchObject({ maxLength: expect.any(Number) })
+      expect(field.description).toContain(`max ${field.maxLength} characters`)
+    }
   })
 })
