@@ -7,7 +7,6 @@ import type {
   SubscriptionTier
 } from '@prisma/client'
 import {
-  isProviderSubscriptionEntitled,
   pickStripeSubscriptionId,
   projectProviderSubscriptions,
   providerSubscriptionExternalId
@@ -135,13 +134,17 @@ async function resolveStripeExternalId(userId: string, externalId: string): Prom
   return pickStripeSubscriptionId(user?.stripeSubscriptionId) ?? externalId
 }
 
-/** Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row. */
+/**
+ * Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row.
+ * Other `sub_` rows are real subscriptions, which only their own Stripe state may close.
+ */
 export async function expireSupersededStripeProviderRows(userId: string, keepExternalId: string) {
   const result = await prisma.providerSubscription.updateMany({
     where: {
       userId,
       provider: 'STRIPE',
       externalId: { not: keepExternalId },
+      NOT: { externalId: { startsWith: 'sub_' } },
       status: { notIn: ['EXPIRED', 'REVOKED'] }
     },
     data: {
@@ -170,7 +173,7 @@ type ProviderSubscriptionInput = {
   metadata?: Prisma.InputJsonValue
 }
 
-/** `supersede: false` leaves the user's other Stripe rows alone. */
+/** `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. */
 export async function upsertProviderSubscription(
   input: ProviderSubscriptionInput,
   { supersede = true } = {}
@@ -184,10 +187,6 @@ export async function upsertProviderSubscription(
     where: { provider_externalId: { provider: payload.provider, externalId } }
   })
   if (existing?.lastEventAt && payload.lastEventAt && existing.lastEventAt > payload.lastEventAt) {
-    // A late event for an ended subscription must not displace the one that replaced it.
-    if (payload.provider === 'STRIPE' && supersede && isProviderSubscriptionEntitled(existing)) {
-      await expireSupersededStripeProviderRows(payload.userId, externalId)
-    }
     return { subscription: existing, stale: true }
   }
   const subscription = await prisma.providerSubscription.upsert({

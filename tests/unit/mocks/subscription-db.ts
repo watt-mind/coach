@@ -5,6 +5,7 @@ type Row = Record<string, any>
 function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([key, condition]) => {
     if (key === 'OR') return condition.some((item: Row) => matches(row, item))
+    if (key === 'NOT') return !matches(row, condition)
     if (key === 'provider_externalId') return matches(row, condition)
     const value = row[key] ?? null
     if (condition === null || typeof condition !== 'object') return value === condition

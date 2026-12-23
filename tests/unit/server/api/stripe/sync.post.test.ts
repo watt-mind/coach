@@ -253,6 +253,24 @@ describe('POST /api/stripe/sync', () => {
     expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE'])
   })
 
+  it('expires a subscription Stripe reports as ended and keeps another live one', async () => {
+    vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+    db.seed(user, [
+      stripeRow({ externalId: 'sub_ended' }),
+      stripeRow({ externalId: 'sub_other', tier: 'SUPPORTER' })
+    ])
+    stripeReports(
+      subscription('active'),
+      subscription('active', { id: 'sub_other', created: 1770000000 }),
+      subscription('canceled', { id: 'sub_ended' })
+    )
+
+    await sync()
+
+    expect(db.users[0]!.subscriptionTier).toBe('SUPPORTER')
+    expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
+  })
+
   it('accepts a webhook event from the same second as the sync', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: now * 1000 + 900 })
     stripeReports(subscription('active'))
@@ -363,6 +381,22 @@ describe('subscription sync CLI audit', () => {
     await recordStripeSubscription(user.id, next, at(now))
 
     expect(db.users[0]).toMatchObject(expected)
+    expect(preview().hasMismatch).toBe(false)
+  })
+
+  it('fixes an ended row and accepts a second live subscription', async () => {
+    db.seed(user, [stripeRow({ externalId: 'sub_ended' }), stripeRow({ externalId: 'sub_other' })])
+    const next = state('active', 'SUPPORTER')
+    const ended = ['sub_ended']
+    const preview = () => previewStripeSubscription(db.users[0] as any, db.rows as any, next, ended)
+
+    const { expected, hasMismatch } = preview()
+    expect(hasMismatch).toBe(true)
+
+    await recordStripeSubscription(user.id, next, at(now), ended)
+
+    expect(db.users[0]).toMatchObject(expected)
+    expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
     expect(preview().hasMismatch).toBe(false)
   })
 
