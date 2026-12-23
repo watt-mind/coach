@@ -198,3 +198,22 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
     expect(result.hours).toEqual({ '2024-01-01': 0.1 })
   })
 })
+
+describe('weekly zones heart rate gaps (CW-1129)', () => {
+  it('leaves 0 bpm samples out of heart rate zones but keeps 0 W', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.attach.mockImplementation(async (records) =>
+      records.map((record: { id: string }) => ({
+        ...record,
+        streams: {
+          time: Array.from({ length: 721 }, (_, i) => i),
+          watts: Array(721).fill(0),
+          heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
+        }
+      }))
+    )
+    const response = await handler(event)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
+  })
+})

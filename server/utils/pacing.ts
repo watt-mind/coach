@@ -318,7 +318,8 @@ export function detectSurges(
     if (prevVelocity !== undefined && currentVelocity !== undefined && currentTime !== undefined) {
       const velocityIncrease = currentVelocity - prevVelocity
 
-      if (velocityIncrease > threshold && currentVelocity > 2.0) {
+      // A rise from 0 is a sensor gap or a standing restart, not a surge
+      if (prevVelocity > 0 && velocityIncrease > threshold && currentVelocity > 2.0) {
         // Must be moving
         surges.push({
           time: Math.round(currentTime),

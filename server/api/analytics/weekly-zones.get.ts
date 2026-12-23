@@ -177,7 +177,8 @@ export default defineEventHandler(async (event) => {
       }
 
       const h = hr[i]
-      if (h !== undefined && h !== null) {
+      // 0 bpm is a sensor gap
+      if (h !== undefined && h !== null && h > 0) {
         const zIndex = hrZones.findIndex((z: any) => h >= z.min && h <= z.max)
         if (zIndex !== -1 && bucket.hrZones[zIndex] !== undefined) {
           bucket.hrZones[zIndex] += delta

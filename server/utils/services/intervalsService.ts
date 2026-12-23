@@ -772,7 +772,7 @@ export const IntervalsService = {
       heartrateData && hrZones.length > 0 ? new Array(hrZones.length).fill(0) : null
     if (hrZoneTimes && heartrateData) {
       for (const hr of heartrateData) {
-        if (hr !== null && hr !== undefined) {
+        if (hr !== null && hr !== undefined && hr > 0) {
           const zoneIndex = getZoneIndex(hr, hrZones)
           if (zoneIndex >= 0) {
             const current = hrZoneTimes[zoneIndex]

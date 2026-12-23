@@ -26,13 +26,15 @@ function alignSeries(time: unknown, values: unknown): { time: number[]; values: 
 function findPeakAverage(
   time: number[],
   values: number[],
-  durationSec: number
+  durationSec: number,
+  zeroIsGap = false
 ): { average: number; start: number; end: number } | null {
   if (time.length < 2 || values.length < 2) return null
 
   let startPtr = 0
   let windowSum = 0
   let windowCount = 0
+  let gapCount = 0
 
   let bestAverage = -Infinity
   let bestStart = -1
@@ -43,6 +45,7 @@ function findPeakAverage(
     if (endValue === undefined) continue
     windowSum += endValue
     windowCount++
+    if (zeroIsGap && endValue <= 0) gapCount++
 
     while (startPtr < endPtr) {
       const endTime = time[endPtr]
@@ -54,6 +57,7 @@ function findPeakAverage(
       if (startValue !== undefined) {
         windowSum -= startValue
         windowCount--
+        if (zeroIsGap && startValue <= 0) gapCount--
       }
       startPtr++
     }
@@ -64,12 +68,13 @@ function findPeakAverage(
       endTime === undefined ||
       startTime === undefined ||
       windowCount <= 0 ||
+      gapCount > windowCount * 0.1 ||
       endTime - startTime < durationSec * 0.9
     ) {
       continue
     }
 
-    const avg = windowSum / windowCount
+    const avg = windowSum / (windowCount - gapCount)
     if (avg > bestAverage) {
       bestAverage = avg
       bestStart = startPtr
@@ -212,7 +217,12 @@ export default defineEventHandler(async (event) => {
     const hrSeries = alignSeries(workout.streams.time, workout.streams.heartrate)
     if (hrSeries.time.length > 0) {
       hrStreamCount++
-      const peak20mHr = findPeakAverage(hrSeries.time, hrSeries.values, LTHR_TEST_DURATION_SEC)
+      const peak20mHr = findPeakAverage(
+        hrSeries.time,
+        hrSeries.values,
+        LTHR_TEST_DURATION_SEC,
+        true
+      )
       if (peak20mHr) {
         lthrCandidates.push({
           estimate: Math.round(peak20mHr.average * 0.95),

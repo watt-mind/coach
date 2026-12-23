@@ -4928,8 +4928,11 @@ export function buildWorkoutAnalysisFactsV2({
     computeZoneTimesFromSamples(workout?.streams?.watts, refs.powerZones) ??
     workout?.streams?.powerZoneTimes
   const currentHrZoneTimes =
-    computeZoneTimesFromSamples(workout?.streams?.heartrate, refs.hrZones) ??
-    workout?.streams?.hrZoneTimes
+    computeZoneTimesFromSamples(
+      // 0 bpm is a sensor gap
+      asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
+      refs.hrZones
+    ) ?? workout?.streams?.hrZoneTimes
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {
     applicability,

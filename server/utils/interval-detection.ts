@@ -1120,6 +1120,10 @@ export const DEFAULT_PEAK_DURATIONS: readonly PeakDuration[] = [
   { sec: 3600, label: '60m' }
 ]
 
+function hasReading(value: number | undefined, metric: 'power' | 'heartrate' | 'pace') {
+  return metric !== 'heartrate' || (value ?? 0) > 0
+}
+
 /**
  * Find peak efforts for standard durations (1min, 5min, 20min, etc.).
  *
@@ -1160,6 +1164,8 @@ export function findPeakEfforts(
     // no weight of its own.
     let weightedSum = 0
     let windowSeconds = 0
+    // Seconds with a reading; a heart rate of 0 is a sensor gap, not a value.
+    let readSeconds = 0
     let startPtr = 0
 
     for (let endPtr = 1; endPtr < values.length; endPtr++) {
@@ -1170,6 +1176,7 @@ export function findPeakEfforts(
         // span it, so restart the window on the far side of the break.
         weightedSum = 0
         windowSeconds = 0
+        readSeconds = 0
         startPtr = endPtr
         continue
       }
@@ -1177,6 +1184,7 @@ export function findPeakEfforts(
       const val = values[endPtr]
       weightedSum += (Number.isFinite(val) ? (val as number) : 0) * weight
       windowSeconds += weight
+      if (hasReading(val, metric)) readSeconds += weight
 
       // Shrink from the left until the window is no longer than the target.
       while (startPtr < endPtr && windowSeconds > dur.sec) {
@@ -1185,12 +1193,14 @@ export function findPeakEfforts(
         const dropVal = values[dropIdx]
         weightedSum -= (Number.isFinite(dropVal) ? (dropVal as number) : 0) * dropWeight
         windowSeconds -= dropWeight
+        if (hasReading(dropVal, metric)) readSeconds -= dropWeight
         startPtr = dropIdx
       }
 
       // Allow slight tolerance so coarse sampling still yields a peak.
-      if (windowSeconds >= dur.sec * 0.95) {
-        const avg = weightedSum / windowSeconds
+      // A window that is mostly gap says nothing about the effort.
+      if (windowSeconds >= dur.sec * 0.95 && readSeconds >= windowSeconds * 0.9) {
+        const avg = weightedSum / readSeconds
         if (avg > maxAvg) {
           maxAvg = avg
           bestStartIdx = startPtr
@@ -1398,8 +1408,10 @@ export function calculateHeartRateRecovery(
     // 0 means the sensor sent no reading
     if (!(hrValues[i]! > 0)) continue
     // If the readings end before 60s, this stays the last one
-    recoveryIdx = i
     const currentTime = times[i]
+    // A reading long after the minute (sensor gap) is not a one-minute recovery
+    if (currentTime !== undefined && currentTime > targetTime + 15) break
+    recoveryIdx = i
     if (currentTime !== undefined && currentTime >= targetTime) break
   }
 
