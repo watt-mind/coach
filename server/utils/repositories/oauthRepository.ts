@@ -306,6 +306,21 @@ export const oauthRepository = {
     })
   },
 
+  /**
+   * Removes everything a user granted to an app. Returns whether a consent existed.
+   */
+  async revokeAppAccess(userId: string, appId: string) {
+    const where = { userId, appId }
+    // Codes go first: redeemAuthCode claims the code row first, so waiting on that
+    // row means the next statement sees the token a concurrent exchange created.
+    const [, , consents] = await prisma.$transaction([
+      prisma.oAuthAuthCode.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
+      prisma.oAuthConsent.deleteMany({ where })
+    ])
+    return consents.count > 0
+  },
+
   async createToken(
     data: {
       appId: string
