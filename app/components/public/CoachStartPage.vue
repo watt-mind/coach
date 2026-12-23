@@ -185,7 +185,7 @@
     </div>
 
     <CoachStartPageEditorRail
-      v-if="viewer?.isOwner"
+      v-if="viewer?.isOwner && editableStartPage"
       v-model:start-page="editableStartPage"
       :open="ownerMode"
       :saving="saving"
@@ -250,10 +250,12 @@
   const resumeHandled = ref(false)
   const submissionComplete = ref(route.query.submitted === '1')
   const formAnswers = ref<Record<string, any>>({})
+  let draftRequest = 0
 
   watch(
     () => ownerMode.value,
     async (isOwnerMode) => {
+      const request = ++draftRequest
       if (!isOwnerMode) {
         editableStartPage.value = startExperience.value
           ? structuredClone(startExperience.value.startPage)
@@ -261,8 +263,22 @@
         return
       }
 
-      const response = await $fetch<any, string & {}>(privateEndpoint)
-      editableStartPage.value = structuredClone((response as any).startPage)
+      // The public copy leaves out hidden sections, so saving it would erase their content.
+      editableStartPage.value = null
+      // The session cookie is not forwarded from the server render.
+      if (import.meta.server) return
+      try {
+        const response = await $fetch<any, string & {}>(privateEndpoint)
+        if (request !== draftRequest) return
+        editableStartPage.value = structuredClone((response as any).startPage)
+      } catch (error: any) {
+        if (request !== draftRequest) return
+        toast.add({
+          title: 'Could not load your page',
+          description: formatPublicPresenceApiError(error, 'Reload the page to edit it.'),
+          color: 'error'
+        })
+      }
     },
     { immediate: true }
   )
