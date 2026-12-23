@@ -133,8 +133,15 @@ describe('GET /api/library/plans?type=favorites', () => {
     expect(result[0]).toMatchObject({ id: 'plan-team', isFavorite: true })
   })
 
-  it('leaves the author’s notes out of plans of other people', async () => {
-    const notes = { coachNotes: 'c', athleteNotes: 'a', customInstructions: 'i', goalId: 'g' }
+  it('leaves the author’s notes and folder out of plans of other people', async () => {
+    const notes = {
+      coachNotes: 'c',
+      athleteNotes: 'a',
+      customInstructions: 'i',
+      goalId: 'g',
+      folderId: 'f',
+      folder: { name: 'Folder' }
+    }
     vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([
       { id: 'public', userId: 'coach-9', teamId: null, favorites: [], ...notes },
       { id: 'own', userId: 'user-b', teamId: null, favorites: [], ...notes }
@@ -147,7 +154,9 @@ describe('GET /api/library/plans?type=favorites', () => {
       coachNotes: null,
       athleteNotes: null,
       customInstructions: null,
-      goalId: null
+      goalId: null,
+      folderId: null,
+      folder: null
     })
     expect(result[1]).toMatchObject(notes)
   })
