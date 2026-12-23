@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "ログインリンク",
   "basic_login_methods_linked": "データ同期のためにリンクされています",
   "basic_login_methods_not_connected": "接続されていません",
+  "basic_login_methods_reconnect": "接続されていません。ログインに使用するには、もう一度リンクしてください。",
   "basic_login_methods_title": "ログイン方法",
   "basic_personal_info_autodetect": "アプリから自動検出",
   "basic_personal_info_description": "あなたの基本的な身元情報と連絡先の詳細。",

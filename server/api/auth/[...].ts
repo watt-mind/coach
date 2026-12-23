@@ -18,6 +18,7 @@ import { attributeReferralFromEvent } from '../../utils/referrals'
 import {
   accountNotLinkedPath,
   evaluateProviderSignIn,
+  linkConfirmingAccount,
   provesAccountOwnership
 } from '../../utils/auth-account-linking'
 
@@ -42,12 +43,28 @@ async function tryAttributeReferralDuringAuth(userId: string) {
 
 const adapter = PrismaAdapter(prisma)
 const originalLinkAccount = adapter.linkAccount
-adapter.linkAccount = (account: any) => {
+adapter.linkAccount = async (account: any) => {
   const sanitizedAccount = { ...account }
   if (sanitizedAccount.athlete) {
     delete sanitizedAccount.athlete
   }
+
+  const context = (await currentEvent())?.context
+  if (context?.providerEmail?.isConfirmed) {
+    return linkConfirmingAccount(sanitizedAccount, {
+      verifiedEmail: context.providerEmail.address,
+      hasSession: Boolean(context.providerLinkNeedsSession)
+    }) as any
+  }
   return originalLinkAccount!(sanitizedAccount)
+}
+const originalCreateUser = adapter.createUser
+adapter.createUser = async (user: any) => {
+  const context = (await currentEvent())?.context
+  return originalCreateUser!({
+    ...user,
+    emailOwnershipConfirmed: context?.providerEmail?.isConfirmed ?? null
+  })
 }
 const originalGetUserByEmail = adapter.getUserByEmail
 adapter.getUserByEmail = async (email: string) => {

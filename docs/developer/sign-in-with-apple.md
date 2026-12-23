@@ -53,9 +53,11 @@ All four providers set `allowDangerousEmailAccountLinking: true`, and the `signI
 1. The browser has a valid session: the provider is linked to the signed-in user.
 2. No user has the email: a new account is created.
 3. The user with that email is deactivated: sign-in ends with the deactivated message.
-4. That user already connected the same provider account in settings (`Integration` row): it is linked.
+4. That user already connected the same provider account in settings (`Integration` row), and `User.signInMethodsResetAt` is empty: it is linked.
 5. The provider confirms the email: it is linked. Google needs `email_verified` to be true, Apple is accepted unless `email_verified` is explicitly false. Strava and Intervals.icu give no confirmation.
 6. Otherwise nothing is linked, and `/login?error=OAuthAccountNotLinked` asks the person to use their earlier method and connect the provider in settings.
+
+`User.emailOwnershipConfirmed` records whether a provider confirmed the account's email (null for accounts from before this was recorded). When rule 5 links a provider to an account whose email was known to be unconfirmed, the account's sessions, app tokens and API keys end, and its earlier sign-in methods get `Account.confirmationRequiredAt`: they are refused until the person, signed in with the new method, connects them again in settings. The reset also sets `User.signInMethodsResetAt`, which stays: from then on an `Integration` row keeps syncing data but does not link a sign-in (rule 4), also after a disconnect removed the `Account` row. The user gets one notification naming what to renew. Accounts with an unknown state keep all their methods.
 
 Disconnecting Intervals.icu in settings keeps its `Account` row when it is the user's only sign-in method.
 

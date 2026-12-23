@@ -9,6 +9,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     workout: {
+      findFirst: vi.fn(),
       findMany: vi.fn()
     },
     $transaction: vi.fn()
@@ -416,7 +417,7 @@ function installTransactionDouble(options: {
   // rows deleted in the meantime are simply absent from the result.
   vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
     (where.id.in as string[])
-      .filter((id) => double.live.has(id))
+      .filter((id) => double.live.has(id) && !where.autoLinkDisabledAt)
       .map((id) => ({
         id,
         plannedWorkoutId: null,
@@ -524,7 +525,7 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     )
     expect(workoutUpdate).toHaveBeenCalledWith({
       where: { id: 'healthy-duplicate' },
-      data: { isDuplicate: true, duplicateOf: 'healthy-best' }
+      data: { isDuplicate: true, duplicateOf: 'healthy-best', autoLinkDisabledAt: null }
     })
   })
 
@@ -1057,5 +1058,120 @@ describe('deduplicationService merge transaction (CW-310)', () => {
       maxWait: expect.any(Number),
       timeout: expect.any(Number)
     })
+  })
+})
+
+describe('deduplicationService.mergeDuplicateGroup after an unlink', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('neither transfers nor matches a link, and keeps the unlink on the winner', async () => {
+    const unlinkedAt = new Date('2026-03-09T12:00:00Z')
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'duplicate-1',
+        plannedWorkoutId: 'planned-existing',
+        autoLinkDisabledAt: unlinkedAt,
+        streams: null
+      }
+    ] as any)
+    const match = vi.spyOn(deduplicationService, 'findProposedLink')
+    const group = buildGroup('best-1', 'duplicate-1')
+    group.workouts[0]!.plannedWorkoutId = null
+
+    await deduplicationService.mergeDuplicateGroup(group as any)
+
+    expect(match).not.toHaveBeenCalled()
+    expect(double.tx.plannedWorkout.update).not.toHaveBeenCalled()
+    const [{ data }] = double.workoutUpdate.mock.calls[0] as any
+    expect(data.autoLinkDisabledAt).toEqual(unlinkedAt)
+    expect(data).not.toHaveProperty('plannedWorkoutId')
+    match.mockRestore()
+  })
+
+  it('keeps the unlink of the winner on the copies it hides', async () => {
+    const unlinkedAt = new Date('2026-03-09T12:00:00Z')
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    const group = buildGroup('best-1', 'duplicate-1')
+    Object.assign(group.workouts[0]!, { plannedWorkoutId: null, autoLinkDisabledAt: unlinkedAt })
+
+    await deduplicationService.mergeDuplicateGroup(group as any)
+
+    expect(double.workoutUpdate).toHaveBeenCalledWith({
+      where: { id: 'duplicate-1' },
+      data: { isDuplicate: true, duplicateOf: 'best-1', autoLinkDisabledAt: unlinkedAt }
+    })
+  })
+
+  it('keeps a manual link of a copy and lifts the unlink of the winner', async () => {
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+      where.autoLinkDisabledAt
+        ? []
+        : [{ id: 'duplicate-1', plannedWorkoutId: 'planned-1', streams: null }]) as any)
+    const group = buildGroup('best-1', 'duplicate-1')
+    Object.assign(group.workouts[0]!, { plannedWorkoutId: null, autoLinkDisabledAt: new Date() })
+
+    await deduplicationService.mergeDuplicateGroup(group as any)
+
+    const [{ data }] = double.workoutUpdate.mock.calls[0] as any
+    expect(data).toMatchObject({ plannedWorkoutId: 'planned-1', autoLinkDisabledAt: null })
+  })
+})
+
+describe('deduplicationService.hasUnlinkedCopy', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
+  const copy = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    source: id,
+    externalId: id,
+    title: null,
+    type: 'Ride',
+    date: at(0),
+    durationSec: 3600,
+    isDuplicate: false,
+    duplicateOf: null,
+    autoLinkDisabledAt: null,
+    ...overrides
+  })
+  const unlinked = { autoLinkDisabledAt: at(90) }
+  const check = (...workouts: any[]) => deduplicationService.hasUnlinkedCopy(workouts, 'strava')
+
+  it('finds a likely duplicate that was unlinked, in either order', () => {
+    expect(check(copy('garmin', unlinked), copy('strava'))).toBe(true)
+    expect(check(copy('strava'), copy('garmin', unlinked))).toBe(true)
+  })
+
+  it('ignores copies that were not unlinked and other activities that were', () => {
+    expect(check(copy('garmin'), copy('strava'))).toBe(false)
+    expect(check(copy('strava', unlinked))).toBe(false)
+    expect(check(copy('garmin', { ...unlinked, date: at(300) }), copy('strava'))).toBe(false)
+  })
+
+  it('finds an unlinked workout it is already merged with', () => {
+    const hidden = { isDuplicate: true, duplicateOf: 'garmin' }
+    expect(check(copy('garmin', unlinked), copy('strava', hidden))).toBe(true)
+    // Merged by hand although the times are far apart.
+    expect(check(copy('garmin', { ...unlinked, date: at(900) }), copy('strava', hidden))).toBe(true)
+    expect(
+      check(copy('garmin'), copy('strava', hidden), copy('intervals', { ...hidden, ...unlinked }))
+    ).toBe(true)
+  })
+
+  it('tells the parts of a multisession file apart', () => {
+    const leg = (id: string, n: number, type: string, minute: number, minutes: number) =>
+      copy(id, {
+        source: 'fit_file',
+        externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+        type,
+        date: at(minute),
+        durationSec: minutes * 60
+      })
+    const run = { type: 'Run', date: at(26), durationSec: 22 * 60 }
+    const bikeLeg = leg('leg-1', 1, 'Ride', 0, 25)
+    const runLeg = leg('leg-2', 2, 'Run', 26, 22)
+
+    expect(check(copy('strava', run), runLeg, { ...bikeLeg, ...unlinked })).toBe(false)
+    expect(check(copy('strava', run), { ...runLeg, ...unlinked }, bikeLeg)).toBe(true)
   })
 })

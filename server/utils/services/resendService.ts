@@ -73,6 +73,9 @@ export const ResendService = {
     const updateData: any = {}
     const timestamp = new Date(createdAt)
 
+    // Deliveries of deleted accounts no longer store the address, but the event names it.
+    const recipient: string | undefined = delivery.toEmail || [data.to].flat()[0]
+
     // Helper to update user status
     const updateUserStatus = async (email: string, eventStatus: string, error?: string) => {
       await prisma.user.updateMany({
@@ -103,45 +106,47 @@ export const ResendService = {
         break
       case 'BOUNCED':
         updateData.bouncedAt = timestamp
+        if (!recipient) break
         // Also add to suppression list
         await prisma.emailSuppression.upsert({
           where: {
             email_reason_active: {
-              email: delivery.toEmail,
+              email: recipient,
               reason: 'BOUNCE',
               active: true
             }
           },
           update: { updatedAt: new Date() },
           create: {
-            email: delivery.toEmail,
+            email: recipient,
             reason: 'BOUNCE',
             source: 'webhook'
           }
         })
         // Mark user profile
-        await updateUserStatus(delivery.toEmail, 'BOUNCED', errorMessage)
+        await updateUserStatus(recipient, 'BOUNCED', errorMessage)
         break
       case 'COMPLAINED':
         updateData.complainedAt = timestamp
+        if (!recipient) break
         // Also add to suppression list
         await prisma.emailSuppression.upsert({
           where: {
             email_reason_active: {
-              email: delivery.toEmail,
+              email: recipient,
               reason: 'COMPLAINT',
               active: true
             }
           },
           update: { updatedAt: new Date() },
           create: {
-            email: delivery.toEmail,
+            email: recipient,
             reason: 'COMPLAINT',
             source: 'webhook'
           }
         })
         // Mark user profile
-        await updateUserStatus(delivery.toEmail, 'COMPLAINT', errorMessage)
+        await updateUserStatus(recipient, 'COMPLAINT', errorMessage)
         break
     }
 

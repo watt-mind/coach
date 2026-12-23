@@ -8,6 +8,10 @@ import { getEmailTemplateDefinition } from '../email-template-registry'
 import { EmailDeliveryService } from './emailDeliveryService'
 import { getPriceProductId } from '../subscription-tier'
 import { REDACTED_LLM_USAGE } from '../llm-usage-redaction'
+import {
+  PERSONAL_EMAIL_IDEMPOTENCY_KEY,
+  REDACTED_EMAIL_DELIVERY
+} from '../email-delivery-redaction'
 
 type DeletionActorType = 'self' | 'admin'
 
@@ -273,10 +277,23 @@ export async function runDeleteUserAccount(payload: {
       }
     }
 
-    // The lock keeps new usage rows of the user out until the account is gone.
+    // Invitations can have been sent to the address before the account existed.
+    // The match without case is a LIKE pattern in Postgres, so its wildcards are escaped.
+    const toEmail = {
+      equals: user.email.replace(/[\\%_]/g, '\\$&'),
+      mode: 'insensitive' as const
+    }
+    const deliveries = { OR: [{ userId }, { userId: null, toEmail }] }
+
+    // The lock keeps new usage and email rows of the user out until the account is gone.
     await prisma.$transaction([
       prisma.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`,
       prisma.llmUsage.updateMany({ where: { userId }, data: REDACTED_LLM_USAGE }),
+      prisma.emailDelivery.updateMany({
+        where: { AND: [deliveries, PERSONAL_EMAIL_IDEMPOTENCY_KEY] },
+        data: { idempotencyKey: null }
+      }),
+      prisma.emailDelivery.updateMany({ where: deliveries, data: REDACTED_EMAIL_DELIVERY }),
       // The owned teams go with the user, and their groups go too, as when a team is deleted.
       // The lock holds off groups being added to those teams meanwhile.
       prisma.$queryRaw`SELECT "id" FROM "Team" WHERE "ownerId" = ${userId} FOR UPDATE`,

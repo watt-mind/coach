@@ -44,7 +44,10 @@ import {
 import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
-import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import {
+  linkWorkoutToPairedPlannedWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
 import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
@@ -650,6 +653,7 @@ export const IntervalsService = {
       const workout = normalizeIntervalsWorkout(activity, userId)
 
       // Link to Planned Workout if paired in Intervals.icu
+      let pairedPlannedWorkoutId: string | null = null
       if (activity.paired_event_id) {
         const pairedExternalId = String(activity.paired_event_id)
         const plannedWorkout = await prisma.plannedWorkout.findUnique({
@@ -661,19 +665,7 @@ export const IntervalsService = {
           },
           select: { id: true }
         })
-
-        if (plannedWorkout) {
-          ;(workout as any).plannedWorkoutId = plannedWorkout.id
-
-          // Mark the planned workout as completed
-          await prisma.plannedWorkout.update({
-            where: { id: plannedWorkout.id },
-            data: {
-              completed: true,
-              completionStatus: 'COMPLETED'
-            }
-          })
-        }
+        pairedPlannedWorkoutId = plannedWorkout?.id ?? null
       }
 
       const { isNew: workoutIsNew, record: upsertedWorkout } = await workoutRepository.upsert(
@@ -685,6 +677,10 @@ export const IntervalsService = {
       )
       if (workoutIsNew) {
         upsertedCount++
+      }
+
+      if (pairedPlannedWorkoutId) {
+        await linkWorkoutToPairedPlannedWorkout(userId, upsertedWorkout.id, pairedPlannedWorkoutId)
       }
 
       // Normalize TSS
@@ -1637,6 +1633,7 @@ export const IntervalsService = {
           const normalized = normalizeIntervalsWorkout(activity, userId)
 
           // Link to Planned Workout if paired in Intervals.icu
+          let pairedPlannedWorkoutId: string | null = null
           if (activity.paired_event_id) {
             const pairedExternalId = String(activity.paired_event_id)
             const plannedWorkout = await prisma.plannedWorkout.findUnique({
@@ -1648,17 +1645,7 @@ export const IntervalsService = {
               },
               select: { id: true }
             })
-
-            if (plannedWorkout) {
-              ;(normalized as any).plannedWorkoutId = plannedWorkout.id
-              await prisma.plannedWorkout.update({
-                where: { id: plannedWorkout.id },
-                data: {
-                  completed: true,
-                  completionStatus: 'COMPLETED'
-                }
-              })
-            }
+            pairedPlannedWorkoutId = plannedWorkout?.id ?? null
           }
 
           const { record } = await workoutRepository.upsert(
@@ -1668,6 +1655,10 @@ export const IntervalsService = {
             normalized,
             normalized
           )
+
+          if (pairedPlannedWorkoutId) {
+            await linkWorkoutToPairedPlannedWorkout(userId, record.id, pairedPlannedWorkoutId)
+          }
 
           try {
             const tssResult = await normalizeTSS(record.id, userId)

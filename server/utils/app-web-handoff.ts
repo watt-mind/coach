@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createError, deleteCookie, getCookie, getHeader, setCookie } from 'h3'
 import type { H3Event } from 'h3'
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 
 export const APP_WEB_HANDOFF_TTL_SECONDS = 60
@@ -48,6 +49,17 @@ export async function createAppWebHandoff(userId: string): Promise<{
 
 const invalidCode = () =>
   createError({ statusCode: 401, message: 'Invalid or expired handoff code' })
+
+/** Ends every sign-in handoff of a user, whether it is waiting to be opened or confirmed. */
+export async function deleteUserHandoffs(tx: Prisma.TransactionClient, userId: string) {
+  await tx.verificationToken.deleteMany({
+    where: {
+      identifier: {
+        in: [handoffIdentifier(userId), `${PENDING_IDENTIFIER_PREFIX}${userId}`]
+      }
+    }
+  })
+}
 
 async function findActiveHandoffUser(identifier: string, prefix: string) {
   const user = await prisma.user.findUnique({

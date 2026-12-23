@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   findMatchingPlannedWorkoutForWorkout,
-  linkWorkoutToMatchingPlannedWorkout
+  linkWorkoutToMatchingPlannedWorkout,
+  linkWorkoutToPairedPlannedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
 import { publishActivityEvent } from './activity-realtime'
@@ -14,6 +15,7 @@ vi.mock('./db', () => ({
     plannedWorkout: {
       findMany: vi.fn()
     },
+    workout: { findFirst: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -106,7 +108,8 @@ describe('planned workout linking', () => {
       where: {
         id: 'workout-1',
         userId: 'user-1',
-        plannedWorkoutId: null
+        plannedWorkoutId: null,
+        autoLinkDisabledAt: null
       },
       data: {
         plannedWorkoutId: 'planned-1'
@@ -317,5 +320,72 @@ describe('planned workout linking', () => {
     expect(prisma.plannedWorkout.findMany).not.toHaveBeenCalled()
     expect(prisma.$transaction).not.toHaveBeenCalled()
     expect(publishActivityEvent).not.toHaveBeenCalled()
+  })
+
+  const runPlan = {
+    id: 'planned-1',
+    title: 'Run',
+    type: 'Run',
+    durationSec: 2400,
+    date: new Date('2026-04-17T00:00:00.000Z'),
+    completed: false,
+    completionStatus: 'PENDING'
+  }
+
+  it('does not match an activity the athlete unlinked', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
+
+    const result = await linkWorkoutToMatchingPlannedWorkout({
+      ...workout,
+      autoLinkDisabledAt: new Date()
+    } as any)
+
+    expect(result).toEqual({ linked: false, reason: 'no_match' })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('lets an unlink that lands before the transaction win', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
+    const tx = {
+      workout: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ plannedWorkoutId: null, autoLinkDisabledAt: new Date() }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 })
+      },
+      plannedWorkout: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+    const result = await linkWorkoutToMatchingPlannedWorkout(workout as any)
+
+    expect(result).toMatchObject({ linked: false, reason: 'stale_match' })
+    expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    expect(tx.workout.updateMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['links', 1],
+    ['leaves an unlinked activity and its plan alone', 0]
+  ])('provider pairing %s', async (_name, count) => {
+    const tx = {
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count })
+      },
+      plannedWorkout: { update: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
+
+    expect(tx.workout.updateMany).toHaveBeenCalledWith({
+      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null },
+      data: { plannedWorkoutId: 'planned-1' }
+    })
+    expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(count)
+    expect(vi.mocked(publishActivityEvent).mock.calls.map(([, event]) => event.entityId)).toEqual(
+      count ? ['workout-1', 'planned-1'] : []
+    )
   })
 })

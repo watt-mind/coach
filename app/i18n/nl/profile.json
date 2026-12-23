@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "Inloglink",
   "basic_login_methods_linked": "Gekoppeld voor gegevenssynchronisatie",
   "basic_login_methods_not_connected": "Niet verbonden",
+  "basic_login_methods_reconnect": "Niet verbonden. Koppel opnieuw om hiermee in te loggen.",
   "basic_login_methods_title": "Inlogmethoden",
   "basic_personal_info_autodetect": "Automatisch detecteren via apps",
   "basic_personal_info_description": "Je basisidentiteit en contactgegevens.",

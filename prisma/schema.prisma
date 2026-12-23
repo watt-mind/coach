@@ -11,6 +11,8 @@ model User {
   name                               String?
   email                              String                       @unique
   emailVerified                      DateTime?
+  emailOwnershipConfirmed            Boolean? // null: account from before this was recorded
+  signInMethodsResetAt               DateTime? // earlier methods and connections no longer sign in on their own
   image                              String?
   createdAt                          DateTime                     @default(now())
   updatedAt                          DateTime                     @updatedAt
@@ -354,6 +356,7 @@ model OAuthToken {
   scopes                String[]
   resource              String?
   refreshTokenRotatedAt DateTime?
+  clientAuthRequired    Boolean   @default(false) // set once a refresh sent the client secret
   createdAt             DateTime  @default(now())
   lastUsedAt            DateTime?
   lastIp                String?
@@ -596,6 +599,7 @@ model Account {
   scope             String?
   id_token          String?
   session_state     String?
+  confirmationRequiredAt DateTime? // refused at sign-in until connected again from a session
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -711,6 +715,8 @@ model Workout {
   notes                           String?
   notesUpdatedAt                  DateTime?
   plannedWorkoutId                String?
+  /// Set when the athlete unlinks the activity; automatic matching skips it until a manual link.
+  autoLinkDisabledAt              DateTime?
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?

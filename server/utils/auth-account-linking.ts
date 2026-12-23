@@ -1,7 +1,11 @@
 import { getCookie } from 'h3'
 import type { H3Event } from 'h3'
+import type { Prisma } from '@prisma/client'
 import { sanitizeCallbackUrl } from '../../shared/safe-callback-url'
+import { deleteUserHandoffs } from './app-web-handoff'
+import { logAction } from './audit'
 import { prisma } from './db'
+import { createUserNotification } from './notifications'
 
 const SESSION_COOKIE_NAMES = ['__Secure-next-auth.session-token', 'next-auth.session-token']
 const CALLBACK_COOKIE_NAMES = ['__Secure-next-auth.callback-url', 'next-auth.callback-url']
@@ -16,7 +20,11 @@ interface LinkCandidate {
   /** `email_verified` from the provider's own profile. Apple may send it as a string. */
   emailVerified?: unknown
   sessionUser: { deactivatedAt: Date | null } | null
-  emailUser: { id: string; deactivatedAt: Date | null } | null
+  emailUser: {
+    id: string
+    deactivatedAt: Date | null
+    signInMethodsResetAt: Date | null
+  } | null
   integrationUserId: string | null
   /** The provider account is connected to some user, but in a way that proves nothing. */
   hasUnprovenConnection?: boolean
@@ -36,7 +44,9 @@ export function provesAccountOwnership(integration: {
   return Boolean(integration.scope || integration.refreshToken)
 }
 
-function hasVerifiedEmail(candidate: LinkCandidate): boolean {
+function hasVerifiedEmail(
+  candidate: Pick<LinkCandidate, 'provider' | 'providerAccountId' | 'email' | 'emailVerified'>
+): boolean {
   const { provider, providerAccountId, email, emailVerified } = candidate
   if (provider === 'google') return emailVerified === true
   if (provider === 'apple') return emailVerified !== false && emailVerified !== 'false'
@@ -52,7 +62,9 @@ export function decideUnlinkedSignIn(candidate: LinkCandidate): ProviderSignInDe
   // A new account here would be a second, empty one: the connection stays with the other user.
   if (!emailUser) return candidate.hasUnprovenConnection ? 'refuse' : 'allow'
   if (emailUser.deactivatedAt) return 'deactivated'
-  if (integrationUserId === emailUser.id) return 'allow'
+  // After a reset, a connection only keeps syncing data. Signing in with it takes connecting it
+  // from a session, which adds an `Account`.
+  if (integrationUserId === emailUser.id && !emailUser.signInMethodsResetAt) return 'allow'
   return hasVerifiedEmail(candidate) ? 'allow' : 'refuse'
 }
 
@@ -74,6 +86,88 @@ export async function findSessionUser(event: H3Event | null) {
   return null
 }
 
+/** Tells the user what has to be renewed after a reset, if it ended anything. */
+async function notifyAccessEnded(
+  userId: string,
+  ended: { methods: number; sessions: number; appTokens: number; apiKeys: number }
+) {
+  if (!ended.sessions && !ended.appTokens && !ended.apiKeys) return
+
+  const steps = [
+    ended.sessions && 'sign in again on your other browsers',
+    ended.appTokens && 'sign in again in the mobile app and connected apps',
+    ended.apiKeys && 'create new API keys',
+    ended.methods && 'link your earlier login methods again in your profile settings'
+  ].filter(Boolean)
+  try {
+    await createUserNotification(userId, {
+      title: 'Some access needs to be renewed',
+      message: `Your email address is now confirmed, and access from before then has ended. To renew it: ${steps.join('; ')}.`,
+      icon: 'i-heroicons-key',
+      link: '/profile/settings'
+    })
+  } catch {
+    // Logged by the helper. The sign-in itself goes on.
+  }
+}
+
+/**
+ * Links a provider account that confirms `verifiedEmail` for its user, and records that.
+ *
+ * If the address was known to be unconfirmed until now, whoever created the account may not be
+ * its owner. Everything that gives access from before then ends, and the earlier sign-in methods
+ * work again after they are connected once more from a session. Nothing ends for accounts from
+ * before this was recorded, or when a session shows that the same person did both.
+ */
+export async function linkConfirmingAccount(
+  account: Prisma.AccountUncheckedCreateInput,
+  { verifiedEmail, hasSession }: { verifiedEmail: string; hasSession: boolean }
+) {
+  const { userId } = account
+  const { linked, ended } = await prisma.$transaction(async (tx) => {
+    const confirm = (emailOwnershipConfirmed: false | null) =>
+      tx.user.updateMany({
+        where: { id: userId, email: verifiedEmail, emailOwnershipConfirmed },
+        data: { emailOwnershipConfirmed: true }
+      })
+    const wasUnconfirmed = (await confirm(false)).count > 0
+    if (!wasUnconfirmed) await confirm(null)
+
+    let ended: Parameters<typeof notifyAccessEnded>[1] | null = null
+    if (wasUnconfirmed && !hasSession) {
+      const resetAt = new Date()
+      // Stays on the user, since disconnecting a provider can delete its account row.
+      await tx.user.update({ where: { id: userId }, data: { signInMethodsResetAt: resetAt } })
+      const methods = await tx.account.updateMany({
+        where: { userId },
+        data: { confirmationRequiredAt: resetAt }
+      })
+      const sessions = await tx.session.deleteMany({ where: { userId } })
+      await tx.oAuthAuthCode.deleteMany({ where: { userId } })
+      await deleteUserHandoffs(tx, userId)
+      const appTokens = await tx.oAuthToken.deleteMany({ where: { userId } })
+      const apiKeys = await tx.apiKey.deleteMany({ where: { userId } })
+      ended = {
+        methods: methods.count,
+        sessions: sessions.count,
+        appTokens: appTokens.count,
+        apiKeys: apiKeys.count
+      }
+    }
+    return { linked: await tx.account.create({ data: account }), ended }
+  })
+
+  if (ended) {
+    await logAction({
+      userId,
+      action: 'EARLIER_SIGN_IN_METHODS_RESET',
+      metadata: { provider: account.provider }
+    })
+    await notifyAccessEnded(userId, ended)
+  }
+  return linked
+}
+
 export async function evaluateProviderSignIn(
   { user, account, profile }: { user: any; account: any; profile?: any },
   event: H3Event | null
@@ -83,16 +177,30 @@ export async function evaluateProviderSignIn(
 
   const linked = await prisma.account.findUnique({
     where: { provider_providerAccountId: { provider, providerAccountId } },
-    select: { user: { select: { deactivatedAt: true } } }
+    select: { confirmationRequiredAt: true, user: { select: { id: true, deactivatedAt: true } } }
   })
-  if (linked) return linked.user.deactivatedAt ? 'deactivated' : 'allow'
+  if (linked) {
+    if (linked.user.deactivatedAt) return 'deactivated'
+    if (!linked.confirmationRequiredAt) return 'allow'
+
+    const sessionUser = await findSessionUser(event)
+    if (sessionUser?.id !== linked.user.id) return 'refuse'
+    await prisma.account.update({
+      where: { provider_providerAccountId: { provider, providerAccountId } },
+      data: { confirmationRequiredAt: null }
+    })
+    return 'allow'
+  }
 
   // Without a linked account next-auth passes the mapped provider profile as `user`.
   const email: string | null | undefined = user?.email
   const [sessionUser, emailUser, integration] = await Promise.all([
     findSessionUser(event),
     email
-      ? prisma.user.findUnique({ where: { email }, select: { id: true, deactivatedAt: true } })
+      ? prisma.user.findUnique({
+          where: { email },
+          select: { id: true, deactivatedAt: true, signInMethodsResetAt: true }
+        })
       : null,
     prisma.integration.findUnique({
       where: { provider_externalUserId: { provider, externalUserId: providerAccountId } },
@@ -102,11 +210,12 @@ export async function evaluateProviderSignIn(
 
   const isProven = Boolean(integration && provesAccountOwnership(integration))
 
+  const claim = { provider, providerAccountId, email, emailVerified: profile?.email_verified }
+  // Read again when next-auth creates the user or links the account.
+  if (event) event.context.providerEmail = { address: email, isConfirmed: hasVerifiedEmail(claim) }
+
   return decideUnlinkedSignIn({
-    provider,
-    providerAccountId,
-    email,
-    emailVerified: profile?.email_verified,
+    ...claim,
     sessionUser,
     emailUser,
     integrationUserId: isProven ? integration!.userId : null,

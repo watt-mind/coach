@@ -13,6 +13,7 @@ const token = (overrides = {}) => ({
   accessTokenExpiresAt: future,
   refreshTokenExpiresAt: future as Date | null,
   refreshTokenRotatedAt: null as Date | null,
+  clientAuthRequired: false,
   appId: 'app',
   userId: 'user',
   scopes: ['profile:read'],
@@ -38,11 +39,10 @@ function tokenTable(get: () => Token[], set: (rows: Token[]) => void) {
       found.forEach((item) => Object.assign(item, data))
       return { count: found.length }
     },
-    update: async ({ where, data }: any) =>
-      Object.assign(
-        get().find((item) => matches(item, where))!,
-        data
-      ),
+    updateManyAndReturn: async ({ where, data }: any) =>
+      get()
+        .filter((item) => matches(item, where))
+        .map((item) => Object.assign(item, data)),
     create: async ({ data }: any) => {
       const row = { id: `token_${data.refreshToken}`, refreshTokenRotatedAt: null, ...data }
       get().push(row)

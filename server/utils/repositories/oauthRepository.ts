@@ -5,6 +5,9 @@ import { v4 as uuidv4 } from 'uuid'
 import { validateRedirectUris } from '../oauth/redirect-uri'
 import { mcpMetrics } from '../mcp/metrics'
 
+const clientAuthRequiredError = () =>
+  Object.assign(new Error('Client secret required'), { oauthError: 'invalid_client' })
+
 /**
  * Repository for managing OAuth 2.0 applications and related entities.
  */
@@ -387,9 +390,13 @@ export const oauthRepository = {
     })
   },
 
+  /**
+   * `clientAuthenticated` means that the caller has verified the client secret. A token refreshed
+   * that way once needs the secret from then on. Public clients have no secret to send.
+   */
   async rotateRefreshToken(
     refreshToken: string,
-    options?: { clientId?: string; resource?: string }
+    options?: { clientId?: string; resource?: string; clientAuthenticated?: boolean }
   ) {
     const oldToken = await prisma.oAuthToken.findUnique({
       where: { refreshToken },
@@ -407,6 +414,17 @@ export const oauthRepository = {
 
     if (options?.clientId && oldToken.app.clientId !== options.clientId) {
       throw new Error('Client mismatch')
+    }
+
+    const clientAuthenticated = options?.clientAuthenticated === true
+    const lacksClientAuth = !clientAuthenticated && !oldToken.app.isPublicClient
+    if (lacksClientAuth && oldToken.clientAuthRequired) throw clientAuthRequiredError()
+    const requireClientAuth = clientAuthenticated ? { clientAuthRequired: true } : {}
+    const reportMissingSecret = () => {
+      if (!lacksClientAuth) return
+      console.warn('[OAuth] Confidential client refreshed without a client secret', {
+        appId: oldToken.appId
+      })
     }
 
     if (oldToken.resource) {
@@ -446,11 +464,16 @@ export const oauthRepository = {
           },
           data: {
             refreshTokenRotatedAt: new Date(),
-            accessTokenExpiresAt: new Date(0)
+            accessTokenExpiresAt: new Date(0),
+            ...requireClientAuth
           }
         })
 
-        if (claimed.count === 0) return 'reused' as const
+        if (claimed.count === 0) {
+          const latest = await tx.oAuthToken.findUnique({ where: { id: current.id } })
+          if (lacksClientAuth && latest?.clientAuthRequired) throw clientAuthRequiredError()
+          return 'reused' as const
+        }
 
         const newToken = await tx.oAuthToken.create({
           data: {
@@ -460,6 +483,7 @@ export const oauthRepository = {
             userId: current.userId,
             scopes: current.scopes,
             resource: current.resource,
+            clientAuthRequired: current.clientAuthRequired || clientAuthenticated,
             accessTokenExpiresAt: new Date(Date.now() + 3600 * 1000),
             refreshTokenExpiresAt: new Date(Date.now() + 90 * 24 * 3600 * 1000),
             lastUsedAt: new Date()
@@ -469,20 +493,31 @@ export const oauthRepository = {
         return newToken
       })
       // Revoked outside the transaction, because the rejection would roll it back.
-      return rotated === 'reused' ? rejectReuse() : rotated
+      if (rotated === 'reused') return rejectReuse()
+      if (rotated) reportMissingSecret()
+      return rotated
     }
 
     const crypto = await import('node:crypto')
     const accessToken = crypto.randomBytes(32).toString('hex')
 
-    return prisma.oAuthToken.update({
-      where: { id: oldToken.id },
+    // The condition covers a refresh with the secret that finished since the read above.
+    const [refreshed] = await prisma.oAuthToken.updateManyAndReturn({
+      where: { id: oldToken.id, ...(lacksClientAuth ? { clientAuthRequired: false } : {}) },
       data: {
         accessToken,
         accessTokenExpiresAt: new Date(Date.now() + 3600 * 1000),
-        lastUsedAt: new Date()
+        lastUsedAt: new Date(),
+        ...requireClientAuth
       }
     })
+    if (!refreshed) {
+      const latest = await prisma.oAuthToken.findUnique({ where: { id: oldToken.id } })
+      if (latest) throw clientAuthRequiredError()
+      return null
+    }
+    reportMissingSecret()
+    return refreshed
   },
 
   /**

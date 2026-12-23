@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   accountNotLinkedPath,
@@ -10,12 +10,25 @@ import {
 
 const h = vi.hoisted(() => ({
   options: null as any,
+  notify: vi.fn(),
   event: null as any,
   prisma: {
-    account: { findUnique: vi.fn(), count: vi.fn() },
-    session: { findUnique: vi.fn() },
-    user: { findUnique: vi.fn(), update: vi.fn() },
-    integration: { findUnique: vi.fn(), upsert: vi.fn() }
+    account: {
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn()
+    },
+    session: { findUnique: vi.fn(), deleteMany: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    oAuthAuthCode: { deleteMany: vi.fn() },
+    oAuthToken: { deleteMany: vi.fn() },
+    apiKey: { deleteMany: vi.fn() },
+    verificationToken: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
+    integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
   },
   adapter: {
     getUserByAccount: vi.fn(),
@@ -47,6 +60,10 @@ vi.mock('next-auth/providers/apple', () => ({ default: { default: (o: any) => o 
 vi.mock('@next-auth/prisma-adapter', () => ({ PrismaAdapter: () => ({ ...h.adapter }) }))
 vi.mock('../../../../server/utils/db', () => ({ prisma: h.prisma }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../server/utils/notifications', () => ({ createUserNotification: h.notify }))
+vi.mock('../../../../server/utils/session', () => ({
+  getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))
+}))
 vi.mock('../../../../server/utils/audit', () => ({ logAction: vi.fn() }))
 vi.mock('../../../../server/utils/product-analytics', () => ({ recordAccountCreated: vi.fn() }))
 vi.mock('../../../../server/utils/referrals', () => ({ attributeReferralFromEvent: vi.fn() }))
@@ -55,8 +72,9 @@ vi.mock('../../../../server/utils/deferred-provider-ingest', () => ({
   userHasHealthConsent: vi.fn().mockResolvedValue(false)
 }))
 
-const active = { id: 'user-1', deactivatedAt: null }
-const deactivated = { id: 'user-1', deactivatedAt: new Date() }
+const active = { id: 'user-1', deactivatedAt: null, signInMethodsResetAt: null }
+const deactivated = { ...active, deactivatedAt: new Date() }
+const reset = { ...active, signInMethodsResetAt: new Date() }
 const base = {
   provider: 'intervals',
   providerAccountId: 'i42',
@@ -85,6 +103,17 @@ describe('decideUnlinkedSignIn', () => {
     ['strava, email in use', { provider: 'strava' }, 'refuse'],
     ['a verified claim from strava', { provider: 'strava', emailVerified: true }, 'refuse'],
     ['matching integration', { integrationUserId: 'user-1' }, 'allow'],
+    [
+      'matching integration after a reset',
+      { integrationUserId: 'user-1', emailUser: reset },
+      'refuse'
+    ],
+    [
+      'google verified after a reset',
+      { provider: 'google', emailVerified: true, emailUser: reset },
+      'allow'
+    ],
+    ['signed in after a reset', { sessionUser: reset, emailUser: reset }, 'allow-with-session'],
     ['integration of another user', { integrationUserId: 'user-2' }, 'refuse'],
     ['unknown email', { emailUser: null }, 'allow'],
     ['no email', { email: null, emailUser: null }, 'allow'],
@@ -160,6 +189,16 @@ describe('provider callback', () => {
     h.prisma.account.count.mockResolvedValue(2)
     for (const model of [h.prisma.account, h.prisma.session, h.prisma.user, h.prisma.integration]) {
       model.findUnique.mockResolvedValue(null)
+    }
+    h.prisma.$transaction.mockImplementation((run: any) => run(h.prisma))
+    h.prisma.user.updateMany.mockResolvedValue({ count: 0 })
+    for (const ended of [
+      h.prisma.account.updateMany,
+      h.prisma.session.deleteMany,
+      h.prisma.oAuthToken.deleteMany,
+      h.prisma.apiKey.deleteMany
+    ]) {
+      ended.mockResolvedValue({ count: 0 })
     }
     h.adapter.getUserByAccount.mockResolvedValue(null)
     h.adapter.getUserByEmail.mockResolvedValue(null)
@@ -305,6 +344,325 @@ describe('provider callback', () => {
     it('ignores an expired session', async () => {
       session(-1)
       expect((await signIn('intervals')).redirect).toBe('/login?error=OAuthAccountNotLinked')
+    })
+  })
+
+  describe('email ownership (CW-1147)', () => {
+    const resets = () => [
+      h.prisma.account.updateMany,
+      h.prisma.session.deleteMany,
+      h.prisma.oAuthAuthCode.deleteMany,
+      h.prisma.oAuthToken.deleteMany,
+      h.prisma.apiKey.deleteMany
+    ]
+    /** The user row, as far as the conditional updates of the confirmation see it. */
+    const userIs = (emailOwnershipConfirmed: boolean | null) => {
+      const row = { id: 'user-1', email: 'athlete@example.com', emailOwnershipConfirmed }
+      h.prisma.user.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (!Object.entries(where).every(([key, value]) => (row as any)[key] === value)) {
+          return { count: 0 }
+        }
+        Object.assign(row, data)
+        return { count: 1 }
+      })
+      return row
+    }
+    const google = { raw: { email_verified: true } }
+
+    it.each([
+      ['intervals', 'athlete@example.com', {}, false],
+      ['strava', '42@strava.coachwatts.com', {}, true],
+      ['google', 'athlete@example.com', { email_verified: true }, true],
+      ['google', 'athlete@example.com', {}, false],
+      ['apple', 'athlete@example.com', {}, true]
+    ])('records it for a new %s account with %s', async (provider, email, raw, expected) => {
+      await signIn(provider, { email, raw })
+      expect(h.adapter.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ email, emailOwnershipConfirmed: expected })
+      )
+    })
+
+    it('asks to connect earlier methods again once the owner of the address signs in', async () => {
+      const row = userIs(false)
+      emailInUse()
+
+      expect((await signIn('google', google)).redirect).toBe('/dashboard')
+
+      for (const reset of resets()) {
+        expect(reset).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ where: { userId: 'user-1' } })
+        )
+      }
+      expect(h.prisma.verificationToken.deleteMany).toHaveBeenCalledWith({
+        where: {
+          identifier: { in: ['app-web-handoff:user-1', 'app-web-handoff-pending:user-1'] }
+        }
+      })
+      // The new method is added after the earlier ones were marked, and gets a new session.
+      expect(h.prisma.account.create.mock.invocationCallOrder[0]!).toBeGreaterThan(
+        h.prisma.account.updateMany.mock.invocationCallOrder[0]!
+      )
+      expect(h.adapter.createSession.mock.invocationCallOrder[0]!).toBeGreaterThan(
+        h.prisma.session.deleteMany.mock.invocationCallOrder[0]!
+      )
+      expect(row.emailOwnershipConfirmed).toBe(true)
+      expect(h.prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { signInMethodsResetAt: expect.any(Date) }
+      })
+    })
+
+    it.each([
+      ['sessions', [1, 0, 0], ['other browsers'], ['mobile app', 'API keys']],
+      ['app tokens', [0, 2, 0], ['mobile app'], ['other browsers', 'API keys']],
+      ['everything', [1, 1, 1], ['other browsers', 'mobile app', 'API keys'], []]
+    ])('names what to renew after ending %s', async (_name, counts, named, unnamed) => {
+      userIs(false)
+      emailInUse()
+      h.prisma.session.deleteMany.mockResolvedValue({ count: counts[0] })
+      h.prisma.oAuthToken.deleteMany.mockResolvedValue({ count: counts[1] })
+      h.prisma.apiKey.deleteMany.mockResolvedValue({ count: counts[2] })
+
+      await signIn('google', google)
+
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        'user-1',
+        expect.objectContaining({ link: '/profile/settings' })
+      )
+      const { message } = h.notify.mock.calls[0]![1]
+      for (const text of named) expect(message).toContain(text)
+      for (const text of unnamed) expect(message).not.toContain(text)
+    })
+
+    it('sends no notification when nothing ended, and signs in when it fails', async () => {
+      userIs(false)
+      emailInUse()
+      h.prisma.account.updateMany.mockResolvedValue({ count: 1 })
+      await signIn('google', google)
+      expect(h.notify).not.toHaveBeenCalled()
+
+      userIs(false)
+      h.prisma.apiKey.deleteMany.mockResolvedValue({ count: 1 })
+      h.notify.mockRejectedValueOnce(new Error('offline'))
+      expect((await signIn('google', google)).redirect).toBe('/dashboard')
+      expect(h.notify).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([null, true])('ends nothing for an account with the state %s', async (state) => {
+      const row = userIs(state)
+      emailInUse()
+
+      expect((await signIn('google', google)).redirect).toBe('/dashboard')
+
+      expect(h.prisma.account.create).toHaveBeenCalledTimes(1)
+      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+        expect(reset).not.toHaveBeenCalled()
+      }
+      expect(row.emailOwnershipConfirmed).toBe(true)
+    })
+
+    it.each([
+      ['the same address', 'athlete@example.com', true],
+      ['another address', 'other@example.com', false]
+    ])('ends nothing when a session links %s', async (_name, email, expected) => {
+      const row = userIs(false)
+      h.event = eventWith({ 'next-auth.session-token': 'current' })
+      h.prisma.session.findUnique.mockResolvedValue({
+        expires: new Date(Date.now() + 60_000),
+        user: active
+      })
+      h.adapter.getSessionAndUser.mockResolvedValue({
+        session: { sessionToken: 'current', expires: new Date() },
+        user: { id: 'user-1' }
+      })
+
+      expect((await signIn('google', { ...google, email, session: 'current' })).redirect).toBe(
+        '/dashboard'
+      )
+
+      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+        expect(reset).not.toHaveBeenCalled()
+      }
+      expect(row.emailOwnershipConfirmed).toBe(expected)
+    })
+
+    describe('a method that must be connected again', () => {
+      beforeEach(() => {
+        h.prisma.account.findUnique.mockResolvedValue({
+          confirmationRequiredAt: new Date(),
+          user: active
+        })
+        h.adapter.getUserByAccount.mockResolvedValue({ id: 'user-1' })
+      })
+      const session = (id: string) => {
+        h.event = eventWith({ 'next-auth.session-token': 'current' })
+        h.prisma.session.findUnique.mockResolvedValue({
+          expires: new Date(Date.now() + 60_000),
+          user: { id, deactivatedAt: null }
+        })
+        h.adapter.getSessionAndUser.mockResolvedValue({ session: {}, user: { id } })
+      }
+
+      it('does not sign in on its own or for another user', async () => {
+        expect((await signIn('intervals')).redirect).toContain('OAuthAccountNotLinked')
+        session('user-2')
+        expect((await signIn('intervals', { session: 'current' })).redirect).toContain(
+          'OAuthAccountNotLinked'
+        )
+        expect(h.prisma.account.update).not.toHaveBeenCalled()
+        expect(h.adapter.createSession).not.toHaveBeenCalled()
+      })
+
+      it('works again after the signed-in user connects it', async () => {
+        session('user-1')
+        expect((await signIn('intervals', { session: 'current' })).redirect).toBe('/dashboard')
+        expect(h.prisma.account.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { confirmationRequiredAt: null } })
+        )
+      })
+    })
+
+    describe('from sign-up to connecting the first method again', () => {
+      let rows: Record<'users' | 'accounts' | 'integrations' | 'sessions', any[]>
+      const matches = (row: any, where: any) =>
+        Object.entries(where).every(([key, value]) => row[key] === value)
+      const userOf = (row: any) => rows.users.find((user) => user.id === row?.userId)
+      const account = ({ provider_providerAccountId: key }: any) =>
+        rows.accounts.find((row) => matches(row, key))
+      const add = (table: keyof typeof rows, row: any) => {
+        rows[table].push(row)
+        return row
+      }
+      const removeFrom =
+        (table: keyof typeof rows) =>
+        async ({ where }: any) => {
+          const kept = rows[table].filter((row) => !matches(row, where))
+          const count = rows[table].length - kept.length
+          rows[table] = kept
+          return { count }
+        }
+      const updateIn =
+        (table: keyof typeof rows) =>
+        async ({ where, data }: any) => {
+          const found = rows[table].filter((row) => matches(row, where))
+          for (const row of found) Object.assign(row, data)
+          return { count: found.length }
+        }
+
+      beforeEach(() => {
+        rows = { users: [], accounts: [], integrations: [], sessions: [] }
+        const { prisma, adapter } = h
+        prisma.user.findUnique.mockImplementation(async ({ where }: any) =>
+          rows.users.find((row) => matches(row, where))
+        )
+        prisma.user.update.mockImplementation(updateIn('users'))
+        prisma.user.updateMany.mockImplementation(updateIn('users'))
+        prisma.account.findUnique.mockImplementation(async ({ where }: any) => {
+          const row = account(where)
+          return row ? { ...row, user: userOf(row) } : null
+        })
+        prisma.account.count.mockImplementation(
+          async ({ where }: any) =>
+            rows.accounts.filter(
+              (row) => row.userId === where.userId && row.provider !== where.provider?.not
+            ).length
+        )
+        prisma.account.create.mockImplementation(async ({ data }: any) => add('accounts', data))
+        prisma.account.update.mockImplementation(async ({ where, data }: any) =>
+          Object.assign(account(where), data)
+        )
+        prisma.account.updateMany.mockImplementation(updateIn('accounts'))
+        prisma.account.deleteMany.mockImplementation(removeFrom('accounts'))
+        prisma.session.findUnique.mockImplementation(async ({ where }: any) => {
+          const row = rows.sessions.find((session) => matches(session, where))
+          return row ? { ...row, user: userOf(row) } : null
+        })
+        prisma.session.deleteMany.mockImplementation(removeFrom('sessions'))
+        prisma.integration.findUnique.mockImplementation(
+          async ({ where }: any) =>
+            rows.integrations.find((row) => matches(row, where.provider_externalUserId)) ?? null
+        )
+        prisma.integration.upsert.mockImplementation(async ({ where, update, create }: any) => {
+          const row = rows.integrations.find((item) => matches(item, where.userId_provider))
+          return row ? Object.assign(row, update) : add('integrations', create)
+        })
+        prisma.integration.deleteMany.mockImplementation(removeFrom('integrations'))
+        adapter.createUser.mockImplementation(async (user: any) =>
+          add('users', { ...active, ...user, id: `user-${rows.users.length + 1}` })
+        )
+        adapter.linkAccount.mockImplementation(async (row: any) => add('accounts', row))
+        adapter.getUserByEmail.mockImplementation(async (email: string) =>
+          rows.users.find((row) => row.email === email)
+        )
+        adapter.getUserByAccount.mockImplementation(async (key: any) =>
+          userOf(rows.accounts.find((row) => matches(row, key)))
+        )
+        adapter.createSession.mockImplementation(async (session: any) =>
+          add('sessions', { ...session, sessionToken: `s${rows.sessions.length + 1}` })
+        )
+        adapter.getSessionAndUser.mockImplementation(async (sessionToken: string) => {
+          const session = rows.sessions.find((row) => row.sessionToken === sessionToken)
+          return session ? { session, user: userOf(session) } : null
+        })
+        vi.stubGlobal('prisma', prisma)
+        vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+      })
+      afterEach(() => vi.unstubAllGlobals())
+
+      /** A sign-in in a browser that holds the given session, or none. */
+      const visit = async (provider: string, session?: string) => {
+        h.event = eventWith(session ? { 'next-auth.session-token': session } : {})
+        const raw = provider === 'google' ? { email_verified: true } : {}
+        const { redirect } = await signIn(provider, { raw, session })
+        return redirect as string
+      }
+      const refused = '/login?error=OAuthAccountNotLinked'
+      const disconnectIntervals = async () => {
+        const { default: disconnect } =
+          await import('../../../../server/api/integrations/intervals/disconnect.delete')
+        await disconnect({} as any)
+      }
+      const signUpThenOwnerSignsIn = async (provider: string) => {
+        expect(await visit(provider)).toBe('/dashboard')
+        expect(await visit('google')).toBe('/dashboard')
+        expect(rows.users).toHaveLength(1)
+        expect(rows.sessions).toHaveLength(1)
+        return rows.sessions[0].sessionToken as string
+      }
+
+      it.each(['intervals', 'strava'])('confirms %s again from settings', async (provider) => {
+        const session = await signUpThenOwnerSignsIn(provider)
+        expect(rows.integrations).toHaveLength(1) // data sync continues
+
+        expect(await visit(provider)).toBe(refused)
+        expect(await visit(provider, session)).toBe('/dashboard')
+        expect(await visit(provider)).toBe('/dashboard')
+        expect(rows.users).toHaveLength(1)
+      })
+
+      it('stays refused after a disconnect until it is connected from a session', async () => {
+        const session = await signUpThenOwnerSignsIn('intervals')
+        const [integration] = rows.integrations
+
+        await disconnectIntervals()
+        expect(rows.accounts.map((row) => row.provider)).toEqual(['google'])
+        expect(await visit('intervals')).toBe(refused)
+
+        // A connection for data alone does not sign in either.
+        rows.integrations.push({ ...integration, scope: 'ACTIVITY:WRITE' })
+        expect(await visit('intervals')).toBe(refused)
+
+        expect(await visit('intervals', session)).toBe('/dashboard')
+        expect(await visit('intervals')).toBe('/dashboard')
+      })
+
+      it('does not sign in with a provider that was only connected for data', async () => {
+        await visit('strava')
+        const { id: userId } = rows.users[0]
+        rows.integrations.push({ userId, provider: 'intervals', externalUserId: '42', scope: 'A' })
+        await visit('google')
+        expect(await visit('intervals')).toBe(refused)
+      })
     })
   })
 })

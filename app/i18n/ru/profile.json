@@ -40,6 +40,7 @@
   "basic_login_methods_link_for_login": "Ссылка для входа",
   "basic_login_methods_linked": "Связано для синхронизации данных",
   "basic_login_methods_not_connected": "Не подключено",
+  "basic_login_methods_reconnect": "Не подключено. Привяжите снова, чтобы использовать для входа.",
   "basic_login_methods_title": "Методы входа в систему",
   "basic_personal_info_autodetect": "Автоматическое определение из приложений",
   "basic_personal_info_description": "Ваши основные идентификационные данные и контактная информация.",

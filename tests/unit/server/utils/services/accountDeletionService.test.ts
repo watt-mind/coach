@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   deleteUser: vi.fn(),
   deleteGroups: vi.fn(),
   redactUsage: vi.fn(),
+  updateDeliveries: vi.fn(),
   transaction: vi.fn(),
   lockUser: vi.fn(),
   list: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
+    emailDelivery: { updateMany: mocks.updateDeliveries },
     athleteGroup: { deleteMany: mocks.deleteGroups },
     $queryRaw: mocks.lockUser,
     $transaction: mocks.transaction
@@ -288,11 +290,20 @@ describe('runDeleteUserAccount and AI usage', () => {
   })
 
   it('clears the content in one transaction with the deletion', async () => {
-    const steps = ['lock user', 'redact', 'lock teams', 'delete groups', 'delete']
-    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[2])
+    const steps = [
+      'lock user',
+      'redact',
+      'clear keys',
+      'redact emails',
+      'lock teams',
+      'delete groups',
+      'delete'
+    ]
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[4])
     mocks.redactUsage.mockReturnValue(steps[1])
-    mocks.deleteGroups.mockReturnValue(steps[3])
-    mocks.deleteUser.mockReturnValue(steps[4])
+    mocks.updateDeliveries.mockReturnValueOnce(steps[2]).mockReturnValueOnce(steps[3])
+    mocks.deleteGroups.mockReturnValue(steps[5])
+    mocks.deleteUser.mockReturnValue(steps[6])
 
     await run()
 
@@ -310,6 +321,34 @@ describe('runDeleteUserAccount and AI usage', () => {
         turnId: null
       }
     })
+  })
+
+  it('matches invitations whatever the case of the address, and only that address', async () => {
+    const user = await mocks.findUser()
+    mocks.findUser.mockResolvedValue({ ...user, email: 'an_ath%lete@example.com' })
+    await run()
+
+    const [, [content]] = mocks.updateDeliveries.mock.calls as any
+    expect(content.where.OR[1].toEmail).toEqual({
+      equals: 'an\\_ath\\%lete@example.com',
+      mode: 'insensitive'
+    })
+  })
+
+  it('clears email deliveries but keeps what delivery reports and duplicate checks use', async () => {
+    await run()
+
+    const [[keys], [content]] = mocks.updateDeliveries.mock.calls as any
+    const toEmail = { equals: 'athlete@example.com', mode: 'insensitive' }
+    const owned = { OR: [{ userId: 'user-1' }, { userId: null, toEmail }] }
+    expect(keys.where.AND[0]).toEqual(owned)
+    expect(keys.data).toEqual({ idempotencyKey: null })
+    expect(content.where).toEqual(owned)
+    expect(content.data).toMatchObject({ toEmail: '', subject: '', htmlBody: null, textBody: null })
+    expect(content.data).toHaveProperty('metadata')
+    for (const kept of ['providerMessageId', 'idempotencyKey', 'status', 'errorCode']) {
+      expect(content.data).not.toHaveProperty(kept)
+    }
   })
 
   it('fails the deletion when the transaction is rolled back', async () => {

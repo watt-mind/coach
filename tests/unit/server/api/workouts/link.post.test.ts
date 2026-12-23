@@ -109,6 +109,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const tx = {
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
+        updateMany: vi.fn(),
         update: vi.fn().mockResolvedValue({}),
         count: vi.fn()
       },
@@ -128,7 +129,7 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new' }
+      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
@@ -156,6 +157,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const tx = {
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
+        updateMany: vi.fn(),
         update: vi.fn().mockResolvedValue({}),
         count: vi.fn().mockResolvedValue(0)
       },
@@ -180,7 +182,7 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new' }
+      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
@@ -214,6 +216,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const tx = {
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
+        updateMany: vi.fn(),
         update: vi.fn().mockResolvedValue({}),
         count: vi.fn().mockResolvedValue(1)
       },
@@ -258,6 +261,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const tx = {
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
+        updateMany: vi.fn(),
         update: vi.fn(),
         count: vi.fn()
       },
@@ -308,6 +312,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const tx = {
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
+        updateMany: vi.fn(),
         update: vi.fn(async () => {
           staged.link = 'planned-new'
         }),
@@ -398,6 +403,7 @@ describe('POST /api/workouts/[id]/link', () => {
       // request has committed W -> C since preflight (including same-target preflight).
       const tx = {
         workout: {
+          updateMany: vi.fn(),
           findFirst: vi.fn().mockResolvedValue({
             id: 'workout-1',
             userId: 'user-1',
@@ -431,7 +437,7 @@ describe('POST /api/workouts/[id]/link', () => {
       })
       expect(tx.workout.update).toHaveBeenCalledWith({
         where: { id: 'workout-1' },
-        data: { plannedWorkoutId: 'planned-new' }
+        data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
       })
     }
   )
@@ -447,7 +453,12 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
-      workout: { findFirst: vi.fn().mockResolvedValue(workout), update: vi.fn(), count: vi.fn() },
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(workout),
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        count: vi.fn()
+      },
       plannedWorkout: {
         findFirst: vi
           .fn()
@@ -484,7 +495,11 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
-      workout: { findFirst: vi.fn().mockResolvedValue(workout), update: vi.fn() },
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(workout),
+        update: vi.fn(),
+        updateMany: vi.fn()
+      },
       plannedWorkout: { findFirst: vi.fn().mockResolvedValue(plan), update: vi.fn() }
     }
     let committed = false

@@ -10,7 +10,8 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
   useTranslate: () => ({ t: (key: string) => key })
 }))
 
-mockNuxtImport('useAuth', () => () => ({ signIn: vi.fn(), status: 'authenticated' }))
+const signIn = vi.hoisted(() => vi.fn())
+mockNuxtImport('useAuth', () => () => ({ signIn, status: 'authenticated' }))
 mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
@@ -80,5 +81,44 @@ describe('BasicSettings UI language', () => {
 
     expect(await shown('en')).toBe('de')
     expect(await shown('fr')).toBe('fr')
+  })
+})
+
+describe('BasicSettings login methods', () => {
+  const mountMethods = (accounts: unknown[]) =>
+    mountSuspended(BasicSettings, {
+      shallow: true,
+      props: {
+        modelValue: { ...base, accounts, integrations: [{ provider: 'strava' }] },
+        email: 'athlete@example.com'
+      },
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          UCard: { template: '<div><slot /></div>' },
+          UButton: { template: '<button><slot /></button>' }
+        }
+      }
+    })
+  const strava = { provider: 'strava', createdAt: '2026-01-01T00:00:00Z' }
+
+  it('offers to link a method again that must be confirmed', async () => {
+    const form = await mountMethods([{ ...strava, confirmationRequired: true }])
+    expect(form.text()).toContain('basic_login_methods_reconnect')
+
+    const link = form
+      .findAll('button')
+      .find((button) => button.text() === 'basic_login_methods_link_for_login')
+    await link!.trigger('click')
+    expect(signIn).toHaveBeenCalledWith('strava', expect.anything())
+  })
+
+  it('shows a method as connected once one of its accounts is confirmed', async () => {
+    const form = await mountMethods([
+      { ...strava, confirmationRequired: true },
+      { ...strava, confirmationRequired: false }
+    ])
+    expect(form.text()).toContain('basic_login_methods_active')
+    expect(form.text()).not.toContain('basic_login_methods_reconnect')
   })
 })
