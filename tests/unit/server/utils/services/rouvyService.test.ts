@@ -171,10 +171,7 @@ describe('rouvyService', () => {
       'rouvy_activity_789.fit'
     )
 
-    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', {
-      ...mockNormalizedWorkout,
-      source: 'rouvy'
-    })
+    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', mockNormalizedWorkout)
 
     expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledWith('workout_456', {
       ...mockStreams,
