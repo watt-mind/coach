@@ -60,6 +60,15 @@ export async function getServerSession(event: H3Event): Promise<CustomSession | 
     })
 
     if (targetUser) {
+      // Lets audit records name the admin behind the request.
+      if (event.context) {
+        event.context.impersonation = {
+          enabled: true,
+          userId: targetUser.id,
+          originalUserId: (session.user as any).id
+        }
+      }
+
       return {
         ...session,
         user: {
