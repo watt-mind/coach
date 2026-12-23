@@ -12,8 +12,10 @@
         v-else-if="!startExperience"
         class="mx-4 rounded-[1.5rem] border border-white/10 bg-white/5 p-8 text-center shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:p-12"
       >
-        <h1 class="text-2xl font-black tracking-tight text-white">Coach start page not found</h1>
-        <p class="mt-3 text-sm text-gray-400">This start page is unavailable.</p>
+        <h1 class="text-2xl font-black tracking-tight text-white">
+          {{ t('start_not_found_title') }}
+        </h1>
+        <p class="mt-3 text-sm text-gray-400">{{ t('start_not_found_desc') }}</p>
       </div>
 
       <div v-else class="space-y-6">
@@ -22,14 +24,10 @@
         >
           <div>
             <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-              Coach Start Page
+              {{ t('start_page_badge') }}
             </div>
             <div class="mt-1 text-sm text-gray-400">
-              {{
-                ownerMode
-                  ? 'Edit mode is live. Your changes preview directly on this page.'
-                  : 'Request-based onboarding for this coach.'
-              }}
+              {{ ownerMode ? t('start_owner_hint') : t('start_visitor_hint') }}
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -38,7 +36,7 @@
               :to="`${route.path}?edit=1`"
               color="primary"
             >
-              Edit page
+              {{ t('start_edit') }}
             </UButton>
             <UButton
               v-if="viewer?.isOwner && ownerMode"
@@ -46,7 +44,7 @@
               color="neutral"
               variant="soft"
             >
-              Exit edit mode
+              {{ t('start_exit_edit') }}
             </UButton>
           </div>
         </div>
@@ -80,7 +78,7 @@
                 />
                 <div>
                   <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                    {{ heroSection?.content?.eyebrow || 'Start with this coach' }}
+                    {{ heroSection?.content?.eyebrow || t('start_eyebrow') }}
                   </div>
                   <div class="mt-2 text-2xl font-black tracking-tight text-white">
                     {{ startExperience.coach.name }}
@@ -124,7 +122,7 @@
                   size="xl"
                   class="justify-center"
                 >
-                  Log in instead
+                  {{ t('log_in_instead') }}
                 </UButton>
                 <UButton
                   v-else-if="startExperience.coach.profileUrl"
@@ -134,7 +132,7 @@
                   size="xl"
                   class="justify-center"
                 >
-                  View coach page
+                  {{ t('view_coach_page') }}
                 </UButton>
               </div>
 
@@ -142,8 +140,7 @@
                 v-if="viewer?.hasActiveCoach && !ownerMode"
                 class="rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
               >
-                You are already connected to {{ viewer.activeCoachNames.join(', ') }}. You can still
-                submit this request and let the coach review it manually.
+                {{ t('start_already_connected', { names: viewer.activeCoachNames.join(', ') }) }}
               </div>
 
               <div
@@ -151,9 +148,11 @@
                 class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-4 text-sm leading-6 text-emerald-50"
               >
                 <div class="font-semibold text-white">
-                  {{ startExperience.startPage.settings.successTitle }}
+                  {{ startExperience.startPage.settings.successTitle || t('toast_request_sent') }}
                 </div>
-                <div class="mt-1">{{ startExperience.startPage.settings.successMessage }}</div>
+                <div class="mt-1">
+                  {{ startExperience.startPage.settings.successMessage || t('success_message') }}
+                </div>
               </div>
             </div>
           </section>
@@ -175,7 +174,7 @@
                 class="mb-2 flex items-center justify-between rounded-xl bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300"
               >
                 <span>{{ formatSectionLabel(section.type) }}</span>
-                <span>{{ section.enabled ? 'Visible' : 'Hidden' }}</span>
+                <span>{{ section.enabled ? t('section_visible') : t('section_hidden') }}</span>
               </div>
               <component :is="renderSection(section)" />
             </section>
@@ -200,6 +199,7 @@
 
 <script setup lang="ts">
   import { h, resolveComponent } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
   import {
     formatPublicPresenceApiError,
@@ -208,6 +208,7 @@
   } from '~/utils/publicPresenceValidation'
   import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
 
+  const { t } = useTranslate('public-coach')
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
@@ -274,8 +275,8 @@
       } catch (error: any) {
         if (request !== draftRequest) return
         toast.add({
-          title: 'Could not load your page',
-          description: formatPublicPresenceApiError(error, 'Reload the page to edit it.'),
+          title: t.value('toast_load_title'),
+          description: formatPublicPresenceApiError(error, t.value('toast_load_desc')),
           color: 'error'
         })
       }
@@ -324,8 +325,8 @@
 
   const submitButtonLabel = computed(() =>
     session.value
-      ? startExperience.value?.startPage?.settings?.submitLabel || 'Submit coaching request'
-      : startExperience.value?.startPage?.settings?.loginLabel || 'Continue to create account'
+      ? startExperience.value?.startPage?.settings?.submitLabel || t.value('submit_request')
+      : startExperience.value?.startPage?.settings?.loginLabel || t.value('continue_to_account')
   )
 
   const formValidationErrors = computed(() => {
@@ -337,7 +338,7 @@
       const hasValue =
         typeof answer === 'boolean' ? true : typeof answer === 'string' && Boolean(answer.trim())
       if (!hasValue) {
-        errors[field.id] = `${field.label} is required.`
+        errors[field.id] = t.value('field_required', { label: field.label })
       }
     }
     return errors
@@ -348,7 +349,7 @@
     attemptedSave.value = true
     if (Object.keys(validationErrors.value).length) {
       toast.add({
-        title: 'Check the form',
+        title: t.value('toast_check_form'),
         description: getFirstValidationMessage(validationErrors.value),
         color: 'warning'
       })
@@ -363,14 +364,14 @@
       attemptedSave.value = false
       await refresh()
       toast.add({
-        title: 'Coach start page saved',
-        description: 'Your request-based onboarding page is updated.',
+        title: t.value('toast_saved_title'),
+        description: t.value('toast_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save the coach start page.'),
+        title: t.value('toast_save_failed'),
+        description: formatPublicPresenceApiError(error, t.value('toast_save_failed_desc')),
         color: 'error'
       })
     } finally {
@@ -394,14 +395,14 @@
       editableStartPage.value.settings.heroImageAlt =
         editableStartPage.value.settings.heroImageAlt || startExperience.value?.coach?.name || ''
       toast.add({
-        title: 'Hero image uploaded',
-        description: 'The start page hero now uses your uploaded image.',
+        title: t.value('toast_hero_title'),
+        description: t.value('toast_hero_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Upload failed',
-        description: error.data?.message || 'Could not upload this image.',
+        title: t.value('toast_upload_failed'),
+        description: error.data?.message || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -435,7 +436,7 @@
 
     if (Object.keys(formValidationErrors.value).length) {
       toast.add({
-        title: 'Check the form',
+        title: t.value('toast_check_form'),
         description: Object.values(formValidationErrors.value)[0],
         color: 'warning'
       })
@@ -464,18 +465,16 @@
       pendingRequestCookie.value = null
       submissionComplete.value = true
       toast.add({
-        title: 'Request submitted',
-        description: startExperience.value.startPage.settings.successMessage,
+        title: t.value('toast_request_sent'),
+        description:
+          startExperience.value.startPage.settings.successMessage || t.value('success_message'),
         color: 'success'
       })
       await router.replace({ query: { submitted: '1' } })
     } catch (error: any) {
       toast.add({
-        title: 'Request failed',
-        description: formatPublicPresenceApiError(
-          error,
-          'Could not submit your request right now.'
-        ),
+        title: t.value('toast_request_failed'),
+        description: formatPublicPresenceApiError(error, t.value('toast_request_failed_desc')),
         color: 'error'
       })
     } finally {
@@ -506,14 +505,14 @@
     return (
       (
         {
-          intro: 'Intro',
-          expectations: 'What To Expect',
-          proof: 'Proof',
-          pricing: 'Pricing',
-          noCommitment: 'No Commitment',
-          faq: 'FAQ',
-          intakeForm: 'Intake Form',
-          footerCta: 'Final CTA'
+          intro: t.value('label_intro'),
+          expectations: t.value('label_expectations'),
+          proof: t.value('label_proof'),
+          pricing: t.value('label_pricing'),
+          noCommitment: t.value('label_no_commitment'),
+          faq: t.value('faq'),
+          intakeForm: t.value('label_intake'),
+          footerCta: t.value('label_footer')
         } as Record<string, string>
       )[type] || type
     )
@@ -522,7 +521,7 @@
   function renderSection(section: any) {
     if (section.type === 'intro') {
       return renderTextSection(
-        section.headline || section.title || 'Welcome',
+        section.headline || section.title || t.value('welcome'),
         startExperience.value?.startPage?.introBody,
         section.intro
       )
@@ -540,7 +539,7 @@
             )
           : null,
         ...renderSectionHeading(
-          section.headline || section.title || 'What happens next',
+          section.headline || section.title || t.value('what_happens_next'),
           section.intro
         ),
         h(
@@ -551,7 +550,7 @@
               h(
                 'div',
                 { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                `Step ${index + 1}`
+                t.value('step_number', { number: index + 1 })
               ),
               h('div', { class: 'mt-3 text-lg font-semibold text-white' }, step.title),
               h('p', { class: 'mt-3 text-sm leading-6 text-slate-300' }, step.description)
@@ -567,7 +566,7 @@
         credentials: [],
         testimonial: null
       }
-      const eyebrow = section.content?.eyebrow || 'Trust'
+      const eyebrow = section.content?.eyebrow || t.value('trust')
       const trustBody = section.content?.body || startExperience.value?.startPage?.trustNote
       return h('section', { class: sectionGradientClass }, [
         h(
@@ -578,7 +577,7 @@
         h(
           'h2',
           { class: 'mt-2 text-3xl font-black tracking-tight text-white' },
-          section.headline || section.title || 'Why submit a request'
+          section.headline || section.title || t.value('why_submit')
         ),
         trustBody
           ? h('div', { class: 'mt-3 text-sm leading-7 text-slate-300' }, [
@@ -595,7 +594,7 @@
                   h(
                     'div',
                     { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                    'Specialties'
+                    t.value('specialties')
                   ),
                   h(
                     'div',
@@ -618,7 +617,7 @@
                   h(
                     'div',
                     { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                    'Credentials'
+                    t.value('credentials')
                   ),
                   h(
                     'div',
@@ -644,7 +643,7 @@
                   {
                     class: 'text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200/80'
                   },
-                  'Social proof'
+                  t.value('social_proof')
                 ),
                 h(
                   'blockquote',
@@ -672,7 +671,7 @@
       if (!hasOffers && !ownerMode.value) return h('div')
       return h('section', { class: sectionSurfaceClass }, [
         ...renderSectionHeading(
-          section.headline || section.title || 'Pricing & offers',
+          section.headline || section.title || t.value('pricing_title'),
           section.intro || pricing.note
         ),
         h(
@@ -683,11 +682,14 @@
             : [
                 {
                   id: 'placeholder',
-                  name: 'Add an offer in edit mode',
+                  name: t.value('offer_placeholder_name'),
                   priceLabel: '$0',
-                  billingLabel: '/month',
-                  summary: 'Show how coaching works and what athletes get.',
-                  features: ['Example feature one', 'Example feature two'],
+                  billingLabel: t.value('offer_placeholder_billing'),
+                  summary: t.value('offer_placeholder_summary'),
+                  features: [
+                    t.value('offer_placeholder_feature_one'),
+                    t.value('offer_placeholder_feature_two')
+                  ],
                   highlighted: true
                 }
               ]
@@ -717,7 +719,7 @@
                           class:
                             'rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200'
                         },
-                        'Featured'
+                        t.value('featured')
                       )
                     : null
                 ]),
@@ -757,7 +759,7 @@
                         class:
                           'mt-5 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10'
                       },
-                      offer.ctaLabel || 'Learn more'
+                      offer.ctaLabel || t.value('learn_more')
                     )
                   : h(
                       'button',
@@ -767,7 +769,7 @@
                           'mt-5 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10',
                         onClick: scrollToForm
                       },
-                      offer.ctaLabel || 'Request this'
+                      offer.ctaLabel || t.value('request_this')
                     )
               ]
             )
@@ -786,9 +788,8 @@
       if (!body && !bullets.length && !ownerMode.value) return h('div')
       return h('section', { class: sectionGradientClass }, [
         ...renderSectionHeading(
-          section.headline || section.title || 'No commitment upfront',
-          section.intro ||
-            'Use this section to make the low-pressure nature of the request completely clear.'
+          section.headline || section.title || t.value('no_commitment_title'),
+          section.intro || t.value('no_commitment_intro')
         ),
         h('div', { class: 'mt-4' }, [renderRichTextBlock(body)]),
         bullets.length
@@ -812,7 +813,7 @@
 
     if (section.type === 'faq') {
       return renderFaqSection(
-        section.headline || section.title || 'FAQ',
+        section.headline || section.title || t.value('faq'),
         startExperience.value?.startPage?.faq || [],
         section.intro
       )
@@ -827,13 +828,12 @@
         h(
           'h2',
           { class: 'text-3xl font-black tracking-tight' },
-          section.headline || section.title || 'Ready to work together?'
+          section.headline || section.title || t.value('footer_title')
         ),
         h(
           'p',
           { class: 'mt-3 max-w-2xl text-sm text-emerald-50/90' },
-          section.intro ||
-            'Use this final section to reinforce the next step before the athlete submits their request.'
+          section.intro || t.value('footer_intro')
         ),
         h(
           'button',
@@ -862,7 +862,7 @@
     return h('div', {
       class:
         'prose prose-invert prose-p:text-slate-300 prose-headings:text-white prose-strong:text-white prose-li:text-slate-300 prose-img:my-6 prose-img:rounded-2xl prose-img:border prose-img:border-white/10 prose-img:shadow-sm prose-img:shadow-black/30 max-w-none leading-8',
-      innerHTML: renderSafeMarkdown(text) || '<p>Add copy for this section in edit mode.</p>'
+      innerHTML: renderSafeMarkdown(text) || `<p>${t.value('empty_section')}</p>`
     })
   }
 
@@ -885,9 +885,8 @@
           ? items
           : [
               {
-                question: 'Add questions in edit mode',
-                answer:
-                  'Use this section to address fit, communication, pricing, and the next step.'
+                question: t.value('faq_placeholder_question'),
+                answer: t.value('faq_placeholder_answer')
               }
             ]
         ).map((item: any) =>
@@ -924,8 +923,8 @@
       const items =
         field.type === 'yesNo'
           ? [
-              { label: 'Yes', value: 'yes' },
-              { label: 'No', value: 'no' }
+              { label: t.value('yes'), value: 'yes' },
+              { label: t.value('no'), value: 'no' }
             ]
           : (field.options || []).map((option: any) => ({
               label: option.label,
@@ -937,7 +936,7 @@
           formAnswers.value[field.id] = value
         },
         items,
-        placeholder: field.placeholder || 'Choose an option',
+        placeholder: field.placeholder || t.value('choose_option'),
         class: commonClass
       })
     }
@@ -959,7 +958,7 @@
         section.headline ||
           section.title ||
           startExperience.value?.startPage?.form?.title ||
-          'Request coaching',
+          t.value('request_coaching'),
         section.intro || startExperience.value?.startPage?.form?.intro
       ),
       h('div', { class: 'mt-5 space-y-4' }, [
@@ -983,7 +982,7 @@
                 class:
                   'rounded-2xl border border-dashed border-white/15 bg-white/[0.03] px-4 py-8 text-center text-sm text-slate-400'
               },
-              'Add a few intake questions in edit mode so athletes can request coaching directly from this page.'
+              t.value('intake_empty')
             )
           : null,
         !ownerMode.value
@@ -1012,7 +1011,7 @@
                       class: 'justify-center'
                     },
                     {
-                      default: () => 'Log in instead'
+                      default: () => t.value('log_in_instead')
                     }
                   )
                 : null

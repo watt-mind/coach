@@ -363,7 +363,12 @@
       <div class="space-y-4">
         <UFormField
           label="Invitation Code"
-          help="Codes are provided by team managers and are usually 8-10 characters long."
+          :help="
+            tr(
+              'team_quickadd_code_help',
+              'Invite codes are 10 characters long (for example AB12CD34EF).'
+            )
+          "
         >
           <UInput
             v-model="joinCode"

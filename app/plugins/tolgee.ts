@@ -35,6 +35,17 @@ import enReport from '../i18n/en/report.json'
 import enAdminStats from '../i18n/en/admin-stats.json'
 import enQuotas from '../i18n/en/quotas.json'
 
+import enPublicCoach from '../i18n/en/public-coach.json'
+import esPublicCoach from '../i18n/es/public-coach.json'
+import huPublicCoach from '../i18n/hu/public-coach.json'
+import dePublicCoach from '../i18n/de/public-coach.json'
+import frPublicCoach from '../i18n/fr/public-coach.json'
+import itPublicCoach from '../i18n/it/public-coach.json'
+import nlPublicCoach from '../i18n/nl/public-coach.json'
+import ruPublicCoach from '../i18n/ru/public-coach.json'
+import jaPublicCoach from '../i18n/ja/public-coach.json'
+import zhPublicCoach from '../i18n/zh/public-coach.json'
+
 import esCommon from '../i18n/es/common.json'
 import esDashboard from '../i18n/es/dashboard.json'
 import esActivities from '../i18n/es/activities.json'
@@ -406,6 +417,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     fallbackLanguage: 'en',
     staticData: {
       'en:common': enCommon,
+      'en:public-coach': enPublicCoach,
       'en:dashboard': enDashboard,
       'en:activities': enActivities,
       'en:workout': enWorkout,
@@ -439,6 +451,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'en:quotas': enQuotas,
 
       'es:common': esCommon,
+      'es:public-coach': esPublicCoach,
       'es:dashboard': esDashboard,
       'es:activities': esActivities,
       'es:workout': esWorkout,
@@ -471,6 +484,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'es:admin-stats': esAdminStats,
 
       'hu:common': huCommon,
+      'hu:public-coach': huPublicCoach,
       'hu:dashboard': huDashboard,
       'hu:activities': huActivities,
       'hu:workout': huWorkout,
@@ -500,6 +514,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'hu:integrations': huIntegrations,
 
       'de:common': deCommon,
+      'de:public-coach': dePublicCoach,
       'de:dashboard': deDashboard,
       'de:activities': deActivities,
       'de:workout': deWorkout,
@@ -529,6 +544,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'de:integrations': deIntegrations,
 
       'fr:common': frCommon,
+      'fr:public-coach': frPublicCoach,
       'fr:dashboard': frDashboard,
       'fr:activities': frActivities,
       'fr:workout': frWorkout,
@@ -558,6 +574,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'fr:integrations': frIntegrations,
 
       'it:common': itCommon,
+      'it:public-coach': itPublicCoach,
       'it:dashboard': itDashboard,
       'it:activities': itActivities,
       'it:workout': itWorkout,
@@ -587,6 +604,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'it:integrations': itIntegrations,
 
       'nl:common': nlCommon,
+      'nl:public-coach': nlPublicCoach,
       'nl:dashboard': nlDashboard,
       'nl:activities': nlActivities,
       'nl:workout': nlWorkout,
@@ -616,6 +634,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'nl:integrations': nlIntegrations,
 
       'ru:common': ruCommon,
+      'ru:public-coach': ruPublicCoach,
       'ru:dashboard': ruDashboard,
       'ru:activities': ruActivities,
       'ru:workout': ruWorkout,
@@ -645,6 +664,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ru:integrations': ruIntegrations,
 
       'ja:common': jaCommon,
+      'ja:public-coach': jaPublicCoach,
       'ja:dashboard': jaDashboard,
       'ja:activities': jaActivities,
       'ja:workout': jaWorkout,
@@ -674,6 +694,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ja:integrations': jaIntegrations,
 
       'zh:common': zhCommon,
+      'zh:public-coach': zhPublicCoach,
       'zh:dashboard': zhDashboard,
       'zh:activities': zhActivities,
       'zh:workout': zhWorkout,

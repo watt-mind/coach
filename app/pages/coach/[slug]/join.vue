@@ -13,11 +13,11 @@
     <UCard class="w-full max-w-md">
       <div class="p-8 text-center space-y-4">
         <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
-        <h1 class="text-lg font-bold">Join page unavailable</h1>
+        <h1 class="text-lg font-bold">{{ t('join_unavailable_title') }}</h1>
         <p class="text-sm text-neutral-500">
-          {{ error?.message || 'This coach join link is invalid or expired.' }}
+          {{ error?.message || t('join_unavailable_desc') }}
         </p>
-        <UButton to="/join" color="primary" label="Enter an invite code" />
+        <UButton to="/join" color="primary" :label="t('join_enter_code')" />
       </div>
     </UCard>
   </div>
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
   definePageMeta({
@@ -87,6 +88,7 @@
     join: CoachJoinExperience
   }
 
+  const { t } = useTranslate('public-coach')
   const route = useRoute()
   // Forwards the session cookie on the server render, so owners get their own page.
   const requestFetch = useRequestFetch()
@@ -136,8 +138,8 @@
 
     if (!inviteCode.value) {
       toast.add({
-        title: 'No active invite available',
-        description: 'Ask your coach for a fresh share link.',
+        title: t.value('join_no_invite_title'),
+        description: t.value('join_no_invite_desc'),
         color: 'warning'
       })
       return
@@ -147,13 +149,15 @@
     try {
       await $fetch<any, string & {}>(`/api/join/${inviteCode.value}`, { method: 'POST' })
       toast.add({
-        title: 'Successfully connected with coach!',
+        title: t.value('join_success'),
         color: 'success'
       })
       router.push('/coaching/team')
     } catch (err: any) {
       toast.add({
-        title: 'Failed to join: ' + (err.data?.message || 'Unknown error'),
+        title: t.value('join_failed', {
+          message: err.data?.message || t.value('unknown_error')
+        }),
         color: 'error'
       })
     } finally {
