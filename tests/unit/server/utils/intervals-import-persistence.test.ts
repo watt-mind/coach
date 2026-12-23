@@ -104,4 +104,24 @@ describe('intervals import canonical persistence', () => {
     expect(data.remoteStructureHash).toBeTruthy()
     expect(data.lastRemoteStructureSeenAt).toBeTruthy()
   })
+
+  it.each([null, { structuredWorkout: { steps: [{ distance: 400 }] } }])(
+    'keeps the remote distance when the structure has none (existing: %j)',
+    (existingRecord) => {
+      const write = (distanceMeters: number | null) =>
+        buildIntervalsImportPersistenceFields({
+          existingRecord,
+          normalizedPlanned: {
+            externalId: '123',
+            distanceMeters,
+            structuredWorkout: { steps: [{ duration: 600, power: { value: 0.7, units: '%' } }] }
+          },
+          sportSettings,
+          seenAt: new Date('2026-07-10T12:00:00Z')
+        }).distanceMeters
+
+      expect(write(5000)).toBe(5000)
+      expect(write(null)).toBeNull()
+    }
+  )
 })

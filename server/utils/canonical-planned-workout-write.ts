@@ -60,6 +60,13 @@ function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null)
   }
 }
 
+function computeMetrics(structure: unknown, options: CanonicalWriteOptions) {
+  return computeStructuredWorkoutMetrics(structure, {
+    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe']
+  })
+}
+
 /** Builds the Prisma update payload for a canonical structure write. */
 export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOptions) {
   const canonical = adaptStructuredWorkout(options.structure, {
@@ -80,10 +87,7 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
   if (issues.length) {
     throw createError({ statusCode: 422, message: issues[0]!.message, data: { issues } })
   }
-  const metrics = computeStructuredWorkoutMetrics(canonical, {
-    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
-    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe']
-  })
+  const metrics = computeMetrics(canonical, options)
   const editSource = mapEditSource(options.source)
   const data: Record<string, unknown> = {
     ...buildStructureEditFields(canonical, editSource),
@@ -142,7 +146,7 @@ export function buildTemplateStructureWriteData(options: {
   syncStatus?: string | null
 }) {
   const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
-  return buildCanonicalPlannedWorkoutWriteData({
+  const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
     structure: options.structure,
     zoneProfileSnapshot: createZoneProfileSnapshot(options.sportSettings || {}),
@@ -153,6 +157,9 @@ export function buildTemplateStructureWriteData(options: {
     incrementRevision: false,
     syncStatus: options.syncStatus ?? 'LOCAL_ONLY'
   })
+  // Templates store no distance other than their structure's.
+  result.data.distanceMeters ??= null
+  return result
 }
 
 /** Canonical fields for legacy data restore imports. */
@@ -199,7 +206,9 @@ export function buildIntervalsImportPersistenceFields(options: {
           preservePlannedDuration: normalizedPlanned.durationSec ?? existingRecord.durationSec,
           seenAt
         })
-        Object.assign(updateData, accepted.data)
+        Object.assign(updateData, accepted.data, {
+          distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
+        })
       } else {
         if (!('structuredWorkout' in remoteMerge.fields)) {
           delete updateData.structuredWorkout
@@ -228,7 +237,9 @@ export function buildIntervalsImportPersistenceFields(options: {
       seenAt,
       incrementRevision: false
     })
-    Object.assign(createData, accepted.data)
+    Object.assign(createData, accepted.data, {
+      distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
+    })
   }
   return createData
 }
@@ -299,6 +310,18 @@ export async function writeCanonicalPlannedWorkoutStructure(
 ) {
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
   const client = options.tx || prisma
+
+  // A total that came from the replaced structure must not outlive it. A distance that was
+  // planned without one (a weekly plan sets it on the session) stays.
+  if (!metrics.distanceMeters) {
+    const previous = await client.plannedWorkout.findUnique({
+      where: { id: options.plannedWorkoutId },
+      select: { structuredWorkout: true }
+    })
+    if (computeMetrics(previous?.structuredWorkout, options).distanceMeters) {
+      data.distanceMeters = null
+    }
+  }
 
   if (options.source === 'MANUAL_EDIT' && options.incrementRevision !== false) {
     await supersedeActiveStructureGenerationRuns(options.plannedWorkoutId, options.tx)

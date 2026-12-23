@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import {
   buildCanonicalPlannedWorkoutWriteData,
+  buildTemplateStructureWriteData,
   persistIntervalsPlannedWorkoutImport,
   writeCanonicalPlannedWorkoutStructure
 } from '../../../../server/utils/canonical-planned-workout-write'
+import { computeStructuredWorkoutMetrics } from '../../../../server/utils/structured-workout-persistence'
 import { createZoneProfileSnapshot } from '../../../../shared/structured-workout-contract'
 
 vi.stubGlobal('createError', (err: any) => {
@@ -37,18 +39,67 @@ vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
 }))
 
 vi.mock('../../../../server/utils/structured-workout-persistence', () => ({
-  computeStructuredWorkoutMetrics: vi.fn(() => ({
-    durationSec: 3600,
-    distanceMeters: 7288,
-    tss: 72,
-    workIntensity: 0.85
-  })),
+  computeStructuredWorkoutMetrics: vi.fn(),
   getPendingSyncStatus: vi.fn((status?: string | null) => status || 'PENDING')
 }))
 
 describe('canonical planned workout write', () => {
+  describe('distance of a replaced structure', () => {
+    const swimByDistance = { steps: [{ distance: 400 }, { distance: 200 }] }
+    const swimByTime = { steps: [{ duration: 600, rpe: 4 }] }
+
+    beforeEach(async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../server/utils/structured-workout-persistence')
+      >('../../../../server/utils/structured-workout-persistence')
+      vi.mocked(computeStructuredWorkoutMetrics).mockImplementation(
+        actual.computeStructuredWorkoutMetrics
+      )
+      vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({ id: 'pw-1' } as any)
+    })
+
+    async function writtenDistance(previous: unknown, structure: unknown) {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Swim',
+        structuredWorkout: previous
+      } as any)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'MANUAL_EDIT',
+        incrementRevision: false,
+        allowDiagnostics: true,
+        structure
+      })
+      return vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+    }
+
+    it('is cleared when the new steps have none', async () => {
+      expect(await writtenDistance(swimByDistance, swimByTime)).toBeNull()
+    })
+
+    it('is replaced when the new steps have one', async () => {
+      expect(await writtenDistance(swimByTime, swimByDistance)).toBe(600)
+    })
+
+    it('is cleared in templates', () => {
+      expect(
+        buildTemplateStructureWriteData({ structure: swimByTime }).data.distanceMeters
+      ).toBeNull()
+    })
+
+    it.each([null, swimByTime])('is left alone when the old steps (%j) had none', async (old) => {
+      expect(await writtenDistance(old, swimByTime)).toBeUndefined()
+    })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(computeStructuredWorkoutMetrics).mockReturnValue({
+      durationSec: 3600,
+      distanceMeters: 7288,
+      tss: 72,
+      workIntensity: 0.85
+    })
   })
 
   it('builds atomic structure, metrics, hash, and revision fields together', () => {
