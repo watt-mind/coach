@@ -11,44 +11,51 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
   const body = await readBody(event)
 
-  const existingUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      id: true,
-      name: true,
-      image: true,
-      visibility: true,
-      publicAuthorSlug: true,
-      publicDisplayName: true,
-      publicBio: true,
-      publicLocation: true,
-      publicWebsiteUrl: true,
-      publicSocialLinks: true,
-      publicCoachingBrand: true,
-      coachProfileEnabled: true,
-      coachProfileSlug: true,
-      coachPublicPage: true
-    }
-  })
+  const normalizedProfile = await prisma.$transaction(async (tx) => {
+    // The start and join pages share one column, so saves of either take turns.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR NO KEY UPDATE`
 
-  if (!existingUser) {
-    throw createError({ statusCode: 404, message: 'User not found.' })
-  }
+    const existingUser = await tx.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        image: true,
+        visibility: true,
+        publicAuthorSlug: true,
+        publicDisplayName: true,
+        publicBio: true,
+        publicLocation: true,
+        publicWebsiteUrl: true,
+        publicSocialLinks: true,
+        publicCoachingBrand: true,
+        coachProfileEnabled: true,
+        coachProfileSlug: true,
+        coachPublicPage: true
+      }
+    })
 
-  const profile = resolveCoachPublicProfile(existingUser)
-  const normalizedProfile = normalizeCoachPublicProfile({
-    ...profile,
-    joinPage: {
-      ...profile.joinPage,
-      ...(body || {})
+    if (!existingUser) {
+      throw createError({ statusCode: 404, message: 'User not found.' })
     }
-  })
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      coachPublicPage: toPrismaNullableJsonValue(normalizedProfile)
-    }
+    const profile = resolveCoachPublicProfile(existingUser)
+    const updatedProfile = normalizeCoachPublicProfile({
+      ...profile,
+      joinPage: {
+        ...profile.joinPage,
+        ...(body || {})
+      }
+    })
+
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        coachPublicPage: toPrismaNullableJsonValue(updatedProfile)
+      }
+    })
+
+    return updatedProfile
   })
 
   return {

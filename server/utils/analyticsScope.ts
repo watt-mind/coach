@@ -64,17 +64,17 @@ export async function assertAnalyticsScopeAccess(userId: string, scope: Analytic
   }
 
   if (scope.target === 'athlete_group' && scope.targetId) {
-    const isOwner = await teamRepository.checkGroupOwnership(scope.targetId, userId)
-    if (isOwner) return
-
     const group = await (prisma as any).athleteGroup.findUnique({ where: { id: scope.targetId } })
     if (group?.teamId) {
+      // The creator of a team group needs a current staff role like everyone else.
       const isStaff = await teamRepository.checkTeamAccess(group.teamId, userId, [
         'OWNER',
         'ADMIN',
         'COACH'
       ])
       if (isStaff) return
+    } else if (group && group.coachId === userId) {
+      return
     }
 
     throw createError({ statusCode: 403, statusMessage: 'You do not have access to this group' })

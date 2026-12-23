@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { impersonationCookies } from '../../../mocks/impersonation-cookies'
 import { getServerSession as getBaseSession } from '#auth'
 
 const { userFindUnique, userUpdate, retrieve, update, checkRelationship, assertNoStore } =
@@ -93,7 +94,7 @@ describe('POST /api/stripe/change-plan', () => {
 
   it('keeps the present behavior for admin impersonation', async () => {
     signInAs('admin-1', true)
-    await changePlan({ cookie: 'auth.impersonated_user_id=user-1' })
+    await changePlan({ cookie: impersonationCookies('user-1') })
     expect(update).toHaveBeenCalledWith('sub_user-1', expect.anything())
   })
 

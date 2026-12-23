@@ -12,6 +12,34 @@ import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress
 import type { IngestionResult } from './types'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
+/**
+ * Earlier FIT enrichment replaced the externalId with `fit_<time>_rouvy_<id>_fit`.
+ * Give such a row its provider identity back so the upsert matches it.
+ */
+async function restoreRouvyIdentity(userId: string, activityId: string, externalId: string) {
+  const identity = { userId, source: 'rouvy' }
+  const current = await prisma.workout.findFirst({
+    where: { ...identity, externalId },
+    select: { id: true }
+  })
+  if (current) return
+
+  const overwritten = await prisma.workout.findFirst({
+    where: {
+      ...identity,
+      externalId: {
+        startsWith: 'fit_',
+        endsWith: `_${`rouvy_${activityId}.fit`.replace(/\W/g, '_')}`
+      }
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true }
+  })
+  if (overwritten) {
+    await prisma.workout.update({ where: { id: overwritten.id }, data: { externalId } })
+  }
+}
+
 export const ingestRouvyTask = task({
   id: 'ingest-rouvy',
   queue: userIngestionQueue,
@@ -82,6 +110,8 @@ export const ingestRouvyTask = task({
         }
 
         const workout = normalizeRouvyActivity(activity, userId)
+
+        await restoreRouvyIdentity(userId, activity.activityId, workout.externalId)
 
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,

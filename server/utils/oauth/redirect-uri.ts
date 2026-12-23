@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { isAllowedNativeRedirectUri } from './cursor-mcp-client'
 
 const MAX_REDIRECT_URIS = 10
@@ -57,4 +58,20 @@ export function validateRedirectUris(uris: string[]): string[] {
     throw new Error('Duplicate redirect URIs are not allowed')
   }
   return normalized
+}
+
+/**
+ * Rejects redirect URIs a developer may not register. URIs the app already has stay
+ * accepted, because the settings page sends the whole list with every save.
+ * Values are not normalized: authorization compares them exactly as registered.
+ */
+export function assertDeveloperRedirectUris(uris: string[], registered: string[] = []) {
+  for (const uri of uris) {
+    if (registered.includes(uri)) continue
+    try {
+      validateRedirectUri(uri)
+    } catch (error: any) {
+      throw createError({ statusCode: 400, message: `${error.message}: ${uri}` })
+    }
+  }
 }

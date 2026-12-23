@@ -86,7 +86,14 @@ export default defineEventHandler(async (event) => {
     ...template,
     ...(ownerIds.includes(template.userId) || teamIds.includes(template.teamId)
       ? {}
-      : { goalId: null, coachNotes: null, athleteNotes: null, customInstructions: null }),
+      : {
+          goalId: null,
+          coachNotes: null,
+          athleteNotes: null,
+          customInstructions: null,
+          folderId: null,
+          folder: null
+        }),
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),

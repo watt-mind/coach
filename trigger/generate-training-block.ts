@@ -98,6 +98,9 @@ export async function runGenerateTrainingBlock(payload: {
   blockId: string
   anchorWorkoutIds?: string[]
   triggerStructureForWeekNumber?: number
+  countsTowardQuota?: boolean
+  /** When the run was asked for, so that a retried attempt finds the unit already taken. */
+  requestedAt?: string
 }) {
   const { userId, blockId, anchorWorkoutIds, triggerStructureForWeekNumber } = payload
 
@@ -460,13 +463,40 @@ Return valid JSON matching the schema provided.`
     blockId,
     userId
   })
-  const generateWeeks = (promptText: string) =>
-    generateStructuredAnalysis<any>(promptText, trainingBlockSchema, aiSettings.aiModelPreference, {
-      userId,
-      operation: 'generate_training_block',
-      entityType: 'TrainingBlock',
-      entityId: blockId
+  // A run takes at most one unit of the allowance, so a corrective retry is not counted.
+  // The same goes for a new attempt after one that failed once the model had answered.
+  let isQuotaCounted = payload.countsTowardQuota === false
+  if (!isQuotaCounted && payload.requestedAt) {
+    const earlierAttempt = await prisma.llmUsage.findFirst({
+      where: {
+        userId,
+        entityId: blockId,
+        operation: 'weekly_plan_generation',
+        success: true,
+        counted: true,
+        createdAt: { gte: new Date(payload.requestedAt) }
+      },
+      select: { id: true }
     })
+    isQuotaCounted = Boolean(earlierAttempt)
+  }
+  const generateWeeks = async (promptText: string) => {
+    const weeks = await generateStructuredAnalysis<any>(
+      promptText,
+      trainingBlockSchema,
+      aiSettings.aiModelPreference,
+      {
+        userId,
+        operation: 'generate_training_block',
+        usageOperation: 'weekly_plan_generation',
+        counted: !isQuotaCounted,
+        entityType: 'TrainingBlock',
+        entityId: blockId
+      }
+    )
+    isQuotaCounted = true
+    return weeks
+  }
 
   const result = await generateWeeks(prompt)
 
@@ -910,6 +940,9 @@ export const generateTrainingBlockTask = task({
     blockId: string
     anchorWorkoutIds?: string[]
     triggerStructureForWeekNumber?: number
+    countsTowardQuota?: boolean
+    /** When the run was asked for, so that a retried attempt finds the unit already taken. */
+    requestedAt?: string
   }) => runGenerateTrainingBlock(payload)
 })
 

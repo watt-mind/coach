@@ -3,9 +3,14 @@ import { prisma } from '../../../../../server/utils/db'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { WhoopService } from '../../../../../server/utils/services/whoopService'
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { workout: { findFirst: vi.fn(), deleteMany: vi.fn() } }
-}))
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    workout: { findFirst: vi.fn(), deleteMany: vi.fn() },
+    personalBest: { findMany: vi.fn(async () => []) }
+  }
+  prisma.$transaction = vi.fn(async (run: any) => run(prisma))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))

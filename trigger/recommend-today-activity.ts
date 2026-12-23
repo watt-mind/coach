@@ -1131,7 +1131,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       emailPrefs.dailyCoach &&
       !emailPrefs.globalUnsubscribe
     ) {
-      const todayDayName = formatUserDate(today, userTimezone, 'EEEE').toUpperCase()
+      const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
       const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
       const isWithinPreferredTime = isWithinPreferredEmailTime({
         timezone: userTimezone,
@@ -1158,7 +1158,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
                 subject: `Today's Training: ${analysis.recommendation.toUpperCase().replace('_', ' ')}`,
                 props: {
                   name: fullUser.name || 'Athlete',
-                  date: formatUserDate(today, userTimezone, 'EEEE, MMM d'),
+                  date: formatDateUTC(today, 'EEEE, MMM d'),
                   recommendation: analysis.recommendation.toUpperCase().replace('_', ' '),
                   reasoning: analysis.reasoning,
                   unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`

@@ -269,7 +269,12 @@ export default defineEventHandler(async (event) => {
                 distanceMeters: null,
                 workIntensity: null
               }
-            : canonicalWrite?.data || {}
+            : {
+                ...canonicalWrite?.data,
+                // A TSS the coach entered stands over the structure's estimate. The editor
+                // sends 0 for a session that has none yet.
+                ...(canonicalWrite && (woData.tss ?? 0) > 0 ? { tss: woData.tss } : {})
+              }
           if (woData.id && !woData.id.startsWith('temp-')) {
             // id already verified against this plan's workouts
             await tx.plannedWorkout.update({

@@ -38,13 +38,17 @@ export default defineEventHandler(async (event) => {
 
   const state = generateOAuthState()
 
-  setCookie(event, 'fitbit_oauth_state', state, {
+  const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: 'lax' as const,
     maxAge: 600,
     path: '/'
-  })
+  }
+
+  setCookie(event, 'fitbit_oauth_state', state, cookieOptions)
+  // The callback only connects the account that started the authorization.
+  setCookie(event, 'fitbit_oauth_user', session.user.id, cookieOptions)
 
   const scope = [
     'nutrition',

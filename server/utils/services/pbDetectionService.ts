@@ -1,7 +1,10 @@
 import { prisma as globalPrisma } from '../db'
 import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
-import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
+import {
+  workoutStreamRepository,
+  attachStreamsToWorkouts
+} from '../repositories/workoutStreamRepository'
 
 export interface PersonalBestCandidate {
   type: string
@@ -10,6 +13,11 @@ export interface PersonalBestCandidate {
   unit: string
   label: string
   metadata?: any
+}
+
+// For Power and Elevation, HIGHER is better. For Pace/Time (unit: 's'), LOWER is better.
+function isBetter(candidate: PersonalBestCandidate, value: number) {
+  return candidate.unit === 's' ? candidate.value < value : candidate.value > value
 }
 
 export const pbDetectionService = {
@@ -45,6 +53,31 @@ export const pbDetectionService = {
     const userId = workout.userId || workout.user?.id
     if (!userId) return null
 
+    const candidates = this.collectCandidates(workout)
+
+    // 4. PROCESS CANDIDATES
+    const achievements: any[] = []
+
+    for (const candidate of candidates) {
+      const isNewBest = await this.processCandidate(
+        userId,
+        workout.id,
+        workout.date,
+        candidate,
+        prisma
+      )
+      if (isNewBest) {
+        achievements.push(candidate)
+      }
+    }
+
+    return achievements
+  },
+
+  /**
+   * Best efforts a single workout (with streams loaded) has to offer
+   */
+  collectCandidates(workout: any): PersonalBestCandidate[] {
     const candidates: PersonalBestCandidate[] = []
     const workoutType = (workout.type || '').toLowerCase()
     const isRun = workoutType.includes('run')
@@ -109,23 +142,75 @@ export const pbDetectionService = {
       })
     }
 
-    // 4. PROCESS CANDIDATES
-    const achievements: any[] = []
+    return candidates
+  },
 
-    for (const candidate of candidates) {
-      const isNewBest = await this.processCandidate(
-        userId,
-        workout.id,
-        workout.date,
-        candidate,
-        prisma
-      )
-      if (isNewBest) {
-        achievements.push(candidate)
+  /**
+   * Remove the records set by a workout that is about to be deleted. Run it in the
+   * same transaction as the delete (the foreign key nulls the link afterwards),
+   * then pass the result to rebuildPBs.
+   */
+  async removeForWorkout(userId: string, workoutId: string, prisma: any): Promise<string[]> {
+    const where = { userId, workoutId }
+    const records = await prisma.personalBest.findMany({ where, select: { type: true } })
+    if (records.length === 0) return []
+    await prisma.personalBest.deleteMany({ where })
+    return records.map((record: { type: string }) => record.type)
+  },
+
+  /**
+   * Recompute the given record types from the remaining workouts. A type that no
+   * workout supports stays cleared. Never throws: the deletion already happened.
+   */
+  async rebuildPBs(userId: string, types: string[]): Promise<void> {
+    if (types.length === 0) return
+    try {
+      const workouts = await globalPrisma.workout.findMany({
+        where: { userId, isDuplicate: false },
+        orderBy: { date: 'asc' },
+        select: {
+          id: true,
+          type: true,
+          date: true,
+          elevationGain: true,
+          averageHr: true,
+          averageCadence: true,
+          maxHr: true,
+          maxCadence: true
+        }
+      })
+
+      const best = new Map<
+        string,
+        { candidate: PersonalBestCandidate; workoutId: string; date: Date }
+      >()
+      for (let i = 0; i < workouts.length; i += 100) {
+        const batch = await attachStreamsToWorkouts(workouts.slice(i, i + 100), {
+          fields: ['distance']
+        })
+        for (const workout of batch) {
+          if (!workout.streams) continue
+          for (const candidate of this.collectCandidates(workout)) {
+            if (!types.includes(candidate.type)) continue
+            const current = best.get(candidate.type)?.candidate
+            if (!current || isBetter(candidate, current.value)) {
+              best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+            }
+          }
+        }
       }
-    }
 
-    return achievements
+      for (const { candidate, workoutId, date } of best.values()) {
+        // Restoring an older effort is not a new achievement: no history entry.
+        await this.processCandidate(userId, workoutId, date, candidate, undefined, false)
+      }
+    } catch (error) {
+      console.error('[PBDetection] Failed to rebuild personal bests:', error)
+      // Let the next athlete profile read backfill them instead.
+      await globalPrisma.user
+        .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
+        .catch(() => {})
+    }
   },
 
   /**
@@ -191,7 +276,8 @@ export const pbDetectionService = {
     workoutId: string,
     date: Date,
     candidate: PersonalBestCandidate,
-    prismaOverride?: any
+    prismaOverride?: any,
+    recordHistory = true
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
     const existing = await prisma.personalBest.findUnique({
@@ -203,11 +289,7 @@ export const pbDetectionService = {
       }
     })
 
-    // For Power and Elevation, HIGHER is better
-    // For Pace/Time (unit: 's'), LOWER is better
-    const isPace = candidate.unit === 's'
-    const isValueImprovement =
-      !existing || (isPace ? candidate.value < existing.value : candidate.value > existing.value)
+    const isValueImprovement = !existing || isBetter(candidate, existing.value)
 
     // Also update if it's the SAME workout but metadata is missing (backfill case)
     const isSameWorkoutBackfill =
@@ -242,6 +324,7 @@ export const pbDetectionService = {
       })
 
       // Log achievement to MetricHistory
+      if (!recordHistory) return true
       await prisma.metricHistory.create({
         data: {
           userId,

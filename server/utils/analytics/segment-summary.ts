@@ -132,6 +132,14 @@ export function calculateSegmentMetricsFromStreams(
   }
 }
 
+/** First and last sample inside the range, or null when no sample is. */
+export function findRangeIndices(alignmentStream: number[], start: number, end: number) {
+  const startIdx = alignmentStream.findIndex((value) => value >= start)
+  let endIdx = alignmentStream.length - 1
+  while (endIdx >= 0 && !(alignmentStream[endIdx]! <= end)) endIdx--
+  return startIdx === -1 || endIdx < startIdx ? null : { startIdx, endIdx }
+}
+
 /**
  * Calculates metrics for a specific segment of a workout.
  */
@@ -172,22 +180,8 @@ export async function calculateSegmentSummary(
 
   if (!alignmentStream) throw new Error('Alignment stream not found')
 
-  // Find indices for the range
-  let startIdx = 0
-  let endIdx = alignmentStream.length - 1
-
-  for (let i = 0; i < alignmentStream.length; i++) {
-    if (alignmentStream[i]! >= range.start) {
-      startIdx = i
-      break
-    }
-  }
-  for (let i = alignmentStream.length - 1; i >= 0; i--) {
-    if (alignmentStream[i]! <= range.end) {
-      endIdx = i
-      break
-    }
-  }
+  const indices = findRangeIndices(alignmentStream, range.start, range.end)
+  const { startIdx, endIdx } = indices ?? { startIdx: 0, endIdx: 0 }
 
   if (startIdx >= endIdx) {
     // Fallback or empty result

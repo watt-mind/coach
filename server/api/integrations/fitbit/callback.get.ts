@@ -39,13 +39,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const storedState = getCookie(event, 'fitbit_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  const startedByUserId = getCookie(event, 'fitbit_oauth_user')
+  deleteCookie(event, 'fitbit_oauth_state')
+  deleteCookie(event, 'fitbit_oauth_user')
+
+  if (
+    !state ||
+    !storedState ||
+    state !== storedState ||
+    !startedByUserId ||
+    startedByUserId !== session.user.id
+  ) {
     console.error('Fitbit OAuth state mismatch')
-    deleteCookie(event, 'fitbit_oauth_state')
     return sendRedirect(event, '/settings?fitbit_error=invalid_state')
   }
-
-  deleteCookie(event, 'fitbit_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?fitbit_error=no_code')

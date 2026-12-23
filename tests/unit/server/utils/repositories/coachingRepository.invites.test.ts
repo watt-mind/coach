@@ -49,6 +49,7 @@ describe('coachingRepository.acceptAthleteInviteForCoach', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
+        coachingRequest: { updateMany: vi.fn() },
         coachingRelationship: { upsert },
         $executeRaw: executeRaw
       })
@@ -79,6 +80,7 @@ describe('coachingRepository.connectAthleteWithCode', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
         coachingInvite: { updateMany, update: vi.fn() },
+        coachingRequest: { updateMany: vi.fn() },
         coachingRelationship: { upsert }
       })
     )

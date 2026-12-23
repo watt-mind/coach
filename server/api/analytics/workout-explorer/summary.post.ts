@@ -3,7 +3,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { assertSingleWorkoutAccess, getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
-import { calculateSegmentSummary } from '../../../utils/analytics/segment-summary'
+import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
 import { computeMMP } from '../../../utils/analytics/virtual-streams'
 import {
   calculateAerobicDecoupling,
@@ -53,38 +53,6 @@ function toNumberArray(stream: unknown): number[] {
     const numeric = Number(value)
     return Number.isNaN(numeric) ? 0 : numeric
   })
-}
-
-function getRangeIndices(
-  alignmentStream: number[],
-  range?: {
-    start: number
-    end: number
-    alignment: 'elapsed_time' | 'distance' | 'percent_complete'
-  } | null
-) {
-  if (!range || alignmentStream.length === 0) {
-    return { startIdx: 0, endIdx: Math.max(0, alignmentStream.length - 1) }
-  }
-
-  let startIdx = 0
-  let endIdx = alignmentStream.length - 1
-
-  for (let i = 0; i < alignmentStream.length; i++) {
-    if (alignmentStream[i]! >= range.start) {
-      startIdx = i
-      break
-    }
-  }
-
-  for (let i = alignmentStream.length - 1; i >= 0; i--) {
-    if (alignmentStream[i]! <= range.end) {
-      endIdx = i
-      break
-    }
-  }
-
-  return { startIdx, endIdx }
 }
 
 function sliceStream(stream: number[], startIdx: number, endIdx: number) {
@@ -297,7 +265,9 @@ export default defineEventHandler(async (event) => {
     } else {
       alignmentStream = range?.alignment === 'distance' ? distance : time
     }
-    const { startIdx, endIdx } = getRangeIndices(alignmentStream, range)
+    const { startIdx, endIdx } = range
+      ? (findRangeIndices(alignmentStream, range.start, range.end) ?? { startIdx: 0, endIdx: 0 })
+      : { startIdx: 0, endIdx: Math.max(0, alignmentStream.length - 1) }
 
     if (startIdx >= endIdx) {
       return {

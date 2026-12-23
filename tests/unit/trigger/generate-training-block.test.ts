@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     report: { findFirst: vi.fn() },
     plannedWorkout: { findMany: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
     $transaction: vi.fn()
   },
   tx: {
@@ -321,6 +322,53 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   afterEach(() => vi.useRealTimers())
+
+  it.each([
+    [undefined, true],
+    [true, true],
+    [false, false]
+  ])('logs quota usage with countsTowardQuota=%s as counted=%s', async (flag, counted) => {
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      countsTowardQuota: flag
+    })
+
+    const calls = mocks.generate.mock.calls.map((call) => call[3])
+    expect(calls[0]).toMatchObject({ usageOperation: 'weekly_plan_generation', counted })
+  })
+
+  it('does not count a corrective volume retry', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 10
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate.mock.calls.map((call) => call[3].counted)).toEqual([true, false])
+  })
+
+  it('does not count a new attempt whose unit is already taken', async () => {
+    mocks.prisma.llmUsage.findFirst.mockResolvedValueOnce({ id: 'usage-1' })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      requestedAt: '2026-01-01T00:00:00.000Z'
+    })
+
+    expect(mocks.generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+    expect(mocks.prisma.llmUsage.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          entityId: 'block-1',
+          counted: true,
+          success: true,
+          createdAt: { gte: new Date('2026-01-01T00:00:00.000Z') }
+        })
+      })
+    )
+  })
 
   it('uploads every generated week after commit without requesting workout structure', async () => {
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })

@@ -53,6 +53,15 @@ export const trainingPlanRepository = {
     })
   },
 
+  /** Returns false when the plan is no longer a draft, e.g. for the second of two requests. */
+  async activateDraft(id: string, userId: string, data: { startDate?: Date } = {}) {
+    const { count } = await prisma.trainingPlan.updateMany({
+      where: { id, userId, status: 'DRAFT' },
+      data: { ...data, status: 'ACTIVE' }
+    })
+    return count > 0
+  },
+
   async delete(id: string, userId: string) {
     return prisma.trainingPlan.delete({
       where: { id, userId }

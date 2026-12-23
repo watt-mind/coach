@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -33,7 +34,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       create: vi.fn(),
       update: vi.fn(),
       findUnique: vi.fn()
-    }
+    },
+    workoutStructureGenerationRun: { updateMany: vi.fn() }
   }
 }))
 
@@ -134,9 +136,17 @@ describe('POST /api/recommendations/[id]/accept', () => {
         title: 'Rest Day',
         type: 'Rest',
         durationSec: 0,
-        tss: 0
+        tss: 0,
+        structuredWorkout: Prisma.JsonNull,
+        structureHash: null,
+        generationRevision: { increment: 1 }
       })
     })
+    expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ plannedWorkoutId: 'planned-1' })
+      })
+    )
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,

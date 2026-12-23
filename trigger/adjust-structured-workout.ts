@@ -48,6 +48,7 @@ import {
 import {
   buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
+  buildDurationRetryFeedback,
   buildDraftOutputRules,
   buildLegacyStructureInstructions,
   buildLegacyStructureJsonRules,
@@ -538,11 +539,7 @@ function hasRepeatBlock(steps: any[]): boolean {
   )
 }
 
-function getCoverageBounds(workout: any, plannedDurationSec: number, preserveStructure?: boolean) {
-  if (preserveStructure) {
-    return { minCoverage: 0.95, maxCoverage: 1.05 }
-  }
-
+function getCoverageBounds(workout: any, plannedDurationSec: number) {
   const workoutType = String(workout?.type || '').toLowerCase()
   if (workoutType.includes('gym') || workoutType.includes('weight')) {
     const absoluteToleranceRatio = plannedDurationSec > 0 ? 600 / plannedDurationSec : 0
@@ -567,9 +564,8 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  preserveStructure?: boolean
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout } = params
 
   const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps)
   if (!repeatRecoveryCheck.valid) {
@@ -581,20 +577,19 @@ function validateStructuredCoverage(params: {
   }
 
   const coverage = actualDurationSec / plannedDurationSec
-  const { minCoverage, maxCoverage } = getCoverageBounds(
-    workout,
-    plannedDurationSec,
-    preserveStructure
-  )
+  const { minCoverage, maxCoverage } = getCoverageBounds(workout, plannedDurationSec)
+  const durationBounds = { plannedDurationSec, actualDurationSec, minCoverage, maxCoverage }
   if (coverage < minCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration coverage too low (${Math.round(coverage * 100)}% < ${Math.round(minCoverage * 100)}%)`
     }
   }
   if (coverage > maxCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration overshoot too high (${Math.round(coverage * 100)}% > ${Math.round(maxCoverage * 100)}%)`
     }
   }
@@ -1111,17 +1106,19 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = normalizeAndCalculate(structure.steps || [])
+      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
+        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
+        : structure.exercises
       const validationStrengthMetrics =
-        Array.isArray(structure.exercises) && structure.exercises.length > 0
-          ? computeStrengthExerciseMetrics(structure.exercises)
+        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+          ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        workout,
-        preserveStructure: Boolean(workout.structuredWorkout)
+        workout
       })
       console.log('[AdjustStructuredWorkout] Coverage validation result', {
         entityId,
@@ -1148,7 +1145,14 @@ OUTPUT JSON matching the schema.`
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
         generatorMode,
-        extraInstructions: swimCoverageFeedback
+        extraInstructions: [
+          'durationBounds' in coverageValidation && coverageValidation.durationBounds
+            ? buildDurationRetryFeedback(coverageValidation.durationBounds)
+            : null,
+          swimCoverageFeedback
+        ]
+          .filter(Boolean)
+          .join('\n')
       })
       logStage('ai-structure-retry-requested', {
         attempt,

@@ -4,7 +4,7 @@ import { getServerSession } from '../../../../../../server/utils/session'
 import { prisma } from '../../../../../../server/utils/db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
-vi.stubGlobal('readBody', async () => ({}))
+vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'source-1')
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
@@ -13,6 +13,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     teamMember: { findMany: vi.fn() },
     trainingPlan: { findFirst: vi.fn() },
+    trainingPlanFolder: { findFirst: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -61,14 +62,14 @@ function store(plan: ReturnType<typeof source>) {
       : null) as any)
 }
 
-async function importAs(userId: string, teamIds: string[] = []) {
+async function importAs(userId: string, teamIds: string[] = [], body: object = {}) {
   vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
   vi.mocked(prisma.teamMember.findMany).mockResolvedValue(
     teamIds.map((teamId) => ({ teamId })) as any
   )
   const { default: handler } =
     await import('../../../../../../server/api/library/plans/[id]/import.post')
-  return (handler as any)({})
+  return (handler as any)({ body })
 }
 
 const copy = () => create.mock.calls[0]![0].data
@@ -153,4 +154,33 @@ describe('POST /api/library/plans/[id]/import', () => {
       expect(create).not.toHaveBeenCalled()
     }
   )
+
+  describe('destination folder', () => {
+    const folderOwners: Record<string, string> = { mine: 'reader', theirs: 'author' }
+
+    beforeEach(() => {
+      store(source('PUBLIC', 'FREE'))
+      vi.mocked(prisma.trainingPlanFolder.findFirst).mockImplementation((async ({ where }: any) =>
+        folderOwners[where.id] && folderOwners[where.id] === where.userId
+          ? { id: where.id }
+          : null) as any)
+    })
+
+    it.each(['theirs', 'missing'])('refuses the folder "%s" and creates nothing', async (id) => {
+      await expect(importAs('reader', [], { folderId: id })).rejects.toMatchObject({
+        statusCode: 404,
+        message: 'Folder not found'
+      })
+      expect(create).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [{ folderId: 'mine' }, 'mine'],
+      [{ folderId: null }, null],
+      [{}, null]
+    ])('accepts %j', async (body, folderId) => {
+      await expect(importAs('reader', [], body)).resolves.toMatchObject({ imported: true })
+      expect(copy().folderId).toBe(folderId)
+    })
+  })
 })

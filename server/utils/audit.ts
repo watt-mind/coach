@@ -17,6 +17,10 @@ export interface AuditLogOptions {
 export const logAction = async (options: AuditLogOptions) => {
   const { userId, action, resourceType, resourceId, metadata, event } = options
 
+  // Set by getServerSession, only for a verified admin.
+  const actorUserId: string | undefined = event?.context?.impersonation?.originalUserId
+  const auditMetadata = actorUserId ? { ...metadata, impersonation: { actorUserId } } : metadata
+
   let ipAddress: string | undefined
   let userAgent: string | undefined
 
@@ -38,7 +42,7 @@ export const logAction = async (options: AuditLogOptions) => {
         action,
         resourceType,
         resourceId,
-        metadata: metadata ? JSON.parse(JSON.stringify(metadata)) : undefined,
+        metadata: auditMetadata ? JSON.parse(JSON.stringify(auditMetadata)) : undefined,
         ipAddress,
         userAgent
       })
