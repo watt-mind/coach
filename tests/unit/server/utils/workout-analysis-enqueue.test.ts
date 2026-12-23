@@ -13,6 +13,7 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    auditLog: { count: vi.fn() },
     workout: {
       updateMany: vi.fn(),
       findFirst: vi.fn(),
@@ -110,6 +111,23 @@ describe('workout analysis enqueue', () => {
     await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toEqual({
       enabled: true,
       queued: 1
+    })
+  })
+
+  it.each([
+    [2, 1],
+    [3, 0]
+  ])('after %i automatic attempts, queues a failed workout %i times', async (attempts, queued) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'w-1', title: 'Ride', date: new Date(), type: 'Ride', aiAnalysisStatus: 'FAILED' }
+    ] as any)
+    vi.mocked(prisma.auditLog.count).mockResolvedValue(attempts)
+    vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toMatchObject({
+      queued
     })
   })
 })

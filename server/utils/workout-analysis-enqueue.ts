@@ -5,6 +5,9 @@ import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insig
 
 type AnalysisSource = 'AUTOMATIC' | 'MANUAL'
 
+/** A workout whose analysis keeps failing must not cost an AI call on every sync. */
+const MAX_AUTOMATIC_ATTEMPTS = 3
+
 export type WorkoutAnalysisEnqueueResult = {
   queued: boolean
   status: string
@@ -97,6 +100,18 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
   let queued = 0
   for (const workout of candidates) {
     if (!isWorkoutEligibleForAutomaticInsights(workout.type)) continue
+
+    if (workout.aiAnalysisStatus === 'FAILED') {
+      const attempts = await prisma.auditLog.count({
+        where: {
+          userId,
+          action: 'AUTO_ANALYZE_WORKOUT',
+          resourceType: 'Workout',
+          resourceId: workout.id
+        }
+      })
+      if (attempts >= MAX_AUTOMATIC_ATTEMPTS) continue
+    }
 
     const result = await enqueueWorkoutAnalysis({
       workoutId: workout.id,
