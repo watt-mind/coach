@@ -5,6 +5,7 @@ import { prisma } from '../../../../server/utils/db'
 // Mock prisma
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: vi.fn(),
     $executeRawUnsafe: vi.fn(),
     trainingBlock: {
       findMany: vi.fn()
@@ -18,6 +19,7 @@ vi.mock('../../../../server/utils/db', () => ({
 describe('Plan Logic Utils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
   })
 
   describe('shiftPlanDates', () => {
@@ -70,6 +72,28 @@ describe('Plan Logic Utils', () => {
         expect.stringContaining('UPDATE "PlannedWorkout"'),
         ['week1', 'week2']
       )
+    })
+
+    it('runs a standalone shift in one transaction', async () => {
+      vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([])
+      await shiftPlanDates('plan1', 1, 7)
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses only the given transaction client', async () => {
+      const tx = {
+        $executeRawUnsafe: vi.fn(),
+        trainingBlock: { findMany: vi.fn().mockResolvedValue([{ id: 'block1' }]) },
+        trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) }
+      }
+
+      await shiftPlanDates('plan1', 1, 7, tx as any)
+
+      expect(tx.$executeRawUnsafe).toHaveBeenCalledTimes(3)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled()
+      expect(prisma.trainingBlock.findMany).not.toHaveBeenCalled()
+      expect(prisma.trainingWeek.findMany).not.toHaveBeenCalled()
     })
 
     it('should not shift weeks if no blocks found', async () => {
