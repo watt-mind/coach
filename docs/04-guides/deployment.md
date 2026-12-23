@@ -109,14 +109,39 @@ The stack has two copies of the web app, `blue` and `green`. One serves visitors
 `scripts/deploy/release.ts`, run by `.github/workflows/deploy.yml`:
 
 1. Starts the new version as the idle copy. It runs the migrations, then the server.
-2. Checks it through a route that only answers to the header `X-Release-Check: blue` or `green`, and only for `/api/health` and `/login`. If a check fails, the copy is stopped and visitors notice nothing.
+2. Checks it through a route that only answers to the header `X-Release-Check: blue` or `green`, and only for `/api/health` and `/login`. It also has to reach Redis. If a check fails, the copy is stopped and visitors notice nothing.
 3. Raises the priority of its Traefik routes, and moves the worker to the same version. Both copies have a route all the time, so there is no moment without one.
-4. Watches the public address for 30 seconds. If it fails, visitors and the worker go back.
+4. Watches the public address for 30 seconds, then runs the [smoke test](#smoke-test). If either fails, visitors and the worker go back.
 5. Stops the previous copy after 60 seconds, because an idle copy costs about 1 GB of memory.
 
 The worker is one service that stops before its new version starts, so two versions never take jobs at the same time. Chat turns are different: they run inside the web app, so both copies can pick them up while both are running.
 
 The state is in the Environment tab of the stack in Dokploy (`ACTIVE_COLOR`, `BLUE_TAG`, `GREEN_TAG`, `WORKER_TAG` and so on). Pressing **Deploy** there does not change the version.
+
+### Smoke test
+
+Every release runs it. It only reads, and it uses no account, so it does **not** check pages behind the sign-in, chat, uploads or syncs. Try those by hand after a big release.
+
+| Check                                                                                                        | When it fails                                       |
+| :----------------------------------------------------------------------------------------------------------- | :-------------------------------------------------- |
+| The new version can use Redis                                                                                | Stops before the switch                             |
+| The account for file storage may upload                                                                      | Warning                                             |
+| The worker runs the new version (it reports every 10 seconds, and has 5 minutes)                             | Goes back                                           |
+| Public pages open, their scripts load, Google sign-in returns to this site, and private data needs a sign-in | Goes back, unless it was wrong before the release   |
+| The home page and the login page start in Chrome                                                             | The run fails, but visitors stay on the new version |
+
+The last two need a site that the runner may open, so they are skipped if `checkMiddlewares` is set. A rollback runs the same checks, but only warns.
+
+Checks that Cloudflare stops are listed as a warning and never make a release go back. If it even hides whether visitors have moved, the run fails and both versions keep running. Look at the site yourself and do what the message of the run says: a rollback is right after an unconfirmed switch, but not after an unconfirmed way back.
+
+- **Now, without a release:** run the workflow with the action `status`.
+- **From your own computer**, which also works for a private site if you are on its network:
+
+  ```bash
+  node scripts/deploy/smoke.ts https://testing.coachwatts.com
+  ```
+
+The answers about Redis, storage and the worker come from `/api/health?deep=1`. They never change the status code of the health page.
 
 ### Rolling back
 

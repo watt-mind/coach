@@ -26,6 +26,7 @@ import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
+import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
 
@@ -1268,6 +1269,13 @@ export const startCommand = new Command('start')
       }
     }, 30000) // Every 30 seconds
 
+    const stopHeartbeat = startWorkerHeartbeat(connection, [
+      webhookWorker,
+      pingWorker,
+      streamsWorker,
+      mainTaskWorker
+    ])
+
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       console.log(
@@ -1277,6 +1285,7 @@ export const startCommand = new Command('start')
       )
       clearInterval(statsInterval)
       clearInterval(pollerInterval)
+      stopHeartbeat()
 
       try {
         healthServer.close()
