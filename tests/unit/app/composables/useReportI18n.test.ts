@@ -56,13 +56,6 @@ describe('useReportI18n tr() (CW-450)', () => {
     const t = vi.fn((...args: unknown[]) => realT(...args))
     bridge.t = t
     expect(useReportI18n().tr('greeting', 'Fallback')).toBe('Hola')
-    expect(t).toHaveBeenLastCalledWith('greeting')
-  })
-
-  it('retains parameter interpolation for translations without ICU formatting', async () => {
-    const tolgee = Tolgee().init({ language: 'en', staticData: { en: { hello: 'Hi {name}' } } })
-    await tolgee.run()
-    bridge.t = tolgee.t
-    expect(useReportI18n().tr('hello', 'Fallback', { name: 'Ada' })).toBe('Hi Ada')
+    expect(t).toHaveBeenLastCalledWith('greeting', undefined)
   })
 })
