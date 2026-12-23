@@ -24,6 +24,8 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
       metricKey: 'weight',
       value: 80,
       unit: 'kg',
+      recordedAt: new Date('2026-03-01'),
+      isDeleted: false,
       customMetrics: { other: 1 }
     } as any)
   })
@@ -41,4 +43,16 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
       })
     }
   )
+
+  it('leaves the entry open to syncs when only the notes change', async () => {
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+    await handler({
+      params: { id: 'entry-1' },
+      body: { notes: 'After breakfast', value: 80, recordedAt: '2026-03-01' }
+    } as any)
+
+    const { data } = vi.mocked(prisma.bodyMeasurementEntry.update).mock.calls[0]![0]
+    expect(data).toMatchObject({ notes: 'After breakfast' })
+    expect(data).not.toHaveProperty('customMetrics')
+  })
 })

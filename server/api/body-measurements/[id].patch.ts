@@ -71,8 +71,13 @@ export default defineEventHandler(async (event) => {
   if (body.notes !== undefined) updateData.notes = body.notes
   if (body.isDeleted !== undefined) updateData.isDeleted = body.isDeleted
 
-  // Marks the entry so that a later provider sync does not overwrite or restore it.
-  if (Object.keys(updateData).length > 0) {
+  // Marks a correction or deletion so that a later provider sync does not undo it.
+  const isCorrection =
+    (updateData.value !== undefined && updateData.value !== existing.value) ||
+    (updateData.recordedAt instanceof Date &&
+      updateData.recordedAt.getTime() !== existing.recordedAt.getTime()) ||
+    (updateData.isDeleted !== undefined && updateData.isDeleted !== existing.isDeleted)
+  if (isCorrection) {
     updateData.customMetrics = {
       ...(existing.customMetrics as Record<string, unknown> | null),
       [USER_EDITED_KEY]: true
