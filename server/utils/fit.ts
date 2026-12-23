@@ -159,8 +159,8 @@ export function extractFitExtrasMeta(fitData: FitData) {
           totalAscent: session?.total_ascent ?? null,
           totalDescent: session?.total_descent ?? null,
           totalCalories: session?.total_calories ?? null,
-          avgSpeed: session?.avg_speed ?? null,
-          maxSpeed: session?.max_speed ?? null,
+          avgSpeed: session?.enhanced_avg_speed ?? session?.avg_speed ?? null,
+          maxSpeed: session?.enhanced_max_speed ?? session?.max_speed ?? null,
           avgHeartRate: session?.avg_heart_rate ?? null,
           maxHeartRate: session?.max_heart_rate ?? null,
           avgPower: session?.avg_power ?? null,
@@ -176,7 +176,7 @@ export function extractFitExtrasMeta(fitData: FitData) {
           totalTimerTime: lap0?.total_timer_time ?? null,
           totalDistance: lap0?.total_distance ?? null,
           totalCalories: lap0?.total_calories ?? null,
-          avgSpeed: lap0?.avg_speed ?? null,
+          avgSpeed: lap0?.enhanced_avg_speed ?? lap0?.avg_speed ?? null,
           avgHeartRate: lap0?.avg_heart_rate ?? null,
           avgPower: lap0?.avg_power ?? null
         }
@@ -338,7 +338,7 @@ export function normalizeFitSession(
     maxHr: Math.round(session.max_heart_rate || 0) || undefined,
     averageCadence: Math.round(session.avg_cadence || 0) || undefined,
     maxCadence: Math.round(session.max_cadence || 0) || undefined,
-    averageSpeed: session.avg_speed, // m/s
+    averageSpeed: session.enhanced_avg_speed ?? session.avg_speed, // m/s
 
     // Advanced
     normalizedPower: Math.round(session.normalized_power || 0) || undefined,
