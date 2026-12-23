@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   markMovedPlannedWorkouts,
-  queueMovedPlannedWorkouts
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
 } from '../../../../../server/utils/planned-workout-service'
 import { planService } from '../../../../../server/utils/services/planService'
 
@@ -19,13 +21,6 @@ const tx = vi.hoisted(() => {
   const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
 
   return {
-    plannedWorkout: {
-      deleteMany: vi.fn(async ({ where }: any) => {
-        db.workouts = db.workouts.filter(
-          (w) => !where.trainingWeekId.in.includes(w.trainingWeekId) || w.managedBy === 'USER'
-        )
-      })
-    },
     // Applies the reflow UPDATEs to the in-memory rows, whichever column selects them.
     $executeRawUnsafe: vi.fn(async (sql: string, param: any) => {
       const days = Number(/interval '(-?\d+) days'/.exec(sql)![1])
@@ -91,7 +86,14 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
 
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async (_tx: any, _userId: string, weekIds: string[]) => {
+    const kept = db.workouts.filter((w) => !weekIds.includes(w.trainingWeekId))
+    const removed = db.workouts.length - kept.length
+    db.workouts = kept
+    return removed
+  })
 }))
 
 const PLAN_START = new Date('2026-01-05T00:00:00.000Z')
@@ -216,6 +218,16 @@ describe('planService.replanStructure', () => {
     expect(weekStarts('b')).toEqual(['2026-02-02', '2026-02-09', '2026-02-16'])
     expect(workoutDates('b')).toEqual(['2026-02-03', '2026-02-10'])
     expectContiguousPlan(7)
+  })
+
+  it('removes the generated workouts of deleted blocks and dropped weeks, and starts their removals', async () => {
+    seedPlan({ a: 2, b: 2 })
+
+    await replan(['b', 1])
+
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['a-w1', 'a-w2'])
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['b-w2'])
+    expect(processQueuedRemovals).toHaveBeenCalledExactlyOnceWith(3)
   })
 
   it('leaves existing dates alone when the block start is unchanged', async () => {

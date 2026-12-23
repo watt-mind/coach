@@ -4,7 +4,12 @@ import {
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../plans/week-targets'
-import { markMovedPlannedWorkouts, queueMovedPlannedWorkouts } from '../planned-workout-service'
+import {
+  markMovedPlannedWorkouts,
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../planned-workout-service'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
@@ -31,6 +36,7 @@ export const planService = {
       plan.blocks.flatMap((b) => (b as any).weeks || [])
     )
 
+    let queuedRemovals = 0
     const movedPublishedIds = await prisma.$transaction(async (tx) => {
       const movedWeekIds: string[] = []
 
@@ -42,14 +48,7 @@ export const planService = {
 
       for (const block of blocksToDelete) {
         const weekIds = (block as any).weeks.map((w: any) => w.id)
-        if (weekIds.length > 0) {
-          await tx.plannedWorkout.deleteMany({
-            where: {
-              trainingWeekId: { in: weekIds },
-              managedBy: { not: 'USER' }
-            }
-          })
-        }
+        queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIds)
         await trainingBlockRepository.delete(block.id, tx)
       }
 
@@ -135,9 +134,7 @@ export const planService = {
           const weeksToDelete = existingWeeks.filter((w: any) => w.weekNumber > newDuration)
           const weekIdsToDelete = weeksToDelete.map((w: any) => w.id)
           if (weekIdsToDelete.length > 0) {
-            await tx.plannedWorkout.deleteMany({
-              where: { trainingWeekId: { in: weekIdsToDelete }, managedBy: { not: 'USER' } }
-            })
+            queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIdsToDelete)
             await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
           }
         }
@@ -184,6 +181,7 @@ export const planService = {
         : []
     })
 
+    await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 
     return { success: true }

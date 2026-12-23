@@ -9,6 +9,7 @@ import {
 } from './intervals'
 import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
 import { dispatchTask } from './task-dispatcher'
+import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -302,6 +303,80 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
     await dispatchTask('process-sync-queue', {})
   } catch (error) {
     console.error('Failed to queue moved workouts for Intervals.icu:', error)
+  }
+}
+
+/**
+ * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
+ * their Intervals.icu events. Completed ones and those of the athlete stay: deleting the weeks
+ * only detaches them. Returns the number of queued removals, to pass to
+ * `processQueuedRemovals` after the commit.
+ */
+export async function removeGeneratedPlannedWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  weekIds: string[]
+): Promise<number> {
+  if (weekIds.length === 0) return 0
+
+  const where = {
+    userId,
+    trainingWeekId: { in: weekIds },
+    managedBy: { not: 'USER' },
+    ...NOT_COMPLETED
+  } satisfies Prisma.PlannedWorkoutWhereInput
+  const candidates = await tx.plannedWorkout.findMany({
+    where,
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      publishTargets: { where: { provider: 'intervals' }, select: { externalId: true } }
+    }
+  })
+  if (candidates.length === 0) return 0
+
+  const ids = candidates.map((w) => w.id)
+  await tx.plannedWorkout.deleteMany({ where: { ...where, id: { in: ids } } })
+  if (!(await isPlannedWorkoutSyncEnabled(userId, tx))) return 0
+
+  // A workout that was completed in the meantime survives the delete.
+  const survivors = await tx.plannedWorkout.findMany({
+    where: { id: { in: ids } },
+    select: { id: true }
+  })
+  const removals = candidates.flatMap((workout) => {
+    if (survivors.some((s) => s.id === workout.id)) return []
+    // A publish can record the event only on its target, which the delete cascades away.
+    const published = workout.publishTargets[0]?.externalId ?? null
+    const externalId = isIntervalsEventId(published)
+      ? published
+      : workout.managedBy === 'COACH_WATTS'
+        ? workout.externalId
+        : null
+    if (!isIntervalsEventId(externalId)) return []
+    return {
+      userId,
+      entityType: 'planned_workout',
+      entityId: workout.id,
+      operation: 'DELETE',
+      payload: { externalId },
+      status: 'PENDING',
+      attempts: 0
+    }
+  })
+  if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
+  return removals.length
+}
+
+/** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */
+export async function processQueuedRemovals(queued: number) {
+  if (queued === 0) return
+  try {
+    await dispatchTask('process-sync-queue', {})
+  } catch (error) {
+    // The periodic sync also processes the queue, so this only delays the removals.
+    console.error('Failed to start the queued Intervals.icu removals:', error)
   }
 }
 
