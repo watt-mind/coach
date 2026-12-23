@@ -160,6 +160,21 @@ pnpm prisma generate
 if [ -n "${guard_dir:-}" ]; then rm -rf "$guard_dir"; fi
 EOS
 
+# The same install without devDependencies, for the runner. It starts from `deps`, so
+# the native binaries that passed the smoke test above and the generated Prisma
+# client are kept, not installed again. Whatever the worker and the CLI import must
+# therefore be listed under `dependencies` (CW-127).
+FROM deps AS prod-deps
+RUN --mount=type=cache,id=pnpm-v3,target=/pnpm/store <<'EOS'
+set -eu
+pnpm prune --prod --ignore-scripts
+node -e "
+  new (require('better-sqlite3'))(':memory:').close();
+  require('bcrypt').hashSync('cw-127', 4);
+  if (!require('@prisma/client').Prisma.ModelName) throw new Error('the generated Prisma client is missing');
+"
+EOS
+
 # Stage 2: Build the application
 FROM base AS builder
 ARG COMMIT_SHA
@@ -186,13 +201,16 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
 # Stage 3: Production image
 FROM base AS runner
 ENV NODE_ENV=production
+# `pnpm cw:cli` and `pnpm cw:worker` would otherwise run `pnpm install` first, which
+# cannot work here: the image has no lockfile.
+ENV PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN="false"
 # Reported by /api/health, so a deployment can check which version answers.
 ARG COMMIT_SHA
 ENV COMMIT_SHA=${COMMIT_SHA}
 
 # Copy built application
 COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/app/emails ./app/emails
 COPY --from=builder /app/app/utils ./app/utils
