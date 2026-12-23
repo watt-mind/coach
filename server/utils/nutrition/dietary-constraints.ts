@@ -15,6 +15,8 @@ interface Rule {
   qualifiers?: string[]
   /** Terms no qualifier can excuse ("gluten free wheat starch"). */
   always?: string[]
+  /** Regular expressions for whole words that contain the food ("whitefish", "wheatgerm"). */
+  stems?: string[]
 }
 
 const list = (value: string) => value.split(',').map((entry) => entry.trim())
@@ -28,7 +30,8 @@ function extend(base: Rule, extra: Rule): Rule {
     terms: [...base.terms, ...extra.terms],
     safe: [...(base.safe || []), ...(extra.safe || [])],
     qualifiers: [...(base.qualifiers || []), ...(extra.qualifiers || [])],
-    always: [...(base.always || []), ...(extra.always || [])]
+    always: [...(base.always || []), ...(extra.always || [])],
+    stems: [...(base.stems || []), ...(extra.stems || [])]
   }
 }
 
@@ -38,14 +41,19 @@ const PEANUT: Rule = {
   terms: list(
     'peanut, groundnut, ground nut, monkey nut, nut, nut butter, peanutbutter, satay, trail mix, pad thai'
   ),
-  safe: list('pine nut, brazil nut, tiger nut')
+  safe: list('pine nut, brazil nut, tiger nut'),
+  stems: ['peanut\\p{L}*']
 }
 
 const TREE_NUT: Rule = {
   terms: list(
     'nut, tree nut, almond, almondmilk, walnut, cashew, pecan, pistachio, hazelnut, macadamia, chestnut, marzipan, praline, nutella, gianduja, nougat, frangipane, pesto, trail mix, granola, muesli'
   ),
-  safe: list('water chestnut, tiger nut')
+  safe: list('water chestnut, tiger nut'),
+  qualifiers: ['nut free'],
+  always: list(
+    'nut, tree nut, almond, almondmilk, walnut, cashew, pecan, pistachio, hazelnut, macadamia, chestnut, marzipan, praline, nutella, gianduja, nougat, frangipane'
+  )
 }
 
 const DAIRY: Rule = {
@@ -55,16 +63,19 @@ const DAIRY: Rule = {
   safe: [
     ...pairs(
       'almond, soy, soya, oat, rice, coconut, cashew, hazelnut, hemp, pea, macadamia',
-      'milk, yoghurt, yogurt, cream, cheese, butter, ice cream'
+      'milk, yoghurt, yogurt, cream, cheese, butter, ice cream, milk yoghurt, milk yogurt'
     ),
     ...pairs(
       'peanut, almond, cashew, nut, seed, sunflower seed, pumpkin seed, hazelnut, pistachio, apple, cocoa, cacao, shea',
       'butter'
     ),
-    ...list('butter bean, butter lettuce, cream of tartar')
+    ...list(
+      'butter bean, butter lettuce, cream of tartar, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, coconutmilk, cashewmilk, hempmilk'
+    )
   ],
   qualifiers: list('dairy free, non dairy, vegan, plant based'),
-  always: list('whey, casein')
+  always: list('whey, casein'),
+  stems: ['\\p{L}*milk\\p{L}*']
 }
 
 const LACTOSE = extend(DAIRY, { terms: ['lactose'], qualifiers: ['lactose free'] })
@@ -74,12 +85,13 @@ const EGG: Rule = {
     'egg, eggwhite, eggnog, mayonnaise, mayo, aioli, meringue, omelette, omelet, frittata, quiche, custard, hollandaise, albumen, brioche, french toast, pancake, waffle, crepe'
   ),
   safe: list('flax egg, chia egg'),
-  qualifiers: list('egg free, vegan, plant based')
+  qualifiers: list('egg free, vegan, plant based'),
+  stems: ['egg(?!plant)\\p{L}*']
 }
 
 const WHEAT: Rule = {
   terms: list(
-    'wheat, wholewheat, wholemeal, flour, bread, breadcrumb, pasta, spaghetti, penne, macaroni, fusilli, linguine, fettuccine, tagliatelle, lasagne, lasagna, ravioli, tortellini, orzo, gnocchi, noodle, udon, ramen, couscous, semolina, durum, bulgur, spelt, farro, freekeh, kamut, einkorn, seitan, bagel, baguette, ciabatta, focaccia, sourdough, brioche, croissant, bun, roll, toast, sandwich, burger, wrap, tortilla, burrito, quesadilla, pita, pitta, naan, chapati, roti, flatbread, pizza, cracker, crouton, panko, pretzel, biscuit, cookie, cake, muffin, pancake, waffle, crepe, crumpet, scone, pastry, pie, doughnut, donut, dumpling, granola, muesli, cereal, soy sauce, teriyaki'
+    'wheat, wholewheat, wholemeal, flour, bread, breadcrumb, pasta, spaghetti, penne, macaroni, fusilli, linguine, fettuccine, tagliatelle, lasagne, lasagna, ravioli, tortellini, rigatoni, vermicelli, soba, orzo, gnocchi, noodle, udon, ramen, couscous, semolina, durum, bulgur, spelt, farro, freekeh, kamut, einkorn, seitan, bagel, baguette, ciabatta, focaccia, sourdough, brioche, croissant, bun, roll, toast, sandwich, burger, wrap, tortilla, burrito, quesadilla, pita, pitta, naan, chapati, roti, flatbread, pizza, cracker, crouton, panko, pretzel, biscuit, cookie, cake, brownie, muffin, pancake, waffle, crepe, crumpet, scone, pastry, pie, doughnut, donut, dumpling, granola, muesli, cereal, soy sauce, teriyaki'
   ),
   safe: [
     ...list('lettuce wrap, rice paper wrap, corn tortilla, corn cake'),
@@ -91,7 +103,8 @@ const WHEAT: Rule = {
     ...pairs('chickpea, lentil, corn', 'pasta')
   ],
   qualifiers: list('gluten free, wheat free'),
-  always: list('wheat, wholewheat')
+  always: list('wheat, wholewheat'),
+  stems: ['wheat\\p{L}*']
 }
 
 const GLUTEN = extend(WHEAT, {
@@ -102,14 +115,18 @@ const GLUTEN = extend(WHEAT, {
 const SOY: Rule = {
   terms: list(
     'soy, soya, soybean, soymilk, tofu, tempeh, edamame, miso, tamari, natto, teriyaki, soy sauce'
-  )
+  ),
+  stems: ['soy\\p{L}*']
 }
 
 const FISH: Rule = {
   terms: list(
-    'fish, salmon, tuna, cod, haddock, trout, mackerel, sardine, anchovy, herring, kipper, tilapia, halibut, sea bass, seabass, bass, bream, snapper, mahi mahi, swordfish, pollock, hake, sole, plaice, flounder, carp, catfish, perch, pike, monkfish, barramundi, branzino, sprat, whitebait, eel, surimi, roe, caviar, worcestershire, caesar, sushi'
+    'fish, salmon, tuna, cod, haddock, trout, mackerel, sardine, anchovy, herring, kipper, tilapia, basa, halibut, sea bass, seabass, bass, bream, snapper, mahi mahi, swordfish, pollock, hake, sole, plaice, flounder, carp, catfish, perch, pike, monkfish, barramundi, branzino, sprat, whitebait, eel, surimi, roe, caviar, worcestershire, caesar, sushi'
   ),
-  qualifiers: PLANT
+  // Shellfish is a separate allergy
+  safe: list('shellfish, crayfish, crawfish, cuttlefish'),
+  qualifiers: PLANT,
+  stems: ['\\p{L}*fish\\p{L}*']
 }
 
 const SHELLFISH: Rule = {
@@ -307,12 +324,8 @@ const RULES: Record<string, Rule | Rule[]> = {
       )
     }
   ],
-  KETO: {
-    terms: list(
-      'sugar, honey, syrup, jam, juice, banana, rice, oat, oatmeal, porridge, pasta, noodle, bread, bagel, toast, tortilla, potato, cereal, granola'
-    ),
-    safe: list('cauliflower rice, sugar free')
-  },
+  // Not screened: workout fueling needs carbs, and without them no meal can hit its target.
+  KETO: { terms: [] },
   PALEO: [GLUTEN, OTHER_GRAIN, DAIRY, LEGUME, { terms: list('sugar') }],
   MEDITERRANEAN: { terms: [] },
   HALAL: [PORK, ALCOHOL],
@@ -321,17 +334,23 @@ const RULES: Record<string, Rule | Rule[]> = {
 
 /** Lower case, no accents; punctuation becomes a `|` so phrases cannot match across it. */
 function normalize(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/&/g, ' and ')
-    .replace(/[-_]/g, ' ')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' | ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return (
+    text
+      // "Yogurt (lactose-free)" reads as "lactose-free Yogurt"
+      .replace(/([^,;|()]+)\(([^,;|()]*\bfree)\)/gi, '$2 $1')
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/['’]/g, '')
+      .replace(/&/g, ' and ')
+      .replace(/[-_]/g, ' ')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' | ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }
+
+const wholeWord = (forms: string[]) => `(?<![\\p{L}\\p{N}])(?:${forms.join('|')})(?![\\p{L}\\p{N}])`
 
 /** Alternation matching any of the phrases, longest first, with the last word singular or plural. */
 function anyOf(phrases: string[]): string {
@@ -340,7 +359,7 @@ function anyOf(phrases: string[]): string {
     .map((phrase) =>
       phrase.endsWith('y') ? `${phrase.slice(0, -1)}(?:y|ys|ies)` : `${phrase}(?:es|s)?`
     )
-  return `(?<![\\p{L}\\p{N}])(?:${forms.join('|')})(?![\\p{L}\\p{N}])`
+  return wholeWord(forms)
 }
 
 function compile(rule: Rule): (text: string) => boolean {
@@ -353,7 +372,7 @@ function compile(rule: Rule): (text: string) => boolean {
     const excusable = rule.terms.filter((term) => !rule.always?.includes(term))
     removals.push(
       new RegExp(
-        `${anyOf(rule.qualifiers)} (?:(?:brown|white|whole grain|greek|dark|plain) )?(?:${anyOf(excusable)} ?)+`,
+        `${anyOf(rule.qualifiers)} (?:(?:brown|white|whole|whole grain|greek|dark|plain|natural|vanilla|low fat|reduced fat|fat free|full fat|skim|skimmed|semi skimmed) )*(?:${anyOf(excusable)} ?)+`,
         'gu'
       )
     )
@@ -362,7 +381,10 @@ function compile(rule: Rule): (text: string) => boolean {
   // "nut free", "dairy free"
   removals.push(new RegExp(`${anyOf(rule.terms)} free(?! range)`, 'gu'))
 
-  const present = new RegExp(anyOf(rule.terms), 'u')
+  const present = new RegExp(
+    [anyOf(rule.terms), ...(rule.stems?.length ? [wholeWord(rule.stems)] : [])].join('|'),
+    'u'
+  )
 
   return (text) => present.test(removals.reduce((rest, safe) => rest.replace(safe, ' | '), text))
 }

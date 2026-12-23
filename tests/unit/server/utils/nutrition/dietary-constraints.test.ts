@@ -78,19 +78,7 @@ const table: Record<string, string[]> = {
     'Bagel',
     'Chocolate Milk'
   ],
-  KETO: [
-    'Rolled Oats',
-    'Banana',
-    'Honey',
-    'White Bread',
-    'Strawberry Jam',
-    'Maple Syrup',
-    'Pasta',
-    'Rice Cake',
-    'White Rice',
-    'Sweet Potato',
-    'Bagel'
-  ],
+  KETO: [],
   PALEO: [
     'Rolled Oats',
     'White Bread',
@@ -139,7 +127,20 @@ describe('namesExcludedFood', () => {
     ['VEGETARIAN', 'Salmon Burger'],
     ['VEGETARIAN', 'Turkey Burger'],
     ['VEGAN', 'Goat Cheese'],
-    ['kiwi', 'Kiwifruit']
+    ['kiwi', 'Kiwifruit'],
+    ['FISH', 'Smoked Whitefish Bagel'],
+    ['FISH', 'Fishcakes'],
+    ['FISH', 'Codfish'],
+    ['WHEAT', 'Wheatgerm'],
+    ['WHEAT', 'Wheatberries'],
+    ['SOY', 'Soyabeans'],
+    ['MILK', 'Goatmilk'],
+    ['MILK', 'Milksolids'],
+    ['EGGS', 'Eggwhites'],
+    ['PEANUTS', 'Peanutbutter'],
+    ['GLUTEN_FREE', 'Wheatbran'],
+    ['WHEAT', 'White bread, gluten-free oats'],
+    ['TREE_NUTS', 'Nut-free almond cake']
   ])('%s rejects %s', (value, name) => {
     expect(namesExcludedFood([name], [value])).toBe(true)
   })
@@ -154,6 +155,15 @@ describe('namesExcludedFood', () => {
     ['WHEAT', 'Rice Cakes'],
     ['TREE_NUTS', 'Coconut and Butternut Squash'],
     ['EGGS', 'Eggplant'],
+    ['FISH', 'Shellfish'],
+    ['MILK', 'Soymilk'],
+    ['MILK', 'Almond Milk Yogurt'],
+    ['LACTOSE', 'Lactose-free low-fat yogurt'],
+    ['LACTOSE', 'Lactose-Free Whole Milk'],
+    ['LACTOSE', 'Yogurt (lactose-free)'],
+    ['WHEAT', 'Pasta (gluten-free)'],
+    ['TREE_NUTS', 'Nut-Free Granola'],
+    ['KETO', 'Banana'],
     ['VEGAN', 'Plant-Based Sausages'],
     ['NO_CAFFEINE', 'Peppermint Tea']
   ])('%s accepts %s', (value, name) => {
