@@ -42,7 +42,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  await requireAuth(event)
+  const user = await requireAuth(event)
   const userId = await getEffectiveUserId(event)
   const id = getRouterParam(event, 'id')
 
@@ -57,15 +57,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // Only owner or admin can see logs
-  if (app.ownerId !== userId) {
-    // Check if admin
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } })
-    if (!user?.isAdmin) {
-      throw createError({
-        statusCode: 403,
-        message: 'You do not have permission to view logs for this application'
-      })
-    }
+  if (app.ownerId !== userId && !user.isAdmin) {
+    throw createError({
+      statusCode: 403,
+      message: 'You do not have permission to view logs for this application'
+    })
   }
 
   // Fetch recent logs for this app
