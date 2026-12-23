@@ -121,7 +121,7 @@ export async function runGenerateTrainingBlock(payload: {
       plan: {
         include: {
           goal: {
-            include: { events: true }
+            include: { events: { where: { userId } } }
           },
           blocks: {
             orderBy: { order: 'asc' },

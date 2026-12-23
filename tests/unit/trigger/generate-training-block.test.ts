@@ -326,6 +326,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       })
     )
     expect(mocks.structure).not.toHaveBeenCalled()
+    expect(
+      mocks.prisma.trainingBlock.findUnique.mock.calls[0]![0].include.plan.include.goal.include
+        .events
+    ).toEqual({ where: { userId: 'user-1' } })
   })
 
   it('regeneration uploads new workouts only, excluding anchors and unrelated rows', async () => {

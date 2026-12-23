@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   // 1. Fetch Goal to get target date
   const goal = await prisma.goal.findUnique({
     where: { id: goalId },
-    include: { events: true } // If linked to an event
+    include: { events: { where: { userId } } } // If linked to an event
   })
 
   if (!goal) {

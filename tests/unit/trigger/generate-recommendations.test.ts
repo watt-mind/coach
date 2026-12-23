@@ -358,3 +358,14 @@ describe('runGenerateRecommendations — trend analysisData shape handling (CW-6
     expect(prompt.match(/Summary: N\/A/g)?.length).toBe(3)
   })
 })
+
+describe('runGenerateRecommendations — linked events (CW-1102)', () => {
+  it("loads only the goal owner's events", async () => {
+    vi.clearAllMocks()
+    await runUpdateWithHistory(null)
+
+    expect(userFindUnique.mock.calls[0]![0].select.goals.select.events.where).toEqual({
+      userId: USER_ID
+    })
+  })
+})
