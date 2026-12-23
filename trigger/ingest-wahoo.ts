@@ -7,6 +7,7 @@ import {
   integrationDisconnectedResult,
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
+import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import type { IngestionResult } from './types'
@@ -95,6 +96,16 @@ export const ingestWahooTask = task({
     if (!integration) {
       logger.log('Wahoo integration not found for user; skipping ingestion', { userId })
       return integrationDisconnectedResult('Wahoo', { userId, startDate, endDate })
+    }
+
+    const settings = integration.settings as Record<string, any> | null
+    if (!shouldIngestActivities('wahoo', integration.ingestWorkouts, settings)) {
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
+      })
+      return { success: true, counts: { workouts: 0 }, userId, startDate, endDate }
     }
 
     if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
