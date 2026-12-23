@@ -22,12 +22,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const comments = await prisma.bugReportComment.findMany({
-    where: { bugReportId: id },
+    where: { bugReportId: id, type: 'MESSAGE' },
     include: {
       user: {
         select: {
           name: true,
-          email: true,
           image: true
         }
       }

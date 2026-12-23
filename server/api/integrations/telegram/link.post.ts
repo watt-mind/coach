@@ -7,6 +7,12 @@ export default defineEventHandler(async (event) => {
   if (!session?.user) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
+  if (session.user.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Telegram cannot be linked while acting as an athlete'
+    })
+  }
 
   const userId = (session.user as any).id
 

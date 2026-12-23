@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) =>
+  Object.assign(new Error(err.message), { statusCode: err.statusCode })
+)
 vi.stubGlobal('readBody', async () => ({}))
 
 const requireAuthMock = vi.fn()
@@ -29,7 +32,7 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
 
   it('mints a handoff URL for session/API-key auth', async () => {
     const handler = await getHandler()
-    const event = {} as any
+    const event = { context: {} } as any
 
     requireAuthMock.mockResolvedValue({ id: 'user-1' })
     createAppWebHandoffMock.mockResolvedValue({ code: 'code-abc', expiresIn: 60 })
@@ -42,6 +45,38 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
       url: 'https://app.example.com/api/auth/app-web-handoff/consume?code=code-abc&returnTo=%2F',
       expiresIn: 60
     })
+  })
+
+  it('rejects a coaching session without minting a code', async () => {
+    const handler = await getHandler()
+    requireAuthMock.mockResolvedValue({ id: 'athlete-1' })
+
+    await expect(
+      handler({
+        context: {
+          authType: 'session',
+          session: { user: { id: 'athlete-1', isCoaching: true, originalUserId: 'coach-1' } }
+        }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 403 })
+    expect(createAppWebHandoffMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['own session', { authType: 'session', session: { user: { id: 'user-1' } } }],
+    [
+      'impersonating session',
+      { authType: 'session', session: { user: { id: 'user-1', isImpersonating: true } } }
+    ],
+    ['API key', { authType: 'api_key' }]
+  ])('still mints for an %s', async (_name, context) => {
+    const handler = await getHandler()
+    requireAuthMock.mockResolvedValue({ id: 'user-1' })
+    createAppWebHandoffMock.mockResolvedValue({ code: 'code-abc', expiresIn: 60 })
+
+    await handler({ context } as any)
+
+    expect(createAppWebHandoffMock).toHaveBeenCalledWith('user-1')
   })
 
   it('rejects OAuth bearer tokens (guard throws 403)', async () => {

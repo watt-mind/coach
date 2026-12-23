@@ -115,6 +115,40 @@ describe('GET /api/oauth/authorize', () => {
     expect(result.location).toBe('coachwatts://oauth/callback?code=auth-code-123&state=state-123')
   })
 
+  it('rejects a coaching session for official apps without redirecting', async () => {
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'athlete-1', isCoaching: true } })
+
+    const handler = await getHandler()
+
+    await expect(handler({})).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('Exit the athlete view')
+    })
+    expect(createAuthCode).not.toHaveBeenCalled()
+    expect(sendRedirect).not.toHaveBeenCalled()
+  })
+
+  it('still issues a code while an admin impersonates a user', async () => {
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
+
+    const handler = await getHandler()
+    await handler({})
+
+    expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
+  })
+
   it('shows account choices for official apps with a session when prompt=login', async () => {
     queryState.prompt = 'login'
     findUnique.mockResolvedValue({
