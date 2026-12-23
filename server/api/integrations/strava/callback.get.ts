@@ -1,3 +1,4 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
@@ -48,14 +49,10 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?strava_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'strava_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  if (!finishOAuthConnection(event, 'strava', session.user.id, state)) {
     console.error('Strava OAuth state mismatch')
-    deleteCookie(event, 'strava_oauth_state')
     return sendRedirect(event, '/settings?strava_error=invalid_state')
   }
-
-  deleteCookie(event, 'strava_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?strava_error=no_code')

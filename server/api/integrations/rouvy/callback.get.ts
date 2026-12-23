@@ -1,3 +1,4 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 
@@ -38,14 +39,10 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?rouvy_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'rouvy_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  if (!finishOAuthConnection(event, 'rouvy', session.user.id, state)) {
     console.error('ROUVY OAuth state mismatch')
-    deleteCookie(event, 'rouvy_oauth_state')
     return sendRedirect(event, '/settings?rouvy_error=invalid_state')
   }
-
-  deleteCookie(event, 'rouvy_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?rouvy_error=no_code')

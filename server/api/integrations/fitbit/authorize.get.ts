@@ -1,4 +1,4 @@
-import { generateOAuthState } from '../../../utils/oauth/state'
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -36,19 +36,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const state = generateOAuthState()
-
-  const cookieOptions = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax' as const,
-    maxAge: 600,
-    path: '/'
-  }
-
-  setCookie(event, 'fitbit_oauth_state', state, cookieOptions)
-  // The callback only connects the account that started the authorization.
-  setCookie(event, 'fitbit_oauth_user', session.user.id, cookieOptions)
+  const state = startOAuthConnection(event, 'fitbit', session.user.id)
 
   const scope = [
     'nutrition',

@@ -1,4 +1,4 @@
-import { generateOAuthState } from '../../../utils/oauth/state'
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { generateCodeVerifier, generateCodeChallenge } from '../../../utils/pkce'
 
@@ -42,9 +42,9 @@ export default defineEventHandler(async (event) => {
 
   const verifier = generateCodeVerifier()
   const challenge = generateCodeChallenge(verifier)
-  const state = generateOAuthState()
+  const state = startOAuthConnection(event, 'garmin', session.user.id)
 
-  // Store verifier and state in cookies to retrieve and validate in callback
+  // Store verifier in a cookie to retrieve in callback
   const cookieOpts = {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -54,7 +54,6 @@ export default defineEventHandler(async (event) => {
   }
 
   setCookie(event, 'garmin_code_verifier', verifier, cookieOpts)
-  setCookie(event, 'garmin_oauth_state', state, cookieOpts)
 
   const authUrl = new URL('https://connect.garmin.com/oauth2Confirm')
   authUrl.searchParams.set('client_id', clientId)

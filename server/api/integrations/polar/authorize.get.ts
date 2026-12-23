@@ -1,4 +1,4 @@
-import { generateOAuthState } from '../../../utils/oauth/state'
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -34,17 +34,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Generate a random state parameter for CSRF protection
-  const state = generateOAuthState()
-
-  // Store state in a secure cookie
-  setCookie(event, 'polar_oauth_state', state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 600, // 10 minutes
-    path: '/'
-  })
+  // The callback only connects the account that started here
+  const state = startOAuthConnection(event, 'polar', session.user.id)
 
   // Build Polar OAuth authorization URL
   const authUrl = new URL('https://flow.polar.com/oauth2/authorization')
