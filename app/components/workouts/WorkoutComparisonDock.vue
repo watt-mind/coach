@@ -145,6 +145,7 @@
                   </div>
                 </div>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
                   size="xs"

@@ -65,7 +65,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <h1 class="text-xl font-bold">Sentry Debug Test</h1>
-          <UButton to="/dashboard" variant="ghost" icon="i-heroicons-home" />
+          <UButton aria-label="Back" to="/dashboard" variant="ghost" icon="i-heroicons-home" />
         </div>
       </template>
 

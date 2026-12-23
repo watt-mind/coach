@@ -175,7 +175,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig()
-  const siteUrl = config.public.siteUrl || 'http://localhost:3000'
+  const siteUrl = (config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, '')
   let sharePath: string
 
   switch (resourceType) {

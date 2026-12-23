@@ -1,5 +1,5 @@
 <template>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 px-4 sm:px-0 sm:gap-4">
     <!-- Total Distance -->
     <UCard
       class="bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900 border-l-4 border-l-blue-500"
@@ -10,9 +10,9 @@
         >
         <div class="flex items-end gap-2">
           <span class="text-2xl font-bold text-gray-900 dark:text-white">
-            {{ formatDistance(data?.period.totalDistance) }}
+            {{ distanceValue(data?.period.totalDistance) }}
           </span>
-          <span class="text-sm text-gray-500 mb-1">km</span>
+          <span class="text-sm text-gray-500 mb-1">{{ distanceUnit }}</span>
         </div>
       </div>
     </UCard>
@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+  const { distanceValue, distanceUnit } = useDistanceUnits()
   interface ActivityHighlightsResponse {
     period: {
       days: number
@@ -105,22 +106,16 @@
     tags?: string[]
   }>()
 
-  const { data, refresh } = await useFetch<
-    ActivityHighlightsResponse,
-    Error,
-    string & {}
-  >('/api/activity/highlights', {
-    query: computed(() => ({
-      days: props.period,
-      sport: props.sport,
-      tags: props.tags?.join(',')
-    }))
-  })
-
-  const formatDistance = (meters: number | undefined) => {
-    if (!meters) return '0'
-    return (meters / 1000).toFixed(1)
-  }
+  const { data, refresh } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
+    '/api/activity/highlights',
+    {
+      query: computed(() => ({
+        days: props.period,
+        sport: props.sport,
+        tags: props.tags?.join(',')
+      }))
+    }
+  )
 
   const formatDuration = (seconds: number | undefined) => {
     if (!seconds) return '0'

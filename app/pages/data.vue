@@ -105,7 +105,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="flex items-center justify-between px-4 sm:px-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-0">
           <div>
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
               {{ tr('data_page_title', 'Data Management') }}
@@ -116,7 +116,13 @@
               }}
             </p>
           </div>
-          <UButton to="/settings/apps" color="primary" variant="solid" icon="i-lucide-settings-2">
+          <UButton
+            to="/settings/apps"
+            color="primary"
+            variant="solid"
+            icon="i-lucide-settings-2"
+            class="shrink-0 whitespace-nowrap"
+          >
             {{ tr('data_manage_connections', 'Manage Connections') }}
           </UButton>
         </div>
@@ -130,8 +136,8 @@
             {{ tr('data_summary_title', 'Data Summary') }}
           </h2>
 
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div class="text-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+          <div class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
+            <div class="text-center p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
               <div class="text-3xl font-bold text-blue-600 dark:text-blue-400">
                 {{ dataSummary.workouts }}
               </div>
@@ -140,7 +146,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div class="text-center p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
               <div class="text-3xl font-bold text-green-600 dark:text-green-400">
                 {{ dataSummary.wellness }}
               </div>
@@ -149,7 +155,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div class="text-center p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
               <div class="text-3xl font-bold text-purple-600 dark:text-purple-400">
                 {{ dataSummary.plannedWorkouts }}
               </div>
@@ -158,7 +164,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div class="text-center p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
               <div class="text-3xl font-bold text-orange-600 dark:text-orange-400">
                 {{ dataSummary.nutrition }}
               </div>

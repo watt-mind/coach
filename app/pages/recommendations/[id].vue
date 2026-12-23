@@ -4,6 +4,7 @@
       <UDashboardNavbar>
         <template #leading>
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -28,6 +29,11 @@
               <span class="sm:hidden">Chat</span>
             </UButton>
             <UButton
+              :aria-label="
+                rec.isPinned
+                  ? $t({ key: 'a11y_unpin', ns: 'common' })
+                  : $t({ key: 'a11y_pin', ns: 'common' })
+              "
               :icon="rec.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'"
               :color="rec.isPinned ? 'primary' : 'neutral'"
               variant="ghost"
@@ -388,13 +394,17 @@
   const toast = useToast()
   const { formatDate: format, formatShortDate: formatShort } = useFormat()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: rec,
     pending,
     refresh
   } = (await useAsyncData<any>(`recommendation-${recId}`, () =>
-    ($fetch as any)(`/api/recommendations/${recId}`)
+    requestFetch(`/api/recommendations/${recId}`)
   )) as any
+
+  useHead({ title: () => rec.value?.title || 'Recommendation' })
 
   const priorityColor = computed(() => {
     switch (rec.value?.priority) {

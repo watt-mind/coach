@@ -37,7 +37,7 @@
             variant="outline"
             icon="i-heroicons-list-bullet"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-bold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_changelog') }}
           </UButton>
@@ -47,7 +47,7 @@
             variant="outline"
             icon="i-heroicons-sparkles"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-bold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_release_notes') }}
           </UButton>
@@ -82,7 +82,7 @@
             variant="outline"
             icon="i-heroicons-arrow-top-right-on-square"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-bold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_view_docs') }}
           </UButton>
@@ -92,7 +92,7 @@
             variant="outline"
             icon="i-heroicons-cpu-chip"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-bold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_mcp_server') }}
           </UButton>
@@ -122,7 +122,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-bold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_get_help') }}
         </UButton>
@@ -154,7 +154,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-bold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_view_data') }}
         </UButton>
@@ -186,7 +186,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-bold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_open_portal') }}
         </UButton>
@@ -282,6 +282,7 @@
               </td>
               <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
                   icon="i-heroicons-trash"
@@ -343,6 +344,11 @@
             >
               <template #trailing>
                 <UButton
+                  :aria-label="
+                    isKeyVisible
+                      ? $t({ key: 'a11y_hide', ns: 'common' })
+                      : $t({ key: 'a11y_show', ns: 'common' })
+                  "
                   color="neutral"
                   variant="ghost"
                   :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"

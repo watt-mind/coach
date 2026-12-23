@@ -68,6 +68,7 @@
                 <UInput
                   id="intervals-athlete-id"
                   v-model="athleteId"
+                  class="w-full"
                   placeholder="e.g., i12345"
                   size="lg"
                   autocomplete="username"
@@ -79,6 +80,7 @@
                 <UInput
                   id="intervals-api-key"
                   v-model="apiKey"
+                  class="w-full"
                   type="password"
                   placeholder="Enter your API key"
                   size="lg"

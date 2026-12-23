@@ -198,7 +198,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <div
-              class="flex size-8 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+              class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
             >
               <UIcon name="i-lucide-heart-handshake" class="size-4" />
             </div>
@@ -216,6 +216,7 @@
             variant="outline"
             size="xs"
             icon="i-lucide-plus"
+            class="shrink-0 whitespace-nowrap"
             @click="
               () => {
                 void openCreateRecoveryEvent()
@@ -349,7 +350,7 @@
         :class="[
           'gap-3',
           recommendationStore.todayRecommendation && !recommendationStore.generating
-            ? 'grid grid-cols-1 sm:grid-cols-2'
+            ? 'grid grid-cols-1 2xl:grid-cols-2'
             : 'flex flex-col'
         ]"
       >
@@ -361,7 +362,7 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-bold flex-1"
+            class="font-bold flex-1 justify-center whitespace-nowrap"
             @click="
               () => {
                 void $emit('open-details')
@@ -375,7 +376,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold flex-1"
+            class="font-bold flex-1 justify-center whitespace-nowrap"
             :loading="accepting"
             @click="
               () => {
@@ -389,7 +390,7 @@
         <div class="space-y-2">
           <div class="flex items-center gap-2">
             <UButton
-              class="font-bold flex-1"
+              class="font-bold flex-1 justify-center whitespace-nowrap"
               color="primary"
               variant="solid"
               size="sm"

@@ -26,6 +26,7 @@
           <div class="flex items-center justify-between">
             <h3 class="font-semibold">Create New Goal</h3>
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
               variant="ghost"
               size="sm"

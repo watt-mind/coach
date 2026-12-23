@@ -117,7 +117,6 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      titleTemplate: '%s - Coach Watts',
       title: 'Coach Watts',
       meta: [
         { charset: 'utf-8' },
@@ -441,6 +440,8 @@ export default defineNuxtConfig({
 
   build: {
     transpile: [
+      // Named imports from its CommonJS build fail during server rendering.
+      '@googlemaps/polyline-codec',
       '@vue-leaflet/vue-leaflet',
       '@tolgee/vue',
       '@tolgee/web',

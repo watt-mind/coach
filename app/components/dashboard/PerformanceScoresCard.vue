@@ -29,6 +29,7 @@
             <span class="sm:hidden">{{ t('performance_scores_load_badge') }}</span>
           </UButton>
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             color="neutral"
             variant="ghost"
             size="xs"

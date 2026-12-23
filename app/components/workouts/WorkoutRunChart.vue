@@ -58,7 +58,7 @@
                 ]"
                 @mousedown="handleBarMouseDown($event, step)"
               >
-                <UTooltip :popper="{ placement: 'top' }" class="w-full h-full flex items-end">
+                <UTooltip :content="{ side: 'top' }" class="w-full h-full flex items-end">
                   <template #text>
                     <div class="font-semibold">{{ step.name }}</div>
                     <div class="text-[10px] opacity-80 mt-1">
@@ -322,7 +322,7 @@
             v-for="(zone, index) in zoneDistribution"
             :key="index"
             :text="getZoneSegmentTooltip(zone)"
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
             class="h-full relative group transition-all hover:opacity-90"
             :style="{
               width: `${(zone.duration / totalDuration) * 100}%`,
@@ -1547,7 +1547,7 @@
     const zone =
       zoneDistribution.value.find((z) => intensity <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.name : '??'
+    return zone ? zone.name : '-'
   }
 
   function formatDuration(seconds: number): string {

@@ -263,7 +263,13 @@
     <template #header>
       <UDashboardNavbar :title="`User: ${data?.profile.name || 'Unknown'}`">
         <template #leading>
-          <UButton to="/admin/users" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+          <UButton
+            aria-label="Back"
+            to="/admin/users"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+          />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -308,6 +314,7 @@
               "
             />
             <UButton
+              aria-label="Refresh"
               color="neutral"
               variant="ghost"
               icon="i-lucide-refresh-cw"
@@ -774,6 +781,7 @@
                       <div class="flex items-center justify-end gap-2">
                         <UButton
                           v-if="isSendableEmail(delivery.status)"
+                          aria-label="Send"
                           color="primary"
                           variant="ghost"
                           icon="i-heroicons-paper-airplane"
@@ -786,6 +794,7 @@
                           "
                         />
                         <UButton
+                          aria-label="View"
                           :to="`/admin/emails?userId=${data.profile.id}`"
                           color="neutral"
                           variant="ghost"
@@ -849,6 +858,7 @@
                     </td>
                     <td class="py-2 text-right">
                       <UButton
+                        aria-label="View"
                         :to="`/admin/llm/logs/${log.id}`"
                         color="neutral"
                         variant="ghost"

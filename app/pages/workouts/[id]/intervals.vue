@@ -5,18 +5,19 @@
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
+            aria-label="Back to Workout"
             color="neutral"
             variant="ghost"
             :to="`/workouts/${route.params.id}`"
           >
-            Back to Workout
+            <span class="hidden sm:inline">Back to Workout</span>
           </UButton>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <div class="p-6 space-y-8">
+      <div class="p-0 sm:p-6 space-y-8">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
           <UIcon
             name="i-heroicons-arrow-path"
@@ -59,7 +60,9 @@
                 >
                   Active Detection
                 </div>
-                <div class="text-2xl font-black text-primary-500">{{ data.detectionMetric }}</div>
+                <div class="text-2xl font-black capitalize text-primary-500">
+                  {{ data.detectionMetric }}
+                </div>
               </template>
             </UCard>
             <UCard :ui="{ body: 'p-4' }">
@@ -69,7 +72,7 @@
                 >
                   Engine Metric
                 </div>
-                <div class="text-2xl font-black text-amber-500">
+                <div class="text-2xl font-black capitalize text-amber-500">
                   {{ data.audit?.autoDetectionMetric || 'None' }}
                 </div>
               </template>
@@ -108,7 +111,7 @@
           <UCard
             v-if="data.chartData && data.chartData.time.length > 0"
             :ui="{ body: 'p-0 overflow-hidden' }"
-            class="bg-zinc-900 border-zinc-800"
+            class="bg-zinc-900 ring-zinc-800"
           >
             <template #header>
               <div class="flex items-center justify-between px-4 py-2">
@@ -117,24 +120,6 @@
                 >
                   Telemetry Stream Analysis
                 </h3>
-                <div class="flex gap-4">
-                  <div class="flex items-center gap-1.5">
-                    <div class="w-2 h-2 rounded-full bg-amber-500" />
-                    <span class="text-[10px] font-bold text-zinc-400 uppercase">Power</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <div class="w-2 h-2 rounded-full bg-zinc-500" />
-                    <span class="text-[10px] font-bold text-zinc-400 uppercase">Planned</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <div class="w-2 h-2 rounded-full bg-amber-200" />
-                    <span class="text-[10px] font-bold text-zinc-400 uppercase">Smoothed</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <div class="w-2 h-2 rounded-full bg-red-500" />
-                    <span class="text-[10px] font-bold text-zinc-400 uppercase">Heart Rate</span>
-                  </div>
-                </div>
               </div>
             </template>
 
@@ -157,6 +142,7 @@
             <!-- Active Intervals -->
             <template #active>
               <IntervalTable
+                :show-speed="isRideWorkoutType(data.workoutType)"
                 :intervals="data.intervals"
                 title="Active Intervals (Production Selection)"
                 @interval-hover="onIntervalHover"
@@ -167,6 +153,7 @@
             <!-- Engine Intervals -->
             <template #engine>
               <IntervalTable
+                :show-speed="isRideWorkoutType(data.workoutType)"
                 :intervals="data.audit?.detected || []"
                 title="Coach Watts Engine Detection"
                 color="amber"
@@ -178,6 +165,7 @@
             <!-- Synced Intervals -->
             <template #synced>
               <IntervalTable
+                :show-speed="isRideWorkoutType(data.workoutType)"
                 :intervals="data.audit?.synced || []"
                 title="Intervals.icu / Strava Raw Sync"
                 color="blue"
@@ -191,6 +179,7 @@
               <div class="space-y-8">
                 <IntervalTable
                   v-if="data.audit?.planned?.length > 0"
+                  :show-speed="isRideWorkoutType(data.workoutType)"
                   :intervals="data.audit.planned"
                   title="Planned Structured Steps"
                   color="zinc"
@@ -237,8 +226,11 @@
 </template>
 
 <script setup lang="ts">
+  import { isRideWorkoutType } from '~/utils/metrics'
   const route = useRoute()
   const data = ref<any>(null)
+
+  useHead({ title: 'Interval audit' })
   const loading = ref(true)
   const error = ref<string | null>(null)
 

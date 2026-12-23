@@ -246,7 +246,7 @@ export default defineEventHandler(async (event) => {
           date: firstEntry.date,
           icon: 'i-tabler-tools-kitchen-2',
           color: 'green',
-          title: `Nutrition (${entries.length} meals)`,
+          title: `Nutrition (${entries.length} ${entries.length === 1 ? 'meal' : 'meals'})`,
           description: description.join(' • '),
           details,
           link: `/nutrition/${firstEntry.id}`

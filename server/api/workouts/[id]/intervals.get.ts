@@ -504,6 +504,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     hasData: true,
+    workoutType: workout.type,
     detectionMetric,
     timeLength: time.length,
     sampleRate,

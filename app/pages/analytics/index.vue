@@ -769,8 +769,8 @@
             </p>
           </div>
 
-          <div class="flex flex-wrap items-center justify-end gap-3">
-            <AnalyticsScopeSelector v-model="activeScope" class="w-full md:w-auto" />
+          <div class="flex items-center gap-3 md:justify-end">
+            <AnalyticsScopeSelector v-model="activeScope" class="min-w-0 flex-1 md:flex-none" />
 
             <UPopover v-model:open="datePickerOpen">
               <UButton
@@ -928,6 +928,7 @@
                   </UButton>
                   <UDropdownMenu :items="tabMenuItems(element.id)">
                     <UButton
+                      :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
                       icon="i-lucide-more-vertical"
@@ -941,6 +942,7 @@
             </draggable>
 
             <UButton
+              :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-lucide-plus"
@@ -954,7 +956,7 @@
             />
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <UButton
               color="neutral"
               variant="outline"
@@ -1063,6 +1065,7 @@
                       </div>
                       <div class="flex items-center gap-1">
                         <UButton
+                          :aria-label="$t({ key: 'a11y_expand', ns: 'common' })"
                           color="neutral"
                           variant="ghost"
                           icon="i-lucide-maximize-2"
@@ -1075,6 +1078,7 @@
                         />
                         <UDropdownMenu :items="widgetMenuItems(element)">
                           <UButton
+                            :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                             color="neutral"
                             variant="ghost"
                             icon="i-lucide-more-vertical"

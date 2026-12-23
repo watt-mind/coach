@@ -7,7 +7,7 @@
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
-            class="hidden sm:flex"
+            class="hidden whitespace-nowrap sm:flex"
             @click="
               () => {
                 void goBack()
@@ -17,6 +17,7 @@
             {{ t('back_to_data') }}
           </UButton>
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -72,7 +73,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="hidden sm:inline-flex font-bold"
+              class="hidden 2xl:inline-flex font-bold"
               @click="
                 () => {
                   void toggleWorkoutComparison()
@@ -89,7 +90,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="hidden sm:inline-flex font-bold"
+              class="hidden 2xl:inline-flex font-bold"
               :loading="savingToLibrary"
               @click="
                 () => {
@@ -105,7 +106,7 @@
                   {
                     label: 'Save to Library',
                     icon: 'i-heroicons-bookmark',
-                    class: 'sm:hidden',
+                    class: '2xl:hidden',
                     onSelect: () => saveToLibrary()
                   },
                   {
@@ -153,6 +154,7 @@
               ]"
             >
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 icon="i-heroicons-ellipsis-horizontal"
                 color="neutral"
                 variant="outline"
@@ -165,6 +167,7 @@
               variant="solid"
               size="sm"
               class="font-bold"
+              :aria-label="t('controls_chat_about')"
               @click="
                 () => {
                   void chatAboutWorkout()
@@ -248,6 +251,7 @@
                   <div class="h-8 w-px bg-gray-200 dark:bg-white/10" />
                   <div class="flex items-center gap-2">
                     <UButton
+                      :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                       icon="i-heroicons-chevron-left"
                       color="neutral"
                       variant="subtle"
@@ -260,6 +264,7 @@
                       "
                     />
                     <UButton
+                      :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                       icon="i-heroicons-chevron-right"
                       color="neutral"
                       variant="subtle"
@@ -303,7 +308,7 @@
 
                 <!-- Title & Achievements -->
                 <div class="flex flex-col gap-3">
-                  <div class="flex items-center gap-6">
+                  <div class="flex flex-col gap-3">
                     <h1
                       class="font-black uppercase tracking-tighter text-gray-900 dark:text-white leading-none drop-shadow-2xl transition-all duration-500"
                       :class="[
@@ -314,13 +319,13 @@
                     </h1>
 
                     <!-- Personal Best Badges -->
-                    <div v-if="achievements.length > 0" class="flex items-center gap-2">
+                    <div v-if="achievements.length > 0" class="flex flex-wrap items-center gap-2">
                       <template v-for="pb in achievements" :key="pb.type">
                         <UTooltip
                           :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
                         >
                           <div
-                            class="flex items-center gap-1.5 bg-yellow-500/10 text-yellow-500 px-2.5 py-1 rounded-full border border-yellow-500/20 font-black text-[10px] tracking-widest uppercase animate-pulse-slow"
+                            class="flex items-center gap-1.5 whitespace-nowrap bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 px-2.5 py-1 rounded-full border border-yellow-500/20 font-black text-[10px] tracking-widest uppercase animate-pulse-slow"
                           >
                             <UIcon name="i-heroicons-trophy" class="w-3 h-3" />
                             {{ pb.label }}
@@ -340,11 +345,13 @@
                         class="w-4 h-4"
                         :class="getWorkoutColorClass(workout.type)"
                       />
-                      <span>{{ workout.type || 'Activity' }}</span>
+                      <span>{{
+                        workout.type ? formatActivityType(workout.type) : 'Activity'
+                      }}</span>
                     </div>
                     <span class="opacity-30">•</span>
                     <div class="flex items-center gap-1">
-                      <span class="i-heroicons-clock w-3.5 h-3.5 opacity-50" />
+                      <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5 opacity-50" />
                       {{ formatDuration(workout.durationSec) }}
                     </div>
 
@@ -539,7 +546,7 @@
             />
 
             <!-- Primary Group: Distance, Time, TSS -->
-            <div class="flex flex-1 items-center justify-around py-6 px-4">
+            <div class="flex flex-1 items-center justify-around gap-2 py-6 px-3">
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
@@ -547,24 +554,24 @@
                 >
                 <div class="flex items-baseline gap-1.5">
                   <span
-                    class="text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
+                    class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
                   >
-                    {{ (workout.distanceMeters / 1000).toFixed(1) }}
+                    {{ distanceValue(workout.distanceMeters) }}
                   </span>
                   <span
                     class="text-xs font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >km</span
+                    >{{ distanceUnit }}</span
                   >
                 </div>
               </div>
               <div class="w-px h-12 bg-gray-100 dark:bg-white/5" />
-              <div class="flex flex-col items-center gap-1">
+              <div class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
                   >Time</span
                 >
                 <span
-                  class="text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
+                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
                 >
                   {{ formatDurationShort(workout.durationSec) }}
                 </span>
@@ -572,14 +579,14 @@
               <div class="w-px h-12 bg-gray-100 dark:bg-white/5" />
               <div
                 v-if="workout.tss || workout.trainingLoad"
-                class="flex flex-col items-center gap-1"
+                class="flex-1 flex flex-col items-center gap-1"
               >
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
                   >TSS/Load</span
                 >
                 <span
-                  class="text-4xl font-black tabular-nums tracking-tighter drop-shadow-md animate-pulse-slow"
+                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black tabular-nums tracking-tighter drop-shadow-md animate-pulse-slow"
                   :class="getIntensityColorClass(workout.intensity, 'text')"
                 >
                   {{ Math.round(workout.tss || workout.trainingLoad) }}
@@ -710,7 +717,7 @@
                 class="mb-6 flex items-center gap-2 font-mono text-[10px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
               >
                 <UIcon name="i-heroicons-heart" class="w-4 h-4 text-orange-500" />
-                {{ t('impact_calc_title') }}
+                {{ t('impact_header') }}
               </h2>
 
               <div class="grid grid-cols-2 gap-4 flex-1">
@@ -868,6 +875,7 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                     icon="i-heroicons-chevron-left"
                     color="neutral"
                     variant="subtle"
@@ -892,6 +900,7 @@
                     </span>
                   </div>
                   <UButton
+                    :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                     icon="i-heroicons-chevron-right"
                     color="neutral"
                     variant="subtle"
@@ -948,7 +957,7 @@
                       class="w-3.5 h-3.5"
                       :class="getWorkoutColorClass(workout.type)"
                     />
-                    <span>{{ workout.type || 'Activity' }}</span>
+                    <span>{{ workout.type ? formatActivityType(workout.type) : 'Activity' }}</span>
                     <span v-if="workout.deviceName" class="opacity-30">•</span>
                     <span v-if="workout.deviceName" class="truncate">{{ workout.deviceName }}</span>
                   </div>
@@ -999,10 +1008,14 @@
                   >Distance</span
                 >
                 <div class="flex items-baseline gap-1">
-                  <span class="text-3xl font-black text-black dark:text-white tracking-tighter">
-                    {{ (workout.distanceMeters / 1000).toFixed(1) }}
+                  <span
+                    class="whitespace-nowrap text-2xl font-black text-black dark:text-white tracking-tighter"
+                  >
+                    {{ distanceValue(workout.distanceMeters) }}
                   </span>
-                  <span class="text-[9px] font-bold text-zinc-600 uppercase">km</span>
+                  <span class="text-[9px] font-bold text-zinc-600 uppercase">{{
+                    distanceUnit
+                  }}</span>
                 </div>
               </div>
 
@@ -1013,7 +1026,9 @@
                   class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                   >Time</span
                 >
-                <span class="text-3xl font-black text-black dark:text-white tracking-tighter">
+                <span
+                  class="whitespace-nowrap text-2xl font-black text-black dark:text-white tracking-tighter"
+                >
                   {{ formatDurationShort(workout.durationSec) }}
                 </span>
               </div>
@@ -1029,7 +1044,7 @@
                   >TSS</span
                 >
                 <span
-                  class="text-3xl font-black tabular-nums tracking-tighter animate-pulse-slow"
+                  class="whitespace-nowrap text-2xl font-black tabular-nums tracking-tighter animate-pulse-slow"
                   :class="getIntensityColorClass(workout.intensity, 'text')"
                 >
                   {{ Math.round(workout.tss || workout.trainingLoad) }}
@@ -1083,9 +1098,11 @@
                   >
                   <div class="flex items-baseline gap-0.5">
                     <span class="text-base font-black text-black dark:text-white">{{
-                      workout.elevationGain
+                      elevationValue(workout.elevationGain)
                     }}</span>
-                    <span class="text-[8px] font-bold text-zinc-600 uppercase">m</span>
+                    <span class="text-[8px] font-bold text-zinc-600 uppercase">{{
+                      elevationUnit
+                    }}</span>
                   </div>
                 </div>
                 <div v-if="workout.averageCadence" class="flex flex-col items-center">
@@ -1102,9 +1119,10 @@
                     class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
                     >IF</span
                   >
-                  <span class="text-base font-black text-zinc-300 tabular-nums">{{
-                    workout.intensity.toFixed(2)
-                  }}</span>
+                  <span
+                    class="text-base font-black text-zinc-700 dark:text-zinc-300 tabular-nums"
+                    >{{ workout.intensity.toFixed(2) }}</span
+                  >
                 </div>
               </div>
             </div>
@@ -1222,7 +1240,7 @@
                 class="flex items-center gap-2 font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
               >
                 <UIcon name="i-heroicons-heart" class="w-3.5 h-3.5 text-orange-500" />
-                {{ t('impact_calc_title') }}
+                {{ t('impact_header') }}
               </h2>
               <div class="grid grid-cols-2 gap-3">
                 <!-- CTL -->
@@ -1424,6 +1442,7 @@
                 >
                   <div class="flex w-full flex-wrap items-center gap-3 sm:gap-4">
                     <UButton
+                      :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                       icon="i-heroicons-chevron-left"
                       color="neutral"
                       variant="subtle"
@@ -1448,6 +1467,7 @@
                       </div>
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                       icon="i-heroicons-chevron-right"
                       color="neutral"
                       variant="subtle"
@@ -1532,12 +1552,12 @@
                       class="flex flex-wrap gap-2 text-[10px] font-black uppercase tracking-widest text-gray-600 dark:text-gray-400 sm:gap-3"
                     >
                       <div class="flex items-center gap-1">
-                        <span class="i-heroicons-clock w-3.5 h-3.5" />
+                        <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
                         {{ formatDuration(workout.durationSec) }}
                       </div>
                       <div v-if="workout.type" class="flex items-center gap-1">
-                        <span class="i-heroicons-tag w-3.5 h-3.5" />
-                        {{ workout.type }}
+                        <UIcon name="i-heroicons-tag" class="w-3.5 h-3.5" />
+                        {{ formatActivityType(workout.type) }}
                         <UButton
                           color="neutral"
                           variant="ghost"
@@ -2433,8 +2453,9 @@
                           :key="pIndex"
                           class="flex items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300 font-medium leading-relaxed"
                         >
-                          <span
-                            class="i-heroicons-chevron-right w-4 h-4 mt-0.5 text-primary-500/50 flex-shrink-0"
+                          <UIcon
+                            name="i-heroicons-chevron-right"
+                            class="w-4 h-4 mt-0.5 text-primary-500/50 flex-shrink-0"
                           />
                           <!-- eslint-disable-next-line vue/no-v-html -->
                           <span v-html="highlightTechnicalData(point)"></span>
@@ -3773,6 +3794,7 @@
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
 
+  const { distanceValue, distanceUnit, elevationValue, elevationUnit } = useDistanceUnits()
   const { formatDate: baseFormatDate, formatDateTime, formatDateUTC, formatTime } = useFormat()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
   const isPageActive = ref(true)

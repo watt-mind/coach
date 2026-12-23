@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  const props = defineProps<{ title?: string }>()
+  const route = useRoute()
+
   const links = [
     {
       label: 'Overview',
@@ -27,14 +30,22 @@
       to: '/coaching/team'
     }
   ]
+
+  // Phones have no room for the links, so show where you are instead of an empty bar.
+  const currentTitle = computed(() => {
+    if (props.title) return props.title
+    if (route.path === '/coaching') return 'Coaching'
+    if (route.path.startsWith('/coaching/teams')) return 'Team'
+    return links.find((link) => link.to !== '/coaching' && route.path.startsWith(link.to))?.label
+  })
 </script>
 
 <template>
-  <div
-    class="hidden lg:flex items-center justify-center absolute left-1/2 -translate-x-1/2 h-full pointer-events-none"
-  >
-    <div class="pointer-events-auto">
-      <UNavigationMenu :items="links" orientation="horizontal" />
-    </div>
-  </div>
+  <span class="truncate lg:hidden">{{ currentTitle }}</span>
+  <UNavigationMenu
+    :items="links"
+    orientation="horizontal"
+    class="hidden lg:flex"
+    :ui="{ linkLeadingIcon: 'hidden xl:block' }"
+  />
 </template>

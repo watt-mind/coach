@@ -152,7 +152,7 @@
                 <UTooltip
                   v-if="isChainCalibrating"
                   :text="chainCalibrationTooltip"
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                 >
                   <UBadge color="warning" variant="soft" size="xs">Calibrating</UBadge>
                 </UTooltip>

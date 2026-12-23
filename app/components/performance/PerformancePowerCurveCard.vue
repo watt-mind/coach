@@ -6,7 +6,7 @@
     }"
   >
     <template #header>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           class="group text-left"
@@ -48,12 +48,13 @@
           <USelect
             v-model="period"
             :items="periodOptions"
-            class="w-32 sm:w-36"
+            class="w-28 sm:w-36"
             size="xs"
             color="neutral"
             variant="outline"
           />
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"
@@ -72,7 +73,7 @@
     <UModal
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
-      title="Dialog"
+      title="Power duration curve"
       description="Learn how the power duration curve tracks your best sustainable efforts and identifies stale data points."
     >
       <template #content>

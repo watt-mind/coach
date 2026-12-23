@@ -26,6 +26,7 @@
           </div>
           <div class="flex items-center gap-1">
             <UButton
+              :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -38,6 +39,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -107,6 +109,7 @@
               >
                 <UTooltip :text="t('trigger_monitor_stop_task')">
                   <UButton
+                    :aria-label="t('trigger_monitor_stop_task')"
                     color="error"
                     variant="soft"
                     size="xs"

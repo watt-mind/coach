@@ -27,10 +27,10 @@
           <div class="text-center">
             <div class="text-xs text-gray-500 mb-1">Distance</div>
             <div class="text-xl font-bold text-gray-900 dark:text-white">
-              {{ (weekData.totalDistance / 1000).toFixed(1) }}k
+              {{ distanceText(weekData.totalDistance) }}
             </div>
             <div class="text-xs text-gray-400">
-              Target: {{ ((weekData.plannedDistance || 0) / 1000).toFixed(1) }}k
+              Target: {{ distanceText(weekData.plannedDistance) }}
             </div>
           </div>
           <div class="text-center">
@@ -136,6 +136,8 @@
 <script setup lang="ts">
   import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
+
+  const { distanceText } = useDistanceUnits()
 
   const props = defineProps<{
     modelValue: boolean

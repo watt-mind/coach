@@ -7,6 +7,8 @@
     type WorkoutComparisonPreset
   } from '~/utils/workout-comparison-presets'
 
+  const { distanceText } = useDistanceUnits()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -415,9 +417,11 @@
     workoutSearch.value = ''
   }
 
+  const { formatDate } = useFormat()
+
   function formatDateLabel(date: string | Date | null | undefined) {
     if (!date) return ''
-    return new Date(date).toLocaleDateString()
+    return formatDate(date, 'MMM d, yyyy')
   }
 
   function formatDuration(seconds: number | null | undefined) {
@@ -428,7 +432,7 @@
 
   function formatDistance(meters: number | null | undefined) {
     if (!meters) return '—'
-    return `${(meters / 1000).toFixed(1)} km`
+    return distanceText(meters)
   }
 
   function formatLoad(value: number | null | undefined, suffix = 'load') {
@@ -734,8 +738,10 @@
               size="sm"
               class="font-bold"
               to="/analytics"
+              aria-label="Back to Analytics"
+              title="Back to Analytics"
             >
-              Back to Analytics
+              <span class="hidden min-[1800px]:inline">Back to Analytics</span>
             </UButton>
             <UButton
               color="primary"
@@ -759,9 +765,11 @@
     </template>
 
     <template #body>
-      <div class="flex h-full min-h-0 overflow-hidden">
-        <aside class="w-[25rem] shrink-0 border-r border-default bg-default/80">
-          <div class="flex h-full flex-col gap-4 p-4">
+      <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+        <aside
+          class="w-full shrink-0 border-b border-default bg-default/80 lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
+        >
+          <div class="flex h-full max-h-[60dvh] flex-col gap-4 p-4 lg:max-h-none">
             <div
               class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1"
             >
@@ -876,6 +884,7 @@
                       </div>
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -1147,7 +1156,7 @@
           </div>
         </aside>
 
-        <section class="min-h-0 flex-1 overflow-y-auto bg-default/30">
+        <section class="flex-1 bg-default/30 lg:min-h-0 lg:overflow-y-auto">
           <div class="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6">
             <div class="rounded-3xl border border-default bg-default p-6 shadow-sm">
               <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
@@ -1184,21 +1193,6 @@
                     "
                   >
                     {{ showAdvanced ? 'Hide Advanced' : 'Advanced' }}
-                  </UButton>
-                  <UButton
-                    color="primary"
-                    variant="solid"
-                    size="sm"
-                    icon="i-lucide-pin"
-                    :disabled="workoutIds.length < 2"
-                    :loading="saving"
-                    @click="
-                      () => {
-                        void pinToDashboard()
-                      }
-                    "
-                  >
-                    Pin to Dashboard
                   </UButton>
                 </div>
               </div>

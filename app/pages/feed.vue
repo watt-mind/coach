@@ -36,7 +36,7 @@
               class="font-black uppercase tracking-widest text-[10px]"
               aria-label="Chat"
             >
-              Chat
+              <span class="hidden sm:inline">Chat</span>
             </UButton>
           </div>
         </template>
@@ -55,25 +55,25 @@
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
                 v-model="selectedSport"
-                :options="sportOptions"
+                :items="sportOptions"
                 placeholder="All Sports"
                 class="w-40"
                 size="sm"
-                value-attribute="value"
-                option-attribute="label"
+                value-key="value"
+                :search-input="false"
               />
               <USelectMenu
                 v-model="selectedIntensity"
-                :options="intensityOptions"
+                :items="intensityOptions"
                 placeholder="All Intensity"
                 class="w-56"
                 size="sm"
-                value-attribute="value"
-                option-attribute="label"
+                value-key="value"
+                :search-input="false"
               />
               <USelectMenu
                 v-model="limit"
-                :options="[10, 20, 50, 100]"
+                :items="[10, 20, 50, 100]"
                 placeholder="Limit"
                 class="w-24"
                 size="sm"

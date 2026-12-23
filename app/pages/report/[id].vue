@@ -137,6 +137,7 @@
                       {{ tr('current_fitness', 'Current Fitness') }}
                     </h3>
                     <UBadge
+                      v-if="report.analysisJson.current_fitness.status_label"
                       color="neutral"
                       :class="getStatusBadgeClass(report.analysisJson.current_fitness.status)"
                       variant="subtle"
@@ -344,6 +345,7 @@
                       {{ tr('recent_performance', 'Recent Performance') }}
                     </h3>
                     <UBadge
+                      v-if="report.analysisJson.recent_performance.trend"
                       :color="
                         getTrendBadgeColor(report.analysisJson.recent_performance.trend) as any
                       "
@@ -517,6 +519,7 @@
                   <div class="flex items-center justify-between">
                     <h3 class="text-xl font-semibold">{{ section.title }}</h3>
                     <UBadge
+                      v-if="section.status_label"
                       color="neutral"
                       :class="getStatusBadgeClass(section.status)"
                       variant="subtle"
@@ -883,12 +886,14 @@
     feedbackText?: string
   }
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: report,
     pending,
     refresh: refreshReport
   } = (await useAsyncData<Report>(`report-${reportId}`, () =>
-    ($fetch as any)(`/api/reports/${reportId}`)
+    requestFetch(`/api/reports/${reportId}`)
   )) as any
 
   // Poll for updates if report is processing or pending

@@ -307,6 +307,7 @@
           />
           <UInput v-model="meal.time" type="time" class="w-32" />
           <UButton
+            :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             icon="i-heroicons-trash"
             color="error"
             variant="ghost"

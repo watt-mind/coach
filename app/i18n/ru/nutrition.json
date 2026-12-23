@@ -57,8 +57,11 @@
   "hydration_advice_optimal": "Оптимальный водный баланс. Поддерживайте стандартный режим потребления жидкости.",
   "hydration_advice_severe": "Существует высокий риск обезвоживания. Пейте по 250 мл каждые 30 минут, пока не восстановится баланс.",
   "hydration_header": "Гидробаланс",
+  "hydration_level_balanced": "В норме",
+  "hydration_level_high": "Высокий",
+  "hydration_level_moderate": "Умеренный",
   "hydration_reset_button": "Сброс до нуля",
-  "hydration_status_debt": "Постоянная ликвидная задолженность",
+  "hydration_status_debt": "Дефицит жидкости",
   "label": "РАЗВЕДКА О ПИТАНИИ",
   "marker": {
     "pre_workout": "Период перед тренировкой",

@@ -12,6 +12,7 @@
             class="min-w-0 flex-1"
           />
           <UButton
+            :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
             size="sm"
             color="neutral"
             variant="ghost"
@@ -259,6 +260,7 @@
                         :content="{ align: 'end' }"
                       >
                         <UButton
+                          :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                           size="xs"
                           color="primary"
                           variant="ghost"

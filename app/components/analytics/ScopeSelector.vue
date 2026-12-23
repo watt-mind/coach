@@ -16,7 +16,6 @@
   }>()
 
   const attrs = useAttrs()
-  const route = useRoute()
   const athletes = ref<any[]>([])
   const loading = ref(false)
   const open = ref(false)
@@ -122,17 +121,12 @@
     }
   )
 
-  function closeScopePopover(reason: string) {
-    console.log('[AnalyticsScopeSelector] closeScopePopover', { reason, route: route.fullPath })
-    open.value = false
-  }
-
   onBeforeRouteLeave(() => {
-    closeScopePopover('route-leave')
+    open.value = false
   })
 
   onBeforeUnmount(() => {
-    closeScopePopover('unmount')
+    open.value = false
   })
 
   onMounted(fetchAthletes)

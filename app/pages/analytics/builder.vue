@@ -181,6 +181,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-lucide-arrow-left"
@@ -228,10 +229,10 @@
     </template>
 
     <template #body>
-      <div class="flex h-full overflow-hidden">
+      <div class="flex h-full flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <!-- Left Pane: Controls -->
         <div
-          class="w-full md:w-1/3 lg:w-1/4 h-full overflow-y-auto border-r border-gray-100 dark:border-gray-800 p-6 space-y-8 bg-neutral-50/30 dark:bg-neutral-900/10"
+          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-gray-100 dark:border-gray-800 p-6 space-y-8 bg-neutral-50/30 dark:bg-neutral-900/10"
         >
           <div class="space-y-6">
             <div class="space-y-4">
@@ -335,6 +336,7 @@
                   class="p-3 bg-white dark:bg-neutral-800 border border-gray-100 dark:border-gray-800 rounded-xl space-y-3 relative group"
                 >
                   <UButton
+                    :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="error"
                     variant="ghost"
                     icon="i-lucide-x"
@@ -371,7 +373,7 @@
         </div>
 
         <!-- Right Pane: Live Preview -->
-        <div class="flex-1 h-full p-8 bg-white dark:bg-gray-900 overflow-y-auto">
+        <div class="flex-1 md:h-full p-4 sm:p-8 bg-white dark:bg-gray-900 md:overflow-y-auto">
           <div class="max-w-5xl mx-auto h-full flex flex-col">
             <div class="mb-8 flex items-end justify-between">
               <div>

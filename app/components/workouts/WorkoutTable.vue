@@ -144,6 +144,7 @@
             </td>
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-right text-sm">
               <UButton
+                :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                 icon="i-lucide-git-compare-arrows"
                 color="neutral"
                 :variant="isWorkoutInComparison(workout.id) ? 'soft' : 'ghost'"
@@ -153,6 +154,7 @@
               />
               <UButton
                 v-if="workout.source !== 'coach_watts'"
+                :aria-label="$t({ key: 'a11y_save_library', ns: 'common' })"
                 icon="i-heroicons-bookmark"
                 color="neutral"
                 variant="ghost"

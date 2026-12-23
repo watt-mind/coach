@@ -7,9 +7,10 @@
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
+            :aria-label="t('detail_back')"
             to="/nutrition/history"
           >
-            {{ t('detail_back') }}
+            <span class="hidden sm:inline">{{ t('detail_back') }}</span>
           </UButton>
         </template>
         <template #right>
@@ -95,6 +96,7 @@
           >
             <div class="flex items-center gap-2 sm:justify-between relative z-10">
               <UButton
+                :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                 icon="i-heroicons-chevron-left"
                 color="neutral"
                 variant="ghost"
@@ -175,6 +177,7 @@
               </div>
 
               <UButton
+                :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                 icon="i-heroicons-chevron-right"
                 color="neutral"
                 variant="ghost"
@@ -280,6 +283,7 @@
                   class="w-32"
                 />
                 <UButton
+                  :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
                   icon="i-heroicons-cog-6-tooth"
                   color="neutral"
                   variant="ghost"
@@ -403,6 +407,7 @@
                     <span class="sm:hidden">Log</span>
                   </UButton>
                   <UButton
+                    :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
                     icon="i-heroicons-cog-6-tooth"
                     color="neutral"
                     variant="ghost"
@@ -670,8 +675,10 @@
 
   useHead({
     title: computed(() => {
-      const date = nutrition.value?.date || (route.params.id as string)
-      return `Fueling Strategy - ${formatDateLabel(date)}`
+      // The URL may hold a record id, which only becomes a date once the day has loaded.
+      const id = route.params.id as string
+      const date = nutrition.value?.date || (/^\d{4}-\d{2}-\d{2}/.test(id) ? id : '')
+      return date ? `Fueling Strategy - ${formatDateLabel(date)}` : 'Fueling Strategy'
     }),
     meta: [
       {

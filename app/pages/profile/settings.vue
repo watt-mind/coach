@@ -76,7 +76,7 @@
                 variant="soft"
                 icon="i-heroicons-exclamation-triangle"
                 title="Overlapping sport profiles detected"
-                :close="{ color: 'warning', variant: 'link', label: 'Dismiss' }"
+                :close="{ color: 'warning', variant: 'link' }"
                 @update:open="dismissSportOverlapAlert"
               >
                 <template #description>

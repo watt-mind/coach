@@ -13,6 +13,7 @@
               </h3>
               <div class="flex items-center gap-1">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
                   size="xs"
@@ -24,6 +25,7 @@
                   "
                 />
                 <UButton
+                  :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
                   size="xs"
@@ -240,6 +242,7 @@
                   <button
                     v-for="(win, idx) in day.windows"
                     :key="`${day.date}-${win.type}-${win.label || ''}-${idx}`"
+                    :aria-label="windowTooltip(win)"
                     type="button"
                     class="group relative"
                     @click.stop="openDayDrawer(day, win)"

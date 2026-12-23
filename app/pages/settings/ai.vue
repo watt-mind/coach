@@ -36,6 +36,7 @@
             </div>
           </div>
           <UButton
+            :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
             icon="i-heroicons-x-mark"
             color="neutral"
             variant="ghost"

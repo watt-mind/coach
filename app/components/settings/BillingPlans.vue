@@ -1,15 +1,13 @@
 <template>
   <div class="space-y-8">
     <div class="flex flex-wrap justify-center items-center gap-4">
-      <div
-        class="inline-flex items-center gap-1 bg-white/5 rounded-2xl border border-white/5 backdrop-blur-md p-1"
-      >
+      <div class="inline-flex items-center gap-1 bg-elevated rounded-2xl border border-default p-1">
         <button
           :class="[
             'rounded-xl px-5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
             billingInterval === 'monthly'
               ? 'bg-primary-500 text-black shadow-lg shadow-primary-500/20'
-              : 'text-gray-400 hover:text-white'
+              : 'text-muted hover:text-highlighted'
           ]"
           @click="
             () => {
@@ -24,7 +22,7 @@
             'rounded-xl px-5 py-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2',
             billingInterval === 'annual'
               ? 'bg-primary-500 text-black shadow-lg shadow-primary-500/20'
-              : 'text-gray-400 hover:text-white'
+              : 'text-muted hover:text-highlighted'
           ]"
           @click="
             () => {
@@ -35,22 +33,20 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="text-[9px] bg-primary-500/20 text-primary-400 px-2 py-0.5 rounded-full border border-primary-500/20"
+            class="text-[9px] bg-primary-500/20 text-primary-700 dark:text-primary-400 px-2 py-0.5 rounded-full border border-primary-500/20"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
         </button>
       </div>
 
-      <div
-        class="inline-flex items-center gap-1 bg-white/5 rounded-2xl border border-white/5 backdrop-blur-md p-1"
-      >
+      <div class="inline-flex items-center gap-1 bg-elevated rounded-2xl border border-default p-1">
         <button
           :class="[
             'rounded-xl px-3.5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
             currency === 'usd'
-              ? 'bg-white/10 text-white shadow-sm'
-              : 'text-gray-500 hover:text-gray-300'
+              ? 'bg-default text-highlighted shadow-sm'
+              : 'text-muted hover:text-highlighted'
           ]"
           @click="
             () => {
@@ -64,8 +60,8 @@
           :class="[
             'rounded-xl px-3.5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
             currency === 'eur'
-              ? 'bg-white/10 text-white shadow-sm'
-              : 'text-gray-500 hover:text-gray-300'
+              ? 'bg-default text-highlighted shadow-sm'
+              : 'text-muted hover:text-highlighted'
           ]"
           @click="
             () => {

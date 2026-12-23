@@ -34,8 +34,15 @@ export default defineAppConfig({
         // A plain-text title has to be a block: `truncate` draws no ellipsis on the
         // text of a flex container. Titles built from elements keep the flex row.
         title:
-          'flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-highlighted sm:text-base [&:not(:has(*))]:block',
+          'flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-highlighted sm:text-base [&:not(:has(*))]:block [&>span]:truncate',
         icon: 'hidden sm:block shrink-0 size-5 self-center me-1.5'
+      }
+    },
+    tabs: {
+      slots: {
+        // On phones, let long tab rows scroll instead of cutting every label to two letters.
+        list: 'max-sm:overflow-x-auto no-scrollbar',
+        trigger: 'max-sm:shrink-0'
       }
     },
     dashboardSidebarToggle: {

@@ -68,6 +68,7 @@
                 <UInput
                   id="yazio-username"
                   v-model="username"
+                  class="w-full"
                   placeholder="Enter your email or username"
                   size="lg"
                   autocomplete="username"
@@ -78,6 +79,7 @@
                 <UInput
                   id="yazio-password"
                   v-model="password"
+                  class="w-full"
                   type="password"
                   placeholder="Enter your password"
                   size="lg"

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="workouts">
     <template #header>
-      <UDashboardNavbar title="Performance Integrity">
+      <UDashboardNavbar title="Workouts">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -21,6 +21,7 @@
             />
 
             <UButton
+              aria-label="Analyze Last 10"
               :loading="analyzingWorkouts"
               color="neutral"
               variant="outline"
@@ -179,7 +180,7 @@
               :chart-data="relativeEffortData"
               :chart-options="relativeEffortChartOptions"
               :settings="chartSettings.relativeEffort"
-              :plugins="[ChartDataLabels]"
+              :plugins="[]"
               :status-class="relativeEffortStatusClass"
               :status-title="relativeEffortStatusTitle"
               :status-message="relativeEffortStatusMessage"
@@ -322,7 +323,7 @@
               :chart-data="activityDistributionData"
               :chart-options="doughnutChartOptions"
               :settings="chartSettings.distribution"
-              :plugins="[ChartDataLabels]"
+              :plugins="chartSettings.distribution.showLabels ? [ChartDataLabels] : []"
               @settings="
                 openChartSettings('distribution', 'Volume Distribution', { showOverlays: false })
               "
@@ -764,9 +765,11 @@
     { label: 'Garmin', value: 'garmin' }
   ]
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data: workoutTagsData } = (await useAsyncData<Array<{ value: string; count: number }>>(
     'workouts-tags',
-    () => ($fetch as any)('/api/workouts/tags')
+    () => requestFetch('/api/workouts/tags')
   )) as any
 
   const tagOptions = computed(() =>
@@ -1519,13 +1522,20 @@
     return 'within'
   })
 
+  // With no recent load there is no expected range, so "within range" would be praise for nothing.
+  const hasRelativeEffortRange = computed(() => Math.round(relativeEffortRange.value.high) > 0)
+
   const relativeEffortStatusTitle = computed(() => {
+    if (!hasRelativeEffortRange.value) return 'Not enough data yet'
     if (relativeEffortStatus.value === 'below') return 'Below weekly range'
     if (relativeEffortStatus.value === 'above') return 'Above weekly range'
     return 'Within weekly range'
   })
 
   const relativeEffortStatusMessage = computed(() => {
+    if (!hasRelativeEffortRange.value) {
+      return 'Your weekly range appears after a few weeks of workouts with training load.'
+    }
     if (relativeEffortStatus.value === 'below') {
       return 'A lighter block can support recovery before the next build cycle.'
     }
@@ -1536,6 +1546,7 @@
   })
 
   const relativeEffortStatusClass = computed(() => {
+    if (!hasRelativeEffortRange.value) return 'text-muted'
     if (relativeEffortStatus.value === 'below') return 'text-amber-500'
     if (relativeEffortStatus.value === 'above') return 'text-red-500'
     return 'text-emerald-500'

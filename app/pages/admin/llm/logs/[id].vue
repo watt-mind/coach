@@ -39,8 +39,10 @@
     }
   }
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData<LlmUsage>(`admin-llm-log-${id}`, () =>
-    ($fetch as any)(`/api/admin/stats/llm/${id}`)
+    requestFetch(`/api/admin/stats/llm/${id}`)
   )) as any
 
   function formatNumber(num: number | null | undefined): string {
@@ -69,7 +71,13 @@
       class="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-gray-900/80 backdrop-blur z-10"
     >
       <div class="flex items-center gap-4">
-        <UButton to="/admin/stats/llm" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+        <UButton
+          aria-label="Back"
+          to="/admin/stats/llm"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="ghost"
+        />
         <h1 class="text-xl font-semibold text-gray-900 dark:text-white">AI Usage Detail (Admin)</h1>
       </div>
       <div v-if="data?.user" class="flex items-center gap-2">
@@ -172,8 +180,7 @@
               <div class="text-xs font-bold text-gray-500 uppercase mb-1">Message</div>
               <pre
                 class="text-sm bg-white dark:bg-gray-900 p-4 rounded border border-red-100 dark:border-red-900 whitespace-pre-wrap font-mono text-red-600"
-                >{{ data.errorMessage }}</pre
-              >
+                >{{ data.errorMessage }}</pre>
             </div>
           </div>
         </UCard>

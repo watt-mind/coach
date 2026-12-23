@@ -30,12 +30,13 @@ function draw(events: unknown[]) {
     arc: vi.fn(),
     fill: vi.fn(),
     fillRect: vi.fn(),
-    fillText: vi.fn()
+    fillText: vi.fn(),
+    measureText: vi.fn(() => ({ width: 20 }))
   }
   wellnessOverlayPlugin.beforeDatasetsDraw(
     {
       ctx,
-      chartArea: { top: 0, bottom: 100 },
+      chartArea: { top: 0, bottom: 100, right: 300 },
       scales: { x: { width: 300, getPixelForValue: (index: number) => index * 100 } }
     },
     {},
@@ -56,7 +57,7 @@ describe('wellness events with unusable dates', () => {
   it('still draws the valid events in the same list', () => {
     const ctx = draw([...invalid, valid])
 
-    expect(ctx.fillText).toHaveBeenCalledExactlyOnceWith('Sick', 106, 10)
+    expect(ctx.fillText).toHaveBeenCalledExactlyOnceWith('Sick', 108, 10)
   })
 
   it('leaves unusable entries and dates out of a day lookup', () => {

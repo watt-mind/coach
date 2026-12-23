@@ -267,6 +267,7 @@
       <div v-else-if="step === 2" class="space-y-8">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -698,6 +699,7 @@
       <div v-else-if="step === 3" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -798,6 +800,7 @@
       <div v-else-if="step === 4" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -915,6 +918,7 @@
       <div v-else-if="step === 5" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -956,6 +960,7 @@
       <div v-else-if="step === 6" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"

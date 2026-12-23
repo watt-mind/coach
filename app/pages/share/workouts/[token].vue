@@ -44,15 +44,15 @@
                 </h1>
                 <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
                   <div class="flex items-center gap-1">
-                    <span class="i-heroicons-calendar w-4 h-4" />
+                    <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                     {{ formatDate(workout.date) }}
                   </div>
                   <div v-if="workout.type" class="flex items-center gap-1">
-                    <span class="i-heroicons-tag w-4 h-4" />
+                    <UIcon name="i-heroicons-tag" class="w-4 h-4" />
                     {{ workout.type }}
                   </div>
                   <div class="flex items-center gap-1">
-                    <span class="i-heroicons-clock w-4 h-4" />
+                    <UIcon name="i-heroicons-clock" class="w-4 h-4" />
                     {{ formatDuration(workout.durationSec) }}
                   </div>
                 </div>
@@ -77,7 +77,7 @@
                 class="rounded-lg p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800"
               >
                 <UTooltip
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                   :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                   arrow
                 >
@@ -99,7 +99,7 @@
                 class="rounded-lg p-3 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-800"
               >
                 <UTooltip
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                   :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                   arrow
                 >
@@ -121,7 +121,7 @@
                 class="rounded-lg p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800"
               >
                 <UTooltip
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                   :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                   arrow
                 >
@@ -143,7 +143,7 @@
                 class="rounded-lg p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800"
               >
                 <UTooltip
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                   :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                   arrow
                 >
@@ -215,7 +215,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <UTooltip
-                :popper="{ placement: 'top' }"
+                :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
@@ -239,7 +239,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <UTooltip
-                :popper="{ placement: 'top' }"
+                :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
@@ -263,7 +263,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <UTooltip
-                :popper="{ placement: 'top' }"
+                :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
@@ -285,7 +285,7 @@
           <div class="p-4 rounded-lg" :class="getFormClass(calculateForm(workout))">
             <div class="flex items-center justify-between mb-2">
               <UTooltip
-                :popper="{ placement: 'top' }"
+                :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
@@ -321,7 +321,7 @@
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
         <div class="flex items-center gap-2 mb-4">
-          <span class="i-heroicons-sparkles w-5 h-5 text-primary-500" />
+          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
           <h2 class="text-lg font-bold text-gray-900 dark:text-white">AI Analysis</h2>
         </div>
 
@@ -332,7 +332,7 @@
           <h3
             class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
           >
-            <span class="i-heroicons-light-bulb w-5 h-5" />
+            <UIcon name="i-heroicons-light-bulb" class="w-5 h-5" />
             Quick Take
           </h3>
           <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
@@ -364,8 +364,9 @@
                   :key="pIndex"
                   class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
                 >
-                  <span
-                    class="i-heroicons-chevron-right w-4 h-4 mt-0.5 text-primary-500 flex-shrink-0"
+                  <UIcon
+                    name="i-heroicons-chevron-right"
+                    class="w-4 h-4 mt-0.5 text-primary-500 flex-shrink-0"
                   />
                   <span>{{ point }}</span>
                 </li>
@@ -387,7 +388,7 @@
             <h3
               class="text-lg font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
             >
-              <span class="i-heroicons-check-circle w-5 h-5" />
+              <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
               Strengths
             </h3>
             <ul class="space-y-2">
@@ -396,7 +397,7 @@
                 :key="index"
                 class="flex items-start gap-2 text-sm text-green-800 dark:text-green-200"
               >
-                <span class="i-heroicons-plus-circle w-4 h-4 mt-0.5 flex-shrink-0" />
+                <UIcon name="i-heroicons-plus-circle" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span>{{ strength }}</span>
               </li>
             </ul>
@@ -410,7 +411,7 @@
             <h3
               class="text-lg font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
             >
-              <span class="i-heroicons-exclamation-triangle w-5 h-5" />
+              <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5" />
               Areas for Improvement
             </h3>
             <ul class="space-y-2">
@@ -419,7 +420,7 @@
                 :key="index"
                 class="flex items-start gap-2 text-sm text-orange-800 dark:text-orange-200"
               >
-                <span class="i-heroicons-arrow-trending-up w-4 h-4 mt-0.5 flex-shrink-0" />
+                <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span>{{ weakness }}</span>
               </li>
             </ul>
@@ -514,7 +515,7 @@
             class="flex justify-between py-2 border-b border-gray-100 dark:border-gray-700"
           >
             <UTooltip
-              :popper="{ placement: 'top' }"
+              :content="{ side: 'top' }"
               :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
               arrow
             >

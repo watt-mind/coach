@@ -24,6 +24,7 @@
             t('billing_tier_supporter')
           }}</UBadge>
           <UButton
+            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
             icon="i-heroicons-lock-closed"
             color="neutral"
             variant="ghost"
@@ -57,6 +58,7 @@
             t('billing_tier_supporter')
           }}</UBadge>
           <UButton
+            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
             icon="i-heroicons-lock-closed"
             color="neutral"
             variant="ghost"
@@ -90,6 +92,7 @@
             t('billing_tier_supporter')
           }}</UBadge>
           <UButton
+            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
             icon="i-heroicons-lock-closed"
             color="neutral"
             variant="ghost"
@@ -121,6 +124,7 @@
         <div v-if="!canUseTier('PRO')" class="flex items-center gap-2">
           <UBadge color="primary" variant="subtle" size="xs">{{ t('billing_tier_pro') }}</UBadge>
           <UButton
+            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
             icon="i-heroicons-lock-closed"
             color="neutral"
             variant="ghost"
@@ -152,6 +156,7 @@
         <div v-if="!canUseTier('PRO')" class="flex items-center gap-2">
           <UBadge color="primary" variant="subtle" size="xs">{{ t('billing_tier_pro') }}</UBadge>
           <UButton
+            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
             icon="i-heroicons-lock-closed"
             color="neutral"
             variant="ghost"

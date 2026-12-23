@@ -80,6 +80,7 @@
               >
             </div>
             <UButton
+              :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
               size="xs"
               color="neutral"
               variant="ghost"

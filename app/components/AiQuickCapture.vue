@@ -5,7 +5,7 @@
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-40 duration-700 delay-300',
+        : 'w-52 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
         ? 'bottom-0 w-full max-w-full px-0'
         : 'bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
@@ -49,6 +49,7 @@
               class="font-bold"
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
               color="neutral"
               variant="ghost"
@@ -168,6 +169,11 @@
               </kbd>
               <UButton
                 v-else
+                :aria-label="
+                  isExpanded
+                    ? $t({ key: 'a11y_send', ns: 'common' })
+                    : $t({ key: 'a11y_open', ns: 'common' })
+                "
                 :icon="isExpanded ? 'i-heroicons-paper-airplane' : 'i-heroicons-arrow-up-right'"
                 color="primary"
                 variant="solid"

@@ -170,6 +170,7 @@
 
           <div class="flex items-end">
             <UButton
+              :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="error"
               variant="ghost"
               icon="i-heroicons-trash"

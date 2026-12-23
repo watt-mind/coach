@@ -11,7 +11,7 @@
       </div>
     </div>
 
-    <div class="overflow-hidden rounded-2xl border border-white/5 shadow-2xl">
+    <div class="overflow-x-auto rounded-2xl border border-default shadow-sm">
       <table class="min-w-full divide-y divide-white/5">
         <thead class="bg-white/[0.03] dark:bg-black">
           <tr>
@@ -49,7 +49,7 @@
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Avg Pace
+              {{ showSpeed ? 'Avg Speed' : 'Avg Pace' }}
             </th>
           </tr>
         </thead>
@@ -130,13 +130,15 @@
 </template>
 
 <script setup lang="ts">
-  import { formatPace as formatPaceShared } from '~/utils/metrics'
+  import { formatPace as formatPaceShared, formatVelocity } from '~/utils/metrics'
 
   const props = withDefaults(
     defineProps<{
       intervals: any[]
       title: string
       color?: string
+      /** Rides show speed; other sports show pace. */
+      showSpeed?: boolean
     }>(),
     {
       color: 'primary'
@@ -162,6 +164,7 @@
 
   function formatPace(mps: number) {
     if (!mps) return '-'
+    if (props.showSpeed) return formatVelocity(mps, distanceUnits.value)
     return formatPaceShared(1000 / mps, distanceUnits.value)
   }
 </script>

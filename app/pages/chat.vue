@@ -2639,14 +2639,12 @@
                       <USelect
                         v-model="editingMemory.category"
                         :items="memoryCategories"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
                         :items="memoryScopeItems"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
@@ -2727,6 +2725,11 @@
                         class="flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-white/60 px-2 py-1 dark:border-gray-700 dark:bg-gray-900/50"
                       >
                         <UButton
+                          :aria-label="
+                            selectedMemory.pinned
+                              ? $t({ key: 'a11y_unpin', ns: 'common' })
+                              : $t({ key: 'a11y_pin', ns: 'common' })
+                          "
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2741,6 +2744,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2756,6 +2760,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2768,6 +2773,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                           size="sm"
                           color="error"
                           variant="ghost"
@@ -2830,14 +2836,12 @@
                       <USelect
                         v-model="memoryDraft.scope"
                         :items="memoryScopeItems"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
                         :items="memoryCategories"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                     </div>
                     <div class="flex flex-wrap items-center gap-3">

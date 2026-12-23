@@ -17,6 +17,7 @@
         </div>
         <div class="flex items-center gap-1">
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"
@@ -159,6 +160,8 @@
   const { t: tc } = useTranslate('common')
   const theme = useTheme()
   const userStore = useUserStore()
+  const { distanceUnit, elevationUnit } = useDistanceUnits()
+  const units = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
 
   const isSettingsModalOpen = ref(false)
 
@@ -311,16 +314,24 @@
   const lastMonthName = computed(() => data.value?.lastMonth?.name || 'Last Month')
   const todayDay = computed(() => data.value?.todayDay || 1)
 
+  // The API sends distance in kilometers and elevation in meters.
+  const metricValue = (point?: Record<string, number>): number => {
+    const value = point?.[selectedMetric.value] ?? 0
+    if (selectedMetric.value === 'distance') return convertDistance(value * 1000, units.value)
+    if (selectedMetric.value === 'elevation') return convertElevation(value, units.value)
+    return value
+  }
+
   const currentTotal = computed(() => {
     if (!data.value) return 0
     const currentAtToday = data.value.currentMonth.cumulative[todayDay.value]
-    return currentAtToday ? currentAtToday[selectedMetric.value] : 0
+    return metricValue(currentAtToday)
   })
 
   const lastMonthProgress = computed(() => {
     if (!data.value) return 0
     const lastAtToday = data.value.lastMonth.cumulative[todayDay.value]
-    return lastAtToday ? lastAtToday[selectedMetric.value] : 0
+    return metricValue(lastAtToday)
   })
 
   const percentDiff = computed(() => {
@@ -336,8 +347,8 @@
 
   const unitLabel = computed(() => {
     if (selectedMetric.value === 'duration') return 'h'
-    if (selectedMetric.value === 'distance') return 'km'
-    if (selectedMetric.value === 'elevation') return 'm'
+    if (selectedMetric.value === 'distance') return distanceUnit.value
+    if (selectedMetric.value === 'elevation') return elevationUnit.value
     if (selectedMetric.value === 'count') return ''
     return 'pts'
   })
@@ -353,7 +364,6 @@
     if (!data.value) return { labels: [], datasets: [] }
 
     const labels = Array.from({ length: 31 }, (_, i) => (i + 1).toString())
-    const metric = selectedMetric.value
     const isCumulative = viewMode.value === 'cumulative'
     const settings = dashboardSettings.value
 
@@ -363,7 +373,7 @@
       const point = isCumulative
         ? data.value.currentMonth.cumulative[d]
         : data.value.currentMonth.daily[d]
-      return point ? point[metric] : 0
+      return metricValue(point)
     })
 
     const lastData = labels.map((day) => {
@@ -371,7 +381,7 @@
       const point = isCumulative
         ? data.value.lastMonth.cumulative[d]
         : data.value.lastMonth.daily[d]
-      return point ? point[metric] : 0
+      return metricValue(point)
     })
 
     const primaryColor = theme.colors.value.primary
@@ -445,7 +455,7 @@
         const point = isCumulative
           ? data.value.currentMonth.plannedCumulative[d]
           : data.value.currentMonth.plannedDaily[d]
-        return point ? point[metric] : 0
+        return metricValue(point)
       })
 
       datasets.push({
@@ -462,7 +472,7 @@
     }
 
     // 4. Goal Line Logic
-    const targetValue = settings.targets?.[metric]
+    const targetValue = settings.targets?.[selectedMetric.value]
     if (targetValue && isCumulative) {
       datasets.push({
         label: `Goal (${targetValue}${unitLabel.value})`,

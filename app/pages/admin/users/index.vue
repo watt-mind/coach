@@ -97,6 +97,7 @@
               >
                 <template v-if="search" #trailing>
                   <UButton
+                    aria-label="Close"
                     color="neutral"
                     variant="link"
                     icon="i-lucide-x"
@@ -110,6 +111,7 @@
                 </template>
               </UInput>
               <UButton
+                aria-label="Refresh"
                 icon="i-lucide-rotate-cw"
                 color="neutral"
                 variant="ghost"

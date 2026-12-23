@@ -29,6 +29,7 @@
         >
           <UButton
             v-if="index > 0"
+            :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
             icon="i-heroicons-chevron-up"
             size="xs"
             color="neutral"
@@ -41,6 +42,7 @@
           />
           <UButton
             v-if="index < localBlocks.length - 1"
+            :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
             icon="i-heroicons-chevron-down"
             size="xs"
             color="neutral"

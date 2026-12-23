@@ -79,6 +79,8 @@ describe('GET /api/profile/dashboard', () => {
       weightSourceMode: 'AUTO',
       height: null,
       heightUnits: 'Centimeters',
+      distanceUnits: 'Miles',
+      temperatureUnits: 'Fahrenheit',
       ftp: 200,
       restingHr: 60,
       maxHr: 190,
@@ -103,6 +105,19 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.integration.findMany).mockResolvedValue([] as any)
     vi.mocked(prisma.oAuthConsent.findMany).mockResolvedValue([] as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+  })
+
+  it('returns the unit preferences the app formats distances and temperatures with', async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+
+    const handler = await getHandler()
+    const result: any = await handler({} as any)
+
+    expect(result.profile).toMatchObject({
+      distanceUnits: 'Miles',
+      temperatureUnits: 'Fahrenheit'
+    })
   })
 
   it('keeps the newest readiness while falling back to the latest sleep-bearing record', async () => {

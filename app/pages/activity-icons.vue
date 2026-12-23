@@ -1,7 +1,9 @@
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Activity Icons Reference" />
+      <UDashboardNavbar title="Activity Icons Reference"
+        ><template #leading><UDashboardSidebarCollapse /></template
+      ></UDashboardNavbar>
     </template>
 
     <template #body>

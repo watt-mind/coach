@@ -74,6 +74,8 @@ export default defineEventHandler(async (event) => {
       folder: { select: { name: true } },
       team: { select: { name: true } },
       _count: { select: { blocks: true } },
+      // The plan cards add these up to show the length in weeks.
+      blocks: { select: { durationWeeks: true, _count: { select: { weeks: true } } } },
       favorites: {
         where: { userId },
         select: { id: true }

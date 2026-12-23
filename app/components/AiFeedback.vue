@@ -3,6 +3,7 @@
     <!-- Thumbs Up -->
     <UTooltip text="Helpful">
       <UButton
+        aria-label="Helpful"
         :color="feedback === 'THUMBS_UP' ? 'success' : 'neutral'"
         variant="ghost"
         size="xs"
@@ -34,6 +35,7 @@
     <!-- Thumbs Down -->
     <UTooltip text="Not helpful">
       <UButton
+        aria-label="Not helpful"
         :color="feedback === 'THUMBS_DOWN' ? 'error' : 'neutral'"
         variant="ghost"
         size="xs"
@@ -65,6 +67,7 @@
     <!-- Usage Link -->
     <UTooltip v-if="llmUsageId && !hideUsageLink" text="View AI Log">
       <UButton
+        aria-label="View AI Log"
         :to="`/ai/logs/${llmUsageId}`"
         color="neutral"
         variant="ghost"

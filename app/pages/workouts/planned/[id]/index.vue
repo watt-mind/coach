@@ -26,6 +26,7 @@
           <!-- Primary Actions -->
           <UButton
             v-if="workout"
+            :aria-label="isLocalWorkout ? 'Publish' : 'Update'"
             color="neutral"
             variant="outline"
             size="sm"
@@ -46,9 +47,10 @@
           <UDropdownMenu
             v-if="secondaryMenuItems[0]?.length"
             :items="secondaryMenuItems"
-            :popper="{ placement: 'bottom-end' }"
+            :content="{ side: 'bottom', align: 'end' }"
           >
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               icon="i-heroicons-ellipsis-vertical"
               color="neutral"
               variant="outline"
@@ -58,6 +60,7 @@
 
           <UButton
             v-if="workout"
+            aria-label="Save to Library"
             icon="i-heroicons-bookmark"
             color="neutral"
             variant="outline"
@@ -75,6 +78,7 @@
 
           <UButton
             v-if="workout"
+            aria-label="Chat"
             icon="i-heroicons-chat-bubble-left-right"
             color="primary"
             variant="solid"
@@ -236,6 +240,7 @@
             >
               <div class="flex items-center gap-4">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                   color="neutral"
                   variant="subtle"
                   size="sm"
@@ -259,6 +264,7 @@
                   </div>
                 </div>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                   color="neutral"
                   variant="subtle"
                   size="sm"
@@ -453,6 +459,7 @@
                 <div class="flex items-center gap-2">
                   <UButton
                     v-if="kpi.editable"
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
                     size="xs"

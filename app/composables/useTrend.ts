@@ -26,11 +26,9 @@ export function useTrend() {
       prevValue = previous
     }
 
-    // Avoid division by zero
-    if (prevValue === 0) prevValue = 1
-
     const delta = current - prevValue
-    const percent = (delta / prevValue) * 100
+    // Divide by the size of the old value, so a rise from a negative value stays a rise.
+    const percent = (delta / (Math.abs(prevValue) || 1)) * 100
     const absPercent = Math.abs(percent)
 
     // Determine direction

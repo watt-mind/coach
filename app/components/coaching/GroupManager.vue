@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between gap-4">
-      <div class="flex items-center gap-2 overflow-x-auto pb-2 flex-1 scrollbar-hide">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div class="flex min-w-0 items-center gap-2 overflow-x-auto sm:flex-1 scrollbar-hide">
         <UButton
           v-for="group in [{ id: 'all', name: t('group_all_athletes', 'All Athletes') }, ...groups]"
           :key="group.id"
@@ -27,6 +27,7 @@
         variant="outline"
         icon="i-heroicons-cog-6-tooth"
         size="sm"
+        class="self-start sm:self-auto"
         :label="t('group_manage_button', 'Manage Groups')"
         @click="
           () => {
@@ -211,6 +212,7 @@
                 class="flex-1"
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 color="primary"
                 icon="i-heroicons-plus"
                 :disabled="!selectedAthleteId"

@@ -22,6 +22,7 @@
             </h3>
             <div v-if="!isLocked" class="flex items-center gap-1 ml-1">
               <UButton
+                :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 icon="i-heroicons-plus-circle"
                 variant="ghost"
                 color="neutral"
@@ -34,6 +35,7 @@
                 "
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_suggest', ns: 'common' })"
                 icon="i-heroicons-sparkles"
                 variant="ghost"
                 color="primary"
@@ -309,6 +311,7 @@
                   </UBadge>
                   <UButton
                     v-if="!isLocked"
+                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     icon="i-heroicons-pencil-square"
                     variant="ghost"
                     color="neutral"
@@ -329,7 +332,8 @@
                   }}</span>
                   <span v-if="getItemTime(item)" class="shrink-0">•</span>
                   <span class="truncate"
-                    >{{ item.amount }}{{ item.unit || 'g' }} •
+                    >{{ item.amount
+                    }}{{ (item.unit || 'g').length > 2 ? ` ${item.unit}` : item.unit || 'g' }} •
                     {{ formatKcal(item.calories) }} kcal</span
                   >
                 </div>

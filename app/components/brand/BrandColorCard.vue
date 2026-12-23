@@ -56,6 +56,7 @@
               {{ hex }}
             </span>
             <UButton
+              :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
               icon="i-heroicons-clipboard-document"
               variant="ghost"
               color="primary"

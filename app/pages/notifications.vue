@@ -43,6 +43,8 @@
   }
 
   const { formatDate } = useFormat()
+
+  useHead({ title: () => tr('navbar_notifications', 'Notifications') })
 </script>
 
 <template>
@@ -68,6 +70,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
               icon="i-heroicons-arrow-path"
               color="neutral"
               variant="ghost"
@@ -165,7 +168,7 @@
                     {{ notification.title }}
                   </h3>
                   <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">
-                    {{ formatDate(notification.createdAt, 'PPPP p') }}
+                    {{ formatDate(notification.createdAt, 'MMM d, p') }}
                   </span>
                 </div>
                 <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">

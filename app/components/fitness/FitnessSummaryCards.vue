@@ -19,7 +19,7 @@
         <span v-if="!loadingFTP" class="text-xs font-black text-blue-500 uppercase">W</span>
       </div>
       <div
-        v-if="!loadingFTP && ftpData?.summary?.improvement !== undefined"
+        v-if="!loadingFTP && ftpData?.summary?.improvement != null"
         class="mt-1 flex items-center gap-1"
       >
         <UIcon
@@ -35,8 +35,8 @@
           class="text-[10px] font-bold uppercase tracking-tighter"
           :class="ftpData.summary.improvement >= 0 ? 'text-green-600' : 'text-red-600'"
         >
-          {{ ftpData.summary.improvement > 0 ? '+' : '' }}{{ ftpData.summary.improvement }}%
-          vs start
+          {{ ftpData.summary.improvement > 0 ? '+' : '' }}{{ ftpData.summary.improvement }}% vs
+          start
         </span>
       </div>
     </div>
@@ -57,16 +57,12 @@
           <USkeleton v-if="loadingPMC" class="h-8 w-12" />
           <template v-else>{{ pmcData?.summary?.currentCTL?.toFixed(0) || '-' }}</template>
         </div>
-        <span v-if="!loadingPMC" class="text-xs font-black text-purple-500 uppercase"
-          >CTL</span
-        >
+        <span v-if="!loadingPMC" class="text-xs font-black text-purple-500 uppercase">CTL</span>
       </div>
       <div v-if="!loadingPMC && ctlChange !== 0" class="mt-1 flex items-center gap-1">
         <UIcon
           :name="
-            ctlChange > 0
-              ? 'i-heroicons-arrow-trending-up'
-              : 'i-heroicons-arrow-trending-down'
+            ctlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
           "
           class="size-3"
           :class="ctlChange > 0 ? 'text-green-500' : 'text-red-500'"
@@ -92,9 +88,7 @@
         <UIcon name="i-heroicons-chart-bar" class="size-3.5 text-emerald-500" />
       </div>
       <div class="flex items-baseline gap-1">
-        <div
-          class="text-2xl font-black text-emerald-900 dark:text-emerald-100 tracking-tight"
-        >
+        <div class="text-2xl font-black text-emerald-900 dark:text-emerald-100 tracking-tight">
           <USkeleton v-if="loadingZones" class="h-8 w-12" />
           <template v-else>{{ Math.round(currentWeekTss) }}</template>
         </div>
@@ -130,9 +124,7 @@
       </div>
       <div v-if="!loading && hrvTrend !== 0" class="mt-1 flex items-center gap-1">
         <UIcon
-          :name="
-            hrvTrend > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-          "
+          :name="hrvTrend > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'"
           class="size-3"
           :class="hrvTrend > 0 ? 'text-green-500' : 'text-red-500'"
         />

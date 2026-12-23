@@ -218,6 +218,14 @@ export function formatHeight(heightCm: number | null | undefined, units: string)
 /**
  * Convert meters to Kilometers or Miles
  */
+export function getDistanceUnitLabel(units: string | null | undefined): string {
+  return units === 'Miles' ? 'mi' : 'km'
+}
+
+export function convertDistance(meters: number, units: string | null | undefined): number {
+  return units === 'Miles' ? meters / 1609.344 : meters / 1000
+}
+
 export function formatDistance(meters: number | null | undefined, units: string): string {
   if (meters === null || meters === undefined) return 'N/A'
   if (units === 'Miles') {

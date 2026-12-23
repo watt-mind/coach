@@ -61,6 +61,7 @@
           @click.stop="$emit('copy-to-library', workout)"
         />
         <UButton
+          :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -68,6 +69,7 @@
           @click.stop="$emit('edit', workout)"
         />
         <UButton
+          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="neutral"
           variant="ghost"
           size="xs"

@@ -198,6 +198,7 @@
       <UDashboardNavbar title="LLM Caching Performance">
         <template #leading>
           <UButton
+            aria-label="Back"
             to="/admin/stats/llm"
             icon="i-lucide-arrow-left"
             color="neutral"

@@ -8,6 +8,7 @@
         </div>
         <UButton
           v-if="!loading && data"
+          :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
           size="xs"
           variant="ghost"
           :loading="refreshing"

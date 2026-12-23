@@ -14,6 +14,7 @@
           {{ isEditing ? 'Edit Food Entry' : 'Add Food Entry' }}
         </h3>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"

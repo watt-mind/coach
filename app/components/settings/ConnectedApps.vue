@@ -68,6 +68,7 @@
 
           <UDropdownMenu :items="intervalsActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -101,7 +102,7 @@
           <div v-if="!whoopConnected">
             <UTooltip
               :text="isWhoopDisabled ? 'WHOOP integration is temporarily unavailable' : ''"
-              :popper="{ placement: 'top' }"
+              :content="{ side: 'top' }"
             >
               <UButton
                 color="neutral"
@@ -137,6 +138,7 @@
             </UButton>
             <UDropdownMenu :items="whoopActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -196,6 +198,7 @@
             </UButton>
             <UDropdownMenu :items="ouraActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -260,6 +263,7 @@
           </UButton>
           <UDropdownMenu :items="withingsActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -323,6 +327,7 @@
           </UButton>
           <UDropdownMenu :items="yazioActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -386,6 +391,7 @@
           </UButton>
           <UDropdownMenu :items="fitbitActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -445,6 +451,7 @@
           </UButton>
           <UDropdownMenu :items="hevyActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -506,6 +513,7 @@
           </UButton>
           <UDropdownMenu :items="liftosaurActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -578,6 +586,7 @@
           </UButton>
           <UDropdownMenu :items="garminActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -641,6 +650,7 @@
           </UButton>
           <UDropdownMenu :items="wahooActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -704,6 +714,7 @@
           </UButton>
           <UDropdownMenu :items="polarActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -738,7 +749,7 @@
         <div v-if="!stravaConnected">
           <UTooltip
             :text="isStravaDisabled ? 'Strava integration is temporarily unavailable' : ''"
-            :popper="{ placement: 'top' }"
+            :content="{ side: 'top' }"
           >
             <UButton
               color="neutral"
@@ -774,6 +785,7 @@
           </UButton>
           <UDropdownMenu :items="stravaActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -835,6 +847,7 @@
           </UButton>
           <UDropdownMenu :items="rouvyActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -895,6 +908,7 @@
             </UButton>
             <UDropdownMenu :items="ultrahumanActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -951,6 +965,7 @@
 
           <UDropdownMenu :items="telegramActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -1088,12 +1103,13 @@
                 { label: 'Polar Scale (1-6)', value: 'POLAR' },
                 { label: 'HRV4Training (Absolute)', value: 'HRV4TRAINING' }
               ]"
+              value-key="value"
               class="w-full"
               @update:model-value="
-                (item: any) =>
+                (value: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
                     ...getProviderSettings('intervals'),
-                    readinessScale: item.value
+                    readinessScale: value
                   })
               "
             />
@@ -1110,12 +1126,13 @@
                 { label: '10-Point Scale (1-10)', value: 'TEN_POINT' },
                 { label: 'Polar Scale (1-6)', value: 'POLAR' }
               ]"
+              value-key="value"
               class="w-full"
               @update:model-value="
-                (item: any) =>
+                (value: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
                     ...getProviderSettings('intervals'),
-                    sleepScoreScale: item.value
+                    sleepScoreScale: value
                   })
               "
             />

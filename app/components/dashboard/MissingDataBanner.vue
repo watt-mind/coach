@@ -34,6 +34,7 @@
           {{ t('profile_banner_button') }}
         </UButton>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="warning"
           variant="ghost"
           size="sm"

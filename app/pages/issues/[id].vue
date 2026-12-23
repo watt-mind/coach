@@ -34,6 +34,8 @@
     pending: loading
   } = await useFetch(`/api/issues/${id}`)
 
+  useHead({ title: () => (report.value as any)?.title || 'Issue' })
+
   const newComment = ref('')
   const sendingComment = ref(false)
   const showEditModal = ref(false)
@@ -599,6 +601,7 @@
                           >
                             <template #default>
                               <UButton
+                                :aria-label="$t({ key: 'a11y_react', ns: 'common' })"
                                 icon="i-heroicons-face-smile-20-solid"
                                 variant="ghost"
                                 color="neutral"

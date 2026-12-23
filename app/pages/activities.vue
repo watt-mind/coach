@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="activities">
     <template #header>
-      <UDashboardNavbar :title="t('activities_title')">
+      <UDashboardNavbar :title="t('meta_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -150,7 +150,7 @@
 
           <!-- List View Controls -->
           <div
-            class="flex items-center gap-3 justify-between md:justify-end overflow-x-auto lg:shrink-0"
+            class="flex flex-wrap items-center gap-2 justify-between sm:gap-3 md:justify-end lg:shrink-0"
           >
             <UInput
               v-if="viewMode === 'list'"
@@ -274,7 +274,7 @@
                 "
               />
               <span
-                class="px-3 text-[10px] font-black uppercase tracking-widest min-w-[80px] sm:min-w-[120px] text-center"
+                class="px-3 text-[10px] font-black uppercase tracking-widest min-w-[80px] sm:min-w-[120px] text-center whitespace-nowrap"
               >
                 {{ currentMonthLabel }}
               </span>
@@ -389,10 +389,10 @@
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
                         <span class="text-gray-500">Dist:</span>
                         <span class="font-bold text-gray-400 text-right">{{
-                          formatDistance(summary.distance + summary.plannedDistance)
+                          formatWeekDistance(summary.distance + summary.plannedDistance)
                         }}</span>
                         <span class="font-bold text-right">{{
-                          formatDistance(summary.distance)
+                          formatWeekDistance(summary.distance)
                         }}</span>
                       </div>
 
@@ -506,7 +506,7 @@
                           getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
                         )
                       }}</span>
-                      <span>{{ formatDistance(getWeekSummary(week).distance) }}</span>
+                      <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
                       <span class="text-green-600 font-bold"
                         >{{
                           Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
@@ -595,7 +595,7 @@
                             (a) => a.id && a.type !== 'wellness'
                           )"
                           :key="activity.id"
-                          class="p-2 rounded-lg border dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm flex items-center justify-between gap-3"
+                          class="py-1 pl-2 pr-1 min-h-14 rounded-lg border dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm flex items-center justify-between gap-2"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
                           }"
@@ -651,52 +651,49 @@
                                     <span v-if="item" :class="item.class">{{ item.label }}</span>
                                   </template>
                                 </div>
-
-                                <div class="flex items-center justify-end gap-2">
-                                  <UButton
-                                    v-if="activity.id"
-                                    :icon="
-                                      isWorkoutInComparison(activity.id)
-                                        ? 'i-lucide-check'
-                                        : 'i-lucide-git-compare-arrows'
-                                    "
-                                    color="neutral"
-                                    :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
-                                    size="sm"
-                                    class="size-11 min-h-11 min-w-11"
-                                    :aria-label="
-                                      isWorkoutInComparison(activity.id)
-                                        ? t('controls_remove_comparison')
-                                        : t('controls_add_comparison')
-                                    "
-                                    @click.stop="toggleWorkoutComparison(activity)"
-                                  />
-                                  <MiniWorkoutChart
-                                    v-if="hasActivityChartPreview(activity)"
-                                    :workout="activity"
-                                    :sport-settings="getActivityZones(activity)"
-                                    :preference="getActivityChartPreference(activity)"
-                                    class="hidden sm:block w-12 h-8 opacity-75"
-                                  />
-                                  <UButton
-                                    v-if="isMobileDraggableActivity(activity)"
-                                    icon="i-heroicons-bars-3"
-                                    color="neutral"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="size-11 min-h-11 min-w-11 touch-none"
-                                    :aria-label="t('controls_drag_reschedule')"
-                                    @click.stop.prevent
-                                    @touchstart.stop.prevent="
-                                      onMobileActivityDragStart($event, activity)
-                                    "
-                                    @touchmove.stop.prevent="onMobileActivityDragMove($event)"
-                                    @touchend.stop.prevent="onMobileActivityDragEnd"
-                                    @touchcancel.stop.prevent="onMobileActivityDragCancel"
-                                  />
-                                </div>
                               </div>
                             </div>
+                          </div>
+                          <div class="flex shrink-0 items-center">
+                            <UButton
+                              v-if="canCompare(activity)"
+                              :icon="
+                                isWorkoutInComparison(activity.id)
+                                  ? 'i-lucide-check'
+                                  : 'i-lucide-git-compare-arrows'
+                              "
+                              color="neutral"
+                              :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
+                              size="sm"
+                              class="size-11 min-h-11 min-w-11"
+                              :aria-label="
+                                isWorkoutInComparison(activity.id)
+                                  ? t('controls_remove_comparison')
+                                  : t('controls_add_comparison')
+                              "
+                              @click.stop="toggleWorkoutComparison(activity)"
+                            />
+                            <MiniWorkoutChart
+                              v-if="hasActivityChartPreview(activity)"
+                              :workout="activity"
+                              :sport-settings="getActivityZones(activity)"
+                              :preference="getActivityChartPreference(activity)"
+                              class="hidden sm:block w-12 h-8 opacity-75"
+                            />
+                            <UButton
+                              v-if="isMobileDraggableActivity(activity)"
+                              icon="i-heroicons-bars-3"
+                              color="neutral"
+                              variant="ghost"
+                              size="sm"
+                              class="size-11 min-h-11 min-w-11 touch-none"
+                              :aria-label="t('controls_drag_reschedule')"
+                              @click.stop.prevent
+                              @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
+                              @touchmove.stop.prevent="onMobileActivityDragMove($event)"
+                              @touchend.stop.prevent="onMobileActivityDragEnd"
+                              @touchcancel.stop.prevent="onMobileActivityDragCancel"
+                            />
                           </div>
                         </div>
 
@@ -719,7 +716,7 @@
             <!-- List View -->
             <div
               v-else
-              class="bg-[oklch(14%_0.018_155)] rounded-xl border border-white/8 shadow overflow-x-auto h-full flex flex-col"
+              class="bg-white dark:bg-[oklch(14%_0.018_155)] rounded-xl border border-default shadow overflow-x-auto h-full flex flex-col"
             >
               <UTable
                 ref="table"
@@ -732,9 +729,9 @@
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
-                  th: 'text-left text-xs font-bold uppercase tracking-widest text-gray-400 sticky top-0 bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-white/8',
-                  td: 'text-sm text-gray-100 cursor-pointer px-4 py-3',
-                  tbody: 'divide-y divide-white/8'
+                  th: 'text-left text-xs font-bold uppercase tracking-widest text-muted sticky top-0 bg-gray-50 dark:bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-default',
+                  td: 'text-sm text-gray-900 dark:text-gray-100 cursor-pointer px-4 py-3',
+                  tbody: 'divide-y divide-default'
                 }"
                 @select="(_, row) => openActivity(row.original)"
               >
@@ -771,7 +768,8 @@
                       {{ row.original.title }}
                     </div>
                     <UButton
-                      v-if="row.original.id"
+                      v-if="canCompare(row.original)"
+                      :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                       :icon="
                         isWorkoutInComparison(row.original.id)
                           ? 'i-lucide-check'
@@ -1265,6 +1263,11 @@
     return comparisonStore.isSelected(workoutId)
   }
 
+  // Notes, personal bests and planned sessions have no recorded data to compare.
+  function canCompare(activity: any) {
+    return Boolean(activity?.id) && activity.source === 'completed'
+  }
+
   function toggleWorkoutComparison(activity: any) {
     if (!activity?.id) return
 
@@ -1481,6 +1484,8 @@
   })
 
   // Metabolic Wave Fetch (Consolidated to fix N+1)
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: metabolicWaveResponse,
     status: metabolicWaveStatus,
@@ -1489,7 +1494,7 @@
     'metabolic-wave',
     async () => {
       if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
-      return ($fetch as any)('/api/nutrition/metabolic-wave', {
+      return requestFetch('/api/nutrition/metabolic-wave', {
         query: calendarRange.value
       })
     },
@@ -1912,6 +1917,12 @@
     if (!seconds) return '0.0h'
     const hours = seconds / 3600
     return `${hours.toFixed(1)}h`
+  }
+
+  // The week column is narrow, so it shows whole units: "109 km", not "108.78 km".
+  function formatWeekDistance(meters: number): string {
+    const [value, unit] = formatDistance(meters).split(' ')
+    return `${Math.round(Number(value))} ${unit}`
   }
 
   function formatDistance(meters: number): string {

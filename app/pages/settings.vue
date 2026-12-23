@@ -39,6 +39,10 @@
   ]
 
   const activeSettingsTab = computed(() => {
+    // Reached from the Developer page, and not a tab of their own.
+    if (['/settings/changelog', '/settings/release-notes'].includes(route.path)) {
+      return '/settings/developer'
+    }
     const match = settingsTabs.find((tab) => isActive(tab.id))
     return match?.id || '/settings/apps'
   })

@@ -124,6 +124,7 @@
         >
           <!-- Bold -->
           <UButton
+            :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
             icon="i-lucide-bold"
             size="xs"
             color="neutral"
@@ -141,6 +142,7 @@
           />
           <!-- Italic -->
           <UButton
+            :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
             icon="i-lucide-italic"
             size="xs"
             color="neutral"
@@ -161,6 +163,7 @@
 
           <!-- Heading -->
           <UButton
+            :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
             icon="i-lucide-heading-2"
             size="xs"
             color="neutral"
@@ -181,6 +184,7 @@
 
           <!-- Bullet List -->
           <UButton
+            :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
             icon="i-lucide-list"
             size="xs"
             color="neutral"
@@ -198,6 +202,7 @@
           />
           <!-- Ordered List -->
           <UButton
+            :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
             icon="i-lucide-list-ordered"
             size="xs"
             color="neutral"
@@ -218,6 +223,7 @@
 
           <!-- Undo -->
           <UButton
+            :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
             icon="i-lucide-undo"
             size="xs"
             color="neutral"

@@ -4,7 +4,7 @@
       v-for="(segment, index) in zoneSegments"
       :key="index"
       :text="getSegmentTooltip(segment)"
-      :popper="{ placement: 'top' }"
+      :content="{ side: 'top' }"
       :style="{ width: segment.percentage + '%' }"
       class="h-full"
     >

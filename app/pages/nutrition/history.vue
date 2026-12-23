@@ -11,6 +11,7 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
+              :aria-label="t('history_nav_strategy')"
               to="/nutrition"
               icon="i-lucide-activity"
               color="neutral"
@@ -142,7 +143,7 @@
 
         <!-- Nutrition Quality Scores -->
         <div class="space-y-6">
-          <div class="flex items-center justify-between px-4 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-0">
             <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
               {{ t('history_quality_header') }}
             </h2>

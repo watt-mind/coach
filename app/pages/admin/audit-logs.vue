@@ -73,6 +73,7 @@
         </template>
         <template #right>
           <UButton
+            aria-label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="ghost"
@@ -85,19 +86,19 @@
 
     <template #body>
       <div class="p-6">
-        <UDashboardToolbar class="mb-4">
+        <UDashboardToolbar class="mb-4" :ui="{ left: 'flex-wrap w-full' }">
           <template #left>
             <UInput
               v-model="searchAction"
               icon="i-heroicons-magnifying-glass"
               placeholder="Search by action..."
-              class="w-64"
+              class="w-full sm:w-64"
             />
             <UInput
               v-model="searchUser"
               icon="i-heroicons-user"
               placeholder="Filter by User ID..."
-              class="w-64"
+              class="w-full sm:w-64"
             />
           </template>
         </UDashboardToolbar>

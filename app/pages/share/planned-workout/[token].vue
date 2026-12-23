@@ -42,15 +42,15 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-calendar w-4 h-4" />
+                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                 {{ formatDate(workout.date) }}
               </div>
               <div v-if="workout.type" class="flex items-center gap-1">
-                <span class="i-heroicons-tag w-4 h-4" />
+                <UIcon name="i-heroicons-tag" class="w-4 h-4" />
                 {{ workout.type }}
               </div>
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-clock w-4 h-4" />
+                <UIcon name="i-heroicons-clock" class="w-4 h-4" />
                 {{ formatDuration(workout.durationSec) }}
               </div>
             </div>

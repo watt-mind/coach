@@ -159,7 +159,7 @@
 
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
-          <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-4 sm:px-0">
             <h2 class="text-xl font-bold text-gray-900 dark:text-white">Professional Teams</h2>
             <div class="flex items-center gap-2">
               <UButton
@@ -265,7 +265,8 @@
                 </div>
                 <div class="flex items-center gap-1">
                   <UIcon name="i-heroicons-rectangle-group" />
-                  {{ membership.team._count?.groups || 0 }} Groups
+                  {{ membership.team._count?.groups || 0 }}
+                  {{ membership.team._count?.groups === 1 ? 'Group' : 'Groups' }}
                 </div>
               </div>
             </UCard>

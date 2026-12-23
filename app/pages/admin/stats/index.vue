@@ -27,8 +27,10 @@
     totalUsersLast30Days: number
   }
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data: stats, pending } = (await useAsyncData<SystemStats>('admin-stats', () =>
-    ($fetch as any)('/api/admin/stats')
+    requestFetch('/api/admin/stats')
   )) as any
 
   const chartOptions = {

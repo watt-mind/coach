@@ -28,6 +28,7 @@
                 Edit
               </UButton>
               <UButton
+                :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                 icon="i-heroicons-trash"
                 color="error"
                 variant="ghost"
@@ -132,8 +133,10 @@
                       <div
                         class="text-2xl font-black text-blue-900 dark:text-blue-100 tracking-tight"
                       >
-                        {{ event.distance
-                        }}<span class="text-xs font-bold text-blue-500 uppercase ml-1">km</span>
+                        {{ eventDistanceValue(event.distance)
+                        }}<span class="text-xs font-bold text-blue-500 uppercase ml-1">{{
+                          distanceUnit
+                        }}</span>
                       </div>
                     </div>
 
@@ -149,8 +152,10 @@
                       <div
                         class="text-2xl font-black text-green-900 dark:text-green-100 tracking-tight"
                       >
-                        {{ event.elevation
-                        }}<span class="text-xs font-bold text-green-500 uppercase ml-1">m</span>
+                        {{ elevationValue(event.elevation)
+                        }}<span class="text-xs font-bold text-green-500 uppercase ml-1">{{
+                          elevationUnit
+                        }}</span>
                       </div>
                     </div>
 
@@ -366,6 +371,8 @@
 <script setup lang="ts">
   import EventForm from '~/components/events/EventForm.vue'
   import PublicEventLanding from '~/components/events/PublicEventLanding.vue'
+
+  const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

@@ -2,6 +2,9 @@
   <UDashboardPanel id="recommendations">
     <template #header>
       <UDashboardNavbar>
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
         <template #title>
           <span class="hidden sm:inline">Coach Recommendations</span>
           <span class="sm:hidden">Recommendations</span>
@@ -107,7 +110,7 @@
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Current Advices</h2>
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Current recommendations</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
@@ -118,7 +121,7 @@
                 v-if="sortedActiveRecs?.length === 0"
                 class="col-span-full py-8 text-center text-gray-500 px-4 sm:px-0"
               >
-                No active recommendations. You're doing great!
+                No active recommendations. Use the update button above to get new ones.
               </div>
               <RecommendationCard
                 v-for="rec in sortedActiveRecs"
@@ -154,6 +157,7 @@
               </UBadge>
             </div>
             <UButton
+              :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
               :icon="isHistoryOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
@@ -191,6 +195,7 @@
                     Clear All Recommendations?
                   </h3>
                   <UButton
+                    :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
                     icon="i-heroicons-x-mark-20-solid"

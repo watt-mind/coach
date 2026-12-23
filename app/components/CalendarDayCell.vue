@@ -158,12 +158,12 @@
 
               <div class="flex-1 min-w-0">
                 <!-- Title -->
-                <div class="font-medium truncate flex items-center gap-1" :title="activity.title">
-                  <span>{{ activity.title }}</span>
+                <div class="font-medium flex items-center gap-1 min-w-0" :title="activity.title">
+                  <span class="truncate">{{ activity.title }}</span>
                   <UIcon
                     v-if="activity.isWeeklyNote"
                     name="i-heroicons-calendar-days"
-                    class="w-3 h-3 text-primary-500"
+                    class="w-3 h-3 shrink-0 text-primary-500"
                     title="Weekly Note"
                   />
                 </div>
@@ -418,7 +418,11 @@
     >
       <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
         <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-1">
-          <UIcon name="i-tabler-flame" class="w-3 h-3" :class="getNutritionClass('calories')" />
+          <UIcon
+            name="i-tabler-flame"
+            class="w-3 h-3 shrink-0"
+            :class="getNutritionClass('calories')"
+          />
           <span class="font-medium" :class="getNutritionClass('calories')">
             {{
               dayNutrition.isEstimate
@@ -428,7 +432,11 @@
           </span>
         </div>
         <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-1">
-          <UIcon name="i-tabler-egg" class="w-3 h-3" :class="getNutritionClass('protein')" />
+          <UIcon
+            name="i-tabler-egg"
+            class="w-3 h-3 shrink-0"
+            :class="getNutritionClass('protein')"
+          />
           <span class="font-medium" :class="getNutritionClass('protein')">
             {{
               dayNutrition.isEstimate
@@ -438,7 +446,11 @@
           </span>
         </div>
         <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-1">
-          <UIcon name="i-tabler-bread" class="w-3 h-3" :class="getNutritionClass('carbs')" />
+          <UIcon
+            name="i-tabler-bread"
+            class="w-3 h-3 shrink-0"
+            :class="getNutritionClass('carbs')"
+          />
           <span class="font-medium" :class="getNutritionClass('carbs')">
             {{
               dayNutrition.isEstimate
@@ -448,7 +460,11 @@
           </span>
         </div>
         <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-1">
-          <UIcon name="i-tabler-droplet" class="w-3 h-3" :class="getNutritionClass('fat')" />
+          <UIcon
+            name="i-tabler-droplet"
+            class="w-3 h-3 shrink-0"
+            :class="getNutritionClass('fat')"
+          />
           <span class="font-medium" :class="getNutritionClass('fat')">
             {{
               dayNutrition.isEstimate

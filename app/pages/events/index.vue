@@ -160,11 +160,23 @@
     return events.value.slice(start, end)
   })
 
+  // The next race comes first; past events follow, most recent first.
+  function sortUpcomingFirst(items: any[]) {
+    const today = new Date().toISOString().slice(0, 10)
+    const day = (event: any) => String(event.date).slice(0, 10)
+    const upcoming = items.filter((event) => day(event) >= today)
+    const past = items.filter((event) => day(event) < today)
+    return [
+      ...upcoming.sort((a, b) => day(a).localeCompare(day(b))),
+      ...past.sort((a, b) => day(b).localeCompare(day(a)))
+    ]
+  }
+
   async function fetchEvents() {
     loading.value = true
     try {
       const data = await $fetch<any, string & {}>('/api/events')
-      events.value = data
+      events.value = sortUpcomingFirst(data)
     } catch (error) {
       console.error('Error fetching events:', error)
       toast.add({

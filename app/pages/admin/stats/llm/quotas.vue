@@ -31,6 +31,7 @@
       <UDashboardNavbar title="LLM Quota Monitoring">
         <template #leading>
           <UButton
+            aria-label="Back"
             to="/admin/stats/llm"
             icon="i-lucide-arrow-left"
             color="neutral"
@@ -147,6 +148,7 @@
                       </td>
                       <td class="py-3 px-4 text-right">
                         <UButton
+                          aria-label="View"
                           :to="`/admin/users/${user.userId}`"
                           icon="i-lucide-user"
                           variant="ghost"

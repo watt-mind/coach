@@ -21,13 +21,14 @@
           <UBadge :color="priorityColor" variant="subtle" size="sm" class="font-bold px-2 py-0.5">
             {{ recommendation.priority.toUpperCase() }}
           </UBadge>
-          <UBadge color="neutral" variant="soft" size="sm" class="px-2 py-0.5 opacity-80">
-            {{ recommendation.sourceType }} / {{ recommendation.metric }}
+          <UBadge color="neutral" variant="soft" size="sm" class="px-2 py-0.5 capitalize">
+            {{ topicLabel }}
           </UBadge>
         </div>
         <div class="flex items-center gap-1" @click.stop>
           <UTooltip :text="recommendation.isPinned ? 'Unpin' : 'Pin to Focus'">
             <UButton
+              :aria-label="recommendation.isPinned ? 'Unpin' : 'Pin to Focus'"
               :icon="
                 recommendation.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'
               "
@@ -44,6 +45,7 @@
           </UTooltip>
           <UDropdownMenu :items="menuItems">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               icon="i-heroicons-ellipsis-vertical"
               color="neutral"
               variant="ghost"
@@ -84,6 +86,7 @@
         <div class="flex gap-1" @click.stop>
           <UTooltip v-if="recommendation.status !== 'COMPLETED'" text="Mark Done">
             <UButton
+              aria-label="Mark Done"
               color="success"
               variant="ghost"
               size="xs"
@@ -106,6 +109,7 @@
 
           <UTooltip v-if="recommendation.status === 'ACTIVE'" text="Dismiss">
             <UButton
+              aria-label="Dismiss"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -149,6 +153,12 @@
       event.stopPropagation()
     }
   }
+
+  const topicLabel = computed(() => {
+    const { sourceType, metric } = props.recommendation
+    const parts = [...new Set([sourceType, metric].filter(Boolean))] as string[]
+    return parts.map((part) => part.replace(/_/g, ' ')).join(' / ')
+  })
 
   const priorityColor = computed(() => {
     switch (props.recommendation.priority) {

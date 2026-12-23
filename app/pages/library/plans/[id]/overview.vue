@@ -6,6 +6,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-chevron-left"
@@ -213,15 +214,15 @@
             <!-- Weekly TSS & Duration Chart -->
             <UCard class="md:col-span-2">
               <template #header>
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <h2 class="text-lg font-bold text-highlighted">Weekly Volume & Load</h2>
                   <div class="flex gap-4 text-xs">
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-sm bg-primary-500"></div>
+                      <div class="h-3 w-3 rounded-sm bg-blue-500"></div>
                       <span class="text-muted">Duration (h)</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-full bg-warning-500"></div>
+                      <div class="h-3 w-3 rounded-full bg-amber-500"></div>
                       <span class="text-muted">TSS</span>
                     </div>
                   </div>
@@ -479,8 +480,10 @@
   const toast = useToast()
   const coachingStore = useCoachingStore()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
-    ($fetch as any)(`/api/library/plans/${route.params.id}/architect`)
+    requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
   const { data: coachedAthletes } = (await useAsyncData<any[]>(
     'coached-athletes',
@@ -652,7 +655,7 @@
 
     const colors: Record<string, string> = {
       Ride: '#ef4444',
-      VirtualRide: '#ef4444',
+      VirtualRide: '#f97316',
       Run: '#3b82f6',
       Swim: '#0ea5e9',
       WeightTraining: '#f59e0b',
@@ -663,7 +666,7 @@
     }
 
     return {
-      labels,
+      labels: labels.map(formatActivityType),
       datasets: [
         {
           data,

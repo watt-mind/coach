@@ -249,7 +249,13 @@
     <template #header>
       <UDashboardNavbar title="Email Communication Stats">
         <template #leading>
-          <UButton to="/admin/stats" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+          <UButton
+            aria-label="Back"
+            to="/admin/stats"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+          />
         </template>
         <template #trailing>
           <UButton

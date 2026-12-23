@@ -264,6 +264,7 @@
               :content="{ align: 'end' }"
             >
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 icon="i-heroicons-ellipsis-horizontal"
@@ -327,6 +328,7 @@
               :content="{ align: 'end' }"
             >
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
                 icon="i-heroicons-ellipsis-horizontal"
@@ -368,6 +370,7 @@
                   />
                 </div>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="error"
                   variant="ghost"
                   icon="i-heroicons-x-mark"
