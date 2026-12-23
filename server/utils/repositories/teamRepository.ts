@@ -152,8 +152,12 @@ export const teamRepository = {
   },
 
   async deleteTeam(teamId: string) {
-    return await (prisma as any).team.delete({
-      where: { id: teamId }
+    return await prisma.$transaction(async (tx) => {
+      // Holds off groups being added to the team until it is gone.
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR UPDATE`
+      // The relation would only unset teamId, leaving each group private to its creator.
+      await (tx as any).athleteGroup.deleteMany({ where: { teamId } })
+      return await (tx as any).team.delete({ where: { id: teamId } })
     })
   },
 
