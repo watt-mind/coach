@@ -93,6 +93,43 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
 }
 
 /**
+ * Asks Strava to revoke the authorization behind these tokens. Never throws: disconnecting must
+ * work while Strava is unavailable. Strava also answers 200 for tokens it no longer knows.
+ */
+export async function revokeStravaAuthorization(
+  integration: Pick<Integration, 'id' | 'accessToken' | 'refreshToken'>
+): Promise<boolean> {
+  const clientId = process.env.STRAVA_CLIENT_ID
+  const clientSecret = process.env.STRAVA_CLIENT_SECRET
+  const token = integration.refreshToken || integration.accessToken
+
+  if (!clientId || !clientSecret || !token) {
+    console.error('Strava revoke skipped, missing credentials for integration:', integration.id)
+    return false
+  }
+
+  try {
+    const response = await fetch('https://www.strava.com/oauth/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) return true
+    console.error(`Strava revoke failed (${response.status}) for integration:`, integration.id)
+  } catch (error) {
+    console.error(
+      `Strava revoke failed (${error instanceof Error ? error.name : 'unknown'}) for integration:`,
+      integration.id
+    )
+  }
+  return false
+}
+
+/**
  * Checks if a token is expired or about to expire (within 5 minutes)
  */
 function isTokenExpired(integration: Integration): boolean {

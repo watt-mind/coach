@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { revokeStravaAuthorization } from '../../../utils/strava'
 
 defineRouteMeta({
   openAPI: {
@@ -61,6 +62,10 @@ export default defineEventHandler(async (event) => {
         message: 'Strava integration not found'
       })
     }
+
+    // Nothing else depends on this authorization: a Strava account connects to one user only,
+    // and signing in with Strava asks for a new authorization instead of using stored tokens.
+    await revokeStravaAuthorization(integration)
 
     await prisma.integration.delete({
       where: { id: integration.id }
