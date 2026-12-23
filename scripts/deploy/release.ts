@@ -43,6 +43,28 @@ export function settingsFor(active: Active, workerTag: string): Record<string, s
   }
 }
 
+/**
+ * The images that get the branch tags. None until `finish`: the old service and its worker
+ * run on the branch tag, and Swarm looks it up again at every deployment. Moving it would
+ * restart them on the new version and leave no way back.
+ */
+export function imagesToTag(settings: Record<string, string>) {
+  const active = settings.ACTIVE_COLOR
+  if (settings.LEGACY_TAG || !isColor(active)) return { commit: undefined, previous: undefined }
+  return {
+    commit: commitOf(settings[key(active, 'TAG')]),
+    previous: commitOf(settings[key(other(active), 'TAG')])
+  }
+}
+
+export function writeOutputs(images: ReturnType<typeof imagesToTag>) {
+  if (!process.env.GITHUB_OUTPUT) return
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `commit=${images.commit ?? ''}\nprevious=${images.previous ?? ''}\n`
+  )
+}
+
 /** The tag is `sha-<commit>`, or a branch name for the version from before the conversion. */
 const commitOf = (tag: string | undefined) => tag?.match(/^sha-([0-9a-f]{40})$/)?.[1]
 
@@ -88,6 +110,10 @@ export class Release {
     return { settings, active: active as Active }
   }
 
+  async imagesToTag() {
+    return imagesToTag((await this.state()).settings)
+  }
+
   async status() {
     const { settings, active } = await this.state()
     this.log(`Active: ${active}`)
@@ -122,7 +148,6 @@ export class Release {
       throw new Error('ATTENTION: the version from before the conversion does not answer.')
     }
     await this.stop(active)
-    return { commit: undefined, previous: commitOf(settings[key(active, 'TAG')]) }
   }
 
   private async moveTo(
@@ -186,10 +211,6 @@ export class Release {
     if (isColor(active)) {
       await sleep(this.timing.drainMs)
       await this.stop(active)
-    }
-    return {
-      commit,
-      previous: commitOf(isColor(active) ? settings[key(active, 'TAG')] : settings.LEGACY_TAG)
     }
   }
 
@@ -309,14 +330,9 @@ async function main() {
   if (action !== 'release' && action !== 'rollback') {
     throw new Error('Use: release <commit>, rollback or status.')
   }
-  const result =
-    action === 'release' ? await release.release(commit ?? '') : await release.rollback()
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      `commit=${result.commit ?? ''}\nprevious=${result.previous ?? ''}\n`
-    )
-  }
+  if (action === 'release') await release.release(commit ?? '')
+  else await release.rollback()
+  writeOutputs(await release.imagesToTag())
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

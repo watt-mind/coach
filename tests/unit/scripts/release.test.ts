@@ -53,8 +53,8 @@ const converted = {
 describe('a release', () => {
   it('starts the idle copy, switches, and stops the previous one', async () => {
     const { state, release } = fakeStack(converted)
-    expect(await release.release(A)).toEqual({ commit: A, previous: undefined })
-    expect(await release.release(B)).toEqual({ commit: B, previous: A })
+    await release.release(A)
+    await release.release(B)
 
     expect(state.env).toMatchObject({
       ACTIVE_COLOR: 'green',
@@ -88,7 +88,8 @@ describe('a release', () => {
     await release.release(B)
     await expect(release.release(C)).rejects.toThrow('Visitors were not affected')
     expect(state.env.BLUE_TAG).toBe(`sha-${A}`)
-    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+    await release.rollback()
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', BLUE_TAG: `sha-${A}` })
   })
 
   it('goes back when the site fails after the switch', async () => {
@@ -122,7 +123,8 @@ describe('a rollback', () => {
     const { state, release } = fakeStack(converted)
     await release.release(A)
     await release.release(B)
-    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+    await release.rollback()
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', BLUE_TAG: `sha-${A}` })
     expect(state.env).toMatchObject({
       ACTIVE_COLOR: 'blue',
       BLUE_REPLICAS: '1',
@@ -144,6 +146,22 @@ describe('a rollback', () => {
     state.env.LEGACY_TAG = ''
     await expect(release.rollback()).rejects.toThrow('no previous version')
     expect(state.env.ACTIVE_COLOR).toBe('blue')
+  })
+})
+
+describe('the branch tags', () => {
+  it('stay where they are while the old service still runs on them', async () => {
+    const { state, release } = fakeStack(converted)
+    const none = { commit: undefined, previous: undefined }
+    await release.release(A)
+    expect(await release.imagesToTag()).toEqual(none)
+    await release.release(B)
+    expect(await release.imagesToTag()).toEqual(none)
+
+    state.env.LEGACY_TAG = ''
+    expect(await release.imagesToTag()).toEqual({ commit: B, previous: A })
+    await release.rollback()
+    expect(await release.imagesToTag()).toEqual({ commit: A, previous: B })
   })
 })
 

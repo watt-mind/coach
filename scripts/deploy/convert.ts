@@ -12,7 +12,7 @@ import type { Document } from 'yaml'
 import { CHECK_HEADER, CHECK_PATHS, PRIORITY, parseConfig } from './config.ts'
 import type { Active, Color, ReleaseConfig } from './config.ts'
 import { Dokploy, readSettings, writeSettings } from './dokploy.ts'
-import { settingsFor } from './release.ts'
+import { imagesToTag, settingsFor, writeOutputs } from './release.ts'
 
 const COLORS: Color[] = ['blue', 'green']
 const ENVIRONMENT = 'x-app-environment'
@@ -208,6 +208,7 @@ async function main() {
       env: writeSettings(stack.env, { LEGACY_TAG: '' })
     })
     await dokploy.deploy(stack, 'Finish blue-green')
+    writeOutputs(imagesToTag({ ...settings, LEGACY_TAG: '' }))
     console.log('The old service is gone.')
   } else {
     throw new Error('Use: prepare or finish.')
