@@ -390,10 +390,8 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
  * Emit a triage-shaped log line and annotate the error with its classification.
  *
  * The `[Gemini][<type>]` prefix is stable and low-cardinality, so a connect timeout and a
- * schema failure are greppable apart in the Trigger.dev log viewer. Nitro-side callers
- * additionally reach Sentry Logs (`sentry.server.config.ts` registers
- * `consoleLoggingIntegration` with `enableLogs`); the Trigger worker does NOT, since
- * `trigger/init.ts` initialises Sentry with `defaultIntegrations: false`.
+ * schema failure are greppable apart in the server, worker and Trigger.dev logs. Neither
+ * the server nor the workers send console output to Sentry Logs.
  *
  * This does not change Sentry *issue* grouping: the error is rethrown unchanged, so issues
  * still group by call site. `LlmUsage.errorType` and the `gemini_error_type` tag on task
