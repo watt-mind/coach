@@ -137,4 +137,38 @@ describe('POST /api/stripe/checkout-session redirect allowlist', () => {
       })
     )
   })
+
+  it('rejects a coaching session before the body, database or Stripe are used', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'athlete-1', isCoaching: true, originalUserId: 'coach-1' }
+    } as any)
+    const readBody = vi.fn()
+    vi.stubGlobal('readBody', readBody)
+
+    try {
+      const handler = await getHandler()
+      await expect(handler({} as any)).rejects.toMatchObject({
+        statusCode: 403,
+        message: 'Billing is not available while acting as an athlete'
+      })
+      expect(readBody).not.toHaveBeenCalled()
+      expect(prisma.user.findUnique).not.toHaveBeenCalled()
+      expect(assertNoActiveStoreSubscription).not.toHaveBeenCalled()
+      expect(ensureStripeCustomerForUser).not.toHaveBeenCalled()
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('readBody', async (event: any) => event.body)
+    }
+  })
+
+  it('still opens a checkout while an admin impersonates a user', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'user-1', isImpersonating: true, originalUserId: 'admin-1' }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ body: { priceId: 'price_1' } } as any)
+
+    expect(stripe.checkout.sessions.create).toHaveBeenCalledTimes(1)
+  })
 })
