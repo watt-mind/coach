@@ -195,13 +195,19 @@ export class UserUniverseCollector {
       where: { userId: this.userId }
     })
 
+    // Every scope and status: global memories have no room to be exported with.
+    const memories = await this.prisma.userMemory.findMany({
+      where: { userId: this.userId }
+    })
+
     return {
       rooms: participants.map((p: any) => p.room),
       recommendations,
       activityRecommendations,
       reports,
       scoreTrendExplanations,
-      llmUsage
+      llmUsage,
+      memories
     }
   }
 
