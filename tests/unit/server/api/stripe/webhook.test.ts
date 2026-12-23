@@ -628,5 +628,98 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       )
       expect(trackStripeInRevenueCat).toHaveBeenCalledWith(user.id, 'sub_coach')
     })
+
+    describe('email keys', () => {
+      const emails = () => vi.mocked(dispatchTask).mock.calls.map(([, payload]) => payload as any)
+      const invoice = (overrides = {}) => ({
+        id: 'in_1',
+        customer: customerId,
+        billing_reason: 'subscription_cycle',
+        attempt_count: 1,
+        amount_due: 999,
+        amount_paid: 999,
+        currency: 'usd',
+        ...overrides
+      })
+
+      it.each([
+        [
+          'PaymentSucceeded',
+          'invoice.payment_succeeded',
+          invoice(),
+          'INVOICE_PAYMENT_SUCCEEDED_in_1',
+          'stripe-payment-succeeded:in_1'
+        ],
+        [
+          'PaymentFailed',
+          'invoice.payment_failed',
+          invoice(),
+          'INVOICE_PAYMENT_FAILED_in_1',
+          'stripe-payment-failed:in_1:1'
+        ],
+        [
+          'SubscriptionStarted',
+          'customer.subscription.created',
+          withPeriods(itemEnd),
+          'SUBSCRIPTION_STARTED_PRO',
+          'stripe-subscription-started:sub_coach'
+        ],
+        [
+          'SubscriptionCanceled',
+          'customer.subscription.deleted',
+          subscription,
+          'SUBSCRIPTION_CANCELED_user_coach',
+          'stripe-subscription-canceled:sub_coach'
+        ]
+      ])('are the same when a %s event is replayed', async (template, type, object, event, key) => {
+        for (let delivery = 0; delivery < 2; delivery++) {
+          // Both deliveries read the user before either has stored anything.
+          db.seed({ ...user, subscriptionStartedAt: null })
+          await deliver(type, object)
+        }
+
+        expect(emails()).toHaveLength(2)
+        for (const email of emails()) {
+          expect(email).toMatchObject({
+            templateKey: template,
+            eventKey: event,
+            audience: 'TRANSACTIONAL',
+            idempotencyKey: key
+          })
+        }
+      })
+
+      it('are shared by the checkout and created events of one subscription', async () => {
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
+        for (const [type, object] of [
+          ['checkout.session.completed', { customer: customerId, subscription: 'sub_coach' }],
+          ['customer.subscription.created', withPeriods(itemEnd)]
+        ] as const) {
+          db.seed({ ...user, subscriptionStartedAt: null })
+          await deliver(type, object)
+        }
+
+        expect(emails()).toHaveLength(2)
+        expect(new Set(emails().map((email) => email.idempotencyKey)).size).toBe(1)
+      })
+
+      it('differ between attempts and invoices', async () => {
+        await deliver('invoice.payment_failed', invoice())
+        await deliver('invoice.payment_failed', invoice({ attempt_count: 2 }))
+        await deliver('invoice.payment_failed', invoice({ id: 'in_2' }))
+        await deliver('invoice.payment_succeeded', invoice())
+        await deliver('invoice.payment_succeeded', invoice({ id: 'in_2' }))
+
+        expect(new Set(emails().map((email) => email.idempotencyKey)).size).toBe(5)
+      })
+
+      it('do not change that a failed dispatch is ignored', async () => {
+        vi.mocked(dispatchTask).mockRejectedValue(new Error('Queue unavailable'))
+
+        await expect(deliver('invoice.payment_failed', invoice())).resolves.toEqual({
+          received: true
+        })
+      })
+    })
   })
 })

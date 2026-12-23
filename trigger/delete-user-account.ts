@@ -7,6 +7,13 @@ export const deleteUserAccountTask = task({
   id: 'delete-user-account',
   queue: userBackgroundQueue,
   maxDuration: 600, // 10 minutes for heavy deletion
+  // Deletion waits for Stripe, so it has to outlast an outage: about half an hour in total.
+  retry: {
+    maxAttempts: 12,
+    factor: 2,
+    minTimeoutInMs: 1000,
+    maxTimeoutInMs: 600_000
+  },
   run: async (payload: {
     userId: string
     notificationEmail?: {

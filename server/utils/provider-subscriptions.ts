@@ -7,7 +7,6 @@ import type {
   SubscriptionTier
 } from '@prisma/client'
 import {
-  isProviderSubscriptionEntitled,
   pickStripeSubscriptionId,
   projectProviderSubscriptions,
   providerSubscriptionExternalId
@@ -102,46 +101,86 @@ export function canonicalSubscriptionFields(
   }
 }
 
-export async function recomputeCanonicalSubscription(userId: string) {
-  const [user, subscriptions] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionStatus: true } }),
-    prisma.providerSubscription.findMany({ where: { userId } })
-  ])
+/**
+ * Run provider row changes and the recompute of one user at a time. The lock does not block
+ * inserts of rows that reference the user, so audit entries can be written from elsewhere.
+ * No network calls inside.
+ */
+function withUserLock<T>(userId: string, run: (tx: Prisma.TransactionClient) => Promise<T>) {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+      return run(tx)
+    },
+    { maxWait: 5_000, timeout: 10_000 }
+  )
+}
+
+/** Requires the user lock. */
+async function writeCanonicalSubscription(tx: Prisma.TransactionClient, userId: string) {
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { subscriptionStatus: true }
+  })
+  const subscriptions = await tx.providerSubscription.findMany({ where: { userId } })
   const projection = projectProviderSubscriptions(subscriptions)
   if (user.subscriptionStatus !== 'CONTRIBUTOR') {
-    await prisma.user.update({
+    await tx.user.update({
       where: { id: userId },
       data: canonicalSubscriptionFields(projection)
-    })
-  }
-  if (projection.hasCollision) {
-    await auditLogRepository.log({
-      userId,
-      action: 'SUBSCRIPTION_PROVIDER_COLLISION',
-      resourceType: 'SUBSCRIPTION',
-      metadata: { providers: projection.valid.map((item) => item.provider), tier: projection.tier }
     })
   }
   return projection
 }
 
-async function resolveStripeExternalId(userId: string, externalId: string): Promise<string> {
+async function logProviderCollision(
+  userId: string,
+  projection: ReturnType<typeof projectProviderSubscriptions>
+) {
+  if (!projection.hasCollision) return
+  await auditLogRepository.log({
+    userId,
+    action: 'SUBSCRIPTION_PROVIDER_COLLISION',
+    resourceType: 'SUBSCRIPTION',
+    metadata: { providers: projection.valid.map((item) => item.provider), tier: projection.tier }
+  })
+}
+
+export async function recomputeCanonicalSubscription(userId: string) {
+  const projection = await withUserLock(userId, (tx) => writeCanonicalSubscription(tx, userId))
+  await logProviderCollision(userId, projection)
+  return projection
+}
+
+async function resolveStripeExternalId(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  externalId: string
+): Promise<string> {
   const preferred = pickStripeSubscriptionId(externalId)
   if (preferred) return preferred
-  const user = await prisma.user.findUnique({
+  const user = await tx.user.findUnique({
     where: { id: userId },
     select: { stripeSubscriptionId: true }
   })
   return pickStripeSubscriptionId(user?.stripeSubscriptionId) ?? externalId
 }
 
-/** Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row. */
-export async function expireSupersededStripeProviderRows(userId: string, keepExternalId: string) {
-  const result = await prisma.providerSubscription.updateMany({
+/**
+ * Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row.
+ * Other `sub_` rows are real subscriptions, which only their own Stripe state may close.
+ */
+export async function expireSupersededStripeProviderRows(
+  userId: string,
+  keepExternalId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const result = await client.providerSubscription.updateMany({
     where: {
       userId,
       provider: 'STRIPE',
       externalId: { not: keepExternalId },
+      NOT: { externalId: { startsWith: 'sub_' } },
       status: { notIn: ['EXPIRED', 'REVOKED'] }
     },
     data: {
@@ -170,36 +209,40 @@ type ProviderSubscriptionInput = {
   metadata?: Prisma.InputJsonValue
 }
 
-/** `supersede: false` leaves the user's other Stripe rows alone. */
+/** `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. */
 export async function upsertProviderSubscription(
   input: ProviderSubscriptionInput,
   { supersede = true } = {}
 ): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
-  const externalId =
-    input.provider === 'STRIPE'
-      ? await resolveStripeExternalId(input.userId, input.externalId)
-      : input.externalId
-  const payload = { ...input, externalId }
-  const existing = await prisma.providerSubscription.findUnique({
-    where: { provider_externalId: { provider: payload.provider, externalId } }
-  })
-  if (existing?.lastEventAt && payload.lastEventAt && existing.lastEventAt > payload.lastEventAt) {
-    // A late event for an ended subscription must not displace the one that replaced it.
-    if (payload.provider === 'STRIPE' && supersede && isProviderSubscriptionEntitled(existing)) {
-      await expireSupersededStripeProviderRows(payload.userId, externalId)
+  const { projection, ...result } = await withUserLock(input.userId, async (tx) => {
+    const externalId =
+      input.provider === 'STRIPE'
+        ? await resolveStripeExternalId(tx, input.userId, input.externalId)
+        : input.externalId
+    const payload = { ...input, externalId }
+    const existing = await tx.providerSubscription.findUnique({
+      where: { provider_externalId: { provider: payload.provider, externalId } }
+    })
+    if (
+      existing?.lastEventAt &&
+      payload.lastEventAt &&
+      existing.lastEventAt > payload.lastEventAt
+    ) {
+      return { subscription: existing, stale: true, projection: null }
     }
-    return { subscription: existing, stale: true }
-  }
-  const subscription = await prisma.providerSubscription.upsert({
-    where: { provider_externalId: { provider: payload.provider, externalId } },
-    create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
-    update: payload
+    const subscription = await tx.providerSubscription.upsert({
+      where: { provider_externalId: { provider: payload.provider, externalId } },
+      create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
+      update: payload
+    })
+    if (payload.provider === 'STRIPE' && supersede) {
+      await expireSupersededStripeProviderRows(payload.userId, externalId, tx)
+    }
+    const projection = await writeCanonicalSubscription(tx, payload.userId)
+    return { subscription, stale: false, projection }
   })
-  if (payload.provider === 'STRIPE' && supersede) {
-    await expireSupersededStripeProviderRows(payload.userId, externalId)
-  }
-  await recomputeCanonicalSubscription(payload.userId)
-  return { subscription, stale: false }
+  if (projection) await logProviderCollision(input.userId, projection)
+  return result
 }
 
 /**

@@ -7,6 +7,7 @@ import pg from 'pg'
 import Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
 import {
+  endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
   previewStripeSubscription,
   recordStripeSubscription,
@@ -127,10 +128,12 @@ const syncCommand = new Command('sync')
                 await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
               )
             : null
+          const endedIds = endedStripeSubscriptionIds(subscriptions.data)
           const { expected, hasMismatch } = previewStripeSubscription(
             u,
             u.providerSubscriptions,
-            state
+            state,
+            endedIds
           )
 
           if (hasMismatch) {
@@ -151,7 +154,7 @@ const syncCommand = new Command('sync')
             })
 
             if (fix) {
-              await recordStripeSubscription(u.id, state, syncedAt)
+              await recordStripeSubscription(u.id, state, syncedAt, endedIds)
               fixCount++
             }
           } else {

@@ -7,6 +7,7 @@ import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import {
+  endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
   recordStripeSubscription,
   stripeSyncTime,
@@ -98,7 +99,12 @@ export default defineEventHandler(async (event) => {
 
   const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
   const state = toStripeProviderState(current, tier)
-  await recordStripeSubscription(user.id, state, syncedAt)
+  await recordStripeSubscription(
+    user.id,
+    state,
+    syncedAt,
+    endedStripeSubscriptionIds(subscriptions.data)
+  )
 
   const setStartedAt = !user.subscriptionStartedAt && isProviderSubscriptionEntitled(state)
   const updated = await prisma.user.update({

@@ -1,11 +1,5 @@
 import { stripe } from '../../utils/stripe'
-
-type PriceKey = {
-  tier: 'supporter' | 'pro'
-  interval: 'monthly' | 'annual'
-  currency: 'usd' | 'eur'
-  configKey: string
-}
+import { stripePriceSlots } from '../../utils/stripe-price-catalog'
 
 export type StripePriceInfo = {
   tier: 'supporter' | 'pro'
@@ -14,41 +8,6 @@ export type StripePriceInfo = {
   /** Major units (9.99), so the client never does cent maths. */
   amount: number
   priceId: string
-}
-
-function priceKeys(config: Record<string, unknown>): PriceKey[] {
-  const keys: PriceKey[] = [
-    {
-      tier: 'supporter',
-      interval: 'monthly',
-      currency: 'usd',
-      configKey: 'stripeSupporterMonthlyPriceId'
-    },
-    {
-      tier: 'supporter',
-      interval: 'annual',
-      currency: 'usd',
-      configKey: 'stripeSupporterAnnualPriceId'
-    },
-    {
-      tier: 'supporter',
-      interval: 'monthly',
-      currency: 'eur',
-      configKey: 'stripeSupporterMonthlyEurPriceId'
-    },
-    {
-      tier: 'supporter',
-      interval: 'annual',
-      currency: 'eur',
-      configKey: 'stripeSupporterAnnualEurPriceId'
-    },
-    { tier: 'pro', interval: 'monthly', currency: 'usd', configKey: 'stripeProMonthlyPriceId' },
-    { tier: 'pro', interval: 'annual', currency: 'usd', configKey: 'stripeProAnnualPriceId' },
-    { tier: 'pro', interval: 'monthly', currency: 'eur', configKey: 'stripeProMonthlyEurPriceId' },
-    { tier: 'pro', interval: 'annual', currency: 'eur', configKey: 'stripeProAnnualEurPriceId' }
-  ]
-
-  return keys.filter((key) => typeof config[key.configKey] === 'string' && config[key.configKey])
 }
 
 /**
@@ -65,25 +24,25 @@ function priceKeys(config: Record<string, unknown>): PriceKey[] {
 export default defineCachedEventHandler(
   async (): Promise<{ prices: StripePriceInfo[] }> => {
     const config = useRuntimeConfig()
-    const keys = priceKeys(config.public as unknown as Record<string, unknown>)
+    const slots = stripePriceSlots(config.public)
 
     const prices = await Promise.all(
-      keys.map(async (key): Promise<StripePriceInfo | null> => {
-        const priceId = (config.public as unknown as Record<string, string>)[key.configKey]!
+      slots.map(async (slot): Promise<StripePriceInfo | null> => {
+        const { priceId } = slot
         try {
           const price = await stripe.prices.retrieve(priceId)
           if (price.unit_amount == null) return null
           return {
-            tier: key.tier,
-            interval: key.interval,
-            currency: key.currency,
+            tier: slot.tier,
+            interval: slot.interval,
+            currency: slot.currency,
             amount: price.unit_amount / 100,
             priceId
           }
         } catch (error) {
           // A missing or mistyped price id must not take the pricing page down;
           // the client falls back to its bundled constants.
-          console.error(`[stripe] Failed to load price ${key.configKey} (${priceId})`, error)
+          console.error(`[stripe] Failed to load price ${slot.configKey} (${priceId})`, error)
           return null
         }
       })

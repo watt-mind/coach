@@ -68,14 +68,21 @@ export function findCurrentStripeSubscription(subscriptions: Stripe.Subscription
 }
 
 /**
- * Only one Stripe row per user stays live, so recording an ended or unpaid subscription
- * would displace another one that is still paid for.
+ * An ended or unpaid subscription must not take over the user's subscription id, or expire
+ * RevenueCat copies, while another one is still paid for.
  */
 export async function hasOtherPaidStripeSubscription(userId: string, externalId: string) {
   const others = await prisma.providerSubscription.findMany({
     where: { userId, provider: 'STRIPE', externalId: { not: externalId, startsWith: 'sub_' } }
   })
   return projectProviderSubscriptions(others).valid.length > 0
+}
+
+/** Ids of the subscriptions Stripe reports as over. */
+export function endedStripeSubscriptionIds(subscriptions: Stripe.Subscription[]) {
+  return subscriptions
+    .filter((item) => ['canceled', 'incomplete_expired'].includes(item.status))
+    .map((item) => item.id)
 }
 
 /**
@@ -88,24 +95,21 @@ export function stripeSyncTime() {
 
 /**
  * Store what Stripe reports as the user's subscription (null: none left) and recompute their
- * access from all providers. Rows written by a webhook after `syncedAt` are kept.
+ * access from all providers. Next to a current subscription only the rows in `endedIds` are
+ * expired. Rows written by a webhook after `syncedAt` are kept.
  */
 export async function recordStripeSubscription(
   userId: string,
   state: StripeProviderState | null,
-  syncedAt: Date
+  syncedAt: Date,
+  endedIds: string[] = []
 ) {
-  if (state) {
-    const { stale } = await upsertProviderSubscription({ userId, ...state, lastEventAt: syncedAt })
-    if (stale) {
-      await recomputeCanonicalSubscription(userId)
-      return
-    }
-  } else {
+  if (!state || endedIds.length > 0) {
     await prisma.providerSubscription.updateMany({
       where: {
         userId,
         provider: 'STRIPE',
+        ...(state ? { externalId: { in: endedIds } } : {}),
         status: { notIn: ENDED },
         OR: [{ lastEventAt: null }, { lastEventAt: { lt: syncedAt } }]
       },
@@ -117,6 +121,14 @@ export async function recordStripeSubscription(
         lastEventAt: syncedAt
       }
     })
+  }
+  if (state) {
+    const { stale } = await upsertProviderSubscription({ userId, ...state, lastEventAt: syncedAt })
+    if (stale) {
+      await recomputeCanonicalSubscription(userId)
+      return
+    }
+  } else {
     await recomputeCanonicalSubscription(userId)
     const newerRow = await prisma.providerSubscription.findFirst({
       where: { userId, provider: 'STRIPE', status: { notIn: ENDED } }
@@ -137,18 +149,26 @@ export function previewStripeSubscription(
     'subscriptionTier' | 'subscriptionStatus' | 'subscriptionPeriodEnd' | 'stripeSubscriptionId'
   >,
   rows: ProviderSubscription[],
-  state: StripeProviderState | null
+  state: StripeProviderState | null,
+  endedIds: string[] = []
 ) {
+  const isOtherSubscription = (row: ProviderSubscription) =>
+    state !== null &&
+    row.externalId.startsWith('sub_') &&
+    row.externalId !== state.externalId &&
+    !endedIds.includes(row.externalId)
   const expected = {
     ...canonicalSubscriptionFields(
       projectProviderSubscriptions([
-        ...rows.filter((row) => row.provider !== 'STRIPE'),
+        ...rows.filter((row) => row.provider !== 'STRIPE' || isOtherSubscription(row)),
         ...(state ? [state] : [])
       ])
     ),
     stripeSubscriptionId: state?.externalId ?? null
   }
-  const liveRows = rows.filter((row) => row.provider === 'STRIPE' && !ENDED.includes(row.status))
+  const liveRows = rows.filter(
+    (row) => row.provider === 'STRIPE' && !ENDED.includes(row.status) && !isOtherSubscription(row)
+  )
   const rowMatches = state
     ? liveRows.length === 1 &&
       liveRows[0]!.externalId === state.externalId &&

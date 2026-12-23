@@ -8,6 +8,7 @@ import {
   createWebhookClaimFailureTracker,
   drainClaimedWebhookLogs,
   handleMainTaskFailure,
+  processPolarWebhookJob,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
@@ -24,6 +25,22 @@ import {
   IntegrationProviderError
 } from '../../../server/utils/integration-errors'
 
+const { dispatchTask, findIntegration, updateWebhookStatus } = vi.hoisted(() => ({
+  dispatchTask: vi.fn(),
+  findIntegration: vi.fn(),
+  updateWebhookStatus: vi.fn()
+}))
+vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  dispatchTask
+}))
+vi.mock('../../../server/utils/webhook-logger', () => ({
+  logWebhookRequest: vi.fn(),
+  updateWebhookStatus
+}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: { integration: { findFirst: findIntegration } }
+}))
 vi.mock('@sentry/node', () => ({ init: vi.fn(), captureException: vi.fn() }))
 
 describe('Worker schedule registration', () => {
@@ -413,6 +430,21 @@ describe('Webhook poller batch drain', () => {
     expect(released).toEqual([])
   })
 
+  it('retries only Strava jobs, starting after 5 minutes', async () => {
+    const { client } = makeReleaseClient()
+    const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
+    const [strava, other] = makeLogs(2)
+    other!.provider = 'garmin'
+
+    await drainClaimedWebhookLogs(client, queue, [strava!, other!])
+
+    expect(queue.add.mock.calls[0]![2]).toEqual({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 300_000 }
+    })
+    expect(queue.add.mock.calls[1]![2]).toBeUndefined()
+  })
+
   it('releases the failing row AND the whole unenqueued remainder', async () => {
     // Regression: the batch is already flipped to QUEUED by the claim, and we
     // abandon the loop on error. Releasing only the row that threw stranded
@@ -452,6 +484,69 @@ describe('Webhook poller batch drain', () => {
 
     // log-1's release failed but must not abort the rest of the drain.
     expect(released).toEqual(['log-0', 'log-2'])
+  })
+})
+
+describe('Polar webhook job', () => {
+  const run = (type: string, payload: unknown) => {
+    const { jobData } = buildWebhookJob({
+      id: 'log-1',
+      provider: 'polar',
+      eventType: type,
+      payload,
+      headers: null,
+      query: null,
+      error: null
+    })
+    return processPolarWebhookJob({ id: 'job-1', data: jobData })
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    dispatchTask.mockReset().mockResolvedValue({ id: 'run-1' })
+    updateWebhookStatus.mockReset()
+    findIntegration
+      .mockReset()
+      .mockImplementation(async ({ where }: any) =>
+        where.provider === 'polar' && where.externalUserId === '475' ? { userId: 'user-1' } : null
+      )
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('syncs the athlete whose stored Polar id matches the numeric user_id', async () => {
+    await run('EXERCISE', { event: 'EXERCISE', user_id: 475 })
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'ingest-polar',
+      { userId: 'user-1' },
+      { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+    )
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith(
+      'log-1',
+      'PROCESSED',
+      'Triggered sync'
+    )
+  })
+
+  it.each([
+    ['unknown', { event: 'SLEEP', user_id: 999 }, 'User not found'],
+    ['missing', { event: 'SLEEP' }, 'Missing user_id']
+  ])('ignores an event with an %s user', async (_case, payload, reason) => {
+    await run('SLEEP', payload)
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith('log-1', 'IGNORED', reason)
+  })
+
+  it('acknowledges a PING without a sync', async () => {
+    await run('PING', { event: 'PING' })
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith(
+      'log-1',
+      'PROCESSED',
+      'Ping received'
+    )
   })
 })
 

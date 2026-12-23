@@ -7,7 +7,7 @@ import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { checkQuota } from '../server/utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -679,7 +679,6 @@ export async function runAdjustStructuredWorkout(
               dob: true,
               sex: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               featureFlags: true
             }
@@ -713,7 +712,6 @@ export async function runAdjustStructuredWorkout(
               dob: true,
               sex: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               featureFlags: true
             }
@@ -762,7 +760,9 @@ export async function runAdjustStructuredWorkout(
     }
     logStage('quota-check-passed')
 
-    if (entityType === 'PlannedWorkout' && workout.user.subscriptionTier === 'FREE') {
+    const effectiveTier =
+      entityType === 'PlannedWorkout' ? await resolveEffectiveTierForUser(workout.userId) : null
+    if (effectiveTier === 'FREE') {
       const timezone = await getUserTimezone(workout.userId)
       const today = getUserLocalDate(timezone)
       const fourWeeksFromNow = new Date(today)
@@ -781,7 +781,7 @@ export async function runAdjustStructuredWorkout(
         })
       }
     }
-    logStage('subscription-check-passed', { subscriptionTier: workout.user.subscriptionTier })
+    logStage('subscription-check-passed', { effectiveTier })
 
     // Fetch Sport Specific Settings
     const sportSettings = await sportSettingsRepository.getForActivityType(

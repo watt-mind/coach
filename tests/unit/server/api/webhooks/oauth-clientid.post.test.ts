@@ -119,36 +119,42 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     })
   })
 
-  it('records a mismatched secret as SECRET_MISMATCH and claims as secretMatched false', async () => {
+  it.each([
+    ['wrong header', { headers: { 'x-webhook-secret': 'wrong-secret' } }, 'SECRET_MISMATCH'],
+    ['wrong query', { query: { secret: 'wrong-secret' } }, 'SECRET_MISMATCH'],
+    ['repeated query', { query: { secret: ['super-secret', 'x'] } }, 'SECRET_MISMATCH'],
+    ['missing', {}, 'NO_SECRET_PROVIDED']
+  ])('answers 401 for a %s secret and records it once as FAILED', async (_case, sent, error) => {
     const handler = await getHandler()
 
-    const result = await handler(
-      buildEvent({ headers: { 'x-webhook-secret': 'wrong-secret' } }) as any
-    )
+    await expect(handler(buildEvent(sent) as any)).rejects.toMatchObject({ statusCode: 401 })
 
-    expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
-      eventType: 'oauth:withings',
-      error: 'SECRET_MISMATCH'
-    })
+    // The exact row: neither the payload nor the sent secret is stored.
+    expect(webhookLogCreate.mock.calls.map(([args]) => args.data)).toEqual([
+      { provider: 'oauth-generic', eventType: 'oauth:withings', status: 'FAILED', error }
+    ])
     expect(webhookLogUpdate).not.toHaveBeenCalled()
-
-    const { jobData } = buildWebhookJob(claimRowFrom(webhookLogCreate.mock.calls[0]![0]))
-    expect(jobData).toMatchObject({ appName: 'withings', secretMatched: false })
-
-    // Accept/reject semantics are unchanged: still a 200 with the flag echoed back.
-    expect(result).toMatchObject({ status: 'success', secretMatched: false })
   })
 
-  it('records a missing secret as NO_SECRET_PROVIDED', async () => {
+  it.each([
+    ['no secret', {}, 'NO_SECRET_PROVIDED'],
+    ['an unexpected secret', { headers: { 'x-webhook-secret': 'any' } }, 'SECRET_MISMATCH']
+  ])('queues a request with %s when the app has none', async (_case, sent, error) => {
+    oAuthAppFindUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-abc',
+      name: 'withings',
+      webhookSecret: null
+    })
     const handler = await getHandler()
 
-    await handler(buildEvent() as any)
-
+    await expect(handler(buildEvent(sent) as any)).resolves.toMatchObject({ status: 'success' })
+    expect(webhookLogCreate).toHaveBeenCalledTimes(1)
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
-      eventType: 'oauth:withings',
-      error: 'NO_SECRET_PROVIDED'
+      payload: { hello: 'world' },
+      status: 'PENDING',
+      error
     })
-    expect(webhookLogUpdate).not.toHaveBeenCalled()
   })
 
   it('accepts the secret from the query string as well as the header', async () => {
@@ -157,6 +163,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     await handler(buildEvent({ query: { secret: 'super-secret' } }) as any)
 
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
+      status: 'PENDING',
       error: 'SECRET_MATCHED'
     })
   })

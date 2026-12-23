@@ -6,6 +6,8 @@ import {
   IntegrationProviderError
 } from '../../../../server/utils/integration-errors'
 import {
+  checkStravaActivity,
+  checkStravaAuthorization,
   fetchStravaActivityDetails,
   fetchStravaActivityStreams,
   refreshStravaToken,
@@ -13,7 +15,7 @@ import {
 } from '../../../../server/utils/strava'
 
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { integration: { update: vi.fn(), updateMany: vi.fn() } }
+  prisma: { integration: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } }
 }))
 
 const integration = {
@@ -220,6 +222,85 @@ describe('Strava token refresh', () => {
         refreshToken: 'new-r',
         expiresAt: new Date(2_000_000_000 * 1000)
       }
+    })
+  })
+})
+
+describe('Strava event confirmation', () => {
+  const checks = [
+    ['activity', () => checkStravaActivity(integration, 42), '/activities/42'],
+    ['authorization', () => checkStravaAuthorization(integration), '/athlete']
+  ] as const
+
+  it.each(checks)('reports the %s state Strava answers with', async (_name, check, path) => {
+    for (const [status, state] of [
+      [200, 'found'],
+      [404, 'missing'],
+      [401, 'unauthorized']
+    ] as const) {
+      fetchMock.mockResolvedValueOnce(failure(status, '{}'))
+      await expect(check()).resolves.toBe(state)
+    }
+    expect(fetchMock.mock.calls[0]![0]).toBe(`https://www.strava.com/api/v3${path}`)
+  })
+
+  it.each([403, 429, 500, 503])('throws without a clear answer (%i)', async (status) => {
+    fetchMock.mockResolvedValue(failure(status))
+    await expect(checkStravaActivity(integration, 42)).rejects.toMatchObject({
+      name: 'IntegrationProviderError',
+      statusCode: status
+    })
+  })
+
+  it('throws on a timeout', async () => {
+    fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'))
+    await expect(checkStravaActivity(integration, 42)).rejects.toThrow('timed out')
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
+  })
+
+  describe('with an expired token', () => {
+    const expired = {
+      ...integration,
+      refreshToken: 'test-refresh',
+      expiresAt: new Date(0)
+    } as Integration
+
+    beforeEach(() => {
+      vi.stubEnv('STRAVA_CLIENT_ID', 'client-id')
+      vi.stubEnv('STRAVA_CLIENT_SECRET', 'client-secret')
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.restoreAllMocks()
+    })
+
+    it('uses the token of a concurrent refresh when its own is rejected', async () => {
+      fetchMock.mockResolvedValueOnce(failure(400)).mockResolvedValueOnce(new Response('{}'))
+      vi.mocked(prisma.integration.findUnique)
+        .mockResolvedValueOnce(expired)
+        .mockResolvedValueOnce({ ...expired, accessToken: 'newer', refreshToken: 'rotated' })
+
+      const state = checkStravaAuthorization(expired)
+      await vi.runAllTimersAsync()
+
+      await expect(state).resolves.toBe('found')
+      expect(fetchMock.mock.lastCall![1].headers).toEqual({ Authorization: 'Bearer newer' })
+    })
+
+    it.each([400, 401])('treats a refresh rejected with %i as unauthorized', async (status) => {
+      fetchMock.mockResolvedValue(failure(status))
+      vi.mocked(prisma.integration.findUnique).mockResolvedValue(expired)
+      const state = checkStravaAuthorization(expired)
+      await vi.runAllTimersAsync()
+      await expect(state).resolves.toBe('unauthorized')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([429, 503])('throws when the refresh fails with %i', async (status) => {
+      fetchMock.mockResolvedValue(failure(status))
+      await expect(checkStravaAuthorization(expired)).rejects.toThrow()
     })
   })
 })

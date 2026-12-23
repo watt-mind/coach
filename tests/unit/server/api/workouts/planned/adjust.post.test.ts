@@ -23,7 +23,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       findFirst: vi.fn().mockResolvedValue({
         id: 'workout-1',
         date: new Date(),
-        user: { subscriptionTier: 'PRO', timezone: 'UTC' }
+        user: { timezone: 'UTC' }
       })
     },
     workoutTemplate: {
@@ -33,7 +33,8 @@ vi.mock('../../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../../server/utils/quotas/engine', () => ({
-  checkQuota: vi.fn()
+  checkQuota: vi.fn(),
+  resolveEffectiveTierForUser: vi.fn(async () => 'PRO')
 }))
 
 vi.mock('../../../../../../server/utils/planned-workout-structure-trigger', () => ({

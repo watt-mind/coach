@@ -18,6 +18,14 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+const config = vi.hoisted(() => ({
+  public: { siteUrl: 'http://localhost:3099', stripeProMonthlyPriceId: 'price_1' } as Record<
+    string,
+    string
+  >
+}))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => config }))
+
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn()
 }))
@@ -170,5 +178,24 @@ describe('POST /api/stripe/checkout-session redirect allowlist', () => {
     await handler({ body: { priceId: 'price_1' } } as any)
 
     expect(stripe.checkout.sessions.create).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['another price', 'price_old', config.public],
+    ['an empty price', '', { ...config.public, stripeProAnnualPriceId: '' }],
+    ['any price while none is configured', 'price_1', { siteUrl: SITE }]
+  ])('refuses %s before any database or Stripe call', async (_name, priceId, publicConfig) => {
+    const original = config.public
+    config.public = publicConfig as Record<string, string>
+    try {
+      const handler = await getHandler()
+      await expect(handler({ body: { priceId } } as any)).rejects.toMatchObject({ statusCode: 400 })
+    } finally {
+      config.public = original
+    }
+
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+    expect(ensureStripeCustomerForUser).not.toHaveBeenCalled()
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
   })
 })

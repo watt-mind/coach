@@ -32,7 +32,7 @@ export function getPlanLengthWeeks(plan: any) {
 
 export function getPublicAuthorSummary(user: any) {
   const coachProfile = resolveCoachPublicProfile(user || {})
-  // The slug links to the coach page, so it is only given while visitors can open that page.
+  // Profile details and the link to the coach page are only given while visitors can open it.
   const hasPublicPage = Boolean(user?.coachProfileEnabled) && canViewPublicPage(user)
   return {
     slug: (hasPublicPage && (coachProfile.settings.slug || user.publicAuthorSlug)) || null,
@@ -41,13 +41,15 @@ export function getPublicAuthorSummary(user: any) {
       user.publicDisplayName ||
       user.name ||
       'Coach Wattz Author',
-    bio: coachProfile.settings.bio || user.publicBio || null,
-    location: coachProfile.settings.location || user.publicLocation || null,
-    websiteUrl: coachProfile.settings.websiteUrl || user.publicWebsiteUrl || null,
+    bio: (hasPublicPage && (coachProfile.settings.bio || user.publicBio)) || null,
+    location: (hasPublicPage && (coachProfile.settings.location || user.publicLocation)) || null,
+    websiteUrl:
+      (hasPublicPage && (coachProfile.settings.websiteUrl || user.publicWebsiteUrl)) || null,
     coachingBrand: coachProfile.settings.coachingBrand || user.publicCoachingBrand || null,
-    socialLinks:
-      coachProfile.settings.socialLinks ||
-      (Array.isArray(user.publicSocialLinks) ? user.publicSocialLinks : []),
+    socialLinks: hasPublicPage
+      ? coachProfile.settings.socialLinks ||
+        (Array.isArray(user.publicSocialLinks) ? user.publicSocialLinks : [])
+      : [],
     image: user.image || null
   }
 }

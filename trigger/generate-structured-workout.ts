@@ -8,7 +8,7 @@ import { serializeCanonicalForIntervals } from '../server/utils/canonical-workou
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
-import { checkQuota } from '../server/utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import {
   hasRenderableStructure,
   estimateStepDistanceMeters,
@@ -800,7 +800,6 @@ export async function runGenerateStructuredWorkout(
               aiPersona: true,
               name: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               aiContext: true,
               language: true,
@@ -834,7 +833,6 @@ export async function runGenerateStructuredWorkout(
               aiPersona: true,
               name: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               aiContext: true,
               language: true,
@@ -968,7 +966,9 @@ export async function runGenerateStructuredWorkout(
 
     // Subscription Limit Check
     // Free users cannot generate structured workouts more than 4 weeks (28 days) in the future
-    if (entityType === 'PlannedWorkout' && workout.user.subscriptionTier === 'FREE') {
+    const effectiveTier =
+      entityType === 'PlannedWorkout' ? await resolveEffectiveTierForUser(workout.userId) : null
+    if (effectiveTier === 'FREE') {
       const today = getUserLocalDate(timezone)
       const fourWeeksFromNow = new Date(today)
       fourWeeksFromNow.setUTCDate(today.getUTCDate() + 28)
@@ -988,7 +988,7 @@ export async function runGenerateStructuredWorkout(
         })
       }
     }
-    logStage('subscription-check-passed', { subscriptionTier: workout.user.subscriptionTier })
+    logStage('subscription-check-passed', { effectiveTier })
 
     const warmupTime = sportSettings?.warmupTime ?? 10
     const cooldownTime = sportSettings?.cooldownTime ?? 10

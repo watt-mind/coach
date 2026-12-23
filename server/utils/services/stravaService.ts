@@ -5,6 +5,8 @@ import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
 import {
+  checkStravaActivity,
+  checkStravaAuthorization,
   fetchStravaActivities,
   fetchStravaActivityDetails,
   normalizeStravaActivity
@@ -282,6 +284,36 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       )
       return { handled: true, message: `Triggered ingestion for activity ${object_id}` }
     } else if (aspect_type === 'delete') {
+      const known = await prisma.workout.findUnique({
+        where: {
+          userId_source_externalId: {
+            userId,
+            source: 'strava',
+            externalId: object_id.toString()
+          }
+        },
+        select: { id: true }
+      })
+      if (!known) {
+        return { handled: true, message: `Workout ${object_id} not found in DB` }
+      }
+
+      const integration = await prisma.integration.findFirst({
+        where: { userId, provider: 'strava' }
+      })
+      if (!integration) {
+        return { handled: false, message: 'Strava integration not found' }
+      }
+
+      // Delete only what Strava no longer returns. Without authorization we cannot check,
+      // and Strava requires the deletion.
+      if ((await checkStravaActivity(integration, object_id)) === 'found') {
+        return {
+          handled: true,
+          message: `Ignored delete: Strava still has activity ${object_id}`
+        }
+      }
+
       let recalculateFrom: Date | null = null
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
@@ -358,6 +390,17 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       })
 
       if (integration) {
+        const state = await checkStravaAuthorization(integration)
+        if (state === 'found') {
+          return {
+            handled: true,
+            message: 'Ignored deauthorization: Strava still accepts the authorization'
+          }
+        }
+        if (state === 'missing') {
+          throw new Error('Strava could not confirm the deauthorization')
+        }
+
         await prisma.integration.update({
           where: { id: integration.id },
           data: {

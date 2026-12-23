@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { logWebhookRequest } from '../../../utils/webhook-logger'
 import { prisma } from '../../../utils/db'
+import { secretsMatch } from '../../../utils/secret-compare'
 
 defineRouteMeta({
   openAPI: {
@@ -18,6 +19,7 @@ defineRouteMeta({
     ],
     responses: {
       200: { description: 'OK' },
+      401: { description: 'Invalid or missing webhook secret' },
       404: { description: 'Application Not Found' }
     }
   }
@@ -41,10 +43,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 2. Check secret (optional for now, but we capture the result)
+  // 2. Check secret (required when the application has one)
   // Secret can be in header X-Webhook-Secret or in query param 'secret'
   const providedSecret = (headers['x-webhook-secret'] as string) || (query.secret as string)
-  const secretMatched = app.webhookSecret && providedSecret === app.webhookSecret
+  const secretMatched = app.webhookSecret && secretsMatch(providedSecret, app.webhookSecret)
 
   // 3. Log the request - set status to PENDING for the worker poller to pick up.
   //
@@ -66,6 +68,20 @@ export default defineEventHandler(async (event) => {
       ? 'SECRET_MISMATCH'
       : 'NO_SECRET_PROVIDED'
 
+  if (app.webhookSecret && !secretMatched) {
+    // Record the attempt without its payload, headers or query, which can hold the sent secret.
+    await logWebhookRequest({
+      provider: `oauth-generic`,
+      eventType: `oauth:${app.name}`,
+      status: 'FAILED',
+      error: secretStatus
+    })
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Invalid or missing webhook secret'
+    })
+  }
+
   await logWebhookRequest({
     provider: `oauth-generic`,
     // Metadata for the generic worker - must be final at creation time.
@@ -77,7 +93,6 @@ export default defineEventHandler(async (event) => {
     error: secretStatus
   })
 
-  // Always return 200 OK as per requirement to be developer-friendly
   return {
     status: 'success',
     message: 'Data captured',

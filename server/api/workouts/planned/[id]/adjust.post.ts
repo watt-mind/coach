@@ -2,7 +2,7 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { enqueuePlannedWorkoutStructureAdjustment } from '../../../../utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../utils/db'
-import { checkQuota } from '../../../../utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../../../../utils/quotas/engine'
 
 const adjustSchema = z.object({
   durationMinutes: z.number().int().positive().max(1440).optional(),
@@ -32,7 +32,6 @@ export default defineEventHandler(async (event) => {
     include: {
       user: {
         select: {
-          subscriptionTier: true,
           timezone: true
         }
       }
@@ -57,7 +56,7 @@ export default defineEventHandler(async (event) => {
     throw error
   }
 
-  if (workout.user.subscriptionTier === 'FREE') {
+  if ((await resolveEffectiveTierForUser(workout.userId)) === 'FREE') {
     const { getUserLocalDate } = await import('../../../../utils/date')
     const timezone = workout.user.timezone || 'UTC'
     const today = getUserLocalDate(timezone)
