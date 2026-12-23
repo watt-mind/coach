@@ -3,7 +3,13 @@ import { prisma } from '../utils/db'
 import { verifyWsToken, wsAuthHasScopes } from '../utils/ws-auth'
 import type { WsAuthResult } from '../utils/ws-auth'
 import { checkQuota } from '../utils/quotas/engine'
-import { disconnectPeer, peerContext } from '../utils/ws-state'
+import {
+  addPendingPeer,
+  admitPeer,
+  disconnectPeer,
+  forgetPeer,
+  peerContext
+} from '../utils/ws-state'
 import type { PeerContext } from '../utils/ws-state'
 import { chatService } from '../utils/services/chatService'
 import { chatTurnService } from '../utils/services/chatTurnService'
@@ -11,8 +17,8 @@ import { formatErrorForLog } from '../utils/errorFormatter'
 
 export default defineWebSocketHandler({
   open(peer) {
+    addPendingPeer(peer)
     peer.send(JSON.stringify({ type: 'welcome', message: 'Connected to Coach Watts WebSocket' }))
-    peerContext.set(peer, {})
   },
 
   async message(peer, message) {
@@ -29,8 +35,8 @@ export default defineWebSocketHandler({
       if (data.type === 'authenticate') {
         const auth = verifyWsToken(data.token)
         if (auth) {
-          const ctx = peerContext.get(peer) || {}
-          peerContext.set(peer, ctx)
+          const ctx = admitPeer(peer)
+          if (!ctx) return
           ctx.authenticating = authenticatePeer(peer, ctx, auth)
           await ctx.authenticating
         } else {
@@ -101,7 +107,7 @@ export default defineWebSocketHandler({
   },
 
   close(peer) {
-    peerContext.delete(peer)
+    forgetPeer(peer)
   },
 
   error() {
