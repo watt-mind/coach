@@ -17,7 +17,9 @@ export function applyItemEdit(stored: Record<string, any>, edit: Record<string, 
 
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
-    merged.amount != null && normalizeFluidFields({ amount: 1, unit: merged.unit }).fluidMl > 0
+    merged.amount != null &&
+    // Asked about the unit alone, so as a drink: whether this item is one is decided on re-derive
+    normalizeFluidFields({ name: 'water', amount: 1, unit: merged.unit }).fluidMl > 0
 
   if (waterChanged) {
     const { fluidMl, waterMl, noFluid, ...rest } = merged

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeFluidFields } from '../../../../../server/utils/nutrition/totals'
+import { MEAL_LINKED_WATER_ML } from '../../../../../server/utils/nutrition/hydration'
+import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals
+} from '../../../../../server/utils/nutrition/totals'
 
 // CW-586: normalizeFluidFields spreads its argument. Spreading a string explodes
 // it into character-indexed keys - {...'pasta'} => {0:'p',1:'a',...} - which then
@@ -51,5 +56,42 @@ describe('normalizeFluidFields input guard (CW-586)', () => {
     expect(result.name).toBe('Water')
     expect(result.fluidMl).toBe(500)
     expect(result.hydrationContributionMl).toBe(500)
+  })
+})
+
+describe('ounces and beverages (CW-960)', () => {
+  it.each([
+    { name: 'Chicken breast', quantity: '6 oz' },
+    { name: 'Chicken breast', amount: 8, unit: 'oz' },
+    { name: 'Steak', amount: 8, unit: 'ounces' },
+    { name: 'Milk chocolate', quantity: '2 oz' },
+    { name: 'Tuna in water', quantity: '5 oz' },
+    { name: 'Watermelon', quantity: '10 oz' }
+  ])('gives no fluid to solid food %o', (item) => {
+    expect(normalizeFluidFields(item)).toMatchObject({ fluidMl: 0, hydrationContributionMl: 0 })
+  })
+
+  it.each([
+    { name: 'Water', quantity: '8 oz' },
+    { name: 'Black coffee', amount: 8, unit: 'oz' },
+    { name: 'Chocolate milk', quantity: '8 ounces' },
+    { name: 'Broth', quantity: '8 fl oz' },
+    { entryType: 'HYDRATION', amount: 8, unit: 'oz' }
+  ])('keeps fluid for %o', (item) => {
+    expect(normalizeFluidFields(item).fluidMl).toBe(237)
+  })
+
+  it('keeps the meal water allowance for a meal of ounce-weighed food', () => {
+    const totals = recalculateNutritionTotals({
+      dinner: [{ name: 'Chicken breast', quantity: '6 oz' }]
+    })
+
+    expect(totals.waterMl).toBe(MEAL_LINKED_WATER_ML)
+  })
+
+  it('re-derives a drink when its ounce amount is edited', () => {
+    const stored = normalizeFluidFields({ name: 'Water', amount: 8, unit: 'oz' })
+
+    expect(applyItemEdit(stored, { amount: 16 }).fluidMl).toBe(473)
   })
 })
