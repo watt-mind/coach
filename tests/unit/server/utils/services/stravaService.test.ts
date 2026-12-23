@@ -39,6 +39,7 @@ vi.mock('../../../../../server/utils/db', () => ({
               : row[key] === value
         )
       const tx = {
+        personalBest: { findMany: vi.fn(async () => []) },
         workout: {
           findUnique: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
           findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where))),

@@ -12,6 +12,7 @@ import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { getUserTimezone, getStartOfDayUTC } from '../date'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
+import { pbDetectionService } from './pbDetectionService'
 
 export const WhoopService = {
   /**
@@ -72,9 +73,14 @@ export const WhoopService = {
     const where = { userId, source: 'whoop', externalId: workoutId }
     const workout = await prisma.workout.findFirst({
       where,
-      select: { date: true, isDuplicate: true }
+      select: { id: true, date: true, isDuplicate: true }
     })
-    await prisma.workout.deleteMany({ where })
+    const pbTypes = await prisma.$transaction(async (tx) => {
+      const types = workout ? await pbDetectionService.removeForWorkout(userId, workout.id, tx) : []
+      await tx.workout.deleteMany({ where })
+      return types
+    })
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
 
     if (workout && !workout.isDuplicate) {

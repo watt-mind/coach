@@ -39,6 +39,7 @@ import {
 import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
+import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
@@ -1445,6 +1446,7 @@ export const IntervalsService = {
       : []
 
     let earliestDate = workoutToDelete.date
+    let pbTypes: string[] = []
 
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
@@ -1489,11 +1491,15 @@ export const IntervalsService = {
         }
       }
 
+      pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
+
       // Finally, delete the workout
       await tx.workout.delete({
         where: { id: workoutToDelete.id }
       })
     })
+
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
 
     if (!workoutToDelete.isDuplicate) {
       try {

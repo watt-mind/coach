@@ -398,6 +398,7 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
   it('recalculates training load after deleting a counted activity', async () => {
     const date = new Date('2026-03-02')
     ;(prisma as any).$transaction = vi.fn(async (run: any) => run(prisma))
+    ;(prisma as any).personalBest = { findMany: vi.fn(async () => []) }
     vi.mocked(recalculateStressAfterDate).mockClear()
     const remove = (isDuplicate: boolean) => {
       vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({

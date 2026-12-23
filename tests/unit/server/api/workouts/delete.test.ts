@@ -10,7 +10,14 @@ const db = vi.hoisted(() => {
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context.params[key])
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
-  return { workouts: [] as any[], planned: {} as any, failPlanUpdate: false }
+  return {
+    workouts: [] as any[],
+    planned: {} as any,
+    failPlanUpdate: false,
+    bests: [] as any[],
+    streams: {} as Record<string, any>,
+    history: [] as any[]
+  }
 })
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
@@ -23,13 +30,31 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: {},
+  attachStreamsToWorkouts: vi.fn(async (rows: any[]) =>
+    rows.map((row) => ({ ...row, streams: db.streams[row.id] ?? null }))
+  )
+}))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
     $queryRaw: vi.fn(),
     fitFile: { deleteMany: vi.fn() },
+    personalBest: {
+      findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),
+      findUnique: vi.fn(
+        async ({ where }) => db.bests.find((b) => matches(b, where.userId_type)) ?? null
+      ),
+      deleteMany: vi.fn(async ({ where }) => {
+        db.bests = db.bests.filter((b) => !matches(b, where))
+      }),
+      upsert: vi.fn(async ({ create }) => db.bests.push(create))
+    },
+    metricHistory: { create: vi.fn(async ({ data }) => db.history.push(data)) },
     workout: {
+      findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
       delete: vi.fn(async ({ where }) => {
@@ -115,5 +140,56 @@ describe('DELETE /api/workouts/:id', () => {
     await expect(remove('a')).rejects.toMatchObject({ statusCode: 500 })
     expect(db.workouts).toHaveLength(2)
     expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
+  })
+
+  describe('personal bests', () => {
+    const best = (type: string, value: number, workoutId: string | null, userId = 'user-1') => ({
+      userId,
+      type,
+      value,
+      workoutId
+    })
+    const ride = (watts: number) => ({
+      time: Array.from({ length: 11 }, (_, i) => i),
+      watts: Array(11).fill(watts)
+    })
+    const power = () => db.bests.find((b) => b.userId === 'user-1' && b.type === 'POWER_5S')
+
+    beforeEach(() => {
+      db.workouts = ['spike', 'good', 'easy', 'copy'].map((id) => workout(id, null, id === 'copy'))
+      db.streams = { spike: ride(2000), good: ride(400), easy: ride(200), copy: ride(900) }
+      db.bests = [
+        best('POWER_5S', 2000, 'spike'),
+        best('RUN_5K', 1200, 'good'),
+        best('POWER_5S', 1500, 'other', 'user-2'),
+        best('POWER_1M', 300, null)
+      ]
+      db.history = []
+    })
+
+    it('restores the best of the remaining workouts', async () => {
+      await remove('spike')
+
+      expect(power()).toMatchObject({ value: 400, workoutId: 'good' })
+      expect(db.bests).toHaveLength(4)
+      expect(db.history).toEqual([])
+    })
+
+    it('clears the record when no remaining workout supports it', async () => {
+      db.streams = { spike: ride(2000) }
+
+      await remove('spike')
+
+      expect(power()).toBeUndefined()
+      expect(db.bests).toHaveLength(3)
+    })
+
+    it('leaves records alone when the deleted workout set none', async () => {
+      const before = [...db.bests]
+
+      await remove('easy')
+
+      expect(db.bests).toEqual(before)
+    })
   })
 })

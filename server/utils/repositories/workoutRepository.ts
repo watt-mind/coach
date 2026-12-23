@@ -2,6 +2,7 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
+import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
   /**
@@ -358,9 +359,13 @@ export const workoutRepository = {
    * Delete a workout by ID
    */
   async delete(id: string, userId: string) {
-    const deleted = await prisma.workout.delete({
-      where: { id, userId }
-    })
+    const { deleted, pbTypes } = await prisma.$transaction(async (tx) => ({
+      pbTypes: await pbDetectionService.removeForWorkout(userId, id, tx),
+      deleted: await tx.workout.delete({
+        where: { id, userId }
+      })
+    }))
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

@@ -1,5 +1,6 @@
 import { prisma } from '../db'
 import { deduplicationService } from './deduplicationService'
+import { pbDetectionService } from './pbDetectionService'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
@@ -315,6 +316,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       }
 
       let recalculateFrom: Date | null = null
+      let pbTypes: string[] = []
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -367,9 +369,12 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           }
         }
 
+        pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
         await tx.workout.delete({ where: { id: workout.id, userId } })
         return { handled: true, message: `Deleted workout ${workout.id}` }
       })
+
+      await pbDetectionService.rebuildPBs(userId, pbTypes)
 
       if (recalculateFrom) {
         try {
