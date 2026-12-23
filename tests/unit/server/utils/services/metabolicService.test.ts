@@ -954,6 +954,44 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
   })
 })
 
+describe('timeline local day boundaries (CW-1115)', () => {
+  const day = new Date('2026-02-15T00:00:00.000Z')
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    const actual = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    const dateModule = await import('../../../../../server/utils/date')
+    for (const name of [
+      'formatDateUTC',
+      'getStartOfDayUTC',
+      'getEndOfDayUTC',
+      'getStartOfLocalDateUTC',
+      'getEndOfLocalDateUTC'
+    ] as const) {
+      vi.mocked(dateModule[name] as any).mockImplementation(actual[name])
+    }
+    vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([])
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+  })
+
+  it.each([
+    ['America/New_York', '2026-02-15T05:00:00.000Z', '2026-02-16T04:59:59.999Z'],
+    ['Europe/Budapest', '2026-02-14T23:00:00.000Z', '2026-02-15T22:59:59.999Z']
+  ])('reads completed workouts of the %s calendar day', async (timezone, start, end) => {
+    const bounds = { startDate: new Date(start), endDate: new Date(end) }
+
+    await metabolicService.getRelevantWorkouts('user-123', day, timezone)
+    await metabolicService.getCompletedWorkoutsOnly('user-123', day, timezone)
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls.map(([, o]) => o)).toEqual([
+      expect.objectContaining(bounds),
+      expect.objectContaining(bounds)
+    ])
+  })
+})
+
 describe('getMealTargetContext window credit (CW-928)', () => {
   const at = (time: string) => `2026-02-13T${time}:00.000Z`
   const window = (type: string, start: string, end: string) => ({

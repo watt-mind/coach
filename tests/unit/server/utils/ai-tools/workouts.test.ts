@@ -5,6 +5,7 @@ import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -17,6 +18,14 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (workout) => ({ ...workout, streams: null }))
+}))
+
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: vi.fn().mockResolvedValue(true)
 }))
 
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
@@ -549,6 +558,26 @@ describe('workoutTools', () => {
       expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
         date: new Date('2026-12-20T17:00:00Z')
       })
+    })
+
+    it.each([
+      ['a new date', { date: '2026-07-26' }, ['2026-07-24T08:00:00Z', '2026-07-26T12:00:00Z']],
+      ['a new load', { tss: 110 }, ['2026-07-24T08:00:00Z']],
+      ['a new type', { type: 'Run' }, ['2026-07-24T08:00:00Z']],
+      ['a new title', { title: 'Evening Ride' }, []]
+    ])('refreshes the fueling plan for %s', async (_label, change, days) => {
+      const date = new Date('2026-07-24T08:00:00Z')
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1', date } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', ...change },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(vi.mocked(metabolicService.refreshFuelingPlanForWorkout).mock.calls).toEqual(
+        days.map((day) => [userId, new Date(day)])
+      )
     })
 
     it('does not route planned workout IDs through the completed workout tool', async () => {

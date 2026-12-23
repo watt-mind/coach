@@ -8,8 +8,6 @@ import { remediationService } from './remediationService'
 import {
   getUserTimezone,
   getUserLocalDate,
-  getStartOfDayUTC,
-  getEndOfDayUTC,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   getTimestampDateKey,
@@ -211,8 +209,8 @@ export const metabolicService = {
    * Internal helper to get merged workouts for a date (completed + planned-but-not-yet-completed).
    */
   async getRelevantWorkouts(userId: string, date: Date, timezone: string) {
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     const [completed, planned] = await Promise.all([
       workoutRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd }),
@@ -228,8 +226,8 @@ export const metabolicService = {
    * actually completed must not be simulated as though it happened.
    */
   async getCompletedWorkoutsOnly(userId: string, date: Date, timezone: string) {
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     return workoutRepository.getForUser(userId, {
       startDate: rangeStart,
@@ -364,8 +362,8 @@ export const metabolicService = {
         currentTime
       )
 
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     const journeyEvents = await prisma.athleteJourneyEvent.findMany({
       where: {
@@ -1044,8 +1042,8 @@ export const metabolicService = {
     let currentStartingFluid = firstDayState.startingFluid
 
     // 2. Fetch all data upfront
-    const rangeStart = getStartOfDayUTC(timezone, startDate)
-    const rangeEnd = getEndOfDayUTC(timezone, endDate)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
     const [allNutrition, allWorkouts, allPlanned, journeyEvents] = await Promise.all([
       nutritionRepository.getForUser(userId, { startDate, endDate }),
@@ -1893,8 +1891,8 @@ export const metabolicService = {
     const initialDayState = await this.getMetabolicStateForDate(userId, startDate)
 
     // 2. Fetch ALL nutrition and workouts for the entire range upfront
-    const rangeStart = getStartOfDayUTC(timezone, startDate)
-    const rangeEnd = getEndOfDayUTC(timezone, endDate)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
     const [allNutrition, allWorkouts, allPlanned] = await Promise.all([
       nutritionRepository.getForUser(userId, { startDate, endDate }),

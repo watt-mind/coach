@@ -599,6 +599,24 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         }
 
         const updatedWorkout = await workoutRepository.update(workout_id, updateData)
+
+        // The day's fueling plan depends on these; a moved workout changes both days
+        const changesFueling = (
+          ['date', 'type', 'durationSec', 'trainingLoad', 'tss'] as const
+        ).some((field) => field in updateData)
+        if (changesFueling) {
+          try {
+            if (await isNutritionTrackingEnabled(userId)) {
+              await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+              if (updateData.date && updateData.date.getTime() !== workout.date.getTime()) {
+                await metabolicService.refreshFuelingPlanForWorkout(userId, updateData.date)
+              }
+            }
+          } catch (err) {
+            console.error('[WorkoutTool] Failed to trigger fueling regeneration:', err)
+          }
+        }
+
         return {
           success: true,
           message:
