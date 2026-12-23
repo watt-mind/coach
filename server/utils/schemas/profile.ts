@@ -74,6 +74,9 @@ export const profileUpdateSchema = z.object({
   hrZones: z.any().nullable().optional(),
   powerZones: z.any().nullable().optional(),
 
+  // Sport profiles to remove. Omitting a profile from sportSettings keeps it.
+  deletedSportSettingIds: z.array(z.string()).optional(),
+
   // Sport Specific Settings
   sportSettings: z
     .array(

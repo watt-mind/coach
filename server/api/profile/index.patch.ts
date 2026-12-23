@@ -101,7 +101,17 @@ export default defineEventHandler(async (event) => {
     )
 
     // 2. Update remaining User fields
-    const { sportSettings, hrZones, powerZones, ftp, weight, maxHr, lthr, ...otherData } = data
+    const {
+      sportSettings,
+      deletedSportSettingIds,
+      hrZones,
+      powerZones,
+      ftp,
+      weight,
+      maxHr,
+      lthr,
+      ...otherData
+    } = data
 
     if (Object.keys(otherData).length > 0) {
       // Normalize sex
@@ -162,7 +172,14 @@ export default defineEventHandler(async (event) => {
       }
 
       await athleteMetricsService.resolveThresholdRecommendations(userId, resolvedMetrics)
-    } else {
+    }
+
+    // After the upsert, so that a deletion wins over a stale entry in the list
+    if (deletedSportSettingIds?.length) {
+      await sportSettingsRepository.deleteSettings(userId, deletedSportSettingIds)
+    }
+
+    if (!sportSettings) {
       // Fetch latest settings (including those updated by athleteMetricsService)
       updatedSettings = await sportSettingsRepository.getByUserId(userId)
     }

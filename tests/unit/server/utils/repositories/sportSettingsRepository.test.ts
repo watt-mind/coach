@@ -10,6 +10,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       create: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),
+      deleteMany: vi.fn(),
       findFirst: vi.fn()
     },
     user: {
@@ -73,7 +74,23 @@ describe('sportSettingsRepository', () => {
     })
   })
 
+  describe('deleteSettings', () => {
+    it("only deletes the athlete's own non-default profiles", async () => {
+      await sportSettingsRepository.deleteSettings(userId, ['s-2', 's-3'])
+
+      expect(prisma.sportSettings.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ['s-2', 's-3'] }, userId, isDefault: false }
+      })
+    })
+  })
+
   describe('upsertSettings', () => {
+    it('keeps profiles omitted from a partial list', async () => {
+      await sportSettingsRepository.upsertSettings(userId, [])
+
+      expect(prisma.sportSettings.deleteMany).not.toHaveBeenCalled()
+    })
+
     it.each([false, true])(
       'rejects a foreign setting (default=%s) without any writes',
       async (isDefault) => {

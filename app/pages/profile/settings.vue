@@ -275,6 +275,7 @@
   const sportSettings = ref<any[]>([])
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
+  const deletedSportSettingIds = ref<string[]>([])
   const sportSettingsSaveWarnings = ref<Array<{ id: string; name: string; issues: string[] }>>([])
 
   const showMissingFieldsGuide = computed(
@@ -814,11 +815,18 @@
 
   async function persistSportSettings(updatedSettings: any[]) {
     savingSportSettings.value = true
+    // A profile that is back in the list (cancelled or reloaded) is not deleted
+    const deletedIds = deletedSportSettingIds.value.filter(
+      (id) => !updatedSettings.some((setting: any) => setting.id === id)
+    )
     try {
-      await $fetch<any, string & {}>('/api/profile', {
+      const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
-        body: { sportSettings: updatedSettings }
+        body: { sportSettings: updatedSettings, deletedSportSettingIds: deletedIds }
       })
+      deletedSportSettingIds.value = []
+      // New profiles get their IDs here, so they can be deleted without a reload
+      sportSettings.value = response.profile.sportSettings
       await userStore.fetchProfile(true)
 
       toast.add({
@@ -853,7 +861,8 @@
   }
 
   // Save updated sport settings manually
-  async function updateSportSettings(updatedSettings: any[]) {
+  async function updateSportSettings(updatedSettings: any[], deletedId?: string) {
+    if (deletedId) deletedSportSettingIds.value.push(deletedId)
     sportSettingsBeforePendingSave.value = JSON.parse(JSON.stringify(sportSettings.value))
     sportSettings.value = updatedSettings
     const warnings = buildSportSettingsWarnings(updatedSettings)

@@ -2036,7 +2036,7 @@
           (!s.id || s.id !== itemToDelete.id) &&
           (!s.externalId || s.externalId !== itemToDelete.externalId)
       )
-      emit('update:settings', newSettings)
+      emit('update:settings', newSettings, itemToDelete.id)
     }
   }
 

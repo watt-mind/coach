@@ -170,6 +170,15 @@ export const sportSettingsRepository = {
   },
 
   /**
+   * Delete the athlete's own sport profiles by ID. The Default profile is kept.
+   */
+  async deleteSettings(userId: string, ids: string[]) {
+    return globalPrisma.sportSettings.deleteMany({
+      where: { id: { in: ids }, userId, isDefault: false }
+    })
+  },
+
+  /**
    * Upsert a list of settings (used by sync or manual update).
    * Ensures Default profile is preserved/updated correctly.
    */
@@ -328,10 +337,8 @@ export const sportSettingsRepository = {
       results.push(normalizePersistedSetting(created))
     }
 
-    // Optional: Delete removed profiles?
-    // Usually "update" replaces the list.
-    // If we want full replacement behavior (except Default), we need to know IDs to keep.
-    // For now, we assume this method is just upserting what is passed.
+    // Profiles omitted from the payload are kept: callers may send partial lists.
+    // Removal is explicit, via deleteSettings.
 
     return results
   }
