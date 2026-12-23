@@ -198,4 +198,55 @@ describe('PATCH /api/nutrition/:id/items', () => {
       )
     })
   })
+
+  it('updates a stored meal type when the item moves to another meal', async () => {
+    const nutrition = baseNutrition()
+    Object.assign(nutrition.breakfast[0]!, { mealType: 'breakfast' })
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'update', mealType: 'lunch', item: { ...nutrition.breakfast[0] } }
+    } as any)
+
+    const written: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+    expect(written.breakfast).toEqual([])
+    expect(written.lunch[0].mealType).toBe('lunch')
+  })
+
+  describe('delete', () => {
+    const remove = async (body: Record<string, unknown>) => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+        baseNutrition() as any
+      )
+      const handler = await getHandler()
+      return handler({ params: { id: 'n1' }, body: { action: 'delete', ...body } } as any)
+    }
+
+    it('removes the item from its meal', async () => {
+      await remove({ mealType: 'breakfast', itemId: 'item-1' })
+
+      expect(vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]).toMatchObject(
+        { breakfast: [], calories: 0 }
+      )
+    })
+
+    it('matches an item without an id by name and calories', async () => {
+      await remove({ mealType: 'breakfast', item: { name: 'Eggs', calories: 100 } })
+
+      expect(vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]).toMatchObject(
+        { breakfast: [] }
+      )
+    })
+
+    it('fails instead of reporting success when nothing matches', async () => {
+      await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
+        statusCode: 404
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+  })
 })

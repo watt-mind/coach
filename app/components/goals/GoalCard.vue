@@ -53,7 +53,7 @@
           <span class="text-gray-500">Target: {{ goal.targetValue }}kg</span>
         </div>
         <UProgress
-          :model-value="calculateProgress(goal.startValue, goal.currentValue, goal.targetValue)"
+          :model-value="calculateGoalProgress(goal.startValue, goal.currentValue, goal.targetValue)"
           size="sm"
           color="primary"
         />
@@ -205,13 +205,5 @@
     // Both are UTC midnight or relative.
     const diffTime = target.getTime() - today.getTime()
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-  }
-
-  function calculateProgress(start: number, current: number, target: number) {
-    if (!start || !target || !current) return 0
-    const totalChange = Math.abs(target - start)
-    const currentChange = Math.abs(current - start)
-    if (totalChange === 0) return 100
-    return Math.min(Math.round((currentChange / totalChange) * 100), 100)
   }
 </script>

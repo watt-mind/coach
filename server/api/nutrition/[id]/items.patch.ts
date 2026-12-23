@@ -147,7 +147,7 @@ export default defineEventHandler(async (event) => {
 
           // Update the local list and set the index
           index = updatedItems.length
-          updatedItems.push(foundItem!)
+          updatedItems.push(foundItem!.mealType ? { ...foundItem!, mealType } : foundItem!)
           break
         }
       }
@@ -194,6 +194,11 @@ export default defineEventHandler(async (event) => {
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }
+    }
+
+    // Reporting success here would tell the athlete that the food is gone
+    if (updatedItems.length === currentItems.length) {
+      throw createError({ statusCode: 404, message: 'Item not found in this meal' })
     }
   }
 
