@@ -199,6 +199,23 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  it('updates a stored meal type when the item moves to another meal', async () => {
+    const nutrition = baseNutrition()
+    Object.assign(nutrition.breakfast[0]!, { mealType: 'breakfast' })
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'update', mealType: 'lunch', item: { ...nutrition.breakfast[0] } }
+    } as any)
+
+    const written: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+    expect(written.breakfast).toEqual([])
+    expect(written.lunch[0].mealType).toBe('lunch')
+  })
+
   describe('delete', () => {
     const remove = async (body: Record<string, unknown>) => {
       vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)

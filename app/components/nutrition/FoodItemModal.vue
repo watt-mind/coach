@@ -236,7 +236,8 @@
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
-          mealType: props.initialData.mealType || props.initialData.meal || 'breakfast',
+          // `meal` is where the item is stored; `mealType` can be left over from before a move
+          mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
           calories: Number(props.initialData.calories ?? 0) || 0,
           carbs: Number(props.initialData.carbs ?? 0) || 0,
           protein: Number(props.initialData.protein ?? 0) || 0,
@@ -321,7 +322,7 @@
         body: {
           action: 'delete',
           // The meal picker may have changed since the item was opened
-          mealType: original.mealType || original.meal || state.value.mealType,
+          mealType: original.meal || original.mealType || state.value.mealType,
           ...(currentItemId.value
             ? { itemId: currentItemId.value }
             : { item: { name: original.name, calories: original.calories } })
@@ -337,6 +338,8 @@
           (e as any)?.data?.message || (e as any)?.message || 'Could not delete this food entry.',
         color: 'error'
       })
+      // The entry is gone or was moved elsewhere, so reload the list behind the dialog
+      if ((e as any)?.statusCode === 404) emit('updated')
     } finally {
       loading.value = false
     }

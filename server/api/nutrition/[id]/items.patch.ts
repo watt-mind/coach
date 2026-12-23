@@ -147,7 +147,7 @@ export default defineEventHandler(async (event) => {
 
           // Update the local list and set the index
           index = updatedItems.length
-          updatedItems.push(foundItem!)
+          updatedItems.push(foundItem!.mealType ? { ...foundItem!, mealType } : foundItem!)
           break
         }
       }
