@@ -6,6 +6,7 @@ import {
   getActiveStoreSubscriptions,
   recomputeCanonicalSubscription
 } from './provider-subscriptions'
+import { stripeSyncTime } from './stripe-subscription-sync'
 
 type BillingUser = {
   id: string
@@ -105,6 +106,18 @@ export async function ensureStripeCustomerForUser(
       data: stripeBillingResetData(
         hasStorePlan || isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
       )
+    })
+    // Stripe ends a deleted customer's plans. Its event may be late or lost, and is ignored once
+    // the customer is unlinked, so end the stored ones here.
+    await prisma.providerSubscription.updateMany({
+      where: { userId: user.id, provider: 'STRIPE', status: { notIn: ['EXPIRED', 'REVOKED'] } },
+      data: {
+        status: 'EXPIRED',
+        rawStatus: 'ENDED_IN_STRIPE',
+        entitlementEnd: null,
+        autoRenew: false,
+        lastEventAt: stripeSyncTime()
+      }
     })
     if (hasStorePlan) await recomputeCanonicalSubscription(user.id)
   }

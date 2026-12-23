@@ -34,7 +34,7 @@ describe('GET /api/coaching/teams/[id]/invites', () => {
       roles!.includes(callerRole as any)
     )
 
-    const invites = await handler({})
+    const invites = await handler({ context: {} })
 
     expect(invites.map((invite: any) => invite.role)).toEqual(visible)
   })

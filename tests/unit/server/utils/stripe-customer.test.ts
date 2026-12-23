@@ -102,6 +102,22 @@ describe('ensureStripeCustomerForUser', () => {
       expect(db.users[0]).toMatchObject({ ...lifetime, stripeSubscriptionId: null })
     })
 
+    it('ends the stored plan of the old customer', async () => {
+      const plan = {
+        provider: 'STRIPE',
+        externalId: 'sub_old',
+        tier: 'PRO',
+        status: 'ACTIVE',
+        entitlementEnd: future
+      }
+      db.seed(user, [plan])
+
+      await ensure()
+
+      expect(db.rows[0]).toMatchObject({ status: 'EXPIRED', entitlementEnd: null })
+      expect(db.users[0]).toMatchObject(free)
+    })
+
     it('keeps a plan from an app store', async () => {
       const plan = {
         provider: 'APPLE',

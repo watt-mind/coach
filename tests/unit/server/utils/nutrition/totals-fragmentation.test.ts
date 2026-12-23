@@ -66,7 +66,10 @@ describe('ounces and beverages (CW-960)', () => {
     { name: 'Steak', amount: 8, unit: 'ounces' },
     { name: 'Milk chocolate', quantity: '2 oz' },
     { name: 'Tuna in water', quantity: '5 oz' },
-    { name: 'Watermelon', quantity: '10 oz' }
+    { name: 'Watermelon', quantity: '10 oz' },
+    { name: 'Whey protein powder', quantity: '1 oz' },
+    { name: 'Salmon with white wine', quantity: '6 oz' },
+    { name: '水果', quantity: '6 oz' }
   ])('gives no fluid to solid food %o', (item) => {
     expect(normalizeFluidFields(item)).toMatchObject({ fluidMl: 0, hydrationContributionMl: 0 })
   })
@@ -79,6 +82,20 @@ describe('ounces and beverages (CW-960)', () => {
     { entryType: 'HYDRATION', amount: 8, unit: 'oz' }
   ])('keeps fluid for %o', (item) => {
     expect(normalizeFluidFields(item).fluidMl).toBe(237)
+  })
+
+  it.each(
+    'Diet Coke|Red Bull|Ginger ale|IPA|Kefir|Bone broth|Tea with milk powder|Kaffee|Orangensaft|Koffie|Zumo de naranja|Café au lait|Succo di mela|Víz|Zöldtea|Narancslé|Зелёный чай|緑茶|牛奶'.split(
+      '|'
+    )
+  )('keeps fluid for 12 oz of %s', (name) => {
+    expect(normalizeFluidFields({ name, amount: 12, unit: 'oz' }).fluidMl).toBe(355)
+  })
+
+  it('keeps an item stored with fluid a drink when its ounces are edited', () => {
+    const stored = { name: 'House special', amount: 12, unit: 'oz', water_ml: 355, fluidMl: 355 }
+
+    expect(applyItemEdit(stored, { amount: 16 })).toMatchObject({ unit: 'oz', fluidMl: 473 })
   })
 
   it('keeps the meal water allowance for a meal of ounce-weighed food', () => {

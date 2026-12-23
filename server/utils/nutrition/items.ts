@@ -29,6 +29,11 @@ export function applyItemEdit(stored: Record<string, any>, edit: Record<string, 
 
   if ((amountChanged || unitChanged) && describesFluid) {
     const { fluidMl, water_ml, waterMl, noFluid, hydrationFactor, ...rest } = merged
+    // An item stored with fluid is a drink, whatever its name. Say so, as a plain "oz" is a weight.
+    const isPlainOunce = /^(oz|ounces?)$/i.test(String(rest.unit).trim())
+    if (Number(storedWater) > 0 && isPlainOunce) {
+      return { ...normalizeFluidFields({ ...rest, unit: 'fl oz' }), unit: rest.unit }
+    }
     return normalizeFluidFields(rest)
   }
 

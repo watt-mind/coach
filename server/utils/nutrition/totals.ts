@@ -24,17 +24,31 @@ const BEVERAGE_WORDS = wordPattern([
   'latte',
   'mocha',
   'macchiato',
+  'frappuccino',
+  'frappe',
   'cold brew',
   'tea',
+  'chai',
+  'matcha',
+  'rooibos',
   'kombucha',
+  'kefir',
   'milk',
   'milkshake',
   'shake',
   'smoothie',
   'juice',
+  'oj',
   'lemonade',
+  'horchata',
   'soda',
   'cola',
+  'coke',
+  'pepsi',
+  'sprite',
+  'fanta',
+  'ale',
+  'tonic',
   'seltzer',
   'drink',
   'beverage',
@@ -42,19 +56,47 @@ const BEVERAGE_WORDS = wordPattern([
   'isotonic',
   'gatorade',
   'powerade',
+  'liquid iv',
+  'nuun',
+  'red bull',
   'cocoa',
   'hot chocolate',
+  'broth',
+  'soup',
   'beer',
+  'lager',
+  'ipa',
+  'stout',
   'wine',
+  'prosecco',
   'champagne',
   'cider',
   'cocktail',
+  'margarita',
   'vodka',
   'whisky',
   'whiskey',
   'gin',
   'rum'
 ])
+
+// Common drinks in the other app languages. German, Dutch and Hungarian join words
+// ("Orangensaft", "narancslé"), and Japanese and Chinese have no spaces, so these match the end of a word or name.
+const TRANSLATED_BEVERAGE_PATTERN = new RegExp(
+  `(?:${[
+    // de, nl
+    'wasser|kaffee|tee|milch|saft|schorle|limonade|bier|wein|suppe|brühe|getränk',
+    'koffie|thee|melk|(?<!\\p{L})sap|sinaasappelsap|appelsap|wijn|soep|bouillon|frisdrank',
+    // es, fr, it
+    'agua|café|(?<!\\p{L})té|leche|zumo|jugo|refresco|cerveza|vino|sopa|batido|bebida',
+    '(?<!\\p{L})eau|(?<!\\p{L})thé|(?<!\\p{L})lait|(?<!\\p{L})jus|bière|(?<!\\p{L})vin|soupe|boisson',
+    'acqua|caffè|(?<!\\p{L})tè|latte|succo|birra|brodo|zuppa|bevanda|frullato',
+    // hu, ru
+    'víz|kávé|tea|tej|(?<!\\p{L})lé|narancslé|almalé|gyümölcslé|(?<!\\p{L})sör|(?<!\\p{L})bor|leves|turmix|üdítő',
+    'вода|кофе|чай|молоко|(?<!\\p{L})сок|пиво|вино|суп|бульон|напиток|квас'
+  ].join('|')})(?!\\p{L})|(?:水|茶|咖啡|コーヒー|ジュース|牛乳|牛奶|果汁|啤酒|ビール|汤|スープ)$`,
+  'u'
+)
 
 // Foods whose name mentions a drink without being one
 const SOLID_FOOD_WORDS = wordPattern([
@@ -80,8 +122,12 @@ const SOLID_FOOD_WORDS = wordPattern([
 /** A plain "oz" is a weight unless the item is a drink. */
 function isBeverage(item: Record<string, any>): boolean {
   if (item.entryType === 'HYDRATION') return true
-  const name = String(item.name || '').toLowerCase()
-  return BEVERAGE_WORDS.test(name) && !SOLID_FOOD_WORDS.test(name)
+  // What a drink is made with does not make it solid: "tea with milk powder"
+  const name = String(item.name || '')
+    .toLowerCase()
+    .split(/ with /)[0]!
+  if (SOLID_FOOD_WORDS.test(name)) return false
+  return BEVERAGE_WORDS.test(name) || TRANSLATED_BEVERAGE_PATTERN.test(name)
 }
 
 function parseFluidMlFromQuantity(quantity: string, beverage: boolean): number {
