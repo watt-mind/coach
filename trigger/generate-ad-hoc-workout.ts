@@ -11,6 +11,7 @@ import { wellnessRepository } from '../server/utils/repositories/wellnessReposit
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { getUserTimezone, getStartOfDaysAgoUTC, formatUserDate } from '../server/utils/date'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -106,7 +107,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -119,7 +120,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
       // Fetch settings for requested type or default to Ride
       sportSettingsRepository.getForActivityType(userId, preferences?.type || 'Ride')
     ])
-  const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, today)
+  const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
   // Build Context
   let context = `Athlete: FTP ${user?.ftp || 250}W. Persona: ${user?.aiPersona || 'Supportive'}.`
