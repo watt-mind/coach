@@ -318,27 +318,70 @@ describe('POST /api/stripe/sync', () => {
     expect(stripe.subscriptions.list).not.toHaveBeenCalled()
   })
 
-  it('stores and clears a pending downgrade', async () => {
+  describe('pending change', () => {
     const startsAt = now + 5 * DAY
-    stripeReports(subscription('active'))
-    vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
-      item.price.id === 'price_next' ? 'SUPPORTER' : 'PRO'
-    )
-    vi.mocked(stripe.subscriptionSchedules.list).mockResolvedValueOnce({
-      data: [{ phases: [{ start_date: startsAt, items: [{ price: 'price_next' }] }] }]
-    } as any)
-
-    await sync()
-    expect(db.users[0]).toMatchObject({
-      subscriptionTier: 'PRO',
+    const schedule = (overrides = {}) => ({
+      status: 'active',
+      subscription: 'sub_coach',
+      phases: [
+        { start_date: now - DAY, items: [{ price: 'price_coach' }] },
+        { start_date: startsAt, items: [{ price: 'price_next' }] }
+      ],
+      ...overrides
+    })
+    const stripeSchedules = (...schedules: any[]) =>
+      vi.mocked(stripe.subscriptionSchedules.list).mockResolvedValue({ data: schedules } as any)
+    const pending = {
       pendingSubscriptionTier: 'SUPPORTER',
       pendingSubscriptionPeriodEnd: at(startsAt)
+    }
+    const nothing = { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
+    const released = schedule({
+      status: 'released',
+      subscription: null,
+      released_subscription: 'sub_coach'
     })
 
-    await sync()
-    expect(db.users[0]).toMatchObject({
-      pendingSubscriptionTier: null,
-      pendingSubscriptionPeriodEnd: null
+    beforeEach(() => {
+      vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
+        item.price.id === 'price_next' ? 'SUPPORTER' : 'PRO'
+      )
+      stripeReports(subscription('active'))
+    })
+
+    it.each([
+      ['an id', 'sub_coach'],
+      ['an object', { id: 'sub_coach' }]
+    ])('stores a downgrade of a subscription given as %s', async (_name, item) => {
+      stripeSchedules(released, schedule({ subscription: item }))
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', ...pending })
+    })
+
+    it.each([
+      ['no schedule', []],
+      ['a released schedule', [released]],
+      ['a canceled schedule', [schedule({ status: 'canceled' })]],
+      ['a completed schedule', [schedule({ status: 'completed' })]],
+      ['the schedule of another subscription', [schedule({ subscription: 'sub_other' })]]
+    ])('is cleared when Stripe shows %s', async (_name, schedules) => {
+      db.seed({ ...user, ...pending }, [stripeRow()])
+      stripeSchedules(...schedules)
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', ...nothing })
+    })
+
+    it('is cleared when no subscription is left', async () => {
+      db.seed({ ...user, ...pending }, [stripeRow()])
+      stripeReports(subscription('canceled'))
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject(nothing)
     })
   })
 

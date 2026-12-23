@@ -16,6 +16,13 @@ import {
 } from '../../utils/stripe-subscription-sync'
 import { isProviderSubscriptionEntitled } from '../../../shared/provider-subscriptions'
 
+async function clearPendingChange(userId: string) {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
+  })
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   const config = useRuntimeConfig()
@@ -54,7 +61,10 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     if (error?.statusCode === 404) {
       // A stored customer that no longer exists has just had its billing fields reset to FREE.
-      if (user.stripeCustomerId) await recordStripeSubscription(user.id, null, syncedAt)
+      if (user.stripeCustomerId) {
+        await recordStripeSubscription(user.id, null, syncedAt)
+        await clearPendingChange(user.id)
+      }
       return { status: 'no_customer_id' }
     }
 
@@ -69,33 +79,30 @@ export default defineEventHandler(async (event) => {
     limit: 20
   })
 
-  // Check for Subscription Schedules (Pending Changes)
-  const schedules = await stripe.subscriptionSchedules.list({
-    customer: customerId,
-    limit: 1
-  })
-
-  let pendingTier: SubscriptionTier | null = null
-  let pendingDate: Date | null = null
-
-  if (schedules.data.length > 0) {
-    const schedule = schedules.data[0]
-    if (schedule) {
-      const nextPhase = schedule.phases.find((p) => p.start_date > Date.now() / 1000)
-      const firstItem = nextPhase?.items?.[0]
-      if (nextPhase && firstItem) {
-        const dummyItem = { price: { id: firstItem.price } } as Stripe.SubscriptionItem
-        pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
-        pendingDate = new Date(nextPhase.start_date * 1000)
-      }
-    }
-  }
-
   const current = findCurrentStripeSubscription(subscriptions.data)
 
   if (!current) {
     await recordStripeSubscription(user.id, null, syncedAt)
+    await clearPendingChange(user.id)
     return { status: source === 'reattached' ? 'reattached_but_empty' : 'synced_empty' }
+  }
+
+  // Pending change: only an active schedule of this subscription still runs its next phase.
+  const schedules = await stripe.subscriptionSchedules.list({ customer: customerId, limit: 100 })
+  const schedule = schedules.data.find(
+    ({ status, subscription }) =>
+      status === 'active' &&
+      (typeof subscription === 'string' ? subscription : subscription?.id) === current.id
+  )
+  const nextPhase = schedule?.phases.find((p) => p.start_date > Date.now() / 1000)
+  const nextItem = nextPhase?.items?.[0]
+
+  let pendingTier: SubscriptionTier | null = null
+  let pendingDate: Date | null = null
+  if (nextPhase && nextItem) {
+    const dummyItem = { price: { id: nextItem.price } } as Stripe.SubscriptionItem
+    pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
+    pendingDate = new Date(nextPhase.start_date * 1000)
   }
 
   const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
