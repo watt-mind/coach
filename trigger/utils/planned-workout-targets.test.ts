@@ -52,8 +52,64 @@ describe('formatStructuredPlanForPrompt', () => {
     const lines = output.split('\n')
 
     expect(lines.length).toBe(5)
-    expect(lines[1]).toContain('Step 2 [Active]: 3m @ 220W')
-    expect(lines[2]).toContain('Step 3 [Rest]: 2m @ 50% FTP (~100W)')
-    expect(lines[4]).toContain('Step 5 [Rest]: 2m @ 50% FTP (~100W)')
+    expect(lines[0]).toBe('repeat x2:')
+    expect(lines[1]).toContain('Step 1 [Active]: 3m @ 220W')
+    expect(lines[2]).toContain('Step 2 [Rest]: 2m @ 50% FTP (~100W)')
+    expect(lines[4]).toContain('Step 4 [Rest]: 2m @ 50% FTP (~100W)')
+  })
+
+  it('numbers only executable steps of a repeat plan', () => {
+    const plan = {
+      steps: [
+        { type: 'Warmup', durationSeconds: 600, power: { range: { start: 0.7, end: 0.8 } } },
+        {
+          type: 'Repeat',
+          reps: 4,
+          steps: [
+            { type: 'Active', durationSeconds: 240, power: { value: 1.05 } },
+            { type: 'Rest', durationSeconds: 120, power: { value: 0.5 } }
+          ]
+        },
+        { type: 'Cooldown', durationSeconds: 600, power: { value: 0.5 } }
+      ]
+    }
+
+    const rep = (first: number) =>
+      [`  Step ${first} [Active]: 4m @ 105% FTP`, `  Step ${first + 1} [Rest]: 2m @ 50% FTP`].join(
+        '\n'
+      )
+
+    expect(formatStructuredPlanForPrompt(plan)).toBe(
+      [
+        'Step 1 [Warmup]: 10m @ 70% FTP - 80% FTP',
+        'repeat x4:',
+        rep(2),
+        rep(4),
+        rep(6),
+        rep(8),
+        'Step 10 [Cooldown]: 10m @ 50% FTP'
+      ].join('\n')
+    )
+  })
+
+  it('does not number untimed steps, which adherence facts skip', () => {
+    const lines = formatStructuredPlanForPrompt([
+      { type: 'Active', distance: 1000 },
+      { type: 'Active', durationSeconds: 60 }
+    ]).split('\n')
+
+    expect(lines).toEqual(['- [Active]: Lap @ N/A', 'Step 1 [Active]: 1m @ N/A'])
+  })
+
+  it.each([
+    ['Run', 170, '170spm'],
+    ['Run', 85, '170spm'],
+    ['Ride', 90, '90rpm']
+  ])('labels %s cadence %d as %s', (workoutType, cadence, expected) => {
+    const output = formatStructuredPlanForPrompt([{ durationSeconds: 60, cadence }], {
+      workoutType
+    })
+
+    expect(output).toContain(`cadence ${expected}`)
   })
 })

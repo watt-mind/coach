@@ -1,3 +1,9 @@
+import {
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../server/utils/workout-analysis-facts'
+
 type AnyRecord = Record<string, any>
 
 function isFiniteNumber(value: unknown): value is number {
@@ -124,28 +130,31 @@ function extractTarget(step: AnyRecord, ftp?: number | null): string {
   )
 }
 
-function extractCadence(step: AnyRecord): string | null {
+function extractCadence(step: AnyRecord, workoutType?: string | null): string | null {
+  const isRun = isRunningCadenceFamily(workoutType)
+  const canonical = (value: number) => Math.round(toCanonicalCadence(value, isRun)!)
+  const unit = resolveCadenceUnit(workoutType)
+
   const explicit = toNumber(step.cadence)
-  if (explicit !== null && explicit > 0) return `${Math.round(explicit)}rpm`
+  if (explicit !== null && explicit > 0) return `${canonical(explicit)}${unit}`
 
   const cadenceValue = toNumber(step.cadence?.value)
-  if (cadenceValue !== null && cadenceValue > 0) return `${Math.round(cadenceValue)}rpm`
+  if (cadenceValue !== null && cadenceValue > 0) return `${canonical(cadenceValue)}${unit}`
 
   const start = toNumber(step.cadenceRange?.start ?? step.cadence?.start)
   const end = toNumber(step.cadenceRange?.end ?? step.cadence?.end)
   if (start !== null && end !== null && start > 0 && end > 0) {
-    return `${Math.round(start)}-${Math.round(end)}rpm`
+    return `${canonical(start)}-${canonical(end)}${unit}`
   }
 
   return null
 }
 
-function stepDurationSeconds(step: AnyRecord): number | null {
+// Same field precedence as `flattenPlannedSteps` in workout-analysis-facts.ts,
+// so both agree on which steps are timed (and therefore numbered).
+function stepDurationSeconds(step: AnyRecord): number {
   return (
-    toNumber(step.durationSeconds) ??
-    toNumber(step.duration) ??
-    toNumber(step.duration_s) ??
-    toNumber(step.elapsed_time)
+    Number(step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0) || 0
   )
 }
 
@@ -162,33 +171,32 @@ function extractTopLevelSteps(structuredWorkout: unknown): AnyRecord[] {
   return []
 }
 
-function flattenSteps(steps: AnyRecord[], depth = 0): Array<{ step: AnyRecord; depth: number }> {
-  const rows: Array<{ step: AnyRecord; depth: number }> = []
+type PlanRow = { step: AnyRecord; depth: number } | { reps: number; depth: number }
+
+// Repeat containers become a header row; only their children are steps.
+// TODO(CW-912): share one flattener with the analysis and detection paths.
+function flattenSteps(steps: AnyRecord[], depth = 0): PlanRow[] {
+  const rows: PlanRow[] = []
   for (const step of steps) {
     if (!step || typeof step !== 'object') continue
-    rows.push({ step, depth })
 
-    const nested = Array.isArray(step.steps)
-      ? step.steps.filter((s: any) => s && typeof s === 'object')
-      : []
-    if (!nested.length) continue
-
-    const reps = toNumber(step.reps)
-    const repeatedDepth = depth + 1
-    if (reps && reps > 1) {
-      for (let i = 0; i < Math.round(reps); i++) {
-        rows.push(...flattenSteps(nested, repeatedDepth))
-      }
+    if (!Array.isArray(step.steps) || !step.steps.length) {
+      rows.push({ step, depth })
       continue
     }
-    rows.push(...flattenSteps(nested, repeatedDepth))
+
+    const reps = Math.max(1, Math.trunc(Number(step.reps || 1)) || 1)
+    if (reps > 1) rows.push({ reps, depth })
+    for (let i = 0; i < reps; i++) {
+      rows.push(...flattenSteps(step.steps, reps > 1 ? depth + 1 : depth))
+    }
   }
   return rows
 }
 
 export function formatStructuredPlanForPrompt(
   structuredWorkout: unknown,
-  options: { ftp?: number | null } = {}
+  options: { ftp?: number | null; workoutType?: string | null } = {}
 ): string {
   const steps = extractTopLevelSteps(structuredWorkout)
   if (!steps.length) return 'N/A'
@@ -196,14 +204,20 @@ export function formatStructuredPlanForPrompt(
   const flattened = flattenSteps(steps)
   if (!flattened.length) return 'N/A'
 
+  let stepNumber = 0
   return flattened
-    .map(({ step, depth }, index) => {
-      const indent = '  '.repeat(depth)
-      const duration = formatDuration(stepDurationSeconds(step))
+    .map((row) => {
+      const indent = '  '.repeat(row.depth)
+      if ('reps' in row) return `${indent}repeat x${row.reps}:`
+
+      const { step } = row
+      const seconds = stepDurationSeconds(step)
+      // Adherence facts skip untimed steps, so they do not take a number.
+      const label = seconds > 0 ? `Step ${++stepNumber}` : '-'
       const type = step.type || 'Interval'
       const target = extractTarget(step, options.ftp)
-      const cadence = extractCadence(step)
-      return `${indent}Step ${index + 1} [${type}]: ${duration} @ ${target}${cadence ? ` | cadence ${cadence}` : ''}`
+      const cadence = extractCadence(step, options.workoutType)
+      return `${indent}${label} [${type}]: ${formatDuration(seconds)} @ ${target}${cadence ? ` | cadence ${cadence}` : ''}`
     })
     .join('\n')
 }

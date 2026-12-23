@@ -65,7 +65,8 @@ const PLAN_ADHERENCE_AI_TIMEOUT_MS = 60_000
 
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
-    ftp: workout.ftp || sportSettings?.ftp || workout.user?.ftp || null
+    ftp: workout.ftp || sportSettings?.ftp || workout.user?.ftp || null,
+    workoutType: plan.type || workout.type
   })
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan)
