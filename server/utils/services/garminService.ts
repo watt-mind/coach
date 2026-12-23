@@ -1214,11 +1214,20 @@ export const GarminService = {
       const extrasMeta = extractFitExtrasMeta(fitData)
       const fitDeviceName = inferDeviceNameFromFitData(fitData)
 
-      if (fitDeviceName) {
-        await prisma.workout.update({
-          where: { id: workoutId },
-          data: { deviceName: fitDeviceName }
-        })
+      // Activity summaries carry no power, so take it from the FIT session when it has any.
+      const session = fitData.sessions?.[0] ?? reconstructSessionFromRecords(fitData.records)
+      const fitMetrics = session
+        ? normalizeFitSession(session, userId, `garmin_${externalId}.fit`)
+        : null
+
+      const workoutUpdate = {
+        ...(fitDeviceName && { deviceName: fitDeviceName }),
+        ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
+        ...(fitMetrics?.maxWatts && { maxWatts: fitMetrics.maxWatts }),
+        ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
+      }
+      if (Object.keys(workoutUpdate).length > 0) {
+        await prisma.workout.update({ where: { id: workoutId }, data: workoutUpdate })
       }
 
       await workoutStreamRepository.upsert(workoutId, {
