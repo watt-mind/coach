@@ -10,6 +10,9 @@ import {
   getUserLocalDate,
   getStartOfDayUTC,
   getEndOfDayUTC,
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC,
+  getTimestampDateKey,
   buildZonedDateTimeFromUtcDate,
   formatDateUTC,
   formatUserTime
@@ -1398,6 +1401,9 @@ export const metabolicService = {
 
     const settings = await getUserNutritionSettings(userId)
     const timezone = await getUserTimezone(userId)
+    // Workout.date is an instant, so completed workouts are bounded by the user's local day.
+    // Planned workouts are date-only and keep the UTC bounds.
+    const dateKey = formatDateUTC(targetDateStart)
     const [plannedWorkouts, completedWorkouts] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: {
@@ -1420,8 +1426,8 @@ export const metabolicService = {
           userId,
           isDuplicate: false,
           date: {
-            gte: targetDateStart,
-            lte: targetDateEnd
+            gte: getStartOfLocalDateUTC(timezone, dateKey),
+            lte: getEndOfLocalDateUTC(timezone, dateKey)
           }
         },
         orderBy: { date: 'asc' },
@@ -1509,11 +1515,8 @@ export const metabolicService = {
    * `startDate`/`endDate` are treated as UTC-midnight calendar dates (the same convention
    * `getWaveRange`/`getMetabolicStatesForRange` use), inclusive on both ends.
    *
-   * Note: like `calculateFuelingPlanForDate`, workouts are queried by their raw UTC day rather than
-   * the user's local calendar day (the CW-84 `getDateKey` timezone bucketing that `getWaveRange` and
-   * `getMetabolicStatesForRange` use does not apply here) - this intentionally matches
-   * `calculateFuelingPlanForDate`'s existing per-day query bounds exactly, rather than changing
-   * fueling-plan generation's day-boundary behavior as a side effect of batching it.
+   * Like `calculateFuelingPlanForDate`, completed workouts are assigned to the user's local calendar
+   * day, while date-only planned workouts are assigned by their UTC date.
    *
    * Returns a `Map` keyed by `yyyy-MM-dd`, one entry per day in the range, in the same
    * `{ success, skipped, reason, plan }` shape `calculateFuelingPlanForDate` returns for a single
@@ -1565,7 +1568,10 @@ export const metabolicService = {
         where: {
           userId,
           isDuplicate: false,
-          date: { gte: rangeStart, lte: rangeEnd }
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart)),
+            lte: getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
+          }
         },
         orderBy: { date: 'asc' },
         include: {
@@ -1586,7 +1592,7 @@ export const metabolicService = {
 
     const completedByDate = new Map<string, any[]>()
     completedWorkouts.forEach((w: any) => {
-      const key = formatDateUTC(w.date)
+      const key = getTimestampDateKey(w.date, timezone)
       if (!completedByDate.has(key)) completedByDate.set(key, [])
       completedByDate.get(key)!.push(w)
     })

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_WAVE_RANGE_SPAN_DAYS,
   metabolicService,
@@ -12,6 +12,7 @@ import { auditLogRepository } from '../../../../../server/utils/repositories/aud
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
 import { formatDateUTC, formatUserTime } from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
+import { remediationService } from '../../../../../server/utils/services/remediationService'
 import {
   calculateEnergyTimeline,
   calculateGlycogenState,
@@ -84,6 +85,9 @@ vi.mock('../../../../../server/utils/date', () => ({
   getEndOfDayUTC: vi.fn().mockReturnValue(new Date('2026-02-13T23:59:59.999Z')),
   buildZonedDateTimeFromUtcDate: vi.fn(),
   formatDateUTC: vi.fn().mockReturnValue('2026-02-13'),
+  getStartOfLocalDateUTC: vi.fn().mockReturnValue(new Date('2026-02-13T00:00:00.000Z')),
+  getEndOfLocalDateUTC: vi.fn().mockReturnValue(new Date('2026-02-13T23:59:59.999Z')),
+  getTimestampDateKey: vi.fn().mockReturnValue('2026-02-13'),
   formatUserTime: vi.fn().mockReturnValue('10:00')
 }))
 
@@ -843,5 +847,81 @@ describe('getWaveRange defensive range bounds (CW-73)', () => {
     await expect(metabolicService.generateExtendedWave(userId, -1)).rejects.toMatchObject({
       statusCode: 400
     })
+  })
+})
+
+describe('fueling-plan local day boundaries (CW-886)', () => {
+  const userId = 'user-123'
+  const day = new Date('2026-02-15T00:00:00.000Z')
+  const utcDay = { gte: day, lte: new Date('2026-02-15T23:59:59.999Z') }
+
+  // [timezone, instant, description]
+  const cases = [
+    ['Europe/Budapest', '2026-02-14T23:30:00.000Z', '00:30 workout in a positive offset'],
+    ['America/New_York', '2026-02-16T03:30:00.000Z', '22:30 workout in a negative offset']
+  ] as const
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    const actual = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    const dateModule = await import('../../../../../server/utils/date')
+    for (const name of [
+      'formatDateUTC',
+      'getStartOfLocalDateUTC',
+      'getEndOfLocalDateUTC',
+      'getTimestampDateKey'
+    ] as const) {
+      vi.mocked(dateModule[name] as any).mockImplementation(actual[name])
+    }
+
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
+    vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
+    ;(prisma as any).plannedWorkout = { findMany: vi.fn().mockResolvedValue([]) }
+    ;(prisma as any).workout = { findMany: vi.fn() }
+    vi.spyOn(remediationService, 'getActiveFuelingOverride').mockResolvedValue(null as any)
+    vi.spyOn(metabolicService, 'resolveDayMealSlots').mockReturnValue([])
+    vi.spyOn(metabolicService, 'resolveDayWorkoutContexts').mockReturnValue([])
+    vi.spyOn(metabolicService, 'buildFuelingPlanFromContexts').mockReturnValue({
+      dailyTotals: {}
+    } as any)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // Behaves like the database: returns the workout only if it is inside the queried bounds.
+  const storeWorkout = (instant: string) => {
+    const workout = { id: 'w1', date: new Date(instant) }
+    vi.mocked((prisma as any).workout.findMany).mockImplementation(async ({ where }: any) =>
+      workout.date >= where.date.gte && workout.date <= where.date.lte ? [workout] : []
+    )
+    return workout
+  }
+
+  it.each(cases)('counts a %s %s on the local day', async (timezone, instant) => {
+    const dateModule = await import('../../../../../server/utils/date')
+    vi.mocked(dateModule.getUserTimezone).mockResolvedValue(timezone)
+    const workout = storeWorkout(instant)
+
+    await metabolicService.calculateFuelingPlanForDate(userId, day, { persist: false })
+
+    expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
+    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+  })
+
+  it.each(cases)('batched: counts a %s %s on the local day', async (timezone, instant) => {
+    const dateModule = await import('../../../../../server/utils/date')
+    vi.mocked(dateModule.getUserTimezone).mockResolvedValue(timezone)
+    const workout = storeWorkout(instant)
+
+    await metabolicService.calculateFuelingPlansForRange(userId, day, day, { persist: false })
+
+    expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
+    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
   })
 })
