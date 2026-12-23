@@ -70,5 +70,8 @@
   "workout_pacing_full": "Stratégie d'allure",
   "workout_pacing_title": "Allure",
   "workout_technical_full": "Exécution technique",
-  "workout_technical_title": "Technique"
+  "workout_technical_title": "Technique",
+  "zone_chart_empty": "Aucun temps dans les zones sur cette période. Ce graphique nécessite des séances avec la puissance ou la fréquence cardiaque enregistrées seconde par seconde ; les saisies manuelles ou les résumés ne sont pas comptés.",
+  "zone_chart_no_power": "Aucune donnée de puissance sur cette période. Passez à la fréquence cardiaque ou synchronisez des séances avec capteur de puissance.",
+  "zone_chart_no_hr": "Aucune donnée de fréquence cardiaque sur cette période. Passez à la puissance ou synchronisez des séances avec un cardiofréquencemètre."
 }

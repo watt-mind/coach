@@ -70,5 +70,8 @@
   "workout_pacing_full": "Pacing-Strategie",
   "workout_pacing_title": "Pacing",
   "workout_technical_full": "Technische Ausführung",
-  "workout_technical_title": "Technisch"
+  "workout_technical_title": "Technisch",
+  "zone_chart_empty": "Keine Zonenzeit in diesem Zeitraum. Dieses Diagramm benötigt Einheiten mit sekundengenauen Leistungs- oder Herzfrequenzdaten; manuelle Einträge oder reine Zusammenfassungen zählen nicht.",
+  "zone_chart_no_power": "Keine Leistungsdaten in diesem Zeitraum. Wechsle zur Herzfrequenz oder synchronisiere Einheiten mit Leistungsmesser.",
+  "zone_chart_no_hr": "Keine Herzfrequenzdaten in diesem Zeitraum. Wechsle zur Leistung oder synchronisiere Einheiten mit Herzfrequenzmesser."
 }
