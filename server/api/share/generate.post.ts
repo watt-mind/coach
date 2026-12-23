@@ -45,7 +45,8 @@ defineRouteMeta({
               },
               forceNew: {
                 type: 'boolean',
-                description: 'Force a new token instead of reusing the latest active token.'
+                description:
+                  'Apply expiresIn to every active link of this resource and return the latest one. A new link is created only when none is active.'
               }
             }
           }
@@ -140,31 +141,36 @@ export default defineEventHandler(async (event) => {
         : defaultExpirySeconds
   const now = new Date()
 
-  // Reuse existing active token for this resource.
-  let shareToken = null
-  if (!forceNew) {
+  const expiresAt =
+    normalizedExpiresIn === null ? null : new Date(now.getTime() + normalizedExpiresIn * 1000)
+  const accessMode = resourceType === 'TRAINING_PLAN' ? 'FULL' : 'PREVIEW'
+  const active = {
+    userId,
+    resourceType,
+    resourceId,
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+  }
+
+  let shareToken
+  if (forceNew) {
+    // The expiry is a setting of the resource's link: links already sent keep their
+    // address and follow the new expiry.
+    const where = { ...active, accessMode }
+    shareToken = await prisma.$transaction(async (tx) => {
+      await tx.shareToken.updateMany({ where, data: { expiresAt } })
+      return tx.shareToken.findFirst({ where, orderBy: { createdAt: 'desc' } })
+    })
+  } else {
+    // Reuse existing active token for this resource.
     shareToken = await prisma.shareToken.findFirst({
-      where: {
-        userId,
-        resourceType,
-        resourceId,
-        ...(resourceType === 'TRAINING_PLAN' ? { accessMode: 'FULL' } : {}),
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
-      },
+      where: { ...active, ...(resourceType === 'TRAINING_PLAN' ? { accessMode } : {}) },
       orderBy: { createdAt: 'desc' }
     })
   }
 
   if (!shareToken) {
     shareToken = await prisma.shareToken.create({
-      data: {
-        userId,
-        resourceType,
-        resourceId,
-        accessMode: resourceType === 'TRAINING_PLAN' ? 'FULL' : 'PREVIEW',
-        expiresAt:
-          normalizedExpiresIn === null ? null : new Date(now.getTime() + normalizedExpiresIn * 1000)
-      }
+      data: { userId, resourceType, resourceId, accessMode, expiresAt }
     })
   }
 
