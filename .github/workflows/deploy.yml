@@ -6,6 +6,12 @@ on:
       - master
       - develop
   workflow_dispatch:
+    inputs:
+      action:
+        description: Blue-green action (docs/04-guides/deployment.md)
+        type: choice
+        default: release
+        options: [release, rollback, status, prepare, finish]
 
 concurrency:
   # Never build two images for the same branch at once — they race on the `latest`
@@ -20,12 +26,14 @@ jobs:
   # but the ~10 min Docker build no longer waits ~6 min for CI to finish first.
   ci:
     name: CI
+    if: github.event_name == 'push' || inputs.action == 'release'
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   build:
     name: Build image
+    if: github.event_name == 'push' || inputs.action == 'release'
     # GitHub-hosted (CW-1035): free for this public repo, fresh VM per job, no
     # queueing behind the shared self-hosted pools (CW-917). Layer reuse comes
     # entirely from the ghcr.io `:buildcache` registry cache below, so the
@@ -97,8 +105,14 @@ jobs:
   release:
     name: Build and Deploy
     needs: [ci, build]
+    # The other actions use images that exist already, so they skip CI and the build.
+    if: >-
+      !cancelled() && (
+        (needs.ci.result == 'success' && needs.build.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.action != 'release')
+      )
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     # NOTE (CW-129): this must be the environment that actually has
     # DOKPLOY_WEBHOOK_URL configured (Settings > Environments). Environment
     # secrets do not fall back to another environment by name, so renaming this
@@ -111,8 +125,22 @@ jobs:
       packages: write
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      # Blue-green is on for an environment once this variable is set there.
+      # Without it, a push deploys through the webhook as before.
+      RELEASE_CONFIG: ${{ vars.RELEASE_CONFIG }}
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'release' }}
 
     steps:
+      - name: Check that blue-green is set up
+        if: env.RELEASE_CONFIG == '' && env.ACTION != 'release'
+        run: |
+          echo "::error::RELEASE_CONFIG is not set for this GitHub environment."
+          exit 1
+
+      - name: Checkout code
+        if: env.RELEASE_CONFIG != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -120,8 +148,62 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Setup Node.js
+        if: env.RELEASE_CONFIG != ''
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Convert the stack (${{ inputs.action }})
+        if: env.ACTION == 'prepare' || env.ACTION == 'finish'
+        env:
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Outside the checkout, so that npm does not install the whole app.
+          TOOL="$(mktemp -d)"
+          cp scripts/deploy/*.ts "${TOOL}/"
+          cd "${TOOL}"
+          echo '{"type":"module"}' > package.json
+          npm install --no-audit --no-fund --ignore-scripts yaml@2.9.0
+          node convert.ts "${ACTION}"
+
+      - name: Blue-green ${{ inputs.action || 'release' }}
+        id: blue-green
+        if: env.RELEASE_CONFIG != '' && contains(fromJSON('["release","rollback","status"]'), env.ACTION)
+        env:
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+        run: |
+          if [ "${ACTION}" = "release" ]; then
+            node scripts/deploy/release.ts release "${GITHUB_SHA}"
+          else
+            node scripts/deploy/release.ts "${ACTION}"
+          fi
+
+      # The weekly image clean-up deletes old commits but keeps named tags, so
+      # these keep the version that serves and the one a rollback needs.
+      - name: Tag the active and the previous image
+        if: steps.blue-green.outputs.commit != ''
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          BRANCH_TAG: ${{ github.ref_name }}
+          IS_MASTER: ${{ github.ref == 'refs/heads/master' }}
+          COMMIT: ${{ steps.blue-green.outputs.commit }}
+          PREVIOUS: ${{ steps.blue-green.outputs.previous }}
+        run: |
+          set -euo pipefail
+          TAGS=(-t "${IMAGE}:${BRANCH_TAG}")
+          if [ "${IS_MASTER}" = "true" ]; then
+            TAGS+=(-t "${IMAGE}:latest")
+          fi
+          if [ -n "${PREVIOUS}" ]; then
+            docker buildx imagetools create -t "${IMAGE}:${BRANCH_TAG}-previous" "${IMAGE}:sha-${PREVIOUS}"
+          fi
+          docker buildx imagetools create "${TAGS[@]}" "${IMAGE}:sha-${COMMIT}"
+
       # Registry-side retag of the image the build job pushed: no layers move.
       - name: Tag image for ${{ github.ref_name }}
+        if: env.RELEASE_CONFIG == ''
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           SHA_TAG: sha-${{ github.sha }}
@@ -137,6 +219,7 @@ jobs:
           docker buildx imagetools inspect "${IMAGE}:${BRANCH_TAG}" | head -n 5
 
       - name: Trigger Dokploy Deployment
+        if: env.RELEASE_CONFIG == ''
         env:
           DOKPLOY_WEBHOOK: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
         run: |
@@ -178,7 +261,7 @@ jobs:
     needs: [ci, build, release]
     # Reports build and release outcomes. A CI-only failure skips the release
     # and was never notified before either, so it stays quiet here too.
-    if: always() && needs.build.result != 'cancelled' && (needs.build.result == 'failure' || needs.release.result != 'skipped')
+    if: always() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (needs.build.result == 'failure' || needs.release.result != 'skipped')
     # GitHub-hosted like the rest (CW-1035). Hosted runners start in seconds, so
     # this 5 s job no longer risks holding the `cancel-in-progress: false`
     # concurrency group and delaying the branch's next deploy (CW-918).

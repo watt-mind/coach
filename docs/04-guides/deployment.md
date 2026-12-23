@@ -99,3 +99,67 @@ NUXT_PUBLIC_SITE_URL="http://localhost:3099"
 ```
 
 And ensure your OAuth providers also have localhost callback URLs configured for development.
+
+## Blue-green releases
+
+The stack has two copies of the web app, `blue` and `green`. One serves visitors. A release starts the new version as the other copy, checks it, and then moves visitors and the worker to it. It is on for a GitHub environment (`staging` for `develop`, `production` for `master`) once that environment has the variable `RELEASE_CONFIG` and the stack is converted. Without the variable, a push deploys through the Dokploy webhook as before, with a gap while the container is replaced.
+
+### What a release does
+
+`scripts/deploy/release.ts`, run by `.github/workflows/deploy.yml`:
+
+1. Starts the new version as the idle copy. It runs the migrations, then the server.
+2. Checks it through a route that only answers to the header `X-Release-Check: blue` or `green`, and only for `/api/health` and `/login`. If a check fails, the copy is stopped and visitors notice nothing.
+3. Raises the priority of its Traefik routes, and moves the worker to the same version. Both copies have a route all the time, so there is no moment without one.
+4. Watches the public address for 30 seconds. If it fails, visitors and the worker go back.
+5. Stops the previous copy after 60 seconds, because an idle copy costs about 1 GB of memory.
+
+The worker is one service that stops before its new version starts, so two versions never take jobs at the same time. Chat turns are different: they run inside the web app, so both copies can pick them up while both are running.
+
+The state is in the Environment tab of the stack in Dokploy (`ACTIVE_COLOR`, `BLUE_TAG`, `GREEN_TAG`, `WORKER_TAG` and so on). Pressing **Deploy** there does not change the version.
+
+### Rolling back
+
+Run the workflow **Build and Deploy to Dokploy** on the branch with the action `rollback`. It starts the previous version again, checks it and switches, without a new build. This takes a minute or two, plus the time to download the image if the server no longer has it. The action `status` shows what runs.
+
+A rollback does not undo migrations.
+
+### Migrations
+
+For a short time the previous version runs on the new schema, and after a rollback it stays there. So a migration must not break the version before it:
+
+- **Remove or rename a column or table:** first release code that no longer uses it, then remove it in the next release.
+- **Add a required column:** give it a default, or add it as optional, fill it, and make it required in a later release.
+
+`tests/unit/scripts/migration-safety.test.ts` checks this for new migrations. If a flagged migration is safe, say why in the file: `-- blue-green-safe: <reason>`.
+
+### Turning it on
+
+Do `staging` first. For each environment:
+
+1. In GitHub, under Settings > Environments, add the secret `DOKPLOY_API_KEY` and the variable `RELEASE_CONFIG`:
+
+   ```json
+   {
+     "dokployUrl": "https://dokploy.example.com",
+     "composeId": "<id of the stack>",
+     "app": "app",
+     "worker": "worker",
+     "hosts": ["example.com", "www.example.com"],
+     "certResolver": "letsencrypt",
+     "tlsOptions": "<Traefik TLS options, optional>",
+     "middlewares": ["<Traefik middlewares for visitors>"],
+     "checkMiddlewares": [],
+     "connectTo": "<IP address, if the runner can't resolve the host>"
+   }
+   ```
+
+   `checkMiddlewares` is for a site that only a private network may open: it lets the runner reach the check route, which shows nothing but the health page and the login page. Leave it out otherwise, and the check route gets the same middlewares as the site.
+
+2. Run the workflow with the action `prepare`. It adds both copies, stopped, next to the current service, which keeps serving. It also replaces the domains in Dokploy with labels in the stack file. **Don't add domains in Dokploy afterwards:** its routes would not have the same middlewares and TLS options.
+3. Release: push to the branch, or run the workflow with the action `release`.
+4. After the second release, run the action `finish`. It removes the old service. Until then, a rollback of the first release goes back to it.
+
+### Changing settings
+
+Edit `x-app-environment` in the stack file in Dokploy, which both copies share, and press **Deploy**. The active copy is replaced by one with the new settings, which has to be healthy before the old one stops. The worker has its own list.

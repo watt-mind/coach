@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+import type { ReleaseConfig } from '../../../scripts/deploy/config'
+import { finishStack, prepareStack, traefikLabels } from '../../../scripts/deploy/convert'
+import { readSettings, writeSettings } from '../../../scripts/deploy/dokploy'
+import { Release } from '../../../scripts/deploy/release'
+
+const A = 'a'.repeat(40)
+const B = 'b'.repeat(40)
+const timing = { pollMs: 0, startMs: 30, switchMs: 30, watchMs: 5, drainMs: 0 }
+
+/** A stack that answers like the real one: a copy serves when it runs, visitors get the highest priority. */
+function fakeStack(env: Record<string, string>, broken: { copy?: string; switched?: string } = {}) {
+  const state = { env: { ...env }, titles: [] as string[], status: 'done' }
+  const release = new Release(
+    {
+      read: async () => ({ env: writeSettings('', state.env), composeStatus: state.status }) as any,
+      apply: async (changes, title) => {
+        Object.assign(state.env, changes)
+        state.titles.push(title)
+      }
+    },
+    async (path, color) => {
+      const active = state.env.ACTIVE_COLOR
+      const copy = color ?? active!
+      const tag = copy === 'legacy' ? undefined : state.env[`${copy.toUpperCase()}_TAG`]
+      const commit = tag?.replace('sha-', '')
+      const running = copy === 'legacy' || state.env[`${copy.toUpperCase()}_REPLICAS`] === '1'
+      const isBroken = color ? broken.copy === commit : broken.switched === commit
+      if (!running || (commit && isBroken)) return { status: 503, body: '' }
+      if (path === '/login') return { status: 200, body: '<div id="__nuxt">' }
+      const release = copy === 'legacy' ? null : copy
+      return { status: 200, body: JSON.stringify({ status: 'ok', commit, release }) }
+    },
+    timing,
+    () => {}
+  )
+  return { state, release }
+}
+
+const converted = {
+  ACTIVE_COLOR: 'legacy',
+  LEGACY_TAG: 'develop',
+  WORKER_TAG: 'develop',
+  BLUE_TAG: 'develop',
+  GREEN_TAG: 'develop',
+  BLUE_REPLICAS: '0',
+  GREEN_REPLICAS: '0',
+  BLUE_PRIORITY: '10',
+  GREEN_PRIORITY: '10'
+}
+
+describe('a release', () => {
+  it('starts the idle copy, switches, and stops the previous one', async () => {
+    const { state, release } = fakeStack(converted)
+    expect(await release.release(A)).toEqual({ commit: A, previous: undefined })
+    expect(await release.release(B)).toEqual({ commit: B, previous: A })
+
+    expect(state.env).toMatchObject({
+      ACTIVE_COLOR: 'green',
+      GREEN_TAG: `sha-${B}`,
+      GREEN_REPLICAS: '1',
+      GREEN_PRIORITY: '100',
+      BLUE_TAG: `sha-${A}`,
+      BLUE_REPLICAS: '0',
+      BLUE_PRIORITY: '10',
+      WORKER_TAG: `sha-${B}`
+    })
+  })
+
+  it('never gives visitors a version that fails its checks', async () => {
+    const { state, release } = fakeStack(converted, { copy: B })
+    await release.release(A)
+    await expect(release.release(B)).rejects.toThrow('Visitors were not affected')
+
+    expect(state.titles.some((title) => title.startsWith('Switch to green'))).toBe(false)
+    expect(state.env).toMatchObject({
+      ACTIVE_COLOR: 'blue',
+      GREEN_REPLICAS: '0',
+      WORKER_TAG: `sha-${A}`
+    })
+  })
+
+  it('keeps the last good version for a rollback after a failed release', async () => {
+    const C = 'c'.repeat(40)
+    const { state, release } = fakeStack(converted, { copy: C })
+    await release.release(A)
+    await release.release(B)
+    await expect(release.release(C)).rejects.toThrow('Visitors were not affected')
+    expect(state.env.BLUE_TAG).toBe(`sha-${A}`)
+    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+  })
+
+  it('goes back when the site fails after the switch', async () => {
+    const { state, release } = fakeStack(converted, { switched: B })
+    await release.release(A)
+    await expect(release.release(B)).rejects.toThrow('Visitors get blue again')
+    expect(state.env).toMatchObject({
+      ACTIVE_COLOR: 'blue',
+      BLUE_REPLICAS: '1',
+      GREEN_REPLICAS: '0',
+      WORKER_TAG: `sha-${A}`
+    })
+  })
+
+  it('goes back to the service from before the conversion', async () => {
+    const { state, release } = fakeStack(converted, { switched: A })
+    await expect(release.release(A)).rejects.toThrow('Visitors get legacy again')
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'legacy', WORKER_TAG: 'develop' })
+  })
+
+  it('refuses a stack that is not converted, or busy', async () => {
+    await expect(fakeStack({}).release.release(A)).rejects.toThrow('not converted')
+    const { state, release } = fakeStack(converted)
+    state.status = 'running'
+    await expect(release.release(A)).rejects.toThrow('Another deployment')
+  })
+})
+
+describe('a rollback', () => {
+  it('starts the previous version again and moves visitors and the worker to it', async () => {
+    const { state, release } = fakeStack(converted)
+    await release.release(A)
+    await release.release(B)
+    expect(await release.rollback()).toEqual({ commit: A, previous: B })
+    expect(state.env).toMatchObject({
+      ACTIVE_COLOR: 'blue',
+      BLUE_REPLICAS: '1',
+      GREEN_REPLICAS: '0',
+      WORKER_TAG: `sha-${A}`
+    })
+  })
+
+  it('returns to the old service after the first release', async () => {
+    const { state, release } = fakeStack(converted)
+    await release.release(A)
+    await release.rollback()
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'legacy', WORKER_TAG: 'develop' })
+  })
+
+  it('has nowhere to go once the old service is gone and there was one release', async () => {
+    const { state, release } = fakeStack(converted)
+    await release.release(A)
+    state.env.LEGACY_TAG = ''
+    await expect(release.rollback()).rejects.toThrow('no previous version')
+    expect(state.env.ACTIVE_COLOR).toBe('blue')
+  })
+})
+
+describe('the settings in Dokploy', () => {
+  it('keeps every other line as it is', () => {
+    const env = '# note\nSENTRY_DSN=https://a=b\nBLUE_TAG=old'
+    const written = writeSettings(env, { BLUE_TAG: 'new' })
+    expect(written).toBe('# note\nSENTRY_DSN=https://a=b\nBLUE_TAG=new\n')
+    expect(readSettings(written)).toEqual({ SENTRY_DSN: 'https://a=b', BLUE_TAG: 'new' })
+  })
+})
+
+const config: ReleaseConfig = {
+  dokployUrl: 'https://dokploy.example',
+  composeId: 'id',
+  app: 'app',
+  worker: 'worker',
+  port: 3000,
+  hosts: ['example.com', 'www.example.com'],
+  certResolver: 'letsencrypt',
+  tlsOptions: 'origin-check@file',
+  middlewares: ['only-proxy@file']
+}
+
+const liveStack = `version: '3.8'
+services:
+  app:
+    image: ghcr.io/watt-mind/coach:latest
+    environment:
+      SECRET: 'p@ss$$word: "x"'
+      SENTRY_DSN: \${SENTRY_DSN}
+    networks: [dokploy-network]
+    deploy:
+      labels: ["traefik.enable=true"]
+      placement:
+        constraints: [node.role == manager]
+  worker: # keeps running
+    image: ghcr.io/watt-mind/coach:latest
+    command: ["npx", "tsx", "cli/worker/index.ts", "start"]
+  cache:
+    image: dragonfly
+networks:
+  dokploy-network:
+    external: true
+`
+
+describe('the conversion', () => {
+  const { composeFile, settings } = prepareStack(liveStack, 'stack', config)
+  const before = parse(liveStack)
+  const after = parse(composeFile)
+
+  it('leaves everything that would restart a running container as it is', () => {
+    const { deploy: _before, ...appBefore } = before.services.app
+    const { deploy: _after, ...appAfter } = after.services.app
+    expect(appAfter).toEqual(appBefore)
+    expect(after.services.cache).toEqual(before.services.cache)
+    expect(after.services.worker.image).toBe('ghcr.io/watt-mind/coach:${WORKER_TAG}')
+    expect(settings).toMatchObject({ WORKER_TAG: 'latest', ACTIVE_COLOR: 'legacy' })
+    expect(composeFile).toContain('# keeps running')
+  })
+
+  it('gives both copies the settings of the app, from one list', () => {
+    for (const color of ['blue', 'green']) {
+      const copy = after.services[`app-${color}`]
+      expect(copy.environment).toEqual({
+        ...before.services.app.environment,
+        RELEASE_SERVICE: '{{.Service.Name}}'
+      })
+      expect(copy.deploy.placement).toEqual(before.services.app.deploy.placement)
+      expect(copy.deploy.replicas).toBe(`\${${color.toUpperCase()}_REPLICAS}`)
+    }
+    expect(composeFile.match(/SECRET:/g)).toHaveLength(2)
+  })
+
+  it('protects every route to a host in the same way', () => {
+    for (const copy of ['legacy', 'blue', 'green'] as const) {
+      const labels = traefikLabels('stack', copy, config)
+      const secure = labels.filter((label) => label.endsWith('.entrypoints=websecure'))
+      expect(secure).toHaveLength(copy === 'legacy' ? 2 : 3)
+      for (const label of secure) {
+        const route = label.replace('.entrypoints=websecure', '')
+        expect(labels).toContain(`${route}.tls.options=origin-check@file`)
+        expect(labels).toContain(`${route}.middlewares=only-proxy@file`)
+      }
+    }
+  })
+
+  it('is not done twice, and removes only the old service at the end', () => {
+    expect(() => prepareStack(composeFile, 'stack', config)).toThrow('already converted')
+    const { app: _app, ...others } = after.services
+    expect(parse(finishStack(composeFile, config)).services).toEqual(others)
+    expect(() => finishStack(liveStack, config)).toThrow('not converted')
+  })
+
+  it('does not quote the stack file in an error', () => {
+    expect(() => prepareStack('a: "SECRET\nb: [', 'stack', config)).toThrow(/^The stack file/)
+  })
+})

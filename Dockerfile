@@ -192,6 +192,9 @@ RUN NODE_OPTIONS=--max-old-space-size=8192 pnpm build
 # Stage 3: Production image
 FROM base AS runner
 ENV NODE_ENV=production
+# Reported by /api/health, so a deployment can check which version answers.
+ARG COMMIT_SHA
+ENV COMMIT_SHA=${COMMIT_SHA}
 
 # Copy built application
 COPY --from=builder /app/.output ./.output
