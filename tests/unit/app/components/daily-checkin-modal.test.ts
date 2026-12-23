@@ -1,5 +1,5 @@
 // @vitest-environment nuxt
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import DailyCheckinModal from '../../../../app/components/dashboard/DailyCheckinModal.vue'
@@ -8,9 +8,10 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
 }))
 
-const openWith = async (checkin: Record<string, unknown>) => {
+const openWith = async (checkin: Record<string, unknown>, today?: () => unknown) => {
   const fetchMock: any = vi.fn(async (url: string) => {
-    if (url.includes('today')) return checkin
+    if (url.includes('today')) return today ? today() : checkin
+    if (url.includes('generate')) return checkin
     return url.includes('quota') ? { quotas: [] } : []
   })
   fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
@@ -23,8 +24,18 @@ const openWith = async (checkin: Record<string, unknown>) => {
     await vm.submit()
     return fetchMock.mock.calls.find(([url]: [string]) => url.includes('answer'))?.[1].body
   }
-  return { vm, sentBody }
+  return { vm, sentBody, fetchMock }
 }
+
+const taskHandlers = vi.hoisted(() => ({
+  completed: undefined as ((run: unknown) => Promise<void>) | undefined
+}))
+mockNuxtImport('useUserRunsState', () => () => ({
+  onTaskCompleted: (_task: string, handler: (run: unknown) => Promise<void>) => {
+    taskHandlers.completed = handler
+  },
+  onTaskFailed: () => {}
+}))
 
 describe('DailyCheckinModal notes', () => {
   const checkin = {
@@ -46,5 +57,41 @@ describe('DailyCheckinModal notes', () => {
     vm.userNotes = ''
 
     expect(await sentBody()).toMatchObject({ userNotes: '' })
+  })
+
+  it('keeps unsaved text when the generation task completes', async () => {
+    const { vm } = await openWith(checkin)
+    vm.userNotes = 'Typed meanwhile'
+
+    await taskHandlers.completed!({})
+
+    expect(vm.userNotes).toBe('Typed meanwhile')
+  })
+
+  it('does not switch away from a history entry when a late response arrives', async () => {
+    let today: unknown = checkin
+    const { vm, sentBody } = await openWith(checkin, () => today)
+    let respond!: (value: unknown) => void
+    today = new Promise((resolve) => (respond = resolve))
+
+    const late = taskHandlers.completed!({})
+    vm.loadCheckinIntoEditor({ ...checkin, id: 'old', status: 'COMPLETED' })
+    vm.userNotes = 'Edited history note'
+    respond({ ...checkin, status: 'COMPLETED' })
+    await late
+
+    expect(await sentBody()).toMatchObject({
+      checkinId: 'old',
+      userNotes: 'Edited history note'
+    })
+  })
+
+  it('shows the saved note of an existing check-in returned by generate', async () => {
+    const { vm } = await openWith(checkin)
+    vm.userNotes = ''
+
+    await vm.generate(false)
+
+    expect(vm.userNotes).toBe('Saved note')
   })
 })
