@@ -27,7 +27,7 @@ export function ensureNodeEnv(): void {
 
   process.env.NODE_ENV = 'development'
   console.warn(
-    "[cw:worker] NODE_ENV was not set — defaulting to 'development' so realtime/chat " +
+    "[worker] NODE_ENV was not set — defaulting to 'development' so realtime/chat " +
       'pub-sub channels resolve the same namespace as the dev server. Set NODE_ENV ' +
       'explicitly (or REALTIME_CHANNEL_NAMESPACE) if that is not what you want.'
   )
