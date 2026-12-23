@@ -41,6 +41,26 @@
           {
             "context": "Playwright E2E",
             "integration_id": 15368
+          },
+          {
+            "context": "Security checks",
+            "integration_id": 15368
+          },
+          {
+            "context": "CodeQL Security Scan (javascript-typescript)",
+            "integration_id": 15368
+          }
+        ]
+      }
+    },
+    {
+      "type": "code_scanning",
+      "parameters": {
+        "code_scanning_tools": [
+          {
+            "tool": "CodeQL",
+            "security_alerts_threshold": "high_or_higher",
+            "alerts_threshold": "errors"
           }
         ]
       }
