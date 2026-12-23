@@ -428,7 +428,7 @@
 
           <!-- Analyze Action (Empty State) -->
           <button
-            v-else
+            v-else-if="wellnessData.id"
             class="w-full text-left p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:ring-primary-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all group flex items-start gap-3"
             :disabled="analyzingWellness"
             @click="
@@ -437,9 +437,15 @@
               }
             "
           >
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500 flex-shrink-0" />
+            <UIcon
+              :name="analyzingWellness ? 'i-heroicons-arrow-path' : 'i-heroicons-sparkles'"
+              class="w-5 h-5 text-primary-500 flex-shrink-0"
+              :class="{ 'animate-spin': analyzingWellness }"
+            />
             <div>
-              <span class="font-bold text-gray-900 dark:text-white block">Analyze with AI</span>
+              <span class="font-bold text-gray-900 dark:text-white block">{{
+                analyzingWellness ? t('wellness_modal_analyzing') : 'Analyze with AI'
+              }}</span>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                 Get personalized insights on your recovery and readiness.
               </p>
@@ -833,6 +839,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { subDays, format as formatDateFns } from 'date-fns'
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
 
@@ -845,6 +852,7 @@
     'update:open': [value: boolean]
   }>()
 
+  const { t } = useTranslate('dashboard')
   const { formatDate, formatDateUTC, formatWeight, timezone } = useFormat()
   const toast = useToast()
   const { checkWellnessStale } = useDataStatus()
