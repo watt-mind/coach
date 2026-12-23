@@ -35,6 +35,31 @@ function isRecordNotFoundError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'P2025'
 }
 
+const MERGE_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 }
+const TRANSACTION_START_RETRY_DELAYS_MS = [500, 2_000, 5_000]
+
+/**
+ * No connection was free within `maxWait`, so nothing ran yet. Prisma uses the same `P2028` for
+ * transactions that expired while running, which only differ in their message.
+ */
+function isTransactionStartError(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: string; message?: string }
+  return code === 'P2028' && Boolean(message?.includes('Unable to start a transaction'))
+}
+
+async function retryTransactionStart<T>(run: () => Promise<T>): Promise<T> {
+  for (const delayMs of TRANSACTION_START_RETRY_DELAYS_MS) {
+    try {
+      return await run()
+    } catch (error) {
+      if (!isTransactionStartError(error)) throw error
+      logger.warn('Could not start the merge transaction, retrying', { delayMs })
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
+  return run()
+}
+
 const FIT_SESSION_SUFFIX = /_session_\d+$/
 
 function fitFileId(workout: any): string {
@@ -654,6 +679,8 @@ export const deduplicationService = {
       }
     }
 
+    updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
+
     // Execute all database updates in a transaction.
     //
     // No write below uses a nested relation `connect`; they set plain scalar
@@ -673,109 +700,110 @@ export const deduplicationService = {
     // and 4 *open* those transfer paths when the primary is gone, because its own
     // `WorkoutStream`/`WorkoutExercise` rows cascade away with it. Step 1
     // therefore runs first and makes the primary's existence a precondition
-    // enforced by the `P2025` catch, before anything depends on it. This is free
-    // inside an atomic block: `completenessScore` is derived from the in-memory
-    // `{ ...bestWorkout, ...updates }` and reads nothing the later steps write.
+    // enforced by the `P2025` catch, before anything depends on it. `completenessScore`
+    // is derived in memory above, so the transaction holds its connection only for
+    // queries. The block changes no local state, so starting it again is safe.
     try {
-      await prisma.$transaction(async (tx) => {
-        // 1. Update primary workout with merged fields and completeness score.
-        //    Kept first so a deleted primary surfaces as P2025 here — see above.
-        updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
-        await tx.workout.update({
-          where: { id: group.bestWorkoutId },
-          data: updates
-        })
-
-        // 2. Update planned workout status if linked
-        if (plannedWorkoutToUpdateId) {
-          await tx.plannedWorkout.update({
-            where: { id: plannedWorkoutToUpdateId },
-            data: {
-              completed: true,
-              completionStatus: 'COMPLETED'
-            }
+      await retryTransactionStart(() =>
+        prisma.$transaction(async (tx) => {
+          // 1. Update primary workout with merged fields and completeness score.
+          //    Kept first so a deleted primary surfaces as P2025 here — see above.
+          await tx.workout.update({
+            where: { id: group.bestWorkoutId },
+            data: updates
           })
-        }
 
-        // 3. Stream Transfer Logic
-        // Check if bestWorkout already has streams in DB to avoid collision
-        const existingBestStream = await tx.workoutStream.findUnique({
-          where: { workoutId: bestWorkout.id },
-          select: { id: true }
-        })
-
-        if (!existingBestStream) {
-          // Find a donor that has streams
-          const donorWithStreams = duplicatesToDelete.find((w) => w.streams && isDonor(w.id))
-          if (donorWithStreams) {
-            logger.log(
-              `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
-            )
-            await tx.workoutStream.update({
-              where: { workoutId: donorWithStreams.id },
-              data: { workoutId: bestWorkout.id }
+          // 2. Update planned workout status if linked
+          if (plannedWorkoutToUpdateId) {
+            await tx.plannedWorkout.update({
+              where: { id: plannedWorkoutToUpdateId },
+              data: {
+                completed: true,
+                completionStatus: 'COMPLETED'
+              }
             })
           }
-        }
 
-        // V2 streams are independent of legacy streams and may exist alone.
-        const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
-          where: { workoutId: bestWorkout.id },
-          select: { id: true }
-        })
-        if (!existingBestStreamV2) {
-          const donorV2 = await tx.workoutStreamV2.findFirst({
-            where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+          // 3. Stream Transfer Logic
+          // Check if bestWorkout already has streams in DB to avoid collision
+          const existingBestStream = await tx.workoutStream.findUnique({
+            where: { workoutId: bestWorkout.id },
             select: { id: true }
           })
-          if (donorV2) {
-            await tx.workoutStreamV2.update({
-              where: { id: donorV2.id },
-              data: { workoutId: bestWorkout.id }
-            })
-          }
-        }
 
-        // 4. Exercise Transfer Logic
-        // Move exercise records if primary has none
-        const existingBestExercises = await tx.workoutExercise.count({
-          where: { workoutId: bestWorkout.id }
-        })
-
-        if (existingBestExercises === 0) {
-          const donorWithExercises = duplicatesList.find(
-            (w) => w.exercises && w.exercises.length > 0
-          )
-          if (donorWithExercises) {
-            logger.log(
-              `Transferring exercises from duplicate ${donorWithExercises.id} to best workout ${bestWorkout.id}`
-            )
-            await tx.workoutExercise.updateMany({
-              where: { workoutId: donorWithExercises.id },
-              data: { workoutId: bestWorkout.id }
-            })
-          }
-        }
-
-        // 5. Mark duplicates with both boolean and explicit link
-        for (const id of group.toDelete) {
-          await tx.workout.update({
-            where: { id },
-            data: {
-              isDuplicate: true,
-              duplicateOf: group.bestWorkoutId
+          if (!existingBestStream) {
+            // Find a donor that has streams
+            const donorWithStreams = duplicatesToDelete.find((w) => w.streams && isDonor(w.id))
+            if (donorWithStreams) {
+              logger.log(
+                `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
+              )
+              await tx.workoutStream.update({
+                where: { workoutId: donorWithStreams.id },
+                data: { workoutId: bestWorkout.id }
+              })
             }
-          })
-        }
+          }
 
-        // 6. Parts that were hidden behind a whole copy count again
-        if (group.toShow?.length) {
-          await tx.workout.updateMany({
-            where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
-            data: { isDuplicate: false, duplicateOf: null }
+          // V2 streams are independent of legacy streams and may exist alone.
+          const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
+            where: { workoutId: bestWorkout.id },
+            select: { id: true }
           })
-        }
-      })
+          if (!existingBestStreamV2) {
+            const donorV2 = await tx.workoutStreamV2.findFirst({
+              where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+              select: { id: true }
+            })
+            if (donorV2) {
+              await tx.workoutStreamV2.update({
+                where: { id: donorV2.id },
+                data: { workoutId: bestWorkout.id }
+              })
+            }
+          }
+
+          // 4. Exercise Transfer Logic
+          // Move exercise records if primary has none
+          const existingBestExercises = await tx.workoutExercise.count({
+            where: { workoutId: bestWorkout.id }
+          })
+
+          if (existingBestExercises === 0) {
+            const donorWithExercises = duplicatesList.find(
+              (w) => w.exercises && w.exercises.length > 0
+            )
+            if (donorWithExercises) {
+              logger.log(
+                `Transferring exercises from duplicate ${donorWithExercises.id} to best workout ${bestWorkout.id}`
+              )
+              await tx.workoutExercise.updateMany({
+                where: { workoutId: donorWithExercises.id },
+                data: { workoutId: bestWorkout.id }
+              })
+            }
+          }
+
+          // 5. Mark duplicates with both boolean and explicit link
+          for (const id of group.toDelete) {
+            await tx.workout.update({
+              where: { id },
+              data: {
+                isDuplicate: true,
+                duplicateOf: group.bestWorkoutId
+              }
+            })
+          }
+
+          // 6. Parts that were hidden behind a whole copy count again
+          if (group.toShow?.length) {
+            await tx.workout.updateMany({
+              where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
+              data: { isDuplicate: false, duplicateOf: null }
+            })
+          }
+        }, MERGE_TRANSACTION_OPTIONS)
+      )
     } catch (error) {
       if (isRecordNotFoundError(error)) {
         // A record named by this group was deleted between group computation and

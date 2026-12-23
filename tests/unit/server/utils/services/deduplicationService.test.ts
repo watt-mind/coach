@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -878,5 +878,114 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
     ])
     expect(groups).toMatchObject([{ bestWorkoutId: 'whole', toDelete: ['leg-1'] }])
     expect(groups[0]).not.toHaveProperty('wholeCopyIds')
+  })
+})
+
+describe('deduplicationService merge transaction (CW-310)', () => {
+  const startError = () =>
+    Object.assign(
+      new Error('Transaction API error: Unable to start a transaction in the given time.'),
+      { code: 'P2028' }
+    )
+  const merged = { deletedCount: 1, keptCount: 1 }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('retries with growing delays when the transaction cannot start, and finishes the run', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['a', 'b', 'c', 'd'] })
+    vi.mocked(prisma.$transaction as any)
+      .mockRejectedValueOnce(startError())
+      .mockRejectedValueOnce(startError())
+    const timeout = vi.spyOn(globalThis, 'setTimeout')
+
+    const run = (async () => [
+      await deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b')),
+      await deduplicationService.mergeDuplicateGroup(buildGroup('c', 'd'))
+    ])()
+    await vi.runAllTimersAsync()
+
+    expect(await run).toEqual([merged, merged])
+    expect(prisma.$transaction).toHaveBeenCalledTimes(4)
+    // Two writes per group: nothing was written by the attempts that did not start.
+    expect(workoutUpdate).toHaveBeenCalledTimes(4)
+    const delays = timeout.mock.calls.map(([, ms]) => ms!)
+    expect(delays).toHaveLength(2)
+    expect(delays[1]).toBeGreaterThan(delays[0]!)
+  })
+
+  it('surfaces the error when the transaction can never start', async () => {
+    installTransactionDouble({ liveWorkoutIds: ['a', 'b'] })
+    vi.mocked(prisma.$transaction as any).mockImplementation(async () => {
+      throw startError()
+    })
+    const run = deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b'))
+    const check = expect(run).rejects.toThrow('Unable to start a transaction')
+    await vi.runAllTimersAsync()
+    await check
+    expect(prisma.$transaction).toHaveBeenCalledTimes(4)
+  })
+
+  it('does not repeat a transaction that failed after it started', async () => {
+    installTransactionDouble({ liveWorkoutIds: ['a', 'b'] })
+    vi.mocked(prisma.$transaction as any).mockRejectedValue(
+      Object.assign(new Error('Transaction API error: Transaction already closed'), {
+        code: 'P2028'
+      })
+    )
+    await expect(deduplicationService.mergeDuplicateGroup(buildGroup('a', 'b'))).rejects.toThrow(
+      'already closed'
+    )
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('merges many groups through a pool with a single connection', async () => {
+    const ids = Array.from({ length: 200 }, (_, i) => i)
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: ids.flatMap((i) => [`best-${i}`, `dup-${i}`])
+    })
+    let inUse = 0
+    const readDuplicates = vi.mocked(prisma.workout.findMany).getMockImplementation() as any
+    const withConnection = async (work: () => Promise<any>) => {
+      if (inUse > 0) throw startError()
+      inUse += 1
+      try {
+        return await work()
+      } finally {
+        inUse -= 1
+      }
+    }
+    // A query outside the transaction while it is open would need a second connection.
+    vi.mocked(prisma.workout.findMany).mockImplementation(((args: any) =>
+      withConnection(() => readDuplicates(args))) as any)
+    vi.mocked(prisma.$transaction as any).mockImplementation((callback: any) =>
+      withConnection(() => callback(tx))
+    )
+    const score = vi.spyOn(deduplicationService, 'calculateCompletenessScore')
+    const inUseWhileScoring: number[] = []
+    score.mockImplementation(() => {
+      inUseWhileScoring.push(inUse)
+      return 1
+    })
+
+    for (const i of ids) {
+      const result = await deduplicationService.mergeDuplicateGroup(
+        buildGroup(`best-${i}`, `dup-${i}`)
+      )
+      expect(result).toEqual(merged)
+    }
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(200)
+    expect(inUseWhileScoring).toEqual(ids.map(() => 0))
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      maxWait: expect.any(Number),
+      timeout: expect.any(Number)
+    })
   })
 })
