@@ -15,6 +15,7 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate,
+  formatDateUTC,
   daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -359,7 +360,7 @@ CRITICAL INSTRUCTIONS:
       emailPrefs.dailyCoach &&
       !emailPrefs.globalUnsubscribe
     ) {
-      const todayDayName = formatUserDate(todayDateOnly, timezone, 'EEEE').toUpperCase()
+      const todayDayName = formatDateUTC(todayDateOnly, 'EEEE').toUpperCase()
       const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
       const isWithinPreferredTime = isWithinPreferredEmailTime({
         timezone,
@@ -384,7 +385,7 @@ CRITICAL INSTRUCTIONS:
               subject: `Today's Training: ${suggestion.action.toUpperCase()}`,
               props: {
                 name: fullUser.name || 'Athlete',
-                date: formatUserDate(todayDateOnly, timezone, 'EEEE, MMM d'),
+                date: formatDateUTC(todayDateOnly, 'EEEE, MMM d'),
                 recommendation: suggestion.action.toUpperCase().replace('_', ' '),
                 reasoning: suggestion.reason,
                 unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`

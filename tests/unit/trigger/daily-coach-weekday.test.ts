@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../server/utils/db'
+import { dispatchTask } from '../../../server/utils/task-dispatcher'
+import { dailyCoachTask } from '../../../trigger/daily-coach'
+import { recommendTodayActivityTask } from '../../../trigger/recommend-today-activity'
+
+const {
+  activityRecommendationUpdate,
+  activityRecommendationCreate,
+  activityRecommendationFindById,
+  generateStructuredAnalysis
+} = vi.hoisted(() => ({
+  activityRecommendationUpdate: vi.fn(),
+  activityRecommendationCreate: vi.fn(),
+  activityRecommendationFindById: vi.fn(),
+  generateStructuredAnalysis: vi.fn()
+}))
+
+vi.mock('../../../trigger/init', () => ({}))
+
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    emailPreference: { findUnique: vi.fn() },
+    plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
+    report: { findFirst: vi.fn(), create: vi.fn() },
+    goal: { findMany: vi.fn() },
+    weeklyTrainingPlan: { findFirst: vi.fn() },
+    event: { findMany: vi.fn() },
+    activityRecommendation: { update: vi.fn() }
+  }
+}))
+
+vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
+  activityRecommendationRepository: {
+    update: activityRecommendationUpdate,
+    create: activityRecommendationCreate,
+    findById: activityRecommendationFindById
+  }
+}))
+
+vi.mock('../../../server/utils/quotas/engine', () => ({
+  checkQuota: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../../../server/utils/ai-user-settings', () => ({
+  getUserAiSettings: vi.fn().mockResolvedValue({
+    aiPersona: 'Supportive',
+    aiModelPreference: 'gemini-2.0-flash-exp'
+  })
+}))
+
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn().mockResolvedValue([]) }
+}))
+
+vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: {
+    getByDate: vi.fn().mockResolvedValue(null),
+    getForUser: vi.fn().mockResolvedValue([])
+  }
+}))
+
+vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
+  recommendationRepository: { list: vi.fn().mockResolvedValue([]) }
+}))
+
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]) }
+}))
+
+vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
+  availabilityRepository: {
+    getForDay: vi.fn().mockResolvedValue(null),
+    getFullSchedule: vi.fn().mockResolvedValue([]),
+    formatForPrompt: vi.fn(() => '')
+  }
+}))
+
+vi.mock('../../../server/utils/training-stress', () => ({
+  calculateProjectedPMC: vi.fn(() => []),
+  getCurrentFitnessSummary: vi.fn().mockResolvedValue({
+    ctl: 50,
+    atl: 40,
+    tsb: 10,
+    formStatus: { status: 'Fresh', description: 'Ready' },
+    lastUpdated: new Date('2026-03-10T00:00:00.000Z')
+  })
+}))
+
+vi.mock('../../../server/utils/services/wellness-analysis', () => ({
+  analyzeWellness: vi.fn()
+}))
+
+vi.mock('../../../server/utils/services/checkin-service', () => ({
+  getCheckinHistoryContext: vi.fn().mockResolvedValue('')
+}))
+
+vi.mock('../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { getMealTargetContext: vi.fn().mockResolvedValue(null) }
+}))
+
+vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: {
+    resolveEffectiveWeight: vi.fn().mockResolvedValue({ value: 70 })
+  }
+}))
+
+vi.mock('../../../server/utils/services/wellnessEventService', () => ({
+  getWellnessEventOverlaysForUser: vi.fn().mockResolvedValue([]),
+  getActiveWellnessEventsForDate: vi.fn(() => []),
+  formatWellnessEventsForPrompt: vi.fn(() => '')
+}))
+
+vi.mock('../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis,
+  buildWorkoutSummary: vi.fn(() => '')
+}))
+
+vi.mock('@trigger.dev/sdk/v3', async () => {
+  const actual = await vi.importActual('@trigger.dev/sdk/v3')
+  return {
+    ...actual,
+    logger: {
+      log: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn()
+    },
+    tasks: { trigger: vi.fn(), onFailure: vi.fn() },
+    task: vi.fn().mockImplementation((config) => ({
+      run: config.run,
+      id: config.id
+    }))
+  }
+})
+
+vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../server/utils/notifications', () => ({
+  createUserNotification: vi.fn(async () => ({ id: 'notification-1' }))
+}))
+vi.mock('../../../server/utils/expo-push', () => ({ sendExpoPushToUser: vi.fn() }))
+vi.mock('../../../server/utils/training-metrics', () => ({
+  generateTrainingContext: vi.fn(),
+  formatTrainingContextForPrompt: vi.fn(() => '')
+}))
+
+const runs = {
+  'daily-coach': () =>
+    (dailyCoachTask as any).run({ userId: 'user-1', source: 'AUTOMATIC' as const }),
+  'recommend-today-activity': () =>
+    (recommendTodayActivityTask as any).run({
+      userId: 'user-1',
+      date: new Date(),
+      recommendationId: 'rec-1',
+      source: 'AUTOMATIC'
+    })
+}
+
+// 07:00 local on a Monday
+const mondays = [
+  ['America/Los_Angeles', '2026-11-09T15:00:00Z', 'Monday, Nov 9'],
+  ['America/Los_Angeles', '2026-03-09T14:00:00Z', 'Monday, Mar 9'],
+  ['UTC', '2026-11-09T07:00:00Z', 'Monday, Nov 9'],
+  ['Pacific/Auckland', '2026-11-08T18:00:00Z', 'Monday, Nov 9']
+]
+
+describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
+  async function emailAt(timezone: string, now: string) {
+    vi.setSystemTime(new Date(now))
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone,
+      email: 'athlete@example.com',
+      aiAutoAnalyzeReadiness: true
+    } as any)
+    await run()
+    return vi.mocked(dispatchTask).mock.calls.find(([name]) => name === 'send-email')?.[1] as any
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      dailyCoach: true,
+      globalUnsubscribe: false,
+      dailyCoachDays: ['MONDAY'],
+      dailyCoachTime: '07:00'
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    vi.mocked(prisma.report.create).mockResolvedValue({ id: 'report-1' } as any)
+    activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+    activityRecommendationFindById.mockResolvedValue({ id: 'rec-1' })
+    generateStructuredAnalysis.mockResolvedValue({
+      action: 'proceed',
+      recommendation: 'proceed',
+      confidence: 0.9,
+      reason: 'Fresh',
+      reasoning: 'Fresh'
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each(mondays)('emails on the selected Monday in %s at %s', async (timezone, now, date) => {
+    expect((await emailAt(timezone, now))?.props.date).toBe(date)
+  })
+
+  it.each(mondays)('skips the Sunday before in %s at %s', async (timezone, monday) => {
+    const sunday = new Date(Date.parse(monday) - 24 * 60 * 60 * 1000).toISOString()
+
+    expect(await emailAt(timezone, sunday)).toBeUndefined()
+  })
+})
