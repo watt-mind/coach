@@ -14,6 +14,9 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 
+const deepHealth = vi.fn()
+vi.mock('../../../../server/utils/deep-health', () => ({ getDeepHealth: () => deepHealth() }))
+
 const getHandler = async () => {
   const mod = await import('../../../../server/api/health.get')
   return mod.default
@@ -52,6 +55,19 @@ describe('GET /api/health', () => {
     expect(await handler({} as any)).toMatchObject({ commit: 'abc123', release: 'green' })
 
     vi.unstubAllEnvs()
+  })
+
+  it('tells about Redis, storage and the worker only when asked, without failing for them', async () => {
+    queryRaw.mockResolvedValue([{ '?column?': 1 }])
+    deepHealth.mockResolvedValue({ redis: { status: 'failed' } })
+
+    const handler = await getHandler()
+    expect((await handler({ path: '/api/health' } as any)).checks).not.toHaveProperty('redis')
+    expect(deepHealth).not.toHaveBeenCalled()
+
+    const result = await handler({ path: '/api/health?deep=1' } as any)
+    expect(result).toMatchObject({ status: 'ok', checks: { redis: { status: 'failed' } } })
+    expect(setResponseStatusMock).not.toHaveBeenCalled()
   })
 
   it('sanitizes database errors in the 503 response and logs the full error', async () => {

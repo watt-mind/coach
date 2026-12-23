@@ -7,7 +7,15 @@ import { Release, imagesToTag } from '../../../scripts/deploy/release'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
-const timing = { pollMs: 0, startMs: 30, switchMs: 30, watchMs: 5, drainMs: 0 }
+const timing = {
+  pollMs: 0,
+  startMs: 30,
+  switchMs: 30,
+  watchMs: 5,
+  drainMs: 0,
+  workerMs: 30,
+  retryMs: 0
+}
 
 /** A stack that answers like the real one: a copy serves when it runs, visitors get the highest priority. */
 function fakeStack(env: Record<string, string>, broken: { copy?: string; switched?: string } = {}) {
