@@ -12,9 +12,19 @@ const h = vi.hoisted(() => ({
   options: null as any,
   event: null as any,
   prisma: {
-    account: { findUnique: vi.fn(), count: vi.fn() },
-    session: { findUnique: vi.fn() },
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    account: {
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn()
+    },
+    session: { findUnique: vi.fn(), deleteMany: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    oAuthAuthCode: { deleteMany: vi.fn() },
+    oAuthToken: { deleteMany: vi.fn() },
+    apiKey: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
     integration: { findUnique: vi.fn(), upsert: vi.fn() }
   },
   adapter: {
@@ -161,6 +171,8 @@ describe('provider callback', () => {
     for (const model of [h.prisma.account, h.prisma.session, h.prisma.user, h.prisma.integration]) {
       model.findUnique.mockResolvedValue(null)
     }
+    h.prisma.$transaction.mockImplementation((run: any) => run(h.prisma))
+    h.prisma.user.updateMany.mockResolvedValue({ count: 0 })
     h.adapter.getUserByAccount.mockResolvedValue(null)
     h.adapter.getUserByEmail.mockResolvedValue(null)
     h.adapter.getSessionAndUser.mockResolvedValue(null)
@@ -305,6 +317,133 @@ describe('provider callback', () => {
     it('ignores an expired session', async () => {
       session(-1)
       expect((await signIn('intervals')).redirect).toBe('/login?error=OAuthAccountNotLinked')
+    })
+  })
+
+  describe('email ownership (CW-1147)', () => {
+    const resets = () => [
+      h.prisma.account.updateMany,
+      h.prisma.session.deleteMany,
+      h.prisma.oAuthAuthCode.deleteMany,
+      h.prisma.oAuthToken.deleteMany,
+      h.prisma.apiKey.deleteMany
+    ]
+    /** The user row, as far as the conditional updates of the confirmation see it. */
+    const userIs = (emailOwnershipConfirmed: boolean | null) => {
+      const row = { id: 'user-1', email: 'athlete@example.com', emailOwnershipConfirmed }
+      h.prisma.user.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (!Object.entries(where).every(([key, value]) => (row as any)[key] === value)) {
+          return { count: 0 }
+        }
+        Object.assign(row, data)
+        return { count: 1 }
+      })
+      return row
+    }
+    const google = { raw: { email_verified: true } }
+
+    it.each([
+      ['intervals', 'athlete@example.com', {}, false],
+      ['strava', '42@strava.coachwatts.com', {}, true],
+      ['google', 'athlete@example.com', { email_verified: true }, true],
+      ['google', 'athlete@example.com', {}, false],
+      ['apple', 'athlete@example.com', {}, true]
+    ])('records it for a new %s account with %s', async (provider, email, raw, expected) => {
+      await signIn(provider, { email, raw })
+      expect(h.adapter.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ email, emailOwnershipConfirmed: expected })
+      )
+    })
+
+    it('asks to connect earlier methods again once the owner of the address signs in', async () => {
+      const row = userIs(false)
+      emailInUse()
+
+      expect((await signIn('google', google)).redirect).toBe('/dashboard')
+
+      for (const reset of resets()) {
+        expect(reset).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ where: { userId: 'user-1' } })
+        )
+      }
+      // The new method is added after the earlier ones were marked, and gets a new session.
+      expect(h.prisma.account.create.mock.invocationCallOrder[0]!).toBeGreaterThan(
+        h.prisma.account.updateMany.mock.invocationCallOrder[0]!
+      )
+      expect(h.adapter.createSession.mock.invocationCallOrder[0]!).toBeGreaterThan(
+        h.prisma.session.deleteMany.mock.invocationCallOrder[0]!
+      )
+      expect(row.emailOwnershipConfirmed).toBe(true)
+    })
+
+    it.each([null, true])('ends nothing for an account with the state %s', async (state) => {
+      const row = userIs(state)
+      emailInUse()
+
+      expect((await signIn('google', google)).redirect).toBe('/dashboard')
+
+      expect(h.prisma.account.create).toHaveBeenCalledTimes(1)
+      for (const reset of resets()) expect(reset).not.toHaveBeenCalled()
+      expect(row.emailOwnershipConfirmed).toBe(true)
+    })
+
+    it.each([
+      ['the same address', 'athlete@example.com', true],
+      ['another address', 'other@example.com', false]
+    ])('ends nothing when a session links %s', async (_name, email, expected) => {
+      const row = userIs(false)
+      h.event = eventWith({ 'next-auth.session-token': 'current' })
+      h.prisma.session.findUnique.mockResolvedValue({
+        expires: new Date(Date.now() + 60_000),
+        user: active
+      })
+      h.adapter.getSessionAndUser.mockResolvedValue({
+        session: { sessionToken: 'current', expires: new Date() },
+        user: { id: 'user-1' }
+      })
+
+      expect((await signIn('google', { ...google, email, session: 'current' })).redirect).toBe(
+        '/dashboard'
+      )
+
+      for (const reset of resets()) expect(reset).not.toHaveBeenCalled()
+      expect(row.emailOwnershipConfirmed).toBe(expected)
+    })
+
+    describe('a method that must be connected again', () => {
+      beforeEach(() => {
+        h.prisma.account.findUnique.mockResolvedValue({
+          confirmationRequiredAt: new Date(),
+          user: active
+        })
+        h.adapter.getUserByAccount.mockResolvedValue({ id: 'user-1' })
+      })
+      const session = (id: string) => {
+        h.event = eventWith({ 'next-auth.session-token': 'current' })
+        h.prisma.session.findUnique.mockResolvedValue({
+          expires: new Date(Date.now() + 60_000),
+          user: { id, deactivatedAt: null }
+        })
+        h.adapter.getSessionAndUser.mockResolvedValue({ session: {}, user: { id } })
+      }
+
+      it('does not sign in on its own or for another user', async () => {
+        expect((await signIn('intervals')).redirect).toContain('OAuthAccountNotLinked')
+        session('user-2')
+        expect((await signIn('intervals', { session: 'current' })).redirect).toContain(
+          'OAuthAccountNotLinked'
+        )
+        expect(h.prisma.account.update).not.toHaveBeenCalled()
+        expect(h.adapter.createSession).not.toHaveBeenCalled()
+      })
+
+      it('works again after the signed-in user connects it', async () => {
+        session('user-1')
+        expect((await signIn('intervals', { session: 'current' })).redirect).toBe('/dashboard')
+        expect(h.prisma.account.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { confirmationRequiredAt: null } })
+        )
+      })
     })
   })
 })

@@ -1,6 +1,8 @@
 import { getCookie } from 'h3'
 import type { H3Event } from 'h3'
+import type { Prisma } from '@prisma/client'
 import { sanitizeCallbackUrl } from '../../shared/safe-callback-url'
+import { logAction } from './audit'
 import { prisma } from './db'
 
 const SESSION_COOKIE_NAMES = ['__Secure-next-auth.session-token', 'next-auth.session-token']
@@ -36,7 +38,9 @@ export function provesAccountOwnership(integration: {
   return Boolean(integration.scope || integration.refreshToken)
 }
 
-function hasVerifiedEmail(candidate: LinkCandidate): boolean {
+function hasVerifiedEmail(
+  candidate: Pick<LinkCandidate, 'provider' | 'providerAccountId' | 'email' | 'emailVerified'>
+): boolean {
   const { provider, providerAccountId, email, emailVerified } = candidate
   if (provider === 'google') return emailVerified === true
   if (provider === 'apple') return emailVerified !== false && emailVerified !== 'false'
@@ -74,6 +78,52 @@ export async function findSessionUser(event: H3Event | null) {
   return null
 }
 
+/**
+ * Links a provider account that confirms `verifiedEmail` for its user, and records that.
+ *
+ * If the address was known to be unconfirmed until now, whoever created the account may not be
+ * its owner. Everything that gives access from before then ends, and the earlier sign-in methods
+ * work again after they are connected once more from a session. Nothing ends for accounts from
+ * before this was recorded, or when a session shows that the same person did both.
+ */
+export async function linkConfirmingAccount(
+  account: Prisma.AccountUncheckedCreateInput,
+  { verifiedEmail, hasSession }: { verifiedEmail: string; hasSession: boolean }
+) {
+  const { userId } = account
+  const { linked, isReset } = await prisma.$transaction(async (tx) => {
+    const confirm = (emailOwnershipConfirmed: false | null) =>
+      tx.user.updateMany({
+        where: { id: userId, email: verifiedEmail, emailOwnershipConfirmed },
+        data: { emailOwnershipConfirmed: true }
+      })
+    const wasUnconfirmed = (await confirm(false)).count > 0
+    if (!wasUnconfirmed) await confirm(null)
+
+    const isReset = wasUnconfirmed && !hasSession
+    if (isReset) {
+      await tx.account.updateMany({
+        where: { userId },
+        data: { confirmationRequiredAt: new Date() }
+      })
+      await tx.session.deleteMany({ where: { userId } })
+      await tx.oAuthAuthCode.deleteMany({ where: { userId } })
+      await tx.oAuthToken.deleteMany({ where: { userId } })
+      await tx.apiKey.deleteMany({ where: { userId } })
+    }
+    return { linked: await tx.account.create({ data: account }), isReset }
+  })
+
+  if (isReset) {
+    await logAction({
+      userId,
+      action: 'EARLIER_SIGN_IN_METHODS_RESET',
+      metadata: { provider: account.provider }
+    })
+  }
+  return linked
+}
+
 export async function evaluateProviderSignIn(
   { user, account, profile }: { user: any; account: any; profile?: any },
   event: H3Event | null
@@ -83,9 +133,20 @@ export async function evaluateProviderSignIn(
 
   const linked = await prisma.account.findUnique({
     where: { provider_providerAccountId: { provider, providerAccountId } },
-    select: { user: { select: { deactivatedAt: true } } }
+    select: { confirmationRequiredAt: true, user: { select: { id: true, deactivatedAt: true } } }
   })
-  if (linked) return linked.user.deactivatedAt ? 'deactivated' : 'allow'
+  if (linked) {
+    if (linked.user.deactivatedAt) return 'deactivated'
+    if (!linked.confirmationRequiredAt) return 'allow'
+
+    const sessionUser = await findSessionUser(event)
+    if (sessionUser?.id !== linked.user.id) return 'refuse'
+    await prisma.account.update({
+      where: { provider_providerAccountId: { provider, providerAccountId } },
+      data: { confirmationRequiredAt: null }
+    })
+    return 'allow'
+  }
 
   // Without a linked account next-auth passes the mapped provider profile as `user`.
   const email: string | null | undefined = user?.email
@@ -102,11 +163,12 @@ export async function evaluateProviderSignIn(
 
   const isProven = Boolean(integration && provesAccountOwnership(integration))
 
+  const claim = { provider, providerAccountId, email, emailVerified: profile?.email_verified }
+  // Read again when next-auth creates the user or links the account.
+  if (event) event.context.providerEmail = { address: email, isConfirmed: hasVerifiedEmail(claim) }
+
   return decideUnlinkedSignIn({
-    provider,
-    providerAccountId,
-    email,
-    emailVerified: profile?.email_verified,
+    ...claim,
     sessionUser,
     emailUser,
     integrationUserId: isProven ? integration!.userId : null,

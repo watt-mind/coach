@@ -57,6 +57,8 @@ All four providers set `allowDangerousEmailAccountLinking: true`, and the `signI
 5. The provider confirms the email: it is linked. Google needs `email_verified` to be true, Apple is accepted unless `email_verified` is explicitly false. Strava and Intervals.icu give no confirmation.
 6. Otherwise nothing is linked, and `/login?error=OAuthAccountNotLinked` asks the person to use their earlier method and connect the provider in settings.
 
+`User.emailOwnershipConfirmed` records whether a provider confirmed the account's email (null for accounts from before this was recorded). When rule 5 links a provider to an account whose email was known to be unconfirmed, the account's sessions, app tokens and API keys end, and its earlier sign-in methods get `Account.confirmationRequiredAt`: they are refused until the person, signed in with the new method, connects them again in settings. Accounts with an unknown state keep all their methods.
+
 Disconnecting Intervals.icu in settings keeps its `Account` row when it is the user's only sign-in method.
 
 ## App Review
