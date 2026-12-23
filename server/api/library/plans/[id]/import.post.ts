@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { toPrismaNullableJsonValue } from '../../../../utils/prisma-json'
+import { isPlanFullyPublic } from '../../../../../shared/public-plans'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 
 const importPlanSchema = z.object({
@@ -66,11 +67,19 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // A restricted plan shows only sample weeks, and a copy would hand over all of them.
+  const fromTeam = sourcePlan.visibility === 'TEAM'
+  if (!fromTeam && !isPlanFullyPublic(sourcePlan)) {
+    throw createError({
+      statusCode: 403,
+      message: 'This plan is only a preview. Ask its author to share the full plan with you.'
+    })
+  }
+
   const importedPlan = await prisma.$transaction(async (tx) => {
     const createdPlan = await tx.trainingPlan.create({
       data: {
         userId,
-        goalId: sourcePlan.goalId,
         startDate: sourcePlan.startDate,
         targetDate: sourcePlan.targetDate,
         strategy: sourcePlan.strategy,
@@ -98,10 +107,11 @@ export default defineEventHandler(async (event) => {
         faq: sourcePlan.faq,
         extraContent: sourcePlan.extraContent,
         name: sourcePlan.name,
-        coachNotes: sourcePlan.coachNotes,
-        athleteNotes: sourcePlan.athleteNotes,
+        // The author's notes and instructions stay within their team.
+        coachNotes: fromTeam ? sourcePlan.coachNotes : null,
+        athleteNotes: fromTeam ? sourcePlan.athleteNotes : null,
         activityTypes: toPrismaNullableJsonValue(sourcePlan.activityTypes),
-        customInstructions: sourcePlan.customInstructions as string | null,
+        customInstructions: fromTeam ? (sourcePlan.customInstructions as string | null) : null,
         recoveryRhythm: sourcePlan.recoveryRhythm,
         hasBeenSavedAsTemplate: true,
         folderId: body.folderId ?? null,
@@ -154,14 +164,7 @@ export default defineEventHandler(async (event) => {
                     targetArea: workout.targetArea,
                     managedBy: 'COACH_WATTS',
                     fuelingStrategy: workout.fuelingStrategy,
-                    startTime: workout.startTime,
-                    createdFromSettingsSnapshot: toPrismaNullableJsonValue(
-                      workout.createdFromSettingsSnapshot
-                    ),
-                    lastGenerationSettingsSnapshot: toPrismaNullableJsonValue(
-                      workout.lastGenerationSettingsSnapshot
-                    ),
-                    lastGenerationContext: toPrismaNullableJsonValue(workout.lastGenerationContext)
+                    startTime: workout.startTime
                   }))
                 }
               }))

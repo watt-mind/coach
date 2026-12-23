@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { getServerSession } from '../../../../../../server/utils/session'
+import { prisma } from '../../../../../../server/utils/db'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('readBody', async () => ({}))
+vi.stubGlobal('getRouterParam', () => 'source-1')
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+
+vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
+vi.mock('../../../../../../server/utils/db', () => ({
+  prisma: {
+    teamMember: { findMany: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
+    $transaction: vi.fn()
+  }
+}))
+
+const create = vi.fn(async (_args: any) => ({ id: 'copy-1', blocks: [] }))
+
+const source = (visibility: string, accessState: string) => ({
+  id: 'source-1',
+  userId: 'author',
+  teamId: visibility === 'TEAM' ? 'team-1' : null,
+  visibility,
+  accessState,
+  goalId: 'goal-1',
+  coachNotes: 'coach notes',
+  athleteNotes: 'athlete notes',
+  customInstructions: 'instructions',
+  sampleWeeks: [],
+  blocks: [
+    {
+      weeks: [
+        {
+          id: 'week-1',
+          workouts: [
+            {
+              title: 'Intervals',
+              createdFromSettingsSnapshot: { ftp: 250 },
+              lastGenerationSettingsSnapshot: { ftp: 250 },
+              lastGenerationContext: { note: 'context' }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+})
+
+/** Stands in for the database: applies the `OR` visibility filter of the lookup. */
+function store(plan: ReturnType<typeof source>) {
+  vi.mocked(prisma.trainingPlan.findFirst).mockImplementation((async ({ where }: any) =>
+    where.OR.some((rule: any) =>
+      Object.entries(rule).every(([key, value]: [string, any]) =>
+        value?.in ? value.in.includes((plan as any)[key]) : (plan as any)[key] === value
+      )
+    )
+      ? plan
+      : null) as any)
+}
+
+async function importAs(userId: string, teamIds: string[] = []) {
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+  vi.mocked(prisma.teamMember.findMany).mockResolvedValue(
+    teamIds.map((teamId) => ({ teamId })) as any
+  )
+  const { default: handler } =
+    await import('../../../../../../server/api/library/plans/[id]/import.post')
+  return (handler as any)({})
+}
+
+const copy = () => create.mock.calls[0]![0].data
+const copiedWorkout = () => copy().blocks.create[0].weeks.create[0].workouts.create[0]
+
+describe('POST /api/library/plans/[id]/import', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
+      callback({ trainingPlan: { create } })
+    )
+  })
+
+  function expectNoPrivateData() {
+    expect(copy().goalId).toBeUndefined()
+    for (const key of [
+      'createdFromSettingsSnapshot',
+      'lastGenerationSettingsSnapshot',
+      'lastGenerationContext'
+    ]) {
+      expect(copiedWorkout()).not.toHaveProperty(key)
+    }
+  }
+
+  it.each([
+    ['PUBLIC', 'RESTRICTED'],
+    ['PUBLIC', 'FREE'],
+    ['PRIVATE', 'PRIVATE']
+  ])('answers the owner of a %s %s plan with alreadyOwned', async (visibility, accessState) => {
+    store(source(visibility, accessState))
+
+    await expect(importAs('author')).resolves.toEqual({
+      imported: false,
+      alreadyOwned: true,
+      planId: 'source-1'
+    })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('gives an active team member a full copy of a team plan, notes included', async () => {
+    store(source('TEAM', 'PRIVATE'))
+
+    await expect(importAs('member', ['team-1'])).resolves.toMatchObject({ imported: true })
+    expect(copiedWorkout().title).toBe('Intervals')
+    expect(copy()).toMatchObject({
+      coachNotes: 'coach notes',
+      athleteNotes: 'athlete notes',
+      customInstructions: 'instructions'
+    })
+    expectNoPrivateData()
+  })
+
+  it('answers 404 to someone outside the team', async () => {
+    store(source('TEAM', 'PRIVATE'))
+
+    await expect(importAs('stranger', ['team-2'])).rejects.toMatchObject({ statusCode: 404 })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('copies a public FREE plan without the private notes', async () => {
+    store(source('PUBLIC', 'FREE'))
+
+    await expect(importAs('stranger')).resolves.toMatchObject({ imported: true })
+    expect(copiedWorkout().title).toBe('Intervals')
+    expect(copy()).toMatchObject({
+      coachNotes: null,
+      athleteNotes: null,
+      customInstructions: null
+    })
+    expectNoPrivateData()
+  })
+
+  it.each(['RESTRICTED', 'PRIVATE'])(
+    'refuses a public %s plan and creates nothing',
+    async (accessState) => {
+      store(source('PUBLIC', accessState))
+
+      await expect(importAs('stranger')).rejects.toMatchObject({
+        statusCode: 403,
+        message: expect.stringContaining('share the full plan')
+      })
+      expect(create).not.toHaveBeenCalled()
+    }
+  )
+})
