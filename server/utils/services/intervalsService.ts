@@ -39,6 +39,7 @@ import {
 import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
+import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
@@ -1514,9 +1515,10 @@ export const IntervalsService = {
       pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
 
       // Finally, delete the workout
-      await tx.workout.delete({
+      const { plannedWorkoutId } = await tx.workout.delete({
         where: { id: workoutToDelete.id }
       })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)

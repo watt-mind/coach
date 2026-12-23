@@ -60,6 +60,7 @@ vi.mock('../../../../../server/utils/db', () => ({
             if (index === -1) throw new Error('missing row')
             const [deleted] = rows.splice(index, 1)
             rows.filter((r) => r.duplicateOf === deleted.id).forEach((r) => (r.duplicateOf = null))
+            return deleted
           })
         }
       }
@@ -80,7 +81,9 @@ vi.mock('../../../../../server/utils/strava', () => strava)
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {}
 }))
-vi.mock('../../../../../server/utils/planned-workout-linking', () => ({}))
+vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
+  resetPlanWithoutActivities: vi.fn()
+}))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))

@@ -15,7 +15,10 @@ import {
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
-import { linkWorkoutToMatchingPlannedWorkout } from '../planned-workout-linking'
+import {
+  linkWorkoutToMatchingPlannedWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
 
 function buildStravaStreamRepairTrigger(userId: string, workoutId: string, activityId: number) {
   return dispatchTask(
@@ -370,7 +373,10 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
         }
 
         pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
-        await tx.workout.delete({ where: { id: workout.id, userId } })
+        const { plannedWorkoutId } = await tx.workout.delete({
+          where: { id: workout.id, userId }
+        })
+        await resetPlanWithoutActivities(tx, plannedWorkoutId)
         return { handled: true, message: `Deleted workout ${workout.id}` }
       })
 

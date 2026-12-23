@@ -1,4 +1,4 @@
-import type { PlannedWorkout, Workout } from '@prisma/client'
+import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
@@ -177,4 +177,29 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
   ])
 
   return { linked: true as const, plannedWorkoutId: plannedWorkout.id }
+}
+
+/**
+ * After an activity is deleted, puts its planned workout back to pending unless another
+ * activity still completes it. Call it in the transaction that deletes the activity, after the delete.
+ */
+export async function resetPlanWithoutActivities(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string | null | undefined
+) {
+  if (!plannedWorkoutId) return
+
+  // Two activities of one plan can be deleted at once: the count below must see the other.
+  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  const otherLinkedWorkouts = await tx.workout.count({
+    // Merged-away duplicates keep their link but must not count as completions.
+    where: { plannedWorkoutId, isDuplicate: false }
+  })
+
+  if (otherLinkedWorkouts === 0) {
+    await tx.plannedWorkout.update({
+      where: { id: plannedWorkoutId },
+      data: { completed: false, completionStatus: 'PENDING' }
+    })
+  }
 }

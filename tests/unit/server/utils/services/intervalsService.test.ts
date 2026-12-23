@@ -409,6 +409,7 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
         isDuplicate,
         duplicates: []
       } as any)
+      vi.mocked(prisma.workout.delete).mockResolvedValueOnce({ id: 'w1' } as any)
       return IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
     }
 

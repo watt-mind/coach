@@ -3,6 +3,7 @@ import { prisma } from '../../utils/db'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
+import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -83,21 +84,7 @@ export default defineEventHandler(async (event) => {
       const { plannedWorkoutId } = await tx.workout.delete({
         where: { id }
       })
-      if (!plannedWorkoutId) return
-
-      // Two activities of one plan can be deleted at once: the count below must see the other.
-      await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
-      const otherLinkedWorkouts = await tx.workout.count({
-        // Merged-away duplicates keep their link but must not count as completions.
-        where: { plannedWorkoutId, isDuplicate: false }
-      })
-
-      if (otherLinkedWorkouts === 0) {
-        await tx.plannedWorkout.update({
-          where: { id: plannedWorkoutId },
-          data: { completed: false, completionStatus: 'PENDING' }
-        })
-      }
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)
