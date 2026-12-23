@@ -39,13 +39,17 @@ export const workoutRepository = {
       ...options.where
     }
 
+    // Offset pages need a unique tie-breaker, or rows with equal dates can move between pages.
+    const defaultOrderBy: Prisma.WorkoutOrderByWithRelationInput[] | { date: 'desc' } =
+      options.offset === undefined ? { date: 'desc' } : [{ date: 'desc' }, { id: 'desc' }]
+
     // Prisma doesn't allow both include and select
     if (options.select) {
       return prisma.workout.findMany({
         where,
         take: options.limit,
         skip: options.offset,
-        orderBy: options.orderBy || { date: 'desc' },
+        orderBy: options.orderBy || defaultOrderBy,
         select: options.select
       })
     }
@@ -54,7 +58,7 @@ export const workoutRepository = {
       where,
       take: options.limit,
       skip: options.offset,
-      orderBy: options.orderBy || { date: 'desc' },
+      orderBy: options.orderBy || defaultOrderBy,
       include: options.include
     })
   },

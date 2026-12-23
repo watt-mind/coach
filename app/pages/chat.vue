@@ -1987,9 +1987,11 @@
           sensitive: editingMemory.value.sensitive
         }
       })
-      cancelEditingMemory()
+      // The user may have moved on to another memory or chat while this was saving.
+      const stillEditing = editingMemory.value?.id === editingMemoryId
+      if (stillEditing) cancelEditingMemory()
       await loadMemoryState()
-      selectedMemoryId.value = editingMemoryId
+      if (stillEditing) selectedMemoryId.value = editingMemoryId
       toast.add({
         title: 'Memory updated',
         color: 'success'

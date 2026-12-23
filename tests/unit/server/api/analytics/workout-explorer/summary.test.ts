@@ -45,7 +45,10 @@ vi.mock('../../../../../../server/utils/repositories/analyticsRepository', () =>
 }))
 
 vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findByWorkoutId: vi.fn(async () => state.streams) },
+  workoutStreamRepository: {
+    findByWorkoutId: vi.fn(async () => state.streams),
+    findManyByWorkoutIds: vi.fn(async (ids: string[]) => new Map([[ids[0], state.streams]]))
+  },
   attachStreamToWorkout: vi.fn(async (workout: any) => ({ ...workout, streams: state.streams }))
 }))
 
