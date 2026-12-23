@@ -36,6 +36,7 @@ import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
+import { getToolResultError } from './tool-execution'
 import {
   classifyChatSkills,
   composeSkillInstructions,
@@ -324,6 +325,11 @@ export function findApprovedToolContinuation(messages: any[]) {
 }
 
 export function buildApprovedContinuationConfirmation(toolName: string, result: any) {
+  const error = getToolResultError(result)
+  if (error) {
+    return `I couldn't complete ${toolName.replaceAll('_', ' ')}: ${error}`
+  }
+
   const baseMessage =
     typeof result?.message === 'string' && result.message.trim().length > 0
       ? result.message.trim()
@@ -416,7 +422,7 @@ function getToolResultPayload(toolResult: any) {
 
 function isSuccessfulToolResult(toolResult: any) {
   const payload = getToolResultPayload(toolResult)
-  return !!payload && !payload.error && payload.success !== false
+  return !!payload && !getToolResultError(payload)
 }
 
 export function hasSuccessfulMutatingToolResult(toolResults: any[]) {

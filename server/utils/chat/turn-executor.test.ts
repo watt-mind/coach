@@ -449,6 +449,18 @@ describe('buildApprovedContinuationConfirmation', () => {
     expect(result).toContain('2150ml water')
   })
 
+  it('never confirms a failed result', () => {
+    expect(
+      buildApprovedContinuationConfirmation('update_workout_notes', { error: 'Workout not found' })
+    ).toBe("I couldn't complete update workout notes: Workout not found")
+    expect(
+      buildApprovedContinuationConfirmation('create_template', {
+        success: false,
+        message: 'Template has unresolved target units.'
+      })
+    ).toContain('Template has unresolved target units.')
+  })
+
   it('falls back to a generic completion message', () => {
     expect(buildApprovedContinuationConfirmation('patch_nutrition_items', {})).toBe(
       'Completed patch nutrition items.'
@@ -971,6 +983,32 @@ describe('executeChatTurn approval continuation', () => {
     for (const call of vi.mocked(chatTurnService.updateStatusIfOwned).mock.calls) {
       expect((call[3]?.metadata as any).request).toEqual(saved.request)
     }
+  })
+
+  it('reports why an approved change was not made', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    executeToolMock.mockResolvedValue({ success: false, error: 'Planned workout not found.' })
+
+    await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+    const answers = vi
+      .mocked(chatTurnService.updateAssistantDraft)
+      .mock.calls.map(([draft]) => draft.content)
+    expect(answers.at(-1)).toBe(
+      "I couldn't complete delete planned workout: Planned workout not found."
+    )
+  })
+
+  it('fails the turn when an approved change throws', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    executeToolMock.mockRejectedValue(new Error('database down'))
+
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('database down')
+
+    expect(chatTurnService.updateAssistantDraft).not.toHaveBeenCalled()
+    expect(prismaMock.chatTurn.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) })
+    )
   })
 
   it('does not execute an approval for a draft the user cancelled with a text reply', async () => {
