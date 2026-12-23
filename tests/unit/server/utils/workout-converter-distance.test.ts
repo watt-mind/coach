@@ -26,10 +26,15 @@ const structure = {
   ]
 }
 
-const download = (format: 'zwo' | 'fit' | 'mrc' | 'erg', thresholdPace: number | null) =>
+const download = (
+  format: 'zwo' | 'fit' | 'mrc' | 'erg',
+  thresholdPace: number | null,
+  type?: string
+) =>
   serializeCanonicalDownload({
     title: 'Distances',
     description: '',
+    workout: type ? ({ type } as any) : undefined,
     ftp: 200,
     structure,
     liveSportSettings: { thresholdPace },
@@ -53,6 +58,16 @@ describe('download distance steps', () => {
     const durations = [...download('zwo', 4).matchAll(/Duration="(\d+)"/g)].map((m) => m[1])
 
     expect(durations).toEqual(['250', '100', '100'])
+  })
+
+  it.each([4, null])('estimates rides at a riding speed, with threshold pace %s', (pace) => {
+    const zwo = download('zwo', pace, 'VirtualRide')
+
+    expect([...zwo.matchAll(/Duration="(\d+)"/g)].map((m) => m[1])).toEqual(['120', '48', '48'])
+    // 120 + 48 + 48 seconds
+    for (const format of ['mrc', 'erg'] as const) {
+      expect(download(format, pace, 'Ride')).toMatch(/\n3\.60\t\d+\r\n\[END COURSE DATA\]$/)
+    }
   })
 
   // The export support matrix refuses pace targets for these formats before the converter
