@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { activityRecommendationUpdate, generateStructuredAnalysis } = vi.hoisted(() => ({
+const {
+  activityRecommendationUpdate,
+  activityRecommendationCreate,
+  activityRecommendationFindById,
+  generateStructuredAnalysis
+} = vi.hoisted(() => ({
   activityRecommendationUpdate: vi.fn(),
+  activityRecommendationCreate: vi.fn(),
+  activityRecommendationFindById: vi.fn(),
   generateStructuredAnalysis: vi.fn()
 }))
 
@@ -11,7 +18,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
     emailPreference: { findUnique: vi.fn() },
-    plannedWorkout: { findMany: vi.fn() },
+    plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
@@ -23,7 +30,8 @@ vi.mock('../../../server/utils/db', () => ({
 vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
   activityRecommendationRepository: {
     update: activityRecommendationUpdate,
-    findById: vi.fn()
+    create: activityRecommendationCreate,
+    findById: activityRecommendationFindById
   }
 }))
 
@@ -168,6 +176,54 @@ describe('recommendTodayActivityTask', () => {
     expect(activityRecommendationUpdate).toHaveBeenCalledWith('rec-1', 'user-1', {
       status: 'FAILED',
       reasoning: 'Gemini unavailable'
+    })
+  })
+
+  describe.each([
+    ['update', 'rec-1', activityRecommendationUpdate, 2],
+    ['create', undefined, activityRecommendationCreate, 0]
+  ])('planned workout link on the %s path (CW-1062)', (_path, recommendationId, save, arg) => {
+    async function saveWith(stillExists: boolean) {
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'planned-1', date: new Date('2026-03-10T00:00:00.000Z'), title: 'Endurance' }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(
+        stillExists ? ({ id: 'planned-1' } as any) : null
+      )
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'proceed',
+        confidence: 0.9,
+        reasoning: 'Fresh'
+      })
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1' })
+      save.mockResolvedValue({ id: 'rec-1' })
+
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId
+      })
+
+      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
+        where: { id: 'planned-1', userId: 'user-1' },
+        select: { id: true }
+      })
+      expect(save).toHaveBeenCalledTimes(1)
+      return save.mock.calls[0]![arg]
+    }
+
+    it('saves without a link when the planned workout is gone', async () => {
+      const data = await saveWith(false)
+      expect(data.status).toBe('COMPLETED')
+      expect(data.plannedWorkout).toBeUndefined()
+    })
+
+    it('keeps the link when the planned workout still exists', async () => {
+      const data = await saveWith(true)
+      expect(data.plannedWorkout).toEqual({ connect: { id: 'planned-1' } })
     })
   })
 })
