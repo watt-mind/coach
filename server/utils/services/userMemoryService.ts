@@ -440,19 +440,18 @@ class UserMemoryService {
           .slice(0, PROMPT_ROOM_LIMIT)
       : []
 
-    if (globalMemories.length > 0 || roomMemories.length > 0) {
-      const usedAt = new Date()
-      await prisma.userMemory.updateMany({
-        where: {
-          id: {
-            in: [...globalMemories, ...roomMemories].map((memory) => memory.id)
-          }
-        },
-        data: {
-          lastUsedAt: usedAt
-        }
-      })
-    }
+    // updatedAt marks when a fact was last written and drives TEMPORARY expiry,
+    // so it is passed back unchanged to stop Prisma advancing it on usage. The
+    // filter on it keeps a concurrent edit from being rolled back.
+    const usedAt = new Date()
+    await Promise.all(
+      [...globalMemories, ...roomMemories].map(({ id, updatedAt }) =>
+        prisma.userMemory.updateMany({
+          where: { id, updatedAt },
+          data: { lastUsedAt: usedAt, updatedAt }
+        })
+      )
+    )
 
     return {
       globalBlock: globalMemories.length

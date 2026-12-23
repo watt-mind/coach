@@ -120,4 +120,42 @@ describe('userMemoryService prompt composition', () => {
     expect(result.roomBlock).toContain('This chat is focused on marathon tapering.')
     expect(prismaMocks.userMemoryUpdateMany).toHaveBeenCalled()
   })
+
+  it('expires a TEMPORARY memory that is used daily but never reconfirmed (CW-1018)', async () => {
+    const start = new Date('2026-03-01T08:00:00Z')
+    const row = {
+      id: 'temp_1',
+      category: 'TEMPORARY',
+      content: 'Legs are sore this week.',
+      confidence: 0.9,
+      pinned: false,
+      updatedAt: start,
+      lastConfirmedAt: null,
+      lastUsedAt: null as Date | null
+    }
+    prismaMocks.userMemoryFindMany.mockImplementation(async () => [{ ...row }])
+    // Like Prisma's @updatedAt: every write advances it unless a value is given.
+    prismaMocks.userMemoryUpdateMany.mockImplementation(async ({ data }: any) => {
+      Object.assign(row, { updatedAt: new Date() }, data)
+      return { count: 1 }
+    })
+
+    vi.useFakeTimers()
+    try {
+      const included: boolean[] = []
+      for (let day = 1; day <= 31; day++) {
+        vi.setSystemTime(start.getTime() + day * 24 * 60 * 60 * 1000)
+        const { globalBlock } = await userMemoryService.composePromptMemoryBlock({
+          userId: 'user_1'
+        })
+        included.push(globalBlock.includes(row.content))
+      }
+
+      expect(included).toEqual([...Array(30).fill(true), false])
+      expect(row.lastUsedAt).toEqual(new Date('2026-03-31T08:00:00Z'))
+      expect(row.updatedAt).toEqual(start)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
