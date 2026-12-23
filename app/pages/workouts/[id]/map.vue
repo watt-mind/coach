@@ -512,7 +512,7 @@
                   >{{ workout.streams.heartrate[hoverIndex] }} bpm</span
                 >
                 <span v-if="workout.streams.altitude">
-                  | {{ Math.round(workout.streams.altitude[hoverIndex]) }}m</span
+                  | {{ formatElevation(workout.streams.altitude[hoverIndex]) }}</span
                 >
               </div>
             </div>
@@ -599,7 +599,7 @@
                     :datasets="
                       selectedStreams.map((key) => ({
                         label: getStreamMetadata(key).label,
-                        data: zoomedStreams[key],
+                        data: displayStreams[key],
                         color: getStreamMetadata(key).color,
                         unit: getStreamMetadata(key).unit
                       }))
@@ -667,7 +667,7 @@
                       <client-only>
                         <StreamChart
                           :label="getStreamMetadata(streamObject.value).label"
-                          :data-points="zoomedStreams[streamObject.value]"
+                          :data-points="displayStreams[streamObject.value]"
                           :labels="zoomedStreams.time"
                           :color="getStreamMetadata(streamObject.value).color"
                           :y-axis-label="getStreamMetadata(streamObject.value).unit"
@@ -704,6 +704,7 @@
     formatElevation as formatElev,
     formatPace as formatPaceShared
   } from '~/utils/metrics'
+  import { localizeStream } from '~/utils/display-units'
 
   import { ref, computed, watch, toRaw, nextTick } from 'vue'
   import draggable from 'vuedraggable'
@@ -800,6 +801,16 @@
 
     return filtered
   })
+
+  /** The plotted streams, with heights and distances in the athlete's units. */
+  const displayStreams = computed<Record<string, any>>(() =>
+    Object.fromEntries(
+      Object.entries(zoomedStreams.value || {}).map(([key, data]) => [
+        key,
+        localizeStream(key, data, '', userStore.profile?.distanceUnits).data
+      ])
+    )
+  )
 
   const activeHighlightRange = computed(() => hoverSplitRange.value || selectedSegmentRange.value)
 
@@ -958,7 +969,9 @@
   }
 
   function getStreamMetadata(key: string) {
-    return getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const metadata = getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
+    return { ...metadata, unit }
   }
 
   const availableStreamOptions = computed(() => {

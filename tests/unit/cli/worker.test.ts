@@ -201,7 +201,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { a: 1 },
         headers: null,
         query: null,
-        error: null
+        secretStatus: null
       }
     ])
 
@@ -270,7 +270,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { x: 1 },
         headers: { h: 1 },
         query: { q: 1 },
-        error: null
+        secretStatus: null
       })
     ).toEqual({
       queueJobName: 'intervals-webhook-bulk',
@@ -294,7 +294,7 @@ describe('Webhook poller atomic claim', () => {
         payload: null,
         headers: null,
         query: null,
-        error: 'SECRET_MATCHED'
+        secretStatus: 'SECRET_MATCHED'
       })
     ).toEqual({
       queueJobName: 'oauth-webhook',
@@ -318,7 +318,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { type: 'email.delivered', data: { id: 'e1' }, created_at: '2026-01-01' },
         headers: null,
         query: null,
-        error: null
+        secretStatus: null
       })
     ).toEqual({
       queueJobName: 'resend-webhook',
@@ -409,7 +409,7 @@ describe('Webhook poller batch drain', () => {
       payload: { i },
       headers: null,
       query: null,
-      error: null
+      secretStatus: null
     }))
   }
 
@@ -503,7 +503,7 @@ describe('Polar webhook job', () => {
       payload,
       headers: null,
       query: null,
-      error: null
+      secretStatus: null
     })
     return processPolarWebhookJob({ id: 'job-1', data: jobData })
   }

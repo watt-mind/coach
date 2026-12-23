@@ -117,7 +117,9 @@
           class="flex items-center gap-1"
           :class="percentDiff >= 0 ? 'text-emerald-500' : 'text-amber-500'"
         >
-          <span class="text-gray-500 uppercase tracking-wider hidden sm:inline">Delta:</span>
+          <span class="text-gray-500 uppercase tracking-wider hidden sm:inline"
+            >{{ t('monthly_comparison_delta') }}:</span
+          >
           <UIcon :name="diffIcon" class="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span>{{ Math.abs(percentDiff).toFixed(1) }}%</span>
         </div>
@@ -241,10 +243,10 @@
   const metricOptions = computed(() => {
     const all = [
       { label: 'TSS', value: 'tss' },
-      { label: 'Duration', value: 'duration' },
-      { label: 'Distance', value: 'distance' },
-      { label: 'Elevation', value: 'elevation' },
-      { label: 'Count', value: 'count' }
+      { label: t.value('monthly_comparison_metric_duration'), value: 'duration' },
+      { label: t.value('monthly_comparison_metric_distance'), value: 'distance' },
+      { label: t.value('monthly_comparison_metric_elevation'), value: 'elevation' },
+      { label: t.value('monthly_comparison_metric_count'), value: 'count' }
     ]
 
     if (isNonDistanceSport.value) {
@@ -253,10 +255,10 @@
     return all
   })
 
-  const viewModeOptions = [
-    { label: 'Cumulative', value: 'cumulative' },
-    { label: 'Daily', value: 'daily' }
-  ]
+  const viewModeOptions = computed(() => [
+    { label: t.value('monthly_comparison_cumulative'), value: 'cumulative' },
+    { label: t.value('monthly_comparison_daily'), value: 'daily' }
+  ])
 
   // Fetch available sports for the selector (non-blocking)
   const { data: sportsData } = (useFetch as any)('/api/workouts/sports', {
@@ -272,7 +274,7 @@
   }
 
   const sportOptions = computed(() => {
-    const options = [{ label: 'All Sports', value: 'all' }]
+    const options = [{ label: t.value('monthly_comparison_all_sports'), value: 'all' }]
     if (sportsData.value && Array.isArray(sportsData.value)) {
       sportsData.value.forEach((sport: string) => {
         options.push({ label: formatSportLabel(sport), value: sport })
@@ -310,8 +312,16 @@
   })
 
   // Computed values for display
-  const currentMonthName = computed(() => data.value?.currentMonth?.name || 'Current')
-  const lastMonthName = computed(() => data.value?.lastMonth?.name || 'Last Month')
+  // The API names the months in English, so format them here.
+  const { getUserLocalDate } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const monthName = (monthsAgo: number) => {
+    const date = getUserLocalDate()
+    date.setUTCMonth(date.getUTCMonth() - monthsAgo, 1)
+    return formatLocalizedDate(date, { month: 'long', timeZone: 'UTC' })
+  }
+  const currentMonthName = computed(() => monthName(0))
+  const lastMonthName = computed(() => monthName(1))
   const todayDay = computed(() => data.value?.todayDay || 1)
 
   // The API sends distance in kilometers and elevation in meters.
@@ -417,7 +427,7 @@
       })
 
       datasets.push({
-        label: 'Projected',
+        label: t.value('monthly_comparison_projected'),
         data: projectionData,
         borderColor: primaryColor,
         borderWidth: 2,
@@ -459,7 +469,7 @@
       })
 
       datasets.push({
-        label: 'Planned',
+        label: t.value('monthly_comparison_planned'),
         data: plannedData,
         borderColor: theme.colors.value.info,
         borderWidth: 2,
@@ -476,7 +486,9 @@
     const targetValue = metricValue(settings.targets)
     if (targetValue && isCumulative) {
       datasets.push({
-        label: `Goal (${formatValue(targetValue)}${unitLabel.value})`,
+        label: t.value('monthly_comparison_goal', {
+          value: `${formatValue(targetValue)}${unitLabel.value}`
+        }),
         data: labels.map(() => targetValue),
         borderColor: theme.isDark.value ? '#fbbf24' : '#d97706', // amber
         borderWidth: 1,
@@ -518,7 +530,7 @@
         padding: 12,
         usePointStyle: true,
         callbacks: {
-          title: (context: any) => `Day ${context[0].label}`,
+          title: (context: any) => t.value('monthly_comparison_day', { day: context[0].label }),
           label: (context: any) => {
             const val = context.parsed.y
             if (val === null) return ''

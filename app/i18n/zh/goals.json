@@ -1,18 +1,22 @@
 {
   "consistency_sub": "养成持久的习惯。",
   "consistency_title": "一致性",
+  "consistency_example": "每周骑行 5 天",
   "cta": "开始跟踪目标",
   "description": "无论是登上领奖台、达到功率目标还是减肥，沃茨教练都能通过个性化的适应性指导，帮助你保持正轨。",
   "event_badge": "截止日期：10月12日",
+  "event_example": "Gran Fondo New York",
   "event_priority": "高优先级",
   "event_sub": "通过周期性训练，在比赛日达到最佳状态。",
   "event_title": "活动准备",
   "headline": "设定目标，全力以赴。不要只是训练，要带着目标去训练。",
   "label": "目标",
   "perf_badge": "目标功率：300瓦",
+  "perf_example": "将 FTP 提升到 300W",
   "perf_sub": "结构化间隔以提高阈值。",
   "perf_title": "表现",
   "weight_badge": "还剩2.5公斤",
+  "weight_example": "达到 70 公斤比赛体重",
   "weight_sub": "能量目标会根据训练负荷而调整，而不仅仅是卡路里消耗。",
   "weight_title": "重量"
 }

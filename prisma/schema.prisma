@@ -2051,16 +2051,21 @@ model SupportMessage {
 }
 
 model WebhookLog {
-  id          String    @id @default(uuid())
-  provider    String
-  eventType   String?
-  payload     Json?
-  headers     Json?
-  query       Json?
-  status      String    @default("PENDING")
-  error       String?
-  processedAt DateTime?
-  createdAt   DateTime  @default(now())
+  id           String    @id @default(uuid())
+  provider     String
+  eventType    String?
+  payload      Json?
+  headers      Json?
+  query        Json?
+  status       String    @default("PENDING")
+  /// Failure message. Null unless something went wrong.
+  error        String?
+  /// Outcome note of a row that did not fail (what was done, or why it was ignored).
+  message      String?
+  /// Secret check of a generic OAuth webhook: SECRET_MATCHED, SECRET_MISMATCH or NO_SECRET_PROVIDED.
+  secretStatus String?
+  processedAt  DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([provider, eventType])
   @@index([createdAt])

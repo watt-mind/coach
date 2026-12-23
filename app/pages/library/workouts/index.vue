@@ -412,6 +412,18 @@
                         {{ template.usageCount || 0 }} uses
                       </div>
                     </div>
+
+                    <UButton
+                      size="xs"
+                      color="primary"
+                      variant="soft"
+                      icon="i-heroicons-plus"
+                      class="h-7 w-7 shrink-0 rounded-full"
+                      :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
+                      :aria-label="t('library_use_session')"
+                      :title="t('library_use_session')"
+                      @click.stop="openUseSession(template)"
+                    />
                   </div>
                 </template>
               </UCard>
@@ -527,6 +539,18 @@
                             {{ Math.round(template.tss) }} TSS
                           </div>
                         </div>
+
+                        <UButton
+                          size="xs"
+                          color="primary"
+                          variant="soft"
+                          icon="i-heroicons-plus"
+                          class="h-7 w-7 shrink-0 rounded-full"
+                          :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
+                          :aria-label="t('library_use_session')"
+                          :title="t('library_use_session')"
+                          @click.stop="openUseSession(template)"
+                        />
                       </div>
                     </template>
                   </UCard>
@@ -555,6 +579,45 @@
           @save="onTemplateSaved"
           @cancel="isEditorOpen = false"
         />
+      </div>
+    </template>
+  </UModal>
+
+  <UModal
+    v-model:open="isUseSessionModalOpen"
+    :title="t('library_use_session')"
+    :description="useSessionDescription"
+  >
+    <template #body>
+      <div class="p-4">
+        <UFormField :label="t('library_use_session_date')">
+          <UInput v-model="useSessionDate" type="date" />
+        </UFormField>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-3">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          @click="
+            () => {
+              isUseSessionModalOpen = false
+            }
+          "
+          >{{ t('library_cancel') }}</UButton
+        >
+        <UButton
+          color="primary"
+          :loading="schedulingSession"
+          :disabled="!useSessionDate"
+          @click="
+            () => {
+              void scheduleSession()
+            }
+          "
+          >{{ t('library_use_session_confirm') }}</UButton
+        >
       </div>
     </template>
   </UModal>
@@ -739,6 +802,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
@@ -779,6 +843,63 @@
   const selectedDuration = ref('all')
   const sortBy = ref('updated')
   const toast = useToast()
+  const { t } = useTranslate('common')
+  const coachingStore = useCoachingStore()
+  const { getUserLocalDate } = useFormat()
+
+  const isUseSessionModalOpen = ref(false)
+  const sessionTemplate = ref<any>(null)
+  const useSessionDate = ref('')
+  const schedulingSession = ref(false)
+  // The calendar written to is the signed-in one, which is the athlete's while acting as them.
+  const useSessionDescription = computed(() => {
+    const name = sessionTemplate.value?.title || ''
+    return coachingStore.isCoachingMode
+      ? t.value('library_use_session_athlete_description', {
+          name,
+          athlete: coachingStore.actingAsUserName || ''
+        })
+      : t.value('library_use_session_description', { name })
+  })
+
+  function openUseSession(template: any) {
+    sessionTemplate.value = template
+    useSessionDate.value = getUserLocalDate().toISOString().split('T')[0]!
+    isUseSessionModalOpen.value = true
+  }
+
+  async function scheduleSession() {
+    const template = sessionTemplate.value
+    if (!template || !useSessionDate.value || schedulingSession.value) return
+
+    schedulingSession.value = true
+    try {
+      await $fetch<any, string & {}>('/api/planned-workouts', {
+        method: 'POST',
+        body: {
+          date: useSessionDate.value,
+          title: template.title,
+          description: template.description,
+          type: template.type,
+          category: template.category,
+          durationSec: template.durationSec,
+          tss: template.tss,
+          workIntensity: template.workIntensity,
+          structuredWorkout: template.structuredWorkout
+        }
+      })
+      isUseSessionModalOpen.value = false
+      toast.add({ title: t.value('library_use_session_done'), color: 'success' })
+    } catch (error: any) {
+      toast.add({
+        title: t.value('library_use_session_failed'),
+        description: error?.data?.message,
+        color: 'error'
+      })
+    } finally {
+      schedulingSession.value = false
+    }
+  }
 
   const isEditorOpen = ref(false)
   const isDeleteModalOpen = ref(false)

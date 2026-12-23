@@ -139,9 +139,18 @@
                 class="flex items-center gap-3 border-l border-gray-300 dark:border-gray-700 pl-4 ml-1"
               >
                 <div class="flex items-center gap-1">
-                  <div class="w-1.5 h-1.5 rounded-full bg-blue-500" title="State 1: Eco" />
-                  <div class="w-1.5 h-1.5 rounded-full bg-orange-500" title="State 2: Steady" />
-                  <div class="w-1.5 h-1.5 rounded-full bg-red-500" title="State 3: Performance" />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-blue-500"
+                    :title="t('page_fuel_state_eco')"
+                  />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                    :title="t('page_fuel_state_steady')"
+                  />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-red-500"
+                    :title="t('page_fuel_state_performance')"
+                  />
                 </div>
                 <span>{{ tl('fuel_states') }}</span>
               </div>
@@ -175,7 +184,7 @@
                 trailing-icon="i-heroicons-chevron-down"
                 size="sm"
                 class="font-black uppercase tracking-widest text-[10px]"
-                aria-label="Toggle columns"
+                :aria-label="t('page_toggle_columns')"
                 :disabled="columnMenuItems.length === 0"
               />
             </UDropdownMenu>
@@ -194,7 +203,7 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Library</span>
+              <span class="hidden sm:inline">{{ t('page_library') }}</span>
             </UButton>
 
             <UButton
@@ -370,13 +379,13 @@
                         class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 font-bold text-gray-400 text-right mb-1"
                       >
                         <span />
-                        <span>Plan</span>
-                        <span>Act</span>
+                        <span>{{ t('page_summary_plan') }}</span>
+                        <span>{{ t('page_summary_actual') }}</span>
                       </div>
 
                       <!-- Time -->
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
-                        <span class="text-gray-500">Time:</span>
+                        <span class="text-gray-500">{{ t('page_summary_time') }}</span>
                         <span class="font-bold text-gray-400 text-right">{{
                           formatDuration(summary.duration + summary.plannedDuration)
                         }}</span>
@@ -387,7 +396,7 @@
 
                       <!-- Distance -->
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
-                        <span class="text-gray-500">Dist:</span>
+                        <span class="text-gray-500">{{ t('page_summary_distance') }}</span>
                         <span class="font-bold text-gray-400 text-right">{{
                           formatWeekDistance(summary.distance + summary.plannedDistance)
                         }}</span>
@@ -413,13 +422,13 @@
                         class="pt-1 mt-1 border-t border-gray-200 dark:border-gray-700"
                       >
                         <div class="flex items-center justify-between text-[10px]">
-                          <span class="text-gray-500">Fitness:</span>
+                          <span class="text-gray-500">{{ t('page_summary_fitness') }}</span>
                           <span class="font-bold text-blue-600">{{
                             Math.round(summary.ctl!)
                           }}</span>
                         </div>
                         <div class="flex items-center justify-between text-[10px]">
-                          <span class="text-gray-500">Form:</span>
+                          <span class="text-gray-500">{{ t('page_summary_form') }}</span>
                           <UTooltip :text="getFormStatusTooltip(summary.tsb)">
                             <span class="font-bold" :class="getTSBColor(summary.tsb!)">
                               {{ Math.round(summary.tsb!) }}
@@ -498,7 +507,9 @@
                           : ''
                       "
                     >
-                      Week {{ week[0] ? getWeekNumber(week[0].date) : '' }}</span
+                      {{
+                        t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
+                      }}</span
                     >
                     <div class="flex items-center gap-3 text-[10px]">
                       <span>{{
@@ -535,7 +546,7 @@
                     >
                       <div class="w-12 text-center shrink-0 pt-1">
                         <div class="text-[10px] uppercase text-gray-500">
-                          {{ formatDateUTC(day.date, 'EEE') }}
+                          {{ formatLocalizedDate(day.date, { weekday: 'short', timeZone: 'UTC' }) }}
                         </div>
                         <div
                           class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-bold mt-0.5"
@@ -704,7 +715,7 @@
                           "
                           class="p-2 rounded-lg border border-dashed border-primary-300/70 text-[11px] text-primary-600 dark:text-primary-400"
                         >
-                          Drop workout here
+                          {{ t('page_drop_workout') }}
                         </div>
                       </div>
                     </div>
@@ -725,7 +736,7 @@
                 :columns="availableColumns"
                 :loading="status === 'pending'"
                 class="flex-1 w-full"
-                empty="No activities found for this month"
+                :empty="t('page_empty_month')"
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
@@ -910,7 +921,7 @@
 
                 <template #commute-cell="{ row }">
                   <UBadge v-if="row.original.commute" color="info" variant="subtle" size="xs">
-                    Commute
+                    {{ t('page_commute') }}
                   </UBadge>
                   <span v-else class="text-gray-400">-</span>
                 </template>
@@ -937,7 +948,11 @@
                     variant="subtle"
                     size="xs"
                   >
-                    {{ row.original.source === 'completed' ? 'Completed' : 'Planned' }}
+                    {{
+                      row.original.source === 'completed'
+                        ? t('page_source_completed')
+                        : t('page_source_planned')
+                    }}
                   </UBadge>
                 </template>
 
@@ -1007,18 +1022,16 @@
 
   <UModal
     v-model:open="showMergeModal"
-    title="Merge Workouts?"
-    description="This action cannot be undone."
+    :title="t('page_merge_title')"
+    :description="t('page_merge_description')"
     :prevent-close="isMerging"
   >
     <template #body>
       <p class="text-gray-700 dark:text-gray-300">
-        Do you want to merge <strong>{{ mergeSource?.title }}</strong> into
-        <strong>{{ mergeTarget?.title }}</strong>?
+        {{ t('page_merge_confirm', { source: mergeSource?.title, target: mergeTarget?.title }) }}
       </p>
       <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-        The dragged workout will be marked as a duplicate, and the target workout will be kept as
-        the primary version.
+        {{ t('page_merge_note') }}
       </p>
     </template>
 
@@ -1033,7 +1046,7 @@
               showMergeModal = false
             }
           "
-          >Cancel</UButton
+          >{{ t('page_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -1043,7 +1056,7 @@
               void confirmMerge()
             }
           "
-          >Merge</UButton
+          >{{ t('page_merge_submit') }}</UButton
         >
       </div>
     </template>
@@ -1051,14 +1064,15 @@
 
   <UModal
     v-model:open="showLinkModal"
-    title="Link Workouts?"
-    description="This will mark the planned workout as completed by this activity."
+    :title="t('page_link_title')"
+    :description="t('page_link_description')"
     :prevent-close="isLinking"
   >
     <template #body>
       <p class="text-gray-700 dark:text-gray-300">
-        Do you want to link the planned workout <strong>{{ linkPlanned?.title }}</strong> to the
-        completed activity <strong>{{ linkCompleted?.title }}</strong>?
+        {{
+          t('page_link_confirm', { planned: linkPlanned?.title, completed: linkCompleted?.title })
+        }}
       </p>
     </template>
 
@@ -1073,7 +1087,7 @@
               showLinkModal = false
             }
           "
-          >Cancel</UButton
+          >{{ t('page_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -1083,7 +1097,7 @@
               void confirmLink()
             }
           "
-          >Link</UButton
+          >{{ t('page_link_submit') }}</UButton
         >
       </div>
     </template>
@@ -1092,8 +1106,8 @@
   <UModal
     v-if="showMatcherModal"
     v-model:open="showMatcherModal"
-    title="Link Workouts"
-    description="Manually match completed activities with planned workouts."
+    :title="t('page_matcher_title')"
+    :description="t('page_matcher_description')"
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
@@ -1133,14 +1147,14 @@
 
   <UModal
     v-model:open="showTemplateCalendarPicker"
-    title="Schedule Workout"
-    description="Choose the day you want to place this library item on your calendar."
+    :title="t('page_schedule_title')"
+    :description="t('page_schedule_description')"
   >
     <template #body>
       <div class="space-y-4 p-4">
         <div v-if="calendarPickerTemplate" class="rounded-xl border border-default/80 px-3 py-2.5">
           <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-            Library Item
+            {{ t('page_library_item') }}
           </div>
           <div class="mt-1 text-sm font-semibold text-highlighted">
             {{ calendarPickerTemplate.title }}
@@ -1164,7 +1178,7 @@
             }
           "
         >
-          Cancel
+          {{ t('page_cancel') }}
         </UButton>
         <UButton
           color="primary"
@@ -1175,7 +1189,7 @@
             }
           "
         >
-          Add to day
+          {{ t('page_add_to_day') }}
         </UButton>
       </div>
     </template>
@@ -1216,6 +1230,7 @@
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     middleware: 'auth',
@@ -1787,7 +1802,9 @@
     return map
   })
 
-  const currentMonthLabel = computed(() => formatDateUTC(currentDate.value, 'MMMM yyyy'))
+  const currentMonthLabel = computed(() =>
+    formatLocalizedDate(currentDate.value, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  )
 
   const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
@@ -1893,22 +1910,22 @@
 
   function getFormStatusText(tsb: number | null): string {
     if (tsb === null) return ''
-    if (tsb > 25) return 'No Fitness'
-    if (tsb > 5) return 'Peak Form'
-    if (tsb > -10) return 'Maintenance'
-    if (tsb > -25) return 'Building'
-    if (tsb > -40) return 'Caution'
-    return 'Overreaching'
+    if (tsb > 25) return t.value('page_form_no_fitness')
+    if (tsb > 5) return t.value('page_form_peak')
+    if (tsb > -10) return t.value('page_form_maintenance')
+    if (tsb > -25) return t.value('page_form_building')
+    if (tsb > -40) return t.value('page_form_caution')
+    return t.value('page_form_overreaching')
   }
 
   function getFormStatusTooltip(tsb: number | null): string {
     if (tsb === null) return ''
-    if (tsb > 25) return 'Resting too long - fitness declining'
-    if (tsb > 5) return 'Fresh and ready to race - peak performance zone'
-    if (tsb > -10) return 'Neutral zone - maintaining fitness'
-    if (tsb > -25) return 'Optimal training zone - building fitness'
-    if (tsb > -40) return 'High fatigue - injury risk increasing'
-    return 'Severe fatigue - rest needed immediately'
+    if (tsb > 25) return t.value('page_form_no_fitness_tooltip')
+    if (tsb > 5) return t.value('page_form_peak_tooltip')
+    if (tsb > -10) return t.value('page_form_maintenance_tooltip')
+    if (tsb > -25) return t.value('page_form_building_tooltip')
+    if (tsb > -40) return t.value('page_form_caution_tooltip')
+    return t.value('page_form_overreaching_tooltip')
   }
 
   function formatDuration(seconds: number): string {
@@ -2018,8 +2035,8 @@
     } catch (error) {
       console.error('Error fetching calendar note:', error)
       toast.add({
-        title: 'Failed to load calendar note',
-        description: 'Please try again.',
+        title: t.value('page_toast_note_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2035,8 +2052,8 @@
     } catch (error) {
       console.error('Error fetching planned workout:', error)
       toast.add({
-        title: 'Failed to load planned workout',
-        description: 'Please try again.',
+        title: t.value('page_toast_planned_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2050,8 +2067,8 @@
     } catch (error) {
       console.error('Error fetching workout:', error)
       toast.add({
-        title: 'Failed to load workout',
-        description: 'Please try again.',
+        title: t.value('page_toast_workout_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2136,16 +2153,16 @@
 
       const toast = useToast()
       toast.add({
-        title: 'Workouts linked',
-        description: 'The workout has been successfully linked to the planned activity.',
+        title: t.value('page_toast_linked_title'),
+        description: t.value('page_toast_linked_description'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Link failed:', error)
       const toast = useToast()
       toast.add({
-        title: 'Link failed',
-        description: error.data?.message || 'Could not link workouts.',
+        title: t.value('page_toast_link_failed_title'),
+        description: error.data?.message || t.value('page_toast_link_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2175,16 +2192,16 @@
 
       const toast = useToast()
       toast.add({
-        title: 'Workouts merged',
-        description: 'The workouts have been successfully merged.',
+        title: t.value('page_toast_merged_title'),
+        description: t.value('page_toast_merged_description'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Merge failed:', error)
       const toast = useToast()
       toast.add({
-        title: 'Merge failed',
-        description: error.data?.message || 'Could not merge workouts.',
+        title: t.value('page_toast_merge_failed_title'),
+        description: error.data?.message || t.value('page_toast_merge_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2213,15 +2230,15 @@
       await refresh()
 
       toast.add({
-        title: 'Workout Rescheduled',
-        description: `Workout moved to ${formatDateUTC(date, 'MMM do')}.`,
+        title: t.value('page_toast_rescheduled_title'),
+        description: t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Reschedule failed:', error)
       toast.add({
-        title: 'Reschedule Failed',
-        description: error.data?.message || 'Could not move workout.',
+        title: t.value('page_toast_reschedule_failed_title'),
+        description: error.data?.message || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
     }
@@ -2265,18 +2282,18 @@
       }
 
       toast.add({
-        title: 'Saved to Library',
+        title: t.value('page_toast_saved_title'),
         description:
           activity.source === 'planned'
-            ? 'Planned workout captured as a reusable blueprint.'
-            : 'Workout captured in your library.',
+            ? t.value('page_toast_saved_planned')
+            : t.value('page_toast_saved_workout'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Save to library failed:', error)
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Failed to save to library',
+        title: t.value('page_toast_save_failed_title'),
+        description: error.data?.message || t.value('page_toast_save_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2329,15 +2346,18 @@
       }
 
       toast.add({
-        title: 'Workout Scheduled',
-        description: `"${template.title}" added to ${formatDateUTC(date, 'MMM do')}.`,
+        title: t.value('page_toast_scheduled_title'),
+        description: t.value('page_toast_scheduled_description', {
+          title: template.title,
+          date: formatDayMonth(date)
+        }),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Schedule template failed:', error)
       toast.add({
-        title: 'Scheduling Failed',
-        description: error.data?.message || 'Could not schedule workout from library.',
+        title: t.value('page_toast_schedule_failed_title'),
+        description: error.data?.message || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
     }
@@ -2419,8 +2439,13 @@
       targets.push({
         label:
           index === 0
-            ? `Add to ${formatDateUTC(nextDate, 'MMM d')}`
-            : formatDateUTC(nextDate, 'EEE, MMM d'),
+            ? t.value('page_add_to_date', { date: formatDayMonth(nextDate) })
+            : formatLocalizedDate(nextDate, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                timeZone: 'UTC'
+              }),
         date: dateKey
       })
     }
@@ -2433,7 +2458,7 @@
       const plannedDay = formatDateUTC(plannedDate, 'yyyy-MM-dd')
       if (!seenDates.has(plannedDay)) {
         targets.unshift({
-          label: `Add to workout day (${formatDateUTC(plannedDate, 'MMM d')})`,
+          label: t.value('page_add_to_workout_day', { date: formatDayMonth(plannedDate) }),
           date: plannedDay
         })
       }
@@ -2642,14 +2667,34 @@
     return result
   })
 
+  function formatDayMonth(date: string | Date) {
+    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  }
+
+  function formatListDay(date: string | Date) {
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
+
   function formatDateForList(dateStr: string) {
-    return formatDateTime(dateStr, 'MMM dd, yyyy h:mm a')
+    return formatLocalizedDate(dateStr, {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (activity.source === 'goal') return formatDateUTC(activity.date, 'MMM dd, yyyy')
+    if (activity.source === 'goal') return formatListDay(activity.date)
     if (activity.source === 'planned') {
-      const dateLabel = formatDateUTC(activity.date, 'MMM dd, yyyy')
+      const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
       return timeLabel ? `${dateLabel} ${timeLabel}` : dateLabel
     }

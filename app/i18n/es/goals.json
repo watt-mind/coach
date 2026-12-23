@@ -1,18 +1,22 @@
 {
   "consistency_sub": "Crea hábitos que perduren.",
   "consistency_title": "Consistencia",
+  "consistency_example": "Montar en bici 5 días a la semana",
   "cta": "Comience a rastrear objetivos",
   "description": "Ya sea que se trate de un puesto en el podio, un objetivo de poder o pérdida de peso, el entrenador Watts lo mantiene encaminado con entrenamiento adaptativo personalizado.",
   "event_badge": "Fecha de entrega: 12 de octubre",
+  "event_example": "Gran Fondo New York",
   "event_priority": "Alta prioridad",
   "event_sub": "Máximo rendimiento para el día de la carrera con bloques periodizados.",
   "event_title": "Preparación del evento",
   "headline": "Establece metas. Cúmplelas. No solo entrenes. Entrena con un propósito.",
   "label": "OBJETIVOS",
   "perf_badge": "Objetivo: 300W",
+  "perf_example": "Subir el FTP a 300 W",
   "perf_sub": "Intervalos estructurados para potenciar el umbral.",
   "perf_title": "Actuación",
   "weight_badge": "-2,5 kg para llevar",
+  "weight_example": "Alcanzar 70 kg de peso de competición",
   "weight_sub": "Los objetivos de combustible se adaptan a la carga de entrenamiento, no solo a las calorías.",
   "weight_title": "Peso"
 }

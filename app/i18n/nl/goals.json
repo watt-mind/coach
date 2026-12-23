@@ -1,18 +1,22 @@
 {
   "consistency_sub": "Bouw gewoontes op die beklijven.",
   "consistency_title": "Consistentie",
+  "consistency_example": "5 dagen per week fietsen",
   "cta": "Start met doelen bijhouden",
   "description": "Of het nu gaat om een podiumplaats, een vermogensdoel of gewichtsverlies, Coach Watts houdt je op koers met gepersonaliseerde adaptieve coaching.",
   "event_badge": "Uiterlijk 12 okt",
+  "event_example": "Gran Fondo New York",
   "event_priority": "Hoge prioriteit",
   "event_sub": "Pieken voor de wedstrijddag met geperiodiseerde blokken.",
   "event_title": "Evenementvoorbereiding",
   "headline": "Stel doelen. Verpletter ze. Train niet zomaar. Train met een doel.",
   "label": "DOELEN",
   "perf_badge": "Doel: 300W",
+  "perf_example": "FTP verhogen naar 300 W",
   "perf_sub": "Gestructureerde intervallen om drempelwaarde te verhogen.",
   "perf_title": "Prestaties",
   "weight_badge": "-2,5 kg te gaan",
+  "weight_example": "70 kg wedstrijdgewicht bereiken",
   "weight_sub": "Brandstofdoelen passen zich aan de trainingsbelasting aan, niet alleen aan calorieën.",
   "weight_title": "Gewicht"
 }

@@ -180,7 +180,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">km</span>
+                    <span class="text-xs font-bold text-gray-400">{{ distanceUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -199,7 +199,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">m</span>
+                    <span class="text-xs font-bold text-gray-400">{{ elevationUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -396,6 +396,12 @@
 
 <script setup lang="ts">
   import { z } from 'zod'
+  import { convertDistance } from '~/utils/metrics'
+  import {
+    distanceInputToKm,
+    elevationInputToMeters,
+    elevationInputValue
+  } from '~/utils/display-units'
 
   const props = defineProps<{
     workout: any
@@ -407,6 +413,11 @@
   const saving = ref(false)
   const toast = useToast()
   const { formatUserDate, timezone, getUserDateFromLocal } = useFormat()
+  const { units, distanceUnit, elevationUnit } = useDistanceUnits()
+
+  function storedDistanceInput(meters: number | null | undefined) {
+    return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
+  }
 
   const schema = z.object({
     title: z.string().min(1, 'Title is required'),
@@ -498,6 +509,14 @@
   )
 
   // Initialize state from props
+  // The profile can arrive after the workout: show its values in the unit of the label.
+  watch(units, () => {
+    if (!props.workout) return
+    state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
+    state.elevationGain =
+      elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+  })
+
   watch(
     () => props.workout,
     (newWorkout) => {
@@ -505,12 +524,11 @@
         state.title = newWorkout.title || ''
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''
-        state.distanceKm = newWorkout.distanceMeters
-          ? Number((newWorkout.distanceMeters / 1000).toFixed(2))
-          : null
+        state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
         state.trainingLoad = newWorkout.tss || newWorkout.trainingLoad || null
         state.calories = newWorkout.calories || null
-        state.elevationGain = newWorkout.elevationGain || null
+        state.elevationGain =
+          elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
 
         if (newWorkout.date) {
           // Use useFormat helper to get local date and time strings
@@ -605,7 +623,13 @@
       Number(durationHours.value) * 3600 +
       Number(durationMinutes.value) * 60 +
       Number(durationSeconds.value)
-    const distanceMeters = state.distanceKm ? Math.round(state.distanceKm * 1000) : null
+    // An untouched field keeps the recorded value instead of its rounded display.
+    const storedMeters = props.workout.distanceMeters
+    const distanceMeters = !state.distanceKm
+      ? null
+      : storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
+        ? storedMeters
+        : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)
@@ -635,7 +659,11 @@
           trainingLoad: state.trainingLoad,
           tss: state.trainingLoad, // Sync both for compatibility
           calories: state.calories,
-          elevationGain: state.elevationGain,
+          elevationGain: elevationInputToMeters(
+            state.elevationGain,
+            units.value,
+            props.workout.elevationGain
+          ),
           customMetrics: customMetrics.value
         }
       })

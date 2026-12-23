@@ -207,6 +207,7 @@
 <script setup lang="ts">
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     auth: false
   })
 

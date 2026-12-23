@@ -114,7 +114,7 @@ export type ClaimedWebhookLog = {
   payload: unknown
   headers: unknown
   query: unknown
-  error: string | null
+  secretStatus: string | null
 }
 
 type WebhookClaimClient = {
@@ -145,7 +145,7 @@ export async function claimPendingWebhookLogs(
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING "id", "provider", "eventType", "payload", "headers", "query", "error"
+    RETURNING "id", "provider", "eventType", "payload", "headers", "query", "secretStatus"
   `)
   return rows ?? []
 }
@@ -235,9 +235,9 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
     headers: log.headers,
     query: log.query,
     logId: log.id,
-    // Oauth specific fields if any were stored in error or similar
+    // Oauth specific fields
     appName: log.eventType?.startsWith('oauth:') ? log.eventType.split(':')[1] : 'unknown',
-    secretMatched: log.error === 'SECRET_MATCHED'
+    secretMatched: log.secretStatus === 'SECRET_MATCHED'
   }
 
   if (provider === 'intervals-bulk' || provider === 'intervals') {

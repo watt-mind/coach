@@ -18,6 +18,7 @@
     type ScriptableContext
   } from 'chart.js'
   import { wellnessOverlayPlugin } from '~/utils/wellness-events'
+  import { localizeChartValue } from '~/utils/display-units'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
   import { useBreakpoints } from '@vueuse/core'
 
@@ -87,6 +88,8 @@
   }>()
 
   const theme = useTheme()
+  const { units: distanceUnits } = useDistanceUnits()
+  const axisTitle = (unit: string) => localizeChartValue(0, unit, distanceUnits.value).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
 
@@ -145,7 +148,7 @@
 
   function formatUnitValue(rawValue: number | null | undefined, unit = '') {
     if (rawValue === null || rawValue === undefined || Number.isNaN(rawValue)) return '—'
-    const value = Number(rawValue)
+    const { value, unit: shown } = localizeChartValue(Number(rawValue), unit, distanceUnits.value)
 
     if (unit === 'duration') {
       if (Math.abs(value) >= 3600) return `${(value / 3600).toFixed(1)}h`
@@ -153,7 +156,7 @@
       return `${Math.round(value)}s`
     }
 
-    if (unit === 'm') {
+    if (shown === 'm' && unit !== 'elevation') {
       if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(1)}km`
       return `${Math.round(value)}m`
     }
@@ -164,7 +167,7 @@
     }
 
     if (unit === '%') return `${Math.round(value)}%`
-    return `${roundValue(value)}${unit ? ' ' + unit : ''}`
+    return `${roundValue(value)}${shown ? ' ' + shown : ''}`
   }
 
   function roundValue(value: number) {
@@ -172,9 +175,10 @@
     return value.toFixed(1)
   }
 
-  function formatAxisTick(value: number | string, unit = '') {
-    const numeric = Number(value)
-    if (Number.isNaN(numeric)) return String(value)
+  function formatAxisTick(value: number | string, rawUnit = '') {
+    const raw = Number(value)
+    if (Number.isNaN(raw)) return String(value)
+    const { value: numeric, unit } = localizeChartValue(raw, rawUnit, distanceUnits.value)
 
     if (unit === 'duration') {
       if (Math.abs(numeric) >= 3600) return `${roundValue(numeric / 3600)} h`
@@ -182,7 +186,7 @@
       return `${Math.round(numeric)}s`
     }
 
-    if (unit === 'm') {
+    if (unit === 'm' && rawUnit !== 'elevation') {
       if (Math.abs(numeric) >= 1000) return `${roundValue(numeric / 1000)} km`
       return `${Math.round(numeric)} m`
     }
@@ -367,7 +371,7 @@
                   display:
                     Boolean(props.axisUnits.x) &&
                     (isScatter || isHorizontal || props.config.scales?.x?.type === 'linear'),
-                  text: props.axisUnits.x
+                  text: axisTitle(props.axisUnits.x)
                 },
                 border: { display: false }
               },
@@ -395,7 +399,7 @@
                 },
                 title: {
                   display: Boolean(props.axisUnits.y) && !isHorizontal,
-                  text: props.axisUnits.y
+                  text: axisTitle(props.axisUnits.y)
                 },
                 border: { display: false }
               },
@@ -413,7 +417,7 @@
                       },
                       title: {
                         display: Boolean(props.axisUnits.y1),
-                        text: props.axisUnits.y1
+                        text: axisTitle(props.axisUnits.y1)
                       },
                       border: { display: false }
                     }

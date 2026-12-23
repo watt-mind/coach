@@ -1,18 +1,22 @@
 {
   "consistency_sub": "定着する習慣を身につけましょう。",
   "consistency_title": "一貫性",
+  "consistency_example": "週5日ライドする",
   "cta": "目標の追跡を開始する",
   "description": "表彰台獲得、パワー目標、減量など、どんな目標でも、コーチのワッツがパーソナライズされたアダプティブコーチングであなたを軌道に乗せます。",
   "event_badge": "10月12日締め切り",
+  "event_example": "グランフォンド・ニューヨーク",
   "event_priority": "優先度が高い",
   "event_sub": "周期的なブロックでレース当日にピークを迎えます。",
   "event_title": "イベント準備",
   "headline": "目標を設定して、それを達成しましょう。ただトレーニングするのではなく、目的を持ってトレーニングしましょう。",
   "label": "目標",
   "perf_badge": "ターゲット: 300W",
+  "perf_example": "FTPを300Wに上げる",
   "perf_sub": "閾値を高めるための構造化された間隔。",
   "perf_title": "パフォーマンス",
   "weight_badge": "残り2.5kg",
+  "weight_example": "レース体重70kgに到達する",
   "weight_sub": "燃料目標は、カロリーだけでなくトレーニング負荷にも適応します。",
   "weight_title": "重さ"
 }

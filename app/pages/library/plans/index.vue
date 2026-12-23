@@ -534,9 +534,41 @@
   </UModal>
 
   <PlanShareModal v-model:open="isShareModalOpen" :plan="activePlan" @updated="refresh" />
+
+  <UModal
+    v-model:open="isDeletePlanModalOpen"
+    :title="t('library_plan_delete_title')"
+    :description="deletePlanDescription"
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-3">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          @click="
+            () => {
+              isDeletePlanModalOpen = false
+            }
+          "
+          >{{ t('library_cancel') }}</UButton
+        >
+        <UButton
+          color="error"
+          :loading="deletingPlan"
+          @click="
+            () => {
+              void deletePlan()
+            }
+          "
+          >{{ t('library_plan_delete_title') }}</UButton
+        >
+      </div>
+    </template>
+  </UModal>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
   import PlanShareModal from '~/components/plans/library/PlanShareModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -546,6 +578,7 @@
   })
 
   const toast = useToast()
+  const { t } = useTranslate('common')
   const isCoachingMode = computed(() => useCoachingStore().isCoachingMode)
   const { source: librarySource, options: librarySourceOptions } = useLibrarySource(
     'plan-library',
@@ -680,6 +713,17 @@
 
   const isShareModalOpen = ref(false)
   const activePlan = ref<any>(null)
+
+  const isDeletePlanModalOpen = ref(false)
+  const planToDelete = ref<any>(null)
+  const deletingPlan = ref(false)
+  const deletePlanDescription = computed(() => {
+    const plan = planToDelete.value
+    const params = { name: plan?.name || 'Untitled Plan' }
+    return plan?.visibility === 'PUBLIC' || plan?.visibility === 'TEAM'
+      ? t.value('library_plan_delete_shared_description', params)
+      : t.value('library_plan_delete_description', params)
+  })
 
   async function createNewPlanTemplate() {
     isCreating.value = true
@@ -834,8 +878,44 @@
           onSelect: () => openMovePlansModal([plan.id]),
           disabled: selectedTab.value !== 'my'
         }
+      ],
+      [
+        {
+          label: t.value('library_plan_delete_title'),
+          icon: 'i-heroicons-trash',
+          color: 'error',
+          onSelect: () => confirmDeletePlan(plan)
+        }
       ]
     ]
+  }
+
+  function confirmDeletePlan(plan: any) {
+    planToDelete.value = plan
+    isDeletePlanModalOpen.value = true
+  }
+
+  async function deletePlan() {
+    const id = planToDelete.value?.id
+    if (!id || deletingPlan.value) return
+
+    deletingPlan.value = true
+    try {
+      // Removes the template only: calendars and activated plans hold their own copies.
+      await $fetch<any, string & {}>(`/api/plans/${id}`, { method: 'DELETE' })
+      selectedPlanIds.value = selectedPlanIds.value.filter((selected) => selected !== id)
+      isDeletePlanModalOpen.value = false
+      toast.add({ title: t.value('library_plan_deleted'), color: 'success' })
+      await Promise.all([refresh(), refreshFolders()])
+    } catch (error: any) {
+      toast.add({
+        title: t.value('library_plan_delete_failed'),
+        description: error?.data?.message,
+        color: 'error'
+      })
+    } finally {
+      deletingPlan.value = false
+    }
   }
 
   async function sharePlan(plan: any) {

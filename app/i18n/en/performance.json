@@ -55,6 +55,7 @@
   "profile_sync": "Sync: {date}",
   "toast_generation_started_desc": "AI is generating insights for all metrics. This may take a few minutes.",
   "toast_generation_started_title": "Insights Generation Started",
+  "toast_generation_failed_title": "Generation Failed",
   "toast_insights_ready_desc": "Performance insights have been generated.",
   "toast_insights_ready_title": "Insights Ready",
   "trajectory_nutrition_title": "Fueling Trajectory",

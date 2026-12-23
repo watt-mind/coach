@@ -503,7 +503,11 @@
       },
       {
         label: isRange ? 'Segment Gain' : 'Elevation',
-        value: getVal('elevationGain', 'Elevation Gain', 'm'),
+        value: formatMeters(
+          isRange
+            ? (rangeMap['Elevation Gain'] ?? (workout as any).elevationGain)
+            : workout.elevationGain
+        ),
         icon: 'i-lucide-mountain'
       },
       {

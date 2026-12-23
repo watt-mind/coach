@@ -53,15 +53,10 @@ export default defineEventHandler(async (event) => {
   // Both worker-facing fields MUST be written in this single `create`. The
   // poller (`claimPendingWebhookLogs` in cli/worker/start.ts) atomically flips
   // PENDING -> QUEUED, and `buildWebhookJob` derives the job's `appName` from
-  // `eventType` and `secretMatched` from `error`. A row created with placeholder
+  // `eventType` and `secretMatched` from `secretStatus`. A row created with placeholder
   // values and corrected by a follow-up `update` can be claimed in between, and
   // because the claim is atomic the wrong values are permanent - nothing
   // re-reads the row afterwards. See CW-503.
-  //
-  // NOTE: `error` doubles as the secret-verification result here rather than
-  // carrying an actual error. That overloading is pre-existing and intentional
-  // for now (the worker reads `log.error === 'SECRET_MATCHED'`); giving the
-  // WebhookLog schema a dedicated column is tracked in CW-564.
   const secretStatus = secretMatched
     ? 'SECRET_MATCHED'
     : providedSecret
@@ -74,7 +69,8 @@ export default defineEventHandler(async (event) => {
       provider: `oauth-generic`,
       eventType: `oauth:${app.name}`,
       status: 'FAILED',
-      error: secretStatus
+      error: 'Invalid or missing webhook secret',
+      secretStatus
     })
     throw createError({
       statusCode: 401,
@@ -90,7 +86,7 @@ export default defineEventHandler(async (event) => {
     headers,
     query,
     status: 'PENDING',
-    error: secretStatus
+    secretStatus
   })
 
   return {

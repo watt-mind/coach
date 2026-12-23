@@ -31,6 +31,7 @@ export function useDistanceUnits() {
   }
 
   return {
+    units,
     distanceUnit,
     elevationUnit,
     distanceValue,

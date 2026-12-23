@@ -165,12 +165,4 @@
       }
     ]
   })
-
-  // Landing page is always dark — no light mode support
-  const colorMode = useColorMode()
-  const prevPreference = colorMode.preference
-  colorMode.preference = 'dark'
-  onBeforeUnmount(() => {
-    colorMode.preference = prevPreference
-  })
 </script>

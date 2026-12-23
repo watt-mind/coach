@@ -216,6 +216,14 @@
                   : 'N/A'
               }}
             </div>
+            <div v-if="selectedLog.secretStatus">
+              <span class="font-bold">Secret:</span>
+              {{ selectedLog.secretStatus }}
+            </div>
+            <div v-if="selectedLog.message">
+              <span class="font-bold">Message:</span>
+              {{ selectedLog.message }}
+            </div>
             <div v-if="selectedLog.error">
               <span class="font-bold text-red-500">Error:</span>
               <pre

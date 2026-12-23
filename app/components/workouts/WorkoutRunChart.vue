@@ -367,6 +367,7 @@
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
+  import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
 
   const props = withDefaults(
     defineProps<{
@@ -386,6 +387,8 @@
   )
 
   const emit = defineEmits(['update:steps', 'save', 'cancel', 'update:stepsTab'])
+
+  const userStore = useUserStore()
 
   const activeStepsTab = computed({
     get: () => props.stepsTab || 'view',
@@ -679,10 +682,7 @@
     if (chartPreference.value === 'pace') {
       const speedMps = intensity * refValue
       if (!speedMps) return '-'
-      const secondsPerKm = 1000 / speedMps
-      const mins = Math.floor(secondsPerKm / 60)
-      const secs = Math.round(secondsPerKm % 60)
-      return `${mins}:${secs.toString().padStart(2, '0')}`
+      return formatPace(1000 / speedMps, userStore.profile?.distanceUnits)
     }
 
     return Math.round(intensity * refValue)
@@ -1393,6 +1393,10 @@
     const meters = Number(distance || 0)
     if (!Number.isFinite(meters) || meters <= 0) return '-'
     if (meters >= 1000) {
+      const distanceUnits = userStore.profile?.distanceUnits
+      if (usesImperialDistance(distanceUnits)) {
+        return `${Number(convertDistance(meters, distanceUnits).toFixed(2))} mi`
+      }
       if (meters % 1000 === 0) return `${meters / 1000} km`
       return `${(meters / 1000).toFixed(1)} km`
     }
