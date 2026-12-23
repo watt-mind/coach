@@ -1,0 +1,67 @@
+type PlannedStepNode = Record<string, any>
+
+export interface PlannedStepRow {
+  kind: 'step'
+  step: PlannedStepNode
+  /** Number of enclosing repeats. Containers that run once do not count. */
+  depth: number
+  /** Position in the plan, such as `1-0-2`: node index, repetition, child index. */
+  path: string
+}
+
+export interface PlannedRepeatRow {
+  kind: 'repeat'
+  reps: number
+  depth: number
+}
+
+/** Repeat count of a container: whole and at least 1, whatever was stored. */
+export function plannedStepReps(node: PlannedStepNode): number {
+  const reps = Math.trunc(Number(node.reps || 1))
+  return Number.isFinite(reps) ? Math.max(1, reps) : 1
+}
+
+/** Duration of a step in seconds, or 0 for untimed steps (lap button, distance only). */
+export function plannedStepDurationSeconds(step: PlannedStepNode): number {
+  return (
+    Number(step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0) || 0
+  )
+}
+
+/**
+ * Lists the steps of a structured workout in the order they are performed. Nodes with child steps
+ * are containers: their children are repeated, and each repeat of more than one is announced by a
+ * `repeat` row. Untimed steps are included, so that callers can decide what to do with them.
+ */
+export function traversePlannedSteps(
+  nodes: unknown,
+  depth = 0,
+  parentPath = ''
+): Array<PlannedStepRow | PlannedRepeatRow> {
+  const rows: Array<PlannedStepRow | PlannedRepeatRow> = []
+  if (!Array.isArray(nodes)) return rows
+
+  for (const [index, node] of nodes.entries()) {
+    if (!node || typeof node !== 'object') continue
+    const path = `${parentPath}${index}`
+
+    if (!Array.isArray(node.steps) || node.steps.length === 0) {
+      rows.push({ kind: 'step', step: node, depth, path })
+      continue
+    }
+
+    const reps = plannedStepReps(node)
+    if (reps > 1) rows.push({ kind: 'repeat', reps, depth })
+    for (let rep = 0; rep < reps; rep++) {
+      rows.push(
+        ...traversePlannedSteps(node.steps, reps > 1 ? depth + 1 : depth, `${path}-${rep}-`)
+      )
+    }
+  }
+  return rows
+}
+
+/** Only the steps that are performed, without the rows that announce a repeat. */
+export function listExecutablePlannedSteps(nodes: unknown): PlannedStepRow[] {
+  return traversePlannedSteps(nodes).filter((row) => row.kind === 'step')
+}
