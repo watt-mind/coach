@@ -53,7 +53,11 @@ describe('sport profile deletion payload', () => {
         }
       }
     })
+    // Opening the tab also starts a navigation. Let it finish, or it can outlive
+    // the test's browser window and fail the whole run.
+    const navigated = new Promise<void>((resolve) => useRouter().afterEach(() => resolve()))
     ;(page.vm as any).setActiveTab('sports')
+    await navigated
     await flushPromises()
     const child = page.findComponent(SportSettings)
 
