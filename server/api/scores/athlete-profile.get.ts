@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
-import { attachStreamsToWorkouts } from '../../utils/repositories/workoutStreamRepository'
+import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 
 const personalBestSelect = {
   id: true,
@@ -41,17 +41,16 @@ async function ensurePersonalBestsBackfilled(userId: string) {
     }
   })
 
-  // pbDetectionService.detectPBs only reads streams.time/watts/distance off each
-  // workout (peak power + fastest-distance-segment detection) -- the mandatory
-  // baseline (time/heartrate/watts/velocity/lat/lng/hrZoneTimes/powerZoneTimes)
-  // already covers time/watts, so only `distance` needs to be requested here.
-  // This avoids pulling every per-second stream array (and JSON blob) for a
-  // user's entire workout history, which was the CW-224 slow query.
-  const workoutsWithStreams = await attachStreamsToWorkouts(workouts, { fields: ['distance'] })
+  // detectPBs reads only these series. Fetching more for a whole history is slow (CW-224).
+  const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+    workouts.map((workout) => workout.id),
+    ['time', 'watts', 'distance']
+  )
 
-  for (const workout of workoutsWithStreams) {
-    if (!workout.streams) continue
-    await pbDetectionService.detectPBs(workout, prisma)
+  for (const workout of workouts) {
+    const workoutStreams = streams.get(workout.id)
+    if (!workoutStreams) continue
+    await pbDetectionService.detectPBs({ ...workout, streams: workoutStreams }, prisma)
   }
 
   await prisma.user.update({

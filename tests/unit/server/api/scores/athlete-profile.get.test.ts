@@ -46,15 +46,12 @@ vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamsToWorkouts: vi.fn(async (workouts) =>
-    workouts.map((workout: any) => ({
-      ...workout,
-      streams: {
-        time: [0, 1180],
-        distance: [0, 5000]
-      }
-    }))
-  )
+  workoutStreamRepository: {
+    findSeriesByWorkoutIds: vi.fn(
+      async (ids: string[]) =>
+        new Map(ids.map((id) => [id, { time: [0, 1180], watts: null, distance: [0, 5000] }]))
+    )
+  }
 }))
 
 const getHandler = async () => {
