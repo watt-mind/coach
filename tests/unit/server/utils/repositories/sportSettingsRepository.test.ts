@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { prisma } from '../../../../../server/utils/db'
-import { calculateHrZones, calculatePowerZones } from '../../../../../server/utils/zones'
+import {
+  buildHrZonesFromThreshold,
+  buildPowerZonesFromFtp
+} from '../../../../../shared/sport-zones'
+import {
+  calculateHrZones,
+  calculatePowerZones,
+  calculateProfileHrZones
+} from '../../../../../server/utils/zones'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -314,6 +322,34 @@ describe('sportSettingsRepository', () => {
       const existing = { lthr: 160, maxHr: 185, hrZones: calculateHrZones(160, 185) }
 
       expect((await save(existing, { lthr: 165 })).hrZones).toEqual(calculateHrZones(165, 185))
+    })
+
+    it('rebuilds zones calculated on the settings page in the same model', async () => {
+      const existing = {
+        ftp: 250,
+        lthr: 160,
+        maxHr: 185,
+        powerZones: buildPowerZonesFromFtp(250),
+        hrZones: buildHrZonesFromThreshold(160, 185)
+      }
+      const data = await save(existing, { ftp: 270, lthr: 165 })
+
+      expect(data.powerZones).toEqual(buildPowerZonesFromFtp(270))
+      expect(data.hrZones).toEqual(buildHrZonesFromThreshold(165, 185))
+    })
+
+    it('does not keep calculated zones of a cleared threshold', async () => {
+      const existing = {
+        ftp: 250,
+        lthr: 160,
+        maxHr: 185,
+        powerZones: calculatePowerZones(250),
+        hrZones: calculateHrZones(160, 185)
+      }
+      const data = await save(existing, { ftp: null, lthr: null })
+
+      expect(data.powerZones).toEqual([])
+      expect(data.hrZones).toEqual(calculateProfileHrZones(null, 185))
     })
 
     it('keeps custom zones', async () => {

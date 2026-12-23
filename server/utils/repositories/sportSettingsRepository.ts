@@ -3,7 +3,8 @@ import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
-import { areCalculatedZones, calculatePowerZones, calculateProfileHrZones } from '../zones'
+import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '../../../shared/sport-zones'
+import { calculatePowerZones, calculateProfileHrZones } from '../zones'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -56,35 +57,60 @@ const sameZones = (a: any, b: any) =>
   a.length === b.length &&
   a.every((zone, i) => zone?.min === b[i]?.min && zone?.max === b[i]?.max)
 
+type ZoneList = { name: string; min: number; max: number }[]
+type ZoneModel = (setting: any) => ZoneList
+
+const POWER_ZONE_MODELS: ZoneModel[] = [
+  ({ ftp }) => (ftp ? calculatePowerZones(ftp) : []),
+  ({ ftp }) => (ftp ? buildPowerZonesFromFtp(ftp) : [])
+]
+const HR_ZONE_MODELS: ZoneModel[] = [
+  ({ lthr, maxHr }) => calculateProfileHrZones(lthr, maxHr),
+  ({ lthr, maxHr }) => (lthr || maxHr ? buildHrZonesFromThreshold(lthr, maxHr) : [])
+]
+
+/** The model that calculated the stored zones, or undefined for a custom set. */
+function findZoneModel(models: ZoneModel[], stored: any, existing: any) {
+  if (!Array.isArray(stored) || stored.length === 0) return models[0]
+  return models.find((model) => {
+    const calculated = model(existing)
+    // Zones saved with older rounding can be off by one
+    return (
+      stored.length === calculated.length &&
+      stored.every(
+        (zone, i) =>
+          zone?.name === calculated[i]!.name &&
+          Math.abs(Number(zone?.min) - calculated[i]!.min) <= 1 &&
+          Math.abs(Number(zone?.max) - calculated[i]!.max) <= 1
+      )
+    )
+  })
+}
+
 /**
  * Zones to store for an update. Clients may send a new threshold without zones or with the
  * old ones. Calculated zones then follow the threshold; custom zones are kept.
  */
 function resolveZonesForUpdate(existing: any, setting: any) {
-  const ftp = setting.ftp ?? existing.ftp
-  const lthr = setting.lthr ?? existing.lthr
-  const maxHr = setting.maxHr ?? existing.maxHr
-  let { powerZones, hrZones } = setting
+  const pick = (key: string) => (setting[key] === undefined ? existing[key] : setting[key])
+  const thresholds = { ftp: pick('ftp'), lthr: pick('lthr'), maxHr: pick('maxHr') }
+  const changed = (key: keyof typeof thresholds) =>
+    (thresholds[key] ?? null) !== (existing[key] ?? null)
 
-  if (
-    ftp &&
-    ftp !== existing.ftp &&
-    (!powerZones || sameZones(powerZones, existing.powerZones)) &&
-    areCalculatedZones(existing.powerZones, existing.ftp ? calculatePowerZones(existing.ftp) : [])
-  ) {
-    powerZones = calculatePowerZones(ftp)
+  const resolve = (sent: any, stored: any, models: ZoneModel[], isChanged: boolean) => {
+    if (!isChanged || (sent && !sameZones(sent, stored))) return sent || undefined
+    return findZoneModel(models, stored, existing)?.(thresholds) ?? (sent || undefined)
   }
 
-  if (
-    (lthr || maxHr) &&
-    (lthr !== existing.lthr || maxHr !== existing.maxHr) &&
-    (!hrZones || sameZones(hrZones, existing.hrZones)) &&
-    areCalculatedZones(existing.hrZones, calculateProfileHrZones(existing.lthr, existing.maxHr))
-  ) {
-    hrZones = calculateProfileHrZones(lthr, maxHr)
+  return {
+    powerZones: resolve(setting.powerZones, existing.powerZones, POWER_ZONE_MODELS, changed('ftp')),
+    hrZones: resolve(
+      setting.hrZones,
+      existing.hrZones,
+      HR_ZONE_MODELS,
+      changed('lthr') || changed('maxHr')
+    )
   }
-
-  return { powerZones: powerZones || undefined, hrZones: hrZones || undefined }
 }
 
 export const sportSettingsRepository = {
