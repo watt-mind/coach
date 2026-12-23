@@ -333,8 +333,7 @@ $(info "ready")
   dev server http://localhost:$PORT
 
   cd $WT
-  bin/worktree-dev.sh           # dev server on $PORT — NOT bare 'pnpm dev', which
-                                # ignores .env's PORT and binds 3099, the main checkout's
+  bin/worktree-dev.sh           # dev server on $PORT
 
   apply this branch's migrations (merge $BASE_BRANCH first to get newer ones):
     pnpm exec prisma migrate deploy

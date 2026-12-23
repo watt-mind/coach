@@ -63,7 +63,7 @@ bin/worktree-warm.sh [--rebuild]                    # refresh the shared templat
 
 Rules:
 
-- **Start the dev server with `bin/worktree-dev.sh`, never bare `pnpm dev`.** `nuxt.config.ts` pins `devServer.port: 3099` and Nuxt's CLI resolves the port before `.env` is read, so `pnpm dev` inside a worktree silently binds the _main checkout's_ port. `bin/worktree-dev.sh` exports the allocated `NUXT_PORT` and execs `pnpm dev` (extra arguments are passed through).
+- **The dev server takes the worktree's port from its `.env`.** `nuxt.config.ts` reads `NUXT_PORT` (or `PORT`) and falls back to 3099 for the main checkout. `bin/worktree-dev.sh` does the same as `pnpm dev`, but stops if the port is already taken instead of moving to another one.
 - **Never hand-edit `.env`.** `worktree-up.sh` regenerates the database/port keys on every run and carries everything else over, so re-running is always safe. Keys you add yourself survive a refresh.
 - **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; re-running it applies the migrations present in the worktree's branch. Merging `develop` into the branch, to get newer ones, is a separate step.
 - **Re-run `bin/worktree-up.sh <TICKET>` whenever you are unsure** — it is idempotent and never touches uncommitted work.
@@ -77,8 +77,8 @@ Rules:
 ## Commands
 
 ```bash
-bin/worktree-dev.sh   # dev server in a worktree (pnpm dev only in the main checkout)
-pnpm dev              # dev server — main checkout only (port 3099)
+bin/worktree-dev.sh   # dev server in a worktree, on its own port
+pnpm dev              # dev server (port 3099 in the main checkout)
 pnpm build            # production build
 pnpm typecheck        # tsc
 pnpm test             # unit tests

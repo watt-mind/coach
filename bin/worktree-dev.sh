@@ -4,12 +4,9 @@
 #   bin/worktree-dev.sh              # nuxt dev on the ticket's port
 #   bin/worktree-dev.sh --host       # extra arguments are passed to `nuxt dev`
 #
-# Why this exists instead of `pnpm dev`: nuxt.config.ts pins
-# `devServer.port: 3099`, which is the *main checkout's* port, and Nuxt's CLI
-# resolves the listen port from its own arguments and process environment
-# before .env is read — so a bare `pnpm dev` inside a worktree ignores the PORT
-# the worktree was allocated and lands on top of the main checkout (W-3).
-# Exporting NUXT_PORT for the CLI process is what makes the allocated port win.
+# nuxt.config.ts already reads the port from .env, so `pnpm dev` works too. This
+# wrapper also refuses to start when the ticket's port is taken, where Nuxt
+# would quietly move to another one.
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
