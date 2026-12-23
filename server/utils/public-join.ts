@@ -4,6 +4,20 @@ export function getCoachCoverImage(profile: any) {
   return (profile?.media || []).find((item: any) => item.kind === 'cover') || null
 }
 
+/** Proof comes from the coach profile, so a section switched off there leaves it out here. */
+export function buildCoachProof(profile: any) {
+  const isVisible = (type: string) =>
+    (profile?.sections || []).some(
+      (section: any) => section.enabled && (section.type === type || section.type === 'credibility')
+    )
+
+  return {
+    specialties: isVisible('specialties') ? profile?.settings?.specialties || [] : [],
+    credentials: isVisible('credentials') ? profile?.settings?.credentials || [] : [],
+    testimonial: isVisible('testimonials') ? profile?.testimonials?.[0] || null : null
+  }
+}
+
 export function buildResolvedCoachJoinPage(profile: any) {
   const settings = profile?.settings || {}
   const joinPage = profile?.joinPage || {}
@@ -55,11 +69,7 @@ export function buildCoachJoinExperience(input: {
       joinUrl: buildPublicCoachJoinPath(profile?.settings?.slug)
     },
     joinPage: resolvedJoinPage,
-    proof: {
-      specialties: profile?.settings?.specialties || [],
-      credentials: profile?.settings?.credentials || [],
-      testimonial: profile?.testimonials?.[0] || null
-    },
+    proof: buildCoachProof(profile),
     activeInviteCode: inviteCode || null,
     activeInviteAvailable
   }
