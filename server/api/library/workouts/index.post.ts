@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
 
   // Calculate duration/load if structure is provided but explicit values are missing
   if (!data.durationSec && data.structuredWorkout) {
-    data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout)
+    data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)

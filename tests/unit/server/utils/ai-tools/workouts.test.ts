@@ -550,13 +550,14 @@ describe('workoutTools', () => {
       })
     })
 
-    const analyse = async (aiAnalysisStatus: string | null) => {
+    const analyse = async (aiAnalysisStatus: string | null, updatedAt = new Date()) => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
         date: new Date('2026-07-18T12:00:00Z'),
         aiAnalysis: null,
         aiAnalysisJson: null,
-        aiAnalysisStatus
+        aiAnalysisStatus,
+        updatedAt
       } as any)
       vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
       vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
@@ -579,6 +580,16 @@ describe('workoutTools', () => {
       })
       expect(dispatchTask).toHaveBeenCalledOnce()
       expect(result).toMatchObject({ analysis_queued: true, aiAnalysisStatus: 'PENDING' })
+    })
+
+    it.each([
+      [1, 0],
+      [16, 1]
+    ])('after %i quiet minutes, restarts a running analysis %i times', async (minutes, runs) => {
+      const result = await analyse('PROCESSING', new Date(Date.now() - minutes * 60 * 1000))
+
+      expect(dispatchTask).toHaveBeenCalledTimes(runs)
+      expect(result).not.toHaveProperty('updatedAt')
     })
 
     it('queues a quota-skipped workout once quota is available', async () => {

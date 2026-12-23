@@ -2,7 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
-import { isAnalysisProcessing } from '../../../../shared/analysis-status'
+import { isAnalysisInProgress, isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
   }
   const isPending = workout.aiAnalysisStatus === 'PENDING'
   const isUnfinished = isPending || workout.aiAnalysisStatus === 'PROCESSING'
-  if (isPending && Date.now() - workout.updatedAt.getTime() < 5 * 60 * 1000) return pending
+  if (isAnalysisInProgress(workout.aiAnalysisStatus, workout.updatedAt)) return pending
 
   const claimed = await workoutRepository.updateMany(
     {

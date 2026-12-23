@@ -150,6 +150,16 @@ describe('structured workout persistence', () => {
     expect(durationSec).toBe(2640)
   })
 
+  it.each([
+    ['Ride', 1200],
+    ['VirtualRide', 1200],
+    ['Hike', 3600]
+  ])('estimates the duration of a 10 km %s step', (type, expected) => {
+    const structure = { steps: [{ type: 'Active', distance: 10000 }] }
+
+    expect(computeStructuredWorkoutDurationSec(structure, type)).toBe(expected)
+  })
+
   it('computes duration for grouped strength exercises', () => {
     const durationSec = computeStructuredWorkoutDurationSec({
       exercises: [

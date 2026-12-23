@@ -851,10 +851,17 @@
 
       const baseWindows = summaryWindows.length > 0 ? summaryWindows : fallbackWindows
 
-      const unmatchedLockedMeals = dayMeals.filter(
-        (meal: any) =>
-          !baseWindows.some((window: FuelWindow) => matchesMealToWindow(meal, window, baseWindows))
-      )
+      // Compared with the raw windows: only those carry the sessions they belong to, and a meal of
+      // a removed session must not count as shown in the window that took over its key.
+      const unmatchedLockedMeals =
+        summaryWindows.length > 0
+          ? dayMeals.filter(
+              (meal: any) =>
+                !summaryWindowsRaw.some((window: any) =>
+                  matchesMealToWindow(meal, window, summaryWindowsRaw)
+                )
+            )
+          : []
 
       const appendedLockedWindows: FuelWindow[] = unmatchedLockedMeals.map((meal: any) => {
         const mealJson = meal.mealJson || {}
