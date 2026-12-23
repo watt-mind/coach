@@ -5,7 +5,9 @@ import * as Sentry from '@sentry/nuxt'
 // (page still carrying ?code=...&state=...) would ship them via the
 // client SDK too. Duplicated on purpose: both files are isolated Sentry
 // entry points.
-function scrubSentryData<T>(value: T): T {
+// `seen` maps each visited object to its result, so a payload that refers back to
+// itself ends the walk instead of overflowing the stack.
+function scrubSentryData<T>(value: T, seen = new WeakMap<object, unknown>()): T {
   if (typeof value === 'string') {
     return value.replace(
       /(^|[?&;])([^=?&#;\s]+)=([^&#;\s]*)/g,
@@ -22,13 +24,20 @@ function scrubSentryData<T>(value: T): T {
       }
     ) as T
   }
-  if (Array.isArray(value)) return value.map(scrubSentryData) as T
   if (value && typeof value === 'object') {
+    if (seen.has(value)) return seen.get(value) as T
+    if (Array.isArray(value)) {
+      const items: unknown[] = []
+      seen.set(value, items)
+      for (const item of value) items.push(scrubSentryData(item, seen))
+      return items as T
+    }
+    seen.set(value, value)
     for (const [key, item] of Object.entries(value)) {
       if (/^(code|state|access_token|refresh_token|id_token|client_secret)$/i.test(key)) {
         ;(value as Record<string, unknown>)[key] = '[Filtered]'
       } else {
-        ;(value as Record<string, unknown>)[key] = scrubSentryData(item)
+        ;(value as Record<string, unknown>)[key] = scrubSentryData(item, seen)
       }
     }
   }
