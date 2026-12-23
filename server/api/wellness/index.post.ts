@@ -21,7 +21,7 @@ const wellnessUploadSchema = z.object({
   sleepAwakeSecs: z.number().int().optional(),
   readiness: z.number().int().optional(),
   recoveryScore: z.number().int().optional(),
-  weight: z.number().optional(),
+  weight: z.number().positive().optional(),
   bodyFat: z.number().optional(),
   abdomen: z.number().optional(),
   bloodGlucose: z.number().optional(),

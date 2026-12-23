@@ -28,7 +28,7 @@ export const wellnessPatchSchema = z.object({
   stress: z.number().int().nullable().optional(),
   mood: z.number().int().nullable().optional(),
   motivation: z.number().int().nullable().optional(),
-  weight: z.number().nullable().optional(),
+  weight: z.number().positive().nullable().optional(),
   spO2: z.number().nullable().optional(),
   ctl: z.number().nullable().optional(),
   atl: z.number().nullable().optional(),

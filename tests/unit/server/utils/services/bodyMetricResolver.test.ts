@@ -170,3 +170,46 @@ describe('bodyMetricResolver', () => {
     )
   })
 })
+
+describe('bodyMetricResolver non-positive weights', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  const row = (value: number, source: string, day: string) => ({
+    value,
+    source,
+    unit: 'kg',
+    recordedAt: new Date(day)
+  })
+  const rows = [row(-70, 'withings', '2026-03-03'), row(71, 'withings', '2026-03-01')]
+  const useRows = (list: ReturnType<typeof row>[]) => {
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue(list as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockImplementation(
+      (async ({ where }: any) =>
+        list.find((entry) => !where.value || entry.value > where.value.gt) || null) as any
+    )
+  }
+  const resolve = (preferred: string | null, weight = 84.5) =>
+    bodyMetricResolver.resolveEffectiveWeight('user-1', {
+      weight,
+      weightSourceMode: 'AUTO',
+      dashboardSettings: { bodyMetrics: { preferredSources: { weight: preferred } } }
+    })
+
+  it.each([null, 'withings'])(
+    'falls back to the next valid entry (preferred source %s)',
+    async (preferred) => {
+      useRows(rows)
+
+      expect((await resolve(preferred)).value).toBe(71)
+    }
+  )
+
+  it('falls back to the profile, and ignores a non-positive profile weight', async () => {
+    useRows([row(0, 'withings', '2026-03-03')])
+
+    expect((await resolve(null)).value).toBe(84.5)
+    expect((await resolve('profile', -1)).value).toBeNull()
+  })
+})

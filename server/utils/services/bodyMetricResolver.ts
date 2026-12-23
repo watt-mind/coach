@@ -62,6 +62,21 @@ async function loadResolverUser(userId: string, userOverride?: ResolverUser) {
   }
 }
 
+// Older writes accepted zero and negative weights; those are never usable.
+function isUsableValue(metricKey: string, value: number) {
+  return metricKey !== 'weight' || value > 0
+}
+
+async function getLatestMeasurementEntry(userId: string, metricKey: string) {
+  const latest = await bodyMeasurementRepository.getLatestForMetric(userId, metricKey)
+  if (!latest || isUsableValue(metricKey, latest.value)) return latest
+
+  return prisma.bodyMeasurementEntry.findFirst({
+    where: { userId, metricKey, isDeleted: false, value: { gt: 0 } },
+    orderBy: { recordedAt: 'desc' }
+  })
+}
+
 async function getPreferredMeasurementEntry(
   userId: string,
   metricKey: string,
@@ -76,7 +91,13 @@ async function getPreferredMeasurementEntry(
     orderBy: { recordedAt: 'desc' }
   })
 
-  return entries.find((entry) => normalizeSourceKey(entry.source) === preferredSource) || null
+  return (
+    entries.find(
+      (entry) =>
+        normalizeSourceKey(entry.source) === preferredSource &&
+        isUsableValue(metricKey, entry.value)
+    ) || null
+  )
 }
 
 export const bodyMetricResolver = {
@@ -88,7 +109,7 @@ export const bodyMetricResolver = {
       preferredSource && preferredSource !== 'profile'
         ? await getPreferredMeasurementEntry(userId, 'weight', preferredSource)
         : null
-    const latestWeightEntry = await bodyMeasurementRepository.getLatestForMetric(userId, 'weight')
+    const latestWeightEntry = await getLatestMeasurementEntry(userId, 'weight')
     const latestWellnessWeight = latestWeightEntry
       ? {
           weight: latestWeightEntry.value,
@@ -97,7 +118,9 @@ export const bodyMetricResolver = {
         }
       : null
 
-    let value = user?.weight ?? null
+    const profileWeight = user?.weight != null && user.weight > 0 ? user.weight : null
+
+    let value = profileWeight
     let source: WeightSourceInfo = {
       type: 'profile',
       source: 'profile_manual',
@@ -105,16 +128,16 @@ export const bodyMetricResolver = {
       date: null
     }
 
-    if (user?.weightSourceMode === 'PROFILE_LOCK' && user?.weight != null) {
-      value = user.weight
+    if (user?.weightSourceMode === 'PROFILE_LOCK' && profileWeight != null) {
+      value = profileWeight
       source = {
         type: 'profile',
         source: 'profile_locked',
         label: 'Profile',
         date: null
       }
-    } else if (preferredSource === 'profile' && user?.weight != null) {
-      value = user.weight
+    } else if (preferredSource === 'profile' && profileWeight != null) {
+      value = profileWeight
       source = {
         type: 'profile',
         source: 'profile_manual',
@@ -137,8 +160,8 @@ export const bodyMetricResolver = {
         label: buildSourceLabel(latestWellnessWeight.lastSource || 'wellness'),
         date: latestWellnessWeight.date.toISOString()
       }
-    } else if (user?.weight != null) {
-      value = user.weight
+    } else if (profileWeight != null) {
+      value = profileWeight
       source = {
         type: 'profile',
         source: 'profile_manual',
@@ -164,7 +187,7 @@ export const bodyMetricResolver = {
     const entry =
       preferredSource && preferredSource !== 'profile'
         ? await getPreferredMeasurementEntry(userId, metricKey, preferredSource)
-        : await bodyMeasurementRepository.getLatestForMetric(userId, metricKey)
+        : await getLatestMeasurementEntry(userId, metricKey)
 
     if (!entry) return null
 

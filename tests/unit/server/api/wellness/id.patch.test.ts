@@ -311,6 +311,18 @@ describe('PATCH /api/wellness/:id', () => {
     expect('aiAnalyzedAt' in data).toBe(reset)
   })
 
+  it.each([0, -70])('rejects weight %s', async (weight) => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '11111111-1111-4111-8111-111111111111' },
+        body: { weight }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.wellness.update).not.toHaveBeenCalled()
+  })
+
   it('does not retire another user’s measurements', async () => {
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ userId: 'other' } as any)
     const handler = await getHandler()

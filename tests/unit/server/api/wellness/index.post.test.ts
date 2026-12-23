@@ -75,3 +75,15 @@ describe('POST /api/wellness measurement attribution', () => {
     expect(recorded()).toEqual([['muscle_mass_kg', 33, 'manual']])
   })
 })
+
+describe('POST /api/wellness weight validation', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+  })
+
+  it.each([0, -70])('rejects weight %s', async (weight) => {
+    await expect(upload({ weight })).rejects.toMatchObject({ statusCode: 400 })
+    expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+  })
+})
