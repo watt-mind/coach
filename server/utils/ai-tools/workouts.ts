@@ -14,7 +14,7 @@ import {
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
-import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
@@ -614,6 +614,17 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             }
           } catch (err) {
             console.error('[WorkoutTool] Failed to trigger fueling regeneration:', err)
+          }
+        }
+
+        if (!workout.isDuplicate && (date !== undefined || tss !== undefined)) {
+          try {
+            await recalculateStressAfterDate(
+              userId,
+              updatedWorkout.date < workout.date ? updatedWorkout.date : workout.date
+            )
+          } catch (error) {
+            console.error('Error recalculating training load after workout update:', error)
           }
         }
 

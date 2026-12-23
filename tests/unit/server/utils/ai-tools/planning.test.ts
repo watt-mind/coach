@@ -4,6 +4,7 @@ import { plannedWorkoutRepository } from '../../../../../server/utils/repositori
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
 import { trainingPlanRepository } from '../../../../../server/utils/repositories/trainingPlanRepository'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { planService } from '../../../../../server/utils/services/planService'
@@ -54,6 +55,10 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     getById: vi.fn(),
     delete: vi.fn()
   }
+}))
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
@@ -993,6 +998,26 @@ describe('planningTools', () => {
         })
       )
       expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('delete_workout', () => {
+    it('recalculates training load after deleting a completed workout', async () => {
+      const date = new Date('2026-02-19T08:00:00Z')
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(null)
+      vi.mocked(workoutRepository.getById).mockResolvedValueOnce({
+        id: 'w-del',
+        date,
+        isDuplicate: false
+      } as any)
+
+      const result = await tools.delete_workout.execute(
+        { workout_id: 'w-del' },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
+      expect(recalculateStressAfterDate).toHaveBeenCalledWith(userId, date)
     })
   })
 

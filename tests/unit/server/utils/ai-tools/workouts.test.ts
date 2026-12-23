@@ -4,6 +4,7 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
@@ -26,6 +27,11 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
 
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn().mockResolvedValue(true)
+}))
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(),
+  recalculateStressAfterDate: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
@@ -543,6 +549,10 @@ describe('workoutTools', () => {
         sync_scope: 'local_only',
         message: expect.stringContaining('Intervals.icu activity metrics are not changed')
       })
+      expect(recalculateStressAfterDate).toHaveBeenCalledWith(
+        userId,
+        new Date('2026-07-24T08:00:00Z')
+      )
     })
 
     it("keeps a date without a time on that day in the user's timezone", async () => {
