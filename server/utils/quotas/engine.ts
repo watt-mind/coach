@@ -5,6 +5,7 @@ import {
   QUOTA_REGISTRY,
   mapOperationToQuota,
   quotaFeatureCode,
+  quotaUsageOperations,
   resolveUpgradeForOperation
 } from './registry'
 import type { QuotaStatus } from '~~/app/types/quotas'
@@ -133,6 +134,7 @@ export async function getQuotaStatus(
     const isCalendarReset = quotaDef.resetType === 'CALENDAR'
 
     // Calculate usage within the window
+    const operations = quotaUsageOperations(operation)
     let usageCount: any[]
 
     if (isCalendarReset) {
@@ -141,7 +143,7 @@ export async function getQuotaStatus(
         SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
         FROM "LlmUsage"
         WHERE "userId" = ${userId}
-          AND "operation" = ${operation}
+          AND "operation" = ANY(${operations})
           AND "success" = true
           AND "counted" = true
           AND "createdAt" >= ${startOfToday}
@@ -151,7 +153,7 @@ export async function getQuotaStatus(
         SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
         FROM "LlmUsage"
         WHERE "userId" = ${userId}
-          AND "operation" = ${operation}
+          AND "operation" = ANY(${operations})
           AND "success" = true
           AND "counted" = true
           AND "createdAt" >= NOW() - CAST(${quotaDef.window} AS interval)

@@ -4,7 +4,7 @@ import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { mapOperationToQuota } from '../../server/utils/quotas/registry'
+import { mapOperationToQuota, quotaUsageOperations } from '../../server/utils/quotas/registry'
 
 const resetQuotaCommand = new Command('reset-quota')
   .description("Reset a user's LLM usage quota for a specific operation")
@@ -56,7 +56,7 @@ const resetQuotaCommand = new Command('reset-quota')
       const result = await prisma.llmUsage.updateMany({
         where: {
           userId: user.id,
-          operation: mappedOperation,
+          operation: { in: quotaUsageOperations(mappedOperation) },
           counted: true
         },
         data: {

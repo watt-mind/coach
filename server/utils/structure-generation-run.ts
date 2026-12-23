@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { checkQuota } from './quotas/engine'
+import { quotaUsageOperations } from './quotas/registry'
 import type { StructureRunSource } from './trigger-run-tags'
 import { STRUCTURE_GENERATION_RUN_STALE_AFTER_MS } from './workout-ai-timeouts'
 
@@ -40,7 +41,7 @@ function buildIdempotencyKey(
  */
 async function assertStructureQuotaAvailable(tx: Prisma.TransactionClient, userId: string) {
   const staleBefore = new Date(Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS)
-  const reserved = await tx.workoutStructureGenerationRun.count({
+  const active = await tx.workoutStructureGenerationRun.findMany({
     where: {
       userId,
       status: { in: ACTIVE_STATUSES },
@@ -48,8 +49,30 @@ async function assertStructureQuotaAvailable(tx: Prisma.TransactionClient, userI
         { startedAt: { gte: staleBefore } },
         { startedAt: null, createdAt: { gte: staleBefore } }
       ]
-    }
+    },
+    select: { plannedWorkoutId: true, startedAt: true }
   })
+
+  // A run logs its usage before it ends. From then on the usage holds its unit.
+  const started = active.filter((run) => run.startedAt)
+  const logged = started.length
+    ? await tx.llmUsage.findMany({
+        where: {
+          userId,
+          success: true,
+          counted: true,
+          operation: { in: quotaUsageOperations('generate_structured_workout') },
+          OR: started.map((run) => ({
+            entityId: run.plannedWorkoutId,
+            createdAt: { gte: run.startedAt! }
+          }))
+        },
+        select: { entityId: true }
+      })
+    : []
+  const loggedIds = new Set(logged.map((usage) => usage.entityId))
+  const reserved = active.filter((run) => !loggedIds.has(run.plannedWorkoutId)).length
+
   await checkQuota(userId, 'generate_structured_workout', { client: tx, reserved })
 }
 

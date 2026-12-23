@@ -20,6 +20,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { isQuotaExceededError } from '../server/utils/quotas/engine'
 
 const adHocWorkoutSchema = {
   type: 'object',
@@ -267,7 +268,13 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
   const queued = await enqueuePlannedWorkoutStructureGeneration({
     userId,
     plannedWorkoutId: plannedWorkout.id,
-    source: 'ad-hoc'
+    source: 'ad-hoc',
+    // Reserves the unit now, so that concurrent requests cannot share the last one.
+    quotaCheckedAtEnqueue: true
+  }).catch((error: unknown) => {
+    // The workout exists already, so a retry of this task would create a second one.
+    if (!isQuotaExceededError(error)) throw error
+    return { status: 'failed' as const, error: (error as Error).message }
   })
 
   if (queued.status === 'failed') {
