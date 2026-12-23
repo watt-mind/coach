@@ -762,7 +762,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (index === -1) continue
 
         const item = updatedItems[index]
-        let normalizedLoggedAt = update.logged_at || item.logged_at
+        // Only a supplied time is re-anchored to the meal's date. A stored UTC
+        // timestamp can fall on another date than the meal's local one.
+        let normalizedLoggedAt = update.logged_at
 
         if (normalizedLoggedAt && normalizedLoggedAt.includes('T')) {
           const timePart = normalizedLoggedAt.split('T')[1]
@@ -793,7 +795,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           water_ml: update.water_ml !== undefined ? update.water_ml : item.water_ml,
           // The stored derived volume would otherwise win over the correction.
           fluidMl: update.water_ml !== undefined ? update.water_ml : item.fluidMl,
-          logged_at: normalizedLoggedAt
+          logged_at: normalizedLoggedAt || item.logged_at
         })
         updatedCount++
       }

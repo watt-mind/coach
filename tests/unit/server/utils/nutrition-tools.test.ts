@@ -419,6 +419,29 @@ describe('nutrition chat tools', () => {
     expect(row.waterMl).toBe(expected)
     expect(result.totals.water_ml).toBe(expected)
   })
+
+  it.each([
+    ['a macro-only correction', { calories: 700 }, '2026-01-11T04:00:00Z'],
+    ['a new HH:mm time', { logged_at: '19:30' }, '2026-01-11T03:30:00.000Z']
+  ])('keeps an evening item on its day after %s', async (_label, change, expected) => {
+    const tools = nutritionTools(userId, 'America/Los_Angeles', aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      dinner: [{ id: 'item-1', name: 'Pasta', logged_at: '2026-01-11T04:00:00Z' }]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.update).mockImplementation(
+      async (_id: string, data: any) => (row = { ...row, ...data })
+    )
+
+    await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-01-10',
+      meal_type: 'dinner',
+      updates: [{ item_id: 'item-1', ...change }]
+    })
+
+    expect(row.dinner[0].logged_at).toBe(expected)
+  })
 })
 
 describe('extractFluidIntakeMl container vs. explicit volume double-counting (CW-69)', () => {
