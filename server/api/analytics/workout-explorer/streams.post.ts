@@ -151,6 +151,7 @@ export default defineEventHandler(async (event) => {
   const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
     select: {
       id: true,
+      userId: true,
       title: true,
       date: true,
       type: true,
@@ -187,8 +188,9 @@ export default defineEventHandler(async (event) => {
     requestedFields.includes('watts') ||
     requestedFields.includes('heartrate') ||
     requestedFields.includes('w_balance')
+  // FTP and LTHR are the workout owner's, not those of the coach viewing it.
   const sportSettings = needsSportSettings
-    ? await sportSettingsRepository.getForActivityType(user.id, workout.type || 'Cycling')
+    ? await sportSettingsRepository.getForActivityType(workout.userId, workout.type || 'Cycling')
     : null
   const ftp = sportSettings?.ftp || null
   const lthr = sportSettings?.lthr || null
