@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { checkQuota } from './quotas/engine'
 import type { StructureRunSource } from './trigger-run-tags'
 import { STRUCTURE_GENERATION_RUN_STALE_AFTER_MS } from './workout-ai-timeouts'
 
@@ -15,6 +16,8 @@ export type BeginStructureGenerationRunOptions = {
   mode: StructureGenerationMode
   source: StructureRunSource
   requestSnapshot?: Record<string, unknown>
+  /** The worker will not check the quota again, so the new run has to fit in the allowance. */
+  reserveQuota?: boolean
 }
 
 export type BeginStructureGenerationRunResult = {
@@ -31,11 +34,39 @@ function buildIdempotencyKey(
   return `structure-${mode}:${plannedWorkoutId}:rev-${generationRevision}`
 }
 
-/** Atomically supersedes active runs, bumps generationRevision, and records a new run. */
+/**
+ * Throws the quota error when the usage and the active runs of the user leave no room for
+ * another one. Requires the user lock.
+ */
+async function assertStructureQuotaAvailable(tx: Prisma.TransactionClient, userId: string) {
+  const staleBefore = new Date(Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS)
+  const reserved = await tx.workoutStructureGenerationRun.count({
+    where: {
+      userId,
+      status: { in: ACTIVE_STATUSES },
+      OR: [
+        { startedAt: { gte: staleBefore } },
+        { startedAt: null, createdAt: { gte: staleBefore } }
+      ]
+    }
+  })
+  await checkQuota(userId, 'generate_structured_workout', { client: tx, reserved })
+}
+
+/**
+ * Atomically supersedes active runs, bumps generationRevision, and records a new run. With
+ * `reserveQuota` the active run also holds one unit of the user's allowance until it ends.
+ */
 export async function beginStructureGenerationRun(
   options: BeginStructureGenerationRunOptions
 ): Promise<BeginStructureGenerationRunResult> {
   return prisma.$transaction(async (tx) => {
+    if (options.reserveQuota) {
+      // Makes concurrent requests see each other's runs, without blocking inserts of rows that
+      // reference the user.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${options.userId} FOR NO KEY UPDATE`
+    }
+
     const workout = await tx.plannedWorkout.findFirst({
       where: { id: options.plannedWorkoutId, userId: options.userId },
       select: { id: true }
@@ -49,6 +80,8 @@ export async function beginStructureGenerationRun(
       },
       data: { status: 'SUPERSEDED', completedAt: new Date() }
     })
+
+    if (options.reserveQuota) await assertStructureQuotaAvailable(tx, options.userId)
 
     const updated = await tx.plannedWorkout.update({
       where: { id: options.plannedWorkoutId },

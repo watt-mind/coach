@@ -1,6 +1,10 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
-import { checkQuota, resolveEffectiveTierForUser } from '../../../../utils/quotas/engine'
+import {
+  checkQuota,
+  isQuotaExceededError,
+  resolveEffectiveTierForUser
+} from '../../../../utils/quotas/engine'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 
 export default defineEventHandler(async (event) => {
@@ -45,7 +49,8 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for structured workout generation.'
+        message: error.message || 'Quota exceeded for structured workout generation.',
+        data: error.data
       })
     }
     throw error
@@ -83,7 +88,10 @@ export default defineEventHandler(async (event) => {
       taskId: queued.runId,
       message: 'Workout structure generation started'
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (isQuotaExceededError(error)) {
+      throw createError({ statusCode: 429, message: error.message, data: error.data })
+    }
     console.error('Failed to trigger workout generation:', error)
     throw createError({
       statusCode: 500,
