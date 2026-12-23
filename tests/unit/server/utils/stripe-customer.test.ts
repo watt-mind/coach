@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import * as dbModule from '../../../../server/utils/db'
+import { stripe } from '../../../../server/utils/stripe'
+import { ensureStripeCustomerForUser } from '../../../../server/utils/stripe-customer'
+import type { createSubscriptionDb } from '../../mocks/subscription-db'
+
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({}) }))
+vi.mock('../../../../server/utils/db', async () => {
+  const { createSubscriptionDb } = await import('../../mocks/subscription-db')
+  const db = createSubscriptionDb()
+  return { db, prisma: db.prisma }
+})
+vi.mock('../../../../server/utils/stripe', () => ({
+  stripe: {
+    customers: { retrieve: vi.fn(), list: vi.fn(), create: vi.fn(), update: vi.fn() },
+    subscriptions: { list: vi.fn() }
+  }
+}))
+vi.mock('../../../../server/utils/repositories/auditLogRepository', () => ({
+  auditLogRepository: { log: vi.fn() }
+}))
+
+const { db } = dbModule as unknown as { db: ReturnType<typeof createSubscriptionDb> }
+
+const future = new Date(Date.now() + 86_400_000)
+const user = {
+  id: 'user_1',
+  email: 'athlete@example.com',
+  stripeCustomerId: 'cus_old',
+  stripeSubscriptionId: 'sub_old',
+  subscriptionTier: 'PRO',
+  subscriptionStatus: 'ACTIVE',
+  subscriptionPeriodEnd: future
+}
+const free = { subscriptionTier: 'FREE', subscriptionStatus: 'NONE', subscriptionPeriodEnd: null }
+
+const ensure = (options = {}) => ensureStripeCustomerForUser(user, options)
+const candidates = (...ids: string[]) =>
+  vi
+    .mocked(stripe.customers.list)
+    .mockResolvedValue({ data: ids.map((id) => ({ id, created: 1 })) } as any)
+
+describe('ensureStripeCustomerForUser', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    db.seed(user)
+    vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: [] } as any)
+    vi.mocked(stripe.customers.create).mockResolvedValue({ id: 'cus_created' } as any)
+    candidates()
+  })
+
+  it('returns a customer that exists', async () => {
+    vi.mocked(stripe.customers.retrieve).mockResolvedValue({ id: 'cus_old' } as any)
+
+    await expect(ensure()).resolves.toEqual({ customerId: 'cus_old', source: 'existing' })
+
+    expect(db.users[0]).toMatchObject(user)
+    expect(stripe.customers.list).not.toHaveBeenCalled()
+  })
+
+  describe.each([
+    ['deleted', () => Promise.resolve({ id: 'cus_old', deleted: true })],
+    ['missing', () => Promise.reject(Object.assign(new Error(), { code: 'resource_missing' }))]
+  ])('with a %s customer', (_name, retrieve) => {
+    beforeEach(() => {
+      vi.mocked(stripe.customers.retrieve).mockImplementation(retrieve as any)
+    })
+
+    it('links another customer with the same email', async () => {
+      candidates('cus_other')
+
+      await expect(ensure()).resolves.toEqual({ customerId: 'cus_other', source: 'reattached' })
+
+      expect(db.users[0]).toMatchObject({
+        ...free,
+        stripeCustomerId: 'cus_other',
+        stripeSubscriptionId: null
+      })
+      expect(stripe.customers.create).not.toHaveBeenCalled()
+    })
+
+    it('creates a customer when there is no other', async () => {
+      await expect(ensure()).resolves.toEqual({ customerId: 'cus_created', source: 'created' })
+
+      expect(db.users[0]!.stripeCustomerId).toBe('cus_created')
+    })
+
+    it('creates nothing when that is not allowed', async () => {
+      await expect(ensure({ createIfMissing: false })).rejects.toMatchObject({ statusCode: 404 })
+
+      expect(db.users[0]!.stripeCustomerId).toBeNull()
+      expect(stripe.customers.create).not.toHaveBeenCalled()
+    })
+
+    it('keeps lifetime access', async () => {
+      const lifetime = { subscriptionTier: 'PRO', subscriptionStatus: 'CONTRIBUTOR' }
+      db.seed({ ...user, ...lifetime })
+
+      await ensure()
+
+      expect(db.users[0]).toMatchObject({ ...lifetime, stripeSubscriptionId: null })
+    })
+
+    it('keeps a plan from an app store', async () => {
+      const plan = {
+        provider: 'APPLE',
+        externalId: 'store_1',
+        tier: 'SUPPORTER',
+        status: 'ACTIVE',
+        entitlementEnd: future
+      }
+      db.seed(user, [plan])
+
+      await ensure()
+
+      expect(db.users[0]).toMatchObject({
+        subscriptionTier: 'SUPPORTER',
+        subscriptionStatus: 'ACTIVE',
+        subscriptionPeriodEnd: future,
+        stripeSubscriptionId: null
+      })
+    })
+  })
+
+  it('changes nothing when Stripe cannot be read', async () => {
+    vi.mocked(stripe.customers.retrieve).mockRejectedValue(new Error('Stripe unavailable'))
+
+    await expect(ensure()).rejects.toThrow('Stripe unavailable')
+
+    expect(db.users[0]).toMatchObject(user)
+    expect(stripe.customers.list).not.toHaveBeenCalled()
+  })
+})
