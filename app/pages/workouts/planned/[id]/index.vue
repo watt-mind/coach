@@ -1494,6 +1494,7 @@
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
   import { compareStructuredWorkouts } from '#shared/workout-structure-diff'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
+  import { downloadFile } from '~/utils/download-file'
 
   definePageMeta({
     middleware: 'auth'
@@ -2574,11 +2575,17 @@
     }
   }
 
-  function downloadWorkout(format: string) {
+  async function downloadWorkout(format: string) {
     if (!workout.value?.id) return
-    // Use window.location.href to trigger download, avoiding popup blockers for direct user actions usually
-    // But _blank is safer for files sometimes. Let's try direct nav.
-    window.location.href = `/api/workouts/planned/${workout.value.id}/download/${format}`
+    try {
+      await downloadFile(`/api/workouts/planned/${workout.value.id}/download/${format}`)
+    } catch (error: any) {
+      toast.add({
+        title: 'Download failed',
+        description: error?.message || 'Could not download this workout',
+        color: 'error'
+      })
+    }
   }
 
   async function editStructure() {

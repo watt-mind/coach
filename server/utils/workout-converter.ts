@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
+import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -107,6 +108,37 @@ function requireDownloadPower(
   })
 }
 
+// The download formats are written step by step, so every repetition of a repeat set
+// is written out in order. A nested step without its own target takes the set's one.
+function expandRepeats(
+  steps: WorkoutStep[],
+  parent?: WorkoutStep,
+  expanded: WorkoutStep[] = []
+): WorkoutStep[] {
+  for (const step of steps) {
+    const current = {
+      ...step,
+      power: step.power || parent?.power,
+      heartRate: step.heartRate || parent?.heartRate,
+      cadence: step.cadence || parent?.cadence
+    }
+    if (current.steps?.length) {
+      const raw = current.reps ?? (current as any).repeat ?? (current as any).intervals
+      const reps = Math.max(1, Math.trunc(Number(raw)) || 1)
+      for (let i = 0; i < reps; i++) expandRepeats(current.steps, current, expanded)
+      continue
+    }
+    if (expanded.length >= DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
+      throw createError({
+        statusCode: 422,
+        message: 'This workout has too many repeated steps to export.'
+      })
+    }
+    expanded.push(current)
+  }
+  return expanded
+}
+
 function assertHasPowerTargets(workout: WorkoutData) {
   const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
   if (workout.steps.some(hasPower)) return
@@ -136,7 +168,7 @@ export const WorkoutConverter = {
       .up()
       .ele('workout')
 
-    workout.steps.forEach((step) => {
+    expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false)
       const duration = step.durationSeconds || step.duration || 0
@@ -213,16 +245,18 @@ export const WorkoutConverter = {
       product_name: 'Coach Wattz'
     })
 
+    const steps = expandRepeats(workout.steps)
+
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
       wkt_name: workout.title.substring(0, 15), // Max chars often limited
       sport: 'cycling',
       sub_sport: 'generic',
-      num_valid_steps: workout.steps.length
+      num_valid_steps: steps.length
     })
 
     // 3. Workout Steps
-    workout.steps.forEach((step, index) => {
+    steps.forEach((step, index) => {
       // Safely access power
       const converted = downloadPower(step.power, workout.ftp, true)
       const power = converted || { value: 0, range: undefined }
@@ -306,7 +340,7 @@ export const WorkoutConverter = {
 
     let currentTime = 0
 
-    workout.steps.forEach((step) => {
+    expandRepeats(workout.steps).forEach((step) => {
       const durationMins = (step.durationSeconds || step.duration || 0) / 60
       const endTime = currentTime + durationMins
 
@@ -354,7 +388,7 @@ export const WorkoutConverter = {
 
     let currentTime = 0
 
-    workout.steps.forEach((step) => {
+    expandRepeats(workout.steps).forEach((step) => {
       const durationMins = (step.durationSeconds || step.duration || 0) / 60
       const endTime = currentTime + durationMins
 
