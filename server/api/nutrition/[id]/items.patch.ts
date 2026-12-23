@@ -7,6 +7,7 @@ import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
+import { applyItemEdit, separateDuplicateIds } from '../../../utils/nutrition/items'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -41,35 +42,6 @@ const ItemSchema = z.object({
   logged_at: z.string().optional(),
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
-
-/**
- * Applies an edit to a stored item and keeps its fluid fields in step. Clients send the stored
- * `water_ml` back unchanged, and it would otherwise win over a corrected amount or unit.
- */
-function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
-  const merged: Record<string, any> = { ...stored, ...edit }
-  const amountChanged =
-    edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
-  const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
-  const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
-  const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
-
-  // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
-  const describesFluid =
-    merged.amount != null && normalizeFluidFields({ amount: 1, unit: merged.unit }).fluidMl > 0
-
-  if (waterChanged) {
-    const { fluidMl, waterMl, ...rest } = merged
-    return normalizeFluidFields(rest)
-  }
-
-  if ((amountChanged || unitChanged) && describesFluid) {
-    const { fluidMl, water_ml, waterMl, hydrationFactor, hydrationContributionMl, ...rest } = merged
-    return normalizeFluidFields(rest)
-  }
-
-  return normalizeFluidFields(merged)
-}
 
 const PatchSchema = z.object({
   action: z.enum(['add', 'update', 'delete']),
@@ -137,11 +109,23 @@ export default defineEventHandler(async (event) => {
     items.filter((i) => i?.id === targetId).length
   const countInDay = (targetId: string) =>
     mealsList.reduce((n, m) => n + countById((nutrition[m] as any[]) || [], targetId), 0)
-  const ambiguousId = () =>
-    createError({
+  // Which item was meant is unknown, so change none of them. Separate their IDs so that the
+  // reloaded list can be edited.
+  const rejectAmbiguousId = async () => {
+    const separated = await nutritionRepository.updateWithVersionCheck(
+      nutrition.id,
+      expectedUpdatedAt,
+      separateDuplicateIds(nutrition)
+    )
+    throw createError({
       statusCode: 409,
-      message: 'More than one food item has this ID, so it cannot be changed safely.'
+      message:
+        separated === CONCURRENT_UPDATE_CONFLICT
+          ? 'This nutrition entry was updated elsewhere. Please refresh and try again.'
+          : 'More than one food item had this ID. They are now separate. Open the item again to change it.',
+      data: { reload: true }
     })
+  }
 
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
@@ -161,7 +145,7 @@ export default defineEventHandler(async (event) => {
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
     // Counted across meals: an update may also move the item, so either copy could be meant
-    if (item.id && countInDay(item.id) > 1) throw ambiguousId()
+    if (item.id && countInDay(item.id) > 1) await rejectAmbiguousId()
 
     let index: number
     if (item.id) {
@@ -231,7 +215,7 @@ export default defineEventHandler(async (event) => {
 
     if (itemId) {
       // Only this meal matters here: a delete never reaches into another one
-      if (countById(currentItems, itemId) > 1) throw ambiguousId()
+      if (countById(currentItems, itemId) > 1) await rejectAmbiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== itemId)
     } else if (item) {
       // Fallback matching for delete

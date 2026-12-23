@@ -1,7 +1,10 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
-import { nutritionRepository } from '../repositories/nutritionRepository'
+import {
+  CONCURRENT_UPDATE_CONFLICT,
+  nutritionRepository
+} from '../repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import {
   getStartOfDayUTC,
@@ -10,7 +13,6 @@ import {
   formatUserTime,
   formatDateUTC,
   getUserLocalDate,
-  getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   parseDateTimeInTimezone,
   parseCalendarDate,
@@ -24,6 +26,7 @@ import { mealRecommendationService } from '../services/mealRecommendationService
 import { nutritionPlanService } from '../services/nutritionPlanService'
 import type { AiSettings } from '../ai-user-settings'
 import { normalizeFluidFields, recalculateNutritionTotals } from '../nutrition/totals'
+import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { pickMealScheduledTime, pickSlotScheduledTime } from '../nutrition/meal-pattern'
 import {
   nutritionDatabaseService,
@@ -61,6 +64,49 @@ const formatMealItems = (items: any, timezone: string) => {
     })()
   }))
 }
+
+const SAVE_CONFLICT = {
+  error: 'The nutrition log kept changing while saving. Nothing was saved. Try again.'
+}
+
+/**
+ * Changes a day's log in one version-checked write. When the day changed since it was read, it is
+ * read again and `change` runs on the new state. `change` returns a message to write nothing.
+ */
+async function changeNutritionDay(
+  userId: string,
+  date: Date,
+  change: (day: any) => { data: Record<string, any> } | { message: string }
+): Promise<{ saved: any } | { rejected: { message: string } | typeof SAVE_CONFLICT }> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const day = await nutritionRepository.getByDate(userId, date)
+    const result = change(day)
+    if (!('data' in result)) return { rejected: result }
+
+    if (day) {
+      const saved = await nutritionRepository.updateWithVersionCheck(
+        day.id,
+        day.updatedAt,
+        result.data
+      )
+      if (saved !== CONCURRENT_UPDATE_CONFLICT) return { saved }
+      continue
+    }
+
+    try {
+      return { saved: await nutritionRepository.create({ userId, date, ...result.data }) }
+    } catch (error) {
+      // Another write created the day first
+      if ((error as any)?.code !== 'P2002') throw error
+    }
+  }
+
+  return { rejected: SAVE_CONFLICT }
+}
+
+/** Accepts HH:mm on the given day, or a full ISO timestamp, in the athlete's timezone. */
+const toInstant = (value: string, date: Date, timezone: string) =>
+  parseDateTimeInTimezone(value, timezone, date)?.toISOString() ?? value
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -252,15 +298,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           const timePart = normalizedLoggedAt.split('T')[1]
           normalizedLoggedAt = `${date}T${timePart}`
         } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-          // If it's HH:mm, convert to full ISO string using user's timezone
-          const timeMatch = normalizedLoggedAt.match(/^(\d{2}):(\d{2})/)
-          if (timeMatch) {
-            const h = parseInt(timeMatch[1]!)
-            const m = parseInt(timeMatch[2]!)
-            const baseDate = getStartOfLocalDateUTC(timezone, date)
-            const finalDate = new Date(baseDate.getTime() + (h * 3600 + m * 60) * 1000)
-            normalizedLoggedAt = finalDate.toISOString()
-          }
+          normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
         }
 
         return normalizeFluidFields({
@@ -272,38 +310,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       })
 
-      // Get existing record or create new
-      let nutrition = await nutritionRepository.getByDate(userId, dateUtc)
-
-      if (!nutrition) {
-        nutrition = await nutritionRepository.create({
-          userId,
-          date: dateUtc,
-          [targetMealType]: itemsWithIds
-        })
-      } else {
-        // Append items to existing meal
-        const currentItems = (nutrition[targetMealType] as any[]) || []
-        const updatedItems = [...currentItems, ...itemsWithIds]
-
-        nutrition = await nutritionRepository.update(nutrition.id, {
-          [targetMealType]: updatedItems
-        })
-      }
-
-      // Recalculate daily totals (includes explicit fluid from items)
-      const totals = recalculateNutritionTotals(nutrition)
-
-      // Update totals in DB
-      const updatedNutrition = await nutritionRepository.update(nutrition.id, {
-        calories: totals.calories,
-        protein: totals.protein,
-        carbs: totals.carbs,
-        fat: totals.fat,
-        fiber: totals.fiber,
-        sugar: totals.sugar,
-        waterMl: totals.waterMl
+      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
+        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
       })
+      if ('rejected' in write) return write.rejected
+
+      const updatedNutrition = write.saved
+      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -367,101 +381,50 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const timePart = normalizedLoggedAt.split('T')[1]
         normalizedLoggedAt = `${date}T${timePart}`
       } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-        const timeMatch = normalizedLoggedAt.match(/^(\d{2}):(\d{2})/)
-        if (timeMatch) {
-          const h = parseInt(timeMatch[1]!)
-          const m = parseInt(timeMatch[2]!)
-          const baseDate = getStartOfLocalDateUTC(timezone, date)
-          const finalDate = new Date(baseDate.getTime() + (h * 3600 + m * 60) * 1000)
-          normalizedLoggedAt = finalDate.toISOString()
-        }
+        normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
       }
 
       const loggedAtDate = new Date(normalizedLoggedAt)
+      const volume = Math.max(0, Math.round(volume_ml))
+      const hydrationItem = normalizeFluidFields({
+        id: crypto.randomUUID(),
+        name: 'Water',
+        water_ml: volume,
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
+        entryType: 'HYDRATION',
+        logged_at: normalizedLoggedAt,
+        source: 'ai'
+      })
 
-      let nutrition = await nutritionRepository.getByDate(userId, dateUtc)
-      if (!nutrition) {
-        const hydrationItem = normalizeFluidFields({
-          id: crypto.randomUUID(),
-          name: 'Water',
-          water_ml: Math.max(0, Math.round(volume_ml)),
-          calories: 0,
-          protein: 0,
-          carbs: 0,
-          fat: 0,
-          entryType: 'HYDRATION',
-          logged_at: normalizedLoggedAt,
-          source: 'ai'
-        })
+      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        const changes: Record<string, any> = {}
+        let added = hydrationItem
 
-        nutrition = await nutritionRepository.create({
-          userId,
-          date: dateUtc,
-          waterMl: Math.max(0, Math.round(volume_ml)),
-          snacks: [hydrationItem]
-        })
-      } else {
-        if (mode === 'SET') {
-          // Clear existing hydration items; the new total covers everything else logged so far
-          const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
-          const updates: any = {}
-          for (const m of meals) {
-            const items = (nutrition[m] as any[]) || []
+        // SET clears the hydration items; the new total covers everything else logged so far
+        if (day && mode === 'SET') {
+          for (const m of ['breakfast', 'lunch', 'dinner', 'snacks'] as const) {
+            const items = (day[m] as any[]) || []
             if (items.length > 0) {
-              updates[m] = items
+              changes[m] = items
                 .filter((i) => i.entryType !== 'HYDRATION')
                 .map((i) =>
                   i && typeof i === 'object' ? { ...i, coveredByHydrationTotal: true } : i
                 )
             }
           }
-
-          const hydrationItem = normalizeFluidFields({
-            id: crypto.randomUUID(),
-            name: 'Water',
-            water_ml: Math.max(0, Math.round(volume_ml)),
-            calories: 0,
-            protein: 0,
-            carbs: 0,
-            fat: 0,
-            entryType: 'HYDRATION',
-            setsHydrationTotal: true,
-            logged_at: normalizedLoggedAt,
-            source: 'ai'
-          })
-
-          updates.snacks = [...(updates.snacks || nutrition.snacks || []), hydrationItem]
-          updates.waterMl = Math.max(0, Math.round(volume_ml))
-
-          nutrition = await nutritionRepository.update(nutrition.id, updates)
-        } else {
-          // ADD mode: just append a new item
-          const hydrationItem = normalizeFluidFields({
-            id: crypto.randomUUID(),
-            name: 'Water',
-            water_ml: Math.max(0, Math.round(volume_ml)),
-            calories: 0,
-            protein: 0,
-            carbs: 0,
-            fat: 0,
-            entryType: 'HYDRATION',
-            logged_at: normalizedLoggedAt,
-            source: 'ai'
-          })
-
-          const currentSnacks = (nutrition.snacks as any[]) || []
-          nutrition = await nutritionRepository.update(nutrition.id, {
-            snacks: [...currentSnacks, hydrationItem],
-            waterMl: Math.max(0, (nutrition.waterMl || 0) + Math.round(volume_ml))
-          })
+          added = { ...hydrationItem, setsHydrationTotal: true }
         }
-      }
 
-      // Re-calculate to be sure
-      const totals = recalculateNutritionTotals(nutrition)
-      nutrition = await nutritionRepository.update(nutrition.id, {
-        waterMl: totals.waterMl
+        changes.snacks = [...(changes.snacks || day?.snacks || []), added]
+        const { waterMl } = recalculateNutritionTotals({ ...day, ...changes })
+        return { data: { ...changes, waterMl } }
       })
+      if ('rejected' in write) return write.rejected
+
+      const nutrition = write.saved
 
       const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
         persist: false
@@ -521,69 +484,70 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
-      let nutrition = await nutritionRepository.getByDate(userId, dateUtc)
-
-      if (!nutrition) {
-        return { message: 'No nutrition log found for this date.' }
-      }
-
-      const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
-      const updates: any = {}
       let removedCount = 0
       let removedVolume = 0
 
-      for (const m of meals) {
-        const items = (nutrition[m] as any[]) || []
-        let filtered: any[]
+      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        if (!day) return { message: 'No nutrition log found for this date.' }
 
-        if (volume_ml) {
-          // Remove first match of specific volume
-          let found = false
-          filtered = items.filter((i) => {
-            const normalized = normalizeFluidFields(i || {})
-            const hydrationMl = normalized.hydrationContributionMl || 0
-            if (!found && i.entryType === 'HYDRATION' && Math.abs(hydrationMl - volume_ml) < 1) {
-              found = true
-              removedCount++
-              removedVolume += hydrationMl
-              return false
-            }
-            return true
-          })
-        } else {
-          // Remove all hydration
-          filtered = items.filter((i) => {
-            if (i.entryType === 'HYDRATION') {
+        const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+        const updates: any = {}
+        removedCount = 0
+        removedVolume = 0
+
+        for (const m of meals) {
+          const items = (day[m] as any[]) || []
+          let filtered: any[]
+
+          if (volume_ml) {
+            // Remove first match of specific volume
+            let found = false
+            filtered = items.filter((i) => {
               const normalized = normalizeFluidFields(i || {})
-              removedCount++
-              removedVolume += normalized.hydrationContributionMl || 0
-              return false
-            }
-            return true
-          })
+              const hydrationMl = normalized.hydrationContributionMl || 0
+              if (!found && i.entryType === 'HYDRATION' && Math.abs(hydrationMl - volume_ml) < 1) {
+                found = true
+                removedCount++
+                removedVolume += hydrationMl
+                return false
+              }
+              return true
+            })
+          } else {
+            // Remove all hydration
+            filtered = items.filter((i) => {
+              if (i.entryType === 'HYDRATION') {
+                const normalized = normalizeFluidFields(i || {})
+                removedCount++
+                removedVolume += normalized.hydrationContributionMl || 0
+                return false
+              }
+              return true
+            })
+          }
+
+          if (filtered.length !== items.length) {
+            updates[m] = filtered
+          }
         }
 
-        if (filtered.length !== items.length) {
-          updates[m] = filtered
+        if (removedCount === 0 && (day.waterMl || 0) > 0 && !volume_ml) {
+          // Fallback: if no items but we have a total, just clear the total
+          updates.waterMl = 0
+          removedCount = 1
+          removedVolume = day.waterMl || 0
         }
-      }
 
-      if (removedCount === 0 && (nutrition.waterMl || 0) > 0 && !volume_ml) {
-        // Fallback: if no items but we have a total, just clear the total
-        updates.waterMl = 0
-        removedCount = 1
-        removedVolume = nutrition.waterMl || 0
-      }
+        if (removedCount === 0) {
+          return { message: 'No hydration entries found to delete.' }
+        }
 
-      if (removedCount === 0) {
-        return { message: 'No hydration entries found to delete.' }
-      }
-
-      nutrition = await nutritionRepository.update(nutrition.id, updates)
-      const totals = recalculateNutritionTotals(nutrition)
-      nutrition = await nutritionRepository.update(nutrition.id, {
-        waterMl: totals.waterMl
+        const { waterMl } = recalculateNutritionTotals({ ...day, ...updates })
+        return { data: { ...updates, waterMl } }
       })
+      if ('rejected' in write) return write.rejected
+
+      const nutrition = write.saved
 
       return {
         message: volume_ml
@@ -620,62 +584,53 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
+      let updatedItems: any[] = []
+      let message = ''
+      let separatedMessage = ''
 
-      let nutrition = await nutritionRepository.getByDate(userId, dateUtc)
+      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        if (!day) return { message: 'No nutrition log found for this date.' }
 
-      if (!nutrition) {
-        return { message: 'No nutrition log found for this date.' }
-      }
+        const currentItems = (day[meal_type] as any[]) || []
+        separatedMessage = ''
 
-      const currentItems = (nutrition[meal_type] as any[]) || []
-      let updatedItems: any[]
-      let message: string
-
-      if (item_id) {
-        // Remove by ID
-        const initialLength = currentItems.length
-        updatedItems = currentItems.filter((item: any) => item.id !== item_id)
-        if (initialLength === updatedItems.length) {
-          return { message: `Could not find item with ID "${item_id}" in ${meal_type}.` }
-        }
-        message = `Removed item with ID "${item_id}" from ${meal_type}.`
-      } else if (item_name) {
-        // Remove specific item (filter out matches)
-        const initialLength = currentItems.length
-        updatedItems = currentItems.filter(
-          (item: any) => item.name.toLowerCase() !== item_name.toLowerCase()
-        )
-        const removedCount = initialLength - updatedItems.length
-        if (removedCount === 0) {
-          return {
-            message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => i.name).join(', ')}`
+        if (item_id) {
+          const matches = currentItems.filter((item: any) => item.id === item_id).length
+          if (matches === 0) {
+            return { message: `Could not find item with ID "${item_id}" in ${meal_type}.` }
           }
+          if (matches > 1) {
+            const changes = separateDuplicateIds(day)
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${i.name} (${i.id})`).join(', ')}.`
+            return { data: changes }
+          }
+          updatedItems = currentItems.filter((item: any) => item.id !== item_id)
+          message = `Removed item with ID "${item_id}" from ${meal_type}.`
+        } else if (item_name) {
+          // Remove specific item (filter out matches)
+          updatedItems = currentItems.filter(
+            (item: any) => item.name.toLowerCase() !== item_name.toLowerCase()
+          )
+          if (updatedItems.length === currentItems.length) {
+            return {
+              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => i.name).join(', ')}`
+            }
+          }
+          message = `Removed "${item_name}" from ${meal_type}.`
+        } else {
+          // Clear entire meal
+          updatedItems = []
+          message = `Cleared all items from ${meal_type}.`
         }
-        message = `Removed "${item_name}" from ${meal_type}.`
-      } else {
-        // Clear entire meal
-        updatedItems = []
-        message = `Cleared all items from ${meal_type}.`
-      }
 
-      // Update meal items
-      nutrition = await nutritionRepository.update(nutrition.id, {
-        [meal_type]: updatedItems
+        const meals = { [meal_type]: updatedItems }
+        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
       })
+      if ('rejected' in write) return write.rejected
+      if (separatedMessage) return { message: separatedMessage }
 
-      // Recalculate totals (now includes waterMl)
-      const totals = recalculateNutritionTotals(nutrition)
-
-      // Update totals in DB
-      const updatedNutrition = await nutritionRepository.update(nutrition.id, {
-        calories: totals.calories,
-        protein: totals.protein,
-        carbs: totals.carbs,
-        fat: totals.fat,
-        fiber: totals.fiber,
-        sugar: totals.sugar,
-        waterMl: totals.waterMl
-      })
+      const updatedNutrition = write.saved
+      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -747,80 +702,50 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
-      let nutrition = await nutritionRepository.getByDate(userId, dateUtc)
-
-      if (!nutrition) {
-        return { message: 'No nutrition log found for this date.' }
-      }
-
-      const currentItems = (nutrition[meal_type] as any[]) || []
-      const updatedItems = [...currentItems]
       let updatedCount = 0
+      let separatedMessage = ''
 
-      for (const update of updates) {
-        const index = updatedItems.findIndex((i) => i.id === update.item_id)
-        if (index === -1) continue
+      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        if (!day) return { message: 'No nutrition log found for this date.' }
 
-        const item = updatedItems[index]
-        // Only a supplied time is re-anchored to the meal's date. A stored UTC
-        // timestamp can fall on another date than the meal's local one.
-        let normalizedLoggedAt = update.logged_at
+        const currentItems = (day[meal_type] as any[]) || []
+        const updatedItems = [...currentItems]
+        updatedCount = 0
+        separatedMessage = ''
 
-        if (normalizedLoggedAt && normalizedLoggedAt.includes('T')) {
-          const timePart = normalizedLoggedAt.split('T')[1]
-          normalizedLoggedAt = `${date}T${timePart}`
-        } else if (normalizedLoggedAt && /^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-          const timeMatch = normalizedLoggedAt.match(/^(\d{2}):(\d{2})/)
-          if (timeMatch) {
-            const h = parseInt(timeMatch[1]!)
-            const m = parseInt(timeMatch[2]!)
-            const baseDate = getStartOfLocalDateUTC(timezone, date)
-            const finalDate = new Date(baseDate.getTime() + (h * 3600 + m * 60) * 1000)
-            normalizedLoggedAt = finalDate.toISOString()
-          }
+        const ambiguous = updates.find(
+          (update) => currentItems.filter((i) => i.id === update.item_id).length > 1
+        )
+        if (ambiguous) {
+          const changes = separateDuplicateIds(day)
+          separatedMessage = `More than one item had the ID "${ambiguous.item_id}". Nothing was updated. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${i.name} (${i.id})`).join(', ')}.`
+          return { data: changes }
         }
 
-        updatedItems[index] = normalizeFluidFields({
-          ...item,
-          name: update.name || item.name,
-          quantity: update.quantity !== undefined ? update.quantity : item.quantity,
-          amount: update.amount !== undefined ? update.amount : item.amount,
-          unit: update.unit !== undefined ? update.unit : item.unit,
-          calories: update.calories !== undefined ? update.calories : item.calories,
-          protein: update.protein !== undefined ? update.protein : item.protein,
-          carbs: update.carbs !== undefined ? update.carbs : item.carbs,
-          fat: update.fat !== undefined ? update.fat : item.fat,
-          fiber: update.fiber !== undefined ? update.fiber : item.fiber,
-          sugar: update.sugar !== undefined ? update.sugar : item.sugar,
-          water_ml: update.water_ml !== undefined ? update.water_ml : item.water_ml,
-          // The stored derived volume would otherwise win over the correction.
-          fluidMl: update.water_ml !== undefined ? update.water_ml : item.fluidMl,
-          logged_at: normalizedLoggedAt || item.logged_at
-        })
-        updatedCount++
-      }
+        for (const { item_id, logged_at, ...fields } of updates) {
+          const index = updatedItems.findIndex((i) => i.id === item_id)
+          if (index === -1) continue
 
-      if (updatedCount === 0) {
-        return { message: 'No matching items found to update.' }
-      }
+          const edit: Record<string, any> = Object.fromEntries(
+            Object.entries(fields).filter(([, value]) => value !== undefined)
+          )
+          if (!edit.name) delete edit.name
+          // Only a supplied time changes: a full timestamp as given, HH:mm on the meal's date
+          if (logged_at) edit.logged_at = toInstant(logged_at, dateUtc, timezone)
 
-      // Update DB
-      nutrition = await nutritionRepository.update(nutrition.id, {
-        [meal_type]: updatedItems
+          updatedItems[index] = applyItemEdit(updatedItems[index], edit)
+          updatedCount++
+        }
+
+        if (updatedCount === 0) return { message: 'No matching items found to update.' }
+
+        const meals = { [meal_type]: updatedItems }
+        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
       })
+      if ('rejected' in write) return write.rejected
+      if (separatedMessage) return { message: separatedMessage }
 
-      // Recalculate daily totals
-      const totals = recalculateNutritionTotals(nutrition)
-
-      const updatedNutrition = await nutritionRepository.update(nutrition.id, {
-        calories: totals.calories,
-        protein: totals.protein,
-        carbs: totals.carbs,
-        fat: totals.fat,
-        fiber: totals.fiber,
-        sugar: totals.sugar,
-        waterMl: totals.waterMl
-      })
+      const updatedNutrition = write.saved
 
       try {
         await prisma.auditLog.create({

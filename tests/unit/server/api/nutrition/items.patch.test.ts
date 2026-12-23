@@ -293,11 +293,17 @@ describe('PATCH /api/nutrition/:id/items', () => {
       ['delete in the same meal', { breakfast: [eggs, eggs] }, 'delete'],
       ['update in the same meal', { breakfast: [eggs, eggs] }, 'update'],
       ['update across meals', { breakfast: [eggs], lunch: [eggs] }, 'update']
-    ])('rejects an ambiguous %s without writing', async (_label, meals, action) => {
+    ])('separates the ids instead of applying an ambiguous %s', async (_label, meals, action) => {
       await expect(
         patch(meals, { action, mealType: 'breakfast', itemId: 'dup', item: eggs })
-      ).rejects.toMatchObject({ statusCode: 409 })
-      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      ).rejects.toMatchObject({ statusCode: 409, data: { reload: true } })
+
+      expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      const items = [...(data.breakfast || meals.breakfast), ...(data.lunch || [])]
+      expect(items.map((i: any) => i.name)).toEqual(['Eggs', 'Eggs'])
+      expect(new Set(items.map((i: any) => i.id)).size).toBe(2)
+      expect(items[0].id).toBe('dup')
     })
 
     it('deletes the only match in the named meal when another meal shares the id', async () => {
