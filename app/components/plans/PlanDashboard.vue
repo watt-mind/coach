@@ -3,10 +3,12 @@
     <!-- Header / Overview -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       <div>
-        <h2 class="text-2xl font-bold">{{ plan.goal?.title || plan.name || 'Untitled Plan' }}</h2>
+        <h2 class="text-2xl font-bold">
+          {{ plan.goal?.title || plan.name || t('dashboard_untitled') }}
+        </h2>
         <div class="flex items-center gap-2 text-muted mt-1">
           <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-          <span>Target: {{ formatStoredDay(plan.targetDate, timezone) }}</span>
+          <span>{{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}</span>
           <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
             plan.strategy
           }}</span>
@@ -16,12 +18,14 @@
         class="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-end w-full sm:w-auto border-t sm:border-t-0 border-gray-100 dark:border-gray-800 pt-3 sm:pt-0"
       >
         <div class="flex flex-col items-start sm:items-end">
-          <div class="text-sm text-muted">Current Phase</div>
-          <div class="font-bold text-lg text-primary">{{ currentBlock?.name || 'Prep' }}</div>
+          <div class="text-sm text-muted">{{ t('dashboard_current_phase') }}</div>
+          <div class="font-bold text-lg text-primary">
+            {{ currentBlock?.name || t('dashboard_prep') }}
+          </div>
         </div>
         <div class="flex gap-2 justify-end mt-0 sm:mt-1">
           <UButton
-            aria-label="Overview"
+            :aria-label="t('dashboard_overview')"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -32,10 +36,10 @@
               }
             "
           >
-            <span class="hidden sm:inline">Overview</span>
+            <span class="hidden sm:inline">{{ t('dashboard_overview') }}</span>
           </UButton>
           <UButton
-            aria-label="Edit Structure"
+            :aria-label="t('dashboard_edit_structure')"
             size="xs"
             color="primary"
             variant="ghost"
@@ -46,10 +50,10 @@
               }
             "
           >
-            <span class="hidden sm:inline">Edit Structure</span>
+            <span class="hidden sm:inline">{{ t('dashboard_edit_structure') }}</span>
           </UButton>
           <UButton
-            aria-label="Adapt"
+            :aria-label="t('dashboard_adapt')"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -60,11 +64,11 @@
               }
             "
           >
-            <span class="hidden sm:inline">Adapt</span>
+            <span class="hidden sm:inline">{{ t('dashboard_adapt') }}</span>
           </UButton>
           <UButton
             v-if="!plan.isTemplate && !plan.hasBeenSavedAsTemplate"
-            aria-label="Save"
+            :aria-label="t('dashboard_save')"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -75,7 +79,7 @@
               }
             "
           >
-            <span class="hidden sm:inline">Save</span>
+            <span class="hidden sm:inline">{{ t('dashboard_save') }}</span>
           </UButton>
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
@@ -96,8 +100,8 @@
     <!-- Abandon Plan Modal -->
     <UModal
       v-model:open="showAbandonModal"
-      title="Abandon Training Plan"
-      description="Are you sure you want to abandon this plan?"
+      :title="t('dashboard_abandon_title')"
+      :description="t('dashboard_abandon_description')"
     >
       <template #body>
         <div class="p-6 space-y-4">
@@ -106,10 +110,9 @@
           >
             <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 flex-shrink-0" />
             <div>
-              <p class="font-bold">This action cannot be undone.</p>
+              <p class="font-bold">{{ t('dashboard_cannot_undo') }}</p>
               <p class="mt-1">
-                All future planned workouts will be removed. Past completed workouts will remain in
-                your history.
+                {{ t('dashboard_abandon_warning') }}
               </p>
             </div>
           </div>
@@ -123,7 +126,7 @@
                   showAbandonModal = false
                 }
               "
-              >Cancel</UButton
+              >{{ t('dashboard_cancel') }}</UButton
             >
             <UButton
               color="error"
@@ -133,7 +136,7 @@
                   void confirmAbandon()
                 }
               "
-              >Abandon Plan</UButton
+              >{{ t('dashboard_abandon_plan') }}</UButton
             >
           </div>
         </div>
@@ -143,19 +146,23 @@
     <!-- Save Template Modal -->
     <UModal
       v-model:open="showSaveTemplateModal"
-      title="Save as Template"
-      description="Save the current training plan structure as a reusable template for future season planning."
+      :title="t('dashboard_save_template_title')"
+      :description="t('dashboard_save_template_description')"
     >
       <template #body>
         <div class="p-6 space-y-4">
-          <p class="text-sm text-muted">Save this plan structure to reuse later.</p>
-          <UFormField label="Template Name" required>
-            <UInput v-model="templateName" placeholder="e.g. My Base Builder" class="w-full" />
+          <p class="text-sm text-muted">{{ t('dashboard_save_template_hint') }}</p>
+          <UFormField :label="t('dashboard_template_name')" required>
+            <UInput
+              v-model="templateName"
+              :placeholder="t('dashboard_template_name_placeholder')"
+              class="w-full"
+            />
           </UFormField>
-          <UFormField label="Description">
+          <UFormField :label="t('dashboard_description_label')">
             <UTextarea
               v-model="templateDescription"
-              placeholder="Notes about this plan..."
+              :placeholder="t('dashboard_notes_placeholder')"
               class="w-full"
             />
           </UFormField>
@@ -169,7 +176,7 @@
                   showSaveTemplateModal = false
                 }
               "
-              >Cancel</UButton
+              >{{ t('dashboard_cancel') }}</UButton
             >
             <UButton
               color="primary"
@@ -179,7 +186,7 @@
                   void saveTemplate()
                 }
               "
-              >Save</UButton
+              >{{ t('dashboard_save') }}</UButton
             >
           </div>
         </div>
@@ -189,9 +196,9 @@
     <!-- Plan Structure Editor Modal -->
     <UModal
       v-model:open="showTimelineEditor"
-      title="Edit Plan Structure"
+      :title="t('dashboard_edit_plan_structure')"
       :ui="{ content: 'sm:max-w-2xl' }"
-      description="Modify the blocks and timeline structure of your active training plan."
+      :description="t('dashboard_edit_structure_description')"
     >
       <template #body>
         <div class="p-4 sm:p-6">
@@ -208,13 +215,13 @@
 
     <UModal
       v-model:open="showAdaptModal"
-      title="Adapt Training Plan"
-      description="Adjust your plan to handle missed workouts or schedule changes."
+      :title="t('dashboard_adapt_title')"
+      :description="t('dashboard_adapt_description')"
     >
       <template #body>
         <div class="p-6 space-y-4">
           <p class="text-sm text-muted">
-            Life happens. Use these tools to adjust your plan to your current reality.
+            {{ t('dashboard_adapt_intro') }}
           </p>
 
           <div class="grid grid-cols-1 gap-3">
@@ -230,11 +237,10 @@
                 }
               "
             >
-              Recalculate Remaining Week
+              {{ t('dashboard_recalculate_week') }}
             </UButton>
             <p class="text-[10px] text-muted text-center px-4">
-              AI will look at your missed workouts and reschedule the rest of the week for optimal
-              load.
+              {{ t('dashboard_recalculate_hint') }}
             </p>
 
             <UButton
@@ -249,10 +255,10 @@
                 }
               "
             >
-              Push Schedule Forward 1 Day
+              {{ t('dashboard_push_forward') }}
             </UButton>
             <p class="text-[10px] text-muted text-center px-4">
-              Shifts all future planned workouts by one day.
+              {{ t('dashboard_push_forward_hint') }}
             </p>
           </div>
         </div>
@@ -265,7 +271,11 @@
       :loading="generatingWorkouts"
       :week-label="
         selectedWeek
-          ? `Week ${selectedWeek.weekNumber}: ${formatDateUTC(selectedWeek.startDate, 'MMM d')} - ${formatDateUTC(selectedWeek.endDate, 'MMM d')}`
+          ? t('dashboard_week_label', {
+              number: selectedWeek.weekNumber,
+              start: formatShortDay(selectedWeek.startDate),
+              end: formatShortDay(selectedWeek.endDate)
+            })
           : undefined
       "
       :start-date="selectedWeek?.startDate"
@@ -279,8 +289,12 @@
     <!-- Plan Timeline (Proportional) -->
     <div class="space-y-2">
       <div class="flex justify-between items-end px-1">
-        <h3 class="text-xs font-bold uppercase tracking-widest text-muted">Season Timeline</h3>
-        <div class="text-[10px] text-muted font-mono">{{ totalWeeksInPlan }} Weeks Total</div>
+        <h3 class="text-xs font-bold uppercase tracking-widest text-muted">
+          {{ t('dashboard_season_timeline') }}
+        </h3>
+        <div class="text-[10px] text-muted font-mono">
+          {{ t('dashboard_weeks_total', { count: totalWeeksInPlan }) }}
+        </div>
       </div>
 
       <div
@@ -315,7 +329,7 @@
               <span
                 class="text-[8px] sm:text-[9px] font-bold text-gray-400 dark:text-gray-500 tabular-nums"
               >
-                {{ block.durationWeeks }}W
+                {{ t('dashboard_weeks_short', { count: block.durationWeeks }) }}
               </span>
             </div>
 
@@ -397,7 +411,7 @@
                         : '#cd7f32'
                 }"
               >
-                {{ event.priority || 'Event' }}: {{ event.title }}
+                {{ event.priority || t('dashboard_event') }}: {{ event.title }}
               </div>
             </div>
           </div>
@@ -422,7 +436,7 @@
             <div
               class="bg-blue-600 text-[8px] text-white px-1.5 py-0.5 rounded shadow-sm font-bold uppercase tracking-wider whitespace-nowrap"
             >
-              Today
+              {{ t('dashboard_today') }}
             </div>
           </div>
         </div>
@@ -438,13 +452,15 @@
       <div
         class="p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
       >
-        <h3 class="font-semibold text-lg">{{ selectedBlock.name }} - Overview</h3>
+        <h3 class="font-semibold text-lg">
+          {{ t('dashboard_block_overview', { name: selectedBlock.name }) }}
+        </h3>
 
         <div
           v-if="selectedBlock.weeks?.length > 0"
           class="flex flex-wrap gap-2 w-full sm:w-auto items-center"
         >
-          <UTooltip text="Show independent workouts not part of this plan">
+          <UTooltip :text="t('dashboard_independent_tooltip')">
             <UButton
               :color="showIndependentWorkouts ? 'primary' : 'neutral'"
               variant="ghost"
@@ -463,7 +479,7 @@
                   class="w-4 h-4"
                 />
               </template>
-              <span class="hidden sm:inline ml-1">Independent</span>
+              <span class="hidden sm:inline ml-1">{{ t('dashboard_independent') }}</span>
             </UButton>
           </UTooltip>
           <UButton
@@ -480,7 +496,7 @@
             <template #leading>
               <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
             </template>
-            <span class="hidden sm:inline ml-1">Plan with AI</span>
+            <span class="hidden sm:inline ml-1">{{ t('dashboard_plan_with_ai') }}</span>
           </UButton>
           <div class="flex overflow-x-auto pb-1 sm:pb-0 gap-1 flex-1 sm:flex-none">
             <UButton
@@ -495,7 +511,7 @@
                 }
               "
             >
-              Week {{ week.weekNumber }}
+              {{ t('dashboard_week_number', { number: week.weekNumber }) }}
             </UButton>
           </div>
         </div>
@@ -513,10 +529,11 @@
             <UIcon name="i-heroicons-exclamation-circle" class="w-10 h-10" />
           </div>
           <div>
-            <h4 class="text-lg font-bold text-gray-900 dark:text-white">Empty Phase</h4>
+            <h4 class="text-lg font-bold text-gray-900 dark:text-white">
+              {{ t('dashboard_empty_phase') }}
+            </h4>
             <p class="text-sm text-muted max-w-xs mx-auto mt-1">
-              This phase hasn't been initialized yet. Would you like the AI to design the weekly
-              structure?
+              {{ t('dashboard_empty_phase_description') }}
             </p>
           </div>
           <UButton
@@ -530,7 +547,7 @@
               }
             "
           >
-            Initialize Phase Structure
+            {{ t('dashboard_initialize_phase') }}
           </UButton>
         </div>
 
@@ -544,7 +561,9 @@
                 class="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-[10px] uppercase font-bold text-muted tracking-wider">Focus</div>
+                  <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                    {{ t('dashboard_focus') }}
+                  </div>
                   <UIcon
                     name="i-heroicons-pencil"
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
@@ -558,19 +577,18 @@
               <template #content>
                 <div class="space-y-3">
                   <div class="font-bold text-xs uppercase tracking-widest text-muted">
-                    Change Week Focus
+                    {{ t('dashboard_change_week_focus') }}
                   </div>
                   <USelect
                     :model-value="selectedWeek.focusKey || selectedWeek.focus"
-                    :items="TRAINING_BLOCK_FOCUSES"
+                    :items="focusOptions"
                     value-key="value"
                     size="sm"
                     class="w-full"
                     @update:model-value="updateWeekFocus"
                   />
                   <p class="text-[10px] italic text-muted leading-tight">
-                    Changing the focus will help the AI design better workouts when you next "Plan
-                    with AI".
+                    {{ t('dashboard_focus_hint') }}
                   </p>
                 </div>
               </template>
@@ -583,7 +601,7 @@
               >
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
-                    Volume
+                    {{ t('dashboard_volume') }}
                   </div>
                   <UIcon
                     name="i-heroicons-pencil"
@@ -598,7 +616,7 @@
               <template #content>
                 <div class="space-y-3">
                   <div class="font-bold text-xs uppercase tracking-widest text-muted">
-                    Target Hours
+                    {{ t('dashboard_target_hours') }}
                   </div>
                   <div class="flex items-center gap-2">
                     <UInput
@@ -610,7 +628,9 @@
                       class="flex-1"
                       @update:model-value="(v) => updateWeekVolume(Number(v))"
                     />
-                    <span class="text-xs font-bold text-muted">HRS</span>
+                    <span class="text-xs font-bold text-muted">{{
+                      t('dashboard_hours_unit')
+                    }}</span>
                   </div>
                 </div>
               </template>
@@ -636,7 +656,7 @@
               <template #content>
                 <div class="space-y-3">
                   <div class="font-bold text-xs uppercase tracking-widest text-muted">
-                    Target TSS
+                    {{ t('dashboard_target_tss') }}
                   </div>
                   <UInput
                     :model-value="selectedWeek.tssTarget"
@@ -660,7 +680,9 @@
               "
             >
               <div class="flex justify-between items-center mb-0.5">
-                <div class="text-[10px] uppercase font-bold text-muted tracking-wider">Type</div>
+                <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                  {{ t('dashboard_type') }}
+                </div>
                 <UIcon
                   name="i-heroicons-arrows-right-left"
                   class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
@@ -674,14 +696,14 @@
                     : 'text-primary-600 dark:text-primary-400'
                 "
               >
-                {{ selectedWeek.isRecovery ? 'Recovery' : 'Training' }}
+                {{ selectedWeek.isRecovery ? t('dashboard_recovery') : t('dashboard_training') }}
               </div>
             </div>
           </div>
 
           <div class="flex items-center gap-2 text-xs text-muted mb-2 px-1">
             <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
-            <span>Tip: Drag and drop rows to reorder workouts within the week.</span>
+            <span>{{ t('dashboard_drag_tip') }}</span>
           </div>
 
           <!-- Workouts Table (Desktop) -->
@@ -691,15 +713,15 @@
                 <tr>
                   <th class="w-8" />
                   <th class="px-4 py-2 text-left w-10" />
-                  <th class="px-4 py-2 text-left">Day</th>
-                  <th class="px-4 py-2 text-left">Workout</th>
-                  <th class="px-4 py-2 text-left">Targets</th>
+                  <th class="px-4 py-2 text-left">{{ t('dashboard_day') }}</th>
+                  <th class="px-4 py-2 text-left">{{ t('dashboard_workout') }}</th>
+                  <th class="px-4 py-2 text-left">{{ t('dashboard_targets') }}</th>
                   <th class="px-4 py-2 text-center">
                     <div class="flex items-center justify-center gap-1">
                       <UIcon
                         name="i-heroicons-chart-bar"
                         class="w-4 h-4 inline"
-                        title="Structured Workout"
+                        :title="t('dashboard_structured_workout')"
                       />
                       <UButton
                         v-if="visibleWorkouts.some((w: any) => !w.structuredWorkout)"
@@ -707,7 +729,7 @@
                         color="primary"
                         variant="ghost"
                         icon="i-heroicons-sparkles"
-                        title="Generate structure for all workouts in this week"
+                        :title="t('dashboard_generate_all_structure')"
                         :loading="generatingAllStructures"
                         @click="
                           () => {
@@ -717,7 +739,7 @@
                       />
                     </div>
                   </th>
-                  <th class="px-4 py-2 text-right">Status</th>
+                  <th class="px-4 py-2 text-right">{{ t('dashboard_status') }}</th>
                   <th class="w-10 px-2 py-2" />
                 </tr>
               </thead>
@@ -742,9 +764,9 @@
                   "
                 >
                   <td class="pl-2 text-center cursor-move text-gray-300 group-hover:text-gray-500">
-                    <UTooltip v-if="workout.isIndependent" text="Link to Plan">
+                    <UTooltip v-if="workout.isIndependent" :text="t('dashboard_link_to_plan')">
                       <UButton
-                        aria-label="Link to Plan"
+                        :aria-label="t('dashboard_link_to_plan')"
                         :icon="
                           hoveredLinkId === workout.id
                             ? 'i-heroicons-link'
@@ -758,9 +780,9 @@
                         @click.stop="linkWorkout(workout)"
                       />
                     </UTooltip>
-                    <UTooltip v-else text="Unlink from Plan">
+                    <UTooltip v-else :text="t('dashboard_unlink_from_plan')">
                       <UButton
-                        aria-label="Unlink from Plan"
+                        :aria-label="t('dashboard_unlink_from_plan')"
                         :icon="
                           hoveredLinkId === workout.id
                             ? 'i-heroicons-link-slash'
@@ -793,7 +815,9 @@
                     <div class="text-xs text-muted">{{ formatActivityType(workout.type) }}</div>
                   </td>
                   <td class="px-4 py-3">
-                    <div v-if="workout.type === 'Rest'" class="text-xs">Rest Day</div>
+                    <div v-if="workout.type === 'Rest'" class="text-xs">
+                      {{ t('dashboard_rest_day') }}
+                    </div>
                     <div v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
                       {{ formatDuration(workout.durationSec) }}
                     </div>
@@ -809,7 +833,7 @@
                     <div v-else-if="workout.type === 'Gym' || workout.type === 'WeightTraining'">
                       {{ formatDuration(workout.durationSec) }}
                       <div v-if="workout.targetArea" class="text-xs text-muted mt-0.5">
-                        Focus: {{ workout.targetArea }}
+                        {{ t('dashboard_focus_area', { area: workout.targetArea }) }}
                       </div>
                     </div>
                     <div v-else>-</div>
@@ -827,30 +851,30 @@
                         variant="ghost"
                         icon="i-heroicons-sparkles"
                         :loading="generatingStructureForWorkoutId === workout.id"
-                        title="Generate Structured Workout"
+                        :title="t('dashboard_generate_structured')"
                         @click.stop="generateStructureForWorkout(workout.id)"
                       />
                     </div>
                   </td>
                   <td class="px-4 py-3 text-right whitespace-nowrap">
                     <UBadge :color="workout.completed ? 'success' : 'neutral'" size="xs">
-                      {{ workout.completed ? 'Done' : 'Planned' }}
+                      {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
                     </UBadge>
                   </td>
                   <td class="px-2 py-3 text-center w-10">
                     <UTooltip
                       :text="
                         isLocalWorkout(workout)
-                          ? 'Publish to Intervals.icu'
-                          : 'Update on Intervals.icu'
+                          ? t('dashboard_publish_intervals')
+                          : t('dashboard_update_intervals')
                       "
                     >
                       <UButton
                         v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
                         :aria-label="
                           isLocalWorkout(workout)
-                            ? 'Publish to Intervals.icu'
-                            : 'Update on Intervals.icu'
+                            ? t('dashboard_publish_intervals')
+                            : t('dashboard_update_intervals')
                         "
                         size="xs"
                         color="neutral"
@@ -914,7 +938,7 @@
                         color="neutral"
                         variant="ghost"
                         size="xs"
-                        aria-label="Drag workout"
+                        :aria-label="t('dashboard_drag_workout')"
                         class="touch-none"
                         @click.stop.prevent
                         @touchstart.stop.prevent="onMobileDragStart($event, workout)"
@@ -946,7 +970,7 @@
                         variant="subtle"
                         class="text-[10px]"
                       >
-                        {{ workout.completed ? 'Done' : 'Planned' }}
+                        {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
                       </UBadge>
                       <UButton
                         v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
@@ -975,7 +999,7 @@
 
                   <div class="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-1.5">
                     <template v-if="workout.type === 'Rest'">
-                      <span>Rest Day</span>
+                      <span>{{ t('dashboard_rest_day') }}</span>
                     </template>
                     <template v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
                       <span>{{ formatDuration(workout.durationSec) }}</span>
@@ -1013,7 +1037,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      label="AI structure"
+                      :label="t('dashboard_ai_structure')"
                       icon="i-heroicons-sparkles"
                       :loading="generatingStructureForWorkoutId === workout.id"
                       @click.stop="generateStructureForWorkout(workout.id)"
@@ -1034,13 +1058,13 @@
               class="flex flex-col items-center justify-center space-y-2 text-yellow-600 py-8"
             >
               <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
-              <span class="font-medium animate-pulse">Generating Workouts...</span>
-              <span class="text-xs text-muted"
-                >This may take a minute as AI designs your optimal week.</span
-              >
+              <span class="font-medium animate-pulse">{{
+                t('dashboard_generating_workouts')
+              }}</span>
+              <span class="text-xs text-muted">{{ t('dashboard_generating_hint') }}</span>
             </div>
             <div v-else>
-              No workouts generated for this week yet.
+              {{ t('dashboard_no_workouts') }}
               <div class="mt-2 flex justify-center">
                 <UButton
                   size="xs"
@@ -1053,7 +1077,7 @@
                     }
                   "
                 >
-                  Generate Workouts
+                  {{ t('dashboard_generate_workouts') }}
                 </UButton>
               </div>
             </div>
@@ -1076,7 +1100,7 @@
       >
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
           <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5" />
-          <h3>Coach's Note</h3>
+          <h3>{{ t('dashboard_coach_note') }}</h3>
         </div>
         <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
           {{ selectedWeek.explanation }}
@@ -1087,6 +1111,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WeeklyZoneSummary from '~/components/ui/WeeklyZoneSummary.vue'
   import PlanAIModal from '~/components/plans/PlanAIModal.vue'
@@ -1099,9 +1124,11 @@
     getWorkoutBorderColorClass as getSportColorClass
   } from '~/utils/activity-types'
 
+  const { t } = useTranslate('plans')
+
   const { distanceText } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
 
   const props = defineProps<{
     plan: any
@@ -1160,7 +1187,7 @@
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation,
-          title: 'Structured Training Limit',
+          title: t.value('dashboard_quota_title'),
           featureTitle,
           featureDescription: error.data?.message || featureDescription,
           reason: 'quota_exceeded'
@@ -1171,15 +1198,15 @@
 
     if (error.statusCode === 403 || error.message?.toLowerCase().includes('upgrade to pro')) {
       upgradeModal.show({
-        title: 'Pro Feature',
+        title: t.value('dashboard_pro_feature'),
         featureTitle,
         featureDescription: error.data?.message || featureDescription,
         recommendedTier: 'pro',
         bullets: [
-          '2 AI weekly plans per week on Supporter',
-          'Advanced training block generation',
-          'Strategic race planning',
-          'Deep-context performance analysis'
+          t.value('dashboard_bullet_weekly_plans'),
+          t.value('dashboard_bullet_blocks'),
+          t.value('dashboard_bullet_race'),
+          t.value('dashboard_bullet_analysis')
         ]
       })
       return true
@@ -1188,6 +1215,13 @@
   }
 
   // Week Tuning Methods
+
+  const focusOptions = computed(() =>
+    TRAINING_BLOCK_FOCUSES.map((focus) => ({
+      value: focus.value,
+      label: t.value(`dashboard_focus_option_${focus.value.toLowerCase()}`)
+    }))
+  )
 
   async function updateWeekFocus(value: string) {
     if (!selectedWeek.value) return
@@ -1211,9 +1245,9 @@
 
       emit('refresh')
 
-      toast.add({ title: 'Week focus updated', color: 'success' })
+      toast.add({ title: t.value('dashboard_focus_updated'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Failed to update focus', color: 'error' })
+      toast.add({ title: t.value('dashboard_focus_update_failed'), color: 'error' })
     }
   }
 
@@ -1229,9 +1263,9 @@
 
       emit('refresh')
 
-      toast.add({ title: 'Volume target updated', color: 'success' })
+      toast.add({ title: t.value('dashboard_volume_updated'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Failed to update volume', color: 'error' })
+      toast.add({ title: t.value('dashboard_volume_update_failed'), color: 'error' })
     }
   }
 
@@ -1247,9 +1281,9 @@
 
       emit('refresh')
 
-      toast.add({ title: 'TSS target updated', color: 'success' })
+      toast.add({ title: t.value('dashboard_tss_updated'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Failed to update TSS', color: 'error' })
+      toast.add({ title: t.value('dashboard_tss_update_failed'), color: 'error' })
     }
   }
 
@@ -1268,12 +1302,14 @@
       emit('refresh')
 
       toast.add({
-        title: `Week set to ${newState ? 'Recovery' : 'Training'}`,
+        title: newState
+          ? t.value('dashboard_week_set_recovery')
+          : t.value('dashboard_week_set_training'),
 
         color: 'success'
       })
     } catch (e) {
-      toast.add({ title: 'Failed to update week type', color: 'error' })
+      toast.add({ title: t.value('dashboard_week_type_failed'), color: 'error' })
     }
   }
 
@@ -1361,7 +1397,7 @@
 
     generatingBlockId.value = null
 
-    toast.add({ title: 'Block Generated', color: 'success' })
+    toast.add({ title: t.value('dashboard_block_generated'), color: 'success' })
   })
 
   onTaskCompleted('generate-structured-workout', async (run) => {
@@ -1377,8 +1413,8 @@
     generatingStructureForWorkoutId.value = null
     finishBatchStructureWorkout(plannedWorkoutIdFromRun(run))
     toast.add({
-      title: 'Structure Generation Failed',
-      description: run.error?.message || 'Failed to generate workout structure',
+      title: t.value('dashboard_structure_failed'),
+      description: run.error?.message || t.value('dashboard_structure_failed_description'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -1389,8 +1425,8 @@
     generatingWorkouts.value = false
     generatingBlockId.value = null
     toast.add({
-      title: 'Block Generation Failed',
-      description: 'Failed to generate training block',
+      title: t.value('dashboard_block_failed'),
+      description: t.value('dashboard_block_failed_description'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -1400,8 +1436,8 @@
     emit('refresh')
     adapting.value = null
     toast.add({
-      title: 'Adaptation Failed',
-      description: run.error?.message || 'Failed to adapt training plan',
+      title: t.value('dashboard_adapt_failed'),
+      description: run.error?.message || t.value('dashboard_adapt_failed_description'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -1411,8 +1447,8 @@
     emit('refresh')
     generatingWorkouts.value = false
     toast.add({
-      title: 'Plan Generation Failed',
-      description: run.error?.message || 'Failed to generate weekly plan',
+      title: t.value('dashboard_plan_failed'),
+      description: run.error?.message || t.value('dashboard_plan_failed_description'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -1424,9 +1460,9 @@
     adapting.value = null
 
     toast.add({
-      title: 'Adaptation Complete',
+      title: t.value('dashboard_adapt_complete'),
 
-      description: 'Your plan has been updated.',
+      description: t.value('dashboard_plan_has_been_updated'),
 
       color: 'success'
     })
@@ -1439,17 +1475,21 @@
 
     if (run.output?.success === false) {
       toast.add({
-        title: 'Plan Not Updated',
+        title: t.value('dashboard_plan_not_updated'),
         description:
           run.output.reason === 'QUOTA_EXCEEDED'
-            ? 'You have reached your weekly plan generation limit.'
-            : 'No new workouts were saved.',
+            ? t.value('dashboard_weekly_limit_reached')
+            : t.value('dashboard_no_workouts_saved'),
         color: 'error'
       })
       return
     }
 
-    toast.add({ title: 'Plan Updated', description: 'Check the new schedule.', color: 'info' })
+    toast.add({
+      title: t.value('dashboard_plan_updated'),
+      description: t.value('dashboard_check_schedule'),
+      color: 'info'
+    })
   })
 
   // Computed
@@ -1539,8 +1579,31 @@
   })
 
   // Helpers
+  const { formatLocalizedDate } = useLocalizedDate()
+
   function formatDay(d: string) {
-    return formatDateUTC(d, 'EEE, MMM d')
+    return formatLocalizedDate(d, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
+
+  function formatShortDay(d: string) {
+    return formatLocalizedDate(d, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  }
+
+  // Calendar days are stored at UTC midnight
+  function formatTargetDate(d: string) {
+    if (!d) return ''
+    const isUtcMidnight = new Date(d).getTime() % (24 * 60 * 60 * 1000) === 0
+    return formatLocalizedDate(d, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: isUtcMidnight ? 'UTC' : timezone.value
+    })
   }
 
   function getBlockTypeColor(type: string) {
@@ -1605,13 +1668,13 @@
         method: 'POST',
         body: { targetDate: targetDate }
       })
-      toast.add({ title: 'Workout moved', color: 'success' })
+      toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')
     } catch (error) {
       // Revert on fail
       sourceWorkout.date = sourceDate
       targetWorkout.date = targetDate
-      toast.add({ title: 'Failed to move', color: 'error' })
+      toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
     }
   }
 
@@ -1678,10 +1741,10 @@
       independentWorkouts.value = independentWorkouts.value.filter((w) => w.id !== workout.id)
 
       emit('refresh')
-      toast.add({ title: 'Workout Linked', color: 'success' })
+      toast.add({ title: t.value('dashboard_workout_linked'), color: 'success' })
     } catch (e) {
       console.error('[Dashboard] Link failed', e)
-      toast.add({ title: 'Failed to link', color: 'error' })
+      toast.add({ title: t.value('dashboard_link_failed'), color: 'error' })
     }
   }
 
@@ -1700,10 +1763,10 @@
       }
 
       emit('refresh')
-      toast.add({ title: 'Workout Unlinked', color: 'success' })
+      toast.add({ title: t.value('dashboard_workout_unlinked'), color: 'success' })
     } catch (e) {
       console.error('[Dashboard] Unlink failed', e)
-      toast.add({ title: 'Failed to unlink', color: 'error' })
+      toast.add({ title: t.value('dashboard_unlink_failed'), color: 'error' })
     }
   }
 
@@ -1724,8 +1787,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Generation Started',
-        description: 'AI is designing your training block. Please wait...',
+        title: t.value('dashboard_generation_started'),
+        description: t.value('dashboard_designing_block'),
         color: 'info'
       })
     } catch (error: any) {
@@ -1736,16 +1799,16 @@
       if (
         handleQuotaError(
           error,
-          'Phase Initialization',
-          'Upgrade to Pro for higher weekly plan and phase structure limits.'
+          t.value('dashboard_phase_initialization'),
+          t.value('dashboard_phase_upgrade')
         )
       ) {
         return
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to trigger generation',
+        title: t.value('dashboard_generation_failed'),
+        description: error.data?.message || t.value('dashboard_trigger_generation_failed'),
         color: 'error'
       })
     }
@@ -1761,8 +1824,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Generating...',
-        description: 'AI is designing your workout structure. This takes a moment.',
+        title: t.value('dashboard_generating'),
+        description: t.value('dashboard_designing_workout'),
         color: 'info'
       })
     } catch (error: any) {
@@ -1771,8 +1834,8 @@
       if (
         handleQuotaError(
           error,
-          'AI-Powered Workout Design',
-          'Upgrade to Pro for more AI-structured workouts and advanced strategic planning.',
+          t.value('dashboard_workout_design'),
+          t.value('dashboard_workout_design_upgrade'),
           'generate_structured_workout'
         )
       ) {
@@ -1781,8 +1844,8 @@
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to generate structure',
+        title: t.value('dashboard_generation_failed'),
+        description: error.data?.message || t.value('dashboard_structure_request_failed'),
         color: 'error'
       })
       generatingStructureForWorkoutId.value = null
@@ -1803,8 +1866,8 @@
       pendingWorkouts.map((w: { id: string }) => w.id)
     )
     toast.add({
-      title: 'Batch Generation Started',
-      description: `Designing ${pendingWorkouts.length} workouts. This will take a minute...`,
+      title: t.value('dashboard_batch_started'),
+      description: t.value('dashboard_batch_designing', { count: pendingWorkouts.length }),
       color: 'info'
     })
 
@@ -1827,8 +1890,8 @@
           if (
             handleQuotaError(
               firstError.reason,
-              'Batch AI Workout Design',
-              'You have reached your limit for generating AI-structured workouts.',
+              t.value('dashboard_batch_design'),
+              t.value('dashboard_batch_limit'),
               'generate_structured_workout'
             )
           ) {
@@ -1844,8 +1907,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Generation Queued',
-        description: 'Waiting for AI to finish designing workouts...',
+        title: t.value('dashboard_generation_queued'),
+        description: t.value('dashboard_waiting_for_ai'),
         color: 'info'
       })
     } catch (error: any) {
@@ -1855,13 +1918,13 @@
       if (
         !handleQuotaError(
           error,
-          'Batch AI Workout Design',
-          'Failed to generate workouts for this week.'
+          t.value('dashboard_batch_design'),
+          t.value('dashboard_batch_week_failed')
         )
       ) {
         toast.add({
-          title: 'Batch Generation Failed',
-          description: error.data?.message || 'Check the console for details.',
+          title: t.value('dashboard_batch_failed'),
+          description: error.data?.message || t.value('dashboard_check_console'),
           color: 'error'
         })
       }
@@ -1882,8 +1945,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Adaptation Started',
-        description: 'AI is recalculating your plan. Check back in a minute.',
+        title: t.value('dashboard_adapt_started'),
+        description: t.value('dashboard_recalculating'),
         color: 'success'
       })
 
@@ -1894,8 +1957,8 @@
       if (
         handleQuotaError(
           error,
-          'Dynamic Plan Adaptation',
-          'Upgrade to Pro for more AI-powered plan adjustments.'
+          t.value('dashboard_dynamic_adaptation'),
+          t.value('dashboard_adaptation_upgrade')
         )
       ) {
         adapting.value = null
@@ -1903,8 +1966,8 @@
       }
 
       toast.add({
-        title: 'Adaptation Failed',
-        description: error.data?.message || 'Failed to trigger adaptation',
+        title: t.value('dashboard_adapt_failed'),
+        description: error.data?.message || t.value('dashboard_trigger_adaptation_failed'),
         color: 'error'
       })
       adapting.value = null
@@ -1916,12 +1979,16 @@
     try {
       console.log('[Dashboard] Abandoning plan', { id: props.plan.id })
       await $fetch<any, string & {}>(`/api/plans/${props.plan.id}/abandon`, { method: 'POST' })
-      toast.add({ title: 'Plan Abandoned', color: 'success' })
+      toast.add({ title: t.value('dashboard_plan_abandoned'), color: 'success' })
       emit('refresh')
       showAbandonModal.value = false
     } catch (error: any) {
       console.error('[Dashboard] Abandon failed', error)
-      toast.add({ title: 'Failed to abandon plan', description: error.message, color: 'error' })
+      toast.add({
+        title: t.value('dashboard_abandon_failed'),
+        description: error.message,
+        color: 'error'
+      })
     } finally {
       abandoning.value = false
     }
@@ -1929,7 +1996,7 @@
 
   async function saveTemplate() {
     if (!templateName.value) {
-      toast.add({ title: 'Name required', color: 'error' })
+      toast.add({ title: t.value('dashboard_name_required'), color: 'error' })
       return
     }
 
@@ -1946,12 +2013,16 @@
           description: templateDescription.value
         }
       })
-      toast.add({ title: 'Template Saved', color: 'success' })
+      toast.add({ title: t.value('dashboard_template_saved'), color: 'success' })
       showSaveTemplateModal.value = false
       emit('refresh')
     } catch (error: any) {
       console.error('[Dashboard] Save template failed', error)
-      toast.add({ title: 'Failed to save template', description: error.message, color: 'error' })
+      toast.add({
+        title: t.value('dashboard_template_save_failed'),
+        description: error.message,
+        color: 'error'
+      })
     } finally {
       savingTemplate.value = false
     }
@@ -1977,9 +2048,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Plan Generation Started',
-        description:
-          'AI is redesigning your week based on your instructions. This may take a minute.',
+        title: t.value('dashboard_plan_generation_started'),
+        description: t.value('dashboard_redesigning_week'),
         color: 'success'
       })
     } catch (error: any) {
@@ -1988,8 +2058,8 @@
       if (
         handleQuotaError(
           error,
-          'Dynamic Week Planning',
-          'Upgrade to Pro for more goal-driven week redesigns.'
+          t.value('dashboard_week_planning'),
+          t.value('dashboard_week_planning_upgrade')
         )
       ) {
         generatingWorkouts.value = false
@@ -1997,8 +2067,8 @@
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to start AI planning',
+        title: t.value('dashboard_generation_failed'),
+        description: error.data?.message || t.value('dashboard_ai_planning_failed'),
         color: 'error'
       })
       generatingWorkouts.value = false
@@ -2021,16 +2091,18 @@
         workout.externalId = response.workout.externalId
         workout.lastSyncedAt = response.workout.lastSyncedAt
         toast.add({
-          title: isLocalWorkout(workout) ? 'Published' : 'Updated',
-          description: response.message || 'Workout synced with Intervals.icu.',
+          title: isLocalWorkout(workout)
+            ? t.value('dashboard_published')
+            : t.value('dashboard_updated'),
+          description: response.message || t.value('dashboard_workout_synced'),
           color: 'success'
         })
       }
     } catch (error: any) {
       console.error('[Dashboard] Publish failed', error)
       toast.add({
-        title: 'Sync Failed',
-        description: error.data?.message || 'Failed to sync workout with Intervals.icu',
+        title: t.value('dashboard_sync_failed'),
+        description: error.data?.message || t.value('dashboard_sync_failed_description'),
         color: 'error'
       })
     } finally {

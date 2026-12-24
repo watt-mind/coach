@@ -9,6 +9,16 @@ const { toastAdd, completed, failed } = vi.hoisted(() => ({
   failed: new Map<string, (run: any) => Promise<void>>()
 }))
 
+vi.mock('@tolgee/vue', async () => {
+  const messages: Record<string, string> = (await import('../../../../app/i18n/en/plans.json'))
+    .default
+  const t = (key: string) => messages[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(t, { value: t }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
