@@ -363,7 +363,7 @@ describe('fitbit wellness normalization', () => {
             score: {
               overall: 82
             }
-          } as any
+          }
         ]
       },
       { hrv: [] },

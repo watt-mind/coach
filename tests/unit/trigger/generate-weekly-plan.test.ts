@@ -13,7 +13,6 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    userProfile: { findUnique: vi.fn(), findFirst: vi.fn() },
     plannedWorkout: {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
@@ -31,7 +30,6 @@ vi.mock('../../../server/utils/db', () => ({
 
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
-    availabilitySchedule: { findMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(), findFirst: vi.fn() },
     workout: { findMany: vi.fn(), findFirst: vi.fn() },
     wellness: { findMany: vi.fn(), findFirst: vi.fn() },

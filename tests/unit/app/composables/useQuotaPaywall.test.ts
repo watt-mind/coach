@@ -28,7 +28,7 @@ describe('useQuotaPaywall Composable', () => {
     const { isQuotaExhausted } = useQuotaPaywall()
 
     const activeQuota = {
-      operation: 'ai_chat_message',
+      operation: 'chat',
       limit: 10,
       used: 5,
       remaining: 5,
@@ -37,7 +37,7 @@ describe('useQuotaPaywall Composable', () => {
     }
 
     const exhaustedQuota = {
-      operation: 'ai_chat_message',
+      operation: 'chat',
       limit: 10,
       used: 10,
       remaining: 0,
@@ -87,9 +87,9 @@ describe('useQuotaPaywall Composable', () => {
     ).resolves.toEqual([null, null])
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(paywall.quotaSummary.value).toBeNull()
-    expect(paywall.getQuotaForOperation('ai_chat_message')).toBeNull()
+    expect(paywall.getQuotaForOperation('chat')).toBeNull()
     await paywall.handleLockedAction({
-      operation: 'ai_chat_message' as any,
+      operation: 'chat',
       featureTitle: 'Chat',
       onAllowed
     })
@@ -102,7 +102,7 @@ describe('useQuotaPaywall Composable', () => {
       effectiveTier: 'FREE',
       quotas: [
         {
-          operation: 'ai_chat_message',
+          operation: 'chat',
           limit: 10,
           remaining: 5,
           allowed: true
@@ -111,7 +111,7 @@ describe('useQuotaPaywall Composable', () => {
     }
     fetch.mockResolvedValue(summary)
     await paywall.handleLockedAction({
-      operation: 'ai_chat_message' as any,
+      operation: 'chat',
       featureTitle: 'Chat',
       onAllowed
     })
@@ -124,7 +124,7 @@ describe('useQuotaPaywall Composable', () => {
     async (error) => {
       vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(error))
       const paywall = useQuotaPaywall()
-      await expect(paywall.getOperationQuota('ai_chat_message')).resolves.toBeNull()
+      await expect(paywall.getOperationQuota('chat')).resolves.toBeNull()
       expect(paywall.quotaSummary.value).toBeNull()
       expect(mockNavigateTo).toHaveBeenCalledWith('/login?callbackUrl=%2Fdashboard%3Fview%3Dtoday')
       expect(mockShowUpgradeModal).not.toHaveBeenCalled()
@@ -137,7 +137,7 @@ describe('useQuotaPaywall Composable', () => {
       effectiveTier: 'FREE',
       quotas: [
         {
-          operation: 'ai_chat_message',
+          operation: 'chat',
           limit: 10,
           remaining: 0,
           allowed: false
@@ -147,10 +147,10 @@ describe('useQuotaPaywall Composable', () => {
     vi.stubGlobal('$fetch', fetch)
     const paywall = useQuotaPaywall()
     await paywall.ensureQuotasLoaded()
-    expect(paywall.isQuotaExhausted(paywall.getQuotaForOperation('ai_chat_message'))).toBe(true)
+    expect(paywall.isQuotaExhausted(paywall.getQuotaForOperation('chat'))).toBe(true)
     fetch.mockRejectedValue(new Error('offline'))
     await expect(paywall.ensureQuotasLoaded({ force: true })).resolves.toBeNull()
-    expect(paywall.getQuotaForOperation('ai_chat_message')).toBeNull()
+    expect(paywall.getQuotaForOperation('chat')).toBeNull()
     expect(paywall.quotaSummary.value).toBeNull()
   })
 })
