@@ -15,7 +15,7 @@
         class="flex items-center justify-center px-4 pt-2 pb-1 cursor-ns-resize touch-none"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize workout drawer"
+        :aria-label="t('architect_resize_drawer')"
         @pointerdown.stop.prevent="startResize"
       >
         <div class="h-1.5 w-16 rounded-full bg-default/80" />
@@ -38,16 +38,18 @@
           </div>
           <div class="hidden min-w-0 sm:block">
             <div class="text-[10px] font-black uppercase tracking-[0.22em] text-primary/80">
-              Workouts Drawer
+              {{ t('architect_workouts_drawer') }}
             </div>
             <div class="truncate text-base font-semibold text-highlighted sm:text-sm">
-              Drag items from {{ selectedFolderLabel.toLowerCase() }}
+              {{ t('architect_drag_items_from', { folder: selectedFolderLabel.toLowerCase() }) }}
             </div>
           </div>
         </div>
 
         <div class="flex shrink-0 items-center gap-3">
-          <span class="hidden text-xs text-muted sm:inline">{{ templates.length }} items</span>
+          <span class="hidden text-xs text-muted sm:inline">{{
+            t('architect_item_count', { count: templates.length })
+          }}</span>
           <span class="text-xs text-muted sm:hidden">{{ templates.length }}</span>
           <UIcon
             :name="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
@@ -62,7 +64,7 @@
             <div class="flex items-center gap-2">
               <UInput
                 v-model="localSearch"
-                placeholder="Search items..."
+                :placeholder="t('architect_search_items')"
                 size="sm"
                 icon="i-heroicons-magnifying-glass"
                 class="min-w-0 flex-1"
@@ -75,8 +77,8 @@
                   variant="ghost"
                   icon="i-heroicons-ellipsis-horizontal"
                   class="h-9 w-9 shrink-0 justify-center rounded-xl p-0"
-                  title="Workout actions"
-                  aria-label="Workout actions"
+                  :title="t('architect_workout_actions')"
+                  :aria-label="t('architect_workout_actions')"
                 />
               </UDropdownMenu>
             </div>
@@ -112,7 +114,7 @@
                   <div class="w-72 space-y-3 p-3">
                     <div class="space-y-1">
                       <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                        Type
+                        {{ t('dashboard_type') }}
                       </div>
                       <USelectMenu
                         v-model="selectedType"
@@ -126,7 +128,7 @@
 
                     <div class="space-y-1">
                       <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                        Duration
+                        {{ t('wizard_duration') }}
                       </div>
                       <USelectMenu
                         v-model="selectedDuration"
@@ -150,7 +152,7 @@
                           }
                         "
                       >
-                        Reset filters
+                        {{ t('architect_reset_filters') }}
                       </UButton>
                     </div>
                   </div>
@@ -208,7 +210,7 @@
                 }
               "
             >
-              Show all
+              {{ t('library_show_all') }}
             </UButton>
 
             <UButton
@@ -230,9 +232,9 @@
             <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
 
             <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar">
-              <UTooltip text="All Types">
+              <UTooltip :text="t('architect_all_types')">
                 <UButton
-                  aria-label="All Types"
+                  :aria-label="t('architect_all_types')"
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
@@ -287,7 +289,7 @@
                 variant="ghost"
                 icon="i-heroicons-plus"
                 class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
-                title="Create item"
+                :title="t('architect_create_item')"
                 @click="
                   () => {
                     void openCreateModal('workout')
@@ -319,7 +321,7 @@
                 >
                   <UIcon name="i-heroicons-rectangle-stack" class="h-4 w-4" />
                 </div>
-                <div class="text-sm font-bold text-highlighted">Workouts</div>
+                <div class="text-sm font-bold text-highlighted">{{ t('wizard_workouts') }}</div>
               </div>
 
               <div class="flex items-center gap-1">
@@ -365,7 +367,7 @@
                   variant="ghost"
                   :icon="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
                   class="h-9 w-9 rounded-xl p-0"
-                  :aria-label="open ? 'Collapse drawer' : 'Expand drawer'"
+                  :aria-label="open ? t('architect_collapse_drawer') : t('architect_expand_drawer')"
                   @click.stop="$emit('toggle')"
                 />
               </div>
@@ -374,16 +376,16 @@
             <UInput
               v-if="mobileSearchOpen || localSearch"
               v-model="localSearch"
-              placeholder="Search items..."
+              :placeholder="t('architect_search_items')"
               size="sm"
               icon="i-heroicons-magnifying-glass"
               class="w-full"
             />
 
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              <UTooltip text="All Types">
+              <UTooltip :text="t('architect_all_types')">
                 <UButton
-                  aria-label="All Types"
+                  :aria-label="t('architect_all_types')"
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
@@ -442,15 +444,15 @@
             v-else-if="error"
             color="warning"
             variant="soft"
-            title="Workouts unavailable"
-            description="Workout templates failed to load."
+            :title="t('architect_workouts_unavailable')"
+            :description="t('architect_templates_failed')"
           />
 
           <div
             v-else-if="filteredTemplates.length === 0"
             class="rounded-2xl border border-dashed border-default/80 px-4 py-8 text-center text-sm text-muted"
           >
-            No matching items found.
+            {{ t('architect_no_matching') }}
           </div>
 
           <div v-else :class="templatesGridClass">
@@ -473,13 +475,17 @@
                     {{ template.title }}
                   </div>
                   <div class="mt-1 text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                    {{ getTemplateLabel(template) }}
+                    {{ displayTemplateLabel(template) }}
                   </div>
                   <div
                     v-if="librarySource === 'all' && template.ownerScope"
                     class="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-primary/80"
                   >
-                    {{ template.ownerScope === 'coach' ? 'Coach workouts' : 'Athlete workouts' }}
+                    {{
+                      template.ownerScope === 'coach'
+                        ? t('architect_coach_workouts')
+                        : t('architect_athlete_workouts')
+                    }}
                   </div>
                   <div
                     v-if="template.description"
@@ -497,7 +503,7 @@
                       variant="soft"
                       icon="i-heroicons-plus"
                       class="h-8 w-8 rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 sm:h-7 sm:w-7"
-                      title="Add to calendar"
+                      :title="t('architect_add_to_calendar')"
                       @click.stop
                     />
                   </UDropdownMenu>
@@ -544,8 +550,8 @@
   <LibraryScopeModal
     v-model:open="showFolderPicker"
     mode="workout"
-    title="Choose Folder"
-    description="Choose the workout source and folder scope for this drawer."
+    :title="t('architect_choose_folder_title')"
+    :description="t('architect_choose_folder_description')"
     :source="librarySource"
     :source-options="librarySourceOptions"
     :is-coaching-mode="isCoachingMode"
@@ -567,25 +573,27 @@
 
   <UModal
     v-model:open="isCreateModalOpen"
-    :title="createMode === 'note' ? 'Create note' : 'Create workout'"
+    :title="createMode === 'note' ? t('architect_create_note') : t('architect_create_workout')"
   >
     <template #body>
       <div class="space-y-4 p-4">
-        <UFormField :label="createMode === 'note' ? 'Note title' : 'Workout title'">
+        <UFormField
+          :label="createMode === 'note' ? t('architect_note_title') : t('architect_workout_title')"
+        >
           <UInput v-model="draftTemplate.title" />
         </UFormField>
 
         <div v-if="createMode !== 'note'" class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Type">
+          <UFormField :label="t('dashboard_type')">
             <USelect v-model="draftTemplate.type" :items="workoutTypeOptions" />
           </UFormField>
-          <UFormField label="Category">
-            <UInput v-model="draftTemplate.category" placeholder="Workout" />
+          <UFormField :label="t('architect_category')">
+            <UInput v-model="draftTemplate.category" :placeholder="t('dashboard_workout')" />
           </UFormField>
         </div>
 
         <div v-if="createMode !== 'note'" class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Minutes">
+          <UFormField :label="t('architect_minutes')">
             <UInput v-model.number="draftTemplate.durationMinutes" type="number" min="0" />
           </UFormField>
           <UFormField label="TSS">
@@ -593,7 +601,9 @@
           </UFormField>
         </div>
 
-        <UFormField :label="createMode === 'note' ? 'Body' : 'Description'">
+        <UFormField
+          :label="createMode === 'note' ? t('architect_body') : t('dashboard_description_label')"
+        >
           <UTextarea v-model="draftTemplate.description" :rows="createMode === 'note' ? 6 : 4" />
         </UFormField>
       </div>
@@ -608,7 +618,7 @@
               isCreateModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ t('dashboard_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -618,7 +628,7 @@
               void createLibraryTemplate()
             }
           "
-          >Create</UButton
+          >{{ t('architect_create') }}</UButton
         >
       </div>
     </template>
@@ -626,6 +636,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useMediaQuery } from '@vueuse/core'
   import { useAttrs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -634,6 +645,8 @@
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
+
+  const { t } = useTranslate('plans')
 
   defineOptions({
     inheritAttrs: false
@@ -745,7 +758,16 @@
     return [...(props.templates?.coach || []), ...(props.templates?.athlete || [])]
   })
 
-  const workoutTypeOptions = ['Ride', 'Run', 'Swim', 'WeightTraining', 'Workout', 'Recovery']
+  const workoutTypeOptions = computed(() =>
+    [
+      ['Ride', 'activity_ride'],
+      ['Run', 'activity_run'],
+      ['Swim', 'activity_swim'],
+      ['WeightTraining', 'activity_weight_training'],
+      ['Workout', 'activity_workout'],
+      ['Recovery', 'dashboard_recovery']
+    ].map(([value, key]) => ({ label: t.value(key!), value: value! }))
+  )
   const draftTemplate = ref({
     title: '',
     description: '',
@@ -785,6 +807,23 @@
     return isNoteTemplate(template) ? 'Note' : template?.type || template?.category || 'Workout'
   }
 
+  // Translated form of getTemplateLabel, for display only
+  function displayTemplateLabel(template: any) {
+    const label = getTemplateLabel(template)
+    const keys: Record<string, string> = {
+      Note: 'architect_note',
+      Ride: 'activity_ride',
+      Run: 'activity_run',
+      Swim: 'activity_swim',
+      Gym: 'activity_gym',
+      WeightTraining: 'activity_weight_training',
+      Workout: 'activity_workout',
+      Recovery: 'dashboard_recovery'
+    }
+    const key = keys[label]
+    return key ? t.value(key) : label
+  }
+
   function scheduleMenuItems(template: any) {
     const items = (props.scheduleTargets || []).map((target) => ({
       label: target.label,
@@ -799,7 +838,7 @@
 
     if (props.allowCalendarTarget) {
       items.push({
-        label: 'Choose from calendar',
+        label: t.value('architect_choose_from_calendar'),
         icon: 'i-heroicons-calendar',
         onSelect: () => emit('open-calendar-picker', { template })
       })
@@ -808,28 +847,30 @@
     return items
   }
 
-  const workoutTypes = [
-    { label: 'Ride', value: 'Ride', icon: 'i-tabler-bike' },
-    { label: 'Run', value: 'Run', icon: 'i-tabler-run' },
-    { label: 'Swim', value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: 'Gym', value: 'WeightTraining', icon: 'i-tabler-barbell' },
-    { label: 'Notes', value: 'Note', icon: 'i-heroicons-document-text' }
-  ]
+  const workoutTypes = computed(() => [
+    { label: t.value('activity_ride'), value: 'Ride', icon: 'i-tabler-bike' },
+    { label: t.value('activity_run'), value: 'Run', icon: 'i-tabler-run' },
+    { label: t.value('activity_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
+    { label: t.value('activity_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' },
+    { label: t.value('activity_notes'), value: 'Note', icon: 'i-heroicons-document-text' }
+  ])
 
-  const durationRanges = [
-    { label: 'All', value: 'all' },
+  const durationRanges = computed(() => [
+    { label: t.value('architect_filter_all'), value: 'all' },
     { label: '<30m', value: 'short' },
     { label: '30-60m', value: 'medium' },
     { label: '60m+', value: 'long' }
-  ]
-  const typeFilterOptions = [
-    { label: 'All types', value: 'all' },
-    ...workoutTypes.map((type) => ({ label: type.label, value: type.value }))
-  ]
-  const durationFilterOptions = durationRanges.map((range) => ({
-    label: range.value === 'all' ? 'All durations' : range.label,
-    value: range.value
-  }))
+  ])
+  const typeFilterOptions = computed(() => [
+    { label: t.value('architect_all_types_option'), value: 'all' },
+    ...workoutTypes.value.map((type) => ({ label: type.label, value: type.value }))
+  ])
+  const durationFilterOptions = computed(() =>
+    durationRanges.value.map((range) => ({
+      label: range.value === 'all' ? t.value('architect_all_durations') : range.label,
+      value: range.value
+    }))
+  )
   const activeRailFilterCount = computed(() => {
     let count = 0
     if (selectedType.value !== 'all') count += 1
@@ -837,17 +878,19 @@
     return count
   })
   const filtersButtonLabel = computed(() =>
-    activeRailFilterCount.value > 0 ? `Filters (${activeRailFilterCount.value})` : 'Filters'
+    activeRailFilterCount.value > 0
+      ? t.value('architect_filters_count', { count: activeRailFilterCount.value })
+      : t.value('architect_filters')
   )
   const selectedScopeLabel = computed(() => {
     const sourceLabel =
       librarySourceOptions.value.find((option) => option.value === librarySource.value)?.label ||
-      'Coach'
+      t.value('architect_coach')
     const folderLabel =
       selectedScope.value === 'all'
-        ? 'All workouts'
+        ? t.value('architect_all_workouts')
         : selectedScope.value === 'unfiled'
-          ? 'Unfiled workouts'
+          ? t.value('architect_unfiled_workouts')
           : selectedFolderLabel.value
 
     return `${sourceLabel} • ${folderLabel}`
@@ -857,7 +900,7 @@
 
     if (selectedType.value !== 'all') {
       const typeLabel =
-        typeFilterOptions.find((option) => option.value === selectedType.value)?.label ||
+        typeFilterOptions.value.find((option) => option.value === selectedType.value)?.label ||
         selectedType.value
       chips.push({
         key: `type-${selectedType.value}`,
@@ -870,8 +913,8 @@
 
     if (selectedDuration.value !== 'all') {
       const durationLabel =
-        durationFilterOptions.find((option) => option.value === selectedDuration.value)?.label ||
-        selectedDuration.value
+        durationFilterOptions.value.find((option) => option.value === selectedDuration.value)
+          ?.label || selectedDuration.value
       chips.push({
         key: `duration-${selectedDuration.value}`,
         label: durationLabel,
@@ -886,19 +929,19 @@
   const railActionMenuItems = computed(() => [
     [
       {
-        label: 'New workout',
+        label: t.value('architect_new_workout'),
         icon: 'i-heroicons-plus',
         onSelect: () => openCreateModal('workout')
       },
       {
-        label: 'New note',
+        label: t.value('architect_new_note'),
         icon: 'i-heroicons-document-text',
         onSelect: () => openCreateModal('note')
       }
     ],
     [
       {
-        label: 'Open workout library',
+        label: t.value('architect_open_workout_library'),
         icon: 'i-heroicons-arrow-top-right-on-square',
         onSelect: () => navigateTo('/library/workouts')
       },
@@ -906,7 +949,7 @@
         ? []
         : [
             {
-              label: 'Choose folder',
+              label: t.value('architect_choose_folder'),
               icon: 'i-heroicons-folder-open',
               onSelect: () => {
                 showFolderPicker.value = true
@@ -919,7 +962,7 @@
   const mobileActionMenuItems = computed(() => [
     [
       {
-        label: 'New note',
+        label: t.value('architect_new_note'),
         icon: 'i-heroicons-document-text',
         onSelect: () => openCreateModal('note')
       },
@@ -927,7 +970,7 @@
         ? []
         : [
             {
-              label: 'Choose folder',
+              label: t.value('architect_choose_folder'),
               icon: 'i-heroicons-folder-open',
               onSelect: () => {
                 showFolderPicker.value = true
@@ -937,7 +980,7 @@
     ],
     [
       {
-        label: 'Open library',
+        label: t.value('architect_open_library'),
         icon: 'i-heroicons-arrow-top-right-on-square',
         onSelect: () => navigateTo('/library/workouts')
       }
@@ -1104,7 +1147,7 @@
 
   async function createLibraryTemplate() {
     if (!draftTemplate.value.title.trim()) {
-      toast.add({ title: 'Title required', color: 'warning' })
+      toast.add({ title: t.value('architect_title_required'), color: 'warning' })
       return
     }
 
@@ -1128,14 +1171,17 @@
       })
       isCreateModalOpen.value = false
       toast.add({
-        title: createMode.value === 'note' ? 'Note created' : 'Workout created',
+        title:
+          createMode.value === 'note'
+            ? t.value('architect_note_created')
+            : t.value('architect_workout_created'),
         color: 'success'
       })
       emit('created')
     } catch (error: any) {
       toast.add({
-        title: 'Create failed',
-        description: error.data?.message || 'Failed to create library item.',
+        title: t.value('architect_create_failed'),
+        description: error.data?.message || t.value('architect_create_failed_description'),
         color: 'error'
       })
     } finally {
@@ -1154,14 +1200,14 @@
         }
       })
       toast.add({
-        title: 'Generation Started',
-        description: 'AI is building the workout structure.',
+        title: t.value('dashboard_generation_started'),
+        description: t.value('architect_building_structure'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to trigger generation',
+        title: t.value('dashboard_generation_failed'),
+        description: error.data?.message || t.value('dashboard_trigger_generation_failed'),
         color: 'error'
       })
     } finally {
