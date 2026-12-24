@@ -141,10 +141,9 @@ export default defineEventHandler(async (event) => {
   // Upgrades (higher tier): `always_invoice` charges the difference now.
   // Downgrades and same-tier interval switches: `create_prorations` on next invoice.
   //
-  // `latest_invoice.payment_intent` no longer exists on the Invoice object from
-  // API version 2025-03-31.basil onwards — the client secret now lives on
-  // `confirmation_secret`. Expanding the old path made every authentication and
-  // decline look like a success.
+  // `pending_if_incomplete` keeps the old price until the invoice is paid. `default_incomplete`
+  // would apply the new price at once and leave the subscription past due. Stripe accepts only
+  // some parameters together with it, so check its reference before adding one here.
   const updatedSubscription = await stripe.subscriptions.update(user.stripeSubscriptionId, {
     items: [
       {
@@ -153,34 +152,25 @@ export default defineEventHandler(async (event) => {
       }
     ],
     proration_behavior,
-    payment_behavior: 'default_incomplete',
-    expand: ['latest_invoice.confirmation_secret']
+    payment_behavior: 'pending_if_incomplete',
+    expand: ['latest_invoice']
   })
 
-  // 3. Decide the outcome from what Stripe actually reports.
-  const latestInvoice =
-    typeof updatedSubscription.latest_invoice === 'string'
-      ? null
-      : (updatedSubscription.latest_invoice ?? null)
-  const clientSecret = latestInvoice?.confirmation_secret?.client_secret ?? null
+  // 3. Only `pending_update` tells whether the change waits for a payment. The latest invoice can
+  // be an older unpaid one, for example after a downgrade, which creates no invoice of its own.
+  if (updatedSubscription.pending_update) {
+    const invoice = updatedSubscription.latest_invoice
+    const paymentUrl = typeof invoice === 'string' ? null : invoice?.hosted_invoice_url
 
-  // With `default_incomplete`, a price change that cannot be paid immediately is
-  // parked in `pending_update` — the athlete keeps the old plan until it clears.
-  const changeIsPending = Boolean(updatedSubscription.pending_update)
-  const invoiceUnpaid = Boolean(
-    latestInvoice && latestInvoice.status !== 'paid' && latestInvoice.status !== 'void'
-  )
-
-  if (changeIsPending || invoiceUnpaid) {
-    if (clientSecret) {
+    // Stripe's invoice page handles both a bank confirmation and another card.
+    if (paymentUrl) {
       return {
         status: 'requires_action',
-        clientSecret,
+        paymentUrl,
         subscriptionId: updatedSubscription.id
       }
     }
 
-    // No client secret to confirm against: the charge failed outright.
     return {
       status: 'payment_failed',
       subscriptionId: updatedSubscription.id,
