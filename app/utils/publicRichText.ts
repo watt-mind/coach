@@ -37,16 +37,21 @@ const markdown = new Marked({
       if (!url) return text
       return `<a href="${escapeHtml(url)}"${titleAttribute(title)} rel="noopener noreferrer">${text}</a>`
     },
-    image({ href, title, text }) {
+    image({ href, title, text, tokens }) {
       const url = sanitizePublicUrl(href)
       if (!url) return ''
-      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(text)}"${titleAttribute(title)} loading="lazy" decoding="async" />`
+      const alt = tokens ? this.parser.parseInline(tokens, this.parser.textRenderer) : text
+      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${titleAttribute(title)} loading="lazy" decoding="async" />`
     }
   }
 })
 
+/** Parsing a longer crafted text can block the page for seconds. */
+const MAX_MARKDOWN_LENGTH = 50_000
+
 function render(value: string | null | undefined, parse: (value: string) => unknown) {
   if (!value) return ''
+  if (value.length > MAX_MARKDOWN_LENGTH) return escapeHtml(value)
   try {
     return parse(value) as string
   } catch {

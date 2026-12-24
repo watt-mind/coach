@@ -2,7 +2,9 @@ import { task, logger } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { QUOTA_REGISTRY } from '../server/utils/quotas/registry'
 import { formatUserDate } from '../server/utils/date'
+import { getActivePromotionalGrant } from '../server/utils/partner-campaigns'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { keepsAccessAfterTrial } from '../shared/effective-tier'
 
 // Trials ending in two UTC days, plus those ending tomorrow so a run missed or failed on the
 // previous day is caught up. Trials ending today or earlier are never included.
@@ -84,7 +86,10 @@ export const trialEndingReminderCron = task({
         name: true,
         email: true,
         timezone: true,
-        trialEndsAt: true
+        trialEndsAt: true,
+        subscriptionTier: true,
+        subscriptionStatus: true,
+        subscriptionPeriodEnd: true
       }
     })
 
@@ -117,6 +122,12 @@ export const trialEndingReminderCron = task({
       }
 
       try {
+        const promotionalGrant = await getActivePromotionalGrant(user.id, user.trialEndsAt)
+        if (keepsAccessAfterTrial({ ...user, promotionalGrant })) {
+          skippedCount++
+          continue
+        }
+
         const trialEndKey = user.trialEndsAt.toISOString().slice(0, 10)
         const usageHighlights = await getWeeklyUsageSummary(user.id)
 

@@ -72,11 +72,14 @@ export async function generateWorkoutAnalysis(params: {
   userId: string
   workoutId: string
   facts: WorkoutAnalysisFactsV2 | null | undefined
+  /** Started by a sync, not by the athlete: it has an allowance of its own. */
+  isAutomatic?: boolean
 }): Promise<StructuredAnalysis> {
-  const { prompt, model, userId, workoutId, facts } = params
+  const { prompt, model, userId, workoutId, facts, isAutomatic } = params
   const tracking = {
     userId,
     operation: 'workout_analysis',
+    ...(isAutomatic && { usageOperation: 'automatic_workout_analysis' }),
     entityType: 'Workout',
     entityId: workoutId
   }

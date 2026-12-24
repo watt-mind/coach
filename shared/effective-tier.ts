@@ -24,31 +24,48 @@ export function maxSubscriptionTier(
   return TIER_RANK[left] >= TIER_RANK[right] ? left : right
 }
 
-export function resolveEffectiveTier(input: EffectiveTierInput): SubscriptionTier {
+type PaidPlanInput = Pick<
+  EffectiveTierInput,
+  'subscriptionStatus' | 'subscriptionPeriodEnd' | 'now'
+>
+
+/** A running plan, lifetime access, or an ended plan that is paid until a later date. */
+function hasRunningPlan({
+  subscriptionStatus,
+  subscriptionPeriodEnd,
+  now = new Date()
+}: PaidPlanInput): boolean {
+  return (
+    subscriptionStatus === 'ACTIVE' ||
+    subscriptionStatus === 'CONTRIBUTOR' ||
+    Boolean(subscriptionPeriodEnd && now < new Date(subscriptionPeriodEnd))
+  )
+}
+
+/**
+ * Whether the signup trial is what gives the user access. `trialEndsAt` stays set when a user
+ * subscribes, so a later date alone does not mean that the trial is running.
+ */
+export function isTrialActive(
+  input: PaidPlanInput & Pick<EffectiveTierInput, 'subscriptionTier' | 'trialEndsAt'>
+): boolean {
   const now = input.now ?? new Date()
-  const periodEnd = input.subscriptionPeriodEnd
-    ? new Date(input.subscriptionPeriodEnd)
-    : new Date(0)
+  return (
+    input.subscriptionTier === 'FREE' &&
+    !hasRunningPlan(input) &&
+    Boolean(input.trialEndsAt && new Date(input.trialEndsAt) > now)
+  )
+}
 
-  const isContributor = input.subscriptionStatus === 'CONTRIBUTOR'
-  const isEffectivePremium =
-    input.subscriptionStatus === 'ACTIVE' ||
-    isContributor ||
-    Boolean(input.subscriptionPeriodEnd && now < periodEnd)
-
+export function resolveEffectiveTier(input: EffectiveTierInput): SubscriptionTier {
   let effectiveTier: SubscriptionTier = 'FREE'
 
-  if (isContributor) {
+  if (input.subscriptionStatus === 'CONTRIBUTOR') {
     effectiveTier = 'PRO'
-  } else if (isEffectivePremium) {
+  } else if (hasRunningPlan(input)) {
     effectiveTier = input.subscriptionTier
-  }
-
-  const isTrialActive = Boolean(
-    input.trialEndsAt && new Date(input.trialEndsAt) > now && input.subscriptionTier === 'FREE'
-  )
-  if (isTrialActive && !isEffectivePremium) {
-    effectiveTier = maxSubscriptionTier(effectiveTier, 'SUPPORTER')
+  } else if (isTrialActive(input)) {
+    effectiveTier = 'SUPPORTER'
   }
 
   if (input.promotionalGrantTier) {
@@ -56,6 +73,24 @@ export function resolveEffectiveTier(input: EffectiveTierInput): SubscriptionTie
   }
 
   return effectiveTier
+}
+
+/**
+ * Whether the user still has at least Supporter access when the signup trial ends, from a plan or a
+ * promotional grant that lasts longer. Then nobody should tell them that their access ends.
+ */
+export function keepsAccessAfterTrial({
+  trialEndsAt,
+  promotionalGrant,
+  ...plan
+}: Omit<EffectiveTierInput, 'now' | 'promotionalGrantTier'> & {
+  promotionalGrant?: { tier: SubscriptionTier; endsAt: Date | string } | null
+}): boolean {
+  if (!trialEndsAt) return false
+  const now = new Date(trialEndsAt)
+  const hasGrant = promotionalGrant && new Date(promotionalGrant.endsAt) > now
+  const promotionalGrantTier = hasGrant ? promotionalGrant.tier : null
+  return tierMeetsMinimum(resolveEffectiveTier({ ...plan, promotionalGrantTier, now }), 'SUPPORTER')
 }
 
 export function tierMeetsMinimum(tier: SubscriptionTier, minimumTier: SubscriptionTier): boolean {

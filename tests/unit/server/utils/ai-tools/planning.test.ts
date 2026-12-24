@@ -1,6 +1,7 @@
 import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
+import { labelTargetUnits } from '../../../../../server/utils/ai-tools/step-target-units'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
@@ -476,6 +477,13 @@ describe('planningTools', () => {
       })
       expect(read({ mode: 'percentFtp', value: 95 })).toEqual({ mode: 'percentFtp', value: 95 })
       expect(read(undefined)).toBeUndefined()
+
+      const labelled = (power: unknown) => {
+        const step = { power: read(power) }
+        return labelTargetUnits({ steps: [step] }) ?? step.power
+      }
+      expect(labelled({ value: '95%' })).toEqual({ units: '%', value: 95 })
+      expect(labelled({ value: '95%', units: 'w' })).toContain('has no known units')
     })
 
     describe('units of the targets', () => {

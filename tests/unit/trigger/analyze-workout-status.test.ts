@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
+import { checkQuota } from '../../../server/utils/quotas/engine'
 
 const { prisma, updateStatus } = vi.hoisted(() => ({
   prisma: {
@@ -131,5 +132,29 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     expect(result).toEqual({ success: true, skipped: true, reason: 'EMPTY_SESSION' })
     expect(prisma.workout.updateMany).not.toHaveBeenCalled()
     expect(updateStatus).toHaveBeenCalledWith('workout-1', 'SKIPPED_EMPTY')
+  })
+
+  it.each([
+    ['AUTOMATIC', 'automatic_workout_analysis'],
+    ['MANUAL', 'workout_analysis']
+  ])('takes a %s analysis from the %s allowance (CW-1246)', async (source, operation) => {
+    prisma.workout.findUnique.mockResolvedValue({
+      id: 'workout-1',
+      userId: 'athlete-1',
+      date: new Date('2026-11-11T09:00:00Z'),
+      type: 'Ride',
+      durationSec: 3600,
+      exercises: []
+    })
+    prisma.user.findUnique.mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: true
+    })
+    vi.mocked(checkQuota).mockRejectedValueOnce({ statusCode: 429 })
+
+    const result = await (analyzeWorkoutTask as any).run({ workoutId: 'workout-1', source })
+
+    expect(result).toEqual({ success: false, reason: 'QUOTA_EXCEEDED' })
+    expect(checkQuota).toHaveBeenCalledWith('athlete-1', operation)
   })
 })

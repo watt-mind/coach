@@ -1,0 +1,80 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { fetchFitbitFoodLog, getByDate } = vi.hoisted(() => ({
+  fetchFitbitFoodLog: vi.fn(async (_integration: unknown, _date: string) => null),
+  getByDate: vi.fn(async () => ({ calories: 100, hrv: 50 }))
+}))
+
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() },
+  task: (definition: any) => definition,
+  queue: (definition: any) => definition
+}))
+vi.mock('../../../trigger/init', () => ({}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findUnique: vi.fn(async () => ({ id: 'i1', settings: null, scope: '' })) }
+  }
+}))
+vi.mock('../../../server/utils/integration-sync-status', () => ({
+  integrationDisconnectedResult: vi.fn(),
+  writeSyncStatus: vi.fn(async () => true)
+}))
+vi.mock('../../../server/utils/integration-settings', () => ({
+  shouldIngestNutrition: () => true
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getByDate }
+}))
+vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { getByDate }
+}))
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'America/New_York')
+}))
+vi.mock('../../../server/utils/nutrition/settings', () => ({
+  getUserNutritionSettings: vi.fn(async () => ({}))
+}))
+vi.mock('../../../server/utils/fitbit', () => ({
+  fetchFitbitFoodLog,
+  fetchFitbitFoodGoals: vi.fn(async () => null),
+  fetchFitbitWaterLog: vi.fn(async () => null),
+  fetchFitbitSleepLog: vi.fn(),
+  fetchFitbitHrvSummary: vi.fn(),
+  fetchFitbitHeartRateSummary: vi.fn(),
+  fetchFitbitHeartRateIntraday: vi.fn(),
+  fetchFitbitWeightLog: vi.fn(),
+  fetchFitbitBodyFatLog: vi.fn(),
+  fetchFitbitSpO2Summary: vi.fn(),
+  fetchFitbitBreathingRateSummary: vi.fn(),
+  normalizeFitbitWellness: () => null,
+  normalizeFitbitNutrition: () => null,
+  mergeFitbitNutritionWithExisting: vi.fn()
+}))
+
+describe('Fitbit days to sync', () => {
+  beforeEach(() => {
+    // 21:00 on 21 July in New York
+    vi.useFakeTimers({ now: new Date('2026-07-22T01:00:00Z'), toFake: ['Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("stops at the athlete's today and keeps the whole range before it", async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+
+    await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-20T12:00:00Z',
+      endDate: '2026-07-23T12:00:00Z'
+    })
+
+    expect(fetchFitbitFoodLog.mock.calls.map((call) => call[1])).toEqual([
+      '2026-07-21',
+      '2026-07-20'
+    ])
+  })
+})

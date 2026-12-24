@@ -198,7 +198,10 @@ export async function runWorkoutAnalysis(
     }
 
     try {
-      await checkQuota(workout.userId, 'workout_analysis')
+      await checkQuota(
+        workout.userId,
+        source === 'AUTOMATIC' ? 'automatic_workout_analysis' : 'workout_analysis'
+      )
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
         await workoutRepository.updateStatus(workoutId, 'QUOTA_EXCEEDED')
@@ -272,7 +275,8 @@ export async function runWorkoutAnalysis(
       model: aiSettings.aiModelPreference,
       userId: workout.userId,
       workoutId: workout.id,
-      facts: analysisFactsV2
+      facts: analysisFactsV2,
+      isAutomatic: source === 'AUTOMATIC'
     })
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)

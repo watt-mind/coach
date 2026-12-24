@@ -272,6 +272,53 @@ export function stripAssistantToolOutputsWhenCanonicalToolMessagesExist(messages
   })
 }
 
+/**
+ * An answer to another approval from the same message stands between the call and its result, so
+ * the normalizer drops both. They are put back at the end, where the model has to react to them.
+ */
+export function ensureApprovedToolResult(
+  messages: any[],
+  approved: { call: any; result: any } | null
+) {
+  if (!approved) return messages
+  const { toolCallId, toolName, input, providerOptions } = approved.call
+  const isAnswered = messages.some(
+    ({ role, content }) =>
+      role === 'tool' && content.some((part: any) => part.toolCallId === toolCallId)
+  )
+  if (isAnswered) return messages
+
+  const call = {
+    type: 'tool-call',
+    toolCallId,
+    toolName,
+    input,
+    ...(providerOptions ? { providerOptions } : {})
+  }
+  const last = messages.at(-1)
+  const before =
+    last?.role !== 'assistant'
+      ? []
+      : typeof last.content === 'string'
+        ? [{ type: 'text', text: last.content }]
+        : last.content
+  return [
+    ...(last?.role === 'assistant' ? messages.slice(0, -1) : messages),
+    { role: 'assistant', content: [...before, call] },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId,
+          toolName,
+          output: { type: 'json', value: JSON.parse(JSON.stringify(approved.result ?? null)) }
+        }
+      ]
+    }
+  ]
+}
+
 export function findApprovedToolContinuation(messages: any[]) {
   const latestMessage = messages[messages.length - 1]
   if (latestMessage?.role !== 'tool') {
@@ -1198,6 +1245,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       let historyMessages = await readHistoryMessages()
 
+      let refusedApprovalText: string | null = null
       const approvedContinuation = findApprovedToolContinuation(historyMessages)
       if (
         approvedContinuation?.toolName &&
@@ -1243,11 +1291,18 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         allToolResults.push(directDetailedResult)
         await persistToolResultMessages(allToolResults)
 
+        // The result takes the place of the approval, which would reach the model as the result
+        const { parts, content, ...approvalMessage } = historyMessages.at(-1)
+        const otherParts = (Array.isArray(parts) ? parts : content).filter(
+          (part: any) => (part?.toolCallId || part?.approvalId) !== approvedContinuation.toolCallId
+        )
         historyMessages = [
-          ...historyMessages,
+          ...historyMessages.slice(0, -1),
           {
+            ...approvalMessage,
             role: 'tool',
             parts: [
+              ...otherParts,
               {
                 type: 'tool-result',
                 toolCallId: approvedContinuation.toolCallId,
@@ -1258,7 +1313,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }
         ]
 
-        if (isMutatingChatTool(approvedContinuation.toolName) || quotaError) {
+        // The model can correct a refused change and ask for approval again, or say what is missing
+        const isRefused = !!getToolResultError(directResult)
+        if (isRefused) {
+          refusedApprovalText = buildApprovedContinuationConfirmation(
+            approvedContinuation.toolName,
+            directResult
+          )
+        }
+        if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
           currentPhase = 'completed'
           await markFirstVisibleOutput('tool_step', {
             toolCallCount: 1,
@@ -1372,7 +1435,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         await transformHistoryToCoreMessages(historyMessages)
       )
       ensureTurnNotAborted()
-      const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+      const normalizedMessages = ensureApprovedToolResult(
+        normalizeCoreMessagesForGemini(coreMessages),
+        approvedContinuation && allToolResults[0]
+          ? {
+              call: historyToolCalls.get(approvedContinuation.toolCallId),
+              result: allToolResults[0].result
+            }
+          : null
+      )
 
       async function broadcastAssistantMessage(
         message: { id: string; content: string; createdAt: Date; metadata?: any },
@@ -1931,6 +2002,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
               if (shouldFallbackForEmptyResponse) {
                 assistantText =
+                  (hasSuccessfulMutatingToolResult(allToolResults) ? null : refusedApprovalText) ||
                   buildEmptyResponseFallbackFromToolResults(allToolResults) ||
                   EMPTY_RESPONSE_FALLBACK
               }
@@ -2220,6 +2292,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
         if (savedChange?.confirmation) {
           assistantText = savedChange.confirmation
+        } else if (refusedApprovalText && !assistantText.trim()) {
+          assistantText = refusedApprovalText
         }
         const finishedAt = new Date()
         const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())

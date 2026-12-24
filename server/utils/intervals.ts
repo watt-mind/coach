@@ -436,7 +436,7 @@ export async function upsertIntervalsEvent(
       errorText: excerptUpstreamBody(errorText),
       eventType: eventData.type
     })
-    throw new Error(`Intervals API error: ${response.status} ${errorText}`)
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()
@@ -463,8 +463,10 @@ export async function deleteIntervalsEvent(
   })
 
   if (!response.ok && response.status !== 404) {
-    const errorText = await response.text()
-    throw new Error(`Intervals API error: ${response.status} ${errorText}`)
+    console.error(
+      `[deleteIntervalsEvent] ❌ Error ${response.status}: ${excerptUpstreamBody(await response.text())}`
+    )
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 }
 
@@ -671,7 +673,7 @@ export async function updateIntervalsActivityDescription(
       activityId,
       errorText: excerptUpstreamBody(errorText)
     })
-    throw new Error(`Intervals API error: ${response.status} ${errorText}`)
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()

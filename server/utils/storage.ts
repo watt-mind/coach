@@ -136,6 +136,11 @@ export const signPrivateAsset = async (filename: string, validForMs: number) => 
   return url
 }
 
+export const copyPrivateAsset = async (from: string, to: string) => {
+  const bucket = privateBucket()
+  await bucket.file(from).copy(bucket.file(to))
+}
+
 export const deletePrivateAsset = async (filename: string) => {
   await privateBucket().file(filename).delete({ ignoreNotFound: true })
 }
