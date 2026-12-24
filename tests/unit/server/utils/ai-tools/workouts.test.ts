@@ -79,7 +79,7 @@ describe('workoutTools', () => {
 
       const result: any = await tools.get_recent_workouts.execute(
         { days: 60, type: 'Ride' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       const options = vi.mocked(workoutRepository.getForUser).mock.lastCall![1]!

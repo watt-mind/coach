@@ -473,7 +473,7 @@ describe('planningTools', () => {
         })
         const result: any = await tools.set_planned_workout_structure.execute(
           { workout_id: 'pw-1', structured_workout: { exercises } },
-          { toolCallId: '1', messages: [] }
+          { toolCallId: '1', messages: [], context: {} }
         )
         const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
         return { result, structure: (call?.[0] as any)?.structure }
