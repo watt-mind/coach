@@ -10,7 +10,7 @@
   const { t } = useTranslate('analytics')
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
-  const { formatDate } = useFormat()
+  const { formatDateUTC } = useFormat()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -615,7 +615,7 @@
 
   const dateRangeLabel = computed(() => {
     if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${formatDate(customStartDate.value, 'MMM d, yyyy')} – ${formatDate(customEndDate.value, 'MMM d, yyyy')}`
+      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
     }
 
     return rangeText(selectedRangeKey.value)

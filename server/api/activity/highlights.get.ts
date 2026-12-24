@@ -132,8 +132,12 @@ export default defineEventHandler(async (event) => {
   const chronicLoad = chronicWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0) / 42
 
   // The ratio compares a week with six; below four recorded weeks it only shows the start.
-  const minimumHistory = subDays(now, 28)
-  const hasEnoughHistory = chronicWorkouts.some((w) => new Date(w.date) <= minimumHistory)
+  const hasEnoughHistory =
+    (await workoutRepository.count(userId, {
+      endDate: subDays(now, 28),
+      tags,
+      where: sport ? { type: sport } : undefined
+    })) > 0
 
   const workloadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0
 

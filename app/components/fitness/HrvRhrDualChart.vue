@@ -260,7 +260,8 @@
       responsive: true,
       maintainAspectRatio: false,
       animation: { duration: 500 },
-      layout: { padding: { top: 8, right: 36 } },
+      // The upper plot has room for the names of the marked days.
+      layout: { padding: { top: showDates ? 8 : 18, right: 36 } },
       interaction: { mode: 'index' as const, intersect: false },
       plugins: {
         wellnessOverlays: overlays.value,
@@ -304,6 +305,17 @@
     }
   }
 
+  function eventsText(dataIndex: number) {
+    const events = getWellnessEventsForDate(
+      filteredWellnessEvents.value || [],
+      chartWellnessData.value[dataIndex]?.date
+    )
+    if (!events.length) return ''
+    return t.value('overview_recovery_context', {
+      events: events.map((event) => event.label).join(', ')
+    })
+  }
+
   const hrvOptions = computed(() =>
     plotOptions(
       {
@@ -333,18 +345,8 @@
             lines.push(t.value('hrv_chart_context', { events: events.join(', ') }))
           }
 
-          const pointDate = chartWellnessData.value[dataIndex]?.date
-          const overlayEvents = getWellnessEventsForDate(
-            filteredWellnessEvents.value || [],
-            pointDate
-          )
-          if (overlayEvents.length > 0) {
-            lines.push(
-              t.value('overview_recovery_context', {
-                events: overlayEvents.map((event) => event.label).join(', ')
-              })
-            )
-          }
+          const markedEvents = eventsText(dataIndex)
+          if (markedEvents) lines.push(markedEvents)
 
           // 2. Recovery Insight
           if (range) {
@@ -360,7 +362,8 @@
 
   const rhrOptions = computed(() =>
     plotOptions({ reverse: settings.value.inverseRhr }, true, {
-      label: (context: any) => `${context.dataset.label}: ${context.parsed.y} bpm`
+      label: (context: any) => `${context.dataset.label}: ${context.parsed.y} bpm`,
+      afterBody: (items: any[]) => (items[0] ? eventsText(items[0].dataIndex) : '')
     })
   )
 </script>

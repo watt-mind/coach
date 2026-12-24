@@ -525,6 +525,18 @@
             : formatDuration(workout.elapsedTimeSec || workout.durationSec),
         icon: 'i-ph-clock-bold'
       },
+      ...(!isRange &&
+      workout.durationSec &&
+      workout.elapsedTimeSec &&
+      workout.elapsedTimeSec - workout.durationSec > 60
+        ? [
+            {
+              label: t.value('duration'),
+              value: formatDuration(workout.durationSec),
+              icon: 'i-ph-timer-bold'
+            }
+          ]
+        : []),
       {
         label: isRange ? t.value('explorer_stat_segment_gain') : t.value('elevation'),
         value: formatMeters(

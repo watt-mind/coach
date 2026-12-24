@@ -739,9 +739,13 @@
       )
       // With several athletes a series stands for a person, so its colour must not be the metric's.
       const byMetric = props.config.scope?.target !== 'athletes'
+      const taken = byMetric
+        ? (props.config.metrics || []).map((metric: any) => metricColors[metric.field])
+        : []
+      const freeColors = seriesColors.filter((color) => !taken.includes(color))
       const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
         const field = byMetric ? props.config.metrics?.[index]?.field : undefined
-        const color = (field && metricColors[field]) || ds.color
+        const color = (field && metricColors[field]) || ds.color || freeColors.shift()
         return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
       })
 

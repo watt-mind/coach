@@ -225,7 +225,7 @@
 
   const effectiveTimeRange = computed(() => resolveEffectiveTimeRange())
 
-  const { formatDate } = useFormat()
+  const { formatDateUTC } = useFormat()
 
   function rangeText(value: string) {
     const key = RANGE_LABEL_KEYS[value]
@@ -241,7 +241,7 @@
 
   const rangeLabel = computed(() => {
     if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${formatDate(customStartDate.value, 'MMM d, yyyy')} – ${formatDate(customEndDate.value, 'MMM d, yyyy')}`
+      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
     }
 
     return activeRangeKey.value ? rangeText(activeRangeKey.value) : t.value('default')
