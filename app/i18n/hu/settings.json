@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Csomag módosítása",
   "billing_modal_desc": "Nézd át az előfizetési csomagjainkat, és válaszd ki az edzési igényeidhez leginkább illőt.",
   "billing_modal_title": "Coach Watts előfizetési csomagok",
+  "billing_old_account_desc": "A korábbi számlázási rendszerünkből származik, ezért itt nincsenek kezelhető számlák vagy fizetési adatok. Nem kell újra előfizetned.",
+  "billing_old_account_title": "A csomagod aktív marad",
   "billing_past_due_action": "Megerősítés befejezése",
   "billing_past_due_desc": "A csomagváltást vagy a fizetést meg kell erősítened. A folyamat befejezéséhez nyisd meg a biztonságos számlázási portált.",
   "billing_past_due_title": "Teendőd van",

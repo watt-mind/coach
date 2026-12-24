@@ -282,6 +282,7 @@
   const { data: currentSubscription } = useAsyncData<{
     priceId: string | null
     interval: 'monthly' | 'annual' | null
+    oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
     lazy: true
   })
@@ -467,7 +468,13 @@
   }
 
   async function handlePlanSelect(plan: PricingPlan) {
-    if (userStore.user?.stripeCustomerId && userStore.user?.subscriptionTier !== 'FREE') {
+    // A plan from the old Stripe account can't be changed there: another one is a new purchase.
+    const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
+    if (
+      !isNewPurchase &&
+      userStore.user?.stripeCustomerId &&
+      userStore.user?.subscriptionTier !== 'FREE'
+    ) {
       const kind = planChangeKind(plan)
 
       // Paid upgrades, interval switches, and paid downgrades all confirm first.

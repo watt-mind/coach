@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Cambia tu plan",
   "billing_modal_desc": "Explora nuestras opciones de suscripción escalonada y encuentra el plan que mejor se adapte a tus necesidades de entrenamiento.",
   "billing_modal_title": "Planes de suscripción de Coach Watts",
+  "billing_old_account_desc": "Procede de nuestro sistema de facturación anterior, así que aquí no hay facturas ni datos de pago que gestionar. No necesitas volver a suscribirte.",
+  "billing_old_account_title": "Tu plan sigue activo",
   "billing_past_due_action": "Completar verificación",
   "billing_past_due_desc": "La mejora de tu suscripción o el pago requiere confirmación. Visita el portal de facturación seguro para completar el proceso.",
   "billing_past_due_title": "Acción necesaria",

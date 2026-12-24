@@ -106,6 +106,8 @@
   "billing_modal_change_title": "プランを変更",
   "billing_modal_desc": "各サブスクリプションプランを確認して、トレーニングの目的に最適なプランを見つけましょう。",
   "billing_modal_title": "Coach Wattsのサブスクリプションプラン",
+  "billing_old_account_desc": "以前の請求システムで登録されたプランのため、ここで管理できる請求書や支払い情報はありません。再度登録する必要はありません。",
+  "billing_old_account_title": "プランは引き続き有効です",
   "billing_past_due_action": "認証を完了する",
   "billing_past_due_desc": "サブスクリプションのアップグレードまたはお支払いには確認が必要です。手続きを完了するには、安全な請求ポータルにアクセスしてください。",
   "billing_past_due_title": "対応が必要です",

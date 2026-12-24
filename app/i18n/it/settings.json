@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Cambia il tuo piano",
   "billing_modal_desc": "Esplora le nostre opzioni di abbonamento a livelli e trova il piano più adatto alle tue esigenze di allenamento.",
   "billing_modal_title": "Piani di abbonamento Coach Watts",
+  "billing_old_account_desc": "Proviene dal nostro precedente sistema di fatturazione, quindi qui non ci sono fatture o dati di pagamento da gestire. Non devi abbonarti di nuovo.",
+  "billing_old_account_title": "Il tuo piano resta attivo",
   "billing_past_due_action": "Completa la verifica",
   "billing_past_due_desc": "L'aggiornamento dell'abbonamento o il pagamento richiede una conferma. Visita il portale di fatturazione sicuro per completare la procedura.",
   "billing_past_due_title": "Azione richiesta",
