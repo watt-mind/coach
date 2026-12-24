@@ -85,6 +85,11 @@ describe('day bounds', () => {
     )
   })
 
+  it('does not roll an impossible calendar day over to the next month', () => {
+    expect(getStartOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
+    expect(getEndOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
+  })
+
   it('keeps DST-aware bounds for a valid timezone', () => {
     expect(getStartOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-28T23:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-29T21:59:59.999Z')

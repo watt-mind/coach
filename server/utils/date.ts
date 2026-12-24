@@ -459,7 +459,9 @@ export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date 
   try {
     const result = fromZonedTime(`${dateStr}T00:00:00`, timezone)
     // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
+      throw new RangeError('Invalid time value')
+    }
     return result
   } catch (e) {
     return new Date(`${dateStr}T00:00:00Z`)
@@ -474,7 +476,9 @@ export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
   try {
     const result = fromZonedTime(`${dateStr}T23:59:59.999`, timezone)
     // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
+      throw new RangeError('Invalid time value')
+    }
     return result
   } catch (e) {
     return new Date(`${dateStr}T23:59:59.999Z`)

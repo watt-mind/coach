@@ -240,7 +240,8 @@ export default defineEventHandler(async (event) => {
 
     if (!response.ok) {
       throw createError({
-        statusCode: response.status,
+        // A 429 to the client means that the athlete's own allowance is used up.
+        statusCode: response.status === 429 ? 503 : response.status,
         message: payload?.error?.message || payload?.error?.status || 'Gemini TTS request failed'
       })
     }

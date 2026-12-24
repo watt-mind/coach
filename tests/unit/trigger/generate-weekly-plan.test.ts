@@ -904,6 +904,23 @@ describe('generateWeeklyPlan task', () => {
       expect(saved.data.totalTSS).toBe(100)
     })
 
+    it('updates a plan that was saved with the day before as its start (CW-1244)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
+      const start = saved.data.weekStartDate as Date
+      const lookups = vi.mocked(prisma.weeklyTrainingPlan.findFirst).mock.calls
+      expect(lookups.length).toBeGreaterThan(0)
+      for (const [args] of lookups as any[]) {
+        expect(args.where.weekStartDate).toEqual({
+          in: [start, new Date(start.getTime() - 86400000)]
+        })
+      }
+    })
+
     it('scales a week whose TSS stays far over the target (CW-1196)', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({

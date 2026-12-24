@@ -338,4 +338,30 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     const { input, output } = sanitizeSpy.mock.calls[0][0]
     expect(output).toEqual(input)
   })
+
+  it('says that an action needs approval instead of continuing without its result', async () => {
+    generateTextMock.mockResolvedValue({
+      text: '',
+      content: [
+        {
+          type: 'tool-approval-request',
+          approvalId: 'approval_1',
+          toolCall: { toolCallId: 'call_1', toolName: 'save_to_workout_library' }
+        }
+      ],
+      toolCalls: [{ toolCallId: 'call_1', toolName: 'save_to_workout_library', input: {} }],
+      toolResults: [],
+      usage: { inputTokens: 10, outputTokens: 5 },
+      response: { messages: [] }
+    })
+
+    await runWebhook(telegramEvent('save this workout'))
+
+    expect(generateTextMock).toHaveBeenCalledTimes(1)
+    expect(sendTelegramMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.stringContaining('needs your approval')
+    )
+    expect(saveAiMessage.mock.calls[0]![0].metadata.toolCalls).toEqual([])
+  })
 })
