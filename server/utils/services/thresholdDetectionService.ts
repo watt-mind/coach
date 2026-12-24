@@ -437,9 +437,6 @@ export const thresholdDetectionService = {
             hrArtifactFlag: hrStats.artifactFlag,
             implausibleRatio: hrStats.implausibleRatio,
             jumpRatio: hrStats.jumpRatio,
-            plausiblePeak,
-            nearMaximalFloor,
-            rawWorkoutMaxHr: workout.maxHr,
             reason: !plausiblePeak
               ? 'no_trustworthy_hr'
               : !nearMaximalFloor
@@ -554,10 +551,7 @@ export const thresholdDetectionService = {
               hrTrustworthy,
               reason: evidence.reason,
               axis: evidence.axis,
-              avgValue: evidence.avgValue,
-              floorValue: evidence.floorValue,
-              minMet,
-              estimatedLthr
+              minMet
             })
           }
         }
@@ -650,10 +644,7 @@ export const thresholdDetectionService = {
           if (!accepted) {
             logger.log('FTP nomination rejected: no threshold-intensity evidence', {
               workoutId: workout.id,
-              reason: evidence.reason,
-              avgHr: evidence.avgHr,
-              floorHr: evidence.floorHr,
-              estimatedFtp
+              reason: evidence.reason
             })
           }
         }
@@ -794,10 +785,7 @@ export const thresholdDetectionService = {
           if (!accepted) {
             logger.log('Threshold pace nomination rejected: no threshold-intensity evidence', {
               workoutId: workout.id,
-              reason: evidence.reason,
-              avgHr: evidence.avgHr,
-              floorHr: evidence.floorHr,
-              detectedPacePerKm
+              reason: evidence.reason
             })
           }
         }

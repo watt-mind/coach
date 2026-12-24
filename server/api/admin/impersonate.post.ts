@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  console.log('[Impersonate] Admin', user.email, 'impersonating', userToImpersonate.email)
+  console.log('[Impersonate] Admin', user.id, 'impersonating', userToImpersonate.id)
 
   // Set impersonation cookie - this is what the session utility checks for.
   // It only applies to the sign-in session that started the impersonation.

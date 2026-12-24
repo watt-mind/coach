@@ -248,7 +248,7 @@ async function ensureStressScore(
     const ftp = await userRepository.findFtpForDate(userId, workout.date)
     if (verboseWorkoutStressLogs) {
       console.log(
-        `[calculateWorkoutStress] Using FTP ${ftp}W for date ${workout.date.toISOString().split('T')[0]}`
+        `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
       )
     }
 
@@ -272,7 +272,7 @@ async function ensureStressScore(
         const calculatedTss = ((durationSec * np * intensity) / (ftp * 3600)) * 100
         if (verboseWorkoutStressLogs) {
           console.log(
-            `[calculateWorkoutStress] Calculated TSS fallback: ${calculatedTss} (FTP=${ftp}, NP=${np}, IF=${intensity}, Duration=${durationSec})`
+            `[calculateWorkoutStress] Calculated TSS fallback: ${calculatedTss} (Duration=${durationSec})`
           )
         }
 

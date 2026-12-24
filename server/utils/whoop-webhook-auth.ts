@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { secretsMatch } from './secret-compare'
 import { logWebhookRequest } from './webhook-logger'
+import { logUnusualWebhookTimestamp } from './webhook-timestamp'
 
 /**
  * Verify the WHOOP signature over the raw request body and return the parsed body.
@@ -44,6 +45,7 @@ export async function readVerifiedWhoopWebhook(event: H3Event) {
   if (!secretsMatch(signature, calculatedSignature)) {
     throw await reject('Invalid signature')
   }
+  logUnusualWebhookTimestamp('whoop', timestamp)
 
   try {
     return { body: JSON.parse(rawBody), headers }

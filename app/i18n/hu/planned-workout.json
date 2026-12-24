@@ -219,6 +219,7 @@
   "detail_note_imported": "Importált edzés: generáld újra vagy módosítsd itt, ha azt szeretnéd, hogy a Coach Watts a jelenlegi célbeállításod és sportbeállításaid alapján építse újra.",
   "detail_toast_deleted": "Edzés törölve",
   "detail_toast_deleted_desc": "A tervezett edzés törlődött.",
+  "toast_removal_pending_desc": "Eltávolítva a Coach Watts alkalmazásból. Hamarosan az Intervals.icu-ról is eltávolítjuk.",
   "detail_toast_delete_failed": "A törlés sikertelen",
   "detail_toast_delete_failed_desc": "Nem sikerült törölni az edzést",
   "detail_toast_published": "Közzétéve",

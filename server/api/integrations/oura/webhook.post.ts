@@ -1,4 +1,5 @@
 import { logWebhookRequest } from '../../../utils/webhook-logger'
+import { logUnusualWebhookTimestamp } from '../../../utils/webhook-timestamp'
 import crypto from 'node:crypto'
 
 defineRouteMeta({
@@ -76,10 +77,7 @@ export default defineEventHandler(async (event) => {
     // Let's assume standard hex match.
     // I'll check strict equality first, then case insensitive.
 
-    console.warn('[Oura Webhook] Invalid signature', {
-      received: signature,
-      calculated: calculatedSignature
-    })
+    console.warn('[Oura Webhook] Invalid signature')
 
     await logWebhookRequest({
       provider: 'oura',
@@ -90,6 +88,8 @@ export default defineEventHandler(async (event) => {
     })
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
+
+  logUnusualWebhookTimestamp('oura', timestamp)
 
   // 2. Parse Body
   let body: any
@@ -103,13 +103,18 @@ export default defineEventHandler(async (event) => {
   const { event_type, data_type, user_id } = body
 
   // 3. Log Receipt - set status to PENDING for the worker poller to pick up
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: 'oura',
     eventType: event_type || 'UNKNOWN',
     payload: body,
     headers,
     status: 'PENDING'
   })
+
+  // Only acknowledge a stored event, so that Oura sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   return 'OK'
 })

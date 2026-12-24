@@ -219,6 +219,7 @@
   "detail_note_imported": "Geïmporteerde training: genereer of pas deze lokaal aan als Coach Watts hem opnieuw moet opbouwen met je huidige doelbeleid en sportinstellingen.",
   "detail_toast_deleted": "Training verwijderd",
   "detail_toast_deleted_desc": "De geplande training is verwijderd.",
+  "toast_removal_pending_desc": "Verwijderd uit Coach Watts. De training wordt binnenkort ook uit Intervals.icu verwijderd.",
   "detail_toast_delete_failed": "Verwijderen mislukt",
   "detail_toast_delete_failed_desc": "Training verwijderen mislukt",
   "detail_toast_published": "Gepubliceerd",

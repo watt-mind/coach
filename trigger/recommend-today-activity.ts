@@ -831,7 +831,7 @@ ${focusedRecommendations.map((r) => `- [${r.priority.toUpperCase()}] ${r.title}:
       : ''
 
     if (checkinHistory) {
-      logger.log('Check-ins Summary for Prompt', { checkinHistory })
+      logger.log('Check-ins Summary for Prompt', { checkinChars: checkinHistory.length })
     }
 
     // Build current fitness context

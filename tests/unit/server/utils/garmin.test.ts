@@ -749,3 +749,60 @@ describe('Garmin auth retry', () => {
     ).toBe(true)
   })
 })
+
+describe('activity file addresses (CW-1222)', () => {
+  const integration = {
+    id: 'int-1',
+    accessToken: 'access',
+    expiresAt: new Date(Date.now() + 3_600_000)
+  } as any
+  const address = 'https://apis.garmin.com/wellness-api/rest/activityFile?id=1&token=t'
+  const file = () => new Response('fit')
+  const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })
+
+  it.each([
+    'http://apis.garmin.com/file',
+    'https://example.com/file',
+    'https://apis.garmin.com.example.com/file',
+    'https://notgarmin.com/file',
+    'https://apis.garmin.com@example.com/file',
+    'https://example.com/apis.garmin.com',
+    'not an address'
+  ])('requests nothing from %s', async (other) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchGarminActivityFileByCallbackUrl(integration, other)).rejects.toThrow(
+      /not a Garmin address/
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends the token along a redirect only while it stays on Garmin', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(redirect('https://connect.garmin.com/file'))
+      .mockResolvedValueOnce(redirect('https://files.example.com/file'))
+      .mockResolvedValueOnce(file())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchGarminActivityFileByCallbackUrl(integration, address)
+
+    expect(fetchMock.mock.calls.map(([, options]) => options.headers)).toEqual([
+      { Authorization: 'Bearer access' },
+      { Authorization: 'Bearer access' },
+      {}
+    ])
+    expect(fetchMock.mock.calls.every(([, options]) => options.redirect === 'manual')).toBe(true)
+  })
+
+  it('does not follow a redirect to an unencrypted address', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(redirect('http://apis.garmin.com/file'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchGarminActivityFileByCallbackUrl(integration, address)).rejects.toThrow(
+      /redirect was not followed/
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})

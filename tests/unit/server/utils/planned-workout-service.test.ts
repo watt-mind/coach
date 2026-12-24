@@ -1,4 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../server/utils/db'
+import { createIntervalsPlannedWorkout } from '../../../../server/utils/intervals'
+import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
+import {
+  createPlannedWorkoutForUser,
+  deletePlannedWorkoutForUser,
+  updatePlannedWorkoutForUser
+} from '../../../../server/utils/planned-workout-service'
+import { plannedWorkoutRepository } from '../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -19,11 +28,12 @@ vi.mock('../../../../server/utils/intervals', () => ({
   createIntervalsPlannedWorkout: vi.fn(),
   deleteIntervalsPlannedWorkout: vi.fn(),
   normalizeIntervalsSportType: vi.fn((value: string) => value),
-  isIntervalsEventId: vi.fn(() => false),
+  isIntervalsEventId: vi.fn((value: unknown) => /^\d+$/.test(String(value))),
   cleanIntervalsDescription: vi.fn((value: string) => value)
 }))
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
+  intervalsPublishTarget: (_id: string, externalId: string) => ({ externalId }),
   queueSyncOperation: vi.fn(),
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
   syncPlannedWorkoutToIntervals: vi.fn()
@@ -61,6 +71,141 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
     getForActivityType: vi.fn()
   }
 }))
+
+describe('deletePlannedWorkoutForUser (CW-1222)', () => {
+  it.each([
+    ['done', { synced: true }, undefined],
+    ['queued', { synced: false, error: 'Intervals API error: 503' }, 'pending']
+  ])('reports a removal from Intervals.icu that is %s', async (_case, sync, syncStatus) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      externalId: '123'
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValueOnce({ success: true, ...sync })
+
+    const result = await deletePlannedWorkoutForUser('user-1', 'w1')
+
+    expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledWith(
+      'DELETE',
+      { id: 'w1', externalId: '123' },
+      'user-1'
+    )
+    expect(plannedWorkoutRepository.delete).toHaveBeenCalledWith('w1', 'user-1')
+    expect(result.syncStatus).toBe(syncStatus)
+  })
+
+  const target = (externalId: string | null, createdByCoachWatts = false) => [
+    { externalId, createdByCoachWatts }
+  ]
+  it.each([
+    ['generated and published', { managedBy: 'COACH_WATTS', externalId: '1' }, '1'],
+    [
+      'taken over after its publication',
+      { externalId: '1', publishTargets: target('1', true) },
+      '1'
+    ],
+    ['known only by its target', { externalId: 'ai-1', publishTargets: target('2', true) }, '2'],
+    [
+      'imported and edited before the origin was recorded',
+      { externalId: '1', publishTargets: target('1') },
+      undefined
+    ],
+    [
+      'generated and recreated, with an older target',
+      { managedBy: 'COACH_WATTS', externalId: '3', publishTargets: target('1') },
+      '3'
+    ],
+    [
+      'generated and recreated, with the new event only on its target',
+      { managedBy: 'COACH_WATTS', externalId: '1', publishTargets: target('3', true) },
+      '3'
+    ],
+    ['imported', { externalId: '1' }, undefined],
+    [
+      'imported, with a failed update',
+      { externalId: '1', publishTargets: target(null) },
+      undefined
+    ],
+    ['local', { managedBy: 'COACH_WATTS', externalId: 'ai-1' }, undefined]
+  ])('with sync off, handles a workout that is %s', async (_case, fields, removed) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({
+      settings: { importPlannedWorkouts: false }
+    } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      managedBy: 'USER',
+      publishTargets: [],
+      ...fields
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals)
+      .mockReset()
+      .mockResolvedValue({ success: true, synced: true })
+
+    await deletePlannedWorkoutForUser('user-1', 'w1')
+
+    expect(
+      vi.mocked(syncPlannedWorkoutToIntervals).mock.calls.map(([, payload]) => payload.externalId)
+    ).toEqual(removed ? [removed] : [])
+  })
+
+  it('with sync on, still removes an imported workout that was edited', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      managedBy: 'USER',
+      externalId: '3',
+      publishTargets: target('1')
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals)
+      .mockReset()
+      .mockResolvedValue({ success: true, synced: true })
+
+    await deletePlannedWorkoutForUser('user-1', 'w1')
+
+    expect(vi.mocked(syncPlannedWorkoutToIntervals).mock.lastCall![1].externalId).toBe('3')
+  })
+})
+
+describe('events that Coach Watts published (CW-1206)', () => {
+  it('records the event of a workout the athlete creates', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 55 } as any)
+    await createPlannedWorkoutForUser('user-1', { date: '2026-07-19', title: 'Ride' })
+
+    expect(vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0]).toMatchObject({
+      externalId: '55',
+      publishTargets: {
+        create: { provider: 'intervals', externalId: '55', createdByCoachWatts: true }
+      }
+    })
+  })
+
+  it('records the event of a generated workout when the athlete takes it over', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({
+      settings: { importPlannedWorkouts: false }
+    } as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue({ date: new Date() } as any)
+    const edit = async (managedBy: string, fields: object = {}) => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        externalId: '55',
+        managedBy,
+        ...fields
+      } as any)
+      await updatePlannedWorkoutForUser('user-1', 'w1', { title: 'New' })
+      return vi.mocked(plannedWorkoutRepository.update).mock.lastCall![2]
+    }
+
+    expect(await edit('COACH_WATTS')).toMatchObject({ publishTargets: { externalId: '55' } })
+    expect(await edit('USER')).not.toHaveProperty('publishTargets')
+    // A publish can record the event only on its target.
+    const onTarget = { externalId: 'ai-1', publishTargets: [{ externalId: '56' }] }
+    expect(await edit('COACH_WATTS', onTarget)).toMatchObject({
+      publishTargets: { externalId: '56' }
+    })
+  })
+})
 
 describe('normalizePlannedWorkoutDate', () => {
   beforeEach(() => {

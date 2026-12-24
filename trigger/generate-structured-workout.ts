@@ -1589,10 +1589,9 @@ OUTPUT JSON matching the schema.`
           duration += stepDuration * reps
           tss += stepTSS * reps
         } else {
-          console.warn(
-            `[GenerateStructure] Skipping invalid step with no duration/distance: ${step.name}`,
-            step
-          )
+          console.warn('[GenerateStructure] Skipping invalid step with no duration/distance', {
+            type: step.type
+          })
         }
       })
       return { distance, duration, tss }

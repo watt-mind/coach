@@ -73,6 +73,7 @@ export default defineEventHandler(async (event) => {
       message: 'Fitbit disconnected successfully'
     }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Failed to disconnect Fitbit:', error)
     throw createError({
       statusCode: 500,

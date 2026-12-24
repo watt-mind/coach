@@ -3,6 +3,8 @@
  * Simple module for creating tickets in Autotask via REST API
  */
 
+import { excerptUpstreamBody } from './upstream-error'
+
 // ============================================================================
 // CONFIGURATION
 // ============================================================================
@@ -110,9 +112,7 @@ export async function createAutotaskTicket(params: CreateTicketParams): Promise<
   }
 
   try {
-    console.log(
-      `[Autotask] Creating ticket: "${params.title}" (Queue: ${queueId}, Priority: ${priority})`
-    )
+    console.log(`[Autotask] Creating ticket (Queue: ${queueId}, Priority: ${priority})`)
 
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -129,7 +129,7 @@ export async function createAutotaskTicket(params: CreateTicketParams): Promise<
       console.error(`[Autotask] ✗ Failed to create ticket. Status code: ${response.status}`)
       try {
         const text = await response.text()
-        console.error(`[Autotask] Response body: ${text}`)
+        console.error(`[Autotask] Response body: ${excerptUpstreamBody(text)}`)
       } catch (e) {
         console.error(`[Autotask] Could not read error response body`, e)
       }

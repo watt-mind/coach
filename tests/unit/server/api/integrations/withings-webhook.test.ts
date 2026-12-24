@@ -79,6 +79,12 @@ describe('POST /api/integrations/withings/webhook', () => {
     expect(new Set([keyOf(0), keyOf(1), keyOf(2)]).size).toBe(3)
   })
 
+  it('asks for the notification again when the sync could not be started', async () => {
+    add.mockRejectedValue(new Error('redis down'))
+    await expect(notify()).rejects.toMatchObject({ statusCode: 503 })
+    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log-1', 'FAILED', 'redis down')
+  })
+
   it.each([
     ['a non-numeric start', { startdate: 'yesterday' }],
     ['a non-numeric end', { enddate: '17731872x' }],

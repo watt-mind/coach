@@ -219,6 +219,7 @@
   "detail_note_imported": "Entrenamiento importado: regenéralo o ajústalo en local si quieres que Coach Watts lo rehaga con tu política de objetivos y ajustes actuales.",
   "detail_toast_deleted": "Entrenamiento eliminado",
   "detail_toast_deleted_desc": "Se eliminó el entrenamiento planificado.",
+  "toast_removal_pending_desc": "Eliminado de Coach Watts. Se eliminará de Intervals.icu en breve.",
   "detail_toast_delete_failed": "Error al eliminar",
   "detail_toast_delete_failed_desc": "No se pudo eliminar el entrenamiento",
   "detail_toast_published": "Publicado",

@@ -103,7 +103,10 @@ export default defineEventHandler(async (event) => {
     if (!externalUserId) {
       // Fallback: If we can't get an ID, we might not be able to store it keyed by external ID.
       // But for Oura, the ID in personal_info is robust.
-      console.warn('Could not find Oura User ID in personal info:', personalInfo)
+      console.warn(
+        'Could not find Oura User ID in personal info, fields:',
+        Object.keys(personalInfo)
+      )
       throw new Error('Could not retrieve Oura User ID')
     }
 

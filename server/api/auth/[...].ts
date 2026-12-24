@@ -230,7 +230,7 @@ function buildAuthProviders() {
               'Athlete'
             // Returning Apple sign-ins may omit email; Account.providerAccountId (sub) is the stable key.
             const email = profile.email || `${profile.sub}@apple.coachwatts.com`
-            console.log(`[Auth] Apple profile mapping for ${profile.sub}: using email ${email}`)
+            console.log(`[Auth] Apple profile mapping for ${profile.sub}`)
             return {
               id: profile.sub,
               name,
@@ -274,7 +274,7 @@ function buildAuthProviders() {
         const email =
           existingIntegration?.user?.email || profile.email || `${profile.id}@strava.coachwatts.com`
 
-        console.log(`[Auth] Strava profile mapping for ${profile.id}: using email ${email}`)
+        console.log(`[Auth] Strava profile mapping for ${profile.id}`)
 
         return {
           id: profile.id.toString(),
@@ -317,7 +317,7 @@ function buildAuthProviders() {
             : null
         const email = connectedEmail || profile.email || `${profile.id}@intervals.coachwatts.com`
 
-        console.log(`[Auth] Intervals profile mapping for ${profile.id}: using email ${email}`)
+        console.log(`[Auth] Intervals profile mapping for ${profile.id}`)
 
         return {
           id: profile.id,
@@ -435,7 +435,7 @@ const authHandler = NuxtAuthHandler({
       }
     },
     async linkAccount({ user, account }: any) {
-      console.log(`[Auth] Linking account: ${account.provider} to user ${user.id} (${user.email})`)
+      console.log(`[Auth] Linking account: ${account.provider} to user ${user.id}`)
 
       const accountCount = await prisma.account.count({
         where: { userId: user.id }
@@ -452,13 +452,6 @@ const authHandler = NuxtAuthHandler({
         }
         await tryAttributeReferralDuringAuth(user.id)
       }
-
-      if (account.provider === 'intervals') {
-        await syncIntervalsIntegration(user, account)
-      }
-      if (account.provider === 'strava') {
-        await syncStravaIntegration(user, account)
-      }
     },
     async signIn({ user, account }: any) {
       const event = await currentEvent()
@@ -467,6 +460,7 @@ const authHandler = NuxtAuthHandler({
         deleteCookie(event, 'coach_wattz_act_as_user', { path: '/' })
       }
 
+      // next-auth also sends this event right after `linkAccount`.
       if (account?.provider === 'intervals') {
         await syncIntervalsIntegration(user, account)
       }

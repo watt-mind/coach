@@ -58,12 +58,11 @@ export default defineNitroPlugin((nitroApp: any) => {
       })
 
       if (!user) {
-        console.warn(`[Auth Bypass] User not found: ${process.env.AUTH_BYPASS_USER}`)
+        console.warn('[Auth Bypass] No user matches AUTH_BYPASS_USER')
         return
       }
 
-      const bypassName = process.env.AUTH_BYPASS_NAME || user.name
-      console.log(`[Auth Bypass] Creating session for ${bypassName} (${user.email})`)
+      console.log(`[Auth Bypass] Creating session for user ${user.id}`)
 
       await prisma.session.deleteMany({
         where: {

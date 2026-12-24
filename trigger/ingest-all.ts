@@ -78,6 +78,8 @@ export const ingestAllTask = task({
 
       switch (integration.provider) {
         case 'strava':
+          // Switched off for the whole app: nothing the athlete could fix, so not a failure.
+          if (process.env.NUXT_PUBLIC_STRAVA_ENABLED === 'false') break
           tasksTrigger.push({
             taskId: 'ingest-strava',
             payload: taskPayload
@@ -213,11 +215,12 @@ export const ingestAllTask = task({
           tags: [`user:${userId}`]
         })
 
-        if (run.ok) {
+        const output = run.ok ? (run.output as IngestionResult) : null
+
+        if (output && output.success !== false) {
           logger.log(`✅ ${integration?.provider || item.taskId}: SUCCESS`)
           // logger.log(`   ${JSON.stringify(run.output, null, 2)}`)
 
-          const output = run.output as IngestionResult
           const counts = output.counts || {}
 
           console.log(`[DEBUG] ${integration?.provider} results:`, JSON.stringify(counts))
@@ -270,16 +273,18 @@ export const ingestAllTask = task({
           results.push({
             provider: integration?.provider || item.taskId,
             status: 'success',
-            data: run.output
+            data: output
           })
         } else {
+          // A task that can't be retried, such as one with a revoked connection, ends normally.
+          const error = run.ok ? output?.message || 'Sync failed' : run.error
           logger.error(`❌ ${integration?.provider || item.taskId}: FAILED`)
-          logger.error(`   Error: ${run.error}`)
+          logger.error(`   Error: ${error}`)
 
           results.push({
             provider: integration?.provider || item.taskId,
             status: 'failed',
-            error: run.error
+            error
           })
         }
       } catch (error) {

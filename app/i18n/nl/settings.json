@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "{count, plural, one {# toekomstige geplande training verwijderd.} other {# toekomstige geplande trainingen verwijderd.}}",
   "danger_toast_future_failed": "Toekomstige trainingen konden niet worden gewist.",
   "danger_toast_past_cleared_desc": "{count, plural, one {# eerdere geplande training verwijderd.} other {# eerdere geplande trainingen verwijderd.}}",
+  "danger_toast_removal_pending": "Enkele worden binnenkort uit Intervals.icu verwijderd.",
   "danger_toast_past_failed": "Eerdere trainingen konden niet worden gewist.",
   "danger_toast_orphaned_cleared_title": "Verweesde trainingen gewist",
   "danger_toast_orphaned_cleared_desc": "Verweesde geplande trainingen verwijderd: {local} lokaal en {remote} extern.",

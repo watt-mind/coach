@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface GarminTokenResponse {
   access_token: string
@@ -407,8 +408,7 @@ export async function fetchGarminData(
         url: targetUrl.toString(),
         status: response.status,
         statusText: response.statusText,
-        errorBody,
-        headers: Object.fromEntries(response.headers.entries())
+        errorBody: excerptUpstreamBody(JSON.stringify(errorBody))
       })
 
       throw new Error(`Garmin API error (${response.status}): ${errorMessage}`)
@@ -619,18 +619,43 @@ export async function fetchGarminActivityFile(
   throw new Error('Garmin File API request failed after token refresh retry')
 }
 
+/** Delivered addresses are only used with the athlete's token when they belong to Garmin. */
+export function isGarminUrl(address: string): boolean {
+  const url = URL.parse(address)
+  return (
+    url?.protocol === 'https:' &&
+    (url.hostname === 'garmin.com' || url.hostname.endsWith('.garmin.com'))
+  )
+}
+
+/** Follows redirects itself, so that the token never leaves Garmin's hosts. */
+async function fetchGarminFileAddress(address: string, accessToken: string): Promise<Response> {
+  let url = address
+  for (let hop = 0; hop < 5; hop++) {
+    const response = await fetchWithRetry(url, {
+      headers: isGarminUrl(url) ? { Authorization: `Bearer ${accessToken}` } : {},
+      redirect: 'manual'
+    })
+    const location = response.headers?.get('location')
+    if (response.status < 300 || response.status >= 400 || !location) return response
+
+    url = new URL(location, url).toString()
+    if (!url.startsWith('https:')) break
+  }
+  throw new Error('Garmin File API redirect was not followed')
+}
+
 export async function fetchGarminActivityFileByCallbackUrl(
   integration: Integration,
   callbackUrl: string
 ): Promise<Buffer> {
+  if (!isGarminUrl(callbackUrl)) {
+    throw new Error('Skipped a file whose address is not a Garmin address')
+  }
   let activeIntegration = await ensureValidGarminToken(integration)
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await fetchWithRetry(callbackUrl, {
-      headers: {
-        Authorization: `Bearer ${activeIntegration.accessToken}`
-      }
-    })
+    const response = await fetchGarminFileAddress(callbackUrl, activeIntegration.accessToken!)
 
     if (response.ok) {
       const arrayBuffer = await response.arrayBuffer()

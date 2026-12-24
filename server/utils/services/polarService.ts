@@ -124,8 +124,7 @@ export const polarService = {
       if (!sleepUrl) {
         console.warn('[Polar] Skipping sleep entry without details URL', {
           userId: integration.userId,
-          date: entry?.date,
-          entry
+          date: entry?.date
         })
         continue
       }
