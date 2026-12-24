@@ -2,8 +2,8 @@ import { normalizeSpO2Percentage } from './wellnessNormalization'
 
 type MinimalPrisma = {
   wellness: {
-    findMany: (args: Record<string, any>) => Promise<any[]>
-    update: (args: Record<string, any>) => Promise<any>
+    findMany: (args: any) => Promise<any[]>
+    update: (args: any) => Promise<any>
   }
 }
 

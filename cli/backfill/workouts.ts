@@ -73,7 +73,7 @@ backfillWorkoutsCommand
 
           // If Strava normalization returns null for intensity, we might want to
           // apply a custom fix if we can derive it from raw data
-          if (normalized.intensity === null && workout.intensity > 2.0) {
+          if (normalized.intensity === null && (workout.intensity ?? 0) > 2.0) {
             // Custom fix for Strava: if intensity is huge, it's probably wrong.
             // If we have FTP and watts, we could recalculate, but for now
             // let's just clear it if it's clearly invalid (> 2.0)

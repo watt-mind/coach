@@ -1,5 +1,5 @@
 import { Command } from 'commander'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import chalk from 'chalk'
@@ -59,7 +59,7 @@ const analyzeStreamsCommand = new Command('analyze-streams')
           source: 'intervals',
           rawJson: {
             path: ['stream_types'],
-            not: null
+            not: Prisma.AnyNull
           }
         },
         select: {

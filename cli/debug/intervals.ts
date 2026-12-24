@@ -403,8 +403,7 @@ const intervalsDebugCommand = new Command('intervals')
       if (hr && hr.length > 0) {
         const recovery = calculateHeartRateRecovery(time, hr)
         if (recovery) {
-          console.log(`HR Recovery (1m): ${recovery.drop_1m} bpm`)
-          console.log(`HR Recovery (2m): ${recovery.drop_2m} bpm`)
+          console.log(`HR Recovery (1m): ${recovery.drops} bpm`)
         }
       }
     } catch (error: any) {

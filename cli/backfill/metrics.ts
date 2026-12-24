@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 
@@ -38,7 +38,7 @@ const backfillMetricsCommand = new Command('metrics')
       const workouts = await prisma.workout.findMany({
         where: {
           source: options.provider,
-          rawJson: { not: null }
+          rawJson: { not: Prisma.AnyNull }
         },
         select: {
           id: true,

@@ -815,7 +815,7 @@ Return valid JSON matching the schema provided.`
 
             if (workoutsToCreate.length > 0) {
               await tx.plannedWorkout.createMany({ data: workoutsToCreate })
-              createdExternalIds.push(...workoutsToCreate.map((workout) => workout.externalId))
+              createdExternalIds.push(...workoutsToCreate.map((workout: any) => workout.externalId))
 
               if (triggerStructureForWeekNumber === schedule.weekNumber) {
                 const justCreated = await tx.plannedWorkout.findMany({

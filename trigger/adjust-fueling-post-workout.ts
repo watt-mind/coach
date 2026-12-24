@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
@@ -104,9 +105,9 @@ export const adjustFuelingPostWorkoutTask = task({
     const { workoutId, userId } = payload
 
     // 1. Fetch Workout
-    const workout = await workoutRepository.getById(workoutId, userId, {
+    const workout = (await workoutRepository.getById(workoutId, userId, {
       include: { plannedWorkout: true }
-    })
+    })) as Prisma.WorkoutGetPayload<{ include: { plannedWorkout: true } }> | null
 
     if (!workout) {
       console.log(`Workout ${workoutId} not found. Skipping.`)
@@ -166,14 +167,14 @@ export const adjustFuelingPostWorkoutTask = task({
       endedAt: new Date(workout.date.getTime() + (workout.durationSec || 0) * 1000)
     })
 
-    if (postWindowIndex === -1) {
+    const currentWindow = plan.windows[postWindowIndex]
+    if (!currentWindow) {
       // Add a post-workout window if missing?
       console.log('No POST_WORKOUT window found to boost.')
       return
     }
 
     // Boost Recovery: +30g Carbs and +10g Protein
-    const currentWindow = plan.windows[postWindowIndex]
     const newWindow = buildBoostedRecoveryWindow(currentWindow)
 
     plan.windows[postWindowIndex] = newWindow

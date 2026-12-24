@@ -41,7 +41,7 @@ export const ingestIntervalsStreams = task({
         workoutId: payload.workoutId,
         streamId: result.id,
         metrics: {
-          dataPoints: result.time.length,
+          dataPoints: (result.time as unknown[] | null)?.length ?? 0,
           laps: (result.lapSplits as any[])?.length || 0,
           avgPacePerKm: result.avgPacePerKm,
           paceVariability: result.paceVariability,

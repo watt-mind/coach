@@ -86,12 +86,12 @@ const streamCommand = new Command('stream')
         const time = streams.time as number[]
         const diffs = []
         for (let i = 1; i < Math.min(time.length, 10); i++) {
-          diffs.push(time[i] - (time[i - 1] || 0))
+          diffs.push((time[i] || 0) - (time[i - 1] || 0))
         }
         console.log('')
         console.log(chalk.gray(`Sample time diffs: ${diffs.join(', ')}`))
 
-        const lastDiff = time[time.length - 1] - (time[time.length - 2] || 0)
+        const lastDiff = (time[time.length - 1] || 0) - (time[time.length - 2] || 0)
         console.log(chalk.gray(`Last time diff: ${lastDiff}`))
       }
     } catch (error) {

@@ -53,7 +53,15 @@ backfillIntervalsParsingCommand
       const workouts = await prisma.plannedWorkout.findMany({
         where,
 
-        select: { id: true, userId: true, rawJson: true, title: true, structuredWorkout: true }
+        select: {
+          id: true,
+          userId: true,
+          rawJson: true,
+          title: true,
+          structuredWorkout: true,
+          durationSec: true,
+          distanceMeters: true
+        }
       })
 
       console.log(chalk.gray(`Found ${workouts.length} workouts to process.`))

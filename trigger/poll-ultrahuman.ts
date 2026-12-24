@@ -20,7 +20,7 @@ export const pollUltrahumanTask = task({
   id: 'poll-ultrahuman',
   // Actual cron ("5 * * * *", every hour at :05) lives in
   // server/utils/task-manifest.json and is registered by cw:worker.
-  run: async (payload) => {
+  run: async (payload: { timestamp: Date | string }) => {
     const now = new Date(payload.timestamp)
 
     // 1. Find all Ultrahuman integrations

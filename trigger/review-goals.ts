@@ -523,17 +523,15 @@ Be honest and constructive. The athlete wants real coaching advice, not cheerlea
       logger.log(`Generating goal review with Gemini (${aiSettings.aiModelPreference})`)
 
       // Generate structured review
-      const reviewJson = await generateStructuredAnalysis(
-        prompt,
-        goalReviewSchema,
-        aiSettings.aiModelPreference,
-        {
-          userId,
-          operation: 'goal_review',
-          entityType: 'GoalReview',
-          entityId: userId
-        }
-      )
+      const reviewJson = await generateStructuredAnalysis<{
+        goal_reviews?: unknown[]
+        goal_conflicts?: unknown[]
+      }>(prompt, goalReviewSchema, aiSettings.aiModelPreference, {
+        userId,
+        operation: 'goal_review',
+        entityType: 'GoalReview',
+        entityId: userId
+      })
 
       logger.log('Goal review generated successfully', {
         goalsReviewed: reviewJson.goal_reviews?.length || 0,

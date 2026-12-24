@@ -183,6 +183,7 @@
     "typecheck:fast": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit",
     "typecheck:app": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -p .nuxt/tsconfig.app.json --noEmit",
     "typecheck:server": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p .nuxt/tsconfig.server.json --noEmit",
+    "typecheck:jobs": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p tsconfig.jobs.json --noEmit",
     "typecheck:watch": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --watch",
     "typecheck:diagnostics": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --extendedDiagnostics",
     "format": "prettier --write .",

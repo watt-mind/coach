@@ -99,8 +99,7 @@ const growthCommand = new Command('growth')
       const tableData = Object.keys(hourlyStats).map((hourKey) => {
         const hour = parseInt(hourKey)
         const hourLabel = `${hour.toString().padStart(2, '0')}:00`
-        const yesterdayCount = hourlyStats[hour].yesterday
-        const todayCount = hourlyStats[hour].today
+        const { yesterday: yesterdayCount, today: todayCount } = hourlyStats[hour]!
 
         const diff = todayCount - yesterdayCount
         const diffStr =

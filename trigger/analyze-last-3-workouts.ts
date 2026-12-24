@@ -243,17 +243,15 @@ export const analyzeLast3WorkoutsTask = task({
       logger.log('Generating structured analysis with Gemini 3.0 Flash')
 
       // Generate structured JSON analysis
-      const structuredAnalysis = await generateStructuredAnalysis(
-        prompt,
-        lastThreeWorkoutsAnalysisSchema,
-        'flash',
-        {
-          userId,
-          operation: 'last_3_workouts_analysis',
-          entityType: 'Workout',
-          entityId: undefined
-        }
-      )
+      const structuredAnalysis = await generateStructuredAnalysis<{
+        sections?: unknown[]
+        recommendations?: unknown[]
+      }>(prompt, lastThreeWorkoutsAnalysisSchema, 'flash', {
+        userId,
+        operation: 'last_3_workouts_analysis',
+        entityType: 'Workout',
+        entityId: undefined
+      })
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis, user?.distanceUnits)
@@ -264,8 +262,8 @@ export const analyzeLast3WorkoutsTask = task({
       })
 
       // Calculate date range from workouts
-      const dateRangeStart = new Date(workouts[workouts.length - 1].date)
-      const dateRangeEnd = new Date(workouts[0].date)
+      const dateRangeStart = new Date(workouts[workouts.length - 1]!.date)
+      const dateRangeEnd = new Date(workouts[0]!.date)
 
       // Save both formats to the database and link workouts
       await prisma.$transaction(async (tx) => {

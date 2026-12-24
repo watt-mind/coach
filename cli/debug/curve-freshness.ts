@@ -289,7 +289,7 @@ const curveFreshnessCommand = new Command('curve-freshness')
 
       const topRows: Array<[string, string, string, string, string]> = []
 
-      ftpWorkouts.forEach((w) => {
+      for (const w of ftpWorkouts) {
         const watts = w.streams?.watts as number[] | undefined
         const fallbackPower = w.normalizedPower || w.averageWatts || 0
         const durationSec = w.durationSec || 0
@@ -313,14 +313,14 @@ const curveFreshnessCommand = new Command('curve-freshness')
 
         if (topRows.length < 8) {
           topRows.push([
-            new Date(w.date).toISOString().split('T')[0],
+            new Date(w.date).toISOString().slice(0, 10),
             w.type || '-',
             `${Math.round(ftpEquivalent)}W`,
             `${Math.round(threshold)}W`,
             ftpEquivalent >= threshold ? chalk.green('YES') : chalk.gray('NO')
           ])
         }
-      })
+      }
 
       const ftpDaysSince = getDaysSince(lastValidatingEffortDate, now)
       const ftpState = getFreshnessState(ftpDaysSince)

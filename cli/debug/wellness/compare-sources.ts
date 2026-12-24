@@ -92,10 +92,13 @@ const compareSourcesCommand = new Command('compare-sources')
           })
 
           sources.forEach((s) => {
-            const hrvs = sourceMetrics[s].hrv
-            const rhrs = sourceMetrics[s].rhr
-            const spo2s = sourceMetrics[s].spo2
-            const readinesses = sourceMetrics[s].readiness
+            const {
+              hrv: hrvs,
+              rhr: rhrs,
+              spo2: spo2s,
+              readiness: readinesses,
+              entries
+            } = sourceMetrics[s]!
 
             const hrvDisplay = hrvs.length > 0 ? hrvs[hrvs.length - 1] : '?'
             const rhrDisplay = rhrs.length > 0 ? rhrs[rhrs.length - 1] : '?'
@@ -108,9 +111,7 @@ const compareSourcesCommand = new Command('compare-sources')
             )
 
             if (options.raw) {
-              const lastUpdate = sourceMetrics[s].entries
-                .filter((e) => e.changes !== 'created')
-                .pop()
+              const lastUpdate = entries.filter((e) => e.changes !== 'created').pop()
               if (lastUpdate) {
                 console.log(chalk.gray(`      Last Update: ${JSON.stringify(lastUpdate.changes)}`))
               }

@@ -69,7 +69,7 @@ Starting State:`)
       const points = calculateEnergyTimeline(
         nutrition || {
           date: targetDate.toISOString(),
-          carbsGoal: settings.fuelState1Min * user.weight
+          carbsGoal: settings.fuelState1Min * (user.weight || 75)
         },
         validWorkouts,
         fullSettings,

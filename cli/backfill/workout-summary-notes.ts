@@ -103,7 +103,7 @@ backfillWorkoutSummaryNotesCommand
           id: true,
           email: true,
           ...(hasUpdateNotesSettingColumn ? { updateWorkoutNotesEnabled: true } : {})
-        } as any,
+        },
         orderBy: { updatedAt: 'desc' },
         ...(email || usersLimit > 0 ? { take: email ? 1 : usersLimit } : {})
       })

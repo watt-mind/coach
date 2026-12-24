@@ -1,0 +1,20 @@
+{
+  "extends": "./.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./.nuxt/cache/typecheck/tsconfig.jobs.tsbuildinfo"
+  },
+  "include": [
+    "./.nuxt/types/nitro-nuxt.d.ts",
+    "./.nuxt/types/nitro.d.ts",
+    "./.nuxt/nitro.d.ts",
+    "./cli/**/*",
+    "./trigger/**/*",
+    "./scripts/**/*"
+  ],
+  "exclude": [
+    "./**/*.test.ts",
+    "./scripts/comprehensive-schema-fix.ts",
+    "./scripts/inspect-db.ts",
+    "./scripts/migrate-workout-stream-v2-cross.ts"
+  ]
+}

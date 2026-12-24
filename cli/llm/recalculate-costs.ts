@@ -69,8 +69,7 @@ const recalculateCostsCommand = new Command('recalculate-costs')
 
       for (const record of records) {
         const inputTokens = record.inputTokens || 0
-        const outputTokens =
-          (record.outputTokens || 0) + (record.outputTokenDetails.reasoningTokens || 0)
+        const outputTokens = (record.outputTokens || 0) + (record.reasoningTokens || 0)
         const cachedTokens = record.cachedTokens || 0
 
         const newCost = calculateLlmCost(record.model, inputTokens, outputTokens, cachedTokens)

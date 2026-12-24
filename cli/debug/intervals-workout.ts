@@ -3,8 +3,10 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import chalk from 'chalk'
-// @ts-expect-error: workout-converter lacks types in this context
 import { WorkoutConverter } from '../../server/utils/workout-converter'
+
+/** The zones are JSON columns, which Prisma can't type. */
+type ConverterSportSettings = Parameters<typeof WorkoutConverter.toIntervalsICU>[0]['sportSettings']
 
 async function getSportSettingsForActivityType(
   prisma: PrismaClient,
@@ -112,9 +114,6 @@ const intervalsWorkoutCommand = new Command('intervals-workout')
         `- Profile: ${sportSettings?.name || chalk.gray('Default/None')} (isDefault: ${sportSettings?.isDefault ? 'yes' : 'no'})`
       )
       console.log(`- loadPreference: ${sportSettings?.loadPreference || chalk.gray('None')}`)
-      console.log(
-        `- intervalsHrRangeTolerancePct: ${sportSettings?.intervalsHrRangeTolerancePct ?? chalk.gray('None')}`
-      )
 
       const structuredWorkout = workout.structuredWorkout as any
       let workoutDoc = ''
@@ -128,7 +127,7 @@ const intervalsWorkoutCommand = new Command('intervals-workout')
             exercises: structuredWorkout.exercises || [],
             messages: structuredWorkout.messages || [],
             ftp: (workout.user as any).ftp || 250,
-            sportSettings: sportSettings || undefined
+            sportSettings: (sportSettings || undefined) as ConverterSportSettings
           })
         } catch (e) {
           console.warn(chalk.yellow('Could not build structured text:'), e)
