@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier}-Tarif",
   "billing_plans_title": "Abo-Tarife",
   "billing_portal_hint": "Benötigst du Rechnungen, Zahlungsmethoden oder Abonnementänderungen?",
+  "billing_renew_first_desc": "Dein Tarif ist gekündigt. Wir bringen dich zum Abrechnungsportal: Verlängere ihn dort und wechsle danach den Tarif.",
+  "billing_renew_first_title": "Verlängere zuerst deinen Tarif",
   "billing_quick_start_item_1": "Abonnement aktiviert",
   "billing_quick_start_item_2": "KI-Einstellungsvorlagen überprüfen",
   "billing_quick_start_item_3": "Eine Automation zum Starten aktivieren",

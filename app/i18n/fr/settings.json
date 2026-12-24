@@ -118,6 +118,8 @@
   "billing_plan_name": "Forfait {tier}",
   "billing_plans_title": "Forfaits d'abonnement",
   "billing_portal_hint": "Besoin de factures, de modes de paiement ou de modifier votre abonnement ?",
+  "billing_renew_first_desc": "Votre forfait est résilié. Nous vous dirigeons vers le portail de facturation : renouvelez-le, puis changez de forfait.",
+  "billing_renew_first_title": "Renouvelez d'abord votre forfait",
   "billing_quick_start_item_1": "Abonnement activé",
   "billing_quick_start_item_2": "Passer en revue les préréglages des paramètres d'IA",
   "billing_quick_start_item_3": "Activer une automatisation pour commencer",

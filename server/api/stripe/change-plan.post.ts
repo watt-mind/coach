@@ -120,6 +120,18 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (['canceled', 'incomplete_expired'].includes(subscription.status)) {
+    return {
+      status: 'checkout_required'
+    }
+  }
+
+  // Stripe keeps the end date through a price change, so the new plan would end with the old one.
+  // Clearing it here would charge again after a cancellation, so the athlete renews first.
+  if (subscription.cancel_at_period_end || subscription.cancel_at) {
+    return { status: 'renewal_required' }
+  }
+
   const currentTier = await resolveSubscriptionTier(subscriptionItem, config, stripe)
   const targetItem = { price: { id: priceId } } as Stripe.SubscriptionItem
   const targetTier = await resolveSubscriptionTier(targetItem, config, stripe)

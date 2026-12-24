@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier}プラン",
   "billing_plans_title": "サブスクリプションプラン",
   "billing_portal_hint": "請求書、支払い方法、サブスクリプションの変更はこちら",
+  "billing_renew_first_desc": "プランは解約済みです。請求ポータルに移動しますので、そこで更新してからプランを変更してください。",
+  "billing_renew_first_title": "先にプランを更新してください",
   "billing_quick_start_item_1": "サブスクリプションが有効になりました",
   "billing_quick_start_item_2": "AI設定プリセットを確認する",
   "billing_quick_start_item_3": "1つの自動化を開始する",

@@ -1,5 +1,6 @@
 import { Prisma, type Workout } from '@prisma/client'
 import { prisma } from '../db'
+import { teamRepository } from './teamRepository'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -300,7 +301,8 @@ export const analyticsRepository = {
         include: { members: true }
       })
       const memberIds: string[] = group?.members.map((member: any) => member.athleteId) || []
-      if (!group || group.teamId || memberIds.length === 0) return memberIds
+      if (!group || memberIds.length === 0) return memberIds
+      if (group.teamId) return teamRepository.filterTeamGroupAthletes(group.teamId, memberIds)
 
       // Private membership can outlive a coaching relationship. Recheck on every read.
       const relationships = await prisma.coachingRelationship.findMany({
