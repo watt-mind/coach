@@ -5,7 +5,7 @@
         v-for="day in days"
         :key="day.date"
         :to="`/nutrition/${day.date}`"
-        class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted/50 cursor-pointer"
+        class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted cursor-pointer"
         :class="[isToday(day.date) ? 'ring-2 ring-primary' : '']"
         @mouseenter="$emit('hover-day', day.date)"
         @mouseleave="$emit('hover-day', null)"
@@ -31,7 +31,7 @@
     </div>
 
     <div
-      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-default bg-muted/70 px-3 py-2"
+      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-default bg-muted px-3 py-2"
     >
       <button
         v-for="item in legendItems"
@@ -70,7 +70,7 @@
           </div>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <p class="text-xs font-medium text-muted mb-1">
             {{ t('what_it_means') }}
           </p>
@@ -79,7 +79,7 @@
           </p>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <p class="text-xs font-medium text-muted mb-1">
             {{ t('how_to_fuel') }}
           </p>

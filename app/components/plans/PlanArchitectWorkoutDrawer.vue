@@ -18,12 +18,12 @@
         :aria-label="t('architect_resize_drawer')"
         @pointerdown.stop.prevent="startResize"
       >
-        <div class="h-1.5 w-16 rounded-full bg-default/80" />
+        <div class="h-1.5 w-16 rounded-full bg-default" />
       </div>
 
       <button
         v-if="isBottomSurface"
-        class="hidden w-full items-center justify-between gap-3 border-b border-default/70 px-4 py-3 text-left sm:flex sm:py-3.5"
+        class="hidden w-full items-center justify-between gap-3 border-b border-default px-4 py-3 text-left sm:flex sm:py-3.5"
         @click="
           () => {
             void $emit('toggle')
@@ -225,7 +225,7 @@
               <span class="truncate">{{ selectedFolderLabel }}</span>
             </UButton>
 
-            <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+            <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
             <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar">
               <UTooltip :text="t('architect_all_types')">
@@ -259,7 +259,7 @@
                 />
               </UTooltip>
 
-              <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+              <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
               <UButton
                 v-for="range in durationRanges"
@@ -406,7 +406,7 @@
                 />
               </UTooltip>
 
-              <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+              <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
               <UButton
                 v-for="range in durationRanges"
@@ -442,7 +442,7 @@
 
           <div
             v-else-if="filteredTemplates.length === 0"
-            class="rounded-xl border border-dashed border-default/80 px-4 py-8 text-center text-sm text-muted"
+            class="rounded-xl border border-dashed border-default px-4 py-8 text-center text-sm text-muted"
           >
             {{ t('architect_no_matching') }}
           </div>
@@ -452,7 +452,7 @@
               v-for="template in filteredTemplates"
               :key="template.id"
               draggable="true"
-              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default/80 bg-muted/10 p-3.5 transition hover:border-primary/40 hover:bg-muted/20 active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
+              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default bg-muted p-3.5 transition hover:border-primary/40 hover:bg-muted active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
               @dragstart="onTemplateDragStart($event, template)"
               @dragend="onTemplateDragEnd"
               @click="
@@ -675,13 +675,13 @@
   )
   const shellClass = computed(() =>
     isBottomSurface.value
-      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default/80 bg-default/95 shadow-sm backdrop-blur rounded-xl sm:border'
-      : 'flex h-full flex-col overflow-hidden rounded-xl border border-default/80 bg-default shadow-sm'
+      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default bg-default shadow-sm backdrop-blur rounded-xl sm:border'
+      : 'flex h-full flex-col overflow-hidden rounded-xl border border-default bg-default shadow-sm'
   )
   const toolbarClass = computed(() =>
     isBottomSurface.value
-      ? 'sticky top-0 z-10 border-t border-default/70 bg-default/95 px-4 py-2.5 backdrop-blur-sm sm:border-t-0 sm:border-b sm:bg-default/60 sm:py-3'
-      : 'border-b border-default/70 bg-default px-3 py-3'
+      ? 'sticky top-0 z-10 border-t border-default bg-default px-4 py-2.5 backdrop-blur-sm sm:border-t-0 sm:border-b sm:bg-default sm:py-3'
+      : 'border-b border-default bg-default px-3 py-3'
   )
   const surfaceBodyStyle = computed(() =>
     isBottomSurface.value ? { height: `${drawerHeight.value}px` } : undefined
@@ -690,7 +690,7 @@
     isRailSurface.value ? 'grid grid-cols-1 gap-3' : 'grid gap-3 md:grid-cols-2 xl:grid-cols-4'
   )
   const railCompactSelectUi = {
-    base: 'h-9 rounded-xl border-default/80 bg-muted/10 px-3 text-sm font-semibold text-highlighted',
+    base: 'h-9 rounded-xl border-default bg-muted px-3 text-sm font-semibold text-highlighted',
     content: 'min-w-[12rem]'
   }
   const toast = useToast()

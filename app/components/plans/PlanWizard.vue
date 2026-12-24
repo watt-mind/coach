@@ -284,7 +284,7 @@
         <div class="space-y-4">
           <div class="flex justify-between items-end">
             <label class="block text-sm font-medium">{{ t('wizard_weekly_volume') }}</label>
-            <span class="text-2xl font-bold text-primary tabular-nums"
+            <span class="text-2xl font-semibold text-primary tabular-nums"
               >{{ volumeHours }}
               <span class="text-sm font-normal text-muted">{{
                 t('wizard_hours_per_week')
@@ -300,7 +300,7 @@
             <span>{{ t('wizard_volume_high') }}</span>
           </div>
 
-          <div class="text-xs text-muted bg-muted/50 p-2 rounded">
+          <div class="text-xs text-muted bg-muted p-2 rounded">
             <UIcon name="i-lucide-info" class="w-3 h-3 inline mr-1" />
             {{ t('wizard_workouts_estimate', { count: Math.round(volumeHours / 1.5) }) }}
           </div>
@@ -613,7 +613,7 @@
         </div>
 
         <!-- 4. Timeline -->
-        <div class="bg-muted/50 p-4 rounded-lg space-y-4">
+        <div class="bg-muted p-4 rounded-lg space-y-4">
           <div class="flex items-center justify-between">
             <label class="block text-sm font-medium">{{ t('wizard_timeline_mode') }}</label>
             <div class="flex items-center gap-2">
@@ -812,9 +812,7 @@
             </div>
 
             <div class="border border-default rounded-lg overflow-hidden">
-              <div
-                class="bg-muted/50 p-2 border-b border-default flex justify-between items-center"
-              >
+              <div class="bg-muted p-2 border-b border-default flex justify-between items-center">
                 <span class="text-xs font-medium text-muted ml-2">{{ t('wizard_workouts') }}</span>
                 <UButton
                   size="xs"
@@ -880,7 +878,7 @@
 
           <div
             v-else
-            class="text-center py-12 bg-muted/50 rounded-lg border border-dashed border-accented"
+            class="text-center py-12 bg-muted rounded-lg border border-dashed border-accented"
           >
             <UIcon name="i-lucide-calendar" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
             <h4 class="text-sm font-semibold text-highlighted">

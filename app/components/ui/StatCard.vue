@@ -5,7 +5,7 @@
     class="block w-full text-left"
     :class="[
       !flat && 'rounded-xl border border-default bg-default p-4',
-      clickable && 'transition-colors hover:border-accented hover:bg-muted/50'
+      clickable && 'transition-colors hover:border-accented hover:bg-muted'
     ]"
   >
     <div class="mb-1 flex items-center justify-between gap-2">

@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Doughnut } from 'vue-chartjs'
   import { Chart as ChartJS, ArcElement, Tooltip, Legend, type ChartOptions } from 'chart.js'
@@ -24,10 +25,10 @@
   }>()
 
   function activityColor(label: string) {
-    if (label === 'Run') return 'rgba(10, 145, 80, 0.7)'
-    if (label === 'Ride') return 'rgba(12, 157, 176, 0.7)'
+    if (label === 'Run') return chartAlpha('green', 0.7)
+    if (label === 'Ride') return chartAlpha('cyan', 0.7)
     if (label === 'Gym') return 'rgba(217, 70, 239, 0.7)'
-    if (label === 'Rest/Recovery') return 'rgba(242, 162, 12, 0.7)'
+    if (label === 'Rest/Recovery') return chartAlpha('amber', 0.7)
     return 'rgba(148, 163, 184, 0.7)'
   }
 

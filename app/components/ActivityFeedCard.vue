@@ -22,7 +22,7 @@
     <!-- CONTENT LAYER -->
     <div class="px-4 sm:px-6 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
       <!-- HEADER: METRIC-FIRST BAR -->
-      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default/50">
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default">
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
           <div class="flex items-center gap-3 min-w-0">
@@ -167,7 +167,7 @@
 
       <!-- FOOTER: METADATA & HARDWARE TAGS -->
       <div
-        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default/50"
+        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default"
       >
         <div class="flex flex-col gap-3 min-w-0">
           <div

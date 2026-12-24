@@ -3,7 +3,9 @@
     <header class="px-1 sm:px-0">
       <div class="flex items-start justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ t('apps_header') }}</h1>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('apps_header') }}
+          </h1>
           <p class="text-sm text-muted">
             {{ t('apps_header_desc') }}
           </p>

@@ -232,7 +232,7 @@
       <div class="flex h-full flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <!-- Left Pane: Controls -->
         <div
-          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted/30"
+          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted"
         >
           <div class="space-y-6">
             <div class="space-y-4">

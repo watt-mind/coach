@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   interface HeatmapPoint {
     x: string
     y: string
@@ -34,21 +35,21 @@
     const intensity = Math.max(0.12, Math.min(1, Math.abs(value) / 100))
 
     if (props.mode === 'fatigue') {
-      if (value >= 10) return `rgba(10, 145, 80, ${intensity})`
-      if (value >= -10) return `rgba(242, 162, 12, ${intensity})`
-      return `rgba(224, 54, 44, ${intensity})`
+      if (value >= 10) return chartAlpha('green', intensity)
+      if (value >= -10) return chartAlpha('amber', intensity)
+      return chartAlpha('red', intensity)
     }
 
-    if (value >= 80) return `rgba(10, 145, 80, ${intensity})`
-    if (value >= 60) return `rgba(31, 111, 235, ${intensity})`
-    if (value >= 40) return `rgba(242, 162, 12, ${intensity})`
-    return `rgba(224, 54, 44, ${intensity})`
+    if (value >= 80) return chartAlpha('green', intensity)
+    if (value >= 60) return chartAlpha('blue', intensity)
+    if (value >= 40) return chartAlpha('amber', intensity)
+    return chartAlpha('red', intensity)
   }
 </script>
 
 <template>
   <div
-    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-xl sm:border sm:border-default/60 sm:bg-default/70 sm:p-4"
+    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-xl sm:border sm:border-default sm:bg-default sm:p-4"
   >
     <div class="min-w-max space-y-2">
       <div
@@ -81,7 +82,7 @@
         <div
           v-for="label in data.xLabels"
           :key="`${athlete}-${label}`"
-          class="flex h-12 items-center justify-center rounded-xl border border-default/50 text-xs font-semibold text-highlighted"
+          class="flex h-12 items-center justify-center rounded-xl border border-default text-xs font-semibold text-highlighted"
           :style="{
             backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete}::${label}`) ?? null)
           }"

@@ -1,7 +1,9 @@
 <template>
   <div class="space-y-6">
     <header class="px-1 sm:px-0">
-      <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ t('ai_coach_header') }}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('ai_coach_header') }}
+      </h1>
       <p class="text-sm text-muted">
         {{ t('ai_coach_description') }}
       </p>

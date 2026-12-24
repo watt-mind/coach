@@ -44,7 +44,7 @@
       <div v-else class="p-0 sm:p-6 space-y-6">
         <!-- Team Header Card -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ team.name }}
           </h1>
           <p class="max-w-2xl mt-1 text-sm text-muted">
@@ -148,7 +148,7 @@
                    retry; this empty state must stay hidden so it cannot be read as "no athletes". -->
               <div
                 v-if="rosterError"
-                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
+                class="text-center py-12 bg-muted rounded-xl border-2 border-dashed border-default"
               >
                 <p class="text-sm text-muted font-medium">
                   {{
@@ -158,7 +158,7 @@
               </div>
               <div
                 v-else-if="roster.length === 0"
-                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
+                class="text-center py-12 bg-muted rounded-xl border-2 border-dashed border-default"
               >
                 <UIcon name="i-lucide-users" class="w-12 h-12 text-dimmed mb-2" />
                 <p class="text-muted">
@@ -287,7 +287,7 @@
                     </div>
                     <div
                       v-else
-                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary/25 bg-default/80 flex items-center justify-center px-4 text-center text-xs font-semibold text-primary"
+                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary/25 bg-default flex items-center justify-center px-4 text-center text-xs font-semibold text-primary"
                     >
                       {{
                         t(
@@ -352,7 +352,7 @@
               </div>
               <div
                 v-if="activeGroupId !== 'all' && filteredRoster.length === 0"
-                class="py-12 text-center bg-muted/20 rounded-xl border border-default"
+                class="py-12 text-center bg-muted rounded-xl border border-default"
               >
                 <p class="text-muted text-sm font-medium">
                   {{ t('athletes_no_group', 'No athletes assigned to this group yet.') }}
@@ -482,7 +482,7 @@
                   <div
                     v-for="inv in invites"
                     :key="inv.id"
-                    class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
+                    class="flex items-center justify-between p-3 bg-muted rounded-lg border border-default"
                   >
                     <div>
                       <div class="flex items-center gap-2">

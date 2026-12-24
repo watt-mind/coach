@@ -13,7 +13,7 @@
     <div v-else-if="ftpData" class="h-full flex flex-col">
       <div
         v-if="ftpData.data.length === 0"
-        class="flex items-center justify-center h-full min-h-[400px] bg-muted/50 rounded-xl border border-dashed border-default"
+        class="flex items-center justify-center h-full min-h-[400px] bg-muted rounded-xl border border-dashed border-default"
       >
         <div class="text-center">
           <UIcon name="i-lucide-zap-off" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
@@ -30,7 +30,7 @@
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_current') }}
             </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+            <div class="text-xl sm:text-2xl font-semibold text-highlighted tracking-tight">
               {{ ftpData.summary.currentFTP || '-'
               }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
@@ -40,7 +40,7 @@
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_peak') }}
             </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+            <div class="text-xl sm:text-2xl font-semibold text-highlighted tracking-tight">
               {{ ftpData.summary.peakFTP || '-'
               }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
@@ -50,7 +50,7 @@
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_floor') }}
             </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+            <div class="text-xl sm:text-2xl font-semibold text-highlighted tracking-tight">
               {{ ftpData.summary.startingFTP || '-'
               }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
@@ -61,7 +61,7 @@
               {{ t('ftp_delta') }}
             </div>
             <div
-              class="text-xl sm:text-2xl font-bold tracking-tight"
+              class="text-xl sm:text-2xl font-semibold tracking-tight"
               :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'"
             >
               {{
@@ -134,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -245,13 +246,13 @@
       datasets.push({
         label: t.value('ftp_dataset_estimated'),
         data: labels.map((label: string) => estimatedMap.get(label) ?? null),
-        borderColor: theme.isDark.value ? 'rgba(10, 145, 80, 0.95)' : '#0a9150',
+        borderColor: theme.isDark.value ? chartAlpha('green', 0.95) : chartColors.green,
         backgroundColor: 'transparent',
         borderWidth: 2,
         borderDash: [6, 4],
         pointRadius: 2,
         pointHoverRadius: 5,
-        pointBackgroundColor: theme.isDark.value ? 'rgba(10, 145, 80, 0.95)' : '#0a9150',
+        pointBackgroundColor: theme.isDark.value ? chartAlpha('green', 0.95) : chartColors.green,
         pointBorderColor: theme.isDark.value ? '#111827' : '#fff',
         pointBorderWidth: 1.5,
         tension: chartSettings.value.smooth ? 0.35 : 0,
@@ -293,7 +294,7 @@
     if (state === 'stale') {
       return 'bg-error/10 text-error border-error/25'
     }
-    return 'bg-muted/40 text-highlighted border-default'
+    return 'bg-muted text-highlighted border-default'
   })
 
   // Chart options

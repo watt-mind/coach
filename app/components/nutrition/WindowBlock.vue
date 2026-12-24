@@ -214,7 +214,7 @@
           compliance !== 'HIT' &&
           !(chartSettings.hidePastSuggestions && isPastWindow)
         "
-        class="bg-muted/50 rounded-xl p-4 border border-dashed border-default"
+        class="bg-muted rounded-xl p-4 border border-dashed border-default"
       >
         <div class="flex items-center gap-2 mb-2">
           <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-muted" />
@@ -332,7 +332,7 @@
           <span class="text-lg font-semibold text-warning"> {{ Math.round(targetCarbs) }}g </span>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default space-y-2">
+        <div class="bg-muted p-4 rounded-xl border border-default space-y-2">
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('window_target') }}</span>
             <span class="font-semibold text-highlighted">{{ Math.round(targetCarbs) }}g</span>
@@ -373,7 +373,7 @@
           </p>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <p class="text-xs font-medium text-muted mb-1">
             {{ t('important') }}
           </p>

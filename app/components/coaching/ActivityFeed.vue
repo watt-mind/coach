@@ -28,7 +28,7 @@
     <div v-else class="flex-1 overflow-y-auto max-h-[600px] scrollbar-hide">
       <div v-for="group in groupedFeed" :key="group.dateLabel" class="relative">
         <!-- Day Header -->
-        <div class="sticky top-0 z-10 bg-muted/95 backdrop-blur px-4 py-2 border-y border-default">
+        <div class="sticky top-0 z-10 bg-muted backdrop-blur px-4 py-2 border-y border-default">
           <span class="text-xs font-medium text-muted">
             {{ group.dateLabel }}
           </span>

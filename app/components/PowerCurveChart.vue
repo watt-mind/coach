@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -114,9 +115,9 @@
       if (!chartArea) return
 
       const colorForState = (state: string) => {
-        if (state === 'fresh') return 'rgba(31, 111, 235, 0.08)'
-        if (state === 'aging') return 'rgba(242, 162, 12, 0.08)'
-        if (state === 'stale') return 'rgba(224, 54, 44, 0.08)'
+        if (state === 'fresh') return chartAlpha('blue', 0.08)
+        if (state === 'aging') return chartAlpha('amber', 0.08)
+        if (state === 'stale') return chartAlpha('red', 0.08)
         return 'rgba(100, 116, 139, 0.06)'
       }
 
@@ -230,9 +231,9 @@
         const point = currentByDuration.get(duration)
         const state = point?.freshnessState
 
-        if (state === 'fresh') return '#1f6feb' // blue
-        if (state === 'aging') return '#f2a20c' // amber
-        if (state === 'stale') return '#e0362c' // red
+        if (state === 'fresh') return chartColors.blue // blue
+        if (state === 'aging') return chartColors.amber // amber
+        if (state === 'stale') return chartColors.red // red
         return '#64748b' // slate
       }
 

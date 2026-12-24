@@ -26,7 +26,7 @@
         :class="
           selectedScope === 'all'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
-            : 'border-default/60 bg-default/70 hover:border-primary/20 hover:bg-muted/10'
+            : 'border-default bg-default hover:border-primary/20 hover:bg-muted'
         "
         @click="
           () => {
@@ -44,7 +44,7 @@
         :class="
           selectedScope === 'unfiled'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
-            : 'border-default/60 bg-default/70 hover:border-primary/20 hover:bg-muted/10'
+            : 'border-default bg-default hover:border-primary/20 hover:bg-muted'
         "
         @click="
           () => {

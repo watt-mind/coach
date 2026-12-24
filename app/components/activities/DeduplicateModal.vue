@@ -59,7 +59,7 @@
             <div
               v-for="(group, idx) in duplicateGroups"
               :key="idx"
-              class="border rounded-lg p-3 bg-muted/50 transition-colors"
+              class="border rounded-lg p-3 bg-muted transition-colors"
               :class="{
                 'ring-2 ring-primary/25 bg-primary/10': selectedGroups.has(group.bestWorkout.id)
               }"

@@ -93,7 +93,7 @@
                 (activity.source === 'planned' && activity.status === 'completed_plan'),
               'bg-warning/10': activity.source === 'planned' && activity.status === 'planned',
               'bg-error/10': activity.status === 'missed',
-              'bg-muted/50 border-dashed border-accented': activity.source === 'note',
+              'bg-muted border-dashed border-accented': activity.source === 'note',
               'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
             }"
             @click="

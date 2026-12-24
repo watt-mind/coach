@@ -22,7 +22,7 @@
       <div class="space-y-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_workouts', ns: 'common' }) }}
             </h1>
           </div>
@@ -120,7 +120,7 @@
 
           <div class="space-y-4">
             <div
-              class="flex flex-col gap-3 rounded-xl border border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:p-4"
+              class="flex flex-col gap-3 rounded-xl border border-default bg-muted px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:p-4"
             >
               <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <UTooltip :text="tl('workouts_all_types')">
@@ -155,7 +155,7 @@
                 </UTooltip>
               </div>
 
-              <div class="hidden h-4 w-px bg-default/70 md:block" />
+              <div class="hidden h-4 w-px bg-default md:block" />
 
               <div class="flex items-center gap-1.5">
                 <UButton
@@ -175,7 +175,7 @@
                 </UButton>
               </div>
 
-              <div class="hidden h-4 w-px bg-default/70 md:block" />
+              <div class="hidden h-4 w-px bg-default md:block" />
 
               <div class="flex items-center gap-2 md:ml-auto">
                 <span class="text-xs font-medium text-muted">
@@ -237,7 +237,7 @@
 
             <div
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
-              class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
+              class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
             >
               <UIcon name="i-lucide-bookmark-x" class="w-12 h-12 text-dimmed mb-4" />
               <h3 class="text-base font-semibold text-highlighted">

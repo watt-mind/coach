@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
@@ -361,15 +362,15 @@
   function getStrengthBlockColor(type: StrengthBlockType): string {
     switch (type) {
       case 'warmup':
-        return '#f2a20c'
+        return chartColors.amber
       case 'cooldown':
-        return '#1f6feb'
+        return chartColors.blue
       case 'superset':
-        return '#e0362c'
+        return chartColors.red
       case 'circuit':
-        return '#7c4ddb'
+        return chartColors.purple
       default:
-        return '#0a9150'
+        return chartColors.green
     }
   }
 

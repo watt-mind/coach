@@ -145,7 +145,7 @@
     </div>
 
     <!-- Pagination -->
-    <div v-if="totalWorkouts > itemsPerPage" class="px-6 py-4 border-t border-default bg-muted/30">
+    <div v-if="totalWorkouts > itemsPerPage" class="px-6 py-4 border-t border-default bg-muted">
       <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
         <div class="text-xs font-medium text-muted text-center sm:text-left">
           {{

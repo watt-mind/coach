@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -66,12 +67,12 @@
   }
 
   const categoryColors: Record<string, string> = {
-    GI_DISTRESS: '#f0641e', // Orange
-    MUSCLE_PAIN: '#e0362c', // Red
-    FATIGUE: '#7c4ddb', // Purple
-    CRAMPING: '#e0362c',
-    DIZZINESS: '#f2a20c', // Yellow
-    HUNGER: '#1f6feb' // Blue
+    GI_DISTRESS: chartColors.orange, // Orange
+    MUSCLE_PAIN: chartColors.red, // Red
+    FATIGUE: chartColors.purple, // Purple
+    CRAMPING: chartColors.red,
+    DIZZINESS: chartColors.amber, // Yellow
+    HUNGER: chartColors.blue // Blue
   }
 
   const chartData = computed(() => {
@@ -87,7 +88,7 @@
           if (isCarbs) return p.carbBalance
           return p.level
         }),
-        borderColor: '#1f6feb',
+        borderColor: chartColors.blue,
         borderWidth: 2,
         fill: true,
         tension: chartSettings.value.smooth ? 0.4 : 0,
@@ -102,9 +103,9 @@
           },
           borderColor: (ctx: any) => {
             const point = props.points[ctx.p1DataIndex]
-            if (point?.isFuture) return 'rgba(31, 111, 235, 0.5)'
-            if (point?.intakeProvenance === 'assumed') return 'rgba(31, 111, 235, 0.75)'
-            return '#1f6feb'
+            if (point?.isFuture) return chartAlpha('blue', 0.5)
+            if (point?.intakeProvenance === 'assumed') return chartAlpha('blue', 0.75)
+            return chartColors.blue
           }
         },
         backgroundColor: (context: any) => {
@@ -113,8 +114,8 @@
           if (!chartArea) return null
           const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top)
           const op = chartSettings.value.opacity ?? 0.1
-          gradient.addColorStop(0, `rgba(224, 54, 44, ${op * 0.5})`) // Red bottom
-          gradient.addColorStop(0.3, `rgba(31, 111, 235, ${op})`) // Blue mid
+          gradient.addColorStop(0, chartAlpha('red', op * 0.5)) // Red bottom
+          gradient.addColorStop(0.3, chartAlpha('blue', op)) // Blue mid
           return gradient
         },
         pointRadius: (ctx: any) => {
@@ -126,12 +127,12 @@
         pointBackgroundColor: (ctx: any) => {
           const p = props.points[ctx.dataIndex]
           if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-          if (p.eventIcon === 'i-tabler-layers-intersect') return '#7c4ddb' // Purple for mixed/multi
+          if (p.eventIcon === 'i-tabler-layers-intersect') return chartColors.purple // Purple for mixed/multi
           // Meals the athlete did not log are shown apart from ones they did. Keyed off the
           // point's provenance rather than its label: matching on wording broke the moment the
           // labels were reworded.
-          if (p.eventProvenance && p.eventProvenance !== 'logged') return '#7c4ddb'
-          return p.eventType === 'workout' ? '#e0362c' : '#0a9150'
+          if (p.eventProvenance && p.eventProvenance !== 'logged') return chartColors.purple
+          return p.eventType === 'workout' ? chartColors.red : chartColors.green
         },
         pointStyle: (ctx: any) => {
           const p = props.points[ctx.dataIndex]
@@ -175,7 +176,7 @@
             if (pTime === undefined) return false
             return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
           })
-          return event ? categoryColors[event.category] || '#f0641e' : 'transparent'
+          return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
         },
         pointStyle: 'rectRounded',
         showLine: false
@@ -192,7 +193,7 @@
           if (isCarbs) return p.carbBalance
           return p.level
         }),
-        borderColor: 'rgba(124, 77, 219, 0.3)', // Faint purple
+        borderColor: chartAlpha('purple', 0.3), // Faint purple
         borderWidth: 1.5,
         borderDash: [3, 3],
         fill: false,
@@ -347,7 +348,7 @@
               type: 'box' as const,
               yMin: isKcal ? 500 : isCarbs ? 125 : 70,
               yMax: yMax || 110,
-              backgroundColor: 'rgba(10, 145, 80, 0.03)',
+              backgroundColor: chartAlpha('green', 0.03),
               borderWidth: 0
             },
             // Highlight danger zone
@@ -355,7 +356,7 @@
               type: 'box' as const,
               yMin: yMin || 0,
               yMax: isKcal ? -200 : isCarbs ? -50 : 25,
-              backgroundColor: 'rgba(224, 54, 44, 0.05)',
+              backgroundColor: chartAlpha('red', 0.05),
               borderWidth: 0
             }
           }

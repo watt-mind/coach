@@ -105,25 +105,29 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_blocks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalBlocks }}</div>
+                  <div class="mt-2 text-2xl font-semibold text-highlighted">{{ totalBlocks }}</div>
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWeeks }}</div>
+                  <div class="mt-2 text-2xl font-semibold text-highlighted">{{ totalWeeks }}</div>
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_workouts') }}
                   </div>
-                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWorkouts }}</div>
+                  <div class="mt-2 text-2xl font-semibold text-highlighted">
+                    {{ totalWorkouts }}
+                  </div>
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_sample_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ sampleWeekCount }}</div>
+                  <div class="mt-2 text-2xl font-semibold text-highlighted">
+                    {{ sampleWeekCount }}
+                  </div>
                 </div>
               </div>
             </UCard>
@@ -460,6 +464,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import { computed } from 'vue'
@@ -605,15 +610,15 @@
         {
           label: t.value('overview_duration_h'),
           data: durationData,
-          backgroundColor: '#1f6feb', // blue-500
+          backgroundColor: chartColors.blue, // blue-500
           borderRadius: 4,
           yAxisID: 'y'
         },
         {
           label: 'TSS',
           data: tssData,
-          borderColor: '#f2a20c', // warning-500
-          backgroundColor: '#f2a20c',
+          borderColor: chartColors.amber, // warning-500
+          backgroundColor: chartColors.amber,
           type: 'line' as const,
           tension: 0.3,
           pointRadius: 4,
@@ -682,14 +687,14 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Ride: '#e0362c',
-      VirtualRide: '#f0641e',
-      Run: '#1f6feb',
-      Swim: '#0c9db0',
-      WeightTraining: '#f2a20c',
-      Gym: '#f2a20c',
-      Walk: '#0a9150',
-      Yoga: '#7c4ddb',
+      Ride: chartColors.red,
+      VirtualRide: chartColors.orange,
+      Run: chartColors.blue,
+      Swim: chartColors.cyan,
+      WeightTraining: chartColors.amber,
+      Gym: chartColors.amber,
+      Walk: chartColors.green,
+      Yoga: chartColors.purple,
       Other: '#9ca3af'
     }
 
@@ -700,7 +705,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#4f5fe0'),
+          backgroundColor: labels.map((l) => colors[l] || chartColors.indigo),
           borderWidth: 0,
           hoverOffset: 10
         }
@@ -725,13 +730,13 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Endurance: '#0a9150', // emerald-500
-      Recovery: '#0a9150', // emerald-400
-      Threshold: '#f2a20c', // warning-500
-      VO2Max: '#e0362c', // error-500
-      Anaerobic: '#d63a8a', // pink-500
-      SweetSpot: '#f2a20c', // amber-400
-      Sprint: '#7c4ddb', // purple-500
+      Endurance: chartColors.green, // emerald-500
+      Recovery: chartColors.green, // emerald-400
+      Threshold: chartColors.amber, // warning-500
+      VO2Max: chartColors.red, // error-500
+      Anaerobic: chartColors.pink, // pink-500
+      SweetSpot: chartColors.amber, // amber-400
+      Sprint: chartColors.purple, // purple-500
       Other: '#9ca3af'
     }
 
@@ -740,7 +745,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#4f5fe0'),
+          backgroundColor: labels.map((l) => colors[l] || chartColors.indigo),
           borderWidth: 0,
           hoverOffset: 10
         }

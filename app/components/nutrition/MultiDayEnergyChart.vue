@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -68,12 +69,12 @@
   }
 
   const categoryColors: Record<string, string> = {
-    GI_DISTRESS: '#f0641e',
-    MUSCLE_PAIN: '#e0362c',
-    FATIGUE: '#7c4ddb',
-    CRAMPING: '#e0362c',
-    DIZZINESS: '#f2a20c',
-    HUNGER: '#1f6feb'
+    GI_DISTRESS: chartColors.orange,
+    MUSCLE_PAIN: chartColors.red,
+    FATIGUE: chartColors.purple,
+    CRAMPING: chartColors.red,
+    DIZZINESS: chartColors.amber,
+    HUNGER: chartColors.blue
   }
 
   const chartData = computed(() => {
@@ -86,7 +87,7 @@
         {
           label: t.value('chart_energy'),
           data: props.points.map((p) => p.level),
-          borderColor: '#1f6feb',
+          borderColor: chartColors.blue,
           borderWidth: 2,
           fill: true,
           tension: chartSettings.value.smooth ? 0.4 : 0,
@@ -101,9 +102,9 @@
             },
             borderColor: (ctx: any) => {
               const point = props.points[ctx.p1DataIndex]
-              if (point?.dataType === 'future') return 'rgba(31, 111, 235, 0.5)'
-              if (point?.intakeProvenance === 'assumed') return 'rgba(31, 111, 235, 0.75)'
-              return '#1f6feb'
+              if (point?.dataType === 'future') return chartAlpha('blue', 0.5)
+              if (point?.intakeProvenance === 'assumed') return chartAlpha('blue', 0.75)
+              return chartColors.blue
             }
           },
           backgroundColor: (context: any) => {
@@ -112,8 +113,8 @@
             if (!chartArea) return null
             const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top)
             const op = chartSettings.value.opacity ?? 0.1
-            gradient.addColorStop(0, `rgba(224, 54, 44, ${op * 0.5})`)
-            gradient.addColorStop(0.3, `rgba(31, 111, 235, ${op})`)
+            gradient.addColorStop(0, chartAlpha('red', op * 0.5))
+            gradient.addColorStop(0.3, chartAlpha('blue', op))
             return gradient
           },
           pointRadius: (ctx: any) => {
@@ -125,10 +126,10 @@
           pointBackgroundColor: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
             if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-            if (p.eventIcon === 'i-tabler-layers-intersect') return '#7c4ddb'
+            if (p.eventIcon === 'i-tabler-layers-intersect') return chartColors.purple
             // Keyed off provenance rather than the label's wording.
-            if (p.eventProvenance && p.eventProvenance !== 'logged') return '#7c4ddb'
-            return p.eventType === 'workout' ? '#e0362c' : '#0a9150'
+            if (p.eventProvenance && p.eventProvenance !== 'logged') return chartColors.purple
+            return p.eventType === 'workout' ? chartColors.red : chartColors.green
           },
           pointStyle: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
@@ -164,7 +165,7 @@
               const pTime = p.timestamp
               return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
             })
-            return event ? categoryColors[event.category] || '#f0641e' : 'transparent'
+            return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
           },
           pointStyle: 'rectRounded',
           showLine: false
@@ -243,7 +244,7 @@
               xMax: endIdx,
               yMin: 0,
               yMax: 100, // Full height to avoid clipping issues
-              backgroundColor: `rgba(224, 54, 44, ${opacity * 0.4})`, // Slightly lower opacity for full height
+              backgroundColor: chartAlpha('red', opacity * 0.4), // Slightly lower opacity for full height
               borderColor: 'transparent',
               borderWidth: 0,
               drawTime: 'beforeDatasetsDraw', // Background style
@@ -266,7 +267,7 @@
           type: 'box' as const,
           xMin: startIdx,
           xMax: endIdx,
-          backgroundColor: 'rgba(31, 111, 235, 0.1)',
+          backgroundColor: chartAlpha('blue', 0.1),
           borderColor: 'transparent',
           borderWidth: 0,
           drawTime: 'beforeDatasetsDraw'

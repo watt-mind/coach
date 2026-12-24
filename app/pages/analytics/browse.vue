@@ -485,7 +485,7 @@
     <template #body>
       <div class="flex h-full min-h-0 overflow-hidden">
         <!-- Desktop Sidebar -->
-        <aside class="hidden w-80 border-r border-default bg-default/80 lg:block">
+        <aside class="hidden w-80 border-r border-default bg-default lg:block">
           <AnalyticsBrowseSelector
             v-model:left-rail-tab="leftRailTab"
             v-model:athlete-search="athleteSearch"
@@ -537,7 +537,7 @@
         </USlideover>
 
         <main
-          class="min-w-0 flex-1 overflow-y-auto bg-default/30 px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
+          class="min-w-0 flex-1 overflow-y-auto bg-default px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
@@ -752,7 +752,7 @@
                                 :class="
                                   selectedOverlayIds.includes(overlay.id)
                                     ? 'border-primary/60 bg-primary/5'
-                                    : 'border-default/70 bg-default'
+                                    : 'border-default bg-default'
                                 "
                                 @click="
                                   () => {
@@ -761,7 +761,7 @@
                                 "
                               >
                                 <div
-                                  class="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-default/70"
+                                  class="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-default"
                                   :class="
                                     selectedOverlayIds.includes(overlay.id)
                                       ? 'bg-primary text-primary-foreground'
@@ -836,7 +836,7 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 bg-muted/30 sm:min-h-[450px] rounded-xl"
+              class="min-h-[350px] flex-1 bg-muted sm:min-h-[450px] rounded-xl"
               :ui="{
                 root: 'rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
@@ -859,9 +859,7 @@
               <AnalyticsBaseWidget v-else :config="previewConfig" />
             </UCard>
 
-            <div
-              class="mt-4 border border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl rounded-xl"
-            >
+            <div class="mt-4 border border-default bg-default p-4 sm:mt-6 sm:max-w-3xl rounded-xl">
               <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}
               </div>

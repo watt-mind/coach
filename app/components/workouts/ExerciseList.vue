@@ -46,7 +46,7 @@
       <!-- Sets Table -->
       <div class="overflow-x-auto">
         <table class="w-full text-sm text-left">
-          <thead class="text-xs font-medium text-muted bg-muted/50">
+          <thead class="text-xs font-medium text-muted bg-muted">
             <tr>
               <th scope="col" class="px-6 py-3 w-16">{{ t('exercise_set') }}</th>
               <th scope="col" class="px-6 py-3">{{ t('exercise_protocol') }}</th>
@@ -65,7 +65,7 @@
             <tr
               v-for="(set, index) in workoutExercise.sets"
               :key="set.id"
-              class="hover:bg-muted/30 transition-colors"
+              class="hover:bg-muted transition-colors"
             >
               <td class="px-6 py-3.5 font-semibold text-highlighted tabular-nums text-xs">
                 {{ Number(index) + 1 }}

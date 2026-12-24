@@ -24,7 +24,7 @@
 <template>
   <div
     v-if="comparisonStore.count > 0"
-    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-default/70 bg-default/95 p-2 shadow-2xl backdrop-blur"
+    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-2xl backdrop-blur"
   >
     <div class="hidden min-w-0 px-2 sm:block">
       <div class="text-xs font-medium text-muted">
@@ -77,7 +77,7 @@
 
           <div class="space-y-2">
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('summary')
@@ -94,7 +94,7 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('stream')
@@ -111,7 +111,7 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('interval')
@@ -128,7 +128,7 @@
             </button>
           </div>
 
-          <div class="rounded-xl border border-default/60 bg-muted/20 p-3">
+          <div class="rounded-xl border border-default bg-muted p-3">
             <div class="text-xs font-medium text-muted">
               {{ t('compare_selected') }}
             </div>

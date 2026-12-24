@@ -348,7 +348,7 @@
           <UCard class="overflow-hidden">
             <div class="flex flex-col gap-1">
               <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                   {{ report.title }}
                 </h1>
                 <UBadge :color="getStatusColor(report.status)" variant="subtle" size="sm">
@@ -760,7 +760,7 @@
                 </div>
               </UCard>
 
-              <UCard v-if="report.context" class="bg-muted/50">
+              <UCard v-if="report.context" class="bg-muted">
                 <template #header>
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_system_context', 'System Context') }}

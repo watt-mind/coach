@@ -771,11 +771,11 @@
     <template #body>
       <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <aside
-          class="w-full shrink-0 border-b border-default bg-default/80 lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
+          class="w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full max-h-[60dvh] flex-col gap-4 p-4 lg:max-h-none">
             <div
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1"
             >
               <UButton
                 size="sm"
@@ -857,7 +857,7 @@
 
                 <div
                   v-else-if="selectedWorkouts.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('comparison_basket_empty') }}
                 </div>
@@ -869,7 +869,7 @@
                     class="flex items-start justify-between gap-3 rounded-xl bg-muted p-3"
                   >
                     <div
-                      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-default/60"
+                      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-default"
                     >
                       <UIcon :name="workoutTypeIcon(workout.type)" class="h-4 w-4 text-primary" />
                     </div>
@@ -996,7 +996,7 @@
 
                 <div
                   v-else-if="browserWorkouts.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('comparison_no_workouts') }}
                 </div>
@@ -1010,7 +1010,7 @@
                     :class="
                       isWorkoutSelected(workout.id)
                         ? 'border-primary bg-primary/8 shadow-sm'
-                        : 'border-default bg-default hover:border-primary/40 hover:bg-muted/20'
+                        : 'border-default bg-default hover:border-primary/40 hover:bg-muted'
                     "
                     @click="
                       () => {
@@ -1108,7 +1108,7 @@
               <div class="min-h-0 flex-1 overflow-y-auto pr-1">
                 <div
                   v-if="groupedPresets.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('comparison_no_presets') }}
                 </div>
@@ -1127,7 +1127,7 @@
                       :class="
                         selectedPreset.id === preset.id
                           ? 'border-primary bg-primary/8 shadow-sm'
-                          : 'border-default bg-default hover:border-primary/40 hover:bg-muted/20'
+                          : 'border-default bg-default hover:border-primary/40 hover:bg-muted'
                       "
                       @click="
                         () => {
@@ -1163,13 +1163,13 @@
           </div>
         </aside>
 
-        <section class="flex-1 bg-default/30 lg:min-h-0 lg:overflow-y-auto">
+        <section class="flex-1 bg-default lg:min-h-0 lg:overflow-y-auto">
           <div class="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6">
             <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ presetText(selectedPreset.name) }}
                     </h1>
                     <UBadge v-if="selectedPreset.flagship" color="primary" variant="soft">
@@ -1205,21 +1205,21 @@
               </div>
 
               <div class="mt-4 flex flex-wrap gap-2 text-xs text-muted">
-                <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
+                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
                   {{ t('mode') }}
                   <span class="font-semibold text-highlighted">{{ selectedModeLabel }}</span>
                 </div>
-                <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
+                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
                   {{ t('viewing') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutCountLabel
                   }}</span>
                 </div>
-                <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
+                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
                   {{ t('category') }}
                   <span class="font-semibold text-highlighted">{{ selectedCategoryLabel }}</span>
                 </div>
-                <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
+                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
                   {{ t('source') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutSourceLabel
@@ -1227,7 +1227,7 @@
                 </div>
                 <div
                   v-if="selectedPreset.mode === 'stream'"
-                  class="rounded-full border border-default bg-muted/20 px-3 py-1.5"
+                  class="rounded-full border border-default bg-muted px-3 py-1.5"
                 >
                   {{ t('alignment_label') }}
                   <span class="font-semibold text-highlighted">{{
@@ -1346,7 +1346,7 @@
               >
                 <div class="max-w-md space-y-3">
                   <div
-                    class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-muted/30"
+                    class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-muted"
                   >
                     <UIcon name="i-lucide-git-compare-arrows" class="h-8 w-8 text-muted" />
                   </div>

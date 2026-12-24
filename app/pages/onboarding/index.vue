@@ -9,7 +9,7 @@
         />
       </div>
 
-      <h1 class="text-2xl font-bold tracking-tight text-highlighted mb-3">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted mb-3">
         {{ consentTitle }}
       </h1>
       <p class="max-w-sm mx-auto text-sm text-muted">

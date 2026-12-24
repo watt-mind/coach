@@ -176,7 +176,7 @@
           </div>
 
           <div class="space-y-4">
-            <div class="p-4 bg-muted/50 rounded-xl border border-default">
+            <div class="p-4 bg-muted rounded-xl border border-default">
               <p class="text-sm leading-relaxed text-default font-medium">
                 {{ activeExplanation.description }}
               </p>

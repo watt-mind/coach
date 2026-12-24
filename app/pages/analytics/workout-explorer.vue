@@ -1000,11 +1000,11 @@
     <template #body>
       <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <aside
-          class="h-[60dvh] w-full shrink-0 border-b border-default bg-default/80 lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
+          class="h-[60dvh] w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full flex-col gap-4 p-4">
             <div
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1"
             >
               <UButton
                 size="sm"
@@ -1094,7 +1094,7 @@
                     :class="
                       selectedWorkoutId === workout.id
                         ? 'border-primary/60 bg-primary/5'
-                        : 'border-default/70 bg-default'
+                        : 'border-default bg-default'
                     "
                     @click="
                       () => {
@@ -1141,7 +1141,7 @@
 
                 <div
                   v-else-if="browserWorkouts.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_workouts') }}
                 </div>
@@ -1207,7 +1207,7 @@
                     :class="
                       selectedPreset.id === preset.id
                         ? 'border-primary/60 bg-primary/5'
-                        : 'border-default/70 bg-default'
+                        : 'border-default bg-default'
                     "
                     @click="
                       () => {
@@ -1234,7 +1234,7 @@
 
                 <div
                   v-if="groupedPresets.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_presets') }}
                 </div>
@@ -1243,9 +1243,9 @@
           </div>
         </aside>
 
-        <main class="min-w-0 flex-1 overflow-y-auto bg-muted/10">
+        <main class="min-w-0 flex-1 overflow-y-auto bg-muted">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
-            <div class="rounded-xl border border-default bg-default/90 p-6">
+            <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex items-center gap-2">
@@ -1283,7 +1283,7 @@
                   </div>
 
                   <div v-if="selectedWorkout" class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ selectedWorkout.title }}
                     </h1>
                     <p class="text-sm text-muted">
@@ -1370,7 +1370,7 @@
                   </div>
 
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_unavailable_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">
@@ -1379,7 +1379,7 @@
                   </div>
 
                   <div v-else class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_choose_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">

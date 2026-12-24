@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
     convertElevation,
@@ -135,7 +136,7 @@
   const workoutStreams = ref<Record<string, any> | null>(null)
   const timeData = ref<number[]>([])
 
-  const chartColor = computed(() => props.color || '#1f6feb')
+  const chartColor = computed(() => props.color || chartColors.blue)
   const yAxisLabel = computed(() => props.unit || '')
   const workoutId = computed(() => props.workoutId)
   const isGpsStream = computed(() => props.streamKey === 'latlng')

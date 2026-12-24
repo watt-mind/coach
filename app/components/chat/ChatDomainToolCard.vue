@@ -985,12 +985,12 @@
         ? 'border-error/25 bg-error/10'
         : isCancelled
           ? 'border-warning/25 bg-warning/10'
-          : 'border-default bg-default/70'
+          : 'border-default bg-default'
     "
   >
     <button
       type="button"
-      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted/70"
+      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted"
       :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {

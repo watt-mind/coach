@@ -73,7 +73,7 @@
         </div>
 
         <div class="flex items-baseline gap-1 mb-1 sm:mb-2">
-          <span class="text-xl sm:text-2xl font-bold text-highlighted">{{
+          <span class="text-xl sm:text-2xl font-semibold text-highlighted">{{
             Math.round(macro.actual)
           }}</span>
           <span class="text-2xs sm:text-sm font-semibold text-muted"

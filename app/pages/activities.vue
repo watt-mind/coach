@@ -96,7 +96,7 @@
 
         <!-- Secondary Controls -->
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b bg-muted/30"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b bg-muted"
         >
           <div class="flex min-w-0 items-center gap-4 flex-wrap">
             <UiGarminCredit class="mt-0!" />
@@ -316,7 +316,7 @@
               <!-- Loading Overlay -->
               <div
                 v-if="status === 'pending'"
-                class="absolute inset-0 z-50 flex items-center justify-center bg-default/50 backdrop-blur-[1px]"
+                class="absolute inset-0 z-50 flex items-center justify-center bg-default backdrop-blur-[1px]"
               >
                 <div class="flex flex-col items-center gap-2">
                   <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
@@ -347,7 +347,7 @@
                 >
                   <!-- Week Summary Cell -->
                   <div
-                    class="bg-muted/50 p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-elevated transition-colors"
+                    class="bg-muted p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-elevated transition-colors"
                     @click="
                       () => {
                         void openWeekZoneDetail(week)
@@ -1120,7 +1120,7 @@
   >
     <template #body>
       <div class="space-y-4 p-4">
-        <div v-if="calendarPickerTemplate" class="rounded-xl border border-default/80 px-3 py-2.5">
+        <div v-if="calendarPickerTemplate" class="rounded-xl border border-default px-3 py-2.5">
           <div class="text-xs font-medium text-muted">
             {{ t('page_library_item') }}
           </div>

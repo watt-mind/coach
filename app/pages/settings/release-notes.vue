@@ -11,7 +11,7 @@
           size="sm"
         />
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('release_notes_header') }}
           </h1>
           <p class="text-sm text-muted">

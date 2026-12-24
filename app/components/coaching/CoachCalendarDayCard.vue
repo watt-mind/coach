@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[132px] rounded-xl border border-default/70 bg-default p-3 transition"
+    class="min-h-[132px] rounded-xl border border-default bg-default p-3 transition"
     :class="[
       compact ? 'min-h-[100px] p-2.5' : '',
       isToday ? 'ring-2 ring-primary/50' : '',
@@ -48,7 +48,7 @@
       <button
         v-for="activity in visibleActivities"
         :key="activity.id"
-        class="group relative w-full rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default/80"
+        class="group relative w-full rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default"
         :class="activityClass(activity)"
         :draggable="activity.source === 'planned'"
         @click="
@@ -113,14 +113,14 @@
 
       <div
         v-if="hiddenCount > 0"
-        class="rounded-xl border border-dashed border-default/80 px-2 py-1 text-xs font-medium text-muted"
+        class="rounded-xl border border-dashed border-default px-2 py-1 text-xs font-medium text-muted"
       >
         {{ t('calendar_day_more', { count: hiddenCount }) }}
       </div>
 
       <div
         v-if="!visibleActivities.length"
-        class="rounded-xl border border-dashed border-default/70 px-2 py-3 text-center text-xs font-semibold text-muted/60"
+        class="rounded-xl border border-dashed border-default px-2 py-3 text-center text-xs font-semibold text-muted/60"
       >
         {{ t('calendar_day_empty') }}
       </div>
@@ -181,7 +181,7 @@
     if (activity.source === 'completed') {
       return 'border-success/25 bg-success/10'
     }
-    return 'border-default bg-muted/70'
+    return 'border-default bg-muted'
   }
 
   function activityDotClass(activity: CalendarActivity) {

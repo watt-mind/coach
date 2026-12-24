@@ -110,7 +110,7 @@
           </h3>
 
           <div class="flex items-baseline gap-2 font-athletic mb-1.5">
-            <span class="font-bold text-white leading-none text-3xl xl:text-[3.75rem]">
+            <span class="font-semibold text-white leading-none text-3xl xl:text-[3.75rem]">
               {{ formatPrice(priceFor(plan, billingInterval, currency), currency) }}
             </span>
             <span class="text-xs font-medium text-muted leading-none mb-1">

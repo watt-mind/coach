@@ -66,7 +66,7 @@
 
         <div
           v-else-if="filteredTemplates.length === 0"
-          class="rounded-xl border border-dashed border-default/80 py-8 text-center text-sm text-muted mx-2"
+          class="rounded-xl border border-dashed border-default py-8 text-center text-sm text-muted mx-2"
         >
           {{ t('sidebar_no_templates') }}
         </div>
@@ -75,7 +75,7 @@
           v-for="plan in filteredTemplates"
           v-else
           :key="plan.id"
-          class="w-full text-left p-3 rounded-xl border border-default/70 bg-default transition hover:border-primary/50 group"
+          class="w-full text-left p-3 rounded-xl border border-default bg-default transition hover:border-primary/50 group"
           @click="
             () => {
               void selectPlan(plan.id)
@@ -165,11 +165,11 @@
           <div
             v-for="(block, bIdx) in detailedPlan.blocks as any[]"
             :key="block.id"
-            class="rounded-xl border border-default/70 bg-muted/5 overflow-hidden"
+            class="rounded-xl border border-default bg-muted overflow-hidden"
           >
             <!-- Block Header -->
             <div
-              class="flex items-center justify-between bg-muted/10 px-3 py-2.5 cursor-pointer border-b border-default/40"
+              class="flex items-center justify-between bg-muted px-3 py-2.5 cursor-pointer border-b border-default"
               @click="
                 () => {
                   void toggleBlock(block.id)
@@ -198,7 +198,7 @@
             <div v-if="expandedBlockIds.includes(block.id)" class="divide-y divide-default/30">
               <div v-for="week in block.weeks" :key="week.id" class="flex flex-col">
                 <div
-                  class="flex items-center justify-between px-6 py-2 cursor-pointer hover:bg-muted/10 transition-colors"
+                  class="flex items-center justify-between px-6 py-2 cursor-pointer hover:bg-muted transition-colors"
                   :class="{ 'bg-primary/5': expandedWeekIds.includes(week.id) }"
                   @click="
                     () => {
@@ -225,15 +225,12 @@
                 </div>
 
                 <!-- Workouts in Week -->
-                <div
-                  v-if="expandedWeekIds.includes(week.id)"
-                  class="bg-muted/10 px-4 py-2 space-y-2"
-                >
+                <div v-if="expandedWeekIds.includes(week.id)" class="bg-muted px-4 py-2 space-y-2">
                   <div
                     v-for="workout in week.workouts"
                     :key="workout.id"
                     draggable="true"
-                    class="group relative cursor-grab rounded-xl border border-default/80 bg-default p-2 transition hover:border-primary/40 active:cursor-grabbing"
+                    class="group relative cursor-grab rounded-xl border border-default bg-default p-2 transition hover:border-primary/40 active:cursor-grabbing"
                     @dragstart="onWorkoutDragStart($event, workout)"
                   >
                     <div class="flex items-center justify-between gap-2">

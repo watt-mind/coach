@@ -270,7 +270,7 @@
     <!-- Pagination -->
     <div
       v-if="totalEvents > itemsPerPage"
-      class="px-4 sm:px-6 py-4 border-t border-default bg-muted/30"
+      class="px-4 sm:px-6 py-4 border-t border-default bg-muted"
     >
       <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
         <div class="text-xs font-medium text-muted text-center sm:text-left">

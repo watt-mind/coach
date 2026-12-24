@@ -1,9 +1,6 @@
 <template>
   <div class="workout-chart-container">
-    <div
-      v-if="normalizedSteps.length === 0"
-      class="rounded-xl border border-default/70 bg-muted/10 p-5"
-    >
+    <div v-if="normalizedSteps.length === 0" class="rounded-xl border border-default bg-muted p-5">
       <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
         {{ structureDescription || t('chart_no_steps_desc') }}

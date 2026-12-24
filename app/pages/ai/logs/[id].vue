@@ -30,7 +30,7 @@
                     class="w-6 h-6"
                   />
                   <div>
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ formatOperation(data.operation) }}
                     </h1>
                     <p class="text-sm text-muted">{{ formatDate(data.createdAt) }}</p>

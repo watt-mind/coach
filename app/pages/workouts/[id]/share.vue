@@ -93,7 +93,7 @@
                   <p class="text-xs font-semibold text-primary">
                     {{ t('share_preview') }}
                   </p>
-                  <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                  <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                     {{ workout?.title || t('share_variants') }}
                   </h1>
                 </div>

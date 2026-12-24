@@ -15,14 +15,16 @@
             </h3>
           </div>
           <div class="text-right">
-            <div class="text-2xl font-bold text-highlighted">{{ actualLiters.toFixed(1) }}L</div>
+            <div class="text-2xl font-semibold text-highlighted">
+              {{ actualLiters.toFixed(1) }}L
+            </div>
             <div class="text-xs font-medium text-muted">
               {{ t('hydration_modal_logged') }}
             </div>
           </div>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs font-medium text-muted">{{
               t('hydration_modal_daily_target')

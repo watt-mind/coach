@@ -1,10 +1,10 @@
 <template>
   <section class="flex min-h-0 flex-col rounded-xl border border-default bg-default">
-    <div class="border-b border-default/70 px-4 py-4">
+    <div class="border-b border-default px-4 py-4">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-default/70 bg-muted/20"
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-default bg-muted"
           >
             <UAvatar
               :src="athlete?.image"
@@ -149,7 +149,7 @@
   const { t } = useTranslate('coaching')
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
-    base: 'min-h-11 rounded-xl border-default/0 bg-transparent px-0 text-xl font-bold tracking-tight text-highlighted shadow-none ring-0',
+    base: 'min-h-11 rounded-xl border-default bg-transparent px-0 text-xl font-semibold tracking-tight text-highlighted shadow-none ring-0',
     content: 'min-w-[20rem]'
   }
 

@@ -197,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -379,7 +380,7 @@
 
   const attribution =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  const primaryColor = '#0a9150'
+  const primaryColor = chartColors.green
 
   const latLngs = computed(() => {
     if (!props.coordinates || !Array.isArray(props.coordinates)) return []

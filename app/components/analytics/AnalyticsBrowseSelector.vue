@@ -67,7 +67,7 @@
 
 <template>
   <div class="space-y-3 p-3">
-    <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1">
+    <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
       <UButton
         size="sm"
         :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
@@ -109,9 +109,7 @@
           class="flex-1"
           @update:model-value="emit('update:athleteSearch', $event)"
         />
-        <div
-          class="inline-flex items-center gap-1 rounded-full border border-default bg-muted/15 p-1"
-        >
+        <div class="inline-flex items-center gap-1 rounded-full border border-default bg-muted p-1">
           <UButton
             size="xs"
             color="neutral"
@@ -153,7 +151,7 @@
         :class="
           selectedAthleteIds.length === 0
             ? 'border-primary/60 bg-primary/5'
-            : 'border-default/70 bg-default'
+            : 'border-default bg-default'
         "
         @click="
           () => {
@@ -176,7 +174,7 @@
 
       <div
         v-else-if="filteredAthletes.length === 0"
-        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_athletes') }}
       </div>
@@ -188,7 +186,7 @@
         :class="
           selectedAthleteIds.includes(rel.athleteId)
             ? 'border-primary/60 bg-primary/5'
-            : 'border-default/70 bg-default'
+            : 'border-default bg-default'
         "
         @click="
           () => {
@@ -280,7 +278,7 @@
           :class="
             selectedWidgetId === widget.id
               ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
+              : 'border-default bg-default'
           "
           @click="
             () => {
@@ -329,7 +327,7 @@
           :class="
             selectedWidgetId === widget.id
               ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
+              : 'border-default bg-default'
           "
           @click="
             () => {
@@ -356,7 +354,7 @@
 
       <div
         v-if="groupedSystemWidgets.length === 0 && filteredCustomWidgets.length === 0"
-        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_charts') }}
       </div>

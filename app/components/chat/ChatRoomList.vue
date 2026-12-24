@@ -256,7 +256,7 @@
           room.lastMessage?.content,
           currentRoomId === room.roomId
         ]"
-        class="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-elevated/60"
+        class="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-muted"
         :class="currentRoomId === room.roomId ? 'bg-primary/10' : ''"
       >
         <button

@@ -82,7 +82,7 @@
 
         <div
           v-if="rewardEnabled"
-          class="flex items-center justify-between gap-4 rounded-xl bg-muted/60 p-4 border border-default"
+          class="flex items-center justify-between gap-4 rounded-xl bg-muted p-4 border border-default"
         >
           <p class="text-xs font-medium text-muted leading-relaxed">
             {{ hasShareIntent ? t('share_modal_intent_detected') : t('share_modal_intent_prompt') }}

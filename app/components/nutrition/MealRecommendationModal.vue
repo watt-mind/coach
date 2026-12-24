@@ -55,7 +55,7 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-xl border border-default bg-muted/70 p-3">
+          <div class="rounded-xl border border-default bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>

@@ -97,7 +97,9 @@
               size="3xl"
             />
             <div class="space-y-1">
-              <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ athlete.name }}</h1>
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{ athlete.name }}
+              </h1>
               <p class="text-sm text-muted">{{ athlete.email }}</p>
               <div class="flex flex-wrap items-center gap-2">
                 <UBadge
@@ -159,7 +161,7 @@
                       {{ t('athlete_detail_fitness_ctl') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold text-highlighted">
+                  <p class="text-3xl font-semibold text-highlighted">
                     {{ formatMetricNumber(currentCTL) }}
                   </p>
                 </UCard>
@@ -170,7 +172,7 @@
                       {{ t('athlete_detail_fatigue_atl') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold text-error">
+                  <p class="text-3xl font-semibold text-error">
                     {{ formatMetricNumber(currentATL) }}
                   </p>
                 </UCard>
@@ -181,7 +183,7 @@
                       {{ t('athlete_detail_form_tsb') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold" :class="getTSBColor(currentTSB)">
+                  <p class="text-3xl font-semibold" :class="getTSBColor(currentTSB)">
                     {{ formatSignedMetricNumber(currentTSB) }}
                   </p>
                   <p v-if="performanceSummary" class="mt-2 text-xs text-muted">
@@ -195,7 +197,7 @@
                       {{ t('athlete_detail_readiness') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold text-highlighted">
+                  <p class="text-3xl font-semibold text-highlighted">
                     {{
                       readinessSummary?.score != null
                         ? `${Math.round(readinessSummary.score)}%`
@@ -215,7 +217,7 @@
                     </h3>
                   </template>
                   <p
-                    class="text-3xl font-bold"
+                    class="text-3xl font-semibold"
                     :class="
                       athlete.stats.adherence7d != null
                         ? athlete.stats.adherence7d >= 80
@@ -279,13 +281,13 @@
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_sleep_score') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.sleepScore ?? '--' }}
                         </p>
                       </div>
                       <div>
                         <p class="text-xs font-medium text-muted">HRV</p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.hrv ?? '--' }}
                         </p>
                       </div>
@@ -293,7 +295,7 @@
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_resting_hr') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.restingHr ?? '--' }}
                         </p>
                       </div>
@@ -301,7 +303,7 @@
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_weight') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.weight ?? '--' }}
                         </p>
                       </div>
@@ -592,13 +594,13 @@
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">FTP</h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">LTHR</h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
@@ -606,7 +608,7 @@
                       {{ t('athlete_detail_max_hr') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
                 </UCard>
               </div>
 
@@ -700,6 +702,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line as LineChart } from 'vue-chartjs'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -988,8 +991,8 @@
         {
           label: t.value('athlete_detail_fitness_ctl'),
           data: history.map((entry: any) => entry.ctl),
-          borderColor: '#1f6feb',
-          backgroundColor: 'rgba(31, 111, 235, 0.1)',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.1),
           borderWidth: 3,
           pointRadius: 0,
           tension: 0.35,
@@ -998,7 +1001,7 @@
         {
           label: t.value('athlete_detail_fatigue_atl'),
           data: history.map((entry: any) => entry.atl),
-          borderColor: '#e0362c',
+          borderColor: chartColors.red,
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.35,

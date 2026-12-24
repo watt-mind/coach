@@ -80,7 +80,7 @@
       <div class="space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
         </div>
@@ -384,7 +384,7 @@
                       :class="hydrationRingClass"
                     >
                       <div class="flex flex-col items-center">
-                        <span class="text-xl font-bold text-highlighted">
+                        <span class="text-xl font-semibold text-highlighted">
                           {{ ((strategy?.hydrationDebt || 0) / 1000).toFixed(1) }}L
                         </span>
                         <span class="text-xs font-medium text-muted">
@@ -513,7 +513,7 @@
 
               <div class="p-4 bg-muted rounded-xl">
                 <div class="flex flex-wrap items-baseline gap-3">
-                  <span class="text-3xl font-bold text-primary">
+                  <span class="text-3xl font-semibold text-primary">
                     {{ groceryData.totals.ingredients }}
                   </span>
                   <span class="text-sm text-primary">{{ t('ingredients_count') }}</span>
@@ -607,6 +607,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays, isSameWeek } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
@@ -798,7 +799,7 @@
       isRange: false,
       editable: true,
       deletable: true,
-      color: 'rgba(240, 100, 30, 0.18)',
+      color: chartAlpha('orange', 0.18),
       icon: 'i-lucide-heart-pulse',
       overlayStyle: 'marker',
       origin: t.value('logged_manually'),

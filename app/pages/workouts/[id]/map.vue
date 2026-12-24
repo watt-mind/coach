@@ -69,7 +69,7 @@
             </span>
             <div class="min-w-0 flex-1 overflow-x-auto pb-1">
               <div
-                class="inline-flex min-w-max items-center rounded-xl border border-default bg-elevated/80 p-1"
+                class="inline-flex min-w-max items-center rounded-xl border border-default bg-muted p-1"
               >
                 <UButton
                   size="xs"
@@ -126,7 +126,7 @@
           </div>
 
           <div :class="splitsCardClass">
-            <div class="border-b border-default bg-muted/50">
+            <div class="border-b border-default bg-muted">
               <div class="px-3 pt-3 flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('map_segment_analysis') }}
@@ -155,7 +155,7 @@
             <div class="flex-1 overflow-y-auto">
               <!-- LAPS TABLE -->
               <table v-if="segmentTab === 'laps'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_lap') }}
@@ -172,7 +172,7 @@
                   <tr
                     v-for="split in lapSplits"
                     :key="split.lap"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(split)"
                     @mouseleave="onSplitLeave"
                   >
@@ -194,7 +194,7 @@
                 v-else-if="segmentTab === 'intervals'"
                 class="min-w-full divide-y divide-default"
               >
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_type') }}
@@ -211,7 +211,7 @@
                   <tr
                     v-for="(interval, idx) in detectedIntervals"
                     :key="idx"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(interval)"
                     @mouseleave="onSplitLeave"
                   >
@@ -251,7 +251,7 @@
 
               <!-- PEAKS TABLE -->
               <table v-else-if="segmentTab === 'peaks'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_window') }}
@@ -269,7 +269,7 @@
                     v-for="peak in peakPowerWindows"
                     :key="peak.duration"
                     :class="[
-                      'hover:bg-muted/50 transition-colors cursor-pointer',
+                      'hover:bg-muted transition-colors cursor-pointer',
                       selectedSegmentSource?.type === 'peak' &&
                       selectedSegmentSource.duration === peak.duration
                         ? 'bg-primary/10'
@@ -306,7 +306,7 @@
 
               <!-- CLIMBS TABLE -->
               <table v-else-if="segmentTab === 'climbs'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('detail_gain') }}
@@ -323,7 +323,7 @@
                   <tr
                     v-for="(climb, idx) in detectedClimbs"
                     :key="idx"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(climb)"
                     @mouseleave="onSplitLeave"
                   >
@@ -347,7 +347,7 @@
 
               <!-- ZONES TABLE -->
               <table v-else-if="segmentTab === 'zones'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_zone') }}
@@ -392,7 +392,7 @@
 
           <div :class="chartsCardClass">
             <div
-              class="flex flex-col gap-3 border-b border-default bg-muted/50 p-3 lg:flex-row lg:items-center lg:justify-between"
+              class="flex flex-col gap-3 border-b border-default bg-muted p-3 lg:flex-row lg:items-center lg:justify-between"
             >
               <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -630,6 +630,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -899,14 +900,14 @@
 
   function getStreamMetadataMap() {
     return {
-      heartrate: { label: t.value('detail_heart_rate'), color: '#e0362c', unit: ' bpm' },
-      altitude: { label: t.value('detail_altitude'), color: '#0a9150', unit: 'm' },
-      watts: { label: t.value('detail_power'), color: '#7c4ddb', unit: 'W' },
-      velocity: { label: t.value('map_pace'), color: '#1f6feb', unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: t.value('detail_cadence'), color: '#f2a20c', unit: ' rpm' },
-      temp: { label: t.value('map_temperature'), color: '#0c9db0', unit: '°C' },
-      grade: { label: t.value('detail_grade'), color: '#0c9db0', unit: '%' },
-      distance: { label: t.value('metrics_distance'), color: '#4f5fe0', unit: 'm' }
+      heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: ' bpm' },
+      altitude: { label: t.value('detail_altitude'), color: chartColors.green, unit: 'm' },
+      watts: { label: t.value('detail_power'), color: chartColors.purple, unit: 'W' },
+      velocity: { label: t.value('map_pace'), color: chartColors.blue, unit: '' }, // Pace is complex to add as suffix
+      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: ' rpm' },
+      temp: { label: t.value('map_temperature'), color: chartColors.cyan, unit: '°C' },
+      grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
+      distance: { label: t.value('metrics_distance'), color: chartColors.indigo, unit: 'm' }
     } as Record<string, { label: string; color: string; unit: string }>
   }
 

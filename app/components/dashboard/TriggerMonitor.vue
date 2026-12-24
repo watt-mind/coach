@@ -67,7 +67,7 @@
           <div
             v-for="run in displayedRuns"
             :key="run.id"
-            class="p-3 hover:bg-muted/50 transition-colors group relative"
+            class="p-3 hover:bg-muted transition-colors group relative"
           >
             <div class="flex items-start justify-between mb-1">
               <div class="flex items-center gap-2 min-w-0">

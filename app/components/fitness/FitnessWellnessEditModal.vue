@@ -460,7 +460,7 @@
           </section>
         </div>
 
-        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted/50">
+        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted">
           <UButton
             :label="t('wellness_edit_cancel')"
             color="neutral"

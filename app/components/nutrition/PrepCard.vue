@@ -61,7 +61,7 @@
         <div class="text-xs font-semibold text-warning mb-1">
           {{ t('target_fluid') }}
         </div>
-        <div class="text-xl font-bold text-warning">
+        <div class="text-xl font-semibold text-warning">
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
         </div>
       </div>
@@ -69,7 +69,7 @@
         <div class="text-xs font-semibold text-warning mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-bold text-warning">{{ intraWindow?.targetSodium }} mg</div>
+        <div class="text-xl font-semibold text-warning">{{ intraWindow?.targetSodium }} mg</div>
       </div>
     </div>
 

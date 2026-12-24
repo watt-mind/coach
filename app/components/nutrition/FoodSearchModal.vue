@@ -104,7 +104,7 @@
             :class="
               selectedItem === item
                 ? 'border-primary bg-primary/10'
-                : 'border-default hover:border-accented bg-muted/50'
+                : 'border-default hover:border-accented bg-muted'
             "
             @click="selectItem(item)"
           >

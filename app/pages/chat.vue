@@ -2543,7 +2543,7 @@
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
-                class="mb-4 rounded-xl border border-default bg-muted/80 p-4"
+                class="mb-4 rounded-xl border border-default bg-muted p-4"
               >
                 <div class="mb-2 flex items-center justify-between gap-3">
                   <div class="text-sm font-semibold">{{ t('memory_room_summary') }}</div>
@@ -2564,7 +2564,7 @@
                   :class="
                     selectedMemoryId === memory.id
                       ? 'border-primary bg-primary/5'
-                      : 'border-default bg-default/90'
+                      : 'border-default bg-default'
                   "
                   @click="
                     () => {
@@ -2605,7 +2605,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default/90 p-5">
+              <div class="rounded-xl border border-default bg-default p-5">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -2711,7 +2711,7 @@
                         </div>
                       </div>
                       <div
-                        class="flex items-center gap-1.5 rounded-full border border-default bg-default/60 px-2 py-1"
+                        class="flex items-center gap-1.5 rounded-full border border-default bg-default px-2 py-1"
                       >
                         <UButton
                           :aria-label="

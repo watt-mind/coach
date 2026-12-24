@@ -58,7 +58,7 @@
             <div
               v-for="group in groups"
               :key="group.id"
-              class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
+              class="flex items-center justify-between p-3 bg-muted rounded-lg border border-default"
             >
               <div>
                 <p class="font-semibold text-sm">{{ group.name }}</p>
@@ -241,7 +241,7 @@
               <div
                 v-for="member in currentMembers"
                 :key="member.athleteId"
-                class="flex items-center justify-between p-2 bg-muted/50 rounded-lg border border-default"
+                class="flex items-center justify-between p-2 bg-muted rounded-lg border border-default"
               >
                 <div class="flex items-center gap-2">
                   <UAvatar :src="member.athlete.image" :alt="member.athlete.name" size="xs" />

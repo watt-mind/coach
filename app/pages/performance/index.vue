@@ -51,7 +51,7 @@
 
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
           <UiGarminCredit />

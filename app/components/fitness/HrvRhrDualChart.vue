@@ -92,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { getWellnessEventsForDate, type WellnessOverlayEvent } from '~/utils/wellness-events'
@@ -193,7 +194,7 @@
     const pointColors = data.map((w, i) => {
       const s = stats[i]
       if (!s) return 'transparent'
-      if (w.hrv < s.mean - s.stdDev) return 'rgb(224, 54, 44)' // Red (Strained)
+      if (w.hrv < s.mean - s.stdDev) return chartColors.red // Red (Strained)
       return 'transparent'
     })
 
@@ -202,9 +203,7 @@
         type: 'bar',
         label: t.value('chart_sleep_title'),
         data: data.map((w) => w.sleepHours || 0),
-        backgroundColor: theme.isDark.value
-          ? 'rgba(31, 111, 235, 0.1)'
-          : 'rgba(31, 111, 235, 0.05)',
+        backgroundColor: theme.isDark.value ? chartAlpha('blue', 0.1) : chartAlpha('blue', 0.05),
         borderColor: 'transparent',
         borderWidth: 0,
         yAxisID: 'y2',
@@ -217,8 +216,8 @@
         type: settings.value.type || 'line',
         label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
-        borderColor: 'rgb(31, 111, 235)',
-        backgroundColor: `rgba(31, 111, 235, ${settings.value.opacity ?? 0.05})`,
+        borderColor: chartColors.blue,
+        backgroundColor: chartAlpha('blue', settings.value.opacity ?? 0.05),
         fill: settings.value.type === 'line' ? 'origin' : false,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y',

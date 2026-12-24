@@ -38,7 +38,7 @@
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-highlighted tracking-tight">{{
+          <span class="text-3xl font-semibold text-highlighted tracking-tight">{{
             formattedPrimaryMetric
           }}</span>
         </div>
@@ -63,7 +63,7 @@
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-highlighted tracking-tight">
+          <span class="text-3xl font-semibold text-highlighted tracking-tight">
             {{ formattedVariabilityValue }}
             <span
               v-if="formattedVariabilityValue !== 'N/A'"
@@ -94,7 +94,7 @@
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="block text-2xl font-bold text-success tracking-tight">{{
+          <span class="block text-2xl font-semibold text-success tracking-tight">{{
             formatStrategy(streams.pacingStrategy.strategy)
           }}</span>
           <span class="block text-2xs text-success font-medium mt-2">{{
@@ -115,7 +115,7 @@
           <div class="flex items-center justify-between mb-4">
             <span class="block text-xs font-medium text-muted">{{ t('pacing_strategy') }}</span>
           </div>
-          <span class="block text-2xl font-bold text-default tracking-tight">{{
+          <span class="block text-2xl font-semibold text-default tracking-tight">{{
             t('pacing_not_graded')
           }}</span>
           <span class="block text-2xs text-muted font-medium mt-2">{{
@@ -151,7 +151,7 @@
 
         <div v-if="showSplits" class="overflow-hidden">
           <table class="min-w-full divide-y divide-default">
-            <thead class="bg-muted/50">
+            <thead class="bg-muted">
               <tr>
                 <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ t('pacing_split') }}
@@ -204,7 +204,7 @@
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_first_half')
             }}</span>
-            <span class="text-xl font-bold text-highlighted tabular-nums">{{
+            <span class="text-xl font-semibold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.firstHalfPace)
             }}</span>
           </div>
@@ -212,7 +212,7 @@
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_second_half')
             }}</span>
-            <span class="text-xl font-bold text-highlighted tabular-nums">{{
+            <span class="text-xl font-semibold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.secondHalfPace)
             }}</span>
           </div>
@@ -221,7 +221,7 @@
             :class="getDifferenceBgClass(streams.pacingStrategy.paceDifference)"
           >
             <span class="text-xs font-semibold mb-2 block opacity-70">{{ differenceLabel }}</span>
-            <span class="text-xl font-bold">{{
+            <span class="text-xl font-semibold">{{
               formatDifference(streams.pacingStrategy.paceDifference)
             }}</span>
           </div>

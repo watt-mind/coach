@@ -78,7 +78,7 @@
                     <div class="text-xs font-medium text-muted mb-1">
                       {{ formatLongDate(event.date) }}
                     </div>
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted truncate">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted truncate">
                       {{ event.title }}
                     </h1>
                     <p class="text-xs font-medium text-muted mt-1">
@@ -249,7 +249,7 @@
                 </UCard>
 
                 <!-- Empty State for Sidebar -->
-                <div v-else class="bg-muted/50 rounded-xl p-8 text-center border border-default">
+                <div v-else class="bg-muted rounded-xl p-8 text-center border border-default">
                   <UIcon name="i-lucide-flag" class="w-8 h-8 text-dimmed mx-auto mb-3" />
                   <p class="text-xs font-medium text-muted">
                     {{ t('page_detail_no_goals') }}

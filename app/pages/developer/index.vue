@@ -23,7 +23,7 @@
     <template #body>
       <div class="space-y-6">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('apps_heading') }}
           </h1>
           <p class="mt-1 text-sm text-muted">

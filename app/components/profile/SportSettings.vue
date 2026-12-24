@@ -46,7 +46,7 @@
       <!-- Empty State -->
       <div
         v-if="!settings || settings.length === 0"
-        class="text-center py-12 bg-muted/50 rounded-b-lg border-t border-default"
+        class="text-center py-12 bg-muted rounded-b-lg border-t border-default"
       >
         <div
           class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-elevated mb-4"
@@ -1039,7 +1039,7 @@
             <li
               v-for="(sport, idx) in pendingDiffs.sportSettings"
               :key="idx"
-              class="p-3 text-sm hover:bg-muted/50"
+              class="p-3 text-sm hover:bg-muted"
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />

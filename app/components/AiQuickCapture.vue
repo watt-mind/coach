@@ -25,12 +25,12 @@
       <div
         v-if="isExpanded"
         class="w-full mb-4 bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
-        :class="[isMobile ? 'mb-0 rounded-t-2xl border-b-0' : 'rounded-xl']"
+        :class="[isMobile ? 'mb-0 rounded-t-xl border-b-0' : 'rounded-xl']"
         :style="{ maxHeight: chatMaxHeight }"
       >
         <!-- Header -->
         <div
-          class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted/50 shrink-0"
+          class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted shrink-0"
         >
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-muted" />
@@ -110,7 +110,7 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default/95 backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
+      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
       :class="[
         shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
         isMobile && (isExpanded || isFocused)

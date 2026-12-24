@@ -1,8 +1,8 @@
 <template>
-  <div class="overflow-hidden rounded-none border border-default/70 bg-muted/10 sm:rounded-xl">
+  <div class="overflow-hidden rounded-none border border-default bg-muted sm:rounded-xl">
     <div class="overflow-x-auto">
       <table class="w-full min-w-[860px] table-fixed text-xs text-left">
-        <thead class="bg-muted/20">
+        <thead class="bg-muted">
           <tr class="text-left text-xs font-medium text-muted">
             <th class="px-3 py-2.5 w-[28%]">{{ t('architect_block') }}</th>
             <th class="px-3 py-2.5 w-[10%]">{{ t('architect_span') }}</th>
@@ -18,7 +18,7 @@
           <template v-for="block in blockAnalytics" :key="`analytics-${block.blockId}`">
             <!-- Block row -->
             <tr
-              class="group/row cursor-pointer border-t border-default/70 transition-colors hover:bg-muted/5"
+              class="group/row cursor-pointer border-t border-default transition-colors hover:bg-muted"
               :class="{ 'bg-primary/5': expandedIds.includes(block.blockId) }"
               @click="
                 () => {
@@ -90,11 +90,11 @@
             </tr>
 
             <!-- Weeks sub-table -->
-            <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted/5">
-              <td colspan="8" class="p-0 border-t border-default/40">
+            <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted">
+              <td colspan="8" class="p-0 border-t border-default">
                 <div class="overflow-x-auto">
                   <table class="w-full text-2xs">
-                    <thead class="bg-muted/10">
+                    <thead class="bg-muted">
                       <tr class="text-left text-2xs font-medium text-muted">
                         <th class="px-8 py-1.5 w-[28%]">{{ t('architect_week') }}</th>
                         <th class="px-3 py-1.5 w-[20%]">{{ t('dashboard_focus') }}</th>
@@ -116,7 +116,7 @@
                       >
                         <!-- Week row -->
                         <tr
-                          class="border-t border-default/30 last:border-b-0 cursor-pointer transition-colors"
+                          class="border-t border-default last:border-b-0 cursor-pointer transition-colors"
                           :class="
                             expandedWeekIds.includes(week.weekId)
                               ? 'bg-primary/10'
@@ -188,10 +188,10 @@
                         <!-- Day sub-rows -->
                         <tr
                           v-if="expandedWeekIds.includes(week.weekId)"
-                          class="border-t border-default/20"
+                          class="border-t border-default"
                         >
                           <td colspan="7" class="p-0">
-                            <table class="w-full text-2xs bg-muted/10">
+                            <table class="w-full text-2xs bg-muted">
                               <thead>
                                 <tr class="text-left text-2xs font-medium text-muted">
                                   <th class="px-12 py-1.5 w-[15%]">{{ t('dashboard_day') }}</th>
@@ -204,7 +204,7 @@
                                 <tr
                                   v-for="dayIdx in 7"
                                   :key="dayIdx"
-                                  class="group/day border-t border-default/20 transition-colors"
+                                  class="group/day border-t border-default transition-colors"
                                   :class="[
                                     dragOverKey === `${week.weekId}:${dayIdx - 1}`
                                       ? 'bg-primary/20 ring-1 ring-primary/40 ring-inset'
@@ -302,7 +302,7 @@
                       </template>
 
                       <!-- Quick Add Week Row -->
-                      <tr class="border-t border-default/30 bg-muted/5">
+                      <tr class="border-t border-default bg-muted">
                         <td colspan="7" class="px-8 py-2">
                           <UButton
                             size="xs"
@@ -322,7 +322,7 @@
           </template>
 
           <!-- Quick Add Block Row -->
-          <tr class="border-t border-default/70">
+          <tr class="border-t border-default">
             <td colspan="8" class="px-3 py-3">
               <UButton
                 color="neutral"

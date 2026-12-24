@@ -85,7 +85,7 @@
             v-for="week in orderedWeeks(block)"
             :id="`architect-week-${week.id}`"
             :key="`${block.id}-${week.id}-mobile`"
-            class="relative overflow-hidden border-y border-default/80 py-3 first:pt-0 last:pb-0"
+            class="relative overflow-hidden border-y border-default py-3 first:pt-0 last:pb-0"
             :class="getWeekRowSurface(week)"
           >
             <div
@@ -94,7 +94,7 @@
             />
 
             <div
-              class="border-b border-default/70 px-4 py-4"
+              class="border-b border-default px-4 py-4"
               @click="
                 () => {
                   void $emit('select-week', week.id)
@@ -153,7 +153,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}-mobile`"
-                class="group/day rounded-xl border border-default/70 bg-default/80 p-3"
+                class="group/day rounded-xl border border-default bg-default p-3"
                 :class="
                   dragOverKey === `${week.id}:${dayIndex - 1}`
                     ? 'ring-2 ring-primary ring-inset'
@@ -221,18 +221,18 @@
             style="grid-template-columns: 190px repeat(7, minmax(148px, 1fr)) 200px"
           >
             <div
-              class="border-b border-r border-default bg-muted/40 p-3 text-xs font-medium text-muted"
+              class="border-b border-r border-default bg-muted p-3 text-xs font-medium text-muted"
             >
               {{ t('architect_week') }}
             </div>
             <div
               v-for="dayName in days"
               :key="`${block.id}-${dayName}`"
-              class="border-b border-r border-default bg-muted/40 p-3 text-center text-xs font-medium text-muted last:border-r-0"
+              class="border-b border-r border-default bg-muted p-3 text-center text-xs font-medium text-muted last:border-r-0"
             >
               {{ dayName }}
             </div>
-            <div class="border-b border-default bg-muted/40 p-3 text-xs font-medium text-muted">
+            <div class="border-b border-default bg-muted p-3 text-xs font-medium text-muted">
               {{ t('architect_summary') }}
             </div>
 
@@ -470,7 +470,7 @@
   }
 
   function getWeekRowSurface(week: any) {
-    const tone = week.weekNumber % 2 === 0 ? 'bg-muted/10' : 'bg-default'
+    const tone = week.weekNumber % 2 === 0 ? 'bg-muted' : 'bg-default'
     return props.activeWeekId === week.id ? `${tone} bg-primary/5` : tone
   }
 
@@ -557,8 +557,8 @@
         badgeColor: 'warning' as const
       }
     return {
-      card: 'border-default/80',
-      header: 'border-default/80 bg-muted/20',
+      card: 'border-default',
+      header: 'border-default bg-muted',
       badgeColor: 'neutral' as const
     }
   }

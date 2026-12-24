@@ -46,7 +46,7 @@
                   ? 'bg-cyan-500/[0.02]'
                   : ''
             "
-            class="hover:bg-elevated/50 transition-colors cursor-pointer"
+            class="hover:bg-muted transition-colors cursor-pointer"
             @mouseenter="$emit('interval-hover', interval)"
             @mouseleave="$emit('interval-leave', interval)"
           >

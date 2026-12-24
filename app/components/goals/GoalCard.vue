@@ -1,6 +1,6 @@
 <template>
   <UCard
-    class="cursor-pointer hover:bg-muted/50 transition-colors group"
+    class="cursor-pointer hover:bg-muted transition-colors group"
     :ui="mobileListCardUi"
     @click="
       () => {

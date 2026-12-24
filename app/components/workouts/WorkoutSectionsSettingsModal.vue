@@ -37,9 +37,7 @@
               ghost-class="opacity-50"
             >
               <template #item="{ element: section }">
-                <div
-                  class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-                >
+                <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                   <div class="flex items-center gap-3 min-w-0">
                     <UIcon
                       name="i-lucide-grip-vertical"

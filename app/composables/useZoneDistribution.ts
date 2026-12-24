@@ -1,3 +1,4 @@
+import { chartColors } from '~/utils/chart-colors'
 export interface Zone {
   name: string
   min: number
@@ -28,13 +29,13 @@ export interface ZoneDistributionWorkout {
 
 export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefined | null) {
   const distribution: Zone[] = [
-    { name: 'Strength', min: -1, max: -1, duration: 0, color: '#7c4ddb' }, // Purple
+    { name: 'Strength', min: -1, max: -1, duration: 0, color: chartColors.purple }, // Purple
     { name: 'Z1', min: 0, max: 0.55, duration: 0, color: '#9ca3af' }, // gray-400
-    { name: 'Z2', min: 0.55, max: 0.75, duration: 0, color: '#1f6feb' }, // blue-500
-    { name: 'Z3', min: 0.75, max: 0.9, duration: 0, color: '#0a9150' }, // green-500
-    { name: 'Z4', min: 0.9, max: 1.05, duration: 0, color: '#f2a20c' }, // yellow-500
-    { name: 'Z5', min: 1.05, max: 1.2, duration: 0, color: '#f0641e' }, // orange-500
-    { name: 'Z6', min: 1.2, max: 9.99, duration: 0, color: '#e0362c' } // red-500
+    { name: 'Z2', min: 0.55, max: 0.75, duration: 0, color: chartColors.blue }, // blue-500
+    { name: 'Z3', min: 0.75, max: 0.9, duration: 0, color: chartColors.green }, // green-500
+    { name: 'Z4', min: 0.9, max: 1.05, duration: 0, color: chartColors.amber }, // yellow-500
+    { name: 'Z5', min: 1.05, max: 1.2, duration: 0, color: chartColors.orange }, // orange-500
+    { name: 'Z6', min: 1.2, max: 9.99, duration: 0, color: chartColors.red } // red-500
   ]
 
   if (!workouts) return distribution

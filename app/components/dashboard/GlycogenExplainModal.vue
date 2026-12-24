@@ -22,7 +22,7 @@
               {{ t('glycogen_modal_title') }}
             </h3>
           </div>
-          <div class="text-2xl font-bold" :class="tankColorClass">{{ percentage }}%</div>
+          <div class="text-2xl font-semibold" :class="tankColorClass">{{ percentage }}%</div>
         </div>
 
         <div class="bg-muted p-4 rounded-xl">
@@ -139,7 +139,7 @@
         </div>
 
         <!-- Logic Footer -->
-        <div class="bg-muted/50 p-3 rounded-xl border border-default">
+        <div class="bg-muted p-3 rounded-xl border border-default">
           <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-1">
             <UIcon name="i-lucide-info" class="w-3 h-3" />
             {{ t('glycogen_modal_logic') }}

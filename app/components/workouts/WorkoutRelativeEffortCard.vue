@@ -39,7 +39,7 @@
     <div class="space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div class="sm:max-w-[65%]">
-          <p class="text-xl sm:text-2xl font-bold" :class="statusClass">
+          <p class="text-xl sm:text-2xl font-semibold" :class="statusClass">
             {{ statusTitle }}
           </p>
           <p class="text-sm text-toned mt-1">

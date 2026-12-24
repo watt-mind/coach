@@ -109,7 +109,7 @@
       <div class="space-y-8 max-w-5xl mx-auto">
         <!-- Branding Header -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('help_header') }}
           </h1>
         </div>
@@ -298,7 +298,7 @@
               <UCard
                 v-if="!link.disabled"
                 :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
-                class="hover:bg-muted/50 transition-colors group"
+                class="hover:bg-muted transition-colors group"
               >
                 <button
                   type="button"
@@ -339,7 +339,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <UCard
               :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
-              class="hover:bg-muted/50 transition-colors group"
+              class="hover:bg-muted transition-colors group"
             >
               <button
                 type="button"

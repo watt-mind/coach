@@ -1,3 +1,4 @@
+import { chartColors } from '~/utils/chart-colors'
 export const useTheme = () => {
   const colorMode = useColorMode()
 
@@ -10,16 +11,16 @@ export const useTheme = () => {
     // These are approximations for standard Tailwind colors to be used in Canvas/Charts
     // where CSS classes can't be used directly.
     const colors: Record<string, Record<number, string>> = {
-      orange: { 400: '#f0641e', 500: '#f0641e', 600: '#f0641e' },
-      indigo: { 400: '#4f5fe0', 500: '#4f5fe0', 600: '#4f5fe0' },
-      rose: { 400: '#e0362c', 500: '#e0362c', 600: '#e0362c' },
-      green: { 400: '#0a9150', 500: '#0a9150', 600: '#0a9150' },
-      amber: { 400: '#f2a20c', 500: '#f2a20c', 600: '#f2a20c' },
-      red: { 400: '#e0362c', 500: '#e0362c', 600: '#e0362c' },
-      blue: { 400: '#1f6feb', 500: '#1f6feb', 600: '#1f6feb' },
+      orange: { 400: chartColors.orange, 500: chartColors.orange, 600: chartColors.orange },
+      indigo: { 400: chartColors.indigo, 500: chartColors.indigo, 600: chartColors.indigo },
+      rose: { 400: chartColors.red, 500: chartColors.red, 600: chartColors.red },
+      green: { 400: chartColors.green, 500: chartColors.green, 600: chartColors.green },
+      amber: { 400: chartColors.amber, 500: chartColors.amber, 600: chartColors.amber },
+      red: { 400: chartColors.red, 500: chartColors.red, 600: chartColors.red },
+      blue: { 400: chartColors.blue, 500: chartColors.blue, 600: chartColors.blue },
       zinc: { 400: '#a1a1aa', 500: '#71717a', 600: '#52525b', 800: '#27272a' },
-      purple: { 400: '#7c4ddb', 500: '#7c4ddb', 600: '#7c4ddb' },
-      cyan: { 400: '#0c9db0', 500: '#0c9db0', 600: '#0c9db0' }
+      purple: { 400: chartColors.purple, 500: chartColors.purple, 600: chartColors.purple },
+      cyan: { 400: chartColors.cyan, 500: chartColors.cyan, 600: chartColors.cyan }
     }
 
     return colors[colorName]?.[shade] || colors.zinc?.[500] || '#71717a'

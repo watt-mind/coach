@@ -64,9 +64,9 @@
       <div
         v-for="(block, blockIndex) in localBlocks"
         :key="block.id"
-        class="overflow-hidden rounded-xl border border-default/70 bg-default/70"
+        class="overflow-hidden rounded-xl border border-default bg-default"
       >
-        <div class="border-b border-default/70 bg-muted/20 px-4 py-4 sm:px-5">
+        <div class="border-b border-default bg-muted px-4 py-4 sm:px-5">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0 flex-1 space-y-3">
               <div class="flex flex-wrap items-center gap-2">
@@ -164,7 +164,7 @@
             <template #item="{ element: step, index: stepIndex }">
               <div
                 :class="[
-                  'rounded-xl border border-default/70 bg-default p-4 shadow-sm transition-all',
+                  'rounded-xl border border-default bg-default p-4 shadow-sm transition-all',
                   isStepBeingDragged(step) ? 'strength-step-dragging' : ''
                 ]"
               >
@@ -303,7 +303,7 @@
                         <col />
                         <col v-if="step.showRestColumn" style="width: 180px" />
                       </colgroup>
-                      <thead class="bg-muted/10">
+                      <thead class="bg-muted">
                         <tr>
                           <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                             {{ t('strength_set') }}
@@ -366,7 +366,7 @@
     </div>
 
     <div
-      class="sticky bottom-0 flex flex-col gap-3 rounded-xl border border-default/70 bg-default/95 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
+      class="sticky bottom-0 flex flex-col gap-3 rounded-xl border border-default bg-default p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
     >
       <UButton
         color="neutral"
@@ -464,13 +464,13 @@
 
           <div
             v-if="libraryLoading"
-            class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
+            class="rounded-xl border border-default bg-muted p-4 text-sm text-muted"
           >
             {{ t('editor_loading_saved') }}
           </div>
           <div
             v-else-if="!libraryItems.length"
-            class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted"
+            class="rounded-xl border border-dashed border-default bg-muted p-5 text-sm text-muted"
           >
             {{ t('editor_no_matches') }}
           </div>
@@ -478,7 +478,7 @@
             <div
               v-for="item in libraryItems"
               :key="item.id"
-              class="flex flex-col gap-3 rounded-xl border border-default/70 bg-default p-4 sm:flex-row sm:items-start sm:justify-between"
+              class="flex flex-col gap-3 rounded-xl border border-default bg-default p-4 sm:flex-row sm:items-start sm:justify-between"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
@@ -572,7 +572,7 @@
           </div>
 
           <div class="space-y-4">
-            <div class="space-y-3 rounded-xl border border-default/70 bg-muted/10 p-4">
+            <div class="space-y-3 rounded-xl border border-default bg-muted p-4">
               <div class="text-sm font-semibold text-highlighted">{{ t('editor_parameters') }}</div>
               <div
                 v-for="(parameter, parameterIndex) in getCustomParameterTokens()"
@@ -633,8 +633,8 @@
               </div>
             </div>
 
-            <div class="rounded-xl border border-default/70">
-              <div class="flex items-center justify-between border-b border-default/70 px-4 py-3">
+            <div class="rounded-xl border border-default">
+              <div class="flex items-center justify-between border-b border-default px-4 py-3">
                 <div class="text-sm font-semibold text-highlighted">
                   {{ t('editor_starter_rows') }}
                 </div>
@@ -669,7 +669,7 @@
 
               <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-default/70 text-sm">
-                  <thead class="bg-muted/10">
+                  <thead class="bg-muted">
                     <tr>
                       <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
@@ -772,7 +772,7 @@
 
           <UInput v-model="activeStep.videoUrl" :placeholder="t('editor_video_url')" />
 
-          <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+          <div class="rounded-xl border border-default bg-muted p-4">
             <div class="text-sm font-semibold text-highlighted">
               {{ t('editor_table_options') }}
             </div>
@@ -838,7 +838,7 @@
 
           <div
             v-if="getYouTubeEmbedUrl(activeStep.videoUrl)"
-            class="overflow-hidden rounded-xl border border-default/70 bg-default"
+            class="overflow-hidden rounded-xl border border-default bg-default"
           >
             <iframe
               :src="getYouTubeEmbedUrl(activeStep.videoUrl) || undefined"

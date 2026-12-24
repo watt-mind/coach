@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import { Chart } from 'vue-chartjs'
@@ -79,19 +80,19 @@
     const even = index % 2 === 0
 
     if (type.includes('BUILD')) {
-      return even ? 'rgba(10, 145, 80, 0.08)' : 'rgba(10, 145, 80, 0.06)'
+      return even ? chartAlpha('green', 0.08) : chartAlpha('green', 0.06)
     }
 
     if (type.includes('PEAK')) {
-      return even ? 'rgba(12, 157, 176, 0.08)' : 'rgba(12, 157, 176, 0.06)'
+      return even ? chartAlpha('cyan', 0.08) : chartAlpha('cyan', 0.06)
     }
 
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return even ? 'rgba(242, 162, 12, 0.08)' : 'rgba(242, 162, 12, 0.06)'
+      return even ? chartAlpha('amber', 0.08) : chartAlpha('amber', 0.06)
     }
 
     if (type.includes('BASE')) {
-      return even ? 'rgba(10, 145, 80, 0.08)' : 'rgba(10, 145, 80, 0.06)'
+      return even ? chartAlpha('green', 0.08) : chartAlpha('green', 0.06)
     }
 
     return even ? 'rgba(148, 163, 184, 0.05)' : 'rgba(148, 163, 184, 0.035)'
@@ -100,29 +101,29 @@
   function blockBorder(blockType: string) {
     const type = String(blockType || '').toUpperCase()
 
-    if (type.includes('BUILD')) return 'rgba(10, 145, 80, 0.22)'
-    if (type.includes('PEAK')) return 'rgba(12, 157, 176, 0.22)'
+    if (type.includes('BUILD')) return chartAlpha('green', 0.22)
+    if (type.includes('PEAK')) return chartAlpha('cyan', 0.22)
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return 'rgba(242, 162, 12, 0.22)'
+      return chartAlpha('amber', 0.22)
     }
-    if (type.includes('BASE')) return 'rgba(10, 145, 80, 0.22)'
+    if (type.includes('BASE')) return chartAlpha('green', 0.22)
 
     return 'rgba(148, 163, 184, 0.16)'
   }
 
   function activityColor(label: string) {
-    if (label === 'Run') return 'rgba(10, 145, 80, 0.22)'
-    if (label === 'Ride') return 'rgba(12, 157, 176, 0.22)'
+    if (label === 'Run') return chartAlpha('green', 0.22)
+    if (label === 'Ride') return chartAlpha('cyan', 0.22)
     if (label === 'Gym') return 'rgba(217, 70, 239, 0.22)'
-    if (label === 'Rest/Recovery') return 'rgba(242, 162, 12, 0.22)'
+    if (label === 'Rest/Recovery') return chartAlpha('amber', 0.22)
     return 'rgba(148, 163, 184, 0.22)'
   }
 
   function activityBorder(label: string) {
-    if (label === 'Run') return 'rgba(10, 145, 80, 0.5)'
-    if (label === 'Ride') return 'rgba(12, 157, 176, 0.5)'
+    if (label === 'Run') return chartAlpha('green', 0.5)
+    if (label === 'Ride') return chartAlpha('cyan', 0.5)
     if (label === 'Gym') return 'rgba(217, 70, 239, 0.5)'
-    if (label === 'Rest/Recovery') return 'rgba(242, 162, 12, 0.5)'
+    if (label === 'Rest/Recovery') return chartAlpha('amber', 0.5)
     return 'rgba(148, 163, 184, 0.45)'
   }
 
@@ -158,7 +159,7 @@
       }),
       backgroundColor: activityColor(label),
       borderColor: props.weeks.map((week) =>
-        props.selectedWeekId === week.weekId ? '#4f5fe0' : activityBorder(label)
+        props.selectedWeekId === week.weekId ? chartColors.indigo : activityBorder(label)
       ),
       borderWidth: props.weeks.map((week) => (props.selectedWeekId === week.weekId ? 1 : 0)),
       borderSkipped: false,
@@ -178,7 +179,7 @@
           borderColor: '#cbd5e1',
           backgroundColor: 'rgba(203, 213, 225, 0.18)',
           pointBackgroundColor: props.weeks.map((week) =>
-            props.selectedWeekId === week.weekId ? '#4f5fe0' : '#cbd5e1'
+            props.selectedWeekId === week.weekId ? chartColors.indigo : '#cbd5e1'
           ),
           pointBorderColor: '#0f172a',
           pointBorderWidth: 1.5,
@@ -333,8 +334,8 @@
                   xMax: selectedIndex + 0.5,
                   yMin: 0,
                   yScaleID: 'y',
-                  backgroundColor: 'rgba(79, 95, 224, 0.08)',
-                  borderColor: 'rgba(79, 95, 224, 0.35)',
+                  backgroundColor: chartAlpha('indigo', 0.08),
+                  borderColor: chartAlpha('indigo', 0.35),
                   borderWidth: 1,
                   drawTime: 'beforeDatasetsDraw'
                 }

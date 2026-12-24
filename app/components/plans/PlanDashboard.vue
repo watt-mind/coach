@@ -296,12 +296,12 @@
       </div>
 
       <div
-        class="relative w-full h-14 bg-elevated/50 rounded-xl overflow-hidden flex border border-default group/timeline"
+        class="relative w-full h-14 bg-muted rounded-xl overflow-hidden flex border border-default group/timeline"
       >
         <div
           v-for="block in plan.blocks"
           :key="block.id"
-          class="h-full relative border-r last:border-r-0 border-default/50 transition-all cursor-pointer group bg-default/40 hover:bg-default/60"
+          class="h-full relative border-r last:border-r-0 border-default transition-all cursor-pointer group bg-default hover:bg-default"
           :style="{ flex: block.durationWeeks }"
           :class="[selectedBlockId === block.id ? 'z-10' : '']"
           @click="
@@ -728,7 +728,7 @@
                 <tr
                   v-for="workout in visibleWorkouts"
                   :key="workout.id"
-                  class="hover:bg-muted/50 cursor-pointer transition-colors group"
+                  class="hover:bg-muted cursor-pointer transition-colors group"
                   draggable="true"
                   :class="{
                     'opacity-50': draggingId === workout.id,
@@ -1081,6 +1081,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WeeklyZoneSummary from '~/components/ui/WeeklyZoneSummary.vue'
@@ -1604,11 +1605,11 @@
   function getBlockTypeColor(type: string) {
     const colors: Record<string, string> = {
       PREP: 'rgb(148, 163, 184)', // Slate 400
-      BASE: 'rgb(31, 111, 235)', // Blue
-      BUILD: 'rgb(242, 162, 12)', // Amber
-      PEAK: 'rgb(224, 54, 44)', // Red
-      RACE: 'rgb(124, 77, 219)', // Purple
-      TRANSITION: 'rgb(10, 145, 80)' // Green
+      BASE: chartColors.blue, // Blue
+      BUILD: chartColors.amber, // Amber
+      PEAK: chartColors.red, // Red
+      RACE: chartColors.purple, // Purple
+      TRANSITION: chartColors.green // Green
     }
     return colors[type] || 'rgb(0, 220, 130)' // Brand Green
   }

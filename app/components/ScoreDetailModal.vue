@@ -11,11 +11,9 @@
     <template #body>
       <div class="space-y-8">
         <!-- Score Display Section -->
-        <div
-          class="flex items-center gap-6 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
-        >
+        <div class="flex items-center gap-6 p-4 rounded-xl bg-muted ring-1 ring-inset ring-default">
           <div class="flex-shrink-0 text-center">
-            <div :class="['text-3xl font-bold font-sans tracking-tight', scoreColorClass]">
+            <div :class="['text-3xl font-semibold font-sans tracking-tight', scoreColorClass]">
               {{ displayScore }}
             </div>
             <div class="text-xs font-medium text-muted mt-1">
@@ -101,7 +99,7 @@
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
                 :key="idx"
-                class="flex items-start gap-4 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
+                class="flex items-start gap-4 p-4 rounded-xl bg-muted ring-1 ring-inset ring-default"
               >
                 <div>
                   <UIcon

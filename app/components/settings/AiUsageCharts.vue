@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
@@ -248,15 +249,15 @@
 
   function getColor(index: number): string {
     const colors = [
-      '#1f6feb', // blue
-      '#7c4ddb', // purple
-      '#d63a8a', // pink
-      '#f2a20c', // amber
-      '#0a9150', // emerald
-      '#0c9db0', // cyan
-      '#f0641e' // orange
+      chartColors.blue, // blue
+      chartColors.purple, // purple
+      chartColors.pink, // pink
+      chartColors.amber, // amber
+      chartColors.green, // emerald
+      chartColors.cyan, // cyan
+      chartColors.orange // orange
     ]
-    return colors[index % colors.length] || '#1f6feb'
+    return colors[index % colors.length] || chartColors.blue
   }
 
   function formatDateLabel(dateStr: string): string {

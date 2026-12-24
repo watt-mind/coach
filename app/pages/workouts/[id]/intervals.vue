@@ -56,7 +56,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_active_detection') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-highlighted">
+                <div class="text-2xl font-semibold capitalize text-highlighted">
                   {{ data.detectionMetric }}
                 </div>
               </template>
@@ -66,7 +66,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_engine_metric') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-highlighted">
+                <div class="text-2xl font-semibold capitalize text-highlighted">
                   {{ data.audit?.autoDetectionMetric || t('detail_none') }}
                 </div>
               </template>
@@ -76,7 +76,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_calculation_ftp') }}
                 </div>
-                <div class="text-2xl font-bold">
+                <div class="text-2xl font-semibold">
                   {{ data.audit?.calculationFtp ? `${data.audit.calculationFtp}W` : '-' }}
                 </div>
               </template>
@@ -86,7 +86,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_counts') }}
                 </div>
-                <div class="text-2xl font-bold flex gap-2">
+                <div class="text-2xl font-semibold flex gap-2">
                   <span class="text-highlighted" :title="t('intervals_active')">{{
                     data.intervals.length
                   }}</span>
@@ -212,6 +212,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { isRideWorkoutType } from '~/utils/metrics'
   const { t } = useTranslate('workout')
@@ -240,7 +241,7 @@
       datasets.push({
         label: t.value('detail_power'),
         data: data.value.chartData.power,
-        color: 'rgba(242, 162, 12, 0.4)', // amber-500 with low opacity
+        color: chartAlpha('amber', 0.4), // amber-500 with low opacity
         unit: 'W'
       })
     }
@@ -267,7 +268,7 @@
       datasets.push({
         label: t.value('detail_heart_rate'),
         data: data.value.chartData.heartrate,
-        color: '#e0362c', // red-500
+        color: chartColors.red, // red-500
         unit: 'bpm'
       })
     }

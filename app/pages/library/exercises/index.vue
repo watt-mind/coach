@@ -24,7 +24,7 @@
       <div class="space-y-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('exercises_title') }}
             </h1>
           </div>
@@ -85,7 +85,7 @@
         </div>
 
         <div
-          class="hidden flex-col gap-3 rounded-xl border border-default/70 bg-muted/10 px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:p-4"
+          class="hidden flex-col gap-3 rounded-xl border border-default bg-muted px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:p-4"
         >
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
@@ -117,7 +117,7 @@
             </UButton>
           </div>
 
-          <div class="hidden h-4 w-px bg-default/70 md:block" />
+          <div class="hidden h-4 w-px bg-default md:block" />
 
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
@@ -136,7 +136,7 @@
             </UButton>
           </div>
 
-          <div class="hidden h-4 w-px bg-default/70 md:block" />
+          <div class="hidden h-4 w-px bg-default md:block" />
 
           <div class="min-w-0 md:min-w-[230px]">
             <USelectMenu
@@ -149,7 +149,7 @@
             />
           </div>
 
-          <div class="hidden h-4 w-px bg-default/70 md:block" />
+          <div class="hidden h-4 w-px bg-default md:block" />
 
           <div class="flex items-center gap-2 md:ml-auto">
             <span class="text-xs font-medium text-muted">
@@ -173,7 +173,7 @@
 
         <div
           v-else-if="filteredExercises.length === 0"
-          class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
+          class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
         >
           <UIcon name="i-tabler-barbell" class="mb-4 h-12 w-12 text-dimmed" />
           <h3 class="text-base font-semibold text-highlighted">
@@ -329,17 +329,17 @@
                   class="grid text-xs font-medium text-muted"
                   :style="gridTemplateColumns(exercise)"
                 >
-                  <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
+                  <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
                   <div
                     v-if="exercise.loadMode && exercise.loadMode !== 'none'"
-                    class="border-b border-default/70 px-3 py-3"
+                    class="border-b border-default px-3 py-3"
                   >
                     {{ loadModeLabel(exercise.loadMode) }}
                   </div>
-                  <div class="border-b border-default/70 px-3 py-3">
+                  <div class="border-b border-default px-3 py-3">
                     {{ prescriptionColumnLabel(exercise.prescriptionMode) }}
                   </div>
-                  <div v-if="exercise.showRestColumn" class="border-b border-default/70 px-3 py-3">
+                  <div v-if="exercise.showRestColumn" class="border-b border-default px-3 py-3">
                     {{ t('exercises_rest') }}
                   </div>
                 </div>
@@ -350,21 +350,21 @@
                   class="grid text-sm"
                   :style="gridTemplateColumns(exercise)"
                 >
-                  <div class="border-b border-default/50 px-3 py-3 font-semibold text-highlighted">
+                  <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
                     {{ row.index }}
                   </div>
                   <div
                     v-if="exercise.loadMode && exercise.loadMode !== 'none'"
-                    class="border-b border-default/50 px-3 py-3 text-highlighted"
+                    class="border-b border-default px-3 py-3 text-highlighted"
                   >
                     {{ row.loadValue || '--' }}
                   </div>
-                  <div class="border-b border-default/50 px-3 py-3 text-highlighted">
+                  <div class="border-b border-default px-3 py-3 text-highlighted">
                     {{ row.value || '--' }}
                   </div>
                   <div
                     v-if="exercise.showRestColumn"
-                    class="border-b border-default/50 px-3 py-3 text-highlighted"
+                    class="border-b border-default px-3 py-3 text-highlighted"
                   >
                     {{ row.restOverride || exercise.defaultRest || '--' }}
                   </div>
@@ -534,7 +534,7 @@
   <USlideover v-model:open="isPreviewOpen" side="right">
     <template #content>
       <div class="flex h-full flex-col">
-        <div class="border-b border-default/70 px-5 py-4">
+        <div class="border-b border-default px-5 py-4">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
@@ -603,7 +603,7 @@
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           <div
             v-if="previewItem"
-            class="grid gap-3 rounded-xl border border-default/70 bg-muted/10 p-4 sm:grid-cols-3"
+            class="grid gap-3 rounded-xl border border-default bg-muted p-4 sm:grid-cols-3"
           >
             <div>
               <div class="text-xs font-medium text-muted">
@@ -639,7 +639,7 @@
             <div class="text-xs font-medium text-muted">
               {{ t('exercises_video_label') }}
             </div>
-            <div class="overflow-hidden rounded-xl border border-default/70 bg-default">
+            <div class="overflow-hidden rounded-xl border border-default bg-default">
               <iframe
                 :src="previewEmbedUrl"
                 :title="t('exercises_video')"
@@ -659,23 +659,23 @@
 
           <div
             v-if="previewItem"
-            class="overflow-hidden rounded-xl border border-default/70 bg-default"
+            class="overflow-hidden rounded-xl border border-default bg-default"
           >
             <div
               class="grid text-xs font-medium text-muted"
               :style="gridTemplateColumns(previewItem)"
             >
-              <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
+              <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
               <div
                 v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
-                class="border-b border-default/70 px-3 py-3"
+                class="border-b border-default px-3 py-3"
               >
                 {{ loadModeLabel(previewItem.loadMode) }}
               </div>
-              <div class="border-b border-default/70 px-3 py-3">
+              <div class="border-b border-default px-3 py-3">
                 {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
               </div>
-              <div v-if="previewItem.showRestColumn" class="border-b border-default/70 px-3 py-3">
+              <div v-if="previewItem.showRestColumn" class="border-b border-default px-3 py-3">
                 {{ t('exercises_rest') }}
               </div>
             </div>
@@ -686,21 +686,21 @@
               class="grid text-sm"
               :style="gridTemplateColumns(previewItem)"
             >
-              <div class="border-b border-default/50 px-3 py-3 font-semibold text-highlighted">
+              <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
                 {{ row.index }}
               </div>
               <div
                 v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
-                class="border-b border-default/50 px-3 py-3 text-highlighted"
+                class="border-b border-default px-3 py-3 text-highlighted"
               >
                 {{ row.loadValue || '--' }}
               </div>
-              <div class="border-b border-default/50 px-3 py-3 text-highlighted">
+              <div class="border-b border-default px-3 py-3 text-highlighted">
                 {{ row.value || '--' }}
               </div>
               <div
                 v-if="previewItem.showRestColumn"
-                class="border-b border-default/50 px-3 py-3 text-highlighted"
+                class="border-b border-default px-3 py-3 text-highlighted"
               >
                 {{ row.restOverride || previewItem.defaultRest || '--' }}
               </div>
@@ -711,7 +711,7 @@
             <div class="text-xs font-medium text-muted">
               {{ t('exercises_notes') }}
             </div>
-            <div class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted">
+            <div class="rounded-xl border border-default bg-muted p-4 text-sm text-muted">
               {{ previewItem.notes }}
             </div>
           </div>
@@ -726,7 +726,7 @@
   >
     <template #content>
       <div class="flex max-h-[100dvh] min-h-0 flex-col overflow-hidden">
-        <div class="shrink-0 border-b border-default/70 px-5 py-4">
+        <div class="shrink-0 border-b border-default px-5 py-4">
           <h2 class="text-lg font-semibold text-highlighted">
             {{ editorMode === 'create' ? t('exercises_create') : t('exercises_edit') }}
           </h2>
@@ -813,9 +813,9 @@
                 </div>
               </div>
 
-              <div class="overflow-hidden rounded-xl border border-default/70 bg-default">
+              <div class="overflow-hidden rounded-xl border border-default bg-default">
                 <div
-                  class="flex items-center justify-between gap-3 border-b border-default/70 px-4 py-3"
+                  class="flex items-center justify-between gap-3 border-b border-default px-4 py-3"
                 >
                   <div>
                     <div class="text-sm font-semibold text-highlighted">
@@ -862,17 +862,14 @@
                     class="grid min-w-0 text-xs font-medium text-muted sm:min-w-[520px]"
                     :style="gridTemplateColumns(form)"
                   >
-                    <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
-                    <div
-                      v-if="form.loadMode !== 'none'"
-                      class="border-b border-default/70 px-3 py-3"
-                    >
+                    <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
+                    <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-3">
                       {{ loadModeLabel(form.loadMode) }}
                     </div>
-                    <div class="border-b border-default/70 px-3 py-3">
+                    <div class="border-b border-default px-3 py-3">
                       {{ prescriptionColumnLabel(form.prescriptionMode) }}
                     </div>
-                    <div v-if="form.showRestColumn" class="border-b border-default/70 px-3 py-3">
+                    <div v-if="form.showRestColumn" class="border-b border-default px-3 py-3">
                       {{ t('exercises_rest') }}
                     </div>
                   </div>
@@ -883,29 +880,24 @@
                     class="grid min-w-0 sm:min-w-[520px]"
                     :style="gridTemplateColumns(form)"
                   >
-                    <div
-                      class="border-b border-default/50 px-3 py-3 font-semibold text-highlighted"
-                    >
+                    <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
                       {{ row.index }}
                     </div>
-                    <div
-                      v-if="form.loadMode !== 'none'"
-                      class="border-b border-default/50 px-3 py-2"
-                    >
+                    <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.loadValue"
                         :placeholder="loadModePlaceholder(form.loadMode)"
                         class="w-full"
                       />
                     </div>
-                    <div class="border-b border-default/50 px-3 py-2">
+                    <div class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.value"
                         :placeholder="prescriptionPlaceholder(form.prescriptionMode)"
                         class="w-full"
                       />
                     </div>
-                    <div v-if="form.showRestColumn" class="border-b border-default/50 px-3 py-2">
+                    <div v-if="form.showRestColumn" class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.restOverride"
                         :placeholder="t('exercises_rest_example')"
@@ -1033,7 +1025,7 @@
         </div>
 
         <div
-          class="sticky bottom-0 flex shrink-0 items-center justify-end gap-2 border-t border-default/70 bg-default px-5 py-4"
+          class="sticky bottom-0 flex shrink-0 items-center justify-end gap-2 border-t border-default bg-default px-5 py-4"
         >
           <UButton
             color="neutral"

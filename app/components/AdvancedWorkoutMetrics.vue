@@ -47,7 +47,7 @@
           </div>
 
           <div v-if="data.advanced.decoupling !== null">
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ (data.advanced.decoupling || 0).toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
@@ -60,7 +60,7 @@
             <!-- EF Decay Chart -->
             <div
               v-if="data.chartData && data.chartData.ef && data.chartData.ef.length > 0"
-              class="mt-6 h-24 bg-default/50 rounded-lg p-2"
+              class="mt-6 h-24 bg-default rounded-lg p-2"
             >
               <Line
                 v-if="isChartActive"
@@ -116,7 +116,7 @@
           </div>
 
           <div v-if="data.advanced.wPrime">
-            <div class="text-3xl font-bold text-highlighted tracking-tight tabular-nums">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight tabular-nums">
               {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
@@ -127,7 +127,7 @@
             <!-- W' Balance Chart -->
             <div
               v-if="data.chartData && data.chartData.wPrime && data.chartData.wPrime.length > 0"
-              class="mt-6 h-24 bg-default/50 rounded-lg p-2"
+              class="mt-6 h-24 bg-default rounded-lg p-2"
             >
               <Line
                 v-if="isChartActive"
@@ -279,7 +279,7 @@
 
           <div v-if="data.advanced.coasting">
             <div class="flex items-baseline gap-2">
-              <span class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+              <span class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ formatDuration(data.advanced.coasting.totalTime) }}
               </span>
               <span class="text-xs font-semibold text-info">
@@ -338,7 +338,7 @@
 
           <div v-if="data.advanced.surges">
             <div class="flex items-baseline gap-2">
-              <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+              <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
               </div>
               <div class="text-xs font-semibold text-error">
@@ -400,7 +400,7 @@
           </div>
 
           <div v-if="data.advanced.fatigueSensitivity">
-            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
               {{ data.advanced.fatigueSensitivity.decay.toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
@@ -439,7 +439,7 @@
           <div v-if="data.advanced.powerStability || data.advanced.paceStability">
             <div class="flex items-baseline gap-10">
               <div v-if="data.advanced.powerStability">
-                <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                   {{ data.advanced.powerStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
@@ -447,7 +447,7 @@
                 </div>
               </div>
               <div v-if="data.advanced.paceStability">
-                <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                   {{ data.advanced.paceStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
@@ -553,7 +553,7 @@
               <tr
                 v-for="(surge, idx) in data.advanced.surges"
                 :key="idx"
-                class="hover:bg-muted/50 transition-colors"
+                class="hover:bg-muted transition-colors"
               >
                 <td class="px-5 py-4 whitespace-nowrap text-xs font-medium text-muted tabular-nums">
                   {{ formatTime(surge.start_time) }}
@@ -590,6 +590,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -715,8 +716,8 @@
         {
           label: t.value('advanced_wprime_balance'),
           data: values,
-          borderColor: 'rgb(124, 77, 219)', // Purple
-          backgroundColor: 'rgba(124, 77, 219, 0.1)',
+          borderColor: chartColors.purple, // Purple
+          backgroundColor: chartAlpha('purple', 0.1),
           fill: true,
           tension: 0.1
         }
@@ -736,8 +737,8 @@
         {
           label: t.value('advanced_ef'),
           data: values,
-          borderColor: 'rgb(10, 145, 80)', // Green
-          backgroundColor: 'rgba(10, 145, 80, 0.1)',
+          borderColor: chartColors.green, // Green
+          backgroundColor: chartAlpha('green', 0.1),
           fill: false,
           tension: 0.4
         }
@@ -760,8 +761,8 @@
         {
           label: t.value('advanced_recovery_drop'),
           data: drops,
-          borderColor: 'rgb(10, 145, 80)',
-          backgroundColor: 'rgba(10, 145, 80, 0.1)',
+          borderColor: chartColors.green,
+          backgroundColor: chartAlpha('green', 0.1),
           fill: true,
           tension: 0.3,
           pointRadius: 4,

@@ -1,8 +1,8 @@
 <template>
   <aside
-    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default/80 bg-default/90 backdrop-blur sm:rounded-xl"
+    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default bg-default backdrop-blur sm:rounded-xl"
   >
-    <div class="border-b border-default/80 px-4 py-4 sm:px-5">
+    <div class="border-b border-default px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">
         <div>
           <div class="text-xs font-semibold text-primary/80">
@@ -68,7 +68,7 @@
             :placeholder="t('architect_coach_placeholder')"
             :rows="6"
             variant="soft"
-            class="w-full bg-muted/10"
+            class="w-full bg-muted"
             @blur="$emit('update:coachNotes', coachNotesModel)"
           />
         </section>
@@ -86,7 +86,7 @@
             :placeholder="t('architect_athlete_placeholder')"
             :rows="6"
             variant="soft"
-            class="w-full bg-muted/10"
+            class="w-full bg-muted"
             @blur="$emit('update:athleteNotes', athleteNotesModel)"
           />
         </section>

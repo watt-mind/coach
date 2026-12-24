@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative h-full w-full overflow-hidden rounded-none border-0 sm:rounded-xl sm:border sm:border-default bg-muted/5 group"
+    class="relative h-full w-full overflow-hidden rounded-none border-0 sm:rounded-xl sm:border sm:border-default bg-muted group"
   >
     <client-only>
       <div v-if="hasData" class="relative h-full w-full">
@@ -85,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { shallowRef } from 'vue'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
@@ -171,7 +172,7 @@
   const { tileUrl } = useMapTiles()
 
   const attribution = '&copy; OpenStreetMap contributors &copy; CARTO'
-  const primaryColor = '#0a9150'
+  const primaryColor = chartColors.green
 
   const mapOptions = computed(() => ({
     scrollWheelZoom: false,

@@ -65,7 +65,7 @@
               <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">HRV (rMSSD)</span>
             </div>
-            <div class="text-2xl font-bold text-highlighted">
+            <div class="text-2xl font-semibold text-highlighted">
               {{ Math.round(wellnessData.hrv) }}
               <span class="text-xs font-medium opacity-70">ms</span>
             </div>
@@ -91,7 +91,7 @@
                 t('athlete_profile_short_sleep')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-highlighted">
+            <div class="text-2xl font-semibold text-highlighted">
               {{ wellnessData.hoursSlept.toFixed(1) }}
               <span class="text-xs font-medium opacity-70">{{
                 t('wellness_modal_hours_unit')
@@ -114,7 +114,7 @@
               <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-error">RHR</span>
             </div>
-            <div class="text-2xl font-bold text-error">
+            <div class="text-2xl font-semibold text-error">
               {{ wellnessData.restingHr }} <span class="text-xs font-medium opacity-70">bpm</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -136,7 +136,7 @@
                 t('activity_card_recovery')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-success">{{ wellnessData.recoveryScore }}%</div>
+            <div class="text-2xl font-semibold text-success">{{ wellnessData.recoveryScore }}%</div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.recoveryScore ?? 0"
@@ -159,7 +159,7 @@
                 t('athlete_profile_readiness')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-highlighted">
+            <div class="text-2xl font-semibold text-highlighted">
               {{ wellnessData.readiness }}{{ wellnessData.readiness > 10 ? '%' : '/10' }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -176,7 +176,7 @@
           <!-- Weight -->
           <div
             v-if="wellnessData.weight != null"
-            class="p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
+            class="p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-scale" class="w-4 h-4 text-toned" />
@@ -184,7 +184,7 @@
                 t('athlete_profile_weight')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-highlighted">
+            <div class="text-2xl font-semibold text-highlighted">
               {{ formatWeight(wellnessData.weight) }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -207,7 +207,7 @@
               <UIcon name="i-lucide-cloud" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">SpO2</span>
             </div>
-            <div class="text-2xl font-bold text-highlighted">
+            <div class="text-2xl font-semibold text-highlighted">
               {{ wellnessData.spO2.toFixed(0) }}
               <span class="text-xs font-medium opacity-70">%</span>
             </div>
@@ -233,7 +233,7 @@
                 t('athlete_profile_short_blood_pressure')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-error">
+            <div class="text-2xl font-semibold text-error">
               {{ wellnessData.systolic }}/{{ wellnessData.diastolic }}
               <span class="text-xs font-medium opacity-70">mmHg</span>
             </div>
@@ -256,7 +256,7 @@
                 t('athlete_profile_metric_stress')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-warning">
+            <div class="text-2xl font-semibold text-warning">
               {{ normalizedStress }}/10
               <span class="text-xs font-medium opacity-70 block mt-0.5">{{
                 stressLabel(normalizedStress ?? 0)
@@ -281,7 +281,7 @@
                 t('athlete_profile_metric_mood')
               }}</span>
             </div>
-            <div class="text-2xl font-bold text-warning">
+            <div class="text-2xl font-semibold text-warning">
               {{ wellnessData.mood }}/10
               <span class="text-xs font-medium opacity-70 block mt-0.5">{{
                 moodLabel(wellnessData.mood)
@@ -388,7 +388,7 @@
           <!-- Analyze Action (Empty State) -->
           <button
             v-else-if="wellnessData.id"
-            class="w-full text-left p-4 bg-muted/40 rounded-xl ring-1 ring-inset ring-default hover:ring-primary hover:bg-elevated transition-all group flex items-start gap-3"
+            class="w-full text-left p-4 bg-muted rounded-xl ring-1 ring-inset ring-default hover:ring-primary hover:bg-elevated transition-all group flex items-start gap-3"
             :disabled="analyzingWellness || isProcessing"
             @click="
               () => {
@@ -436,7 +436,7 @@
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -480,7 +480,7 @@
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -526,7 +526,7 @@
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -571,7 +571,7 @@
                 }}</span>
               </div>
               <div
-                class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
+                class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
               >
                 <div
                   v-for="(day, idx) in trendData"

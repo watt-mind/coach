@@ -119,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -476,7 +477,7 @@
           value: `${formatValue(targetValue)}${unitLabel.value}`
         }),
         data: labels.map(() => targetValue),
-        borderColor: theme.isDark.value ? '#f2a20c' : '#f2a20c', // amber
+        borderColor: theme.isDark.value ? chartColors.amber : chartColors.amber, // amber
         borderWidth: 1,
         borderDash: [10, 5],
         pointRadius: 0,

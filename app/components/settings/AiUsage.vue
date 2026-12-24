@@ -39,7 +39,7 @@
                 <UIcon name="i-lucide-dollar-sign" class="w-4 h-4" />
                 {{ t('usage_total_cost') }}
               </div>
-              <div class="text-3xl font-bold text-success mb-1">
+              <div class="text-3xl font-semibold text-success mb-1">
                 ${{ (data?.summary?.totalCost ?? 0).toFixed(4) }}
               </div>
               <div class="text-sm text-success">
@@ -58,7 +58,7 @@
                 <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
                 {{ t('usage_success_rate') }}
               </div>
-              <div class="text-3xl font-bold text-highlighted mb-1">
+              <div class="text-3xl font-semibold text-highlighted mb-1">
                 {{ (data.summary.successRate ?? 0).toFixed(1) }}%
               </div>
               <div class="text-sm text-info">
@@ -82,7 +82,7 @@
                 <UIcon name="i-lucide-clock" class="w-4 h-4" />
                 {{ t('usage_avg_response') }}
               </div>
-              <div class="text-3xl font-bold text-highlighted mb-1">
+              <div class="text-3xl font-semibold text-highlighted mb-1">
                 {{ ((data.summary.avgDuration ?? 0) / 1000).toFixed(2) }}s
               </div>
               <div class="text-sm text-muted">

@@ -120,7 +120,7 @@
       </div>
       <div
         v-else
-        class="h-16 w-full bg-muted/50 rounded-lg border border-dashed border-default flex items-center justify-center"
+        class="h-16 w-full bg-muted rounded-lg border border-dashed border-default flex items-center justify-center"
       >
         <UIcon name="i-lucide-eye-off" class="w-5 h-5 text-dimmed" />
       </div>
@@ -232,6 +232,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line as LineChart } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -359,8 +360,8 @@
         {
           label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
-          borderColor: '#1f6feb',
-          backgroundColor: 'rgba(31, 111, 235, 0.1)',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.1),
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.4,

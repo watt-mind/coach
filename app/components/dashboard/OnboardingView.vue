@@ -6,7 +6,7 @@
       >
         <UIcon name="i-lucide-rocket" class="w-8 h-8 text-muted" />
       </div>
-      <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
         {{ heroTitle }}
       </h1>
       <p class="max-w-2xl mx-auto text-sm text-muted">

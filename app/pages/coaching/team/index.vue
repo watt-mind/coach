@@ -18,7 +18,7 @@
     <template #body>
       <div class="space-y-8">
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
         </div>
@@ -40,7 +40,7 @@
 
           <div
             v-else-if="coaches.length === 0"
-            class="text-center py-12 bg-muted/30 rounded-xl border border-default px-4"
+            class="text-center py-12 bg-muted rounded-xl border border-default px-4"
           >
             <UIcon name="i-lucide-graduation-cap" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
@@ -186,7 +186,7 @@
 
           <div
             v-else-if="teams.length === 0"
-            class="text-center py-12 bg-muted/30 rounded-xl border border-dashed border-default px-4"
+            class="text-center py-12 bg-muted rounded-xl border border-dashed border-default px-4"
           >
             <UIcon name="i-lucide-shield-check" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>

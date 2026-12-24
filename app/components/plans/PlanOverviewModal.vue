@@ -15,7 +15,7 @@
 
       <div v-else-if="plan" class="space-y-6">
         <!-- Header Info -->
-        <div class="bg-muted/50 rounded-lg p-4">
+        <div class="bg-muted rounded-lg p-4">
           <div class="flex flex-wrap gap-3 text-sm text-toned">
             <div v-if="plan.goal?.title" class="flex items-center gap-1">
               <UIcon name="i-lucide-trophy" class="w-4 h-4 text-warning" />
@@ -54,7 +54,7 @@
               class="bg-default rounded-lg border border-default overflow-hidden flex flex-col"
             >
               <div
-                class="px-4 py-3 bg-muted/50 border-b border-default flex justify-between items-center"
+                class="px-4 py-3 bg-muted border-b border-default flex justify-between items-center"
               >
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('dashboard_week_number', { number: week.weekNumber }) }}

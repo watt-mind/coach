@@ -160,11 +160,11 @@
               </div>
               <div class="flex items-baseline gap-4">
                 <span
-                  class="text-3xl font-bold text-highlighted tracking-tight tabular-nums leading-none"
+                  class="text-3xl font-semibold text-highlighted tracking-tight tabular-nums leading-none"
                 >
                   {{ formatValue(pb) }}
                 </span>
-                <span v-if="pb.unit !== 's'" class="text-xl font-bold text-muted">
+                <span v-if="pb.unit !== 's'" class="text-xl font-semibold text-muted">
                   {{ pb.unit === 'm' ? elevationUnit : pb.unit }}
                 </span>
               </div>
@@ -234,7 +234,7 @@
     <!-- Empty State -->
     <div
       v-if="personalBests.length === 0"
-      class="text-center py-32 bg-muted/50 backdrop-blur-md rounded-xl border-2 border-dashed border-default max-w-2xl mx-auto"
+      class="text-center py-32 bg-muted backdrop-blur-md rounded-xl border-2 border-dashed border-default max-w-2xl mx-auto"
     >
       <div
         class="w-24 h-24 bg-default rounded-xl flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"

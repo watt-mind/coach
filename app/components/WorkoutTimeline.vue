@@ -58,9 +58,7 @@
           :key="metric"
           class="overflow-hidden py-3 first:pt-0 last:pb-0"
         >
-          <div
-            class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted/30"
-          >
+          <div class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted">
             <span class="text-xs font-semibold text-highlighted">
               {{ getMetricLabel(metric) }}
             </span>
@@ -94,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -167,7 +166,7 @@
       metrics.push({
         key: 'heartrate',
         label: t.value('timeline_heartrate'),
-        color: 'rgb(224, 54, 44)',
+        color: chartColors.red,
         unit: 'bpm'
       })
     }
@@ -175,7 +174,7 @@
       metrics.push({
         key: 'altitude',
         label: t.value('timeline_altitude'),
-        color: 'rgb(10, 145, 80)',
+        color: chartColors.green,
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
       })
     }
@@ -183,7 +182,7 @@
       metrics.push({
         key: 'velocity',
         label: t.value('timeline_velocity'),
-        color: 'rgb(31, 111, 235)',
+        color: chartColors.blue,
         unit: 'm/s'
       })
     }
@@ -191,7 +190,7 @@
       metrics.push({
         key: 'watts',
         label: t.value('timeline_watts'),
-        color: 'rgb(124, 77, 219)',
+        color: chartColors.purple,
         unit: 'W'
       })
     }
@@ -199,7 +198,7 @@
       metrics.push({
         key: 'cadence',
         label: t.value('timeline_cadence'),
-        color: 'rgb(242, 162, 12)',
+        color: chartColors.amber,
         unit: 'rpm'
       })
     }
@@ -231,7 +230,7 @@
       metrics.push({
         key: 'torque',
         label: t.value('timeline_torque'),
-        color: 'rgb(240, 100, 30)',
+        color: chartColors.orange,
         unit: 'N-m'
       })
     }
@@ -239,7 +238,7 @@
       metrics.push({
         key: 'temp',
         label: t.value('timeline_temp'),
-        color: 'rgb(12, 157, 176)',
+        color: chartColors.cyan,
         unit: 'deg'
       })
     }
@@ -247,7 +246,7 @@
       metrics.push({
         key: 'respiration',
         label: t.value('timeline_respiration'),
-        color: 'rgb(214, 58, 138)',
+        color: chartColors.pink,
         unit: 'brpm'
       })
     }
@@ -269,7 +268,7 @@
       metrics.push({
         key: 'targetPower',
         label: t.value('timeline_target_power'),
-        color: 'rgb(10, 145, 80)',
+        color: chartColors.green,
         unit: 'W'
       })
     }

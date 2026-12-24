@@ -61,7 +61,7 @@
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
                     void openTimeModal()
@@ -81,7 +81,7 @@
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
                     void openTimeModal()

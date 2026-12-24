@@ -104,7 +104,7 @@
           <template v-else>
             <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
               <header class="px-4 pt-2 sm:px-0">
-                <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                   {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
                 </h1>
                 <p class="text-sm text-muted">{{ todayLabel }}</p>
@@ -294,7 +294,7 @@
                         <div
                           v-for="workout in upcomingWorkouts"
                           :key="workout.id"
-                          class="py-3 flex items-center gap-3 hover:bg-muted/50 cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
+                          class="py-3 flex items-center gap-3 hover:bg-muted cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
                           @click="
                             () => {
                               void handleUpcomingWorkoutClick(workout.id)

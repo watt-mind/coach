@@ -230,7 +230,7 @@
     <div
       v-for="day in availability"
       :key="day.dayOfWeek"
-      class="flex flex-col gap-6 p-4 sm:p-6 bg-muted/50 border-b border-default transition-all hover:bg-elevated/50 group/day first:rounded-t-xl last:rounded-b-xl last:border-b-0"
+      class="flex flex-col gap-6 p-4 sm:p-6 bg-muted border-b border-default transition-all hover:bg-muted group/day first:rounded-t-xl last:rounded-b-xl last:border-b-0"
     >
       <!-- Row 1: Header (Day Info & Controls) -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3 sm:gap-4">
@@ -360,7 +360,7 @@
       <div class="w-full">
         <div
           v-if="!day.slots || day.slots.length === 0"
-          class="h-full min-h-[64px] flex items-center p-4 bg-default/10 rounded-xl border border-dashed border-default/50"
+          class="h-full min-h-[64px] flex items-center p-4 bg-default rounded-xl border border-dashed border-default"
         >
           <div class="flex items-center gap-3 text-muted">
             <UIcon name="i-lucide-moon" class="size-4" />
@@ -466,7 +466,7 @@
 
     <!-- Sticky Footer -->
     <div
-      class="sticky bottom-0 bg-default/95 backdrop-blur-xl -mx-4 px-4 py-4 border-t border-default z-30"
+      class="sticky bottom-0 bg-default backdrop-blur-xl -mx-4 px-4 py-4 border-t border-default z-30"
     >
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">

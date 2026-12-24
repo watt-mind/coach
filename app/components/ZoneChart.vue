@@ -107,7 +107,7 @@
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">
-                <h5 class="text-xl font-bold tracking-tight mb-1">
+                <h5 class="text-xl font-semibold tracking-tight mb-1">
                   {{
                     t('zone_profile_name', {
                       type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)

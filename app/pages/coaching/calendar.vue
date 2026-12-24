@@ -82,13 +82,13 @@
     <template #body>
       <div class="flex h-full min-h-0">
         <aside
-          class="hidden overflow-hidden border-r border-default bg-default/80 transition-all duration-200 lg:block"
+          class="hidden overflow-hidden border-r border-default bg-default transition-all duration-200 lg:block"
           :class="railCollapsed ? 'w-0 border-r-0 opacity-0' : 'w-80 opacity-100'"
         >
           <div class="p-3 space-y-3 h-full flex flex-col overflow-hidden">
             <div
               v-if="isLibraryDockedLeft"
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1 shrink-0"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 shrink-0"
             >
               <UButton
                 size="sm"
@@ -155,7 +155,7 @@
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                   (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
                     ? 'border-primary/60 bg-primary/5'
-                    : 'border-default/70 bg-default'
+                    : 'border-default bg-default'
                 "
                 @click="
                   () => {
@@ -228,7 +228,7 @@
         </aside>
 
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="border-b border-default/70 px-3 py-3 sm:px-4">
+          <div class="border-b border-default px-3 py-3 sm:px-4">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto sm:flex-1 sm:gap-2">
                 <UButton
@@ -283,7 +283,7 @@
                 />
 
                 <div
-                  class="hidden items-center rounded-xl border border-default bg-muted/30 p-1 lg:inline-flex"
+                  class="hidden items-center rounded-xl border border-default bg-muted p-1 lg:inline-flex"
                 >
                   <UButton
                     size="sm"
@@ -517,7 +517,7 @@
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">
                   {{ t('preview_duration') }}
                 </div>
@@ -525,13 +525,13 @@
                   {{ formatDuration(selectedWorkout.durationSec) }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">TSS</div>
                 <div class="mt-1 text-base font-semibold">
                   {{ Math.round(selectedWorkout.tss || 0) }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">
                   {{ t('preview_avg_hr') }}
                 </div>
@@ -539,7 +539,7 @@
                   {{ selectedWorkout.averageHr || '--' }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
                   {{ selectedWorkout.ctl ?? '--' }} / {{ selectedWorkout.atl ?? '--' }}
@@ -561,7 +561,7 @@
         <template #content>
           <div class="flex h-full min-h-0 flex-col overflow-hidden p-3">
             <div
-              class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted/20 p-1"
+              class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted p-1"
             >
               <UButton
                 size="sm"
@@ -623,7 +623,7 @@
                     (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                     (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
                       ? 'border-primary/60 bg-primary/5'
-                      : 'border-default/70 bg-default'
+                      : 'border-default bg-default'
                   "
                   @click="
                     () => {

@@ -16,7 +16,7 @@
     </div>
 
     <!-- Sleep Stages Chart -->
-    <div class="bg-muted/50 rounded-xl p-4 border border-default">
+    <div class="bg-muted rounded-xl p-4 border border-default">
       <h4 class="text-sm font-semibold text-highlighted mb-4">
         {{ t('sleep_stages') }}
       </h4>
@@ -70,32 +70,34 @@
 
     <!-- Key Metrics Grid -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div class="p-4 rounded-xl bg-muted/50 border border-default">
+      <div class="p-4 rounded-xl bg-muted border border-default">
         <div class="text-xs text-muted mb-1">{{ t('sleep_efficiency') }}</div>
-        <div class="text-xl font-bold text-highlighted">{{ efficiencyPercentage.toFixed(0) }}%</div>
+        <div class="text-xl font-semibold text-highlighted">
+          {{ efficiencyPercentage.toFixed(0) }}%
+        </div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_efficiency_help') }}</div>
       </div>
 
       <div
         v-if="consistencyPercentage !== null"
-        class="p-4 rounded-xl bg-muted/50 border border-default"
+        class="p-4 rounded-xl bg-muted border border-default"
       >
         <div class="text-xs text-muted mb-1">{{ t('sleep_consistency') }}</div>
-        <div class="text-xl font-bold text-highlighted">{{ consistencyPercentage }}%</div>
+        <div class="text-xl font-semibold text-highlighted">{{ consistencyPercentage }}%</div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_consistency_help') }}</div>
       </div>
 
-      <div v-if="respiratoryRate !== null" class="p-4 rounded-xl bg-muted/50 border border-default">
+      <div v-if="respiratoryRate !== null" class="p-4 rounded-xl bg-muted border border-default">
         <div class="text-xs text-muted mb-1">{{ t('sleep_respiratory_rate') }}</div>
-        <div class="text-xl font-bold text-highlighted">
+        <div class="text-xl font-semibold text-highlighted">
           {{ respiratoryRate.toFixed(1) }}
         </div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_breaths') }}</div>
       </div>
 
-      <div v-if="disturbances !== null" class="p-4 rounded-xl bg-muted/50 border border-default">
+      <div v-if="disturbances !== null" class="p-4 rounded-xl bg-muted border border-default">
         <div class="text-xs text-muted mb-1">{{ t('sleep_disturbances') }}</div>
-        <div class="text-xl font-bold text-highlighted">
+        <div class="text-xl font-semibold text-highlighted">
           {{ disturbances }}
         </div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_wake_events') }}</div>

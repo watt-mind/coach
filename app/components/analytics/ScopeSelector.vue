@@ -153,9 +153,7 @@
 
     <template #content>
       <div class="w-[320px] space-y-3 p-3">
-        <div
-          class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
-        >
+        <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
           <UButton
             size="sm"
             :color="!compareMode ? 'primary' : 'neutral'"
@@ -196,7 +194,7 @@
           :class="
             props.modelValue.target === 'self'
               ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
+              : 'border-default bg-default'
           "
           @click="
             () => {
@@ -223,7 +221,7 @@
             :class="
               selectedIds.includes(relationship.athleteId)
                 ? 'border-primary/60 bg-primary/5'
-                : 'border-default/70 bg-default'
+                : 'border-default bg-default'
             "
             @click="
               () => {
@@ -250,7 +248,7 @@
 
         <div
           v-if="compareMode"
-          class="rounded-xl border border-default/70 bg-default p-3 text-xs text-muted"
+          class="rounded-xl border border-default bg-default p-3 text-xs text-muted"
         >
           {{ t('scope_compare_hint') }}
         </div>

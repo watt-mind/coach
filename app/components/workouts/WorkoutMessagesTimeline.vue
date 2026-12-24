@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('workout')
@@ -119,10 +120,10 @@
 
   function getStepColor(type: string): string {
     const colors: Record<string, string> = {
-      Warmup: '#0a9150', // green
-      Active: '#f2a20c', // amber
-      Rest: '#4f5fe0', // indigo
-      Cooldown: '#0c9db0' // cyan
+      Warmup: chartColors.green, // green
+      Active: chartColors.amber, // amber
+      Rest: chartColors.indigo, // indigo
+      Cooldown: chartColors.cyan // cyan
     }
     return colors[type] || '#9ca3af'
   }

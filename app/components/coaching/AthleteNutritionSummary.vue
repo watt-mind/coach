@@ -22,7 +22,7 @@
               {{ t('nutrition_goal_profile') }}
             </h3>
           </template>
-          <p class="text-2xl font-bold capitalize">
+          <p class="text-2xl font-semibold capitalize">
             {{ formatGoalProfile(nutrition.targets.goalProfile) }}
           </p>
         </UCard>
@@ -33,7 +33,7 @@
               {{ t('nutrition_carb_target') }}
             </h3>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.currentCarbMaxPerHour ?? '--' }}
             <span class="text-sm font-normal text-muted">
               {{
@@ -51,7 +51,7 @@
               {{ t('nutrition_sodium_target') }}
             </h3>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.sodiumTargetMgPerHour ?? '--' }}
             <span class="text-sm font-normal text-muted">mg/hr</span>
           </p>
@@ -63,7 +63,7 @@
               {{ t('nutrition_protein_fat') }}
             </h3>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.proteinPerKg ?? '--' }}g
             <span class="text-sm font-normal text-muted">
               / {{ nutrition.targets.fatPerKg ?? '--' }}g

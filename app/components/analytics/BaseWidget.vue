@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
@@ -79,14 +80,14 @@
   const activeRequestId = ref(0)
 
   const chartColors = [
-    '#1f6feb',
-    '#e0362c',
-    '#0a9150',
-    '#f2a20c',
-    '#7c4ddb',
-    '#d63a8a',
-    '#0c9db0',
-    '#f0641e'
+    chartColors.blue,
+    chartColors.red,
+    chartColors.green,
+    chartColors.amber,
+    chartColors.purple,
+    chartColors.pink,
+    chartColors.cyan,
+    chartColors.orange
   ]
 
   const metricUnits: Record<string, string> = {
@@ -308,7 +309,7 @@
         type: 'line',
         scaleID: overlay.axis || 'y',
         value: overlay.value,
-        borderColor: overlay.color || '#0a9150',
+        borderColor: overlay.color || chartColors.green,
         borderDash: [6, 6],
         borderWidth: 1.5,
         label: {
@@ -502,8 +503,8 @@
               data: average,
               type: 'line',
               pointRadius: 0,
-              color: '#f2a20c',
-              borderColor: '#f2a20c',
+              color: chartColors.amber,
+              borderColor: chartColors.amber,
               backgroundColor: 'transparent',
               overlayMeta: { unit: primaryDatasets[0]?.unit }
             } as any,
@@ -775,8 +776,8 @@
   <div class="base-widget relative h-full w-full min-h-[250px]">
     <div
       v-if="loading"
-      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
-      :class="chartData ? 'opacity-100' : 'opacity-100 bg-default/40'"
+      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default backdrop-blur-[1px] transition-opacity duration-300"
+      :class="chartData ? 'opacity-100' : 'opacity-100 bg-default'"
     >
       <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
     </div>

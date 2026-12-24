@@ -113,7 +113,7 @@
             <div
               v-for="notification in notifications"
               :key="notification.id"
-              class="relative p-4 transition-colors cursor-pointer hover:bg-muted/50 flex gap-3 items-start"
+              class="relative p-4 transition-colors cursor-pointer hover:bg-muted flex gap-3 items-start"
               :class="{ 'bg-primary/10': !notification.read }"
               @click="
                 () => {
@@ -149,7 +149,7 @@
           </div>
         </div>
 
-        <div class="p-3 border-t border-default bg-muted/50 text-center rounded-b-lg">
+        <div class="p-3 border-t border-default bg-muted text-center rounded-b-lg">
           <UButton
             to="/notifications"
             variant="ghost"

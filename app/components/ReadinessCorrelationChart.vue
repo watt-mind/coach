@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Scatter } from 'vue-chartjs'
   import {
@@ -88,9 +89,9 @@
           data: correlationData.value.points,
           backgroundColor: (context: any) => {
             const val = context.raw?.x
-            if (val >= 67) return '#0a9150' // Green
-            if (val >= 34) return '#f2a20c' // Yellow
-            return '#e0362c' // Red
+            if (val >= 67) return chartColors.green // Green
+            if (val >= 34) return chartColors.amber // Yellow
+            return chartColors.red // Red
           },
           borderColor: 'rgba(0,0,0,0.1)',
           borderWidth: 1,

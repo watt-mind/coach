@@ -234,7 +234,7 @@
                 <p class="text-xs text-muted font-medium">
                   {{ t('authorized_users') }}
                 </p>
-                <p class="text-2xl font-bold">{{ app._count?.consents || 0 }}</p>
+                <p class="text-2xl font-semibold">{{ app._count?.consents || 0 }}</p>
               </div>
             </div>
           </UCard>
@@ -248,7 +248,7 @@
                 <p class="text-xs text-muted font-medium">
                   {{ t('active_tokens') }}
                 </p>
-                <p class="text-2xl font-bold">{{ app._count?.tokens || 0 }}</p>
+                <p class="text-2xl font-semibold">{{ app._count?.tokens || 0 }}</p>
               </div>
             </div>
           </UCard>
@@ -405,7 +405,7 @@
                   </td>
                 </tr>
                 <tr v-if="selectedLog?.id === log.id">
-                  <td colspan="4" class="p-4 bg-muted/50 rounded-lg">
+                  <td colspan="4" class="p-4 bg-muted rounded-lg">
                     <div class="space-y-4">
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="space-y-1">

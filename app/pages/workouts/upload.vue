@@ -28,7 +28,7 @@
             <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-muted" />
           </div>
           <div class="space-y-1">
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('upload_title', 'Upload workout files') }}
             </h1>
           </div>
@@ -137,7 +137,7 @@
                   <span class="text-xs font-medium text-muted leading-none">{{
                     t('upload_ready_label', 'Ready to Process')
                   }}</span>
-                  <span class="text-xl font-bold text-primary leading-tight">{{
+                  <span class="text-xl font-semibold text-primary leading-tight">{{
                     sessionCountLabel
                   }}</span>
                 </div>

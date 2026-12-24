@@ -29,7 +29,7 @@
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="border-b border-default bg-muted/50">
+          <tr class="border-b border-default bg-muted">
             <th
               class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
             >
@@ -60,7 +60,7 @@
           <template v-for="athlete in athletes" :key="athlete.id">
             <!-- Main Row -->
             <tr
-              class="border-b border-default hover:bg-muted/30 transition-colors cursor-pointer"
+              class="border-b border-default hover:bg-muted transition-colors cursor-pointer"
               :class="{
                 'bg-primary/10': expandedAthleteId === athlete.id
               }"
@@ -113,7 +113,7 @@
 
             <!-- Expanded Detail Row -->
             <tr v-if="expandedAthleteId === athlete.id">
-              <td :colspan="weekDays.length + 2" class="p-6 bg-muted/50 border-b border-default">
+              <td :colspan="weekDays.length + 2" class="p-6 bg-muted border-b border-default">
                 <div class="max-w-4xl">
                   <CoachingAthleteCard :athlete="athlete.fullData || athlete" />
                 </div>
@@ -199,7 +199,7 @@
       case 'planned':
         return 'bg-elevated text-info border border-dashed border-default'
       default:
-        return 'bg-muted/20 text-dimmed'
+        return 'bg-muted text-dimmed'
     }
   }
 

@@ -85,7 +85,7 @@
             <UIcon name="i-lucide-calendar" class="size-3" />
             {{ formatLongDate(wellness.date) }}
           </div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('detail_report_title') }}
           </h1>
           <p class="mt-1 text-sm text-muted">
@@ -105,7 +105,7 @@
               <span class="text-xs font-medium text-muted">{{ t('detail_recovery') }}</span>
               <UIcon name="i-lucide-heart" class="size-3.5 text-muted" />
             </div>
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ wellness.recoveryScore }}%
             </div>
             <div v-if="getTrend('recoveryScore')" class="mt-1 flex items-center gap-1">
@@ -137,7 +137,7 @@
               <span class="text-xs font-medium text-muted">{{ t('detail_readiness') }}</span>
               <UIcon name="i-lucide-zap" class="size-3.5 text-muted" />
             </div>
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '' }}
             </div>
             <div v-if="getTrend('readiness')" class="mt-1 flex items-center gap-1">
@@ -169,7 +169,7 @@
               <span class="text-xs font-medium text-muted">{{ t('detail_sleep') }}</span>
               <UIcon name="i-lucide-moon" class="size-3.5 text-muted" />
             </div>
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ wellness.sleepHours.toFixed(1)
               }}<span class="text-xs ml-1 text-muted font-medium">h</span>
             </div>
@@ -202,7 +202,7 @@
               <span class="text-xs font-medium text-muted">HRV</span>
               <UIcon name="i-lucide-heart-pulse" class="size-3.5 text-muted" />
             </div>
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ Math.round(wellness.hrv)
               }}<span class="text-xs ml-1 text-muted font-medium">ms</span>
             </div>
@@ -453,7 +453,7 @@
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('detail_sleep_quality') }}
                 </h3>
-                <span v-if="wellness.sleepScore" class="text-xl font-bold text-highlighted"
+                <span v-if="wellness.sleepScore" class="text-xl font-semibold text-highlighted"
                   >{{ wellness.sleepScore }}%</span
                 >
               </div>

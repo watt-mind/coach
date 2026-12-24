@@ -16,12 +16,10 @@
       </div>
     </div>
 
-    <div
-      class="relative flex-1 min-h-0 bg-muted/5 rounded-xl border border-default overflow-hidden"
-    >
+    <div class="relative flex-1 min-h-0 bg-muted rounded-xl border border-default overflow-hidden">
       <!-- Y-Axis (Power) -->
       <div
-        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default/50 backdrop-blur-sm border-r border-default"
+        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default backdrop-blur-sm border-r border-default"
       >
         <div v-for="tick in yTicks" :key="tick" class="px-1 text-right truncate">
           {{ tick }}
@@ -35,7 +33,7 @@
 
       <!-- X-Axis (Cadence) -->
       <div
-        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-2xs font-semibold text-muted z-10 bg-default/50 backdrop-blur-sm border-t border-default"
+        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-2xs font-semibold text-muted z-10 bg-default backdrop-blur-sm border-t border-default"
       >
         <div v-for="tick in xTicks" :key="tick">
           {{ tick }}

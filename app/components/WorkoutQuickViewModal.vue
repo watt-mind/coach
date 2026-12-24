@@ -74,7 +74,7 @@
           <div
             class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-default border-b border-default"
           >
-            <div v-if="workout.durationSec" class="p-4 bg-muted/30">
+            <div v-if="workout.durationSec" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_duration')
               }}</span>
@@ -83,28 +83,28 @@
               }}</span>
             </div>
 
-            <div v-if="workout.tss" class="p-4 bg-muted/30">
+            <div v-if="workout.tss" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">TSS</span>
               <span class="text-base font-semibold text-success tabular-nums">{{
                 Math.round(workout.tss)
               }}</span>
             </div>
 
-            <div v-if="workout.averageHr" class="p-4 bg-muted/30 border-t-0">
+            <div v-if="workout.averageHr" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_avg_hr') }}</span>
               <span class="text-base font-semibold text-muted tabular-nums"
                 >{{ workout.averageHr }}<span class="text-xs ml-0.5 opacity-50">bpm</span></span
               >
             </div>
 
-            <div v-if="workout.kilojoules" class="p-4 bg-muted/30 border-t-0">
+            <div v-if="workout.kilojoules" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_energy') }}</span>
               <span class="text-base font-semibold text-warning tabular-nums"
                 >{{ workout.kilojoules }}<span class="text-xs ml-0.5 opacity-50">kJ</span></span
               >
             </div>
 
-            <div v-if="workout.distanceMeters" class="p-4 bg-muted/30">
+            <div v-if="workout.distanceMeters" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_distance')
               }}</span>
@@ -114,7 +114,7 @@
               >
             </div>
 
-            <div v-if="workout.averageWatts" class="p-4 bg-muted/30">
+            <div v-if="workout.averageWatts" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_avg_power')
               }}</span>
@@ -123,7 +123,7 @@
               >
             </div>
 
-            <div v-if="workout.normalizedPower" class="p-4 bg-muted/30">
+            <div v-if="workout.normalizedPower" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_norm_power')
               }}</span>
@@ -132,7 +132,7 @@
               >
             </div>
 
-            <div v-if="workout.rpe" class="p-4 bg-muted/30">
+            <div v-if="workout.rpe" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">RPE</span>
               <span class="text-base font-semibold text-highlighted tabular-nums"
                 >{{ workout.rpe }}<span class="text-xs ml-0.5 opacity-50">/10</span></span

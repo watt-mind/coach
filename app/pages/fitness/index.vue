@@ -76,7 +76,7 @@
 
           <!-- Dashboard Branding -->
           <div class="px-1 sm:px-0">
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}
             </h1>
             <UiGarminCredit />
@@ -227,7 +227,7 @@
           <!-- Filter Area -->
           <UCard
             :ui="{ root: 'rounded-xl ', body: 'p-3' }"
-            class="bg-muted/50 border-dashed border-default"
+            class="bg-muted border-dashed border-default"
           >
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="flex items-center gap-3">
@@ -278,6 +278,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line, Bar } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
@@ -732,8 +733,8 @@
         type: settings.type || 'line',
         label: t.value('overview_recovery_score'),
         data: recentWellness.map((w) => w.recoveryScore),
-        borderColor: 'rgb(10, 145, 80)',
-        backgroundColor: `rgba(10, 145, 80, ${settings.opacity ?? 0.22})`,
+        borderColor: chartColors.green,
+        backgroundColor: chartAlpha('green', settings.opacity ?? 0.22),
         tension: settings.smooth ? 0.4 : 0,
         borderWidth: 2,
         pointRadius: settings.showPoints ? 3 : 0,
@@ -756,7 +757,7 @@
         type: 'line',
         label: t.value('overview_avg_7d'),
         data: avgData,
-        borderColor: 'rgba(10, 145, 80, 0.4)',
+        borderColor: chartAlpha('green', 0.4),
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         borderWidth: 2,
@@ -781,7 +782,7 @@
           type: 'line',
           label: t.value('overview_avg_30d'),
           data: avgData,
-          borderColor: 'rgba(10, 145, 80, 0.3)',
+          borderColor: chartAlpha('green', 0.3),
           backgroundColor: 'transparent',
           borderDash: [2, 2],
           borderWidth: 1.5,
@@ -811,7 +812,7 @@
           label: t.value('overview_range_upper'),
           data: upperBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(10, 145, 80, 0.2)',
+          backgroundColor: chartAlpha('green', 0.2),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: false,
@@ -823,7 +824,7 @@
           label: t.value('overview_normal_range'),
           data: lowerBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(10, 145, 80, 0.2)',
+          backgroundColor: chartAlpha('green', 0.2),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: '-1',
@@ -889,7 +890,7 @@
       datasets: getChartDataset(
         'readinessEstimate',
         estimates,
-        'rgb(10, 145, 80)',
+        chartColors.green,
         t.value('chart_label_readiness')
       )
     }
@@ -1046,7 +1047,7 @@
       datasets: getChartDataset(
         'sleep',
         recentWellness.map((w) => w.sleepHours),
-        'rgb(31, 111, 235)',
+        chartColors.blue,
         t.value('overview_hours')
       )
     }
@@ -1067,7 +1068,7 @@
       datasets: getChartDataset(
         'hrv',
         recentWellness.map((w) => w.hrv),
-        'rgb(124, 77, 219)',
+        chartColors.purple,
         'HRV (rMSSD)'
       )
     }
@@ -1088,7 +1089,7 @@
       datasets: getChartDataset(
         'restingHr',
         recentWellness.map((w) => w.restingHr),
-        'rgb(224, 54, 44)',
+        chartColors.red,
         t.value('overview_rhr_bpm')
       )
     }
@@ -1116,7 +1117,7 @@
       datasets: getChartDataset(
         'weight',
         weights,
-        'rgb(240, 100, 30)',
+        chartColors.orange,
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })
       )
     }
@@ -1138,8 +1139,8 @@
       type: settings.type || 'line',
       label: t.value('overview_systolic'),
       data: recentWellness.map((w) => w.systolic),
-      borderColor: 'rgb(214, 58, 138)',
-      backgroundColor: `rgba(214, 58, 138, ${settings.opacity ?? 0.22})`,
+      borderColor: chartColors.pink,
+      backgroundColor: chartAlpha('pink', settings.opacity ?? 0.22),
       tension: settings.smooth ? 0.4 : 0,
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
@@ -1152,8 +1153,8 @@
       type: settings.type || 'line',
       label: t.value('overview_diastolic'),
       data: recentWellness.map((w) => w.diastolic),
-      borderColor: 'rgb(12, 157, 176)',
-      backgroundColor: `rgba(12, 157, 176, ${settings.opacity ?? 0.22})`,
+      borderColor: chartColors.cyan,
+      backgroundColor: chartAlpha('cyan', settings.opacity ?? 0.22),
       tension: settings.smooth ? 0.4 : 0,
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,

@@ -84,7 +84,7 @@
     switch (props.mode) {
       case 'overlay':
         // High contrast, absolute positioning context usually
-        classes.push('bg-default/80', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
+        classes.push('bg-default', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
         break
       case 'minimal':
         classes.push('text-xs')

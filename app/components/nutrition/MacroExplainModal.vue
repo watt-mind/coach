@@ -18,13 +18,13 @@
               {{ t('state_analysis_title', { state: t(`history_table_${label.toLowerCase()}`) }) }}
             </h3>
           </div>
-          <div class="text-2xl font-bold" :class="macroInfo.iconColor">
+          <div class="text-2xl font-semibold" :class="macroInfo.iconColor">
             {{ Math.round(actual) }}{{ unit }}
           </div>
         </div>
 
         <!-- Target Summary -->
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs font-medium text-muted">{{ t('total_daily_target') }}</span>
             <span class="text-sm font-semibold text-highlighted"

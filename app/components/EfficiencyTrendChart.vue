@@ -6,7 +6,7 @@
 
     <div
       v-else-if="!trendData || !trendData.trends || trendData.trends.length === 0"
-      class="flex items-center justify-center h-full min-h-[300px] bg-muted/50 rounded-xl border border-dashed border-default"
+      class="flex items-center justify-center h-full min-h-[300px] bg-muted rounded-xl border border-dashed border-default"
     >
       <div class="text-center">
         <UIcon name="i-lucide-zap-off" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
@@ -19,9 +19,7 @@
     <div v-else class="h-full flex flex-col">
       <!-- Status Badge -->
       <div class="flex items-center justify-center mb-6">
-        <div
-          class="flex items-center gap-2 px-3 py-1 rounded-full bg-muted/40 border border-default"
-        >
+        <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-muted border border-default">
           <span class="text-xs font-medium text-muted">{{ t('chart_trajectory') }}</span>
           <span
             class="text-xs font-semibold capitalize"

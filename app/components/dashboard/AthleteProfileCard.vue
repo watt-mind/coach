@@ -686,7 +686,7 @@
             v-for="event in upcomingEvents"
             :key="event.id"
             :to="`/events/${event.id}`"
-            class="group flex items-center gap-3 rounded-lg p-2 hover:bg-default/70 transition-colors"
+            class="group flex items-center gap-3 rounded-lg p-2 hover:bg-default transition-colors"
           >
             <div
               class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-default border border-default text-toned shrink-0"

@@ -32,7 +32,7 @@
     <template #body>
       <div class="space-y-6">
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
         </div>
@@ -341,7 +341,7 @@
 
         <div
           v-if="activeGroupId !== 'all' && filteredAthletes.length === 0"
-          class="py-12 text-center flex flex-col items-center justify-center bg-muted/20 rounded-xl border border-default"
+          class="py-12 text-center flex flex-col items-center justify-center bg-muted rounded-xl border border-default"
         >
           <p class="text-muted text-sm font-medium">
             {{ tr('athletes_no_group', 'No athletes assigned to this group yet.') }}
@@ -557,7 +557,7 @@
           <p class="text-sm text-muted">
             {{ t('athletes_modal_share_desc') }}
           </p>
-          <div class="rounded-xl border border-dashed border-default bg-muted/50 p-4">
+          <div class="rounded-xl border border-dashed border-default bg-muted p-4">
             <p class="text-xs font-medium text-muted">
               {{ t('athletes_modal_best_for') }}
             </p>

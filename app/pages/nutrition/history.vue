@@ -62,7 +62,7 @@
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ $t({ key: 'navigation_search_nutrition_history', ns: 'common' }) }}
           </h1>
         </div>
@@ -398,7 +398,7 @@
             root: 'rounded-xl ',
             body: 'p-3'
           }"
-          class="bg-muted/50 border-dashed"
+          class="bg-muted border-dashed"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="flex items-center gap-3">
@@ -536,7 +536,7 @@
           <!-- Pagination -->
           <div
             v-if="filteredNutrition.length > itemsPerPage"
-            class="px-6 py-4 border-t border-default bg-muted/30"
+            class="px-6 py-4 border-t border-default bg-muted"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
@@ -638,6 +638,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { mobileStatCardUi } from '~/utils/mobile-surface-ui'
   import {
@@ -1103,18 +1104,18 @@
         {
           label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
-          borderColor: colorMode.value === 'dark' ? 'rgb(31, 111, 235)' : 'rgb(31, 111, 235)',
+          borderColor: colorMode.value === 'dark' ? chartColors.blue : chartColors.blue,
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(31, 111, 235, 0.1)' : 'rgba(31, 111, 235, 0.1)',
+            colorMode.value === 'dark' ? chartAlpha('blue', 0.1) : chartAlpha('blue', 0.1),
           fill: true,
           tension: 0.4
         },
         {
           label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
-          borderColor: colorMode.value === 'dark' ? 'rgb(240, 100, 30)' : 'rgb(240, 100, 30)',
+          borderColor: colorMode.value === 'dark' ? chartColors.orange : chartColors.orange,
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(240, 100, 30, 0.1)' : 'rgba(240, 100, 30, 0.1)',
+            colorMode.value === 'dark' ? chartAlpha('orange', 0.1) : chartAlpha('orange', 0.1),
           borderDash: [5, 5],
           fill: false,
           tension: 0.4
@@ -1155,14 +1156,14 @@
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
           backgroundColor: [
-            colorMode.value === 'dark' ? 'rgba(10, 145, 80, 0.8)' : 'rgba(10, 145, 80, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(31, 111, 235, 0.8)' : 'rgba(31, 111, 235, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(240, 100, 30, 0.8)' : 'rgba(240, 100, 30, 0.8)'
+            colorMode.value === 'dark' ? chartAlpha('green', 0.8) : chartAlpha('green', 0.8),
+            colorMode.value === 'dark' ? chartAlpha('blue', 0.8) : chartAlpha('blue', 0.8),
+            colorMode.value === 'dark' ? chartAlpha('orange', 0.8) : chartAlpha('orange', 0.8)
           ],
           borderColor: [
-            colorMode.value === 'dark' ? 'rgb(10, 145, 80)' : 'rgb(10, 145, 80)',
-            colorMode.value === 'dark' ? 'rgb(31, 111, 235)' : 'rgb(31, 111, 235)',
-            colorMode.value === 'dark' ? 'rgb(240, 100, 30)' : 'rgb(240, 100, 30)'
+            colorMode.value === 'dark' ? chartColors.green : chartColors.green,
+            colorMode.value === 'dark' ? chartColors.blue : chartColors.blue,
+            colorMode.value === 'dark' ? chartColors.orange : chartColors.orange
           ],
           borderWidth: 2
         }
@@ -1182,9 +1183,9 @@
         {
           label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
-          borderColor: colorMode.value === 'dark' ? 'rgb(124, 77, 219)' : 'rgb(124, 77, 219)',
+          borderColor: colorMode.value === 'dark' ? chartColors.purple : chartColors.purple,
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(124, 77, 219, 0.1)' : 'rgba(124, 77, 219, 0.1)',
+            colorMode.value === 'dark' ? chartAlpha('purple', 0.1) : chartAlpha('purple', 0.1),
           fill: true,
           tension: 0.4
         }
@@ -1205,8 +1206,8 @@
           label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(12, 157, 176, 0.8)' : 'rgba(12, 157, 176, 0.8)',
-          borderColor: colorMode.value === 'dark' ? 'rgb(12, 157, 176)' : 'rgb(12, 157, 176)',
+            colorMode.value === 'dark' ? chartAlpha('cyan', 0.8) : chartAlpha('cyan', 0.8),
+          borderColor: colorMode.value === 'dark' ? chartColors.cyan : chartColors.cyan,
           borderWidth: 2
         }
       ]

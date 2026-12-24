@@ -13,7 +13,7 @@
             <span class="text-xs font-medium text-muted mb-1">
               {{ t('metric_modal_current_value') }}
             </span>
-            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
               {{ displayValue
               }}<span v-if="displayUnit" class="text-lg ml-1 text-muted">{{ displayUnit }}</span>
             </div>
@@ -21,7 +21,7 @@
               v-if="hasComparisonStats"
               class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
             >
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_7d') }}
                 </div>
@@ -38,7 +38,7 @@
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_45d') }}
                 </div>
@@ -55,7 +55,7 @@
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_min_45d') }}
                 </div>
@@ -65,7 +65,7 @@
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_max_45d') }}
                 </div>
@@ -164,7 +164,7 @@
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-elevated/70 transition-colors"
+                class="px-4 py-3 flex items-center justify-between hover:bg-muted transition-colors"
               >
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-highlighted truncate">
@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
     convertVelocity,
@@ -387,11 +388,11 @@
   })
 
   const chartColor = computed(() => {
-    if (isPowerHrRatioMetric.value) return '#f0641e' // orange
-    if (streamKey.value === 'heartrate') return '#e0362c' // pink/red
-    if (streamKey.value === 'watts') return '#7c4ddb' // purple
-    if (streamKey.value === 'velocity') return '#1f6feb' // blue
-    return '#1f6feb'
+    if (isPowerHrRatioMetric.value) return chartColors.orange // orange
+    if (streamKey.value === 'heartrate') return chartColors.red // pink/red
+    if (streamKey.value === 'watts') return chartColors.purple // purple
+    if (streamKey.value === 'velocity') return chartColors.blue // blue
+    return chartColors.blue
   })
 
   type HistoryPoint = {

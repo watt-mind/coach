@@ -154,7 +154,7 @@
       <div class="space-y-6">
         <!-- Branding Header -->
         <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
         </div>

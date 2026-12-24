@@ -47,7 +47,7 @@
           <!-- A steady session always has exactly one block, so "1" would be a useless
                headline. Lead with the duration instead - that is the number the athlete
                actually cares about on a continuous ride. -->
-          <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+          <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
             {{ isSteadySession ? formatBlockDuration(effortCardDuration) : effortCardCount }}
           </div>
           <div v-if="!isSteadySession" class="text-xs font-medium text-muted mt-2">
@@ -63,7 +63,7 @@
           <div class="text-xs font-semibold text-warning mb-4">
             {{ t('intervals_card_peak_5min') }}
           </div>
-          <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+          <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
             {{ String(formatValue(bestEffort.value, bestEffort.metric)).split(' ')[0]
             }}<span class="text-xs ml-1 text-muted">{{
               String(formatValue(bestEffort.value, bestEffort.metric)).split(' ')[1]
@@ -80,7 +80,7 @@
             {{ t('intervals_card_recovery') }}
           </div>
           <div class="flex items-baseline gap-2">
-            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
               -{{ data.recovery.drops }}
             </div>
             <span class="text-xs font-medium text-muted">bpm / min</span>
@@ -149,7 +149,7 @@
                       ? 'bg-cyan-500/[0.02]'
                       : ''
                 "
-                class="hover:bg-elevated/50 transition-colors"
+                class="hover:bg-muted transition-colors"
               >
                 <td class="px-6 py-4 whitespace-nowrap">
                   <div
@@ -213,7 +213,7 @@
             >
               {{ peak.duration_label }}
             </div>
-            <div class="text-xl font-bold text-highlighted tracking-tight tabular-nums">
+            <div class="text-xl font-semibold text-highlighted tracking-tight tabular-nums">
               {{ formatValue(peak.value, peak.metric).split(' ')[0]
               }}<span class="text-2xs ml-1 text-muted">{{
                 formatValue(peak.value, peak.metric).split(' ')[1]
@@ -230,6 +230,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -308,18 +309,18 @@
     // Choose dataset based on detection metric
     let datasetLabel = t.value('intervals_card_power')
     let datasetData = data.value.chartData.power
-    let color = 'rgb(124, 77, 219)' // Purple
+    let color = chartColors.purple // Purple
     let unit = 'W'
 
     if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
       datasetLabel = t.value('intervals_card_hr')
       datasetData = data.value.chartData.heartrate
-      color = 'rgb(224, 54, 44)' // Red
+      color = chartColors.red // Red
       unit = 'bpm'
     } else if (metric === 'pace' || (!datasetData.length && data.value.chartData.pace.length)) {
       datasetLabel = t.value('intervals_card_pace')
       datasetData = data.value.chartData.pace
-      color = 'rgb(31, 111, 235)' // Blue
+      color = chartColors.blue // Blue
       unit = 'm/s'
     }
 
@@ -350,12 +351,12 @@
         const shading =
           interval.type === 'WORK'
             ? isDark
-              ? 'rgba(10, 145, 80, 0.1)'
-              : 'rgba(10, 145, 80, 0.2)' // Green tint
+              ? chartAlpha('green', 0.1)
+              : chartAlpha('green', 0.2) // Green tint
             : interval.type === 'STEADY'
               ? isDark
-                ? 'rgba(12, 157, 176, 0.18)'
-                : 'rgba(12, 157, 176, 0.22)' // Cyan tint - a STEADY box covers the whole
+                ? chartAlpha('cyan', 0.18)
+                : chartAlpha('cyan', 0.22) // Cyan tint - a STEADY box covers the whole
               : null // trace, so it needs enough alpha to read against the black panel
 
         if (shading) {

@@ -1,25 +1,51 @@
 # Frontend Patterns
 
-## Text, Cards and Colours in the Member Area
+## Design of the Member Area
 
-Every page behind the sign-in uses the same few styles. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves them.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public, sign-in and admin pages have their own look.
 
-| Role                   | Classes                                                 |
-| ---------------------- | ------------------------------------------------------- |
-| Page title (`h1`)      | `text-2xl font-bold tracking-tight text-highlighted`    |
-| Line under the title   | `text-sm text-muted`                                    |
-| Section title (`h2`)   | `text-lg font-semibold text-highlighted`                |
-| Card title (`h3`)      | `text-base font-semibold text-highlighted`              |
-| Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                |
-| Label above a value    | `text-xs font-medium text-muted`                        |
-| Number in a card       | `text-2xl font-bold tracking-tight`, at most `text-3xl` |
-| Dense tables, calendar | `text-2xs` (11px), the smallest size                    |
+### Where the values live
 
-- Write labels in sentence or title case in the translation file. Do not use `uppercase`, wide `tracking-*`, `italic` or `font-black`: they are hard to read when small and need more room in other languages.
+| What                                                       | File                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Colours, font, corners, shadows, the deep green menu       | `app/assets/css/main.css`                                                           |
+| Look of cards, buttons, badges, notices, page padding      | `app/app.config.ts`                                                                 |
+| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`                                                         |
+| Grid, axis and tooltip colours of charts                   | `useTheme().colors`; `app/plugins/chartjs.client.ts` sets them as Chart.js defaults |
+| Menu entries                                               | `app/utils/app-navigation.ts`                                                       |
+
+Change a value there, not in a page.
+
+### Text
+
+| Role                   | Classes                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| Page title (`h1`)      | `text-2xl font-semibold tracking-tight text-highlighted`  |
+| Section title (`h2`)   | `text-lg font-semibold text-highlighted`                  |
+| Card title (`h3`)      | `text-base font-semibold text-highlighted`                |
+| Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                  |
+| Label above a value    | `text-xs font-medium text-muted`                          |
+| Number in a card       | `text-2xl font-semibold tabular-nums`, at most `text-3xl` |
+| Dense tables, calendar | `text-2xs` (11px), the smallest size                      |
+
+- Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
+- A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
-- Use the theme colours, which switch with dark mode: `text-highlighted`, `text-default`, `text-toned`, `text-muted`, `text-dimmed` (icons), `bg-default`, `bg-muted`, `bg-elevated`, `border-default`. Do not write `text-gray-500 dark:text-gray-400`.
-- Cards are `rounded-xl` with a `border-default` border and at most `shadow-sm`. Boxes inside a card are `rounded-lg`. No glows.
-- Summary numbers at the top of a page use `<UiStatCard>`. Colour belongs to its icon and its trend, not to the card.
+- Dates go through `useFormat()`, which follows the interface language.
+
+### Surfaces
+
+- The page is tinted (`bg-canvas`), cards on it are `bg-default` with `rounded-xl border border-default`. No shadow, no gradient, no see-through surface such as `bg-default/80`: the tint would show.
+- One level of cards. Group content inside a card with space, a heading or a `border-default` line. A quiet area inside a card is `bg-muted` with `rounded-lg` and no border. Only things you can pick or drag are boxes of their own.
+- The same card on phones and on large screens. `UDashboardPanel` brings the page padding; pages add none.
+- Summary numbers use `<UiStatCard>`, with `flat` inside a card.
+
+### Colour
+
+- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`.
+- `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
+- Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
+- Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
 ## Nuxt UI Modals
 

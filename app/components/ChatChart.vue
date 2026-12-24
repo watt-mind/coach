@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { Line, Bar, Doughnut, Radar, Scatter, Bubble } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -101,25 +102,25 @@
   const chartData = computed(() => {
     // Vibrant, distinct color palette with good contrast
     const defaultColors = [
-      'rgb(31, 111, 235)', // blue
-      'rgb(224, 54, 44)', // red
-      'rgb(10, 145, 80)', // green
-      'rgb(242, 162, 12)', // amber
-      'rgb(124, 77, 219)', // purple
-      'rgb(214, 58, 138)', // pink
-      'rgb(12, 157, 176)', // sky
-      'rgb(240, 100, 30)', // orange
-      'rgb(12, 157, 176)', // teal
+      chartColors.blue, // blue
+      chartColors.red, // red
+      chartColors.green, // green
+      chartColors.amber, // amber
+      chartColors.purple, // purple
+      chartColors.pink, // pink
+      chartColors.cyan, // sky
+      chartColors.orange, // orange
+      chartColors.cyan, // teal
       'rgb(217, 70, 239)', // fuchsia
       'rgb(132, 204, 22)', // lime
-      'rgb(224, 54, 44)' // rose
+      chartColors.red // rose
     ]
 
     return {
       labels: props.chartData.labels || [],
       datasets: props.chartData.datasets.map((dataset, index) => {
         const color =
-          dataset.color || defaultColors[index % defaultColors.length] || 'rgb(31, 111, 235)'
+          dataset.color || defaultColors[index % defaultColors.length] || chartColors.blue
         const defaultBorderColor =
           props.chartData.type === 'doughnut'
             ? colorMode.value === 'dark'

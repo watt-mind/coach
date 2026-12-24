@@ -163,7 +163,7 @@
                 </UBadge>
               </div>
 
-              <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ workout.title }}
               </h1>
               <p v-if="workout.description" class="mt-2 whitespace-pre-wrap text-sm text-muted">

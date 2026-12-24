@@ -12,7 +12,7 @@
           {{ t('trial_ended_body') }}
         </p>
 
-        <div v-if="summary?.usage?.length" class="rounded-lg border border-default bg-muted/40 p-4">
+        <div v-if="summary?.usage?.length" class="rounded-lg border border-default bg-muted p-4">
           <p class="text-xs font-medium text-muted mb-2">
             {{ t('trial_ended_usage_header') }}
           </p>

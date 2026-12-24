@@ -23,7 +23,7 @@
       <div class="space-y-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
             </h1>
           </div>
@@ -89,7 +89,7 @@
                 <span class="truncate">{{ selectedTabLabel }}</span>
               </UButton>
 
-              <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default/60 pt-6">
+              <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default pt-6">
                 <TrainingPlanFolderSelector
                   :title="tl('plans_my_folders')"
                   :tree="folderTree"
@@ -167,7 +167,7 @@
 
             <div
               v-else-if="filteredPlans.length === 0"
-              class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
+              class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
             >
               <UIcon name="i-lucide-copy" class="mb-4 h-12 w-12 text-dimmed" />
               <h3 class="text-base font-semibold text-highlighted">
@@ -277,7 +277,7 @@
                   </p>
 
                   <div
-                    class="flex items-center justify-between border-t border-default/40 pt-3 text-xs font-medium text-muted"
+                    class="flex items-center justify-between border-t border-default pt-3 text-xs font-medium text-muted"
                   >
                     <div class="flex items-center gap-1.5">
                       <UIcon name="i-lucide-calendar-days" class="h-3.5 w-3.5 text-primary" />
@@ -476,7 +476,7 @@
         </div>
 
         <div v-if="selectedTab === 'my'" class="space-y-4">
-          <div v-if="isCoachingMode" class="space-y-2 border-t border-default/60 pt-4">
+          <div v-if="isCoachingMode" class="space-y-2 border-t border-default pt-4">
             <div class="text-xs font-medium text-muted">
               {{ tl('plans_library_source') }}
             </div>
@@ -499,7 +499,7 @@
             </div>
           </div>
 
-          <div class="space-y-2 border-t border-default/60 pt-4">
+          <div class="space-y-2 border-t border-default pt-4">
             <div class="text-xs font-medium text-muted">
               {{ tl('plans_folders') }}
             </div>

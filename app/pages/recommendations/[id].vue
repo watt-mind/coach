@@ -55,7 +55,7 @@
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted px-1 sm:px-0">
             {{ rec.title }}
           </h1>
 
@@ -274,7 +274,7 @@
                       class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-gray-900 bg-gray-400"
                     ></div>
 
-                    <div class="bg-muted/50 rounded-xl p-5 space-y-3">
+                    <div class="bg-muted rounded-xl p-5 space-y-3">
                       <div class="flex items-center justify-between">
                         <span class="text-xs font-mono text-muted">
                           {{ formatDate(item.date) }}

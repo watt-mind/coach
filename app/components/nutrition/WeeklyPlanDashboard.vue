@@ -89,7 +89,7 @@
       </div>
     </template>
 
-    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted/70 p-3 sm:grid-cols-4">
+    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted p-3 sm:grid-cols-4">
       <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_complete') }}
@@ -142,7 +142,7 @@
     <div class="overflow-x-auto">
       <table class="w-full border-collapse text-left">
         <thead>
-          <tr class="border-b border-default bg-muted/50">
+          <tr class="border-b border-default bg-muted">
             <th class="w-28 p-3 text-xs font-medium text-muted">
               {{ t('col_day') }}
             </th>
@@ -166,7 +166,7 @@
             :data-state="day.state"
             :data-total-carbs="day.totalCarbs"
             :data-loaded="planLoaded ? 'true' : 'false'"
-            class="cursor-pointer transition-colors hover:bg-muted/50"
+            class="cursor-pointer transition-colors hover:bg-muted"
             @click="
               () => {
                 void openDayDrawer(day)

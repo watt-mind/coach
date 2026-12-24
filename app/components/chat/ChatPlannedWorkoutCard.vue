@@ -613,7 +613,7 @@
 <template>
   <div
     v-if="shouldRenderCard"
-    class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden"
+    class="my-3 rounded-lg border border-default bg-muted overflow-hidden"
   >
     <button
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"

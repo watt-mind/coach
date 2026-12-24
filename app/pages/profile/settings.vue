@@ -62,7 +62,7 @@
                 <div
                   v-for="i in 7"
                   :key="i"
-                  class="h-48 w-full bg-muted/50 rounded-xl border border-default animate-pulse"
+                  class="h-48 w-full bg-muted rounded-xl border border-default animate-pulse"
                 />
               </div>
             </UCard>

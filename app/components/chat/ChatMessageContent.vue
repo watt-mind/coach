@@ -261,7 +261,7 @@
           :href="part.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="block overflow-hidden rounded-xl border border-default bg-default/60 transition hover:opacity-95"
+          class="block overflow-hidden rounded-xl border border-default bg-default transition hover:opacity-95"
         >
           <img
             :src="part.url"
@@ -270,10 +270,7 @@
           />
         </a>
 
-        <div
-          v-else-if="isAudioFile(part)"
-          class="rounded-xl border border-default bg-default/70 p-3"
-        >
+        <div v-else-if="isAudioFile(part)" class="rounded-xl border border-default bg-default p-3">
           <audio controls preload="metadata" class="w-full">
             <source :src="part.url" :type="part.mediaType" />
           </audio>
@@ -281,7 +278,7 @@
 
         <div
           v-else-if="isVideoFile(part)"
-          class="overflow-hidden rounded-xl border border-default bg-default/70"
+          class="overflow-hidden rounded-xl border border-default bg-default"
         >
           <video controls preload="metadata" class="aspect-video w-full bg-black object-cover">
             <source :src="part.url" :type="part.mediaType" />

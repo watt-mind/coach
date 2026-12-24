@@ -16,7 +16,7 @@
         <div class="grid grid-cols-3 gap-4 pt-4 border-b border-default pb-4">
           <div class="text-center">
             <div class="text-xs text-muted mb-1">{{ t('week_zones_duration') }}</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ formatTime(weekData.totalDuration) }}
             </div>
             <div class="text-xs text-muted">
@@ -25,7 +25,7 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-muted mb-1">{{ t('week_zones_distance') }}</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ distanceText(weekData.totalDistance) }}
             </div>
             <div class="text-xs text-muted">
@@ -34,7 +34,7 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-muted mb-1">TSS</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ Math.round(weekData.totalTSS) }}
             </div>
             <div class="text-xs text-muted">

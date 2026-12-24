@@ -51,7 +51,7 @@
             />
           </div>
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.variabilityIndex.toFixed(3) }}
         </div>
         <p class="text-xs text-muted font-medium mt-2">
@@ -104,7 +104,7 @@
             />
           </div>
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.efficiencyFactor.toFixed(2) }}
         </div>
         <p class="text-xs text-muted font-medium mt-2">
@@ -158,7 +158,7 @@
             />
           </div>
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.decoupling.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
         </div>
         <p class="text-xs text-muted font-medium mt-2">
@@ -199,7 +199,7 @@
             class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
           />
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.powerHrRatio.toFixed(2) }}
         </div>
         <p class="text-xs text-muted font-medium mt-2">
@@ -240,7 +240,7 @@
             class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
           />
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.polarizationIndex.toFixed(2) }}
         </div>
         <p class="text-xs text-muted font-medium mt-2">
@@ -294,7 +294,7 @@
             />
           </div>
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.lrBalance.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
         </div>
         <p class="text-xs text-muted font-medium mt-2">

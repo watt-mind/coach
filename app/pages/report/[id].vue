@@ -52,7 +52,9 @@
           <!-- Header -->
           <div class="mb-6 px-1 sm:px-0">
             <div class="mb-4">
-              <h2 class="text-2xl font-bold tracking-tight text-highlighted">{{ reportTitle }}</h2>
+              <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{ reportTitle }}
+              </h2>
               <UiGarminCredit />
               <!--
                 Document metadata line: the date range the report covers, then the report's
@@ -607,7 +609,7 @@
                   v-if="report.analysisJson.metrics_summary.total_duration_minutes"
                   class="text-center"
                 >
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -616,7 +618,7 @@
                 </div>
 
                 <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -625,7 +627,7 @@
                 </div>
 
                 <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -634,7 +636,7 @@
                 </div>
 
                 <div v-if="report.analysisJson.metrics_summary.avg_heart_rate" class="text-center">
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -646,7 +648,7 @@
                   v-if="report.analysisJson.metrics_summary.total_distance_km"
                   class="text-center"
                 >
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{
                       formatDistance(report.analysisJson.metrics_summary.total_distance_km * 1000)
                     }}

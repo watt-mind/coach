@@ -108,7 +108,7 @@
           </p>
         </div>
 
-        <div class="rounded-xl border border-default bg-muted/80 p-3">
+        <div class="rounded-xl border border-default bg-muted p-3">
           <div class="text-xs font-medium text-muted">
             {{ t('daily_total') }}
           </div>
@@ -131,7 +131,7 @@
 
       <div class="hidden sm:block overflow-x-auto border border-default rounded-xl bg-default">
         <table class="min-w-full divide-y divide-default">
-          <thead class="bg-muted/50">
+          <thead class="bg-muted">
             <tr>
               <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('col_time') }}
@@ -156,7 +156,7 @@
               v-for="window in day.windows"
               :id="`window-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
               :key="`${window.dateKey}-${window.type}-${window.startTime}`"
-              class="group hover:bg-muted/30 transition-colors"
+              class="group hover:bg-muted transition-colors"
             >
               <td class="px-4 py-4 whitespace-nowrap">
                 <span class="text-xs font-semibold text-highlighted">{{
@@ -257,7 +257,7 @@
                 />
               </td>
             </tr>
-            <tr class="bg-muted/80">
+            <tr class="bg-muted">
               <td class="px-4 py-3 text-xs font-medium text-muted" colspan="2">
                 {{ t('daily_total') }}
               </td>

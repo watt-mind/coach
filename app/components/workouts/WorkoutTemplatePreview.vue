@@ -17,13 +17,10 @@
     </div>
 
     <!-- Unified Template Header (Architect Style) -->
-    <section
-      v-else-if="template"
-      class="rounded-xl border border-default/80 bg-default/95 p-5 sm:p-6"
-    >
+    <section v-else-if="template" class="rounded-xl border border-default bg-default p-5 sm:p-6">
       <!-- Top Row: Title & Stats -->
       <div
-        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default/60"
+        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default"
       >
         <div class="min-w-0 space-y-2">
           <h2 class="text-lg font-semibold text-highlighted truncate">
@@ -63,7 +60,7 @@
               </div>
             </div>
 
-            <div class="h-6 w-px bg-default/60" />
+            <div class="h-6 w-px bg-default" />
 
             <!-- Stress -->
             <div v-if="template.tss" class="flex items-center gap-6">
@@ -78,7 +75,7 @@
               </div>
             </div>
 
-            <div v-if="template.tss" class="h-6 w-px bg-default/60" />
+            <div v-if="template.tss" class="h-6 w-px bg-default" />
 
             <!-- Usage -->
             <div class="flex items-center gap-6">
@@ -130,11 +127,8 @@
         @adjust="$emit('adjust')"
       />
 
-      <div
-        v-else
-        class="rounded-xl border border-dashed border-default/80 bg-muted/10 p-12 text-center"
-      >
-        <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted/20 mb-4">
+      <div v-else class="rounded-xl border border-dashed border-default bg-muted p-12 text-center">
+        <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
           <UIcon name="i-lucide-chart-column" class="w-6 h-6 text-muted" />
         </div>
         <h3 class="text-base font-semibold text-highlighted mb-1">

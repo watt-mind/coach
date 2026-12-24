@@ -1,6 +1,6 @@
 <template>
   <div
-    class="group/workout relative rounded-xl border bg-default p-3 transition-colors hover:bg-muted/10"
+    class="group/workout relative rounded-xl border bg-default p-3 transition-colors hover:bg-muted"
     :class="workoutCardTone(workout)"
   >
     <button
@@ -43,13 +43,13 @@
     <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
       <div
         class="flex h-8 w-8 items-center justify-center rounded-xl"
-        :class="isNote ? 'bg-warning/10 text-amber-300' : 'bg-muted/40 text-primary'"
+        :class="isNote ? 'bg-warning/10 text-amber-300' : 'bg-muted text-primary'"
       >
         <UIcon :name="cardIcon" class="h-4 w-4" />
       </div>
 
       <div
-        class="flex items-center gap-0.5 rounded-lg bg-default/95 backdrop-blur-sm opacity-100 transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100"
+        class="flex items-center gap-0.5 rounded-lg bg-default backdrop-blur-sm opacity-100 transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100"
       >
         <UButton
           color="neutral"

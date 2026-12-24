@@ -20,7 +20,7 @@
         <!-- 1. Header & Utility Bar -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_coaching', ns: 'common' }) }}
             </h1>
           </div>

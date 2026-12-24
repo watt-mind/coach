@@ -274,7 +274,7 @@
                     mode="minimal"
                   />
                 </div>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight text-highlighted lg:text-3xl">
+                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted lg:text-3xl">
                   {{ workout.title }}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -610,7 +610,7 @@
                         {{ t('level_up_old') }}
                       </div>
                       <div
-                        class="text-2xl font-bold text-muted line-through decoration-neutral-300 dark:decoration-gray-600"
+                        class="text-2xl font-semibold text-muted line-through decoration-neutral-300 dark:decoration-gray-600"
                       >
                         {{ detection.oldValue
                         }}<span class="text-xs ml-0.5">{{ detection.unit.trim() }}</span>
@@ -633,7 +633,9 @@
                       <div class="text-xs font-semibold text-primary mb-1">
                         {{ t('level_up_new') }}
                       </div>
-                      <div class="text-3xl font-bold text-highlighted flex items-baseline gap-1">
+                      <div
+                        class="text-3xl font-semibold text-highlighted flex items-baseline gap-1"
+                      >
                         {{ detection.newValue }}
                         <span class="text-sm font-semibold text-muted">{{
                           detection.unit.trim()
@@ -1311,7 +1313,7 @@
               <div
                 v-for="metric in availableMetrics"
                 :key="metric.key"
-                class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted/50 px-2 -mx-2 transition-colors"
+                class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted px-2 -mx-2 transition-colors"
                 @click="
                   () => {
                     void handleOpenMetric({
@@ -1444,7 +1446,7 @@
                       :key="group.key"
                       class="overflow-hidden"
                     >
-                      <div class="px-4 py-3 bg-muted/70 border-b border-default">
+                      <div class="px-4 py-3 bg-muted border-b border-default">
                         <h4 class="text-sm font-semibold text-highlighted">
                           {{ group.label }}
                         </h4>
@@ -2103,6 +2105,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
@@ -3585,28 +3588,28 @@
         color: '#6b7280',
         unit: userStore.distanceUnitLabel
       },
-      velocity: { label: velocityLabel, color: '#1f6feb', unit: velocityUnit },
-      heartrate: { label: t.value('detail_heart_rate'), color: '#e0362c', unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: '#f2a20c', unit: 'rpm' },
-      watts: { label: t.value('metrics_avg_power'), color: '#7c4ddb', unit: 'W' },
+      velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
+      heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: 'bpm' },
+      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: 'rpm' },
+      watts: { label: t.value('metrics_avg_power'), color: chartColors.purple, unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
-        color: '#0a9150',
+        color: chartColors.green,
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
       },
-      latlng: { label: 'GPS', color: '#4f5fe0', unit: '' },
-      grade: { label: t.value('detail_grade'), color: '#0c9db0', unit: '%' },
+      latlng: { label: 'GPS', color: chartColors.indigo, unit: '' },
+      grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
       moving: { label: t.value('detail_moving'), color: '#9ca3af', unit: '' },
-      torque: { label: t.value('detail_torque'), color: '#f0641e', unit: 'N-m' },
+      torque: { label: t.value('detail_torque'), color: chartColors.orange, unit: 'N-m' },
       temp: {
         label: t.value('metrics_temp'),
-        color: '#0c9db0',
+        color: chartColors.cyan,
         unit: userStore.temperatureUnitLabel
       },
-      respiration: { label: t.value('detail_respiration'), color: '#d63a8a', unit: 'brpm' },
+      respiration: { label: t.value('detail_respiration'), color: chartColors.pink, unit: 'brpm' },
       hrv: { label: 'HRV', color: '#84cc16', unit: 'ms' },
       leftRightBalance: { label: t.value('detail_fact_group_lr'), color: '#d946ef', unit: '%' },
-      targetPower: { label: t.value('detail_target_power'), color: '#0a9150', unit: 'W' }
+      targetPower: { label: t.value('detail_target_power'), color: chartColors.green, unit: 'W' }
     }
 
     const streamKeys = Object.keys(streamMetadata)

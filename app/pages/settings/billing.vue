@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { format } from 'date-fns'
   import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
@@ -479,7 +480,14 @@
     if (prefersReducedMotion.value) return
     celebrationPlayed.value = true
 
-    const colors = ['#1f6feb', '#0a9150', '#f2a20c', '#e0362c', '#7c4ddb', '#0c9db0']
+    const colors = [
+      chartColors.blue,
+      chartColors.green,
+      chartColors.amber,
+      chartColors.red,
+      chartColors.purple,
+      chartColors.cyan
+    ]
     confettiPieces.value = Array.from({ length: 42 }, (_, index) => ({
       id: index,
       left: index % 2 === 0 ? Math.random() * 26 : 74 + Math.random() * 26,
@@ -506,7 +514,7 @@
     <header v-if="isPremium || showSuccessMessage" class="px-1 sm:px-0">
       <div class="flex items-center justify-between">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('billing_header') }}
           </h1>
           <p class="text-sm text-muted">
@@ -768,7 +776,7 @@
                 class="size-5 shrink-0 text-muted"
               />
               <div>
-                <div class="text-xl font-bold">
+                <div class="text-xl font-semibold">
                   {{
                     t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
                   }}

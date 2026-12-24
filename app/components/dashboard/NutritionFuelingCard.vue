@@ -838,7 +838,7 @@
   const tankColorClass = computed(() => {
     if (tankPercentage.value > 70) return 'text-success'
     if (tankPercentage.value > 30) return 'text-warning'
-    return 'text-error font-bold animate-pulse'
+    return 'text-error font-semibold animate-pulse'
   })
 
   const tankBarClass = computed(() => {

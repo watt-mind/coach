@@ -4,7 +4,7 @@
   >
     <!-- Summary Column Placeholder -->
     <div
-      class="bg-muted/50 p-2 flex flex-col items-center justify-center text-xs text-muted font-medium space-y-1"
+      class="bg-muted p-2 flex flex-col items-center justify-center text-xs text-muted font-medium space-y-1"
     >
       <div>{{ t('metabolic_title') }}</div>
       <div class="flex flex-col gap-1 items-start scale-75 origin-left">
@@ -76,7 +76,7 @@
       <!-- Loading State -->
       <div
         v-if="props.loading"
-        class="absolute inset-0 flex items-center justify-center bg-default/80 z-10"
+        class="absolute inset-0 flex items-center justify-center bg-default z-10"
       >
         <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin text-dimmed" />
       </div>

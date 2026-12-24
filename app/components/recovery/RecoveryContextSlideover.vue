@@ -2,7 +2,7 @@
   <USlideover v-model:open="isOpen" side="right" :ui="{ content: 'sm:max-w-2xl' }">
     <template #content>
       <div class="flex h-full flex-col bg-default">
-        <div class="border-b border-default bg-muted/80 px-5 py-5">
+        <div class="border-b border-default bg-muted px-5 py-5">
           <div class="flex items-start justify-between gap-4">
             <div class="max-w-xl">
               <div class="flex items-center gap-2">
@@ -68,7 +68,7 @@
 
           <template v-else-if="isJourneyEvent || createMode">
             <div class="space-y-6">
-              <div class="rounded-xl border border-dashed border-default bg-muted/70 px-4 py-4">
+              <div class="rounded-xl border border-dashed border-default bg-muted px-4 py-4">
                 <p class="text-sm leading-relaxed text-default">
                   {{ t('recovery_context_log_prompt') }}
                 </p>
@@ -259,7 +259,7 @@
           </template>
         </div>
 
-        <div class="border-t border-default bg-default/90 px-5 py-4 backdrop-blur">
+        <div class="border-t border-default bg-default px-5 py-4 backdrop-blur">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex gap-2">
               <UButton color="neutral" variant="outline" to="/fitness">

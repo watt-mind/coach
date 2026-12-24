@@ -56,7 +56,7 @@
           <span class="text-sm font-medium tabular-nums text-muted">{{ progressPercent }}%</span>
         </div>
 
-        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-default/80">
+        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-default">
           <div
             class="h-full rounded-full bg-info transition-all duration-300"
             :style="{ width: `${Math.min(progressPercent, 100)}%` }"
@@ -144,7 +144,7 @@
 
       <div
         class="mt-3 h-1.5 overflow-hidden rounded-full"
-        :class="embeddedPlain ? 'bg-elevated' : 'bg-default/80'"
+        :class="embeddedPlain ? 'bg-elevated' : 'bg-default'"
       >
         <div
           class="h-full rounded-full bg-info transition-all duration-300"

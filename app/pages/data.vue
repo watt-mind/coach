@@ -110,7 +110,7 @@
         <!-- Page Header -->
         <div class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ tr('data_page_title', 'Data Management') }}
             </h1>
             <p class="mt-1 text-sm text-muted">
@@ -140,7 +140,7 @@
 
           <div class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
             <div class="text-center">
-              <div class="text-3xl font-bold text-highlighted">
+              <div class="text-3xl font-semibold text-highlighted">
                 {{ dataSummary.workouts }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -149,7 +149,7 @@
             </div>
 
             <div class="text-center">
-              <div class="text-3xl font-bold text-highlighted">
+              <div class="text-3xl font-semibold text-highlighted">
                 {{ dataSummary.wellness }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -158,7 +158,7 @@
             </div>
 
             <div class="text-center">
-              <div class="text-3xl font-bold text-highlighted">
+              <div class="text-3xl font-semibold text-highlighted">
                 {{ dataSummary.plannedWorkouts }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -167,7 +167,7 @@
             </div>
 
             <div class="text-center">
-              <div class="text-3xl font-bold text-highlighted">
+              <div class="text-3xl font-semibold text-highlighted">
                 {{ dataSummary.nutrition }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -294,7 +294,7 @@
             </table>
           </div>
 
-          <div v-if="fitnessTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted/30">
+          <div v-if="fitnessTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
@@ -403,7 +403,7 @@
           <!-- Planned Workouts Pagination -->
           <div
             v-if="plannedWorkoutsTotalItems > 0"
-            class="px-6 py-4 border-t border-default bg-muted/30"
+            class="px-6 py-4 border-t border-default bg-muted"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
@@ -673,7 +673,7 @@
           </div>
 
           <!-- Workouts Pagination -->
-          <div v-if="workoutsTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted/30">
+          <div v-if="workoutsTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
@@ -845,7 +845,7 @@
           </div>
 
           <!-- Nutrition Pagination -->
-          <div v-if="nutritionTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted/30">
+          <div v-if="nutritionTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{

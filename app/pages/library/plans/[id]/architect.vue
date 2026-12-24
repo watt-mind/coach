@@ -131,10 +131,10 @@
 
             <div v-else class="space-y-6 pb-32">
               <!-- Unified Header & Analytics Section -->
-              <section class="rounded-xl border border-default/80 bg-default/95 px-4 py-5 sm:p-6">
+              <section class="rounded-xl border border-default bg-default px-4 py-5 sm:p-6">
                 <!-- Top Row: Title & Stats -->
                 <div
-                  class="flex flex-col gap-5 border-b border-default/60 pb-5 lg:flex-row lg:items-start lg:justify-between"
+                  class="flex flex-col gap-5 border-b border-default pb-5 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div class="min-w-0 space-y-1.5">
                     <h2 class="text-lg font-semibold text-highlighted sm:truncate">
@@ -165,7 +165,7 @@
                         :key="`desktop-${metric.label}`"
                         class="flex items-center gap-5"
                       >
-                        <div v-if="i > 0" class="h-6 w-px bg-default/60" />
+                        <div v-if="i > 0" class="h-6 w-px bg-default" />
                         <div class="min-w-0">
                           <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
@@ -182,7 +182,7 @@
                     >
                       <!-- Chart metric toggle -->
                       <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted/30 p-1 sm:w-auto"
+                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
                           :color="chartMetric === 'tss' ? 'primary' : 'neutral'"
@@ -210,11 +210,11 @@
                         >
                       </div>
 
-                      <div class="mx-1 hidden h-6 w-px bg-default/60 sm:block" />
+                      <div class="mx-1 hidden h-6 w-px bg-default sm:block" />
 
                       <!-- View switcher -->
                       <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted/30 p-1 sm:w-auto"
+                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
                           :color="viewMode === 'board' ? 'primary' : 'neutral'"
@@ -283,7 +283,7 @@
                   />
 
                   <!-- Selected Week Summary Card -->
-                  <div class="rounded-xl border border-default/70 bg-muted/10 px-4 py-5 sm:p-5">
+                  <div class="rounded-xl border border-default bg-muted px-4 py-5 sm:p-5">
                     <div v-if="selectedWeekAnalytics" class="h-full flex flex-col">
                       <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
@@ -291,7 +291,7 @@
                             {{ t('architect_selected_week') }}
                           </div>
                           <div
-                            class="mt-2 text-xl font-bold tracking-tight text-highlighted line-clamp-2"
+                            class="mt-2 text-xl font-semibold tracking-tight text-highlighted line-clamp-2"
                           >
                             {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
                           </div>
@@ -460,7 +460,7 @@
           </section>
 
           <!-- Strategy & Methodology Section -->
-          <section class="space-y-4 pt-4 border-t border-default/60">
+          <section class="space-y-4 pt-4 border-t border-default">
             <div class="text-xs font-medium text-muted">
               {{ t('architect_methodology') }}
             </div>
@@ -488,7 +488,7 @@
           />
         </div>
 
-        <div class="p-6 border-t border-default/60 bg-muted/5 flex justify-end gap-3">
+        <div class="p-6 border-t border-default bg-muted flex justify-end gap-3">
           <UButton
             color="neutral"
             variant="ghost"
@@ -584,7 +584,7 @@
     <template #body>
       <div v-if="editingWorkout" class="space-y-6">
         <div
-          class="flex items-start gap-3 rounded-xl border border-default/70 bg-muted/15 px-4 py-4 sm:p-4"
+          class="flex items-start gap-3 rounded-xl border border-default bg-muted px-4 py-4 sm:p-4"
           :class="isEditingNote ? ' bg-warning/10' : ''"
         >
           <div
@@ -605,7 +605,7 @@
 
         <div
           v-if="isEditingNote"
-          class="space-y-4 rounded-xl border border-default/70 bg-default/70 px-4 py-4 sm:bg-default sm:p-4"
+          class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
         >
           <UFormField :label="t('architect_field_title')" :help="t('architect_title_help')">
             <UInput
@@ -625,7 +625,7 @@
 
         <div v-else class="space-y-5">
           <section
-            class="space-y-4 rounded-xl border border-default/70 bg-default/70 px-4 py-4 sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_identity') }}
@@ -650,7 +650,7 @@
           </section>
 
           <section
-            class="space-y-4 rounded-xl border border-default/70 bg-default/70 px-4 py-4 sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_metadata') }}
@@ -669,7 +669,7 @@
           </section>
 
           <section
-            class="space-y-4 rounded-xl border border-default/70 bg-default/70 px-4 py-4 sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_load') }}

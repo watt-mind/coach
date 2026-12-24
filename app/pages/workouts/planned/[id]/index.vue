@@ -285,7 +285,7 @@
 
             <div class="mb-6">
               <div class="min-w-0">
-                <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                   {{ workout.title }}
                 </h1>
                 <div class="flex flex-wrap items-center gap-2 mt-2">
@@ -465,7 +465,7 @@
               </div>
 
               <div class="flex items-baseline gap-1 mb-2">
-                <span class="text-3xl font-bold text-highlighted tracking-tight">{{
+                <span class="text-3xl font-semibold text-highlighted tracking-tight">{{
                   kpi.actual
                 }}</span>
                 <span v-if="kpi.unit" class="text-xs font-medium text-muted">{{ kpi.unit }}</span>

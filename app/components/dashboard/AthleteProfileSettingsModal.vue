@@ -35,9 +35,7 @@
               {{ t('athlete_profile_sections') }}
             </h4>
             <div class="overflow-hidden">
-              <div
-                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-              >
+              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
                   <UIcon name="i-tabler-droplet" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
@@ -51,9 +49,7 @@
                 </div>
                 <USwitch v-model="settings.hydration.enabled" />
               </div>
-              <div
-                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-              >
+              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
                   <UIcon name="i-lucide-calendar-days" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
@@ -87,7 +83,7 @@
               >
                 <template #item="{ element: metric }">
                   <div
-                    class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                    class="flex items-center justify-between p-3 hover:bg-muted transition-colors"
                   >
                     <div class="flex items-center gap-3">
                       <UIcon

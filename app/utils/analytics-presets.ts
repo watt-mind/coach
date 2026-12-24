@@ -1,3 +1,4 @@
+import { chartColors } from '~/utils/chart-colors'
 export type AnalyticsPresetCategory =
   | 'performance'
   | 'recovery'
@@ -142,7 +143,7 @@ function targetLine(
   id: string,
   label: string,
   value: number,
-  color = '#0a9150',
+  color = chartColors.green,
   description?: string
 ): AnalyticsOverlayOption {
   return {
@@ -159,7 +160,7 @@ function thresholdLine(
   id: string,
   label: string,
   value: number,
-  color = '#f2a20c',
+  color = chartColors.amber,
   description?: string
 ): AnalyticsOverlayOption {
   return {
@@ -575,7 +576,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     availableOverlays: [
       rolling7d,
       previousPeriod,
-      targetLine('sleep-target', '8h Target', 8, '#1f6feb', 'Reference sleep goal.')
+      targetLine('sleep-target', '8h Target', 8, chartColors.blue, 'Reference sleep goal.')
     ]
   }),
   queryPreset({
@@ -636,8 +637,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
       'This is a monitoring chart rather than a training-performance chart, so threshold references matter more than small day-to-day changes.',
     defaultOverlays: ['bp-systolic-threshold', 'bp-diastolic-threshold'],
     availableOverlays: [
-      thresholdLine('bp-systolic-threshold', 'Systolic Ref', 120, '#e0362c'),
-      thresholdLine('bp-diastolic-threshold', 'Diastolic Ref', 80, '#f0641e')
+      thresholdLine('bp-systolic-threshold', 'Systolic Ref', 120, chartColors.red),
+      thresholdLine('bp-diastolic-threshold', 'Diastolic Ref', 80, chartColors.orange)
     ]
   }),
   endpointPreset({
@@ -770,8 +771,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     defaultOverlays: ['acwr-sweet-spot'],
     availableOverlays: [
       baselineBand,
-      thresholdLine('acwr-sweet-spot', 'Sweet Spot (1.3)', 1.3, '#0a9150'),
-      thresholdLine('acwr-danger-zone', 'Danger Zone (1.5)', 1.5, '#e0362c')
+      thresholdLine('acwr-sweet-spot', 'Sweet Spot (1.3)', 1.3, chartColors.green),
+      thresholdLine('acwr-danger-zone', 'Danger Zone (1.5)', 1.5, chartColors.red)
     ]
   }),
   endpointPreset({
@@ -905,7 +906,13 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
       'Adherence should be read against a target line so you can tell acceptable execution apart from a real compliance issue.',
     defaultOverlays: ['adherence-target'],
     availableOverlays: [
-      targetLine('adherence-target', '85% Target', 85, '#0a9150', 'Target adherence threshold.')
+      targetLine(
+        'adherence-target',
+        '85% Target',
+        85,
+        chartColors.green,
+        'Target adherence threshold.'
+      )
     ]
   }),
   endpointPreset({
@@ -1210,7 +1217,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     defaultOverlays: ['sleep-target'],
     availableOverlays: [
       rolling7d,
-      targetLine('sleep-target', '8h Target', 8, '#1f6feb', 'Reference sleep goal.')
+      targetLine('sleep-target', '8h Target', 8, chartColors.blue, 'Reference sleep goal.')
     ]
   }),
   queryPreset({

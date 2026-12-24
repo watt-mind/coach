@@ -26,7 +26,7 @@
       class="border rounded-lg divide-y border-default dark:divide-gray-800 overflow-hidden bg-default"
     >
       <!-- Header -->
-      <div class="grid grid-cols-12 gap-2 bg-muted/50 p-2 text-xs font-medium text-muted">
+      <div class="grid grid-cols-12 gap-2 bg-muted p-2 text-xs font-medium text-muted">
         <div class="col-span-5 pl-1">{{ t('zones_header_name') }}</div>
         <div class="col-span-3">{{ t('zones_header_min', { unit: displayUnits || units }) }}</div>
         <div class="col-span-3">{{ t('zones_header_max', { unit: displayUnits || units }) }}</div>
@@ -44,7 +44,7 @@
       >
         <template #item="{ element: zone, index }">
           <div
-            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted/30 transition-colors"
+            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted transition-colors"
           >
             <div class="col-span-5 flex items-center gap-2">
               <UIcon

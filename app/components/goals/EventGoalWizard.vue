@@ -209,7 +209,7 @@
 
       <div class="space-y-6">
         <!-- Primary Information Group -->
-        <div class="p-4 bg-muted/50 rounded-xl border border-default space-y-6">
+        <div class="p-4 bg-muted rounded-xl border border-default space-y-6">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
@@ -404,7 +404,7 @@
             <div
               v-for="event in selectedEvents"
               :key="event.id"
-              class="p-4 bg-muted/50 hover:bg-elevated/80 rounded-xl border border-default relative overflow-hidden cursor-pointer transition-colors group/event"
+              class="p-4 bg-muted hover:bg-muted rounded-xl border border-default relative overflow-hidden cursor-pointer transition-colors group/event"
               @click="
                 () => {
                   void openEventUrl(event.id)
@@ -460,7 +460,7 @@
         </template>
 
         <!-- Description Group -->
-        <div class="p-4 bg-muted/50 rounded-xl border border-default">
+        <div class="p-4 bg-muted rounded-xl border border-default">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">

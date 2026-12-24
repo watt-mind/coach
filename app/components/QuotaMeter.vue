@@ -5,7 +5,7 @@
     :class="
       isExhausted
         ? 'border-warning/25 bg-warning/10 text-warning'
-        : 'border-default bg-muted/50 text-default'
+        : 'border-default bg-muted text-default'
     "
   >
     <div class="flex flex-wrap items-center justify-between gap-2">

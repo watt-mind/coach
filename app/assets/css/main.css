@@ -51,6 +51,18 @@
   --color-green-900: #0a5331;
   --color-green-950: #052e16;
 
+  /* Colours of data (charts, zones, sports). Keep in step with app/utils/chart-colors.ts. */
+  --color-data-green: #0a9150;
+  --color-data-blue: #1f6feb;
+  --color-data-amber: #f2a20c;
+  --color-data-orange: #f0641e;
+  --color-data-red: #e0362c;
+  --color-data-purple: #7c4ddb;
+  --color-data-pink: #d63a8a;
+  --color-data-cyan: #0c9db0;
+  --color-data-indigo: #4f5fe0;
+  --color-data-gray: #8b938e;
+
   /* Same greys as the Nuxt UI neutral (zinc). Tailwind's own grey is blue and clashed in dark mode. */
   --color-gray-50: oklch(98.5% 0 0);
   --color-gray-100: oklch(96.7% 0.001 286.375);
@@ -104,7 +116,7 @@
   --ui-text-toned: var(--ui-color-neutral-300);
   --ui-text: var(--ui-color-neutral-200);
   --ui-text-highlighted: white;
-  --ui-bg-muted: var(--ui-color-neutral-800);
+  --ui-bg-muted: #202023;
   --ui-bg-elevated: var(--ui-color-neutral-800);
   --ui-bg-accented: var(--ui-color-neutral-700);
   --ui-primary: var(--ui-color-primary-400);

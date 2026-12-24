@@ -354,7 +354,7 @@
           </section>
         </div>
 
-        <div class="flex justify-between items-center p-6 border-t border-default bg-muted/50">
+        <div class="flex justify-between items-center p-6 border-t border-default bg-muted">
           <UButton
             :label="t('editor_delete')"
             color="error"
