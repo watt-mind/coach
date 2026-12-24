@@ -74,9 +74,7 @@
           />
 
           <FitnessHrvRhrDualChart
-            v-if="
-              loading || (periodWellness.length > 0 && chartSettings.hrvRhrDual?.visible !== false)
-            "
+            v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
             :wellness-data="periodWellness"
             :wellness-events="wellnessEvents"
             :loading="loading"
@@ -365,7 +363,13 @@
     return merged
   })
 
-  const hrvSettings = computed(() => chartSettings.value.hrvRhrDual ?? {})
+  const hrvSettings = computed(
+    () => userStore.user?.dashboardSettings?.fitnessCharts?.hrvRhrDual ?? {}
+  )
+  watch(
+    () => hrvSettings.value.baselineDays,
+    () => void fetchWellness()
+  )
 
   function openChartSettings(key: string, title: string) {
     activeMetricSettings.value = { key, title }

@@ -77,8 +77,8 @@ describe('ImpersonationBanner (CW-638)', () => {
   })
 
   it.each([
-    [false, 'bottom-4'],
-    [true, 'bottom-20']
+    [false, 'bottom-[calc(1rem+var(--tab-bar,0px))]'],
+    [true, 'bottom-[calc(5rem+var(--tab-bar,0px))]']
   ])('with impersonation %s the act-as banner sits at %s', async (impersonating, position) => {
     if (impersonating) cookies['auth.impersonation_meta'] = meta
     const store = useCoachingStore()
@@ -89,6 +89,8 @@ describe('ImpersonationBanner (CW-638)', () => {
     const impersonation = await mountSuspended(ImpersonationBanner, { global: { stubs } })
 
     expect(coaching.get('[role="status"]').classes()).toContain(position)
-    expect(impersonation.find('.bottom-4').exists()).toBe(impersonating)
+    expect(impersonation.html().includes('bottom-[calc(1rem+var(--tab-bar,0px))]')).toBe(
+      impersonating
+    )
   })
 })

@@ -447,6 +447,15 @@
           <ClientOnly>
             <div class="flex items-center gap-2">
               <UButton
+                to="/analytics"
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-chart-bar-bold"
+                :label="$t({ key: 'navigation_analytics', ns: 'common' })"
+                size="sm"
+                class="hidden font-semibold sm:flex"
+              />
+              <UButton
                 v-if="selectedWidget"
                 color="neutral"
                 variant="outline"
