@@ -55,7 +55,7 @@ export interface SiteResult {
   blocked: Set<string>
 }
 
-const PAGES = ['/', '/login', '/pricing']
+const PAGES = ['/', '/login', '/pricing', '/documentation/athletes/getting-started']
 const PRIVATE = ['/api/profile', '/api/workouts', '/api/wellness', '/api/admin/users']
 
 /** What a visitor without an account gets. */

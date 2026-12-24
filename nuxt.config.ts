@@ -235,6 +235,10 @@ export default defineNuxtConfig({
     '@vue-email/nuxt'
   ],
 
+  // Filled from the build at the first request. The production container runs without root, and
+  // `/tmp` is a folder it can write to; the default is the app folder, which it can't.
+  content: { database: { type: 'sqlite', filename: '/tmp/coach-watts-content.sqlite' } },
+
   // Always ship the real nuxt-gtag client plugin. Docker/CI builds do not have
   // NUXT_PUBLIC_GTAG_ID at build time; Dokploy injects it at runtime. Gating
   // `enabled` on the build-time env installed mocks forever and killed tracking.
