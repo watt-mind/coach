@@ -1,5 +1,12 @@
 import { prisma } from './db'
 
+/** What the event type of an app's webhook log rows ends with. App names are not unique. */
+export const oauthWebhookAppSuffix = (appId: string) => `:${appId}`
+
+/** The worker reads the app name from the second part, so the id comes last. */
+export const oauthWebhookEventType = (app: { id: string; name: string }) =>
+  `oauth:${app.name}${oauthWebhookAppSuffix(app.id)}`
+
 export async function logWebhookRequest(data: {
   provider: string
   eventType?: string

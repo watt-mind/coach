@@ -2,6 +2,32 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { oauthRepository } from '../../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../../utils/coaching'
 import { prisma } from '../../../../utils/db'
+import { oauthWebhookAppSuffix } from '../../../../utils/webhook-logger'
+
+const REDACTED = '[REDACTED]'
+
+// Every other header may carry a signature, token, cookie or address, so its value is hidden.
+const VISIBLE_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-encoding',
+  'content-length',
+  'content-type',
+  'date',
+  'user-agent'
+])
+
+/** Keeps the names, and the values of the visible ones only. */
+function redactValues(values: unknown, visible?: Set<string>) {
+  if (!values || typeof values !== 'object') return null
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      visible?.has(name.toLowerCase()) ? value : REDACTED
+    ])
+  )
+}
 
 defineRouteMeta({
   openAPI: {
@@ -66,11 +92,12 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Fetch recent logs for this app
-  // Provider is stored as `oauth:${app.name}`
+  // Fetch recent logs for this app. Rows from before the event type held the app id are left
+  // out, because they only have the name, which another app can share.
   const logs = await prisma.webhookLog.findMany({
     where: {
-      provider: `oauth:${app.name}`
+      provider: 'oauth-generic',
+      eventType: { startsWith: 'oauth:', endsWith: oauthWebhookAppSuffix(app.id) }
     },
     orderBy: {
       createdAt: 'desc'
@@ -78,5 +105,10 @@ export default defineEventHandler(async (event) => {
     take: 50
   })
 
-  return logs
+  return logs.map((log) => ({
+    ...log,
+    headers: redactValues(log.headers, VISIBLE_HEADERS),
+    // Apps choose their own query parameters, and the webhook secret can be one of them.
+    query: redactValues(log.query)
+  }))
 })
