@@ -29,7 +29,7 @@
     "title": "Benvenuto nel futuro dell'allenamento",
     "validation_hint": "Per continuare devi selezionare entrambe le caselle di consenso obbligatorie."
   },
-  "step_import_data_desc": "Coach Watts sta importando la tua cronologia recente",
+  "step_import_data_desc": "I tuoi allenamenti e dati di recupero recenti",
   "step_import_data_title": "Importa i dati di allenamento",
   "google_signup_title": "Collega i tuoi dati di allenamento",
   "google_signup_desc": "Importa allenamenti e recupero da Garmin, Strava, Wahoo, Polar, Intervals.icu e altri. Per iniziare basta un servizio.",

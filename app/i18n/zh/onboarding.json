@@ -29,7 +29,7 @@
     "title": "欢迎来到训练的未来",
     "validation_hint": "必须勾选两个必选同意框才能继续。"
   },
-  "step_import_data_desc": "Coach Watts 正在导入你近期的历史记录",
+  "step_import_data_desc": "你近期的训练和恢复数据",
   "step_import_data_title": "导入训练数据",
   "google_signup_title": "连接你的训练数据",
   "google_signup_desc": "从 Garmin、Strava、Wahoo、Polar、Intervals.icu 等服务导入你的训练和恢复数据。先连接一个就能开始。",

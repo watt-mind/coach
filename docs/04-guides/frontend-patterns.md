@@ -41,7 +41,7 @@ Change a value there, not in a page.
 - Everything after that goes into `<UiFold title summary>`. The summary holds the result, so that it can be read without opening. `open="desktop"` opens it where there is room; the content is built on first opening.
 - A number that appears twice on a page, such as a headline and the end of its chart, comes from one source.
 - Plain words and sentence case. Explain a method or a formula behind an info button, not in the page.
-- Phones have a tab bar (`LayoutBottomNav`) with the five main entries. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
+- Below 1024 px, where the side menu is folded away, phones and tablets have a tab bar (`LayoutBottomNav`) with the five main entries. The round chat button (`AiQuickCapture`) only shows from 1280 px, where it does not cover the cards. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
 
 ### Surfaces
 
