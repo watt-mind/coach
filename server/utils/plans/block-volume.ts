@@ -30,6 +30,8 @@ export interface GeneratedBlockWeek {
 export interface WeekVolumeTarget {
   weekNumber: number
   volumeTargetMinutes: number | null
+  /** When set, the week's summed TSS is checked against it as well. */
+  tssTarget?: number | null
   isRecovery?: boolean
   /** UTC days (0=Sun..6=Sat) that can actually receive workouts. When set, workouts on other days are ignored (they are dropped at insert time anyway). */
   allowedDaysOfWeek?: number[]
@@ -37,7 +39,7 @@ export interface WeekVolumeTarget {
 
 export interface BlockVolumeViolation {
   weekNumber: number
-  kind: 'over_volume' | 'invalid_duration'
+  kind: 'over_volume' | 'over_tss' | 'invalid_duration'
   message: string
 }
 
@@ -45,6 +47,11 @@ export interface BlockVolumeViolation {
 export const VOLUME_TOLERANCE = 1.2
 /** When clamping, scale down to target * CLAMP_RATIO. */
 export const CLAMP_RATIO = 1.1
+/**
+ * Week targets assume a fixed TSS per hour, so an intense week may well exceed its TSS target
+ * within its volume. Only a load far beyond the target is rejected, and scaled to this limit.
+ */
+export const TSS_TOLERANCE = 1.5
 export const MIN_WORKOUT_MINUTES = 15
 export const MAX_WORKOUT_MINUTES = 420
 
@@ -68,6 +75,12 @@ export function weekScheduledMinutes(week: GeneratedBlockWeek, target: WeekVolum
     .reduce((sum, w) => sum + (w.durationMinutes || 0), 0)
 }
 
+export function weekScheduledTss(week: GeneratedBlockWeek, target: WeekVolumeTarget): number {
+  return (week.workouts || [])
+    .filter((w) => countsForWeek(w, target))
+    .reduce((sum, w) => sum + (w.tssEstimate || 0), 0)
+}
+
 export function validateGeneratedBlockWeeks(
   weeks: GeneratedBlockWeek[],
   targets: WeekVolumeTarget[]
@@ -88,6 +101,15 @@ export function validateGeneratedBlockWeeks(
           message: `Week ${week.weekNumber}: "${workout.title || workout.type}" has an implausible duration of ${minutes} minutes (must be ${MIN_WORKOUT_MINUTES}-${MAX_WORKOUT_MINUTES} for a non-Rest session).`
         })
       }
+    }
+
+    const scheduledTss = weekScheduledTss(week, target)
+    if (target.tssTarget && scheduledTss > target.tssTarget * TSS_TOLERANCE) {
+      violations.push({
+        weekNumber: week.weekNumber,
+        kind: 'over_tss',
+        message: `Week ${week.weekNumber}: the workouts add up to ${Math.round(scheduledTss)} TSS but the target is ${target.tssTarget} TSS. Lower the intensity or duration to come close to the target.`
+      })
     }
 
     if (!target.volumeTargetMinutes || target.volumeTargetMinutes <= 0) continue
@@ -143,30 +165,36 @@ export function clampGeneratedBlockWeeks(
       return w
     })
 
+    const scaleWorkouts = (factor: number) => {
+      workouts = workouts.map((w) => {
+        if (!countsForWeek(w, target)) return w
+        const minutes = w.durationMinutes || 0
+        const scaledMinutes = Math.max(MIN_WORKOUT_MINUTES, Math.round((minutes * factor) / 5) * 5)
+        const scaled: GeneratedBlockWorkout = { ...w, durationMinutes: scaledMinutes }
+        if (typeof w.tssEstimate === 'number') {
+          scaled.tssEstimate = Math.round(w.tssEstimate * factor)
+        }
+        return scaled
+      })
+    }
+
     if (target.volumeTargetMinutes && target.volumeTargetMinutes > 0) {
-      const scheduled = workouts
-        .filter((w) => countsForWeek(w, target))
-        .reduce((sum, w) => sum + (w.durationMinutes || 0), 0)
+      const scheduled = weekScheduledMinutes({ ...week, workouts }, target)
 
       if (scheduled > target.volumeTargetMinutes * VOLUME_TOLERANCE) {
-        const factor = (target.volumeTargetMinutes * CLAMP_RATIO) / scheduled
-        workouts = workouts.map((w) => {
-          if (!countsForWeek(w, target)) return w
-          const minutes = w.durationMinutes || 0
-          const scaledMinutes = Math.max(
-            MIN_WORKOUT_MINUTES,
-            Math.round((minutes * factor) / 5) * 5
-          )
-          const scaled: GeneratedBlockWorkout = { ...w, durationMinutes: scaledMinutes }
-          if (typeof w.tssEstimate === 'number') {
-            scaled.tssEstimate = Math.round(w.tssEstimate * factor)
-          }
-          return scaled
-        })
+        scaleWorkouts((target.volumeTargetMinutes * CLAMP_RATIO) / scheduled)
         adjustments.push(
           `Week ${week.weekNumber}: scaled ${scheduled}min down to ~${Math.round(target.volumeTargetMinutes * CLAMP_RATIO)}min (target ${target.volumeTargetMinutes}min)`
         )
       }
+    }
+
+    const scheduledTss = weekScheduledTss({ ...week, workouts }, target)
+    if (target.tssTarget && scheduledTss > target.tssTarget * TSS_TOLERANCE) {
+      scaleWorkouts((target.tssTarget * TSS_TOLERANCE) / scheduledTss)
+      adjustments.push(
+        `Week ${week.weekNumber}: scaled ${Math.round(scheduledTss)} TSS down to ~${Math.round(target.tssTarget * TSS_TOLERANCE)} TSS (target ${target.tssTarget} TSS)`
+      )
     }
 
     return { ...week, workouts }

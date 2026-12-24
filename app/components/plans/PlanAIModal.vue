@@ -131,9 +131,8 @@
           limit: 50
         }
       })
-      // Only show future/incomplete workouts? Or all?
-      // The goal is to anchor future plans.
-      workouts.value = data
+      // Completed workouts are never replaced, so there is nothing to choose for them.
+      workouts.value = data.filter((workout) => !workout.completed)
       // Select all by default? No, user might want to replace them.
       // But if they are "Anchors", maybe select Independent ones by default?
       // Let's leave unchecked by default for explicit opt-in.

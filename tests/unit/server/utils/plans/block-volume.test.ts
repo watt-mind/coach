@@ -163,6 +163,28 @@ describe('clampGeneratedBlockWeeks', () => {
   })
 })
 
+describe('TSS target', () => {
+  const weeks: GeneratedBlockWeek[] = [
+    { weekNumber: 1, workouts: [ride(1, 100, 200), ride(2, 100, 200)] }
+  ]
+
+  it('is not checked when the week has none', () => {
+    expect(validateGeneratedBlockWeeks(weeks, [target(1, 200)])).toEqual([])
+  })
+
+  it('accepts an intense week but rejects and scales one far over it', () => {
+    expect(validateGeneratedBlockWeeks(weeks, [target(1, 200, { tssTarget: 300 })])).toEqual([])
+
+    const low = [target(1, 200, { tssTarget: 200 })]
+    expect(validateGeneratedBlockWeeks(weeks, low).map((v) => v.kind)).toEqual(['over_tss'])
+    const { weeks: clamped } = clampGeneratedBlockWeeks(weeks, low)
+    expect(clamped[0]!.workouts!.map((w) => [w.durationMinutes, w.tssEstimate])).toEqual([
+      [75, 150],
+      [75, 150]
+    ])
+  })
+})
+
 describe('formatViolationsFeedback', () => {
   it('produces a corrective instruction listing each violation', () => {
     const weeks: GeneratedBlockWeek[] = [{ weekNumber: 1, workouts: [ride(1, 400), ride(2, 400)] }]
