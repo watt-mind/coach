@@ -146,9 +146,7 @@
                 <div>
                   <div class="font-semibold">{{ plan.goal?.title || t('index_unnamed_plan') }}</div>
                   <div class="text-xs text-muted mt-1">
-                    {{
-                      t('index_created', { date: new Date(plan.createdAt).toLocaleDateString() })
-                    }}
+                    {{ t('index_created', { date: formatDate(plan.createdAt) }) }}
                     •
                     <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>

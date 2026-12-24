@@ -338,12 +338,13 @@
 
   defineEmits(['update:currentPage', 'navigate', 'create', 'edit', 'delete'])
 
-  const { getUserLocalDate, timezone } = useFormat()
+  const { getUserLocalDate } = useFormat()
   const { t } = useTranslate('events')
   const { formatLocalizedDate } = useLocalizedDate()
 
+  // Event dates are calendar days at UTC midnight.
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
-    formatLocalizedDate(date, { ...options, timeZone: timezone.value })
+    formatLocalizedDate(date, { ...options, timeZone: 'UTC' })
 
   const itemsPerPage = 20
 

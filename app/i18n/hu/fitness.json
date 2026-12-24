@@ -335,11 +335,11 @@
   "detail_resting_hr": "Nyugalmi pulzus",
   "detail_respiration_rate": "Légzésszám",
   "detail_retry_hint": "A legutóbbi elemzés nem fejeződött be. Újra elindíthatod.",
-  "detail_run_hint": "Erre a napra még nem készült MI-elemzés. Indítsd el az elemzést a részletekért.",
+  "detail_run_hint": "Erre a napra még nem készült AI-elemzés. Indítsd el az elemzést a részletekért.",
   "detail_raw_data": "Nyers adatok (JSON)",
   "detail_vs_baseline": "{value} az alaphoz képest",
   "detail_vitals_title": "Pulzus és életjelek",
-  "detail_ai_title": "MI wellness-elemzés",
+  "detail_ai_title": "AI wellness-elemzés",
   "detail_analyze": "Wellness elemzése",
   "detail_analyzing": "Wellness-adatok elemzése...",
   "detail_analysis_failed_heading": "Sikertelen elemzés",
@@ -393,7 +393,7 @@
   "detail_toast_ready_title": "Az elemzés elkészült",
   "detail_toast_ready_description": "A wellness-elemzés elkészült",
   "detail_toast_started_title": "Elemzés elindítva",
-  "detail_toast_started_description": "A MI elemzi a wellness-adataidat...",
+  "detail_toast_started_description": "A AI elemzi a wellness-adataidat...",
   "detail_toast_start_failed": "Nem sikerült elindítani az elemzést",
   "detail_weight": "Testsúly"
 }

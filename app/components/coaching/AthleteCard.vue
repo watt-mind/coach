@@ -374,7 +374,8 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { formatRelative: formatRelativeTime } = useCoachingRelativeTime()
 
-  const formatDate = (date: string) => formatLocalizedDate(date, { month: 'short', day: 'numeric' })
+  const formatDate = (date: string) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   // Chart Logic
   const chartData = computed(() => {

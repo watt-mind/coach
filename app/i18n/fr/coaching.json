@@ -519,7 +519,7 @@
   "athlete_card_next_session": "Prochaine séance",
   "athlete_card_private": "Profil privé",
   "athlete_card_connect_hint": "Connectez-vous avec son code d'invitation pour coacher cet athlète",
-  "athlete_card_days_to": "J-{count} AVANT {title}",
+  "athlete_card_days_to": "J-{count} : {title}",
   "athlete_card_not_yours": "Pas votre athlète",
   "athlete_card_analyze": "Analyser l'athlète",
   "athlete_card_ask_ai": "Demander à l'IA sur l'athlète",

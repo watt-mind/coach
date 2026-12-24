@@ -104,7 +104,7 @@
   "profile_nutrition_title": "Táplálkozási megfelelőség",
   "profile_recovery_title": "Regenerációs kapacitás",
   "profile_sync": "Szinkronizálás: {date}",
-  "toast_generation_started_desc": "Az MI elemzéseket készít minden mérőszámhoz. Ez igénybe vehet néhány percet.",
+  "toast_generation_started_desc": "Az AI elemzéseket készít minden mérőszámhoz. Ez igénybe vehet néhány percet.",
   "toast_generation_started_title": "Elemzések generálása megkezdődött",
   "toast_generation_failed_title": "A generálás sikertelen",
   "toast_insights_ready_desc": "A teljesítményelemzések elkészültek.",
