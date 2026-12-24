@@ -37,6 +37,17 @@ export async function logWebhookRequest(data: {
   }
 }
 
+function finishedFields(status: string, detail?: string) {
+  return {
+    status,
+    ...(status === 'FAILED'
+      ? { error: detail, message: null }
+      : // Also clears the error of an earlier attempt that a retry has since recovered from.
+        { error: null, message: detail ?? null }),
+    processedAt: new Date()
+  }
+}
+
 /** `detail` is stored in `error` for a FAILED row and in `message` for any other status. */
 export async function updateWebhookStatus(id: string, status: string, detail?: string) {
   if (!id) return
@@ -44,14 +55,19 @@ export async function updateWebhookStatus(id: string, status: string, detail?: s
   try {
     await prisma.webhookLog.update({
       where: { id },
-      data: {
-        status,
-        ...(status === 'FAILED'
-          ? { error: detail, message: null }
-          : // Also clears the error of an earlier attempt that a retry has since recovered from.
-            { error: null, message: detail ?? null }),
-        processedAt: new Date()
-      }
+      data: finishedFields(status, detail)
+    })
+  } catch (err) {
+    console.error('Failed to update webhook log:', err)
+  }
+}
+
+/** Like `updateWebhookStatus`, but leaves a row alone that is no longer QUEUED. */
+export async function finishQueuedWebhook(id: string, status: string, detail?: string) {
+  try {
+    await prisma.webhookLog.updateMany({
+      where: { id, status: 'QUEUED' },
+      data: finishedFields(status, detail)
     })
   } catch (err) {
     console.error('Failed to update webhook log:', err)

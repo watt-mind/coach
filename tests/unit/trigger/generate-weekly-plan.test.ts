@@ -977,6 +977,23 @@ describe('generateWeeklyPlan task', () => {
         expect(planCalls[1]![0]).toContain('- Wednesday has no long ride.')
       })
 
+      it('logs neither the instructions nor the prompt', async () => {
+        const { logger } = await import('@trigger.dev/sdk/v3')
+        await generateWith(compliantDays, () => ({
+          violations: ['Wednesday has no long ride.'],
+          setsLoad: false
+        }))
+
+        const logged = JSON.stringify([
+          vi.mocked(logger.log).mock.calls,
+          vi.mocked(logger.warn).mock.calls
+        ])
+        expect(logged).toContain('instructionViolationCount')
+        expect(logged).not.toContain('long ride')
+        expect(logged).not.toContain('Long ride')
+        expect(logged).not.toContain('USER INSTRUCTIONS')
+      })
+
       it('keeps a load the athlete asked for although it is over the budget', async () => {
         const longDays = [day('2026-03-16', 270), day('2026-03-18', 270)]
         const { planCalls } = await generateWith(longDays, () => ({

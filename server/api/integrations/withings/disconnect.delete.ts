@@ -50,17 +50,20 @@ export default defineEventHandler(async (event) => {
     }
 
     // Delete the integration
-    await prisma.integration.delete({
-      where: {
-        userId_provider: {
-          userId: user.id,
-          provider: 'withings'
-        }
-      }
+    const { count } = await prisma.integration.deleteMany({
+      where: { userId: user.id, provider: 'withings' }
     })
 
+    if (count === 0) {
+      throw createError({
+        statusCode: 404,
+        message: 'Withings integration not found'
+      })
+    }
+
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Failed to disconnect Withings:', error)
     throw createError({
       statusCode: 500,

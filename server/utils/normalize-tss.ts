@@ -292,7 +292,7 @@ export async function normalizeTSS(
         const dropPercent = Math.max(0, (altitude - 1500) / 100)
         effectiveFtp = Math.round(ftp * (1 - dropPercent / 100))
 
-        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${ftp} -> ${effectiveFtp}W`)
+        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP for altitude`)
       }
 
       const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
@@ -413,14 +413,14 @@ export async function backfillTSSForWorkouts(
       processed++
       if (result.tss !== null) {
         normalized++
-        console.log(`✓ ${workout.title}: TSS=${result.tss} (${result.source})`)
+        console.log(`✓ ${workout.id}: TSS=${result.tss} (${result.source})`)
       } else {
         failed++
-        console.log(`✗ ${workout.title}: No TSS available`)
+        console.log(`✗ ${workout.id}: No TSS available`)
       }
     } catch (error) {
       failed++
-      console.error(`✗ ${workout.title}: ${error}`)
+      console.error(`✗ ${workout.id}: ${error}`)
     }
   }
 

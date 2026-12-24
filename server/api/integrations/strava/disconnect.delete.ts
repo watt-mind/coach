@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
       message: 'Strava disconnected successfully'
     }
   } catch (error: any) {
-    if (error?.statusCode === 502) throw error
+    if (error?.statusCode) throw error
     console.error('Failed to disconnect Strava:', error)
     throw createError({
       statusCode: 500,

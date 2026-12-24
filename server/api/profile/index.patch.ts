@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   if (!result.success) {
     console.warn('[PATCH /api/profile] Validation failed:', {
       userId: user.id,
-      errors: result.error.issues
+      errors: result.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code }))
     })
     throw createError({
       statusCode: 400,

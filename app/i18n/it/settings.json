@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "{count, plural, one {Rimosso # allenamento pianificato futuro.} other {Rimossi # allenamenti pianificati futuri.}}",
   "danger_toast_future_failed": "Impossibile cancellare gli allenamenti futuri.",
   "danger_toast_past_cleared_desc": "{count, plural, one {Rimosso # allenamento pianificato passato.} other {Rimossi # allenamenti pianificati passati.}}",
+  "danger_toast_removal_pending": "Alcuni verranno rimossi da Intervals.icu a breve.",
   "danger_toast_past_failed": "Impossibile cancellare gli allenamenti passati.",
   "danger_toast_orphaned_cleared_title": "Allenamenti orfani cancellati",
   "danger_toast_orphaned_cleared_desc": "Allenamenti pianificati orfani rimossi: {local} locali e {remote} remoti.",

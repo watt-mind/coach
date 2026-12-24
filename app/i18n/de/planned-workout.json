@@ -219,6 +219,7 @@
   "detail_note_imported": "Importiertes Workout: Generiere oder passe es lokal neu an, wenn Coach Watts es nach deiner aktuellen Zielvorgabe und deinen Sporteinstellungen neu aufbauen soll.",
   "detail_toast_deleted": "Workout gelöscht",
   "detail_toast_deleted_desc": "Das geplante Workout wurde entfernt.",
+  "toast_removal_pending_desc": "Aus Coach Watts entfernt. Die Entfernung aus Intervals.icu folgt in Kürze.",
   "detail_toast_delete_failed": "Löschen fehlgeschlagen",
   "detail_toast_delete_failed_desc": "Workout konnte nicht gelöscht werden",
   "detail_toast_published": "Veröffentlicht",

@@ -3,9 +3,11 @@ import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
 } from '../../../utils/intervals'
+import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -37,20 +39,24 @@ export default defineEventHandler(async (event) => {
         gt: today
       },
       managedBy: 'COACH_WATTS'
-    }
+    },
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
+
+  let pendingCount = 0
 
   if (localWorkouts.length > 0 && integration) {
     // Process remote deletions for local records
     await Promise.allSettled(
       localWorkouts.map(async (workout) => {
-        // Only delete from Intervals if it looks like a valid Intervals ID (numeric)
-        // Ignore local AI-generated IDs (ai-gen-...) or UUIDs
-        if (workout.externalId && /^\d+$/.test(workout.externalId)) {
+        const eventId = getPublishedEventId(workout)
+        if (eventId) {
           try {
-            await deleteIntervalsPlannedWorkout(integration, workout.externalId)
+            await deleteIntervalsPlannedWorkout(integration, eventId)
           } catch (error) {
-            console.error(`Failed to delete Intervals workout ${workout.externalId}:`, error)
+            console.error(`Failed to delete Intervals workout ${eventId}:`, error)
+            await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
+            pendingCount++
           }
         }
       })
@@ -98,6 +104,8 @@ export default defineEventHandler(async (event) => {
               remoteDeleteCount++
             } catch (err) {
               console.error(`Failed to delete remote orphan ${e.id}`, err)
+              await queuePlannedWorkoutRemoval(userId, String(e.id), String(e.id), err)
+              pendingCount++
             }
           })
         )
@@ -123,6 +131,7 @@ export default defineEventHandler(async (event) => {
     success: true,
     count: localDeleteResult.count,
     localCount: localDeleteResult.count,
-    remoteOrphanCount: remoteDeleteCount
+    remoteOrphanCount: remoteDeleteCount,
+    pendingCount
   }
 })

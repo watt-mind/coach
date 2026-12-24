@@ -311,7 +311,9 @@ export async function runGenerateRecommendations(
   const checkinsContext = checkinHistory || 'None'
 
   if (checkinHistory) {
-    logger.log('Check-ins Context for Recommendations Prompt', { checkinHistory })
+    logger.log('Check-ins Context for Recommendations Prompt', {
+      checkinChars: checkinHistory.length
+    })
   }
 
   const goalsContext =

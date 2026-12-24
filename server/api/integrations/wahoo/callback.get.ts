@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { fetchWahooUser } from '../../../utils/wahoo'
+import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
 defineRouteMeta({
   openAPI: {
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
 
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text()
-      console.error('[Wahoo] Token exchange failed:', errorText)
+      console.error('[Wahoo] Token exchange failed:', excerptUpstreamBody(errorText))
       throw new Error('Failed to exchange authorization code')
     }
 

@@ -243,9 +243,7 @@ export const ingestYazioTask = task({
                     product_brand: productDetails?.brand || null,
                     product_nutrients: productDetails?.nutrients || null
                   }
-                  logger.log(
-                    `[${date}] → "${enriched.product_name}"${enriched.product_brand ? ` (${enriched.product_brand})` : ''}`
-                  )
+                  logger.log(`[${date}] → product ${item.product_id} resolved`)
                   return enriched
                 } catch (error) {
                   logger.error(`[${date}] ✗ Failed to fetch product ${item.product_id}:`, {
@@ -263,11 +261,7 @@ export const ingestYazioTask = task({
 
           // Log simple products (already have names)
           if (items?.simple_products && items.simple_products.length > 0) {
-            items.simple_products.forEach((item, index) => {
-              logger.log(
-                `[${date}] Simple product ${index + 1}/${items.simple_products.length}: "${item.name}" (AI-generated)`
-              )
-            })
+            logger.log(`[${date}] ${items.simple_products.length} simple products (AI-generated)`)
           }
 
           // Normalize data with enriched items
@@ -282,10 +276,6 @@ export const ingestYazioTask = task({
 
           // Log what we're about to save
           logger.log(`[${date}] 💾 Saving to database...`)
-          logger.log(`[${date}]    Calories: ${nutrition.calories}/${nutrition.caloriesGoal}`)
-          logger.log(`[${date}]    Protein: ${nutrition.protein?.toFixed(1)}g`)
-          logger.log(`[${date}]    Carbs: ${nutrition.carbs?.toFixed(1)}g`)
-          logger.log(`[${date}]    Fat: ${nutrition.fat?.toFixed(1)}g`)
 
           const existingNutrition = await nutritionRepository.getByDate(userId, nutrition.date)
           const canonicalExisting = existingNutrition

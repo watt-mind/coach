@@ -80,7 +80,7 @@ export default defineEventHandler(async (event) => {
     const tokenData = await tokenResponse.json()
 
     if (tokenData.status !== 0) {
-      console.error('Withings token exchange failed:', tokenData)
+      console.error('Withings token exchange failed:', { status: tokenData.status })
       throw new Error(`Failed to exchange authorization code: Status ${tokenData.status}`)
     }
 

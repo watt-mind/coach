@@ -75,7 +75,7 @@ if [[ -d "$WT" ]]; then
   fi
 else
   info "no worktree at $WT (already removed?)"
-  git -C "$REPO" worktree prune
+  with_git_lock git -C "$REPO" worktree prune
 fi
 
 if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$" 2>/dev/null)" ] && db_exists "$DB"; then
