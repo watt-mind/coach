@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { renderSafeMarkdown } from '../../../../app/utils/publicRichText'
+import { renderSafeInlineMarkdown, renderSafeMarkdown } from '../../../../app/utils/publicRichText'
+
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
 
 describe('publicRichText', () => {
   it('renders markdown images with safe attributes', () => {
@@ -22,5 +25,69 @@ describe('publicRichText', () => {
 
     expect(html).not.toContain('<script>')
     expect(html).toContain('<strong>Bold</strong>')
+  })
+
+  it.each([
+    '<b>text</b>',
+    'before <i class="x">text</i> after',
+    '> <b>text</b>',
+    '**<b>text</b>**',
+    '| a |\n|---|\n| <b>text</b> |',
+    '[<b>text</b>](https://example.com)',
+    'a <pre> <b class="x">text',
+    '- a <code> <b class="x" text',
+    '# a <kbd> <b text'
+  ])('keeps typed tags as text: %s', (note) => {
+    const body = parse(renderSafeMarkdown(note))
+
+    expect(body.querySelector('b, i, pre, code, kbd')).toBeNull()
+    expect(body.textContent).toContain('<')
+  })
+
+  it.each([renderSafeMarkdown, renderSafeInlineMarkdown])(
+    'writes only the attributes of the image and the link',
+    (render) => {
+      const text = '![a](https://a%22b=c//x "t") [l](https://a%22b=c//x "Tom\'s & co")'
+      const body = parse(render(text))
+
+      for (const element of body.querySelectorAll('img, a')) {
+        expect(['alt', 'decoding', 'href', 'loading', 'rel', 'src', 'title']).toEqual(
+          expect.arrayContaining(element.getAttributeNames())
+        )
+      }
+    }
+  )
+
+  it.each([
+    '[see <ftp://example.com/a> here](https://example.com)',
+    '[see <https://example.com> here](ftp://example.com/a)',
+    '[![a](https://example.com/a.png)](ftp://example.com/a)'
+  ])('checks the address of every link in %s', (text) => {
+    for (const link of parse(renderSafeMarkdown(text)).querySelectorAll('a')) {
+      expect(link.getAttribute('href')).toBe('https://example.com/')
+    }
+  })
+
+  it('keeps the Markdown of notes', () => {
+    const body = parse(
+      renderSafeMarkdown(
+        '# Title\n\n> quote & more\n\n1. one\n\n`a < b`\n\n[link](https://example.com/?a=1&b=2 "Tom\'s & co") [mail](mailto:a@example.com) [other](ftp://example.com)'
+      )
+    )
+
+    expect(body.querySelector('h1')?.textContent).toBe('Title')
+    expect(body.querySelector('blockquote p')?.textContent).toBe('quote & more')
+    expect(body.querySelector('ol li')?.textContent).toBe('one')
+    expect(body.querySelector('code')?.textContent).toBe('a < b')
+    const [link, mail, ...others] = body.querySelectorAll('a')
+    expect(link?.getAttribute('href')).toBe('https://example.com/?a=1&b=2')
+    expect(link?.getAttribute('title')).toBe("Tom's & co")
+    expect(mail?.getAttribute('href')).toBe('mailto:a@example.com')
+    expect(others).toHaveLength(0)
+  })
+
+  it('shows a text that is nested too deep as it was typed', () => {
+    expect(renderSafeMarkdown(null)).toBe('')
+    expect(renderSafeMarkdown('>'.repeat(20_000))).toContain('&gt;&gt;')
   })
 })
