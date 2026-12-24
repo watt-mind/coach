@@ -16,9 +16,9 @@ No ticket statuses, comments, or product code were changed as part of this inves
 - Dominant theme: sync and ingestion failures
   - Rough bucket count: 27 of 50
 - Repeat reporters:
-  - `dzmitrysuravets@gmail.com`: 11 tickets
-  - `ralf.gieske@googlemail.com`: 11 tickets
-  - `sylvain.deroch@gmail.com`: 5 tickets
+  - Athlete A: 11 tickets
+  - Athlete C: 11 tickets
+  - Athlete F: 5 tickets
 
 ## Executive Summary
 
@@ -36,15 +36,15 @@ This is the largest cluster and the highest leverage area to address first.
 
 Representative tickets:
 
-- `05c440b8-416c-4352-b750-1eb77061a90a` `HIGHEST PRIORITY: Bridge Sync Failure (Intervals -> AI) - Ralf Gieske`
-- `ba28a661-3f38-4db5-bb95-54adcb01807a` `Sync-Fehler: Keine Daten-Updates seit 10.05.2026 (Ralf Gieske)`
-- `8ce1eb5f-b665-463b-a75a-57b23057efd8` `Workout-Synchronisation verzögert/funktioniert nicht (User: Ralf)`
-- `343d3dc4-2230-4ed6-84ba-2b26f9bd6637` `Data Sync Issue - Workouts missing for Ralf Gieske`
+- `05c440b8-416c-4352-b750-1eb77061a90a` `HIGHEST PRIORITY: Bridge Sync Failure (Intervals -> AI) - Athlete C`
+- `ba28a661-3f38-4db5-bb95-54adcb01807a` `Sync-Fehler: Keine Daten-Updates seit 10.05.2026 (Athlete C)`
+- `8ce1eb5f-b665-463b-a75a-57b23057efd8` `Workout-Synchronisation verzögert/funktioniert nicht (User: Athlete C)`
+- `343d3dc4-2230-4ed6-84ba-2b26f9bd6637` `Data Sync Issue - Workouts missing for Athlete C`
 - `f2925038-7525-4e73-8140-f314c7a95c44` `Sync issue: Workouts from Intervals.icu not appearing`
-- `71d6b51a-9fa8-4af1-8823-2a07975df6ca` `CRITICAL: Persistent 2-Week Data Sync Failure (Ralf Gieske)`
+- `71d6b51a-9fa8-4af1-8823-2a07975df6ca` `CRITICAL: Persistent 2-Week Data Sync Failure (Athlete C)`
 - `698b9bf5-2a86-4c7a-944a-d88fbdd83e18` `Datenstream`
 - `d94f8241-8439-45c8-8b94-03a518bf2259` `Synchronisationsfehler Intervals.icu ab Anfang Mai`
-- `afe90d13-aad1-484b-bdd9-c06b84cb5744` `Dashboard TSS and Workout Sync Issues - Ralf Gieske`
+- `afe90d13-aad1-484b-bdd9-c06b84cb5744` `Dashboard TSS and Workout Sync Issues - Athlete C`
 - `4076711c-d3e5-40fa-823b-f5b6f02081e8` `Intervals.icu sync failure reported by user`
 - `3087f54b-59ff-4f58-9945-97d194cfd3b0` `Intervals.icu Sync Issue - 2026-05-15 9:19 PM`
 - `f56f33f6-e8fd-46b0-a587-8c1b75861354` `Intervals.icu Sync Issue - Workout not loading`
@@ -63,7 +63,7 @@ Assessment:
 - This cluster likely contains both:
   - one broad ingestion reliability incident
   - several narrower source-specific bugs
-- The Ralf and Dzmitry tickets are clearly repetitive enough to consolidate.
+- The Athlete C and Athlete A tickets are clearly repetitive enough to consolidate.
 - Some tickets may be symptoms rather than separate causes, for example:
   - missing workouts
   - delayed activity rendering
@@ -136,7 +136,7 @@ Assessment:
 
 These are the clearest places to consolidate without much ambiguity.
 
-### Ralf Gieske sync incident cluster
+### Athlete C sync incident cluster
 
 Use `05c440b8-416c-4352-b750-1eb77061a90a` as the canonical incident unless a newer master ticket is preferred.
 
@@ -157,7 +157,7 @@ Notes:
 - `fcc8048a` may be downstream UI fallout rather than the same root cause.
 - Keep it linked to the incident, but validate before formally setting `DUPLICATE`.
 
-### Dzmitry sync and activity cluster
+### Athlete A sync and activity cluster
 
 No single perfect master exists yet, but `4076711c-d3e5-40fa-823b-f5b6f02081e8` or `3087f54b-59ff-4f58-9945-97d194cfd3b0` are good candidates.
 
@@ -197,8 +197,8 @@ Notes:
 
 ### Priority 1
 
-- Canonical sync incident for Ralf
-- Canonical sync incident for Dzmitry
+- Canonical sync incident for Athlete C
+- Canonical sync incident for Athlete A
 - General sync failures affecting additional users:
   - `221c609f-ae1c-4020-b4cc-d61d059d39e9`
   - `fd7c42ec-19f1-4a15-bde9-4ffd223af28d`
@@ -221,8 +221,8 @@ Notes:
 
 ### 1. Consolidate the queue
 
-- Pick one master incident ticket for Ralf sync issues.
-- Pick one master incident ticket for Dzmitry sync issues.
+- Pick one master incident ticket for Athlete C sync issues.
+- Pick one master incident ticket for Athlete A sync issues.
 - Mark obvious same-incident repeats as `DUPLICATE` only after adding a note linking them to the master.
 - For ambiguous tickets, add internal notes and keep them open until verified.
 
@@ -260,8 +260,8 @@ For each canonical ticket, internal notes should capture:
 
 If we want to act on the backlog without code changes yet, the next low-risk step would be:
 
-- add one internal note to the Ralf master ticket listing related IDs
-- add one internal note to the Dzmitry master ticket listing related IDs
+- add one internal note to the Athlete C master ticket listing related IDs
+- add one internal note to the Athlete A master ticket listing related IDs
 - add one internal note to the data-leak ticket flagging severity and investigation owner
 
 I did not perform those updates in this pass.
@@ -273,6 +273,6 @@ I did not perform those updates in this pass.
 
 ## Follow-up Questions For The Next Pass
 
-- Which ticket should become the official master for the Dzmitry incident family?
+- Which ticket should become the official master for the Athlete A incident family?
 - Should repeated user complaints about the same unresolved incident be auto-linked instead of creating new tickets?
 - Do we want a reusable `cw:cli support tickets export` or `cw:cli support tickets search-related` command to avoid raw SQL for future triage?

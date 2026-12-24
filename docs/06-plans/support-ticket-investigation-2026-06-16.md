@@ -5,7 +5,7 @@
 This document continues the triage work in [support-ticket-triage-2026-06-16.md](./support-ticket-triage-2026-06-16.md) and focuses on the top priorities:
 
 - potential cross-user workout exposure
-- repeated Intervals.icu sync failures affecting Ralf and Dzmitry
+- repeated Intervals.icu sync failures affecting Athlete C and Athlete A
 
 This document started as an investigation pass and is now being maintained alongside the follow-up fixes applied from that investigation.
 
@@ -141,8 +141,8 @@ This gives us future forensics if a similar ticket reappears.
 
 Representative tickets:
 
-- `05c440b8-416c-4352-b750-1eb77061a90a` Ralf master incident
-- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Dzmitry sync incident
+- `05c440b8-416c-4352-b750-1eb77061a90a` Athlete C master incident
+- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Athlete A sync incident
 
 #### What I checked
 
@@ -159,12 +159,12 @@ Representative tickets:
 
 #### Findings: user state
 
-- Ralf currently has:
+- Athlete C currently has:
   - Intervals integration present
   - `syncStatus = SUCCESS`
   - `lastSyncAt = 2026-06-13T08:19:25.237Z`
   - newest workout in DB dated `2026-06-13`
-- Dzmitry currently has:
+- Athlete A currently has:
   - Intervals integration present
   - `syncStatus = SUCCESS`
   - `lastSyncAt = 2026-06-15T15:47:03.705Z`
@@ -200,11 +200,11 @@ Production `SyncQueue` entries for both affected users show repeated failures li
 
 Affected examples:
 
-- Dzmitry:
+- Athlete A:
   - `818c7d8f-3172-4033-b57b-acefa4869ad8`
   - `81cde3ed-5876-4625-804d-3c6fecde93e5`
   - `aa88ab92-92e4-4cdc-9bab-c7f128c98f32`
-- Ralf:
+- Athlete C:
   - `52c05a7c-fe21-444d-8f30-2971682a5d64`
   - `555eeabd-1020-41be-97ab-c9ff0f2289d7`
   - `7f5e2311-333a-40b6-9e17-e5da9cbe21f9`
@@ -375,11 +375,11 @@ Why third:
 
 I did not update tickets yet, but the following internal notes would be appropriate in the next pass:
 
-- Ralf master incident:
+- Athlete C master incident:
   - planned-workout queue retry bug confirmed
   - webhook delivery still active
   - investigate sparse activity webhook fallback
-- Dzmitry incident:
+- Athlete A incident:
   - same planned-workout retry bug confirmed
   - newest activity data is present now
   - missing-workout complaints may map to sparse webhook delta handling
