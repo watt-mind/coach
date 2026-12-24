@@ -7,47 +7,47 @@
             <th
               class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Date
+              {{ t('table_date') }}
             </th>
             <th
               class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Activity
+              {{ t('table_activity') }}
             </th>
             <th
               class="hidden sm:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Type
+              {{ t('table_type') }}
             </th>
             <th
               class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Duration
+              {{ t('table_duration') }}
             </th>
             <th
               class="hidden md:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Load
+              {{ t('table_load') }}
             </th>
             <th
               class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Score
+              {{ t('table_score') }}
             </th>
             <th
               class="hidden lg:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              AI Analysis
+              {{ t('table_ai_analysis') }}
             </th>
             <th
               class="hidden lg:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Source
+              {{ t('table_source') }}
             </th>
             <th
               class="px-3 sm:px-6 py-3 text-right text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Actions
+              {{ t('table_actions') }}
             </th>
           </tr>
         </thead>
@@ -79,7 +79,7 @@
         <tbody v-else-if="workouts.length === 0" class="bg-white dark:bg-gray-800">
           <tr>
             <td colspan="8" class="p-8 text-center text-gray-600 dark:text-gray-400">
-              No workouts found. Sync your data to get started.
+              {{ t('table_empty') }}
             </td>
           </tr>
         </tbody>
@@ -99,7 +99,13 @@
           >
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
               <div class="flex flex-col">
-                <span class="sm:hidden">{{ formatDateTime(workout.date, 'MMM d') }}</span>
+                <span class="sm:hidden">{{
+                  formatLocalizedDate(workout.date, {
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: timezone
+                  })
+                }}</span>
                 <span class="hidden sm:inline">{{ formatDate(workout.date) }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">
                   {{ formatTime(workout.date) }}
@@ -177,10 +183,13 @@
         <div
           class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
         >
-          Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-            Math.min(currentPage * itemsPerPage, totalWorkouts)
+          {{
+            t('table_showing', {
+              from: (currentPage - 1) * itemsPerPage + 1,
+              to: Math.min(currentPage * itemsPerPage, totalWorkouts),
+              total: totalWorkouts
+            })
           }}
-          of {{ totalWorkouts }} entries
         </div>
         <UPagination
           :page="currentPage"
@@ -194,7 +203,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     workouts: any[]
@@ -205,7 +217,8 @@
 
   defineEmits(['update:currentPage', 'navigate'])
 
-  const { formatDate, formatDateTime, formatTime } = useFormat()
+  const { formatDate, formatTime, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const toast = useToast()
   const comparisonStore = useWorkoutComparisonStore()
   const savingId = ref<string | null>(null)
@@ -224,14 +237,14 @@
         }
       })
       toast.add({
-        title: 'Saved to Library',
-        description: 'Workout structure captured for future use.',
+        title: t.value('table_saved'),
+        description: t.value('table_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Could not save workout.',
+        title: t.value('table_save_failed'),
+        description: error.data?.message || t.value('table_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -246,10 +259,10 @@
   function toggleWorkoutComparison(workout: any) {
     comparisonStore.toggleWorkout({
       id: workout.id,
-      title: workout.title || 'Workout',
+      title: workout.title || t.value('table_fallback_title'),
       type: workout.type || null,
       date: workout.date || null,
-      athleteName: workout.user?.name || workout.user?.email || 'Athlete'
+      athleteName: workout.user?.name || workout.user?.email || t.value('table_fallback_athlete')
     })
   }
 
@@ -289,12 +302,12 @@
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
-    if (status === 'COMPLETED') return '✓ Complete'
-    if (status === 'PROCESSING') return '⟳ Processing'
-    if (status === 'PENDING') return '⋯ Pending'
-    if (status === 'FAILED') return '✗ Failed'
-    if (status === 'SKIPPED_EMPTY') return '− Empty'
-    return '− Not Started'
+    if (status === 'COMPLETED') return t.value('table_status_completed')
+    if (status === 'PROCESSING') return t.value('table_status_processing')
+    if (status === 'PENDING') return t.value('table_status_pending')
+    if (status === 'FAILED') return t.value('table_status_failed')
+    if (status === 'SKIPPED_EMPTY') return t.value('table_status_empty')
+    return t.value('table_status_not_started')
   }
 
   function getSourceBadgeClass(source: string) {

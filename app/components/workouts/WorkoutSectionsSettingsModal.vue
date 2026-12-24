@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Customize Workout Details"
-    description="Select and reorder sections shown on this workout page."
+    :title="t('sections_modal_title')"
+    :description="t('sections_modal_description')"
   >
     <template #content>
       <UCard :ui="{ body: 'p-0 sm:p-6' }">
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Customize Workout Sections
+              {{ t('sections_modal_heading') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -26,7 +26,7 @@
         </template>
 
         <div class="p-4 sm:p-0 space-y-4 overflow-y-auto max-h-[70vh]">
-          <p class="text-sm text-muted">Drag to reorder sections and toggle visibility.</p>
+          <p class="text-sm text-muted">{{ t('sections_modal_hint') }}</p>
 
           <div
             class="border rounded-lg divide-y border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
@@ -56,7 +56,7 @@
                         v-if="!section.available"
                         class="text-[10px] text-amber-600 dark:text-amber-400 font-mono"
                       >
-                        Not available for this workout
+                        {{ t('sections_modal_unavailable') }}
                       </span>
                     </div>
                   </div>
@@ -83,7 +83,7 @@
                 }
               "
             >
-              Reset Defaults
+              {{ t('sections_modal_reset') }}
             </UButton>
             <UButton
               color="primary"
@@ -93,7 +93,7 @@
                 }
               "
             >
-              Done
+              {{ t('sections_modal_done') }}
             </UButton>
           </div>
         </template>
@@ -103,8 +103,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('workout')
 
   type WorkoutSectionOption = {
     key: string
