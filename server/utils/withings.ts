@@ -152,14 +152,22 @@ export const WITHINGS_RATE_LIMIT_MAX_BACKOFF_MS = 60 * 60 * 1000
 export const WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS = 30 * 1000
 
 /**
- * How many times a single ingest may defer itself before it stops re-enqueueing.
+ * How many times a single ingest defers itself on the escalating backoff.
  *
- * With the escalation below that is roughly 10m + 20m + 40m + 60m + 60m ~= 3h6 of patience.
- * If the quota still has not cleared after that, something is wrong at a level a longer
- * sleep will not fix; the run gives up and the next webhook / scheduled sync picks the
- * window back up (ingestion is idempotent upserts over a date range, so nothing is lost).
+ * With the escalation below that is roughly 10m + 20m + 40m + 60m + 60m ~= 3h10 of patience.
  */
 export const WITHINGS_MAX_RATE_LIMIT_DEFERRALS = 5
+
+/**
+ * The wait before the one last try after those. Nothing scheduled re-reads Withings and a later
+ * webhook covers other dates, so this delayed run is what recovers the window after a long
+ * outage. If it is rate limited too, the window is abandoned and reported.
+ */
+export const WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS = 6 * 60 * 60 * 1000
+
+/** Shown once no further run is coming for the window. */
+export const WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE =
+  'Rate limited by Withings and the sync was given up. Sync Withings again to fetch this data.'
 
 /**
  * Request pacing: a token bucket. Withings allows 120 requests per minute for the whole
@@ -332,7 +340,7 @@ export interface WithingsRateLimitDeferral {
   /** Safe to persist on Integration.errorMessage and show to the user. */
   message: string
   delayMs: number
-  /** False once WITHINGS_MAX_RATE_LIMIT_DEFERRALS has been reached. */
+  /** False once the last try after WITHINGS_MAX_RATE_LIMIT_DEFERRALS was rate limited too. */
   shouldReenqueue: boolean
   nextDeferralCount: number
   syncStatus: 'RATE_LIMITED'
@@ -357,19 +365,26 @@ export function buildWithingsRateLimitDeferral(
   if (!isWithingsRateLimitError(error)) return null
 
   const deferralCount = Math.max(0, Math.floor(context.deferralCount ?? 0))
-  const shouldReenqueue = deferralCount < WITHINGS_MAX_RATE_LIMIT_DEFERRALS
-  const delayMs = resolveWithingsDeferralDelayMs(
-    deferralCount,
-    error.retryAfterSource === 'provider' ? error.retryAfterMs : null,
-    options.random
-  )
+  const shouldReenqueue = deferralCount <= WITHINGS_MAX_RATE_LIMIT_DEFERRALS
+  const delayMs =
+    deferralCount === WITHINGS_MAX_RATE_LIMIT_DEFERRALS
+      ? Math.round(
+          WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS * (1 + 0.2 * (options.random ?? Math.random)())
+        )
+      : resolveWithingsDeferralDelayMs(
+          deferralCount,
+          error.retryAfterSource === 'provider' ? error.retryAfterMs : null,
+          options.random
+        )
 
   const minutes = Math.max(1, Math.round(delayMs / 60_000))
+  const wait =
+    minutes < 120
+      ? `${minutes} minute${minutes === 1 ? '' : 's'}`
+      : `${Math.round(minutes / 60)} hours`
   const message = shouldReenqueue
-    ? `Rate limited by Withings. Sync is deferred and will resume automatically in ~${minutes} minute${
-        minutes === 1 ? '' : 's'
-      }.`
-    : `Rate limited by Withings. Sync was deferred ${WITHINGS_MAX_RATE_LIMIT_DEFERRALS} times without the quota clearing; it will resume on the next sync.`
+    ? `Rate limited by Withings. Sync is deferred and will resume automatically in ~${wait}.`
+    : WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE
 
   return {
     message,

@@ -13,6 +13,8 @@ import {
   WITHINGS_RATE_LIMIT_BASE_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MAX_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS,
+  WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS,
+  WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE,
   WITHINGS_REQUEST_TIMEOUT_MS,
   WithingsRateLimitError
 } from '../../../../server/utils/withings'
@@ -334,16 +336,28 @@ describe('buildWithingsRateLimitDeferral', () => {
     expect(third.nextDeferralCount).toBe(3)
   })
 
-  it('stops re-enqueueing once the deferral budget is spent', () => {
+  it('waits hours before the last try once the short backoffs are spent', () => {
     const deferral = buildWithingsRateLimitDeferral(
       rateLimitError,
       { ...deferralContext, deferralCount: WITHINGS_MAX_RATE_LIMIT_DEFERRALS },
       { random: noJitter }
     )!
 
+    expect(deferral.shouldReenqueue).toBe(true)
+    expect(deferral.delayMs).toBe(WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS)
+    expect(deferral.message).toContain('~6 hours')
+  })
+
+  it('stops re-enqueueing when the last try is rate limited too', () => {
+    const deferral = buildWithingsRateLimitDeferral(
+      rateLimitError,
+      { ...deferralContext, deferralCount: WITHINGS_MAX_RATE_LIMIT_DEFERRALS + 1 },
+      { random: noJitter }
+    )!
+
     expect(deferral.shouldReenqueue).toBe(false)
     expect(deferral.result.error.deferred).toBe(false)
-    expect(deferral.message).toContain('next sync')
+    expect(deferral.message).toBe(WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE)
   })
 
   it('uses a provider-communicated interval when there was one', () => {
