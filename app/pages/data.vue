@@ -26,7 +26,7 @@
               }
             "
           >
-            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-chart-bar-bold" class="size-4" />
             {{ tr('data_nav_summary', 'Summary') }}
           </UButton>
           <UButton
@@ -38,7 +38,7 @@
               }
             "
           >
-            <UIcon name="i-ph-heartbeat-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-heartbeat-bold" class="size-4" />
             {{ tr('data_nav_fitness', 'Fitness') }}
           </UButton>
           <UButton
@@ -50,7 +50,7 @@
               }
             "
           >
-            <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-calendar-blank-bold" class="size-4" />
             {{ tr('data_nav_planned', 'Planned') }}
           </UButton>
           <UButton
@@ -62,7 +62,7 @@
               }
             "
           >
-            <UIcon name="i-ph-trophy-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-trophy-bold" class="size-4" />
             {{ tr('data_nav_events', 'Events') }}
           </UButton>
           <UButton
@@ -74,7 +74,7 @@
               }
             "
           >
-            <UIcon name="i-ph-person-simple-bike-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-person-simple-bike-bold" class="size-4" />
             {{ tr('data_nav_workouts', 'Workouts') }}
           </UButton>
           <UButton
@@ -86,7 +86,7 @@
               }
             "
           >
-            <UIcon name="i-ph-fork-knife-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-fork-knife-bold" class="size-4" />
             {{ tr('data_nav_nutrition', 'Nutrition') }}
           </UButton>
           <UButton
@@ -98,7 +98,7 @@
               }
             "
           >
-            <UIcon name="i-ph-flow-arrow-bold" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-flow-arrow-bold" class="size-4" />
             {{ tr('data_nav_pipeline', 'Pipeline') }}
           </UButton>
         </div>
@@ -106,7 +106,7 @@
     </template>
 
     <template #body>
-      <div class="space-y-4 sm:space-y-6">
+      <div class="space-y-4 pt-2 sm:space-y-6">
         <!-- Page Header -->
         <div class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0">
           <div>

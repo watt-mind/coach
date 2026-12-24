@@ -85,7 +85,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6">
+      <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending" class="flex justify-center py-20">
           <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>

@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "Je abonnement is gewijzigd. Het tegoed wordt verrekend met je volgende factuur.",
   "stripe_upgrade_failed": "Upgraden mislukt",
   "stripe_downgrade_failed": "Abonnement wijzigen mislukt",
-  "stripe_change_failed_desc": "Je abonnement kon niet worden gewijzigd. Probeer het via de factureringspagina."
+  "stripe_change_failed_desc": "Je abonnement kon niet worden gewijzigd. Probeer het via de factureringspagina.",
+  "coach_card_title": "Zo werkt je coach"
 }

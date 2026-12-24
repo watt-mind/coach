@@ -16,6 +16,7 @@
     <div
       v-if="
         recommendationStore.loading ||
+        recommendationStore.workoutsLoaded === false ||
         recommendationStore.generating ||
         recommendationStore.generatingAdHoc
       "

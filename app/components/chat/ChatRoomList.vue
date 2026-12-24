@@ -288,7 +288,7 @@
         >
           <UButton
             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-            icon="i-ph-dots-three-vertical-bold"
+            icon="i-ph-dots-three-bold"
             color="neutral"
             variant="ghost"
             size="xs"

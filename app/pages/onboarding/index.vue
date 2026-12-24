@@ -2,11 +2,7 @@
   <div>
     <div class="mb-10 text-center">
       <div class="flex justify-center mb-8">
-        <img
-          src="/media/logo_with_text_cropped.webp"
-          :alt="consentLogoAlt"
-          class="w-full max-h-60 object-contain"
-        />
+        <BrandLettering size-class="h-5" />
       </div>
 
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted mb-3">
@@ -147,7 +143,6 @@
       return translated === key ? fallback : translated
     })
 
-  const consentLogoAlt = translateOrFallback('consent.logo_alt', 'Coach Watts Logo')
   const consentTitle = translateOrFallback('consent.title', 'Welcome to the Future of Training')
   const consentSubtitle = translateOrFallback(
     'consent.subtitle',

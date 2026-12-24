@@ -28,7 +28,6 @@
     "error_title": "No se pudo guardar el consentimiento",
     "health_help": "Doy mi consentimiento explícito para el tratamiento de mis datos de salud y biométricos (frecuencia cardíaca, potencia y ubicación) para que Coach Watts pueda generar entrenamiento personalizado con IA.",
     "health_label": "Consentimiento para tratar datos de salud (obligatorio)",
-    "logo_alt": "Logotipo de Coach Watts",
     "page_title": "Consentimiento",
     "privacy_link": "Política de privacidad",
     "submit_disabled": "Acepta los consentimientos obligatorios para continuar",

@@ -7,7 +7,7 @@ import chat from '../../../app/i18n/en/chat.json'
 const tolgee = Tolgee()
   .use(FormatIcu())
   .init({ language: 'en', staticData: { 'en:chat': chat } })
-void tolgee.run()
+// Not started: run() looks for the Tolgee browser extension on a timer that outlives the test.
 
 export const useTolgee = () => computed(() => tolgee)
 

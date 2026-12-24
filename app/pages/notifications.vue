@@ -1,6 +1,5 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   definePageMeta({
     middleware: 'auth'
@@ -58,7 +57,7 @@
           <div class="flex items-center gap-3">
             <UButton
               v-if="unreadCount > 0"
-              :label="tr('notifications_mark_all_read', 'Mark all as read')"
+              :aria-label="tr('notifications_mark_all_read', 'Mark all as read')"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -68,7 +67,11 @@
                   void handleMarkAllRead()
                 }
               "
-            />
+            >
+              <span class="hidden sm:inline">{{
+                tr('notifications_mark_all_read', 'Mark all as read')
+              }}</span>
+            </UButton>
             <UButton
               :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
               icon="i-ph-arrows-clockwise-bold"
@@ -87,7 +90,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-4xl mx-auto space-y-3 sm:space-y-4">
+      <div class="w-full max-w-4xl mx-auto space-y-3 sm:space-y-4">
         <UAlert
           v-if="error"
           color="error"
@@ -127,78 +130,67 @@
           "
         />
 
-        <div v-else class="space-y-3 sm:space-y-3">
-          <UCard
-            v-for="notification in notifications"
-            :key="notification.id"
-            data-mouse-shortcut
-            :ui="mobileListCardUi"
-            class="transition-all cursor-pointer hover:ring-2 hover:ring-primary/25"
-            :class="{
-              'ring-accented': !notification.read
-            }"
-            @click="
-              () => {
-                void handleNotificationClick(notification)
-              }
-            "
-          >
-            <div class="flex gap-4 items-start">
-              <div
-                class="flex items-center justify-center w-10 h-10 rounded-full shrink-0"
-                :class="notification.read ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
+        <div v-else>
+          <UCard :ui="{ body: 'p-0 sm:p-0' }" class="overflow-hidden">
+            <ul class="divide-y divide-default">
+              <li
+                v-for="notification in notifications"
+                :key="notification.id"
+                class="flex items-start"
               >
-                <UIcon :name="notification.icon || 'i-ph-bell-bold'" class="w-5 h-5" />
-              </div>
-
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2 mb-1">
-                  <h2 class="text-base font-semibold text-highlighted truncate">
-                    <button
-                      type="button"
-                      class="max-w-full truncate text-left"
-                      @click.stop="handleNotificationClick(notification)"
-                    >
-                      {{ notification.title }}
-                    </button>
-                  </h2>
-                  <span class="text-xs text-muted shrink-0">
-                    {{ formatDate(notification.createdAt, 'MMM d, p') }}
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-5"
+                  @click="
+                    () => {
+                      void handleNotificationClick(notification)
+                    }
+                  "
+                >
+                  <span
+                    class="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                    :class="
+                      notification.read ? 'bg-muted text-toned' : 'bg-primary/10 text-primary'
+                    "
+                  >
+                    <UIcon :name="notification.icon || 'i-ph-bell-bold'" class="size-5" />
                   </span>
-                </div>
-                <p class="text-sm text-toned leading-relaxed">
-                  {{ notification.message }}
-                </p>
-
-                <div class="mt-3 flex items-center gap-4">
-                  <UButton
-                    v-if="notification.link"
-                    :label="tr('notifications_view_details', 'View Details')"
-                    variant="link"
-                    size="xs"
-                    :padded="false"
-                    class="font-semibold"
-                  />
-                  <UButton
-                    v-if="!notification.read"
-                    :label="tr('notifications_mark_read', 'Mark as read')"
-                    variant="link"
-                    color="neutral"
-                    size="xs"
-                    :padded="false"
-                    @click.stop="handleMarkRead(notification.id)"
-                  />
-                </div>
-              </div>
-
-              <div v-if="!notification.read" class="shrink-0 pt-1">
-                <div class="w-3 h-3 bg-primary rounded-full animate-pulse" />
-                <span class="sr-only">{{ $t({ key: 'unread', ns: 'a11y' }) }}</span>
-              </div>
-            </div>
+                  <span class="min-w-0 flex-1">
+                    <span
+                      class="block text-sm text-highlighted"
+                      :class="notification.read ? 'font-medium' : 'font-semibold'"
+                    >
+                      <span v-if="!notification.read" class="sr-only"
+                        >{{ $t({ key: 'unread', ns: 'a11y' }) }}:
+                      </span>
+                      {{ notification.title }}
+                    </span>
+                    <span class="mt-0.5 block text-sm text-toned">{{ notification.message }}</span>
+                    <span class="mt-1 block text-xs text-muted">
+                      {{ formatDate(notification.createdAt, 'MMM d, p') }}
+                    </span>
+                  </span>
+                </button>
+                <UButton
+                  v-if="!notification.read"
+                  :aria-label="tr('notifications_mark_read', 'Mark as read')"
+                  :title="tr('notifications_mark_read', 'Mark as read')"
+                  icon="i-ph-check-bold"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  class="m-2 shrink-0 max-lg:size-11 max-lg:justify-center"
+                  @click="
+                    () => {
+                      void handleMarkRead(notification.id)
+                    }
+                  "
+                />
+              </li>
+            </ul>
           </UCard>
 
-          <div v-if="total > limit" class="flex justify-center pt-8 px-1 sm:px-0">
+          <div v-if="total > limit" class="flex justify-center pt-6">
             <UPagination v-model:page="page" :total="total" :items-per-page="limit" />
           </div>
         </div>

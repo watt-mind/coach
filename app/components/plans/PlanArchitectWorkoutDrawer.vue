@@ -513,7 +513,7 @@
                       color="neutral"
                       variant="outline"
                       icon="i-ph-plus-bold"
-                      class="h-8 w-8 rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 sm:h-7 sm:w-7"
+                      class="h-8 w-8 justify-center rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 max-lg:opacity-100 sm:h-7 sm:w-7"
                       :title="t('architect_add_to_calendar')"
                       @click.stop
                     />

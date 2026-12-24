@@ -36,7 +36,9 @@
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           <div v-if="selectedItem" class="rounded-xl border border-default bg-default px-4 py-4">
             <div class="flex flex-wrap items-center gap-2">
-              <UBadge :color="badgeColor" variant="subtle">{{ selectedItem.origin }}</UBadge>
+              <UBadge v-if="selectedItem.origin" :color="badgeColor" variant="subtle">{{
+                selectedItem.origin
+              }}</UBadge>
               <UBadge v-if="selectedItem.severity" color="warning" variant="subtle">
                 {{ t('recovery_context_severity', { value: selectedItem.severity }) }}
               </UBadge>
@@ -375,14 +377,18 @@
   const subtitle = computed(() => {
     if (createMode.value) return t.value('recovery_context_log_subtitle')
     if (!selectedItem.value) return t.value('recovery_context_review_subtitle')
-    return `${selectedItem.value.origin} • ${formatLocalizedDate(selectedItem.value.startAt, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: timezone.value
-    })}`
+    const date = { month: 'short', day: 'numeric', year: 'numeric' } as const
+    // A daily check-in belongs to a calendar day and has no time of its own.
+    const when =
+      selectedItem.value.kind === 'daily_checkin'
+        ? formatLocalizedDate(selectedItem.value.startAt, { ...date, timeZone: 'UTC' })
+        : formatLocalizedDate(selectedItem.value.startAt, {
+            ...date,
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: timezone.value
+          })
+    return [selectedItem.value.origin, when].filter(Boolean).join(' • ')
   })
 
   const badgeColor = computed(() => {

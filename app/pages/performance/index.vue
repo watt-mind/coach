@@ -208,7 +208,7 @@
             :data="nutritionData?.nutrition ?? []"
             :settings="chartSettings.nutrition"
             :trend-title="t('trajectory_nutrition_title')"
-            :balance-title="t('metabolic_balance_header')"
+            :balance-title="t('score_balance')"
             @select="selectNutritionScore"
             @settings="
               openChartSettings('nutrition', t('trajectory_nutrition_title'), {

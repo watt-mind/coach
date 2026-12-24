@@ -17,7 +17,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6">
+      <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
           <div class="mb-6 px-1 sm:px-0">
@@ -851,16 +851,6 @@
               >
                 <UIcon name="i-ph-printer-bold" class="w-4 h-4 mr-2" />
                 {{ tr('print_pdf', 'Print / Save as PDF') }}
-              </UButton>
-
-              <UButton
-                v-if="report.status === 'COMPLETED'"
-                color="neutral"
-                variant="outline"
-                disabled
-              >
-                <UIcon name="i-ph-share-network-bold" class="w-4 h-4 mr-2" />
-                {{ tr('share_coming_soon', 'Share (Coming Soon)') }}
               </UButton>
             </div>
 

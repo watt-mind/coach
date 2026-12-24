@@ -64,7 +64,6 @@
   "confidence": "Confidence: {value}%",
   "model": "Model: {version}",
   "print_pdf": "Print / save as PDF",
-  "share_coming_soon": "Share (coming soon)",
   "type_weekly_analysis": "Weekly training analysis",
   "type_last_3_workouts": "Last 3 workouts analysis",
   "type_last_3_nutrition": "Last 3 days nutrition analysis",

@@ -45,17 +45,17 @@
           :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-ph-dots-three-vertical-bold"
+          icon="i-ph-dots-three-bold"
           size="xs"
           @click.stop
         />
       </UDropdownMenu>
     </div>
 
-    <div class="mt-6">
+    <div v-if="hasDetails" class="mt-4">
       <div v-if="goal.metric === 'weight_kg'" class="space-y-2">
         <div class="flex justify-between text-xs font-medium">
-          <span class="text-default">{{ goal.currentValue }}kg</span>
+          <span class="text-default">{{ goal.currentValue }} kg</span>
           <span class="text-muted">{{ t('card_target_weight', { value: goal.targetValue }) }}</span>
         </div>
         <UProgress
@@ -198,6 +198,14 @@
     return [...props.goal.events].sort(
       (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime()
     )
+  })
+
+  // A goal without progress, races or a description ends after its badges.
+  const hasDetails = computed(() => {
+    const { goal } = props
+    if (goal.metric === 'weight_kg') return true
+    if (goal.type === 'EVENT') return Boolean(goal.events?.length || effectiveEventDate.value)
+    return Boolean(goal.description)
   })
 
   const actions = computed(() => [

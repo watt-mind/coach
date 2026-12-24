@@ -50,7 +50,7 @@
           <UDropdownMenu :items="menuItems">
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -150,6 +150,7 @@
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('recommendations')
+  const { t: tGoals } = useTranslate('goals')
 
   const props = defineProps<{
     recommendation: any
@@ -171,7 +172,7 @@
   const priorityLabel = computed(() => {
     const { priority } = props.recommendation
     return ['high', 'medium', 'low'].includes(priority)
-      ? t.value(`detail_priority_${priority}`)
+      ? tGoals.value(`card_priority_${priority}`)
       : priority
   })
   const descriptionHtml = computed(() => renderSafeInlineMarkdown(props.recommendation.description))

@@ -77,6 +77,16 @@
   const loading = ref(false)
   const error = ref<string | null>(null)
   const chartData = ref<any>(null)
+  // Axes without a single value look broken, so say what is missing instead.
+  const hasNoPoints = computed(() => {
+    const datasets = chartData.value?.datasets
+    if (loading.value || !Array.isArray(datasets)) return false
+    const hasValue = (point: any) =>
+      point !== null &&
+      point !== undefined &&
+      (typeof point !== 'object' || Array.isArray(point) || (point.y ?? null) !== null)
+    return !datasets.some((dataset: any) => dataset.data?.some(hasValue))
+  })
   const lastFetchedConfig = ref<string | null>(null)
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
@@ -794,6 +804,15 @@
         "
         >{{ tc('retry') }}</UButton
       >
+    </div>
+
+    <div v-else-if="hasNoPoints" class="flex h-full items-center justify-center">
+      <UiEmptyState
+        flat
+        icon="i-ph-chart-line-bold"
+        :title="t('chart_no_data_title')"
+        :description="t('chart_no_data_hint')"
+      />
     </div>
 
     <template v-else-if="chartData">

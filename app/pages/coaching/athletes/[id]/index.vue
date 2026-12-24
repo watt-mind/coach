@@ -1049,7 +1049,8 @@
         ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
       },
       y: {
-        beginAtZero: false
+        beginAtZero: false,
+        ticks: { precision: 0 }
       }
     }
   }

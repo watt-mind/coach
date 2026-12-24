@@ -322,6 +322,8 @@
     showExplanation.value = true
   }
 
+  const withLabels = useRecoveryContextLabels()
+
   // Fetch PMC data
   async function fetchPMCData() {
     loading.value = true
@@ -338,7 +340,7 @@
         })
       ])
       pmcData.value = data
-      wellnessEvents.value = (eventData as WellnessOverlayEvent[]) || []
+      wellnessEvents.value = withLabels(eventData || [])
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
       error.value = errorText(e) || t.value('pmc_load_error')

@@ -18,6 +18,10 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('analytics')
+  const railTabs = computed(() => [
+    { label: t.value('workout'), value: 'workout' },
+    { label: t.value('library'), value: 'library' }
+  ])
   const { presetText, categoryText } = usePresetText()
   const { distanceText } = useDistanceUnits()
 
@@ -1008,38 +1012,13 @@
           class="h-[60dvh] w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full flex-col gap-4 p-4">
-            <div
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1"
-            >
-              <UButton
-                size="sm"
-                color="neutral"
-                :variant="leftRailTab === 'workout' ? 'outline' : 'ghost'"
-                :aria-pressed="leftRailTab === 'workout'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'workout'
-                  }
-                "
-              >
-                {{ t('workout') }}
-              </UButton>
-              <UButton
-                size="sm"
-                color="neutral"
-                :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
-                :aria-pressed="leftRailTab === 'library'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'library'
-                  }
-                "
-              >
-                {{ t('library') }}
-              </UButton>
-            </div>
+            <UTabs
+              v-model="leftRailTab"
+              :items="railTabs"
+              :content="false"
+              size="sm"
+              class="w-full"
+            />
 
             <template v-if="leftRailTab === 'workout'">
               <div class="space-y-3">
@@ -1313,9 +1292,9 @@
                   </div>
 
                   <div v-if="selectedWorkout" class="space-y-2">
-                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ selectedWorkout.title }}
-                    </h1>
+                    </h2>
                     <p class="text-sm text-muted">
                       {{ selectedWorkout.athleteName }} ·
                       {{ formatDateLabel(selectedWorkout.date) }}
@@ -1400,18 +1379,18 @@
                   </div>
 
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
-                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_unavailable_title') }}
-                    </h1>
+                    </h2>
                     <p class="max-w-2xl text-sm text-muted">
                       {{ t('explorer_unavailable_description') }}
                     </p>
                   </div>
 
                   <div v-else class="space-y-2">
-                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_choose_title') }}
-                    </h1>
+                    </h2>
                     <p class="max-w-2xl text-sm text-muted">
                       {{ t('explorer_choose_description') }}
                     </p>
@@ -1428,7 +1407,9 @@
                   <p class="mt-1 text-sm text-muted">
                     {{ presetText(selectedPreset.description) }}
                   </p>
-                  <p class="mt-3 text-xs text-muted">{{ selectedPreset.insightCopy }}</p>
+                  <p class="mt-3 text-xs text-muted">
+                    {{ presetText(selectedPreset.insightCopy) }}
+                  </p>
                 </div>
               </div>
             </div>

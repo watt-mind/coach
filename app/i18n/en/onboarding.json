@@ -6,7 +6,6 @@
     "error_title": "Failed to save consent",
     "health_help": "I explicitly consent to the processing of my health and biometric data (HR, power, location) so Coach Watts can generate personalized AI coaching.",
     "health_label": "Consent to health data processing (required)",
-    "logo_alt": "Coach Watts logo",
     "page_title": "Consent",
     "privacy_link": "Privacy policy",
     "submit_disabled": "Accept required consent to continue",
