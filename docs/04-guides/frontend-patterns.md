@@ -1,8 +1,10 @@
 # Frontend Patterns
 
+The design guidelines of the web app, for signed-in and public pages. A change to a screen follows them; a change to a rule is made here in the same pull request.
+
 ## Design of the Member Area
 
-Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public, sign-in and admin pages have their own look.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public pages share its text, surface, colour and icon rules; what differs is under [Public Pages](#public-pages). Admin pages have their own look.
 
 ### Where the values live
 
@@ -75,113 +77,42 @@ The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templ
 - **Clickable things** are a `UButton`, `<button>` or `NuxtLink`. A box that can't be one, for example because it holds headings, gets `v-press` next to `@click` (`app/plugins/press.ts`): Tab, Enter and Space work and a screen reader calls it a button. A folding section adds `:aria-expanded`, a choice `:aria-pressed`.
 - **A row or card that holds other buttons** must not be a button itself. Put a `NuxtLink` or `<button>` with the same target on its title. The click on the whole box may stay as a shortcut for the mouse; mark the box with `data-mouse-shortcut`, and stop the click of the inner link (`@click.stop`) when both would act.
 - **Names.** Icon-only buttons, and fields without a visible `<label>` or `UFormField` label, get an `aria-label`. A placeholder is not a label. Use the text that is already next to the field when there is one, or a text of the `a11y` namespace.
-- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`. When the content draws its own heading, pass the title anyway.
+- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`.
 - **Charts** describe themselves: `app/plugins/chartjs.client.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
 - **Colour** never carries a meaning alone: add a word, a sign or an icon with a name.
 - **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
 - **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
 - **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
 
-## Nuxt UI Modals
+## Windows and Dialogs
 
-When implementing modals using Nuxt UI (`<UModal>`), follow these best practices to ensure consistent behavior and visibility.
+Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-styles.test.ts` lists the few that may draw their own.
 
-### Key Rules
-
-1.  **Visibility Control:** ALWAYS use `v-model:open="isOpen"` instead of just `v-model="isOpen"`.
-    - The `UModal` component in this project (likely v2+) expects the `open` prop.
-    - Incorrect usage leads to the modal being always visible or never opening.
-
-2.  **Content Structure:**
-    - For standard modals (Header/Body/Footer), use the `#body` and `#footer` slots.
-    - For **Full Custom Content** (e.g., replacing the default card style with your own `UCard`):
-      - Wrap your content in `<template #content>`.
-      - Inside `#content`, place your `UCard` or other container.
-      - This ensures the modal shell renders correctly around your custom content.
-
-3.  **Placement:**
-    - Place `<UModal>` components at the **top level** of your page template or inside a root layout container.
-    - Avoid nesting them deep inside other components that might constrain layout (e.g., `UDashboardPanel` body with `overflow: hidden`) unless you are sure `Teleport` handles it correctly.
-    - Ideally, place them just inside the root `<div>` or `UDashboardPanel` (before `#body` or other slots).
-
-### Example: Confirmation Modal
-
-````vue
-<template>
-  <UDashboardPanel>
-    <!-- Modal Placement: Top level within panel -->
-    <UModal v-model:open="showModal">
-      <template #content>
-        <UCard>
-          <template #header>
-            <h3>Confirm Action</h3>
-          </template>
-
-          <div class="p-4">Are you sure?</div>
-
-          <template #footer>
-            <UButton @click="showModal = false">Cancel</UButton>
-            <UButton color="red" @click="confirm">Yes</UButton>
-          </template>
-        </UCard>
-      </template>
-    </UModal>
-
-    <template #body>
-      <!-- Page Content -->
-    </template>
-  </UDashboardPanel>
-</template>
-
-<script setup>
-  const showModal = ref(false)
-</script>
-
-## Mobile Spacing & Composition
-
-### The "Double Padding" Issue
-When nesting container components (e.g., placing a `UCard` inside a `UModal` or `UDashboardPanel`), default padding tokens can compound, significantly reducing usable screen width on mobile devices.
-
-### Edge-to-Edge Pattern (Premium Dashboard)
-To maximize usable space and provide a premium "app-like" feel on mobile, follow the **Edge-to-Edge** pattern for dashboard content.
-
-1.  **Remove Outer Padding:** Set `p-0` on the main container for mobile, restoring it for desktop (`sm:p-6`).
-2.  **Flatten Cards:** Cards should lose their rounding, shadows, and horizontal borders on small screens.
-
-**Implementation Example:**
 ```vue
-<template #body>
-  <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8">
-    <!-- Edge-to-Edge Header/Card -->
-    <div class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default">
-      Content here
-    </div>
-
-    <!-- Nuxt UI Card Override -->
-    <UCard :ui="{ root: 'rounded-none sm:rounded-xl shadow-none sm:shadow' }">
-       Standard card content
-    </UCard>
-  </div>
-</template>
+<UModal v-model:open="open" :title="t('rename_title')" :description="t('rename_desc')">
+  <template #body>
+    <UFormField :label="t('rename_name')"><UInput v-model="name" /></UFormField>
+  </template>
+  <template #footer>
+    <UButton color="neutral" variant="outline" @click="open = false">
+      {{ $t({ key: 'common_cancel', ns: 'common' }) }}
+    </UButton>
+    <UButton :loading="saving" @click="save">{{ t('rename_save') }}</UButton>
+  </template>
+</UModal>
 ```
 
-### Best Practices
+- `title` and `description` are props. The title, the X and the scrolling of the body come with the frame, so a dialog adds no heading, card, height or scroll area of its own. Don't use `#content`.
+- `v-model:open`, not `v-model`.
+- **Footer** only when there is something to commit: "Cancel" (`common_cancel`) on the left of the one solid button, whose text says what it does ("Delete workout", not "Yes"). A dialog that only shows something has no footer; the X closes it. If it needs a button for that, it says "Close" (`common_close`). Never "Exit" or "Dismiss".
+- A destructive button is `color="error"`, and the text above it says what is lost and whether it can come back. No words in capitals.
+- Explain a number in the order: the value, what it means for the athlete, how it is calculated.
 
-1.  **Context-Aware Padding:**
-    - If a component is intended to be nested, verify its mobile padding.
-    - Use `ui` prop overrides to reduce padding in nested contexts.
+## Choices, Tabs and Switches
 
-    ```vue
-    <UCard :ui="{ body: 'p-0 sm:p-6' }">
-    ```
-
-2.  **Avoid Redundant Wrappers:**
-    - Often a `UCard` inside a `UModal` is unnecessary. Use the Modal's built-in structure (`#header`, `#body`, `#footer`) instead of wrapping everything in a Card.
-
-3.  **Flat Variants:**
-    - For lists of items (like "Questions" in a modal), use standard `div` elements with specific styling rather than heavy `UCard` components if they don't need the full card shell (shadow, ring, heavy padding).
-
----
+- Views of the same content: `<UTabs :content="false">`. Not a row of buttons, and not a solid button for the chosen one.
+- One value out of two to four: `URadioGroup` or tabs; out of more: `USelect`. On or off, effective at once: `USwitch`. On or off, saved with a form: `UCheckbox`.
+- Every option has a label in the reader's language. Stored values such as `BASE` or `fit_file` never reach the page.
 
 ## Icons
 
@@ -192,59 +123,34 @@ To maximize usable space and provide a premium "app-like" feel on mobile, follow
 
 ---
 
-## Forms & Inputs
+## Forms
 
-Follow these standards to create consistent, high-density, and user-friendly forms across the application.
+- Every field sits in a `UFormField` with a label; a hint goes in its `description` or `help`. Fields are as wide as their column by themselves, so set a width only for a short value.
+- Group fields with a heading (`text-sm font-semibold text-highlighted`) and space. Two columns from `sm` on (`grid gap-4 sm:grid-cols-2`), one on phones.
+- A number shows its unit inside the field: `<template #trailing><span class="text-xs text-muted">km</span></template>`.
+- Check with a Zod schema on `UForm`; use `v-model.number` for numbers. The button that saves has `:loading`.
 
-### Form Structure
+## Empty, Loading and Failed
 
-1.  **Logical Sections:** Group related fields using a consistent section header pattern.
-    - Use an icon, a title (`text-sm font-semibold`), and a subtle bottom border.
-    - Add descriptive text to `UFormField` to explain complex metrics.
+- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data.
+- **Loading:** `USkeleton` in the shape of the content; a spinning `circle-notch` only inside a button or a line.
+- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error.
+- Too little data for a verdict is said as such, not shown as a warning.
 
-    ```vue
-    <section class="space-y-4">
-      <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-        <UIcon name="i-ph-sliders-horizontal-bold" class="w-4 h-4 text-primary" />
-        <h4 class="text-sm font-semibold text-highlighted">
-          Section Title
-        </h4>
-      </div>
-      <!-- Fields here -->
-    </section>
-    ```
+## Services and Their Data
 
-2.  **Grid Layouts:** Use `grid grid-cols-1 md:grid-cols-2 gap-6` for technical metrics to keep forms compact on desktop while remaining accessible on mobile.
+- Services are written as they write themselves: Garmin, Strava, Intervals.icu, WHOOP, ROUVY. `getWorkoutSourceLabel()` has the names.
+- A logo stands on white with a `ring-1 ring-default`, beside the name. It is never faded or recoloured.
+- A service that takes no new connections is left out of lists to choose from.
+- Pages with Garmin data credit the device: `UiDataAttribution` or `UiGarminCredit`.
 
-3.  **Scroll Management:** For complex modals with many fields, set a `max-height` (e.g., `max-h-[70vh]`) and `overflow-y-auto` on the form container to ensure action buttons in the footer remain visible.
+## Drawings
 
-### Input Standards
+Illustrations are SVG components without text to translate, drawn with theme tokens (`fill-(--ui-bg)`) and `chartColors`, so they follow light and dark mode. They are `aria-hidden`, and motion stops with `prefers-reduced-motion`. Example: `app/components/dashboard/OnboardingIllustration.vue`.
 
-1.  **Inline Units:** Numerical fields MUST show their units using the `#trailing` slot of `UInput`.
-    - Format: `text-xs font-medium text-muted`.
-    - Examples: `h`, `m`, `s`, `km`, `m`, `TSS`, `kcal`.
+## Before You Open a Pull Request
 
-    ```vue
-    <UInput v-model.number="value" type="number">
-      <template #trailing>
-        <span class="text-xs font-medium text-muted">km</span>
-      </template>
-    </UInput>
-    ```
-
-2.  **Uniform Dimensions:** For related side-by-side inputs (like Duration hours/minutes/seconds), use identical fixed widths (e.g., `class="w-24"`) to maintain visual alignment.
-
-3.  **Smart Estimation:** When a value can be derived from other fields (e.g., Estimating Calories from Duration), provide an "Estimate" button in the `#trailing` slot.
-    - Style: `variant="link" size="xs" class="text-xs"`.
-
-4.  **Description Field:** Always place the large-form text area (`UTextarea`) at the bottom of its section or the form to provide maximum vertical expansion space.
-
-### Validation Patterns
-
-1.  **Zod Integration:** Use `UForm` with a Zod schema.
-2.  **Explicit Type Casting:** Use `.number` modifier on `v-model` for numeric fields to ensure the form state matches the database schema.
-3.  **Loading States:** Action buttons MUST use the `:loading` prop during API submissions.
-```
-
-```
-````
+1. Look at the page on a phone (390 px), a tablet (820 px) and a large screen, in light and dark mode.
+2. Look at it with an empty account and in the longest language, usually German or Hungarian.
+3. Compare it with a neighbouring page: same title, card, button and dialog.
+4. A rule changed? Change it here in the same pull request, and in the test when a test can check it.

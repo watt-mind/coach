@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Notes de version",
   "navigation_settings_title": "Paramètres",
   "navigation_tab_coach": "Coach",
+  "navigation_tab_activities": "Activités",
   "navigation_todays_wellness": "Bien-être du jour",
   "navigation_training_plan": "Plan d'entraînement",
   "navigation_workouts": "Séances",
@@ -367,7 +368,6 @@
   "issues_form_reported": "Problème signalé avec succès",
   "issues_form_error": "Erreur",
   "issues_form_something_wrong": "Une erreur s'est produite",
-  "issues_form_report_issue": "Signaler un problème",
   "issues_form_intro": "Remplissez le formulaire pour signaler un bug ou demander une fonctionnalité.",
   "issues_form_edit_heading": "Modifier le ticket",
   "issues_form_new_heading": "Signaler un problème",
@@ -550,5 +550,7 @@
   "error_page_home": "Aller à la page d'accueil",
   "share_link_failed": "Impossible de créer le lien de partage. Veuillez réessayer.",
   "quick_capture_error_desc": "Impossible de joindre le coach. Veuillez réessayer.",
-  "please_try_again": "Veuillez réessayer."
+  "please_try_again": "Veuillez réessayer.",
+  "common_cancel": "Annuler",
+  "common_close": "Fermer"
 }

@@ -481,3 +481,10 @@ a[href],
     animation: none !important;
   }
 }
+
+@layer components {
+  /* Text fields and selects are as wide as their label's column unless a width class says otherwise. */
+  .field-control > :is([data-slot='root'], [role='combobox'], [aria-haspopup='listbox']) {
+    width: 100%;
+  }
+}

@@ -708,7 +708,7 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          :label="t('banner_exit')"
+          :label="$t({ key: 'common_cancel', ns: 'common' })"
           color="neutral"
           variant="outline"
           @click="
@@ -752,18 +752,6 @@
         @copy="copyToClipboard"
       />
     </template>
-    <template #footer>
-      <UButton
-        :label="t('banner_exit')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <!-- Stream Chart Modal -->
@@ -795,18 +783,6 @@
         filename="fit-extras-meta.json"
       />
       <div v-else class="text-sm text-muted py-4">{{ t('modal_extras_empty') }}</div>
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('banner_exit')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isExtrasMetaModalOpen = false
-          }
-        "
-      />
     </template>
   </UModal>
 
@@ -863,7 +839,7 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          :label="t('banner_exit')"
+          :label="$t({ key: 'common_cancel', ns: 'common' })"
           color="neutral"
           variant="outline"
           @click="

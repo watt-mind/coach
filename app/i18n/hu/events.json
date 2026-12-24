@@ -15,7 +15,7 @@
   "page_add_desc": "Új verseny vagy esemény rögzítése.",
   "page_cancel": "Mégse",
   "page_delete_title": "Esemény törlése",
-  "page_delete_desc": "Biztosan törlöd ezt az eseményt? Ez a művelet nem vonható vissza.",
+  "page_delete_desc": "Ez a művelet nem vonható vissza.",
   "page_delete_confirm": "Biztosan törlöd ezt: {title}?",
   "page_detail_title": "Esemény részletei",
   "page_detail_target_event": "Célesemény",

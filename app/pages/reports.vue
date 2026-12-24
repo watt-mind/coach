@@ -147,19 +147,19 @@
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_type', 'Report Type') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_date_range', 'Date Range') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_status', 'Status') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_created', 'Created') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_actions', 'Actions') }}
                   </th>
                 </tr>
@@ -226,19 +226,19 @@
               <table class="min-w-full divide-y divide-default">
                 <thead class="bg-muted">
                   <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_type', 'Report Type') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_date_range', 'Date Range') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_status', 'Status') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_created', 'Created') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_actions', 'Actions') }}
                     </th>
                   </tr>
@@ -249,24 +249,24 @@
                     :key="report.id"
                     class="hover:bg-muted transition-colors"
                   >
-                    <td class="px-6 py-4 text-sm text-highlighted">
+                    <td class="px-3 py-4 lg:px-6 text-sm text-highlighted">
                       <div class="flex items-center gap-2">
-                        <UIcon :name="getReportIcon(report)" class="w-5 h-5 text-primary" />
+                        <UIcon :name="getReportIcon(report)" class="size-5 shrink-0 text-primary" />
                         <span class="font-medium">{{ getReportTitle(report) }}</span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
                         {{ getStatusLabel(report.status) }}
                       </span>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
                       {{ formatDateTime(report.createdAt) }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <div class="flex items-center gap-2">
                         <UButton
                           size="xs"

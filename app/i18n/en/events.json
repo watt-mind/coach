@@ -8,7 +8,7 @@
   "page_add_desc": "Create a new race or event record.",
   "page_meta_description": "Manage your racing calendar and training milestones.",
   "page_delete_title": "Delete event",
-  "page_delete_desc": "Are you sure you want to delete this event? This action cannot be undone.",
+  "page_delete_desc": "This cannot be undone.",
   "page_delete_confirm": "Are you sure you want to delete {title}?",
   "page_cancel": "Cancel",
   "page_toast_success": "Success",

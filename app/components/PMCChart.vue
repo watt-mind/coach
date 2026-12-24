@@ -69,64 +69,21 @@
     <UModal
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
-      :title="t('pmc_modal_title')"
+      :title="activeExplanation.title"
       :description="t('pmc_modal_description')"
     >
-      <template #content>
-        <div class="p-6 space-y-4">
-          <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-elevated">
-              <UIcon
-                :name="activeExplanation.icon"
-                class="size-6"
-                :class="activeExplanation.color"
-              />
-            </div>
-            <div>
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ activeExplanation.title }}
-              </h3>
-              <p class="text-xs text-muted font-medium">
-                {{ t('pmc_modal_subtitle') }}
-              </p>
-            </div>
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm leading-relaxed text-default">{{ activeExplanation.description }}</p>
+
+          <div v-if="activeExplanation.formula" class="space-y-1">
+            <p class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</p>
+            <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
           </div>
 
-          <div class="space-y-4">
-            <div class="p-4 bg-muted rounded-xl border border-default">
-              <p class="text-sm leading-relaxed text-default font-medium">
-                {{ activeExplanation.description }}
-              </p>
-            </div>
-
-            <div v-if="activeExplanation.formula" class="space-y-1.5">
-              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</span>
-              <div class="p-3 bg-elevated rounded-lg border border-default">
-                <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_tip') }}</span>
-              <p class="text-xs text-toned leading-relaxed">
-                {{ activeExplanation.tip }}
-              </p>
-            </div>
-          </div>
-
-          <div class="flex justify-end pt-2">
-            <UButton
-              color="neutral"
-              variant="outline"
-              class="font-semibold text-xs"
-              @click="
-                () => {
-                  showExplanation = false
-                }
-              "
-            >
-              {{ t('pmc_modal_close') }}
-            </UButton>
+          <div class="rounded-lg bg-primary/10 p-3">
+            <p class="text-xs font-semibold text-primary">{{ t('pmc_modal_tip') }}</p>
+            <p class="mt-1 text-sm leading-relaxed text-default">{{ activeExplanation.tip }}</p>
           </div>
         </div>
       </template>

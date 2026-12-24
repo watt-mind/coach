@@ -1121,45 +1121,21 @@
     <!-- Change Plan Modal -->
     <UModal
       v-model:open="showPlansModal"
-      :ui="{ content: 'sm:max-w-6xl', body: 'p-0' }"
-      :title="t('billing_modal_title')"
-      :description="t('billing_modal_desc')"
+      :ui="{ content: 'sm:max-w-6xl' }"
+      :title="t('billing_modal_change_title')"
     >
-      <template #content>
-        <div class="max-h-[85vh] overflow-y-auto overscroll-y-contain">
-          <UCard :ui="{ body: 'p-5 sm:p-6 lg:p-7' }">
-            <template #header>
-              <div class="flex items-center justify-between">
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('billing_modal_change_title') }}
-                </h3>
-                <UButton
-                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-ph-x-bold"
-                  @click="
-                    () => {
-                      showPlansModal = false
-                    }
-                  "
-                />
-              </div>
-            </template>
+      <template #body>
+        <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
 
-            <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
-
-            <div v-if="!subscriptionsEnabled" class="mt-8">
-              <UAlert
-                icon="i-ph-info-bold"
-                color="info"
-                variant="soft"
-                :title="t('billing_unavailable_title')"
-                :description="t('billing_unavailable_modal_desc')"
-              />
-            </div>
-          </UCard>
-        </div>
+        <UAlert
+          v-if="!subscriptionsEnabled"
+          class="mt-6"
+          icon="i-ph-info-bold"
+          color="info"
+          variant="soft"
+          :title="t('billing_unavailable_title')"
+          :description="t('billing_unavailable_modal_desc')"
+        />
       </template>
     </UModal>
   </div>

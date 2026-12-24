@@ -1,14 +1,11 @@
 <template>
   <aside
-    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default bg-default backdrop-blur sm:rounded-xl"
+    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default bg-default sm:rounded-xl"
   >
     <div class="border-b border-default px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <div class="text-xs font-semibold text-primary">
-            {{ t('architect_utility_panel') }}
-          </div>
-          <h3 class="text-base font-semibold text-highlighted mt-2">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('architect_heuristics') }}
           </h3>
           <p class="mt-1 text-xs leading-5 text-muted">

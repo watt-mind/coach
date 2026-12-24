@@ -15,7 +15,7 @@
   "page_add_desc": "Maak een nieuwe wedstrijd of evenement aan.",
   "page_cancel": "Annuleren",
   "page_delete_title": "Evenement verwijderen",
-  "page_delete_desc": "Weet je zeker dat je dit evenement wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "page_delete_desc": "Dit kan niet ongedaan worden gemaakt.",
   "page_delete_confirm": "Weet je zeker dat je {title} wilt verwijderen?",
   "page_detail_title": "Evenementdetails",
   "page_detail_target_event": "Doelevenement",

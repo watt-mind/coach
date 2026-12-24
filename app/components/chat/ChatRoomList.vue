@@ -214,8 +214,11 @@
   }
 
   function getRoomPreview(room: any) {
-    const content = room.lastMessage?.content
-    if (!content) return ''
+    // One line of plain text, without the Markdown marks of the answer.
+    const content = String(room.lastMessage?.content || '')
+      .replace(/[*_`#>|]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
     return content.length > 50 ? `${content.slice(0, 50)}...` : content
   }
 
@@ -268,7 +271,6 @@
             }
           "
         >
-          <UAvatar :src="room.avatar" alt="" size="sm" />
           <div class="min-w-0 flex-1">
             <p
               class="truncate text-sm font-medium"

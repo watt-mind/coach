@@ -148,37 +148,30 @@
     :title="t('carb_details_title')"
     :description="t('carb_details_desc')"
   >
-    <template #content>
-      <div class="p-6 space-y-5">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <UIcon name="i-ph-bread-bold" class="w-5 h-5 text-primary" />
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('carb_breakdown') }}
-            </h3>
-          </div>
-          <span class="text-lg font-semibold text-warning"> {{ Math.round(targetCarbs) }}g </span>
+    <template #body>
+      <div class="space-y-4">
+        <div>
+          <p class="text-3xl font-semibold tabular-nums text-warning">
+            {{ Math.round(targetCarbs) }}g
+          </p>
+          <p class="text-xs font-medium text-muted">{{ t('window_target') }}</p>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl border border-default space-y-2">
-          <div class="flex items-center justify-between text-sm">
-            <span class="text-muted">{{ t('window_target') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(targetCarbs) }}g</span>
-          </div>
-          <div class="flex items-center justify-between text-sm">
+        <div class="divide-y divide-default">
+          <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('logged_window') }}</span>
             <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}g</span>
           </div>
-          <div class="flex items-center justify-between text-sm">
+          <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('remaining_window') }}</span>
             <span class="font-semibold text-highlighted"
               >{{ Math.round(windowRemainingCarbs) }}g</span
             >
           </div>
-          <div class="flex items-center justify-between text-sm">
+          <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('status_label') }}</span>
             <span
-              class="font-semibold text-xs"
+              class="font-semibold"
               :class="
                 compliance === 'HIT'
                   ? 'text-success'
@@ -192,36 +185,15 @@
           </div>
         </div>
 
-        <div v-if="type === 'INTRA_WORKOUT'" class="bg-muted p-4 rounded-xl">
-          <p class="text-xs font-semibold text-primary mb-1">
-            {{ t('why_number') }}
-          </p>
-          <p class="text-sm text-primary leading-relaxed">
-            {{ t('why_number_desc') }}
-          </p>
+        <div v-if="type === 'INTRA_WORKOUT'" class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('why_number') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ t('why_number_desc') }}</p>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl border border-default">
-          <p class="text-xs font-medium text-muted mb-1">
-            {{ t('important') }}
-          </p>
-          <p class="text-sm text-default leading-relaxed">
-            {{ t('important_desc') }}
-          </p>
+        <div>
+          <p class="text-xs font-medium text-muted">{{ t('important') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ t('important_desc') }}</p>
         </div>
-
-        <UButton
-          block
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              showCarbExplainModal = false
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
-        </UButton>
       </div>
     </template>
   </UModal>

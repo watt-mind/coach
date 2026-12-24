@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "リリースノート",
   "navigation_settings_title": "設定",
   "navigation_tab_coach": "コーチ",
+  "navigation_tab_activities": "活動",
   "navigation_todays_wellness": "今日のウェルネス",
   "navigation_training_plan": "トレーニングプラン",
   "navigation_workouts": "ワークアウト",
@@ -367,7 +368,6 @@
   "issues_form_reported": "課題を報告しました",
   "issues_form_error": "エラー",
   "issues_form_something_wrong": "問題が発生しました",
-  "issues_form_report_issue": "問題を報告",
   "issues_form_intro": "バグの報告や機能のリクエストは、以下のフォームに入力してください。",
   "issues_form_edit_heading": "課題を編集",
   "issues_form_new_heading": "課題を報告",
@@ -550,5 +550,7 @@
   "error_page_home": "トップページへ",
   "share_link_failed": "共有リンクを作成できませんでした。もう一度お試しください。",
   "quick_capture_error_desc": "コーチに接続できませんでした。もう一度お試しください。",
-  "please_try_again": "もう一度お試しください。"
+  "please_try_again": "もう一度お試しください。",
+  "common_cancel": "キャンセル",
+  "common_close": "閉じる"
 }

@@ -225,8 +225,8 @@
       :title="t('strength_details_title')"
       :description="t('strength_details_desc')"
     >
-      <template #content>
-        <div v-if="selectedStep" class="flex h-full flex-col gap-4 p-6">
+      <template #body>
+        <div v-if="selectedStep" class="flex flex-col gap-4">
           <div>
             <div class="text-lg font-semibold text-highlighted">{{ selectedStep.name }}</div>
             <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">

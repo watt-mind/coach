@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Release-opmerkingen",
   "navigation_settings_title": "Instellingen",
   "navigation_tab_coach": "Coach",
+  "navigation_tab_activities": "Activiteit",
   "navigation_todays_wellness": "Welzijn van vandaag",
   "navigation_training_plan": "Trainingsplan",
   "navigation_workouts": "Trainingen",
@@ -367,7 +368,6 @@
   "issues_form_reported": "Probleem succesvol gemeld",
   "issues_form_error": "Fout",
   "issues_form_something_wrong": "Er is iets misgegaan",
-  "issues_form_report_issue": "Probleem melden",
   "issues_form_intro": "Vul het formulier in om een bug te melden of een functie aan te vragen.",
   "issues_form_edit_heading": "Melding bewerken",
   "issues_form_new_heading": "Een probleem melden",
@@ -550,5 +550,7 @@
   "error_page_home": "Naar de startpagina",
   "share_link_failed": "De deellink kon niet worden gemaakt. Probeer het opnieuw.",
   "quick_capture_error_desc": "Kan geen verbinding maken met de coach. Probeer het opnieuw.",
-  "please_try_again": "Probeer het opnieuw."
+  "please_try_again": "Probeer het opnieuw.",
+  "common_cancel": "Annuleren",
+  "common_close": "Sluiten"
 }

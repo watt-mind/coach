@@ -15,7 +15,7 @@
   "page_add_desc": "Crea una nuova gara o un nuovo evento.",
   "page_cancel": "Annulla",
   "page_delete_title": "Elimina evento",
-  "page_delete_desc": "Vuoi davvero eliminare questo evento? L'azione non può essere annullata.",
+  "page_delete_desc": "L'azione non può essere annullata.",
   "page_delete_confirm": "Vuoi davvero eliminare {title}?",
   "page_detail_title": "Dettagli evento",
   "page_detail_target_event": "Evento obiettivo",
