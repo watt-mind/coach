@@ -710,7 +710,8 @@ function getPaceConverter(units: string): ((value: number) => number) | null {
   const meters = PACE_DISTANCE_METERS[distance]
   if (!meters || !/^(|min|mins|minutes|s|sec|secs|seconds)$/.test(time)) return null
   // A plain `/km` is in minutes, but some plans store seconds (see `paceValueToMps`)
-  return (value) => meters / (time.startsWith('s') || value > 20 ? value : value * 60)
+  const inSeconds = (value: number) => time.startsWith('s') || (!time && value > 40)
+  return (value) => meters / (inSeconds(value) ? value : value * 60)
 }
 
 function getPlannedTargetForMetric(
