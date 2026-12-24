@@ -57,6 +57,21 @@ Change a value there, not in a page.
 - Dark mode uses dark green surfaces, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
+## Accessibility
+
+The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templates, `e2e/tests/accessibility.spec.ts` runs axe on the main pages.
+
+- **Page frame.** The layout brings `<main id="main-content">` and the skip link. A page has one visible `h1`: the title in the body when the bar at the top hides its own (`:ui="{ title: 'hidden!' }"`), otherwise the title in the bar. Sections follow with `h2`, cards in them with `h3`; no level is skipped. The level says how the page is built, the classes how it looks, so change the tag and keep the classes.
+- **Clickable things** are a `UButton`, `<button>` or `NuxtLink`. A box that can't be one, for example because it holds headings, gets `v-press` next to `@click` (`app/plugins/press.ts`): Tab, Enter and Space work and a screen reader calls it a button. A folding section adds `:aria-expanded`, a choice `:aria-pressed`.
+- **A row or card that holds other buttons** must not be a button itself. Put a `NuxtLink` or `<button>` with the same target on its title. The click on the whole box may stay as a shortcut for the mouse; mark the box with `data-mouse-shortcut`, and stop the click of the inner link (`@click.stop`) when both would act.
+- **Names.** Icon-only buttons, and fields without a visible `<label>` or `UFormField` label, get an `aria-label`. A placeholder is not a label. Use the text that is already next to the field when there is one, or a text of the `a11y` namespace.
+- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`. When the content draws its own heading, pass the title anyway.
+- **Charts** describe themselves: `app/plugins/chartjs.client.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
+- **Colour** never carries a meaning alone: add a word, a sign or an icon with a name.
+- **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
+- **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
+- **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
+
 ## Nuxt UI Modals
 
 When implementing modals using Nuxt UI (`<UModal>`), follow these best practices to ensure consistent behavior and visibility.

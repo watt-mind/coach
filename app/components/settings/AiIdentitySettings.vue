@@ -14,6 +14,7 @@
         <p class="text-sm text-muted mb-3">{{ t('identity_nickname_desc') }}</p>
         <UInput
           v-model="localSettings.nickname"
+          :aria-label="t('identity_nickname_label')"
           :placeholder="t('identity_nickname_placeholder')"
           @update:model-value="handleChange"
         />
@@ -25,6 +26,7 @@
         <p class="text-sm text-muted mb-3">{{ t('identity_context_desc') }}</p>
         <UTextarea
           v-model="localSettings.aiContext"
+          :aria-label="t('identity_context_label')"
           :rows="8"
           class="w-full"
           :placeholder="t('identity_context_placeholder')"

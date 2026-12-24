@@ -105,6 +105,7 @@
             </h2>
             <USelect
               v-model="selectedPeriod"
+              :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
               :items="periodOptions"
               class="w-32 sm:w-36"
               size="sm"
@@ -360,6 +361,7 @@
               </span>
               <USelect
                 v-model="filterAnalysis"
+                :aria-label="t('history_filter_analysis')"
                 :items="analysisStatusOptions"
                 :placeholder="t('history_filter_all_status')"
                 size="sm"
@@ -375,6 +377,7 @@
               </span>
               <USelect
                 v-model="filterCalories"
+                :aria-label="t('history_filter_calories')"
                 :items="calorieStatusOptions"
                 :placeholder="t('history_filter_all')"
                 size="sm"
@@ -436,6 +439,7 @@
                 <tr
                   v-for="nutrition in paginatedNutrition"
                   :key="nutrition.id"
+                  data-mouse-shortcut
                   class="cursor-pointer hover:bg-muted transition-colors"
                   @click="
                     () => {
@@ -444,7 +448,13 @@
                   "
                 >
                   <td class="px-4 py-4 whitespace-nowrap text-sm text-highlighted">
-                    {{ formatDate(nutrition.date) }}
+                    <NuxtLink
+                      :to="`/nutrition/${nutrition.id}`"
+                      class="hover:underline"
+                      @click.stop
+                    >
+                      {{ formatDate(nutrition.date) }}
+                    </NuxtLink>
                   </td>
                   <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">

@@ -408,6 +408,7 @@
                   v-model="searchQuery"
                   icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('search_placeholder')"
+                  :aria-label="t('search_placeholder')"
                   variant="outline"
                   :ui="{ base: 'rounded-xl bg-white/5 border-white/10' }"
                 />
@@ -422,6 +423,7 @@
             v-model="searchQuery"
             icon="i-ph-magnifying-glass-bold"
             :placeholder="t('search_placeholder_mobile')"
+            :aria-label="t('search_placeholder_mobile')"
             size="xl"
             variant="outline"
             :ui="{

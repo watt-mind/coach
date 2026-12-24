@@ -22,6 +22,7 @@
               value-key="value"
               :items="athleteOptions"
               :placeholder="placeholder || t('calendar_choose_athlete')"
+              :aria-label="t('calendar_choose_athlete')"
               size="lg"
               class="w-full"
               :ui="selectMenuUi"

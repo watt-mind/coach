@@ -4,7 +4,7 @@ import { prisma } from '../../utils/db'
 import type { SubscriptionTier } from '@prisma/client'
 import { Prisma } from '@prisma/client'
 import { webhookQueue, pingQueue } from '../../utils/queue'
-import { QUOTA_REGISTRY } from '../../utils/quotas/registry'
+import { QUOTA_REGISTRY, quotaUsageOperations } from '../../utils/quotas/registry'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -33,8 +33,9 @@ export default defineEventHandler(async (event) => {
         FROM "User" u
         JOIN "LlmUsage" l ON l."userId" = u.id
         WHERE u."subscriptionTier"::text = ${tier}
-          AND l.operation = ${op}
+          AND l.operation = ANY(${quotaUsageOperations(op)})
           AND l.success = true
+          AND l.counted = true
           AND l."createdAt" >= NOW() - CAST(${def.window} AS interval)
         GROUP BY u.id
         HAVING COUNT(l.id) >= ${threshold}

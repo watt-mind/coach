@@ -1,5 +1,6 @@
 <template>
   <div
+    v-press
     class="group cursor-pointer pb-4"
     @click="
       () => {

@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       title: true,
       date: true,
-      user: { select: { name: true, email: true } }
+      user: { select: { name: true } }
     }
   })
 
@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
       if (values.length === 0) return null
 
       return {
-        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || workout.user?.email || 'Athlete'}`,
+        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         values
       }
     })

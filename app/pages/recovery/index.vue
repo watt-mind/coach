@@ -10,7 +10,13 @@
         </template>
         <template #right>
           <div class="flex items-center gap-3">
-            <USelect v-model="selectedPeriod" :items="periodOptions" size="sm" class="w-32" />
+            <USelect
+              v-model="selectedPeriod"
+              :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
+              :items="periodOptions"
+              size="sm"
+              class="w-32"
+            />
             <UButton
               color="neutral"
               variant="outline"
@@ -86,13 +92,23 @@
               <label class="mb-1 block text-xs font-medium text-muted">
                 {{ tr('recovery_filter_source', 'Source') }}
               </label>
-              <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
+              <USelect
+                v-model="sourceFilter"
+                :aria-label="tr('recovery_filter_source', 'Source')"
+                :items="sourceOptions"
+                class="w-full"
+              />
             </div>
             <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
               <label class="mb-1 block text-xs font-medium text-muted">
                 {{ tr('recovery_filter_type', 'Type') }}
               </label>
-              <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
+              <USelect
+                v-model="kindFilter"
+                :aria-label="tr('recovery_filter_type', 'Type')"
+                :items="kindOptions"
+                class="w-full"
+              />
             </div>
             <UButton
               v-if="sourceFilter !== 'all' || kindFilter !== 'all'"

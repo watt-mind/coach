@@ -1,7 +1,7 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
-import { QUOTA_REGISTRY, type QuotaOperation } from '../../../../utils/quotas/registry'
+import { QUOTA_REGISTRY, quotaUsageOperations } from '../../../../utils/quotas/registry'
 import type { SubscriptionTier } from '@prisma/client'
 
 export default defineEventHandler(async (event) => {
@@ -39,8 +39,9 @@ export default defineEventHandler(async (event) => {
         FROM "User" u
         JOIN "LlmUsage" l ON l."userId" = u.id
         WHERE u."subscriptionTier"::text = ${tier}
-          AND l.operation = ${op}
+          AND l.operation = ANY(${quotaUsageOperations(op)})
           AND l.success = true
+          AND l.counted = true
           AND l."createdAt" >= NOW() - CAST(${def.window} AS interval)
         GROUP BY u.id, u.email, u.name
         HAVING COUNT(l.id) >= ${threshold}

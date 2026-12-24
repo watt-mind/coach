@@ -1,6 +1,7 @@
 <template>
   <div
     :id="'workout-' + workout.id"
+    data-mouse-shortcut
     class="group cursor-pointer bg-default border rounded-xl border-default transition-colors hover:border-accented overflow-hidden w-full max-w-full relative flex flex-col"
     @click="
       () => {
@@ -28,11 +29,13 @@
           <div class="flex items-center gap-3 min-w-0">
             <UiSportIcon :type="workout.type" size="lg" />
             <div class="flex flex-col min-w-0">
-              <h3
+              <h2
                 class="text-base font-semibold text-highlighted truncate group-hover:text-primary transition-colors"
               >
-                {{ workout.title }}
-              </h3>
+                <button type="button" class="block max-w-full truncate text-left">
+                  {{ workout.title }}
+                </button>
+              </h2>
               <div class="text-xs text-muted flex items-center gap-2 mt-1">
                 <span>{{ formatDateTime(workout.date) }}</span>
               </div>
@@ -56,7 +59,7 @@
               >
                 {{ distanceValue(workout.distanceMeters) }}
               </span>
-              <span class="text-xs font-medium text-muted opacity-65">{{ distanceUnit }}</span>
+              <span class="text-xs font-medium text-muted">{{ distanceUnit }}</span>
             </div>
           </div>
 
@@ -95,7 +98,7 @@
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageWatts
               }}</span>
-              <span class="text-xs font-medium text-muted opacity-65">W</span>
+              <span class="text-xs font-medium text-muted">W</span>
             </div>
           </div>
 
@@ -108,7 +111,7 @@
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.maxWatts
               }}</span>
-              <span class="text-xs font-medium text-muted opacity-65">W</span>
+              <span class="text-xs font-medium text-muted">W</span>
             </div>
           </div>
 
@@ -121,7 +124,7 @@
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageHr
               }}</span>
-              <span class="text-xs font-medium text-muted opacity-65">bpm</span>
+              <span class="text-xs font-medium text-muted">bpm</span>
             </div>
           </div>
 
@@ -134,9 +137,7 @@
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 elevationGainValue(workout.elevationGain)
               }}</span>
-              <span class="text-xs font-medium text-muted opacity-65">{{
-                elevationUnitLabel
-              }}</span>
+              <span class="text-xs font-medium text-muted">{{ elevationUnitLabel }}</span>
             </div>
           </div>
 
@@ -149,7 +150,7 @@
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageCadence
               }}</span>
-              <span class="text-xs font-medium text-muted opacity-65">rpm</span>
+              <span class="text-xs font-medium text-muted">rpm</span>
             </div>
           </div>
         </div>

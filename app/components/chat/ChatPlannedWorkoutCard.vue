@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
-  import { computed, onUnmounted, ref, watch } from 'vue'
+  import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
@@ -394,6 +394,8 @@
   let runPollTimer: ReturnType<typeof setInterval> | null = null
   let workoutPollTimer: ReturnType<typeof setInterval> | null = null
   let cardActive = true
+  // Only the newest startPolling() call may create timers after its requests resolve
+  let latestPollingStart = 0
 
   const clearRunPolling = () => {
     if (runPollTimer) {
@@ -471,6 +473,8 @@
 
   const startPolling = async () => {
     if (!cardActive) return
+    const pollingStart = ++latestPollingStart
+    const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
     pollStartedAt.value = Date.now()
 
@@ -487,6 +491,7 @@
 
     if (hasWorkout) {
       await fetchWorkout()
+      if (isSuperseded()) return
       workoutPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearPolling()
@@ -513,6 +518,7 @@
 
     if (hasRun) {
       await fetchRunStatus()
+      if (isSuperseded()) return
       runPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearRunPolling()
@@ -592,21 +598,25 @@
     }
   }
 
-  watch(
-    [
-      workoutId,
-      runId,
-      () => props.response?.status,
-      () => props.response?.success,
-      () => props.toolName,
-      () => props.args?.date,
-      () => props.args?.title
-    ],
-    () => {
-      startPolling()
-    },
-    { immediate: true }
-  )
+  // Watched from onMounted: a server render (shared chats) never unmounts, so its
+  // polling timers would run forever
+  onMounted(() => {
+    watch(
+      [
+        workoutId,
+        runId,
+        () => props.response?.status,
+        () => props.response?.success,
+        () => props.toolName,
+        () => props.args?.date,
+        () => props.args?.title
+      ],
+      () => {
+        startPolling()
+      },
+      { immediate: true }
+    )
+  })
 
   onUnmounted(() => {
     cardActive = false
@@ -620,6 +630,7 @@
     class="my-3 rounded-lg border border-default bg-muted overflow-hidden"
   >
     <button
+      :aria-expanded="isExpanded"
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
       :class="{ 'border-b border-default': isExpanded }"
       @click="
@@ -683,6 +694,7 @@
       <div class="flex flex-wrap gap-2">
         <UButton
           v-if="flattenedSteps.length"
+          :aria-expanded="showSteps"
           size="xs"
           color="neutral"
           variant="outline"
@@ -697,6 +709,7 @@
         </UButton>
         <UButton
           v-if="plannedWorkout?.structuredWorkout?.messages?.length"
+          :aria-expanded="showMessages"
           size="xs"
           color="neutral"
           variant="outline"
@@ -710,6 +723,7 @@
           {{ showMessages ? t('planned_hide_cues') : t('planned_show_cues') }}
         </UButton>
         <UButton
+          :aria-expanded="showRaw"
           size="xs"
           color="neutral"
           variant="outline"

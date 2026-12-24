@@ -89,9 +89,9 @@
 
             <div v-else class="w-full p-6">
               <div class="mb-4">
-                <h3 class="text-base font-semibold text-highlighted mb-3">
+                <h2 class="text-base font-semibold text-highlighted mb-3">
                   {{ t('upload_queue_title', 'Pending Upload Queue') }}
-                </h3>
+                </h2>
                 <div class="max-h-60 overflow-y-auto pr-2 custom-scrollbar divide-y divide-default">
                   <div
                     v-for="(file, index) in selectedFiles"
@@ -176,6 +176,7 @@
 
         <div
           v-if="uploadResult"
+          role="status"
           class="rounded-xl p-6 border transition-all duration-500"
           :class="
             uploadResult.success ? 'bg-success/10 border-success/25' : 'bg-error/10 border-error/25'
@@ -196,12 +197,12 @@
               </div>
             </div>
             <div class="flex-1">
-              <h3
+              <h2
                 class="text-base font-semibold mb-1"
                 :class="uploadResult.success ? 'text-success' : 'text-error'"
               >
                 {{ uploadResult.message }}
-              </h3>
+              </h2>
               <div
                 v-if="uploadResult.results && uploadResult.results.errors.length > 0"
                 class="mt-2 text-xs font-medium space-y-1"

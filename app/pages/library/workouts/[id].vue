@@ -82,6 +82,7 @@
             :loading="loading"
             :generating="generating"
             :allow-edit="true"
+            page-title
             @save="handleSaveStructure"
             @adjust="openAdjustModal"
             @regenerate="generateStructure"
@@ -111,7 +112,7 @@
         <!-- Error State -->
         <div v-else class="text-center py-20">
           <UIcon name="i-ph-warning-circle-bold" class="w-16 h-16 text-error mx-auto mb-4" />
-          <h3 class="text-base font-semibold text-highlighted mb-2">
+          <h2 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
                 ? t('workout_access_denied')
@@ -121,7 +122,7 @@
                     ? t('workout_load_failed')
                     : t('workout_not_found')
             }}
-          </h3>
+          </h2>
           <p class="text-muted mb-4">
             {{
               loadError?.statusCode === 403
@@ -199,6 +200,7 @@
           </label>
           <UInput
             v-model.number="adjustForm.durationMinutes"
+            :aria-label="t('workout_duration_minutes')"
             type="number"
             min="1"
             class="w-full"
@@ -209,7 +211,12 @@
           <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_intensity') }}
           </label>
-          <USelect v-model="adjustForm.intensity" :items="intensityOptions" class="w-full" />
+          <USelect
+            v-model="adjustForm.intensity"
+            :aria-label="t('workout_intensity')"
+            :items="intensityOptions"
+            class="w-full"
+          />
         </div>
 
         <div>
@@ -218,6 +225,7 @@
           </label>
           <UTextarea
             v-model="adjustForm.feedback"
+            :aria-label="t('workout_what_change')"
             :rows="5"
             class="w-full"
             :placeholder="t('workout_adjust_placeholder')"

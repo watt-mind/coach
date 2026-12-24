@@ -151,7 +151,6 @@
     if (import.meta.client) {
       window.removeEventListener('pageshow', handlePageShow)
       window.removeEventListener('focus', handleFocus)
-      stopPastDuePolling()
     }
   })
 
@@ -170,41 +169,18 @@
   }
 
   const polling = ref(false)
-  const pastDuePollingInterval = ref<any>(null)
 
-  // Start polling if user is PAST_DUE
-  watch(
+  usePastDuePolling(
     () => userStore.user?.subscriptionStatus,
-    (newStatus) => {
-      if (newStatus === 'PAST_DUE') {
-        startPastDuePolling()
-      } else {
-        stopPastDuePolling()
-      }
-    },
-    { immediate: true }
-  )
-
-  function startPastDuePolling() {
-    if (pastDuePollingInterval.value) return
-
-    // Poll every 5 seconds while in PAST_DUE state
-    pastDuePollingInterval.value = setInterval(async () => {
+    async () => {
       try {
         await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
         await userStore.fetchUser(true)
       } catch (e) {
         console.warn('Background status sync failed:', e)
       }
-    }, 5000)
-  }
-
-  function stopPastDuePolling() {
-    if (pastDuePollingInterval.value) {
-      clearInterval(pastDuePollingInterval.value)
-      pastDuePollingInterval.value = null
     }
-  }
+  )
 
   async function pollSubscription(maxAttempts = 5, interval = 3000) {
     const minPollingMs = 1750
@@ -592,9 +568,9 @@
               <UBadge color="success" variant="soft" size="sm">{{
                 t('billing_success_badge')
               }}</UBadge>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('billing_success_title', { name: welcomeName }) }}
-              </h3>
+              </h2>
               <p class="text-sm text-toned">
                 {{ t('billing_success_desc') }}
               </p>
@@ -750,9 +726,9 @@
         <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('billing_active_subscription') }}
-              </h3>
+              </h2>
               <UIcon
                 :name="getTierIcon(userStore.user?.subscriptionTier)"
                 class="w-5 h-5 text-primary"
@@ -799,7 +775,7 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-default">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-default">
               <div>
                 <dt class="text-xs font-medium text-muted">
                   {{ t('billing_status_label') }}
@@ -815,7 +791,14 @@
                     v-if="userStore.user?.pendingSubscriptionTier"
                     :text="t('billing_pending_change_tooltip')"
                   >
-                    <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed" />
+                    <UIcon
+                      name="i-ph-info-bold"
+                      class="w-4 h-4 text-dimmed"
+                      tabindex="0"
+                      role="img"
+                      aria-hidden="false"
+                      :aria-label="t('billing_pending_change_tooltip')"
+                    />
                   </UTooltip>
                 </dd>
               </div>
@@ -848,7 +831,7 @@
                   {{ userStore.user.stripeCustomerId }}
                 </dd>
               </div>
-            </div>
+            </dl>
           </div>
 
           <template #footer>
@@ -951,9 +934,9 @@
         <!-- Entitlements Summary -->
         <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted text-center">
+            <h2 class="text-base font-semibold text-highlighted text-center">
               {{ t('billing_entitlements_title') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="space-y-4">
@@ -1034,9 +1017,9 @@
         class="space-y-4 order-1 lg:order-1 pt-8 lg:pt-0 border-t lg:border-t-0 border-default"
       >
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('billing_plans_title') }}
-          </h3>
+          </h2>
           <p
             v-if="userStore.user?.subscriptionTier !== 'PRO'"
             class="text-sm text-primary font-medium"
@@ -1102,7 +1085,7 @@
 
         <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
-            <h4 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h4>
+            <h3 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h3>
           </template>
           <div class="divide-y divide-default">
             <details v-for="item in billingFaqs" :key="item.question" class="billing-faq-item py-3">

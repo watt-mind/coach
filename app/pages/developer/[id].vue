@@ -41,9 +41,9 @@
         <!-- App Info & Logo -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('details_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="flex flex-col md:flex-row gap-8">
@@ -144,9 +144,9 @@
         <!-- OAuth Credentials -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('credentials_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="space-y-6">
@@ -257,9 +257,9 @@
         <!-- Incoming Webhook -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('webhook_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="space-y-6">

@@ -134,9 +134,9 @@
                   <UIcon name="i-ph-bug-bold" class="size-6 text-muted" />
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('help_action_report_bug') }}
-                  </h3>
+                  </h2>
                   <p class="text-sm text-muted">{{ t('help_action_report_bug_desc') }}</p>
                 </div>
               </div>
@@ -161,9 +161,9 @@
                   <UIcon name="i-ph-ticket-bold" class="size-6 text-muted" />
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('help_action_my_issues') }}
-                  </h3>
+                  </h2>
                   <p class="text-sm text-muted">{{ t('help_action_my_issues_desc') }}</p>
                 </div>
               </div>
@@ -188,9 +188,9 @@
                   <UIcon name="i-ph-sparkle-bold" class="size-6 text-muted" />
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('help_action_ai_ticket') }}
-                  </h3>
+                  </h2>
                   <p class="text-sm text-muted">
                     {{ t('help_action_ai_ticket_desc') }}
                   </p>
@@ -311,11 +311,11 @@
                 >
                   <div class="space-y-2">
                     <UIcon :name="link.icon" class="size-5 text-primary" />
-                    <h4
+                    <h3
                       class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
                     >
                       {{ link.title }}
-                    </h4>
+                    </h3>
                     <p class="text-xs text-muted leading-relaxed">{{ link.description }}</p>
                   </div>
                 </button>
@@ -323,7 +323,7 @@
               <UCard v-else :ui="mobileListCardUi" class="opacity-60 cursor-not-allowed">
                 <div class="space-y-2">
                   <UIcon :name="link.icon" class="size-5 text-primary" />
-                  <h4 class="text-sm font-semibold text-highlighted">{{ link.title }}</h4>
+                  <h3 class="text-sm font-semibold text-highlighted">{{ link.title }}</h3>
                   <p class="text-xs text-muted leading-relaxed">{{ link.description }}</p>
                 </div>
               </UCard>
@@ -355,11 +355,11 @@
                     name="i-ph-identification-card-bold"
                     class="size-5 text-primary group-hover:scale-110 transition-transform"
                   />
-                  <h4
+                  <h3
                     class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ t('help_diagnostics_id_title') }}
-                  </h4>
+                  </h3>
                   <div class="text-2xs font-mono text-toned break-all">
                     {{ userStore.user?.id || trCommon('help_loading', 'Loading...') }}
                   </div>

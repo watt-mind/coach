@@ -1,5 +1,6 @@
 <template>
   <div
+    v-press
     class="group flex items-center gap-3 py-3 cursor-pointer"
     @click="
       () => {

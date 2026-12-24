@@ -35,7 +35,9 @@
                 :key="badge.label"
                 :text="badge.label"
               >
-                <UIcon :name="badge.icon" class="size-5 shrink-0 text-muted" />
+                <span tabindex="0" role="img" :aria-label="badge.label" class="inline-flex">
+                  <UIcon :name="badge.icon" class="size-5 shrink-0 text-muted" />
+                </span>
               </UTooltip>
             </div>
           </div>
@@ -93,14 +95,14 @@
             <div v-if="workout.averageHr" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_avg_hr') }}</span>
               <span class="text-base font-semibold text-muted tabular-nums"
-                >{{ workout.averageHr }}<span class="text-xs ml-0.5 opacity-50">bpm</span></span
+                >{{ workout.averageHr }}<span class="text-xs ml-0.5 text-muted">bpm</span></span
               >
             </div>
 
             <div v-if="workout.kilojoules" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_energy') }}</span>
               <span class="text-base font-semibold text-warning tabular-nums"
-                >{{ workout.kilojoules }}<span class="text-xs ml-0.5 opacity-50">kJ</span></span
+                >{{ workout.kilojoules }}<span class="text-xs ml-0.5 text-muted">kJ</span></span
               >
             </div>
 
@@ -110,7 +112,7 @@
               }}</span>
               <span class="text-base font-semibold text-highlighted tabular-nums"
                 >{{ distanceValue(workout.distanceMeters, 2)
-                }}<span class="text-xs ml-0.5 opacity-50">{{ distanceUnit }}</span></span
+                }}<span class="text-xs ml-0.5 text-muted">{{ distanceUnit }}</span></span
               >
             </div>
 
@@ -119,7 +121,7 @@
                 t('quick_avg_power')
               }}</span>
               <span class="text-base font-semibold text-muted tabular-nums"
-                >{{ workout.averageWatts }}<span class="text-xs ml-0.5 opacity-50">W</span></span
+                >{{ workout.averageWatts }}<span class="text-xs ml-0.5 text-muted">W</span></span
               >
             </div>
 
@@ -128,14 +130,14 @@
                 t('quick_norm_power')
               }}</span>
               <span class="text-base font-semibold text-info tabular-nums"
-                >{{ workout.normalizedPower }}<span class="text-xs ml-0.5 opacity-50">W</span></span
+                >{{ workout.normalizedPower }}<span class="text-xs ml-0.5 text-muted">W</span></span
               >
             </div>
 
             <div v-if="workout.rpe" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">RPE</span>
               <span class="text-base font-semibold text-highlighted tabular-nums"
-                >{{ workout.rpe }}<span class="text-xs ml-0.5 opacity-50">/10</span></span
+                >{{ workout.rpe }}<span class="text-xs ml-0.5 text-muted">/10</span></span
               >
             </div>
           </div>

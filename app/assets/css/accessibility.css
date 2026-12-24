@@ -1,0 +1,57 @@
+/* A visible frame for everything reached with the keyboard that has no focus style of its own. */
+@layer base {
+  :where(a, button, summary, [role='button'], [role='link'], [tabindex='0']):focus-visible {
+    outline: 2px solid var(--ui-primary);
+    outline-offset: 2px;
+  }
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border-accented);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(-200%);
+}
+
+/* Spinners keep turning, because they are the only sign that something is loading. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
+  *:not(.animate-spin),
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Buttons that show up when the mouse is over a card: also with the keyboard and on touch screens. */
+[class*='group-hover'][class*=':opacity-100']:is(:focus-visible, :focus-within),
+:focus-visible > [class*='group-hover'][class*=':opacity-100'] {
+  opacity: 1;
+}
+
+/* `data-mouse-extra`: would cover the text of a small card; the same action is on the page behind it. */
+@media (hover: none) {
+  :is(a, button)[class*='group-hover'][class*=':opacity-100'],
+  [class*='group-hover'][class*=':opacity-100']:not([data-mouse-extra]):has(a, button) {
+    opacity: 1;
+  }
+}

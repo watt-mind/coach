@@ -70,7 +70,14 @@
           </span>
           <template v-if="chartSettings.showSupplements">
             <UTooltip v-for="supp in supplements" :key="supp" :text="supp">
-              <UIcon :name="getSupplementIcon(supp)" class="size-4 shrink-0" />
+              <UIcon
+                :name="getSupplementIcon(supp)"
+                class="size-4 shrink-0"
+                tabindex="0"
+                role="img"
+                aria-hidden="false"
+                :aria-label="supp"
+              />
             </UTooltip>
           </template>
         </p>

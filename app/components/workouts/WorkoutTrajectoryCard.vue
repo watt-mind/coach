@@ -8,9 +8,9 @@
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <div>
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('index_performance_trajectory') }}
-          </h3>
+          </h2>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"

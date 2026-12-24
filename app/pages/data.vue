@@ -209,7 +209,13 @@
             }}
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="tr('data_fitness_title', 'Fitness & Recovery Data')"
+          >
             <table class="min-w-full divide-y divide-default">
               <caption class="sr-only">
                 {{
@@ -307,6 +313,7 @@
               </div>
               <UPagination
                 v-model:page="fitnessPage"
+                :aria-label="tr('data_fitness_title', 'Fitness & Recovery Data')"
                 :total="fitnessTotalItems"
                 :items-per-page="fitnessItemsPerPage"
                 @update:page="fetchFitnessData"
@@ -339,7 +346,13 @@
             }}
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="tr('data_planned_title', 'Upcoming Planned Workouts')"
+          >
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
@@ -420,6 +433,7 @@
               </div>
               <UPagination
                 v-model:page="plannedWorkoutsPage"
+                :aria-label="tr('data_planned_title', 'Upcoming Planned Workouts')"
                 :total="plannedWorkoutsTotalItems"
                 :items-per-page="plannedWorkoutsItemsPerPage"
                 @update:page="fetchPlannedWorkouts"
@@ -455,7 +469,13 @@
             }}
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="tr('data_events_title', 'Racing Events')"
+          >
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
@@ -556,7 +576,13 @@
             {{ tr('data_workouts_empty', 'No workouts found. Sync your data to get started.') }}
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="tr('data_recent_workouts', 'Recent Workouts')"
+          >
             <table class="min-w-full divide-y divide-default">
               <caption class="sr-only">
                 {{
@@ -601,24 +627,28 @@
                 <tr
                   v-for="workout in recentWorkouts"
                   :key="workout.id"
-                  tabindex="0"
-                  role="link"
+                  data-mouse-shortcut
                   class="cursor-pointer hover:bg-muted transition-colors"
-                  :aria-label="
-                    tr('data_open_workout', 'Open workout: {title}', { title: workout.title })
-                  "
                   @click="
                     () => {
                       void navigateToWorkout(workout.id)
                     }
                   "
-                  @keydown="activateRowNavigation($event, () => navigateToWorkout(workout.id))"
                 >
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(workout.date) }}
                   </td>
                   <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
-                    {{ workout.title }}
+                    <button
+                      type="button"
+                      class="text-left hover:underline"
+                      :aria-label="
+                        tr('data_open_workout', 'Open workout: {title}', { title: workout.title })
+                      "
+                      @click.stop="navigateToWorkout(workout.id)"
+                    >
+                      {{ workout.title }}
+                    </button>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ activityTypeLabel(workout.type) }}
@@ -691,6 +721,7 @@
               </div>
               <UPagination
                 v-model:page="workoutsPage"
+                :aria-label="tr('data_recent_workouts', 'Recent Workouts')"
                 :total="workoutsTotalItems"
                 :items-per-page="workoutsItemsPerPage"
                 @update:page="fetchRecentWorkouts"
@@ -745,7 +776,13 @@
             }}
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="tr('data_nutrition_title', 'Nutrition Data')"
+          >
             <table class="min-w-full divide-y divide-default">
               <caption class="sr-only">
                 {{
@@ -784,23 +821,27 @@
                 <tr
                   v-for="nutrition in nutritionData"
                   :key="nutrition.id"
-                  tabindex="0"
-                  role="link"
+                  data-mouse-shortcut
                   class="cursor-pointer hover:bg-muted transition-colors"
-                  :aria-label="
-                    tr('data_open_nutrition', 'Open nutrition entry for {date}', {
-                      date: formatDate(nutrition.date)
-                    })
-                  "
                   @click="
                     () => {
                       void navigateToNutrition(nutrition.id)
                     }
                   "
-                  @keydown="activateRowNavigation($event, () => navigateToNutrition(nutrition.id))"
                 >
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
-                    {{ formatDate(nutrition.date) }}
+                    <button
+                      type="button"
+                      class="text-left hover:underline"
+                      :aria-label="
+                        tr('data_open_nutrition', 'Open nutrition entry for {date}', {
+                          date: formatDate(nutrition.date)
+                        })
+                      "
+                      @click.stop="navigateToNutrition(nutrition.id)"
+                    >
+                      {{ formatDate(nutrition.date) }}
+                    </button>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
@@ -866,6 +907,7 @@
               </div>
               <UPagination
                 v-model:page="nutritionPage"
+                :aria-label="tr('data_nutrition_title', 'Nutrition Data')"
                 :total="nutritionTotalItems"
                 :items-per-page="nutritionItemsPerPage"
                 @update:page="fetchNutritionData"
@@ -1091,13 +1133,6 @@
       day: 'numeric',
       timeZone: 'UTC'
     })
-  }
-
-  function activateRowNavigation(event: KeyboardEvent, navigate: () => void) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      navigate()
-    }
   }
 
   function formatDuration(seconds: number) {

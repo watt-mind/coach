@@ -47,6 +47,7 @@
           <tr
             v-for="item in wellness"
             :key="item.id"
+            data-mouse-shortcut
             class="cursor-pointer hover:bg-muted transition-colors"
             @click="
               () => {
@@ -55,14 +56,16 @@
             "
           >
             <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted font-medium">
-              {{
-                formatLocalizedDate(item.date, {
-                  month: 'short',
-                  day: '2-digit',
-                  year: 'numeric',
-                  timeZone: 'UTC'
-                })
-              }}
+              <NuxtLink :to="`/fitness/${item.id}`" class="hover:underline" @click.stop>
+                {{
+                  formatLocalizedDate(item.date, {
+                    month: 'short',
+                    day: '2-digit',
+                    year: 'numeric',
+                    timeZone: 'UTC'
+                  })
+                }}
+              </NuxtLink>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm">
               <span

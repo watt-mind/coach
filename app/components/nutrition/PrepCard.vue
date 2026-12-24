@@ -16,6 +16,7 @@
       <div class="flex items-center gap-2">
         <USelectMenu
           v-if="canEditStrategy"
+          :aria-label="$t({ key: 'fueling_strategy', ns: 'a11y' })"
           :model-value="selectedStrategy"
           :items="fuelingStrategies"
           value-key="value"

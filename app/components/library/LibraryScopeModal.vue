@@ -7,6 +7,7 @@
             {{ t('scope_modal_source') }}
           </div>
           <USelectMenu
+            :aria-label="t('scope_modal_source')"
             :model-value="source"
             value-key="value"
             :items="sourceOptions"

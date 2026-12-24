@@ -60,9 +60,9 @@
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-tag-bold" class="w-5 h-5 text-primary" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ release.version }}
-              </h3>
+              </h2>
             </div>
             <span class="text-sm text-muted">
               {{ formatDate(release.date) }}

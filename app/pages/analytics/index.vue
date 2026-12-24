@@ -816,6 +816,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '30d'"
                       color="neutral"
                       @click="
                         () => {
@@ -827,6 +828,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '90d'"
                       color="neutral"
                       @click="
                         () => {
@@ -838,6 +840,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '180d'"
                       color="neutral"
                       @click="
                         () => {
@@ -849,6 +852,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === 'ytd'"
                       color="neutral"
                       @click="
                         () => {
@@ -860,6 +864,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === 'custom'"
                       color="neutral"
                       @click="
                         () => {
@@ -926,9 +931,10 @@
                   <UButton
                     :color="activeTab === index ? 'primary' : 'neutral'"
                     :variant="activeTab === index ? 'soft' : 'ghost'"
+                    :aria-pressed="activeTab === index"
                     size="sm"
                     class="font-semibold shrink-0 transition-all duration-200"
-                    :class="activeTab === index ? 'px-4' : 'px-3 opacity-60 hover:opacity-100'"
+                    :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
                     @click="
                       () => {
                         activeTab = index
@@ -1034,9 +1040,9 @@
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2 drag-handle cursor-move">
                         <UIcon name="i-ph-dots-six-vertical-bold" class="w-4 h-4 text-primary" />
-                        <h3 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
+                        <h2 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
                           {{ presetText(element.name) }}
-                        </h3>
+                        </h2>
                         <UBadge
                           v-if="element.scopeMode === 'override'"
                           color="primary"
@@ -1340,6 +1346,7 @@
               v-model="widgetSearch"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('search_charts_ellipsis')"
+              :aria-label="t('search_charts_ellipsis')"
               size="sm"
               class="flex-1"
             />
@@ -1350,6 +1357,7 @@
               size="xs"
               :color="activeCategory === 'all' ? 'primary' : 'neutral'"
               :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === 'all'"
               class="rounded-full"
               @click="
                 () => {
@@ -1365,6 +1373,7 @@
               size="xs"
               :color="activeCategory === category.value ? 'primary' : 'neutral'"
               :variant="activeCategory === category.value ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === category.value"
               class="rounded-full"
               @click="
                 () => {
@@ -1378,6 +1387,7 @@
               size="xs"
               :color="activeCategory === 'custom' ? 'primary' : 'neutral'"
               :variant="activeCategory === 'custom' ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === 'custom'"
               class="rounded-full"
               @click="
                 () => {
@@ -1393,9 +1403,9 @@
         <div class="space-y-6 max-h-[50vh] overflow-y-auto pr-1">
           <!-- Custom Widgets Section -->
           <div v-if="filteredCustomWidgets?.length" class="space-y-2">
-            <h4 class="text-sm font-semibold text-primary">
+            <h3 class="text-sm font-semibold text-primary">
               {{ t('hub_my_visualizations') }}
-            </h4>
+            </h3>
             <div class="grid grid-cols-1 gap-3">
               <UButton
                 v-for="widget in filteredCustomWidgets"
@@ -1428,9 +1438,9 @@
           </div>
 
           <div v-if="filteredSystemWidgets?.length" class="space-y-2">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('hub_system_presets') }}
-            </h4>
+            </h3>
             <div class="grid grid-cols-1 gap-3">
               <UButton
                 v-for="preset in filteredSystemWidgets"

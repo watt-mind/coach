@@ -33,6 +33,7 @@
         <!-- Search mode tabs -->
         <div class="flex border-b border-default pb-2 gap-2">
           <UButton
+            :aria-pressed="searchMode === 'keyword'"
             :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
             :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
             size="sm"
@@ -46,6 +47,7 @@
             {{ t('search_tab_keyword') }}
           </UButton>
           <UButton
+            :aria-pressed="searchMode === 'barcode'"
             :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
             :variant="searchMode === 'barcode' ? 'solid' : 'ghost'"
             size="sm"
@@ -64,6 +66,7 @@
         <div v-if="searchMode === 'keyword'" class="space-y-2">
           <UInput
             v-model="searchQuery"
+            :aria-label="t('search_placeholder')"
             :placeholder="t('search_placeholder')"
             icon="i-ph-magnifying-glass-bold"
             class="w-full"
@@ -75,6 +78,7 @@
         <div v-else class="flex gap-2">
           <UInput
             v-model="barcodeQuery"
+            :aria-label="t('barcode_placeholder')"
             :placeholder="t('barcode_placeholder')"
             icon="i-ph-qr-code-bold"
             class="flex-1"
@@ -100,6 +104,8 @@
           <div
             v-for="item in items"
             :key="item.barcode || item.external_key || item.name"
+            v-press
+            :aria-pressed="selectedItem === item"
             class="p-3 rounded-lg border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             :class="
               selectedItem === item

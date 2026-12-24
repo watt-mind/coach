@@ -44,7 +44,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ chart.label }}
               </div>
-              <USwitch v-model="settings[chart.key].visible" />
+              <USwitch v-model="settings[chart.key].visible" :aria-label="chart.label" />
             </div>
           </div>
         </div>

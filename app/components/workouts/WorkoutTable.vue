@@ -97,6 +97,7 @@
           <tr
             v-for="workout in workouts"
             :key="workout.id"
+            data-mouse-shortcut
             class="cursor-pointer hover:bg-muted transition-colors"
             @click="
               () => {
@@ -122,7 +123,9 @@
             <td
               class="px-3 sm:px-4 py-4 text-sm text-highlighted max-w-[150px] sm:max-w-none truncate"
             >
-              {{ workout.title }}
+              <button type="button" class="max-w-full truncate text-left hover:underline">
+                {{ workout.title }}
+              </button>
             </td>
             <td class="hidden sm:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
               {{ activityTypeLabel(workout.type) }}

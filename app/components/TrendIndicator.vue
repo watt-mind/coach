@@ -1,6 +1,8 @@
 <template>
   <div class="flex items-center gap-1.5" :class="compact ? 'text-xs' : 'text-sm'">
     <div
+      :role="iconOnly ? 'img' : undefined"
+      :aria-label="iconOnly ? label || trend.label : undefined"
       class="flex items-center justify-center rounded-full flex-shrink-0"
       :class="[trend.color, compact ? 'w-4 h-4 bg-opacity-10' : 'w-5 h-5 bg-opacity-10']"
     >

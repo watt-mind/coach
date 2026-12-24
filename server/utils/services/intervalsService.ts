@@ -33,7 +33,7 @@ import {
   recalculateStressAfterMove
 } from '../calculate-workout-stress'
 import { publishActivityEvent } from '../activity-realtime'
-import { getUserTimezone, getEndOfDayUTC } from '../date'
+import { getUserTimezone, getEndOfDayUTC, getUserLocalDate, toStoredDay } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
   calculateLapSplits,
@@ -175,7 +175,7 @@ async function buildIntervalsWellnessContext(userId: string) {
   const readinessScale = intervalsSettings.readinessScale || 'STANDARD'
   const sleepScoreScale = intervalsSettings.sleepScoreScale || 'STANDARD'
   const timezone = await getUserTimezone(userId)
-  const historicalEndLocal = getEndOfDayUTC(timezone, new Date())
+  const localToday = getUserLocalDate(timezone)
 
   let baselineRawReadiness: number[] = []
   if (readinessScale === 'HRV4TRAINING') {
@@ -192,7 +192,7 @@ async function buildIntervalsWellnessContext(userId: string) {
     readinessScale,
     sleepScoreScale,
     baselineRawReadiness,
-    historicalEndLocal
+    localToday
   }
 }
 
@@ -222,11 +222,12 @@ async function upsertIntervalsWellnessSnapshot(
     readinessScale: string
     sleepScoreScale: string
     baselineRawReadiness: number[]
-    historicalEndLocal: Date
+    /** The athlete's today as UTC midnight, like the wellness dates it is compared with. */
+    localToday: Date
   }
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
-  if (!wellnessDate || wellnessDate > context.historicalEndLocal) return false
+  if (!wellnessDate || wellnessDate > context.localToday) return false
 
   const normalizedWellness = normalizeIntervalsWellness(
     wellness,
@@ -293,11 +294,12 @@ async function upsertIntervalsFitnessSnapshot(
   userId: string,
   record: any,
   context: {
-    historicalEndLocal: Date
+    /** The athlete's today as UTC midnight, like the wellness dates it is compared with. */
+    localToday: Date
   }
 ) {
   const wellnessDate = parseIntervalsWellnessDate(record?.id)
-  if (!wellnessDate || wellnessDate > context.historicalEndLocal) return false
+  if (!wellnessDate || wellnessDate > context.localToday) return false
 
   const rawJsonPatch: Record<string, any> = {
     id: record.id
@@ -1019,9 +1021,11 @@ export const IntervalsService = {
     }
 
     const timezone = await getUserTimezone(userId)
-    const now = new Date()
-    const historicalEndLocal = getEndOfDayUTC(timezone, now)
-    const historicalEnd = endDate > historicalEndLocal ? historicalEndLocal : endDate
+    // Wellness dates are calendar days, so the range is too: the athlete's local days.
+    const localToday = getUserLocalDate(timezone)
+    const startDay = toStoredDay(startDate, timezone)
+    const requestedEndDay = toStoredDay(endDate, timezone)
+    const endDay = requestedEndDay > localToday ? localToday : requestedEndDay
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -1045,18 +1049,18 @@ export const IntervalsService = {
     }
 
     let totalUpsertedCount = 0
-    let currentEnd = new Date(historicalEnd)
-    const totalChunks = calculateChunkCount(startDate, historicalEnd, 365)
+    let currentEnd = new Date(endDay)
+    const totalChunks = calculateChunkCount(startDay, endDay, 365)
     let chunkIndex = 0
 
     // Process in 365-day chunks, going backwards from newest to oldest
-    while (currentEnd >= startDate) {
+    while (currentEnd >= startDay) {
       await yieldTaskHeartbeat()
       chunkIndex++
 
       const currentStart = new Date(currentEnd)
-      currentStart.setDate(currentStart.getDate() - 365)
-      const effectiveStart = currentStart < startDate ? startDate : currentStart
+      currentStart.setUTCDate(currentStart.getUTCDate() - 365)
+      const effectiveStart = currentStart < startDay ? startDay : currentStart
 
       console.log(
         `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks}: ${effectiveStart.toISOString().split('T')[0]} to ${currentEnd.toISOString().split('T')[0]}`
@@ -1102,7 +1106,7 @@ export const IntervalsService = {
           readinessScale,
           sleepScoreScale,
           baselineRawReadiness,
-          historicalEndLocal
+          localToday
         })
 
         if (isNew) {
@@ -1117,10 +1121,10 @@ export const IntervalsService = {
 
       // Move to the day before currentStart
       currentEnd = new Date(effectiveStart)
-      currentEnd.setDate(currentEnd.getDate() - 1)
+      currentEnd.setUTCDate(currentEnd.getUTCDate() - 1)
 
       // Break if we processed the very first day
-      if (effectiveStart <= startDate) break
+      if (effectiveStart <= startDay) break
     }
 
     return totalUpsertedCount

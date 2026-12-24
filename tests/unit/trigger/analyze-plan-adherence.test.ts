@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import { checkQuota } from '../../../server/utils/quotas/engine'
 import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
 
-const { generate } = vi.hoisted(() => ({ generate: vi.fn() }))
+const { generate, usageFindFirst } = vi.hoisted(() => ({
+  generate: vi.fn(),
+  usageFindFirst: vi.fn()
+}))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: any) => definition,
@@ -12,6 +16,7 @@ vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: generate }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    llmUsage: { findFirst: usageFindFirst },
     workout: { findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {} }) },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
@@ -52,5 +57,32 @@ describe('plan adherence schema (CW-569)', () => {
       expect(field).toMatchObject({ maxLength: expect.any(Number) })
       expect(field.description).toContain(`max ${field.maxLength} characters`)
     }
+  })
+})
+
+describe('plan adherence allowance (CW-1242)', () => {
+  const payload = {
+    workoutId: 'w1',
+    plannedWorkoutId: 'p1',
+    requestedAt: '2026-08-01T00:00:00.000Z'
+  }
+  const attempt = (number: number) =>
+    (analyzePlanAdherenceTask as any).run(payload, { ctx: { attempt: { number }, run: {} } })
+
+  it('takes one unit of the workout analysis allowance', async () => {
+    vi.clearAllMocks()
+    await attempt(1)
+
+    expect(checkQuota).toHaveBeenCalledWith('u1', 'workout_analysis')
+    expect(generate.mock.calls[0]![3]).toMatchObject({ counted: true })
+  })
+
+  it('takes no second unit when the run is retried after the model has answered', async () => {
+    vi.clearAllMocks()
+    usageFindFirst.mockResolvedValueOnce({ id: 'usage-1' })
+    await attempt(2)
+
+    expect(checkQuota).not.toHaveBeenCalled()
+    expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
   })
 })

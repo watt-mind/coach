@@ -1,9 +1,14 @@
 import { z } from 'zod/v3'
 import { prisma } from '../db'
+import type { AiSettings } from '../ai-user-settings'
 import { getLibraryOwnerScope, groupLibraryItemsByOwner } from '../library-access'
 import { adaptStructuredWorkout } from '../../../shared/structured-workout-contract'
 
-export const libraryTools = (userId: string, actorUserId: string = userId) => ({
+export const libraryTools = (
+  userId: string,
+  aiSettings: AiSettings,
+  actorUserId: string = userId
+) => ({
   save_to_workout_library: {
     description: 'Saves a structured workout definition to the user library for future reuse.',
     inputSchema: z.object({
@@ -18,6 +23,7 @@ export const libraryTools = (userId: string, actorUserId: string = userId) => ({
       tags: z.array(z.string()).optional().describe('Organization tags'),
       ownerScope: z.enum(['athlete', 'coach']).optional()
     }),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args: any) => {
       try {
         const ownerUserId =

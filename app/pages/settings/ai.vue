@@ -18,9 +18,9 @@
         <UIcon name="i-ph-sparkle-bold" class="w-10 h-10 text-primary shrink-0 mt-1" />
         <div class="flex-1 flex justify-between items-start">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('upgrade_banner_title') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted font-medium">
               {{ t('upgrade_banner_desc') }}
             </p>

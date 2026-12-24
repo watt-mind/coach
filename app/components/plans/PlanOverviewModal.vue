@@ -8,7 +8,10 @@
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div class="text-center">
-          <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+          <div
+            aria-hidden="true"
+            class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"
+          />
           <p class="mt-4 text-sm text-toned">{{ t('overview_loading') }}</p>
         </div>
       </div>
@@ -103,6 +106,18 @@
                           >
                             <UIcon name="i-ph-x-circle-bold" class="w-4 h-4 text-error shrink-0" />
                           </UTooltip>
+                          <span
+                            v-if="
+                              workout.completionStatus === 'COMPLETED' ||
+                              (workout.completedWorkouts && workout.completedWorkouts.length > 0)
+                            "
+                            class="sr-only"
+                          >
+                            {{ t('overview_completed') }}
+                          </span>
+                          <span v-else-if="workout.completionStatus === 'MISSED'" class="sr-only">
+                            {{ t('overview_missed') }}
+                          </span>
                         </div>
                       </div>
                       <div class="flex items-center gap-3 text-xs text-muted">

@@ -1,5 +1,5 @@
 <template>
-  <div class="mini-chart-container h-8 w-24 relative">
+  <div class="mini-chart-container h-8 w-24 relative" aria-hidden="true">
     <div v-if="isStrengthChart" class="absolute inset-0 flex items-end gap-px">
       <div
         v-for="(block, index) in strengthSegments"
