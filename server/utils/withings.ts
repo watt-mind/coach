@@ -197,14 +197,15 @@ function getWithingsMinRequestIntervalMs(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS
 }
 
-/** When the bucket is full again. Every request pushes it one interval further out. */
+/** When the bucket is full again, in `performance.now()` time. Every request pushes it one interval further out. */
 let withingsBucketFullAt = 0
 
 /** fetch() for the Withings API, paced by the bucket above and bounded by a timeout. */
 async function withingsFetch(url: string, init?: RequestInit): Promise<Response> {
   const intervalMs = getWithingsMinRequestIntervalMs()
   if (intervalMs > 0) {
-    const now = Date.now()
+    // Not Date.now(): a clock that is set back would hold up every request until it catches up
+    const now = performance.now()
     const fullAt = Math.max(withingsBucketFullAt, now)
     // Reserved before the first await, so concurrent callers never get the same token.
     withingsBucketFullAt = fullAt + intervalMs

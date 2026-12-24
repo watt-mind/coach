@@ -400,7 +400,7 @@ describe('withings request pacer', () => {
     vi.useFakeTimers()
     // Each test starts later than the one before, with a full bucket again.
     clockOffsetMs += 5 * 60 * 1000
-    vi.setSystemTime(Date.now() + clockOffsetMs)
+    vi.advanceTimersByTime(clockOffsetMs)
     process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = ''
     fetchMock.mockResolvedValue(jsonResponse({ status: 0, body: { measuregrps: [] } }))
   })
@@ -417,6 +417,16 @@ describe('withings request pacer', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(fetchMock).toHaveBeenCalledTimes(15)
+  })
+
+  it('does not wait longer when the system clock is set back', async () => {
+    await Promise.all(many(15))
+    vi.setSystemTime(Date.now() - 60 * 60 * 1000)
+
+    void measures()
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(fetchMock).toHaveBeenCalledTimes(16)
   })
 
   it('keeps concurrent runs within 120 requests a minute', async () => {
