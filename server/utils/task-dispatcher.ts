@@ -454,17 +454,7 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
       uniqueJobs.filter((job) => redisJobTags(job).includes(`user:${userId}`)).map(redisJobToRun)
     )
 
-    // During the migration some tasks intentionally remain Trigger-only. If
-    // Trigger is configured, include those runs so the active-run UI does not
-    // lose them merely because Redis is the default for new supported tasks.
-    const triggerRuns = process.env.TRIGGER_SECRET_KEY
-      ? await listTriggerRunsForUser(userId, limit).catch((error) => {
-          console.warn('[TaskDispatcher] Failed to list legacy Trigger runs:', error)
-          return []
-        })
-      : []
-
-    return [...redisRuns, ...triggerRuns]
+    return redisRuns
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
       .slice(0, limit)
   }
@@ -526,7 +516,7 @@ async function listRecentTriggerRuns(limit: number): Promise<TaskRunRecord[]> {
   }))
 }
 
-/** Lists recent runs across the active driver and any configured legacy Trigger backend. */
+/** Lists recent runs of the active driver. */
 export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
   const driver = getTaskDriver()
   if (driver === 'trigger') return listRecentTriggerRuns(limit)
@@ -544,11 +534,8 @@ export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
             )
           ).map(redisJobToRun)
         )
-  const legacyRuns = process.env.TRIGGER_SECRET_KEY
-    ? await listRecentTriggerRuns(limit).catch(() => [])
-    : []
 
-  return [...localRuns, ...legacyRuns]
+  return localRuns
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
     .slice(0, limit)
 }
