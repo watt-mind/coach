@@ -10,12 +10,21 @@ export interface AuditLogOptions {
   event?: H3Event
 }
 
+/** Adds the admin who is acting as the user. Also for entries written straight to the log. */
+export const withActingAdmin = (metadata: any, event?: H3Event) => {
+  // Set by getServerSession, only for a verified admin.
+  const actorUserId: string | undefined = event?.context?.impersonation?.originalUserId
+  return actorUserId ? { ...metadata, impersonation: { actorUserId } } : metadata
+}
+
 /**
  * Logs a system or user action to the AuditLog table.
  * @param options - Audit log details
  */
 export const logAction = async (options: AuditLogOptions) => {
   const { userId, action, resourceType, resourceId, metadata, event } = options
+
+  const auditMetadata = withActingAdmin(metadata, event)
 
   let ipAddress: string | undefined
   let userAgent: string | undefined
@@ -38,7 +47,7 @@ export const logAction = async (options: AuditLogOptions) => {
         action,
         resourceType,
         resourceId,
-        metadata: metadata ? JSON.parse(JSON.stringify(metadata)) : undefined,
+        metadata: auditMetadata ? JSON.parse(JSON.stringify(auditMetadata)) : undefined,
         ipAddress,
         userAgent
       })

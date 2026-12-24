@@ -58,6 +58,7 @@ function drawMarker(
   x: number,
   top: number,
   bottom: number,
+  right: number,
   event: RecoveryContextItem
 ) {
   const markerTop = top + 10
@@ -75,10 +76,14 @@ function drawMarker(
   ctx.arc(x, markerTop + 6, 5, 0, Math.PI * 2)
   ctx.fill()
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)'
+  ctx.fillStyle = 'rgba(100, 116, 139, 0.95)'
   ctx.font = '600 10px sans-serif'
   ctx.textBaseline = 'top'
-  ctx.fillText(event.label, x + 6, markerTop)
+  // Near the right edge the label goes on the left, or the canvas would cut it off.
+  const fitsOnRight = x + 8 + ctx.measureText(event.label).width <= right
+  ctx.textAlign = fitsOnRight ? 'left' : 'right'
+  ctx.fillText(event.label, fitsOnRight ? x + 8 : x - 8, markerTop)
+  ctx.textAlign = 'left'
 }
 
 export const wellnessOverlayPlugin = {
@@ -100,7 +105,7 @@ export const wellnessOverlayPlugin = {
 
       if (event.overlayStyle === 'marker' || !event.isRange) {
         const markerX = getCenter(xScale, visibleRange.start)
-        drawMarker(ctx, markerX, chartArea.top, chartArea.bottom, event)
+        drawMarker(ctx, markerX, chartArea.top, chartArea.bottom, chartArea.right, event)
         continue
       }
 

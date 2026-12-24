@@ -1,4 +1,7 @@
+import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
+import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { eventRepository } from '../../utils/repositories/eventRepository'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -75,7 +78,7 @@ export default defineEventHandler(async (event) => {
   // Verify the goal belongs to this user
   const existingGoal = await prisma.goal.findUnique({
     where: { id },
-    include: { events: true }
+    include: { events: { where: { userId } } }
   })
 
   if (!existingGoal) {
@@ -155,17 +158,13 @@ export default defineEventHandler(async (event) => {
   if (eventData) {
     const { externalId, source, title, date, ...details } = eventData
     if (externalId && source) {
+      const where = { userId_source_externalId: { userId, source, externalId } }
       const eventRecord = await prisma.event.upsert({
-        where: {
-          userId_source_externalId: {
-            userId,
-            source,
-            externalId
-          }
-        },
+        where,
         update: {
           title,
           date: new Date(date),
+          endDate: await eventRepository.endAfterMove(where, new Date(date)),
           type: details.type,
           subType: details.subType,
           distance: details.distance,
@@ -197,6 +196,7 @@ export default defineEventHandler(async (event) => {
           data: {
             title,
             date: new Date(date),
+            endDate: movedEventEnd(existingEvent, new Date(date)),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -237,6 +237,15 @@ export default defineEventHandler(async (event) => {
       where: { id },
       data
     })
+
+    if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {
+      await applyGoalRaceType({
+        userId,
+        raceType: data.eventType,
+        linkedEventIds: requestedEventIds ?? existingGoal.events.map((e) => e.id),
+        eventId
+      })
+    }
 
     return {
       success: true,

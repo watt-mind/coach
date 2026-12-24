@@ -1,3 +1,9 @@
+<script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('share')
+</script>
+
 <template>
   <div
     class="py-16 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 border-t border-gray-200 dark:border-gray-700 relative overflow-hidden"
@@ -16,16 +22,15 @@
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
       <h2 class="text-3xl font-extrabold text-gray-900 dark:text-white sm:text-4xl tracking-tight">
-        <span class="block">Ready to reach your peak?</span>
+        <span class="block">{{ t('cta_headline') }}</span>
         <span
           class="block mt-1 bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-blue-600 dark:from-primary-400 dark:to-blue-400"
         >
-          Train smarter with AI coaching.
+          {{ t('cta_subheadline') }}
         </span>
       </h2>
       <p class="mt-6 text-lg leading-8 text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-        Join hundreds of endurance athletes using Coach Wattz to unlock personalized insights,
-        optimize recovery, and crush their goals.
+        {{ t('cta_body') }}
       </p>
 
       <div class="mt-10 flex flex-col sm:flex-row justify-center gap-4">
@@ -37,7 +42,7 @@
           icon="i-heroicons-rocket-launch"
           class="font-bold shadow-lg shadow-primary-500/20"
         >
-          Get Started for Free
+          {{ t('cta_start') }}
         </UButton>
         <UButton
           to="https://coachwatts.com"
@@ -48,12 +53,12 @@
           icon="i-heroicons-arrow-right-circle"
           class="font-semibold"
         >
-          See How It Works
+          {{ t('cta_how') }}
         </UButton>
       </div>
 
       <p class="mt-6 text-sm text-gray-500 dark:text-gray-400">
-        No credit card required. Free forever plan available.
+        {{ t('cta_note') }}
       </p>
     </div>
   </div>

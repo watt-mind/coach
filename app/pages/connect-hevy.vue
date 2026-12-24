@@ -25,16 +25,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/hevy-icon.png"
-                  alt="Hevy Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Hevy' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Hevy') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Hevy') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Enter your Hevy API key to connect your account.') }}
                 </p>
@@ -44,30 +46,32 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">Instructions</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ tr('connect_instructions', 'Instructions') }}
+              </h3>
               <ol class="text-sm text-muted space-y-2">
                 <li>
-                  1. Go to
-                  <a
+                  {{ goToStep[0]
+                  }}<a
                     href="https://hevy.com/settings?developer"
                     target="_blank"
                     class="text-primary hover:underline"
                     >hevy.com/settings</a
-                  >
-                  (Developer section)
+                  >{{ goToStep[1] }}
                 </li>
-                <li>2. Generate or copy your API Key</li>
-                <li>3. Paste it below</li>
+                <li>{{ p('step_copy', '2. Generate or copy your API Key') }}</li>
+                <li>{{ p('step_paste', '3. Paste it below') }}</li>
               </ol>
             </div>
 
             <div class="space-y-4">
-              <UFormField label="API Key" required>
+              <UFormField :label="tr('connect_api_key_label', 'API Key')" required>
                 <UInput
                   id="hevy-api-key"
                   v-model="apiKey"
+                  class="w-full"
                   type="password"
-                  placeholder="Enter your Hevy API key"
+                  :placeholder="p('placeholder', 'Enter your Hevy API key')"
                   size="lg"
                   autocomplete="current-password"
                 />
@@ -102,7 +106,11 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle } = useConnectI18n('hevy')
+  const { p, tr, back, cancel, failedTitle } = useConnectI18n('hevy')
+
+  const goToStep = computed(() =>
+    p('step_go', '1. Go to {link} (Developer section)', { link: '\u0000' }).split('\u0000')
+  )
 
   definePageMeta({
     middleware: 'auth'

@@ -2,9 +2,9 @@
   <div class="h-full w-full relative flex items-center justify-center min-h-[300px]">
     <div
       v-if="!hasScores"
-      class="flex items-center justify-center h-full text-gray-500 font-bold uppercase tracking-widest text-[10px]"
+      class="flex items-center justify-center h-full text-muted font-medium text-xs"
     >
-      No performance data available
+      {{ t('score_no_performance') }}
     </div>
     <div v-else class="w-full h-full">
       <Radar :data="chartData" :options="chartOptions" :height="320" />
@@ -13,6 +13,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Radar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -23,6 +24,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend)
 
@@ -35,9 +38,21 @@
 
   const labels = computed(() => {
     if (props.type === 'workout') {
-      return ['Overall', 'Technical', 'Effort', 'Pacing', 'Execution']
+      return [
+        t.value('score_overall'),
+        t.value('score_technical'),
+        t.value('score_effort'),
+        t.value('score_pacing'),
+        t.value('score_execution')
+      ]
     } else {
-      return ['Overall', 'Balance', 'Quality', 'Adherence', 'Hydration']
+      return [
+        t.value('score_overall'),
+        t.value('score_balance'),
+        t.value('score_quality'),
+        t.value('score_adherence'),
+        t.value('score_hydration')
+      ]
     }
   })
 
@@ -65,7 +80,10 @@
     labels: labels.value,
     datasets: [
       {
-        label: props.type === 'workout' ? 'Workout Performance' : 'Nutrition Performance',
+        label:
+          props.type === 'workout'
+            ? t.value('score_workout_performance')
+            : t.value('score_nutrition_performance'),
         data: scoreKeys.value.map((key) => props.scores[key] || 0),
         backgroundColor: chartColor.value + '26', // ~15% opacity
         borderColor: chartColor.value,

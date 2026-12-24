@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <!-- Loading State -->
     <div v-if="loading" class="space-y-6">
-      <UCard :ui="{ root: 'rounded-3xl shadow-none' }">
+      <UCard :ui="{ root: 'rounded-xl shadow-none' }">
         <div class="flex items-center justify-between mb-4">
           <div class="space-y-2">
             <USkeleton class="h-8 w-64" />
@@ -13,20 +13,20 @@
           <USkeleton v-for="i in 4" :key="i" class="h-16 w-full rounded-lg" />
         </div>
       </UCard>
-      <USkeleton class="h-64 w-full rounded-3xl" />
+      <USkeleton class="h-64 w-full rounded-xl" />
     </div>
 
     <!-- Unified Template Header (Architect Style) -->
     <section
       v-else-if="template"
-      class="rounded-3xl border border-default/80 bg-default/95 p-5 shadow-sm sm:p-6"
+      class="rounded-xl border border-default/80 bg-default/95 p-5 shadow-sm sm:p-6"
     >
       <!-- Top Row: Title & Stats -->
       <div
         class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default/60"
       >
         <div class="min-w-0 space-y-2">
-          <h2 class="truncate text-2xl font-black tracking-tight text-highlighted uppercase">
+          <h2 class="text-lg font-semibold text-highlighted truncate">
             {{ template.title }}
           </h2>
           <div class="flex flex-wrap items-center gap-3">
@@ -34,16 +34,14 @@
               class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20"
             >
               <UIcon :name="getWorkoutIcon(template.type)" class="w-3.5 h-3.5" />
-              <span class="font-black uppercase tracking-widest text-[10px]">{{
-                template.type
-              }}</span>
+              <span class="font-semibold capitalize text-xs">{{ template.type }}</span>
             </div>
             <UBadge
               v-if="template.category"
               color="neutral"
               variant="soft"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold capitalize text-xs"
             >
               {{ template.category }}
             </UBadge>
@@ -56,10 +54,10 @@
             <!-- Duration -->
             <div class="flex items-center gap-6">
               <div>
-                <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Duration
+                <div class="text-xs font-medium text-muted">
+                  {{ t('preview_duration') }}
                 </div>
-                <div class="text-base font-bold text-highlighted leading-none mt-1">
+                <div class="text-base font-semibold text-highlighted leading-none mt-1">
                   {{ formatDuration(template.durationSec) }}
                 </div>
               </div>
@@ -70,12 +68,12 @@
             <!-- Stress -->
             <div v-if="template.tss" class="flex items-center gap-6">
               <div>
-                <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Stress
+                <div class="text-xs font-medium text-muted">
+                  {{ t('preview_stress') }}
                 </div>
-                <div class="text-base font-bold text-highlighted leading-none mt-1">
+                <div class="text-base font-semibold text-highlighted leading-none mt-1">
                   {{ Math.round(template.tss) }}
-                  <span class="text-[10px] text-muted ml-0.5">TSS</span>
+                  <span class="text-2xs text-muted ml-0.5">TSS</span>
                 </div>
               </div>
             </div>
@@ -85,12 +83,14 @@
             <!-- Usage -->
             <div class="flex items-center gap-6">
               <div>
-                <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Usage
+                <div class="text-xs font-medium text-muted">
+                  {{ t('preview_usage') }}
                 </div>
-                <div class="text-base font-bold text-highlighted leading-none mt-1">
+                <div class="text-base font-semibold text-highlighted leading-none mt-1">
                   {{ template.usageCount || 0 }}
-                  <span class="text-[10px] text-muted ml-0.5">times</span>
+                  <span class="text-2xs text-muted ml-0.5">{{
+                    t('preview_times', { count: template.usageCount || 0 })
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -109,7 +109,9 @@
     <!-- Execution Plan (Full Width) -->
     <div v-if="template" class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h3 class="text-sm font-black uppercase tracking-[0.15em] text-muted">Execution Plan</h3>
+        <h3 class="text-base font-semibold text-highlighted">
+          {{ t('preview_execution_plan') }}
+        </h3>
       </div>
 
       <component
@@ -130,16 +132,16 @@
 
       <div
         v-else
-        class="rounded-3xl border border-dashed border-default/80 bg-muted/10 p-12 text-center"
+        class="rounded-xl border border-dashed border-default/80 bg-muted/10 p-12 text-center"
       >
-        <div class="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-muted/20 mb-4">
+        <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted/20 mb-4">
           <UIcon name="i-heroicons-chart-bar" class="w-6 h-6 text-muted" />
         </div>
-        <h3 class="text-sm font-bold text-highlighted uppercase tracking-widest mb-1">
-          Structure Pending
+        <h3 class="text-base font-semibold text-highlighted mb-1">
+          {{ t('preview_structure_pending') }}
         </h3>
         <p class="text-xs text-muted max-w-xs mx-auto">
-          This template doesn't have a structured execution plan yet.
+          {{ t('preview_structure_pending_desc') }}
         </p>
       </div>
     </div>
@@ -147,10 +149,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import RideView from '~/components/workouts/planned/RideView.vue'
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     template: any

@@ -3,8 +3,8 @@
     <template #body>
       <div class="space-y-4 p-4">
         <div v-if="isCoachingMode" class="space-y-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-            Library source
+          <div class="text-xs font-medium text-muted">
+            {{ t('scope_modal_source') }}
           </div>
           <USelectMenu
             :model-value="source"
@@ -15,8 +15,8 @@
         </div>
 
         <div v-if="source !== 'all'" class="space-y-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-            Folder scope
+          <div class="text-xs font-medium text-muted">
+            {{ t('scope_modal_folder') }}
           </div>
           <WorkoutFolderSelector
             v-if="mode === 'workout'"
@@ -49,7 +49,7 @@
               isOpen = false
             }
           "
-          >Close</UButton
+          >{{ t('scope_modal_close') }}</UButton
         >
       </div>
     </template>
@@ -57,8 +57,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
+
+  const { t } = useTranslate('library')
 
   const props = defineProps<{
     mode: 'workout' | 'plan'

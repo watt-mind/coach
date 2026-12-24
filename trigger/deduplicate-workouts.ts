@@ -6,6 +6,7 @@ import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStr
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
 import { userBackgroundQueue } from './queues'
 import { deduplicationService } from '../server/utils/services/deduplicationService'
+import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
 
 export const deduplicateWorkoutsTask = task({
@@ -42,6 +43,11 @@ export const deduplicateWorkoutsTask = task({
 
         actualUserId = user.id
         logger.log('Resolved user ID', { email: userId, actualUserId })
+      }
+
+      // Before the whole of a triathlon can get hidden, its parts need their share of its file.
+      if (!dryRun) {
+        await GarminService.splitWholeFiles(actualUserId)
       }
 
       // Here we explicitly want ALL workouts, including potential duplicates, to analyze them.
@@ -106,7 +112,9 @@ export const deduplicateWorkoutsTask = task({
             const duplicatesToDelete = group.toDelete // these are just IDs in the group structure? No, group.workouts has full objects.
             const duplicateWorkouts = group.workouts.filter((w) => group.toDelete.includes(w.id))
 
-            const linkFromDuplicate = duplicateWorkouts.find((w) => w.plannedWorkoutId)
+            const linkFromDuplicate = duplicateWorkouts.find(
+              (w) => w.plannedWorkoutId && !w.autoLinkDisabledAt
+            )
 
             if (linkFromDuplicate) {
               // We don't have the title easily unless we fetch it, but we have the ID
@@ -116,7 +124,7 @@ export const deduplicateWorkoutsTask = task({
                 select: { id: true, title: true }
               })
               if (plan) proposedLink = plan
-            } else {
+            } else if (!group.workouts.some((w) => w.autoLinkDisabledAt)) {
               // Check for new link
               const plan = await deduplicationService.findProposedLink(bestWorkout)
               if (plan) {

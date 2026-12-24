@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { prisma } from '../../../utils/db'
+import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { workoutRepository } from '../../../utils/repositories/workoutRepository'
 import { metabolicService } from '../../../utils/services/metabolicService'
@@ -99,8 +101,10 @@ export default defineEventHandler(async (event) => {
       }
 
       updatedWorkout = await workoutRepository.update(body.workoutId, {
-        plannedWorkout: { connect: { id: plannedWorkoutId } }
+        plannedWorkout: { connect: { id: plannedWorkoutId } },
+        autoLinkDisabledAt: null
       })
+      await allowAutoLinkForCopies(prisma, userId, updatedWorkout)
     }
 
     const updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {

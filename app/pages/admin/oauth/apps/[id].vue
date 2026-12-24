@@ -20,6 +20,7 @@
       <UDashboardNavbar :title="data?.app.name || 'OAuth Application'">
         <template #leading>
           <UButton
+            aria-label="Back"
             to="/admin/stats/developers"
             icon="i-lucide-arrow-left"
             color="neutral"
@@ -216,6 +217,7 @@
                   </td>
                   <td class="py-4 px-6 text-right">
                     <UButton
+                      aria-label="View"
                       :to="`/admin/users/${user.id}`"
                       color="neutral"
                       variant="ghost"

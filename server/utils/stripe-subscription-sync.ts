@@ -5,27 +5,22 @@ import type {
   SubscriptionTier,
   User
 } from '@prisma/client'
-import { resolveEffectiveTier } from '../../shared/effective-tier'
-import {
-  isProviderSubscriptionEntitled,
-  projectProviderSubscriptions
-} from '../../shared/provider-subscriptions'
+import { projectProviderSubscriptions } from '../../shared/provider-subscriptions'
 import { prisma } from './db'
 import {
   canonicalSubscriptionFields,
+  findKeptOldStripeRow,
+  isKeptOldStripeRow,
   recomputeCanonicalSubscription,
   upsertProviderSubscription
 } from './provider-subscriptions'
-import { getSubscriptionEntitlementEnd } from './stripe-subscription-period'
+import { getSubscriptionEntitlementEnd, isSubscriptionEnding } from './stripe-subscription-period'
 import { getPriceProductId } from './subscription-tier'
 
 const ENDED: ProviderSubscriptionStatus[] = ['EXPIRED', 'REVOKED']
 
-/** `rawStatus` of a plan that Stripe confirmed not to know. */
-const EARLIER_ACCOUNT_STATUS = 'OLD_STRIPE_ACCOUNT_KEPT'
-
 function mapStripeStatus(subscription: Stripe.Subscription): ProviderSubscriptionStatus {
-  if (subscription.cancel_at_period_end) return 'CANCELED'
+  if (isSubscriptionEnding(subscription)) return 'CANCELED'
 
   switch (subscription.status) {
     case 'active':
@@ -49,9 +44,9 @@ export function toStripeProviderState(subscription: Stripe.Subscription, tier: S
       '(unknown-product)',
     tier,
     status: mapStripeStatus(subscription),
-    rawStatus: subscription.status,
+    rawStatus: subscription.status as string,
     entitlementEnd: getSubscriptionEntitlementEnd(subscription),
-    autoRenew: !subscription.cancel_at_period_end,
+    autoRenew: !isSubscriptionEnding(subscription),
     environment: subscription.livemode ? ('PRODUCTION' as const) : ('SANDBOX' as const)
   }
 }
@@ -75,18 +70,21 @@ export function findCurrentStripeSubscription(subscriptions: Stripe.Subscription
 }
 
 /**
- * Only one Stripe row per user stays live, so recording an ended or unpaid subscription
- * would displace another one that is still paid for.
+ * An ended or unpaid subscription must not take over the user's subscription id, or expire
+ * RevenueCat copies, while another one is still paid for.
  */
 export async function hasOtherPaidStripeSubscription(userId: string, externalId: string) {
   const others = await prisma.providerSubscription.findMany({
-    where: {
-      userId,
-      provider: 'STRIPE',
-      externalId: { not: externalId, startsWith: 'sub_' }
-    }
+    where: { userId, provider: 'STRIPE', externalId: { not: externalId, startsWith: 'sub_' } }
   })
   return projectProviderSubscriptions(others).valid.length > 0
+}
+
+/** Ids of the subscriptions Stripe reports as over. */
+export function endedStripeSubscriptionIds(subscriptions: Stripe.Subscription[]) {
+  return subscriptions
+    .filter((item) => ['canceled', 'incomplete_expired'].includes(item.status))
+    .map((item) => item.id)
 }
 
 /**
@@ -99,24 +97,33 @@ export function stripeSyncTime() {
 
 /**
  * Store what Stripe reports as the user's subscription (null: none left) and recompute their
- * access from all providers. Rows written by a webhook after `syncedAt` are kept.
+ * access from all providers. Next to a current subscription only the rows in `endedIds` are
+ * expired. Rows written by a webhook after `syncedAt` are kept. `others` are further
+ * subscriptions that Stripe shows as paid; the highest tier wins. A plan kept from the old Stripe
+ * account stays, with its subscription id, until a paid one replaces it.
  */
 export async function recordStripeSubscription(
   userId: string,
   state: StripeProviderState | null,
-  syncedAt: Date
+  syncedAt: Date,
+  endedIds: string[] = [],
+  paymentSettled = false,
+  others: { state: StripeProviderState; paymentSettled: boolean }[] = []
 ) {
-  if (state) {
-    const { stale } = await upsertProviderSubscription({ userId, ...state, lastEventAt: syncedAt })
-    if (stale) {
-      await recomputeCanonicalSubscription(userId)
-      return
-    }
-  } else {
+  for (const other of others) {
+    await upsertProviderSubscription(
+      { userId, ...other.state, lastEventAt: syncedAt },
+      { supersede: false, paymentSettled: other.paymentSettled }
+    )
+  }
+  if (!state || endedIds.length > 0) {
+    const keptId = state ? undefined : (await findKeptOldStripeRow(userId))?.externalId
+    const keptIds = keptId && !endedIds.includes(keptId) ? [keptId] : []
     await prisma.providerSubscription.updateMany({
       where: {
         userId,
         provider: 'STRIPE',
+        externalId: state ? { in: endedIds } : { notIn: keptIds },
         status: { notIn: ENDED },
         OR: [{ lastEventAt: null }, { lastEventAt: { lt: syncedAt } }]
       },
@@ -128,6 +135,19 @@ export async function recordStripeSubscription(
         lastEventAt: syncedAt
       }
     })
+  }
+  if (state) {
+    const { stale } = await upsertProviderSubscription(
+      { userId, ...state, lastEventAt: syncedAt },
+      { paymentSettled }
+    )
+    if (stale) {
+      await recomputeCanonicalSubscription(userId)
+      return
+    }
+    const keptRow = await findKeptOldStripeRow(userId)
+    if (keptRow && keptRow.externalId !== state.externalId) return
+  } else {
     await recomputeCanonicalSubscription(userId)
     const newerRow = await prisma.providerSubscription.findFirst({
       where: { userId, provider: 'STRIPE', status: { notIn: ENDED } }
@@ -137,161 +157,56 @@ export async function recordStripeSubscription(
 
   await prisma.user.update({
     where: { id: userId },
-    data: {
-      stripeSubscriptionId: state?.externalId ?? null,
-      ...(state ? {} : { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null })
-    }
+    data: { stripeSubscriptionId: state?.externalId ?? null }
   })
 }
 
 /**
- * Whether a plan stored without its source is one from an app store. A store plan that has ended
- * says nothing about another plan of its tier, unless the end date shows they are the same.
+ * What `recordStripeSubscription` would leave on the user, and whether that differs from now.
+ * Not for a plan kept from the old Stripe account, unless Stripe shows a paid one to replace it.
  */
-function isStorePlan(rows: ProviderSubscription[], tier: SubscriptionTier, end: Date | null) {
-  return rows.some(
-    (item) =>
-      item.provider !== 'STRIPE' &&
-      item.tier === tier &&
-      (!ENDED.includes(item.status) ||
-        (end !== null && item.entitlementEnd?.getTime() === end.getTime()))
-  )
-}
-
-type EarlierPlan = { externalId: string; tier: SubscriptionTier; isActive: boolean }
-
-/** The stored plan that Stripe would have to know about, unless it is from the earlier account. */
-async function findStoredStripePlan(userId: string, subscriptions: Stripe.Subscription[]) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      stripeSubscriptionId: true,
-      subscriptionTier: true,
-      subscriptionStatus: true,
-      subscriptionPeriodEnd: true,
-      providerSubscriptions: true
-    }
-  })
-  if (!user || user.subscriptionStatus === 'CONTRIBUTOR') return null
-  if (resolveEffectiveTier(user) === 'FREE') return null
-  const rows = user.providerSubscriptions
-  const id = user.stripeSubscriptionId
-
-  const kept = rows.find(
-    (item) => item.rawStatus === EARLIER_ACCOUNT_STATUS && isProviderSubscriptionEntitled(item)
-  )
-  if (kept) {
-    return { externalId: kept.externalId, tier: kept.tier, isActive: true } satisfies EarlierPlan
-  }
-
-  // Its own row knows the plan best: the user's fields can show a store plan instead. That is also
-  // true for a row that was copied from those fields.
-  const row = rows.find((item) => item.provider === 'STRIPE' && item.externalId === id)
-  const tier = row?.tier ?? user.subscriptionTier
-  const isCopied = !row || row.productId.startsWith('legacy:')
-  const end = row ? row.entitlementEnd : user.subscriptionPeriodEnd
-  if (isCopied && isStorePlan(rows, tier, end)) return null
-
-  if (row) {
-    const isActive = row.status === 'ACTIVE'
-    if (!isActive && !isProviderSubscriptionEntitled(row)) return null
-    return { externalId: row.externalId, tier, isActive } satisfies EarlierPlan
-  }
-
-  // A paid user we know nothing else about.
-  const hasStripeData = subscriptions.length > 0 || rows.some((item) => item.provider === 'STRIPE')
-  if (!id && hasStripeData) return null
-  return {
-    externalId: id ?? `sub_old_account_${userId}`,
-    tier,
-    isActive: user.subscriptionStatus === 'ACTIVE'
-  } satisfies EarlierPlan
-}
-
-/**
- * Keep the plan of an athlete who subscribed in our earlier Stripe account, whose data is gone.
- * Returns the kept tier, or null when Stripe knows the subscription or there is no such plan.
- *
- * A subscription that ended in the current account can still be read there, so one that Stripe has
- * never heard of comes from the earlier account. An active plan is stored without an end date, so
- * that events of other subscriptions do not end it. A canceled one still ends on its date.
- */
-export async function keepEarlierStripeAccountPlan(
-  client: Stripe,
-  userId: string,
-  subscriptions: Stripe.Subscription[],
-  syncedAt: Date,
-  { dryRun = false } = {}
-): Promise<SubscriptionTier | null> {
-  const plan = await findStoredStripePlan(userId, subscriptions)
-  if (!plan) return null
-
-  if (subscriptions.some((item) => item.id === plan.externalId)) return null
-  if (plan.externalId.startsWith('sub_')) {
-    try {
-      await client.subscriptions.retrieve(plan.externalId)
-      return null
-    } catch (error: any) {
-      if (error?.code !== 'resource_missing') throw error
-    }
-  }
-  if (dryRun || !plan.isActive) return plan.tier
-
-  // A checkout may have been completed while Stripe was asked.
-  const latest = await findStoredStripePlan(userId, subscriptions)
-  const isReplaced =
-    latest?.externalId !== plan.externalId ||
-    (await hasOtherPaidStripeSubscription(userId, plan.externalId))
-  if (isReplaced) return plan.tier
-
-  await upsertProviderSubscription(
-    {
-      userId,
-      provider: 'STRIPE',
-      externalId: plan.externalId,
-      productId: `legacy:${plan.tier.toLowerCase()}`,
-      tier: plan.tier,
-      status: 'ACTIVE',
-      rawStatus: EARLIER_ACCOUNT_STATUS,
-      entitlementEnd: null,
-      autoRenew: null,
-      lastEventAt: syncedAt
-    },
-    { supersede: false }
-  )
-  await prisma.user.update({
-    where: { id: userId },
-    data: { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
-  })
-  return plan.tier
-}
-
-/** What `recordStripeSubscription` would leave on the user, and whether that differs from now. */
 export function previewStripeSubscription(
   user: Pick<
     User,
     'subscriptionTier' | 'subscriptionStatus' | 'subscriptionPeriodEnd' | 'stripeSubscriptionId'
   >,
   rows: ProviderSubscription[],
-  state: StripeProviderState | null
+  state: StripeProviderState | null,
+  endedIds: string[] = [],
+  others: StripeProviderState[] = []
 ) {
+  const otherIds = others.map((item) => item.externalId)
+  const isOtherSubscription = (row: ProviderSubscription) =>
+    state !== null &&
+    row.externalId.startsWith('sub_') &&
+    row.externalId !== state.externalId &&
+    !endedIds.includes(row.externalId) &&
+    !isKeptOldStripeRow(row)
   const expected = {
     ...canonicalSubscriptionFields(
       projectProviderSubscriptions([
-        ...rows.filter((row) => row.provider !== 'STRIPE'),
+        ...rows.filter(
+          (row) =>
+            row.provider !== 'STRIPE' ||
+            (isOtherSubscription(row) && !otherIds.includes(row.externalId))
+        ),
+        ...others,
         ...(state ? [state] : [])
       ])
     ),
     stripeSubscriptionId: state?.externalId ?? null
   }
-  const liveRows = rows.filter((row) => row.provider === 'STRIPE' && !ENDED.includes(row.status))
-  const rowMatches = state
-    ? liveRows.length === 1 &&
-      liveRows[0]!.externalId === state.externalId &&
-      liveRows[0]!.tier === state.tier &&
-      liveRows[0]!.status === state.status &&
-      sameDate(liveRows[0]!.entitlementEnd, state.entitlementEnd)
-    : liveRows.length === 0
+  const liveRows = rows.filter(
+    (row) => row.provider === 'STRIPE' && !ENDED.includes(row.status) && !isOtherSubscription(row)
+  )
+  const rowMatches =
+    state && !ENDED.includes(state.status)
+      ? liveRows.length === 1 &&
+        liveRows[0]!.externalId === state.externalId &&
+        liveRows[0]!.tier === state.tier &&
+        liveRows[0]!.status === state.status &&
+        sameDate(liveRows[0]!.entitlementEnd, state.entitlementEnd)
+      : liveRows.length === 0
 
   return {
     expected,

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mapNutritionToTimeline } from '../../../app/utils/nutrition-timeline'
+import { buildDayFuelingPlan } from '../../../server/utils/nutrition-domain/day-plan'
 
 describe('Nutrition Timeline Utility', () => {
   const options = {
@@ -92,5 +93,42 @@ describe('Nutrition Timeline Utility', () => {
     expect(workoutWindow?.startTime.getUTCDate()).toBe(11)
     expect(workoutWindow?.startTime.getUTCMonth()).toBe(1) // February is 1
     expect(workoutWindow?.startTime.getUTCFullYear()).toBe(2026)
+  })
+
+  it('shows a short session that only has pre and post windows, once and in order', () => {
+    const { windows } = buildDayFuelingPlan(
+      { weight: 75 } as any,
+      [
+        {
+          id: 'run',
+          title: 'Easy run',
+          durationSec: 45 * 60,
+          type: 'Run',
+          intensity: 0.6,
+          date: new Date('2026-02-11T00:00:00Z'),
+          startTime: new Date('2026-02-11T08:00:00Z')
+        }
+      ],
+      { date: new Date('2026-02-11T00:00:00Z') }
+    )
+    expect(windows.map((w) => w.type)).toEqual(['PRE_WORKOUT', 'POST_WORKOUT'])
+
+    const timeline = mapNutritionToTimeline(
+      { date: '2026-02-11T00:00:00Z', fuelingPlan: { windows } },
+      [
+        {
+          id: 'run',
+          title: 'Easy run',
+          date: '2026-02-11T00:00:00Z',
+          startTime: '08:00',
+          durationSec: 45 * 60,
+          type: 'Run'
+        }
+      ],
+      options as any
+    )
+
+    const planned = timeline.filter((w) => w.type !== 'DAILY_BASE')
+    expect(planned.map((w) => w.type)).toEqual(['PRE_WORKOUT', 'WORKOUT_EVENT', 'POST_WORKOUT'])
   })
 })

@@ -23,17 +23,15 @@ It should be updated as implementation decisions land. It does **not** replace f
 
 ### Related reading
 
-| Topic                    | Doc                                                                                    |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| Activity recommendations | [Activity Recommendations](../02-features/recommendations/activity-recommendations.md) |
-| AI chat                  | [Chat Overview](../02-features/chat/overview.md)                                       |
-| OAuth IdP (internal)     | [OAuth Provider](../02-features/oauth-provider.md)                                     |
-| Developer auth (PKCE)    | [Authentication](../developer/authentication.md)                                       |
-| Scopes                   | [Scopes](../developer/scopes.md)                                                       |
-| Notifications / realtime | [Realtime Message Bus](../01-architecture/realtime-message-bus.md)                     |
-| Web mobile UX review     | [Mobile Review Report](./mobile_review_report.md)                                      |
-| New-user conversion      | [Onboarding conversion plan](./new-user-onboarding-conversion-plan.md)                 |
-| watts-mobile baseline    | `watts-mobile` repo `docs/product-baseline.md` (implementation mirror)                 |
+| Topic                    | Doc                                                                    |
+| ------------------------ | ---------------------------------------------------------------------- |
+| AI chat                  | [Chat Overview](../02-features/chat/overview.md)                       |
+| OAuth IdP (internal)     | [OAuth Provider](../02-features/oauth-provider.md)                     |
+| Developer auth (PKCE)    | [Authentication](../developer/authentication.md)                       |
+| Scopes                   | [Scopes](../developer/scopes.md)                                       |
+| Notifications / realtime | [Realtime Message Bus](../01-architecture/realtime-message-bus.md)     |
+| New-user conversion      | [Onboarding conversion plan](./new-user-onboarding-conversion-plan.md) |
+| watts-mobile baseline    | `watts-mobile` repo `docs/product-baseline.md` (implementation mirror) |
 
 ---
 
@@ -355,7 +353,7 @@ Idempotent upsert on `token`. Ownership moves to the current user if the token w
 
 1. Mobile-friendly auth (Bearer / refresh) end-to-end verified from a native client.
 2. Stable “today” aggregate (or documented composition of existing endpoints).
-3. Device registration + push send path (Trigger.dev / BullMQ hooks when analysis or recommendation completes).
+3. Device registration + push send path (worker hooks when analysis or recommendation completes).
 4. Deep-link URL scheme / universal links for Today, recommendation, activity, chat.
 
 ### 8.3 Push event types (initial)
@@ -369,8 +367,7 @@ Idempotent upsert on `token`. Ownership moves to the current user if the token w
 
 **Living taxonomy (channels, prefs bridges, ship gates):**  
 `~/Develop/watts-marketing/knowledge/push/inventory.md`  
-Coordinate with email catalog: `~/Develop/watts-marketing/knowledge/email/inventory.md`.  
-Engineering backlog: `docs/issues/issues.md` § **364–368**.
+Coordinate with email catalog: `~/Develop/watts-marketing/knowledge/email/inventory.md`.
 
 Reuse the existing notification taxonomy where possible; extend rather than invent a parallel system. Do not enable a new Expo sender until the inventory row has channel mix, prefs, and a mobile-safe deep link.
 

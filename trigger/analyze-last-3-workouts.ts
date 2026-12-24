@@ -17,6 +17,12 @@ import {
   formatPromptDistance
 } from '../server/utils/ai-prompt-format'
 import { buildReportAnalysisSchema } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 /**
  * Analysis schema for structured JSON output.
@@ -146,18 +152,16 @@ export function convertStructuredToMarkdown(analysis: any, distanceUnits?: strin
 
 export const analyzeLast3WorkoutsTask = task({
   id: 'analyze-last-3-workouts',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
+  run: async (payload: { userId: string; reportId: string }, context) => {
     const { userId, reportId } = payload
 
     logger.log('Starting Last 3 Workouts analysis', { userId, reportId })
 
     // Update report status to PROCESSING
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'PROCESSING' }
-    })
+    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
       const timezone = await getUserTimezone(userId)
@@ -239,17 +243,15 @@ export const analyzeLast3WorkoutsTask = task({
       logger.log('Generating structured analysis with Gemini 3.0 Flash')
 
       // Generate structured JSON analysis
-      const structuredAnalysis = await generateStructuredAnalysis(
-        prompt,
-        lastThreeWorkoutsAnalysisSchema,
-        'flash',
-        {
-          userId,
-          operation: 'last_3_workouts_analysis',
-          entityType: 'Workout',
-          entityId: undefined
-        }
-      )
+      const structuredAnalysis = await generateStructuredAnalysis<{
+        sections?: unknown[]
+        recommendations?: unknown[]
+      }>(prompt, lastThreeWorkoutsAnalysisSchema, 'flash', {
+        userId,
+        operation: 'last_3_workouts_analysis',
+        entityType: 'Workout',
+        entityId: undefined
+      })
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis, user?.distanceUnits)
@@ -260,8 +262,8 @@ export const analyzeLast3WorkoutsTask = task({
       })
 
       // Calculate date range from workouts
-      const dateRangeStart = new Date(workouts[workouts.length - 1].date)
-      const dateRangeEnd = new Date(workouts[0].date)
+      const dateRangeStart = new Date(workouts[workouts.length - 1]!.date)
+      const dateRangeEnd = new Date(workouts[0]!.date)
 
       // Save both formats to the database and link workouts
       await prisma.$transaction(async (tx) => {
@@ -302,10 +304,7 @@ export const analyzeLast3WorkoutsTask = task({
     } catch (error) {
       logger.error('Error generating Last 3 Workouts analysis', { error })
 
-      await prisma.report.update({
-        where: { id: reportId },
-        data: { status: 'FAILED' }
-      })
+      await failReportAttempt(reportId, error, context)
 
       throw error
     }

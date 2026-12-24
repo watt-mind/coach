@@ -35,6 +35,14 @@ export const profileUpdateSchema = z.object({
   heightUnits: z.enum(['cm', 'ft/in']).optional(),
   distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
   temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
+  defaultWorkoutStartTime: z.preprocess(
+    emptyStringToNull,
+    z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm')
+      .nullable()
+      .optional()
+  ),
   restingHr: z.number().nullable().optional(),
   maxHr: z.number().nullable().optional(),
   lthr: z.number().nullable().optional(),
@@ -159,7 +167,7 @@ export const profileUpdateSchema = z.object({
 
         // Metadata
         source: z.string().optional(),
-        externalId: z.string().optional()
+        externalId: z.string().nullish()
       })
     )
     .optional()

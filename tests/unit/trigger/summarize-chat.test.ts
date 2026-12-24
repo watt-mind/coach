@@ -1,74 +1,202 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { db, tx, memory } = vi.hoisted(() => {
-  const tx = {
-    $queryRaw: vi.fn(),
-    chatRoom: { findUnique: vi.fn(), update: vi.fn() },
-    chatMessage: { findMany: vi.fn() }
-  }
-  const db = {
-    chatRoom: { findUnique: vi.fn() },
-    chatMessage: { findMany: vi.fn() },
-    llmUsage: { create: vi.fn() },
-    $transaction: vi.fn(async (run: any) => run(tx))
-  }
-  return { db, tx, memory: { listMemories: vi.fn(), saveMemoryCandidates: vi.fn() } }
-})
+import { prisma } from '../../../server/utils/db'
+import { generateText } from 'ai'
+import { summarizeChatTask } from '../../../trigger/summarize-chat'
+import { extractMemoryCandidatesFromConversation } from '../../../server/utils/chat/memory-extraction'
+import { userMemoryService } from '../../../server/utils/services/userMemoryService'
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { info: vi.fn(), error: vi.fn() },
   task: (config: any) => config
 }))
-vi.mock('ai', () => ({
-  generateText: vi.fn(async () => ({ text: 'New summary', usage: {} }))
-}))
-vi.mock('@ai-sdk/google', () => ({ createGoogle: () => () => ({}) }))
-vi.mock('../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('@ai-sdk/google', () => ({ createGoogle: () => (model: string) => model }))
+vi.mock('ai', () => ({ generateText: vi.fn() }))
 vi.mock('../../../server/utils/ai-config', () => ({ calculateLlmCost: () => 0 }))
 vi.mock('../../../server/utils/chat/memory-extraction', () => ({
-  extractMemoryCandidatesFromConversation: vi.fn(async () => ({ candidates: [{}] }))
+  extractMemoryCandidatesFromConversation: vi.fn()
 }))
-vi.mock('../../../server/utils/services/userMemoryService', () => ({ userMemoryService: memory }))
-
-const { summarizeChatTask } = await import('../../../trigger/summarize-chat')
-const run = () => (summarizeChatTask as any).run({ roomId: 'room-1', userId: 'user-1' })
-
-const messages = [1, 2, 3, 4].map((n) => ({
-  id: `msg-${n}`,
-  senderId: n % 2 ? 'user-1' : 'ai_agent',
-  content: `message ${n}`
+vi.mock('../../../server/utils/services/userMemoryService', () => ({
+  userMemoryService: {
+    listMemories: vi.fn(),
+    saveMemoryCandidates: vi.fn(),
+    lockUserMemories: vi.fn()
+  }
 }))
+vi.mock('../../../server/utils/db', () => {
+  const client: any = {
+    chatRoom: { findUnique: vi.fn(), update: vi.fn() },
+    chatMessage: { findMany: vi.fn(), findUnique: vi.fn() },
+    llmUsage: { create: vi.fn() },
+    $queryRaw: vi.fn()
+  }
+  client.$transaction = vi.fn(async (run: any) => run(client))
+  return { prisma: client }
+})
 
-describe('summarizeChatTask writes', () => {
+const run = (forceRename: boolean) =>
+  (summarizeChatTask as any).run({ roomId: 'room', userId: 'user', forceRename })
+
+/** A room summarized through its latest message: nothing is new, `history` is what exists. */
+const summarizedRoom = (history: any[]) => {
+  vi.mocked(prisma.chatMessage.findMany).mockImplementation((async (args: any) =>
+    args.where.createdAt || args.where.id ? [] : [...history]) as any)
+}
+
+describe('summarize-chat forced rename', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    db.chatRoom.findUnique.mockResolvedValue({ name: 'Race prep', metadata: {} })
-    db.chatMessage.findMany.mockResolvedValue(messages)
-    tx.chatRoom.findUnique.mockResolvedValue({ metadata: { pinned: true } })
-    tx.chatMessage.findMany.mockResolvedValue(messages)
-    memory.listMemories.mockResolvedValue([])
+    vi.mocked(prisma.chatRoom.findUnique).mockResolvedValue({
+      name: 'Old name',
+      metadata: { lastSummarizedMessageId: 'm2', titleGeneratedAt: '2026-01-01T00:00:00Z' }
+    } as any)
+    vi.mocked(prisma.chatMessage.findUnique).mockResolvedValue({ createdAt: new Date() } as any)
+    vi.mocked(generateText).mockResolvedValue({ text: '"Marathon Plan"', usage: {} } as any)
   })
 
-  it('writes the summary onto the current metadata', async () => {
-    await expect(run()).resolves.toMatchObject({ success: true })
+  it('names a chat with no new messages from the existing conversation', async () => {
+    summarizedRoom([
+      { id: 'm2', senderId: 'ai_agent', content: 'Here is a plan' },
+      { id: 'm1', senderId: 'user', content: 'Plan my marathon' }
+    ])
 
-    expect(tx.chatRoom.update.mock.calls[0]![0].data.metadata).toMatchObject({
-      pinned: true,
-      historySummary: 'New summary',
-      lastSummarizedMessageId: 'msg-4'
+    await expect(run(true)).resolves.toMatchObject({ success: true, newTitle: 'Marathon Plan' })
+
+    expect(vi.mocked(generateText).mock.calls[0]![0].prompt).toBe(
+      'User: Plan my marathon\n\nAssistant: Here is a plan'
+    )
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.name).toBe('Marathon Plan')
+    expect(data.metadata.lastSummarizedMessageId).toBe('m2')
+    expect(data.metadata.titleGeneratedAt).not.toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('stays up to date without a rename request', async () => {
+    summarizedRoom([{ id: 'm1', senderId: 'user', content: 'Plan my marathon' }])
+
+    await expect(run(false)).resolves.toMatchObject({ reason: 'up_to_date' })
+    expect(generateText).not.toHaveBeenCalled()
+  })
+
+  it('does nothing for an empty room', async () => {
+    summarizedRoom([])
+
+    await expect(run(true)).resolves.toMatchObject({ reason: 'up_to_date' })
+    expect(generateText).not.toHaveBeenCalled()
+  })
+})
+
+describe('summarize-chat incremental summary', () => {
+  const batch = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `new-${i}`,
+      senderId: i % 2 ? 'ai_agent' : 'user',
+      content: `New context ${i}`
+    }))
+  const newMessages = (list: any[]) =>
+    vi.mocked(prisma.chatMessage.findMany).mockResolvedValue(list as any)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.chatRoom.findUnique).mockResolvedValue({
+      name: 'Training',
+      metadata: {
+        historySummary: 'Previous goals',
+        lastSummarizedMessageId: 'old',
+        summarizedCount: 80,
+        titleGeneratedAt: '2026-01-01T00:00:00Z'
+      }
+    } as any)
+    vi.mocked(prisma.chatMessage.findUnique).mockResolvedValue({ createdAt: new Date() } as any)
+    vi.mocked(generateText).mockResolvedValue({ text: 'Updated goals', usage: {} } as any)
+    vi.mocked(userMemoryService.listMemories).mockResolvedValue([])
+    vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates: [] } as any)
+  })
+
+  it('builds on the previous summary and advances the cursor and count', async () => {
+    newMessages(batch(12))
+
+    await run(false)
+
+    const call = vi.mocked(generateText).mock.calls[0]![0] as any
+    expect(call.instructions).toContain('Previous goals')
+    expect(call.prompt).toContain('New context 0')
+    expect(prisma.chatMessage.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 50, orderBy: { createdAt: 'asc' } })
+    )
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata).toMatchObject({
+      historySummary: 'Updated goals',
+      lastSummarizedMessageId: 'new-11',
+      summarizedCount: 92
     })
-    expect(memory.saveMemoryCandidates).toHaveBeenCalled()
   })
 
-  it.each([
-    ['a message was edited', [{ ...messages[0], content: 'edited' }, ...messages.slice(1)]],
-    ['the later messages were discarded', messages.slice(0, 1)]
-  ])('writes nothing when %s during the run', async (_label, current) => {
-    tx.chatMessage.findMany.mockResolvedValue(current)
+  it('saves extracted memories in the transaction that moves the cursor', async () => {
+    newMessages(batch(12))
+    const candidates = [{ content: 'Prefers mornings' }]
+    vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates } as any)
+    let inTransaction = false
+    let savedInTransaction = false
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (run: any) => {
+      inTransaction = true
+      const result = await run(prisma)
+      inTransaction = false
+      return result
+    }) as any)
+    vi.mocked(userMemoryService.saveMemoryCandidates).mockImplementationOnce((async () => {
+      savedInTransaction = inTransaction
+      throw new Error('save failed')
+    }) as any)
 
-    await expect(run()).resolves.toEqual({ success: false, reason: 'conversation_changed' })
+    await expect(run(false)).rejects.toThrow('save failed')
 
-    expect(tx.chatRoom.update).not.toHaveBeenCalled()
-    expect(memory.saveMemoryCandidates).not.toHaveBeenCalled()
+    expect(savedInTransaction).toBe(true)
+    expect(userMemoryService.saveMemoryCandidates).toHaveBeenCalledWith({
+      userId: 'user',
+      candidates,
+      tx: prisma
+    })
+  })
+
+  it('leaves the cursor alone below both thresholds', async () => {
+    newMessages(batch(11))
+
+    await run(false)
+
+    expect(generateText).not.toHaveBeenCalled()
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata).toMatchObject({ lastSummarizedMessageId: 'old', summarizedCount: 80 })
+  })
+
+  it('discards its result when another run moved the cursor first', async () => {
+    newMessages(batch(12))
+    vi.mocked(prisma.chatRoom.findUnique)
+      .mockResolvedValueOnce({
+        name: 'Training',
+        metadata: { historySummary: 'Previous goals', lastSummarizedMessageId: 'old' }
+      } as any)
+      .mockResolvedValue({ metadata: { lastSummarizedMessageId: 'newer' } } as any)
+
+    await expect(run(false)).resolves.toMatchObject({ reason: 'conversation_changed' })
+    expect(prisma.chatRoom.update).not.toHaveBeenCalled()
+  })
+
+  it('keeps the stored summary when Gemini blocks the new one', async () => {
+    vi.mocked(prisma.chatMessage.findMany).mockResolvedValue(
+      Array.from({ length: 60 }, (_, i) => ({
+        id: `n${i}`,
+        senderId: i % 2 ? 'ai_agent' : 'user',
+        content: `Message ${i} `.repeat(50)
+      })) as any
+    )
+    vi.mocked(generateText).mockResolvedValue({
+      text: '',
+      finishReason: 'content-filter',
+      usage: {}
+    } as any)
+
+    await expect(run(false)).rejects.toThrow('blocked by a content filter')
+    expect(prisma.chatRoom.update).not.toHaveBeenCalled()
   })
 })

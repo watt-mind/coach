@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  analyticsRepository,
+  type AnalyticsQueryOptions
+} from '../../../../server/utils/repositories/analyticsRepository'
+
+const { queryRaw, findCustomFields } = vi.hoisted(() => ({
+  queryRaw: vi.fn(async (_sql: any) => []),
+  findCustomFields: vi.fn(async (_args: any) => [{ fieldKey: 'mood' }])
+}))
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: { $queryRaw: queryRaw, customFieldDefinition: { findMany: findCustomFields } }
+}))
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
+
+type Filters = AnalyticsQueryOptions['filters']
+
+const run = (filters?: Filters, source: AnalyticsQueryOptions['source'] = 'workouts') =>
+  analyticsRepository.query('user-1', {
+    source,
+    scope: { target: 'self' },
+    timeRange: { startDate: new Date('2026-01-01'), endDate: new Date('2026-02-01') },
+    grouping: 'weekly',
+    metrics: [
+      {
+        field: { workouts: 'tss', wellness: 'weight', nutrition: 'fat' }[source],
+        aggregation: 'sum'
+      }
+    ],
+    filters
+  })
+const sql = () => queryRaw.mock.calls[0]![0] as { sql: string; values: unknown[] }
+const where = () => sql().sql.replace(/\s+/g, ' ')
+
+describe('analytics query filters', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('adds no predicate without filters', async () => {
+    await run()
+    const unfiltered = where()
+    queryRaw.mockClear()
+    await run([])
+
+    expect(where()).toBe(unfiltered)
+    expect(unfiltered).not.toContain('::double precision')
+  })
+
+  it('applies every filter before aggregating, with bound values', async () => {
+    await run([
+      { field: 'tss', operator: 'gt', value: 100 },
+      { field: 'averageHr', operator: 'lt', value: 150.5 },
+      { field: 'durationSec', operator: 'equals', value: 3600 },
+      { field: 'calories', operator: 'in', value: [500, 700] }
+    ])
+
+    expect(where()).toContain(
+      '"isDuplicate" = false AND ("tss")::double precision > ?::double precision' +
+        ' AND ("averageHr")::double precision < ?::double precision' +
+        ' AND ("durationSec")::double precision = ?::double precision' +
+        ' AND ("calories")::double precision IN (?::double precision,?::double precision)' +
+        ' GROUP BY'
+    )
+    expect(where()).toContain('"userId" IN (?) AND "date" >= ? AND "date" <= ?')
+    expect(sql().values.slice(-5)).toEqual([100, 150.5, 3600, 500, 700])
+  })
+
+  it.each(['wellness', 'nutrition'] as const)('filters %s rows', async (source) => {
+    const field = source === 'wellness' ? 'hrv' : 'protein'
+    await run([{ field, operator: 'gt', value: 1 }], source)
+
+    expect(where()).toContain(`("${field}")::double precision > ?`)
+  })
+
+  it('filters an owned custom field through a bound key', async () => {
+    await run([{ field: 'custom.mood', operator: 'gt', value: 3 }])
+
+    expect(where()).toContain(`(NULLIF("customMetrics"->>?, '')::double precision)`)
+    expect(sql().values.slice(-2)).toEqual(['mood', 3])
+    expect(findCustomFields.mock.calls[0]![0].where).toMatchObject({ ownerId: 'user-1' })
+  })
+
+  it('matches nothing for an empty membership list', async () => {
+    await run([{ field: 'tss', operator: 'in', value: [] }])
+
+    expect(where()).toContain('AND FALSE')
+  })
+
+  it.each<NonNullable<Filters>[number]>([
+    { field: 'title', operator: 'equals', value: 1 },
+    { field: 'tss" > 0 OR "1', operator: 'gt', value: 1 },
+    { field: 'custom.other', operator: 'gt', value: 1 },
+    { field: 'tss', operator: 'gt', value: '100' },
+    { field: 'tss', operator: 'gt', value: null },
+    { field: 'tss', operator: 'equals', value: [1] },
+    { field: 'tss', operator: 'in', value: 1 },
+    { field: 'tss', operator: 'in', value: [1, '2'] }
+  ])('rejects $field $operator $value', async (filter) => {
+    await expect(run([filter])).rejects.toMatchObject({ statusCode: 400 })
+    expect(queryRaw).not.toHaveBeenCalled()
+  })
+
+  it('rejects filters on a workout comparison', async () => {
+    await expect(
+      analyticsRepository.query('user-1', {
+        comparison: { type: 'workouts', mode: 'summary', workoutIds: ['a', 'b'] },
+        metrics: [{ field: 'tss', aggregation: 'sum' }],
+        filters: [{ field: 'tss', operator: 'gt', value: 1 }]
+      } as unknown as AnalyticsQueryOptions)
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
+})

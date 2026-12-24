@@ -8,13 +8,13 @@ This document outlines the comprehensive improvement plan for the Goals feature 
 
 ### Files
 
-- [`app/pages/profile/settings.vue`](../app/pages/profile/settings.vue) - Main settings page with tabs
-- [`app/components/profile/GoalsSettings.vue`](../app/components/profile/GoalsSettings.vue) - Goals tab container
-- [`app/components/goals/GoalCard.vue`](../app/components/goals/GoalCard.vue) - Individual goal display
-- [`app/components/goals/GoalWizard.vue`](../app/components/goals/GoalWizard.vue) - Goal creation wizard
-- [`server/api/goals/index.get.ts`](../server/api/goals/index.get.ts) - Fetch goals API
-- [`server/api/goals/index.post.ts`](../server/api/goals/index.post.ts) - Create goal API
-- [`server/api/goals/[id].delete.ts`](../server/api/goals/[id].delete.ts) - Delete goal API
+- [`app/pages/profile/settings.vue`](../../../app/pages/profile/settings.vue) - Main settings page with tabs
+- [`app/components/profile/GoalsSettings.vue`](../../../app/components/profile/GoalsSettings.vue) - Goals tab container
+- [`app/components/goals/GoalCard.vue`](../../../app/components/goals/GoalCard.vue) - Individual goal display
+- [`app/components/goals/GoalWizard.vue`](../../../app/components/goals/GoalWizard.vue) - Goal creation wizard
+- [`server/api/goals/index.get.ts`](../../../server/api/goals/index.get.ts) - Fetch goals API
+- [`server/api/goals/index.post.ts`](../../../server/api/goals/index.post.ts) - Create goal API
+- [`server/api/goals/[id].delete.ts`](../../../server/api/goals/[id].delete.ts) - Delete goal API
 
 ### Database Schema
 

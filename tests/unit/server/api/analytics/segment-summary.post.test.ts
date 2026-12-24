@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import handler from '../../../../../server/api/analytics/workout-explorer/summary.post'
+
+const body = vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('defineRouteMeta', () => {})
+  vi.stubGlobal('readBody', async () => body.value)
+  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
+  return { value: {} as any }
+})
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/analyticsScope', () => ({
+  assertSingleWorkoutAccess: vi.fn(async () => 'w1'),
+  getAccessibleWorkout: vi.fn(async () => ({ id: 'w1', type: 'Ride' }))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { workout: { findUnique: vi.fn(async () => ({ userId: 'user-1', type: 'Ride' })) } }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => {
+  const streams = { time: [0, 10, 20], distance: [0, 50, 100], watts: [100, 200, 300] }
+  return {
+    workoutStreamRepository: { findByWorkoutId: vi.fn(async () => streams) },
+    attachStreamToWorkout: vi.fn(async (workout: any) => ({ ...workout, streams }))
+  }
+})
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+}))
+
+const summarize = (extra: Record<string, unknown>) => {
+  body.value = { analysis: { type: 'single_workout', mode: 'summary', workoutId: 'w1' }, ...extra }
+  return (handler as any)({})
+}
+
+describe('workout explorer summary of an empty selection', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each([
+    ['elapsed_time', 30, 40],
+    ['distance', 200, 300],
+    ['percent_complete', 110, 120]
+  ])('returns empty metrics for %s %i-%i', async (alignment, start, end) => {
+    const result = await summarize({
+      metrics: [{ field: 'averageWatts' }, { field: 'durationSec' }],
+      range: { start, end, alignment }
+    })
+
+    expect(result.datasets.map((dataset: any) => dataset.data)).toEqual([[null], [0]])
+  })
+
+  it('does not run an advanced summary over the whole workout', async () => {
+    const result = await summarize({
+      summaryType: 'advanced',
+      advancedMode: 'coasting_breakdown',
+      range: { start: 30, end: 40, alignment: 'elapsed_time' }
+    })
+
+    expect(result.datasets).toEqual([])
+  })
+
+  it('still summarizes a range that partly overlaps', async () => {
+    const result = await summarize({
+      metrics: [{ field: 'averageWatts' }],
+      range: { start: 5, end: 90, alignment: 'elapsed_time' }
+    })
+
+    expect(result.datasets[0].data).toEqual([250])
+  })
+})

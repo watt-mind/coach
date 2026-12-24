@@ -12,6 +12,10 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-common.sh"
 
+# Nothing here is interactive: keep child processes from reading the caller's
+# stdin (a `while read` loop over tickets) or waiting on a prompt.
+exec </dev/null
+
 TICKET="${1:-}"
 FORCE=0
 DELETE_BRANCH=0
@@ -25,13 +29,15 @@ for arg in "$@"; do
 done
 
 [[ -n "$TICKET" ]] || die "usage: worktree-down.sh <TICKET-ID> [--force] [--delete-branch]"
-[[ "$TICKET" =~ ^[A-Z]+-[0-9]+(-[A-Za-z0-9][A-Za-z0-9-]*)?$ ]] \
+[[ "$TICKET" =~ ^([A-Z]+-[0-9]+)(-[A-Za-z0-9][A-Za-z0-9-]*)?$ ]] \
   || die "ticket must look like CW-363 or CW-363-scratch (got '$TICKET')"
+
+TICKET_BASE="${BASH_REMATCH[1]}"
 
 REPO="$(repo_root)"
 WT="$WT_ROOT/$TICKET"
 DB="$(ticket_db "$TICKET")"
-REDIS_DB="$(ticket_redis_db "$TICKET")"
+REDIS_DB="$(ticket_redis_db "$TICKET_BASE")"
 
 # W-3: never let a mistyped ticket turn into a DROP of the main database.
 assert_safe_db "$DB"
@@ -64,15 +70,15 @@ if [[ -d "$WT" ]]; then
 
   if [[ "$DELETE_BRANCH" -eq 1 ]]; then
     info "deleting branch $BRANCH"
-    git -C "$REPO" branch -d "$BRANCH" 2>/dev/null \
-      || warn "branch $BRANCH is not fully merged; delete it manually with: git -C $REPO branch -D $BRANCH"
+    with_git_lock git -C "$REPO" branch -d "$BRANCH" \
+      || warn "branch $BRANCH was not deleted; if it is not merged, delete it with: git -C $REPO branch -D $BRANCH"
   fi
 else
   info "no worktree at $WT (already removed?)"
   git -C "$REPO" worktree prune
 fi
 
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$DB_CONTAINER" && db_exists "$DB"; then
+if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$" 2>/dev/null)" ] && db_exists "$DB"; then
   info "dropping database $DB"
   drop_db "$DB"
 fi
@@ -84,21 +90,21 @@ fi
 # that agent is mid-run, silently. Only flush when no other live worktree
 # shares this index; stale keys are harmless and nothing in worktree-up.sh
 # depends on a clean one.
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$REDIS_CONTAINER"; then
+if [ -n "$(docker ps -q --filter "name=^${REDIS_CONTAINER}\$" 2>/dev/null)" ]; then
   sharers=()
   for sibling in "$WT_ROOT"/*; do
     [[ -d "$sibling" ]] || continue
     sibling_ticket="$(basename "$sibling")"
     [[ "$sibling_ticket" == "$TICKET" ]] && continue
-    ticket_number "$sibling_ticket" >/dev/null 2>&1 || continue
-    if [[ "$(ticket_redis_db "$sibling_ticket")" == "$REDIS_DB" ]]; then
+    [[ "$sibling_ticket" =~ ^([A-Z]+-[0-9]+) ]] || continue
+    if [[ "$(ticket_redis_db "${BASH_REMATCH[1]}")" == "$REDIS_DB" ]]; then
       sharers+=("$sibling_ticket")
     fi
   done
 
   if [[ ${#sharers[@]} -gt 0 ]]; then
     info "leaving Redis database $REDIS_DB alone — also used by: ${sharers[*]}"
-  elif docker exec -i "$REDIS_CONTAINER" redis-cli -a dragonfly --no-auth-warning -n "$REDIS_DB" FLUSHDB >/dev/null 2>&1; then
+  elif docker exec "$REDIS_CONTAINER" redis-cli -a dragonfly --no-auth-warning -n "$REDIS_DB" FLUSHDB >/dev/null 2>&1; then
     info "flushed Redis database $REDIS_DB (index 0 — the main checkout's — is never touched)"
   else
     warn "could not flush Redis database $REDIS_DB in $REDIS_CONTAINER — flush it by hand if stale jobs matter"

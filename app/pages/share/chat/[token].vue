@@ -1,5 +1,10 @@
 <script setup lang="ts">
-  const { formatDate: baseFormatDate, formatDateTime } = useFormat()
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  const { timezone } = useFormat()
 
   // Public share page - accessible to everyone (authenticated or not)
   definePageMeta({
@@ -19,9 +24,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return (
-        fetchError.value.data?.message || 'Failed to load chat. The link may be invalid or expired.'
-      )
+      return fetchError.value.data?.message || t.value('chat_load_failed')
     }
     return null
   })
@@ -29,20 +32,26 @@
   // Formatters
   function formatDate(date: string | Date) {
     if (!date) return ''
-    return formatDateTime(date, 'EEEE, MMMM d, yyyy')
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   const pageTitle = computed(() =>
     chatData.value
-      ? `${chatData.value.name || 'Chat'} - Shared Chat | Coach Wattz`
-      : 'Shared Chat | Coach Wattz'
+      ? `${t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })} | Coach Watts`
+      : `${t.value('chat_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (chatData.value) {
-      const user = chatData.value.user?.name || 'Coach Wattz User'
-      return `Check out this AI coaching conversation shared by ${user} on Coach Wattz.`
+      const user = chatData.value.user?.name || t.value('common_default_user')
+      return t.value('chat_meta_description', { user })
     }
-    return 'View shared AI coaching conversation on Coach Wattz.'
+    return t.value('chat_meta_description_fallback')
   })
 
   useHead({
@@ -63,7 +72,7 @@
     <div v-if="loading" class="flex items-center justify-center py-12">
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading shared chat...</p>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('chat_loading') }}</p>
       </div>
     </div>
 
@@ -73,9 +82,11 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">{{ error }}</p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -86,20 +97,20 @@
         <div class="flex items-center gap-3 mb-4">
           <UAvatar
             :src="chatData.user?.image || undefined"
-            :alt="chatData.user?.name || 'User'"
+            :alt="chatData.user?.name || t('common_user')"
             size="sm"
           />
           <div>
             <span class="text-sm font-medium text-gray-900 dark:text-white">
-              {{ chatData.user?.name || 'Coach Wattz User' }}
+              {{ chatData.user?.name || t('common_default_user') }}
             </span>
             <p class="text-xs text-gray-500 dark:text-gray-400">
-              Shared a conversation from {{ formatDate(chatData.createdAt) }}
+              {{ t('chat_shared_from', { date: formatDate(chatData.createdAt) }) }}
             </p>
           </div>
         </div>
         <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-          {{ chatData.name || 'AI Coaching Session' }}
+          {{ chatData.name || t('chat_default_title') }}
         </h1>
       </div>
 
@@ -121,7 +132,7 @@
             <UAvatar
               v-else
               :src="chatData.user?.image || undefined"
-              :alt="chatData.user?.name || 'User'"
+              :alt="chatData.user?.name || t('common_user')"
               size="sm"
               class="flex-shrink-0 mt-1"
             />

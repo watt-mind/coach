@@ -13,13 +13,13 @@ name: GHCR retention
 on:
   schedule:
     # Sundays 04:40 UTC, away from deploy traffic.
-    - cron: "40 4 * * 0"
+    - cron: '40 4 * * 0'
   workflow_dispatch:
     inputs:
       keep:
         description: Per-commit SHA-tagged versions to keep
         required: false
-        default: "5"
+        default: '5'
         type: string
       apply:
         description: Actually delete (unchecked = dry run)

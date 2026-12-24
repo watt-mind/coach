@@ -1,8 +1,8 @@
 {
   "badge": {
     "best_value": "Bestes Preis-Leistungs-Verhältnis",
-    "current_plan": "Aktueller Plan",
-    "most_popular": "Beliebteste",
+    "current_plan": "Aktueller Tarif",
+    "most_popular": "Am beliebtesten",
     "smart_start": "Smart-Start"
   },
   "billing": {
@@ -12,11 +12,12 @@
     "monthly": "Monatlich",
     "per_month": "/ Monat",
     "per_year": "/ Jahr",
-    "save_pct": "{pct}% sparen"
+    "save_pct": "{pct}% sparen",
+    "price_per_mo": "{price}/Monat"
   },
   "btn": {
     "choose_supporter": "Supporter auswählen",
-    "current_plan": "Aktueller Plan",
+    "current_plan": "Aktueller Tarif",
     "downgrade_free": "Auf Kostenlos herabstufen",
     "get_pro": "Pro holen",
     "get_supporter": "Supporter werden",
@@ -28,26 +29,26 @@
     "unavailable": "Vorübergehend nicht verfügbar",
     "upgrade_pro": "Auf Pro upgraden"
   },
-  "cancel_anytime": "Jederzeit kündbar. Sofortige Herabstufung auf Free.",
-  "description": "Vom einfachen Tracking bis zum professionellen KI-Coaching. Kostenlos starten und bei Bedarf upgraden.",
-  "guarantee": "Alle Pläne beinhalten eine 14-tägige Geld-zurück-Garantie. Keine Kreditkarte für den kostenlosen Plan erforderlich.",
-  "headline": "Pläne für jeden Athleten",
+  "cancel_anytime": "Jederzeit kündbar. Sofortige Herabstufung auf Kostenlos.",
+  "description": "Starte kostenlos mit 14 Tagen Vollzugriff zum Testen. Upgrade, wenn du mehr brauchst.",
+  "guarantee": "Bezahlte Tarife mit 14 Tagen Geld-zurück-Garantie. Für den kostenlosen Start ist keine Kreditkarte nötig.",
+  "headline": "Tarife für jeden Athleten",
   "label": "PREISE",
   "modal": {
-    "cancel": "Cancel",
+    "cancel": "Abbrechen",
     "confirm_change": "Änderung bestätigen",
-    "description": "Änderungen an Ihrem Abonnement überprüfen",
-    "keep_plan": "Meinen aktuellen Plan behalten",
-    "stripe_note": "Stripe berechnet automatisch alle Gutschriften für Ihren nicht genutzten Zeitraum und verrechnet diese mit Ihren zukünftigen Rechnungen.",
+    "description": "Änderungen an deinem Abonnement überprüfen",
+    "keep_plan": "Meinen aktuellen Tarif behalten",
+    "stripe_note": "Stripe berechnet automatisch alle Gutschriften für deinen nicht genutzten Zeitraum und verrechnet diese mit deinen zukünftigen Rechnungen.",
     "switch_to": "Zu {name} wechseln?",
     "title": "Downgrade bestätigen",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "Sie wechseln in einen niedrigeren Tarif. Einige Funktionen (wie Deep AI Analysis) werden eingeschränkt, sobald die Änderung verarbeitet wurde.",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "upgrade_confirm": "Bestätigen und bezahlen",
+    "upgrade_title": "Upgrade bestätigen",
+    "upgrade_warning": "Dir wird jetzt die anteilige Differenz für den Rest des laufenden Abrechnungszeitraums berechnet, danach {price} bei jeder Verlängerung.",
+    "warning": "Du wechselst in einen niedrigeren Tarif. Einige Funktionen (wie die tiefgehende KI-Analyse) werden eingeschränkt, sobald die Änderung verarbeitet wurde.",
+    "interval_confirm": "Änderung bestätigen",
+    "interval_title": "Abrechnungsänderung bestätigen",
+    "interval_warning": "Du wechselst zur Abrechnung „{interval}“ für {price}. Eine anteilige Differenz wird mit deiner nächsten Rechnung verrechnet – dir wird nicht sofort etwas berechnet."
   },
   "plan": {
     "free": {
@@ -59,11 +60,11 @@
       "name": "Kostenlos"
     },
     "pro": {
-      "description": "Ihr Full-Service Digitaler Zwilling und Coach.",
+      "description": "Dein digitaler Zwilling und Coach mit Rundum-Service.",
       "feature_1": "Adaptive Rennstrategie und periodisierte Planung",
       "feature_2": "Durchdachtes KI-Coaching mit Szenarioanalyse",
       "feature_3": "Proaktive Warnungen zu Bereitschaft und Überlastungsrisiko",
-      "feature_4": "Erweiterte Trend-Intelligence mit langfristigen Prognosen",
+      "feature_4": "Erweiterte Trendanalysen mit langfristigen Prognosen",
       "feature_5": "Priorisierte Bearbeitung und Antwort (Fast-Lane)",
       "name": "Pro"
     },
@@ -77,14 +78,21 @@
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+    "billing_details": "Rechnungsdetails",
+    "close": "Schließen",
+    "compare_plans": "Alle Tarife vergleichen",
+    "default_title": "Tarif upgraden",
+    "eyebrow": "Lösung für Spitzenleistung",
+    "maintenance_body": "Wir warten gerade unser Abo-System. Bitte schau später wieder vorbei!",
+    "maintenance_title": "Abos vorübergehend nicht verfügbar",
+    "maybe_later": "Vielleicht später",
+    "reassurance": "Sofortiger Zugriff. Jederzeit kündbar oder herabstufbar."
+  },
+  "plan_card_popular": "BELIEBT",
+  "plan_card_current": "AKTUELL",
+  "plan_card_unavailable": "Nicht verfügbar",
+  "plan_card_current_plan": "Aktueller Tarif",
+  "plan_card_upgrade": "Upgrade",
+  "page_meta_title": "Preise",
+  "page_meta_description": "Wähle den passenden Tarif für dein Ausdauertraining – vom kostenlosen Tracking bis zum professionellen KI-Coaching."
 }

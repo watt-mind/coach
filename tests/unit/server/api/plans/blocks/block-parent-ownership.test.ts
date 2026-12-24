@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../../server/utils/db'
 import { shiftPlanDates } from '../../../../../../server/utils/plan-logic'
+import { removeGeneratedPlannedWorkouts } from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../../../server/utils/repositories/trainingWeekRepository'
 
@@ -11,9 +12,21 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { $transaction: vi.fn(), $queryRaw: vi.fn(), plannedWorkout: { deleteMany: vi.fn() } }
+  prisma: { $transaction: vi.fn(), $queryRaw: vi.fn() }
 }))
-vi.mock('../../../../../../server/utils/plan-logic', () => ({ shiftPlanDates: vi.fn() }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async () => 0)
+}))
+vi.mock('../../../../../../server/utils/plan-logic', () => ({
+  shiftPlanDates: vi.fn(async () => [])
+}))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
   trainingBlockRepository: {
     getById: vi.fn(),
@@ -70,7 +83,7 @@ for (const verb of ['DELETE', 'PATCH'] as const) {
           })
           expect(prisma.$transaction).not.toHaveBeenCalled()
           expect(shiftPlanDates).not.toHaveBeenCalled()
-          expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+          expect(removeGeneratedPlannedWorkouts).not.toHaveBeenCalled()
           expect(trainingBlockRepository.delete).not.toHaveBeenCalled()
           expect(trainingBlockRepository.updateMany).not.toHaveBeenCalled()
           expect(trainingBlockRepository.update).not.toHaveBeenCalled()
@@ -109,30 +122,31 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
   const handler = await handlers.DELETE()
   await expect(handler(request())).resolves.toEqual({ success: true })
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, expect.any(Date), prisma)
   expect(trainingBlockRepository.updateMany).toHaveBeenCalledExactlyOnceWith(
     { trainingPlanId: 'plan-a', order: { gt: 1 } },
     { order: { decrement: 1 } },
     prisma
   )
   expect(trainingBlockRepository.delete).toHaveBeenCalledExactlyOnceWith('block-a', prisma)
-  expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledExactlyOnceWith({
-    where: { trainingWeekId: { in: ['week-1', 'week-2'] }, managedBy: { not: 'USER' } }
-  })
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(prisma, 'user-a', [
+    'week-1',
+    'week-2'
+  ])
 })
 
 it('shrinks a matching owned block and updates its schedule', async () => {
   const handler = await handlers.PATCH()
   await handler(request())
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, expect.any(Date), prisma)
   expect(trainingWeekRepository.deleteMany).toHaveBeenCalledExactlyOnceWith(
     { id: { in: ['week-2'] } },
     prisma
   )
-  expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledExactlyOnceWith({
-    where: { trainingWeekId: { in: ['week-2'] }, managedBy: { not: 'USER' } }
-  })
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(prisma, 'user-a', [
+    'week-2'
+  ])
   expect(trainingBlockRepository.update).toHaveBeenCalledExactlyOnceWith(
     'block-a',
     expect.objectContaining({ durationWeeks: 1 }),

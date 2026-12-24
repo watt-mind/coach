@@ -8,19 +8,19 @@
     </div>
 
     <div v-if="!iconOnly" class="flex flex-col leading-none">
-      <span v-if="!valueOnly" class="font-bold whitespace-nowrap" :class="trend.color">
+      <span v-if="!valueOnly" class="font-semibold whitespace-nowrap" :class="trend.color">
         {{ label || trend.label }}
       </span>
-      <span v-if="showValue || valueOnly" class="font-bold mt-0.5" :class="trend.color">
-        {{ trend.direction === 'up' ? '+' : '' }}{{ Math.round(trend.percent) }}%
+      <span v-if="showValue || valueOnly" class="font-semibold mt-0.5" :class="trend.color">
+        {{ formattedChange }}
       </span>
     </div>
     <span
       v-else-if="showValue"
-      class="font-bold whitespace-nowrap"
-      :class="[trend.color, compact ? 'text-[9px]' : 'text-xs']"
+      class="font-semibold whitespace-nowrap"
+      :class="[trend.color, compact ? 'text-2xs' : 'text-xs']"
     >
-      {{ trend.direction === 'up' ? '+' : '' }}{{ Math.round(trend.percent) }}%
+      {{ formattedChange }}
     </span>
   </div>
 </template>
@@ -38,6 +38,8 @@
     valueOnly?: boolean
     showValue?: boolean
     threshold?: number
+    /** Show the change in points. Use it for values that cross zero, such as TSB. */
+    absolute?: boolean
   }>()
 
   const { calculateTrend } = useTrend()
@@ -49,5 +51,10 @@
       props.type || 'higher-is-better',
       props.threshold || 1
     )
+  })
+
+  const formattedChange = computed(() => {
+    const change = Math.round(props.absolute ? trend.value.delta : trend.value.percent)
+    return `${change > 0 ? '+' : ''}${change}${props.absolute ? '' : '%'}`
   })
 </script>

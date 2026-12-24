@@ -27,6 +27,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     event: {
       findMany: vi.fn(),
+      findUnique: vi.fn(),
       upsert: vi.fn(),
       update: vi.fn(),
       create: vi.fn()

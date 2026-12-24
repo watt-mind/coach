@@ -8,7 +8,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
-          <h3 class="font-bold text-sm tracking-tight uppercase">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('training_recommendation_header') }}
           </h3>
         </div>
@@ -22,11 +22,11 @@
             @click.stop="$emit('open-checkin')"
           />
           <UBadge
-            v-if="recommendationStore.todayRecommendation"
+            v-if="recommendationStore.todayRecommendation?.status === 'COMPLETED'"
             :color="getRecommendationColor(recommendationStore.todayRecommendation.recommendation)"
             variant="subtle"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
           >
             {{ getRecommendationLabel(recommendationStore.todayRecommendation.recommendation) }}
           </UBadge>
@@ -54,33 +54,30 @@
 
     <div v-else class="flex-grow space-y-4">
       <!-- The Plan Section -->
-      <div
-        class="bg-gray-50 dark:bg-gray-800/50 p-3 rounded-lg border border-gray-100 dark:border-gray-800"
-      >
+      <div class="bg-muted/50 p-3 rounded-lg border border-default">
         <div v-if="recommendationStore.todayWorkouts.length > 0" class="space-y-3">
           <div class="flex items-center justify-between">
-            <span
-              class="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest"
-              >{{ t('training_recommendation_todays_plan') }}</span
-            >
+            <span class="text-xs font-medium text-muted">{{
+              t('training_recommendation_todays_plan')
+            }}</span>
             <UButton
               size="xs"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-sparkles"
               :label="t('training_recommendation_new_adhoc')"
-              class="-my-1 h-6 text-[10px]"
+              class="-my-1 h-6 text-2xs"
               @click.stop="openCreateAdHoc"
             />
           </div>
 
-          <div class="divide-y divide-gray-100 dark:divide-gray-800 space-y-3">
+          <div class="divide-y divide-default space-y-3">
             <div
               v-for="workout in recommendationStore.todayWorkouts"
               :key="workout.id"
               :class="[
                 'flex items-center justify-between gap-3 group cursor-pointer relative pt-3 first:pt-0',
-                workout.type === 'Rest' ? 'opacity-60 italic' : ''
+                workout.type === 'Rest' ? 'opacity-60' : ''
               ]"
               @click="
                 () => {
@@ -93,7 +90,7 @@
                   :class="[
                     'p-2 rounded-lg shrink-0',
                     workout.type === 'Rest'
-                      ? 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                      ? 'bg-elevated text-muted'
                       : `bg-opacity-10 dark:bg-opacity-20 ${getWorkoutColorClass(workout.type).replace('text-', 'bg-').replace('-500', '')} ${getWorkoutColorClass(workout.type)}`
                   ]"
                 >
@@ -102,7 +99,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
                     <h4
-                      class="font-bold text-sm text-gray-900 dark:text-white group-hover:text-primary transition-colors break-words"
+                      class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors break-words"
                     >
                       {{ workout.title }}
                     </h4>
@@ -111,14 +108,12 @@
                       color="success"
                       variant="subtle"
                       size="sm"
-                      class="shrink-0 text-[10px] px-1 py-0"
+                      class="shrink-0 text-2xs px-1 py-0"
                     >
                       {{ t('training_recommendation_done') }}
                     </UBadge>
                   </div>
-                  <div
-                    class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mt-1"
-                  >
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted mt-1">
                     <template v-if="workout.type !== 'Rest'">
                       <span v-if="workout.durationSec"
                         >{{ Math.round(workout.durationSec / 60) }}m</span
@@ -138,7 +133,7 @@
 
               <UIcon
                 name="i-heroicons-chevron-right"
-                class="w-5 h-5 text-gray-400 group-hover:text-primary transition-colors shrink-0 z-10"
+                class="w-5 h-5 text-dimmed group-hover:text-primary transition-colors shrink-0 z-10"
               />
 
               <!-- Mini Workout Chart as background (only for non-rest) -->
@@ -157,7 +152,7 @@
         </div>
 
         <div v-else class="flex items-center justify-between">
-          <div class="flex items-center gap-2 text-gray-500">
+          <div class="flex items-center gap-2 text-muted">
             <UIcon name="i-heroicons-calendar" class="w-5 h-5" />
             <span class="text-sm">{{ t('training_recommendation_no_workout') }}</span>
           </div>
@@ -185,29 +180,27 @@
           variant="solid"
           size="sm"
           block
-          class="font-bold py-2 justify-start"
+          class="font-semibold py-2 justify-start"
           @click.stop="$emit('open-checkin')"
         >
           {{ t('training_recommendation_daily_checkin_button') }}
         </UButton>
       </div>
 
-      <div
-        class="rounded-2xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/40"
-      >
-        <div class="flex items-center justify-between gap-2">
+      <div class="rounded-xl border border-default bg-muted/70 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <div
-              class="flex size-8 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+              class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-elevated text-toned"
             >
               <UIcon name="i-lucide-heart-handshake" class="size-4" />
             </div>
             <div>
-              <p class="text-[10px] font-black uppercase tracking-[0.24em] text-gray-400">
-                Active Recovery Context
+              <p class="text-xs font-medium text-muted">
+                {{ t('training_recommendation_recovery_title') }}
               </p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                Coach Watts will use this when generating today’s guidance.
+              <p class="text-xs text-muted">
+                {{ t('training_recommendation_recovery_hint') }}
               </p>
             </div>
           </div>
@@ -216,13 +209,14 @@
             variant="outline"
             size="xs"
             icon="i-lucide-plus"
+            class="shrink-0 whitespace-nowrap"
             @click="
               () => {
                 void openCreateRecoveryEvent()
               }
             "
           >
-            Log event
+            {{ t('recovery_context_log_event') }}
           </UButton>
         </div>
         <div v-if="activeRecoveryItems.length" class="mt-3 flex flex-wrap gap-2">
@@ -230,7 +224,7 @@
             v-for="item in activeRecoveryItems"
             :key="item.id"
             type="button"
-            class="inline-flex items-center gap-2 rounded-full border bg-white px-3.5 py-2 text-xs font-semibold shadow-sm transition hover:-translate-y-0.5 dark:bg-gray-900"
+            class="inline-flex items-center gap-2 rounded-full border bg-default px-3.5 py-2 text-xs font-semibold shadow-sm transition hover:-translate-y-0.5"
             :class="contextChipClass(item.sourceType)"
             @click="
               () => {
@@ -242,20 +236,19 @@
               class="flex size-6 items-center justify-center rounded-full"
               :style="{ backgroundColor: item.color }"
             >
-              <UIcon :name="item.icon" class="size-3.5 text-gray-900/80 dark:text-white/90" />
+              <UIcon :name="item.icon" class="size-3.5 text-highlighted" />
             </div>
             <span>{{ item.label }}</span>
-            <span class="text-[11px] font-medium text-gray-400">{{
+            <span class="text-2xs font-medium text-muted">{{
               contextSourceLabel(item.sourceType)
             }}</span>
           </button>
         </div>
         <div
           v-else
-          class="mt-3 rounded-xl border border-dashed border-gray-200 bg-white/70 px-3 py-4 text-sm text-gray-600 shadow-sm dark:border-gray-800 dark:bg-gray-900/70 dark:text-gray-300"
+          class="mt-3 rounded-xl border border-dashed border-default bg-default/70 px-3 py-4 text-sm text-toned shadow-sm"
         >
-          No recovery context is active for today yet. Add a manual event or review your check-in
-          before generating insights.
+          {{ t('training_recommendation_recovery_empty') }}
         </div>
         <div class="mt-3 flex justify-end">
           <UButton
@@ -265,7 +258,7 @@
             size="xs"
             trailing-icon="i-lucide-arrow-right"
           >
-            View full history
+            {{ t('recovery_context_view_history') }}
           </UButton>
         </div>
       </div>
@@ -281,7 +274,9 @@
           class="rounded-lg border border-teal-100 bg-teal-50/70 p-3 dark:border-teal-900/40 dark:bg-teal-950/20"
         >
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">Today’s submission</p>
+            <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">
+              {{ t('training_recommendation_submission') }}
+            </p>
             <UButton
               color="neutral"
               variant="ghost"
@@ -292,7 +287,7 @@
                 }
               "
             >
-              Edit today’s check-in
+              {{ t('training_recommendation_checkin_edit') }}
             </UButton>
           </div>
           <p class="mt-1 text-xs text-teal-800/80 dark:text-teal-200/80">
@@ -305,12 +300,12 @@
           class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg mt-3 border border-blue-100 dark:border-blue-900/30"
         >
           <div class="flex justify-between items-start mb-2 gap-2">
-            <p class="text-sm font-bold text-blue-900 dark:text-blue-100">
+            <p class="text-sm font-semibold text-blue-900 dark:text-blue-100">
               {{ t('training_recommendation_suggested_modification') }}
             </p>
             <div
               v-if="recommendationStore.todayRecommendation.userAccepted"
-              class="shrink-0 flex items-center gap-1 text-green-600 dark:text-green-400 text-[10px] font-bold uppercase tracking-wide bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded"
+              class="shrink-0 flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-semibold bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded"
             >
               <UIcon name="i-heroicons-check" class="w-3 h-3" />
               <span>{{ t('training_recommendation_accepted') }}</span>
@@ -322,8 +317,8 @@
                 .description
             }}
           </p>
-          <p class="mt-2 text-[11px] text-blue-700/80 dark:text-blue-200/70">
-            This is a proposal only. Your calendar changes only if you accept it.
+          <p class="mt-2 text-2xs text-blue-700/80 dark:text-blue-200/70">
+            {{ t('training_recommendation_proposal_only') }}
           </p>
         </div>
 
@@ -338,7 +333,7 @@
       </div>
       <div
         v-else-if="recommendationStore.todayWorkouts.length > 0"
-        class="text-[10px] text-gray-500 text-center leading-tight"
+        class="text-2xs text-muted text-center leading-tight"
       >
         {{ t('training_recommendation_get_ai_guidance') }}
       </div>
@@ -349,7 +344,7 @@
         :class="[
           'gap-3',
           recommendationStore.todayRecommendation && !recommendationStore.generating
-            ? 'grid grid-cols-1 sm:grid-cols-2'
+            ? 'grid grid-cols-1 2xl:grid-cols-2'
             : 'flex flex-col'
         ]"
       >
@@ -361,7 +356,7 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-bold flex-1"
+            class="font-semibold flex-1 justify-center whitespace-nowrap"
             @click="
               () => {
                 void $emit('open-details')
@@ -375,7 +370,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold flex-1"
+            class="font-semibold flex-1 justify-center whitespace-nowrap"
             :loading="accepting"
             @click="
               () => {
@@ -389,7 +384,7 @@
         <div class="space-y-2">
           <div class="flex items-center gap-2">
             <UButton
-              class="font-bold flex-1"
+              class="font-semibold flex-1 justify-center whitespace-nowrap"
               color="primary"
               variant="solid"
               size="sm"
@@ -419,7 +414,7 @@
               color="warning"
               variant="subtle"
               size="xs"
-              class="shrink-0 uppercase tracking-wide font-bold"
+              class="shrink-0 font-semibold"
             >
               {{ lockedTierLabel }}
             </UBadge>
@@ -428,14 +423,14 @@
               color="neutral"
               variant="subtle"
               size="xs"
-              class="shrink-0 uppercase tracking-wide font-bold"
+              class="shrink-0 font-semibold"
             >
               {{ recommendationRemainingLabel }}
             </UBadge>
           </div>
           <p
             v-if="!recommendationStore.todayRecommendation"
-            class="text-[10px] text-gray-500 text-center leading-tight"
+            class="text-2xs text-muted text-center leading-tight"
           >
             {{ t('training_recommendation_coach_analysis_description') }}
           </p>
@@ -544,7 +539,9 @@
     }
 
     return (
-      summary || checkinStore.currentCheckin?.userNotes || 'Today’s check-in has been submitted.'
+      summary ||
+      checkinStore.currentCheckin?.userNotes ||
+      t.value('training_recommendation_checkin_submitted')
     )
   })
 
@@ -645,9 +642,9 @@
   }
 
   function contextSourceLabel(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') return 'Imported'
-    if (sourceType === 'manual_event') return 'Manual'
-    return 'Check-in'
+    if (sourceType === 'imported') return t.value('recovery_context_source_imported')
+    if (sourceType === 'manual_event') return t.value('recovery_context_source_manual')
+    return t.value('recovery_context_source_checkin')
   }
 
   function contextChipClass(sourceType: RecoveryContextSourceType) {
@@ -688,9 +685,8 @@
       showDashboardProgressToast(
         toast,
         {
-          title: 'Updating Profile First',
-          description:
-            'Your athlete profile is outdated. Updating it for better recommendations...',
+          title: t.value('training_recommendation_updating_profile_first'),
+          description: t.value('training_recommendation_updating_profile_outdated'),
           color: 'info',
           icon: 'i-heroicons-user-circle'
         },
@@ -723,7 +719,7 @@
     if (recommendationStore.todayRecommendation) {
       await handleLockedAction({
         operation: 'activity_recommendation',
-        featureTitle: 'Activity Recommendation',
+        featureTitle: t.value('training_recommendation_feature_title'),
         onAllowed: () => openRefineModal()
       })
       return
@@ -731,7 +727,7 @@
 
     await handleLockedAction({
       operation: 'activity_recommendation',
-      featureTitle: 'Activity Recommendation',
+      featureTitle: t.value('training_recommendation_feature_title'),
       onAllowed: async () => {
         isSyncingForAnalysis.value = true
         try {

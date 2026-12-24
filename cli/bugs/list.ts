@@ -1,5 +1,6 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
+import type { Prisma } from '@prisma/client'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -31,7 +32,7 @@ export const listBugsCommand = new Command('list')
     const prisma = new PrismaClient({ adapter })
 
     try {
-      const where = showAll
+      const where: Prisma.BugReportWhereInput = showAll
         ? {}
         : {
             status: {

@@ -1,13 +1,17 @@
-import { assertMonitoringSecret } from '../../utils/monitoring-auth'
+import { getMonitoringAccess } from '../../utils/monitoring-auth'
 import { listRecentTaskRuns } from '../../utils/task-dispatcher'
 
 export default defineEventHandler(async (event) => {
-  assertMonitoringSecret(event)
+  const access = getMonitoringAccess(event)
 
   try {
     // Fetch last 50 runs
     const limit = 50
     const runList = await listRecentTaskRuns(limit)
+    if (access === 'summary') {
+      return { status: 'ok', timestamp: new Date().toISOString() }
+    }
+
     const total = runList.length
 
     const stats = {
@@ -67,6 +71,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error: any) {
     console.error('Failed to fetch trigger runs:', error)
+    if (access === 'summary') {
+      setResponseStatus(event, 503)
+      return { status: 'error', timestamp: new Date().toISOString() }
+    }
     throw createError({
       statusCode: 503,
       statusMessage: 'Failed to fetch task stats',

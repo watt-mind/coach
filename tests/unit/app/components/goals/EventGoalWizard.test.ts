@@ -4,6 +4,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import EventGoalWizard from '../../../../../app/components/goals/EventGoalWizard.vue'
 
+// Resolve keys against the English messages.
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  const messages: Record<string, Record<string, string>> = {
+    events: (await import('../../../../../app/i18n/en/events.json')).default,
+    goals: (await import('../../../../../app/i18n/en/goals.json')).default
+  }
+  return {
+    useTranslate: (ns: string) => ({
+      t: ref((key: string, params: Record<string, unknown> = {}) =>
+        (messages[ns]?.[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+      )
+    }),
+    useTolgee: () => ref({ getLanguage: () => 'en' })
+  }
+})
+
 const fetchMock = vi.fn()
 
 vi.mock('../../../../../app/composables/useFormat', () => ({
@@ -13,6 +30,10 @@ vi.mock('../../../../../app/composables/useFormat', () => ({
     getUserDateFromLocal: (date: string) => new Date(`${date}T00:00:00.000Z`),
     getUserLocalDate: () => new Date('2026-08-10T00:00:00.000Z')
   })
+}))
+
+vi.mock('../../../../../app/stores/user', () => ({
+  useUserStore: () => ({ profile: { distanceUnits: 'Kilometers' } })
 }))
 
 function mountWizard(goalDistance: number) {
@@ -81,7 +102,6 @@ describe('EventGoalWizard', () => {
       distance: undefined,
       elevation: undefined,
       duration: undefined,
-      type: 'Road Race',
       terrain: 'Rolling'
     },
     {
@@ -90,7 +110,6 @@ describe('EventGoalWizard', () => {
       distance: 0,
       elevation: 0,
       duration: 0,
-      type: 'Road Race',
       terrain: 'Rolling'
     }
   ])(
@@ -132,12 +151,85 @@ describe('EventGoalWizard', () => {
         distance: scenario.distance,
         elevation: scenario.elevation,
         duration: scenario.duration,
-        eventType: scenario.type,
         terrain: scenario.terrain
       })
+      // Nothing was picked, so the event keeps its own race type.
+      expect(payload).not.toHaveProperty('eventType')
       expect(payload.aiContext).toContain(
         `Distance: ${scenario.distance}km. Elevation: ${scenario.elevation}m. Terrain: ${scenario.terrain}. Expected Duration: ${scenario.duration}h.`
       )
     }
   )
+
+  describe('race type', () => {
+    const stubs = {
+      UButton: { template: '<button><slot /></button>' },
+      UIcon: true,
+      UFormField: { template: '<div><slot /></div>' },
+      UInput: true,
+      UInputNumber: true,
+      USelect: true,
+      UTextarea: true
+    }
+    const event = {
+      id: 'event-1',
+      title: 'City Race',
+      date: '2026-10-15',
+      type: 'Run',
+      subType: 'Marathon'
+    }
+    const sentBody = (method: string) =>
+      fetchMock.mock.calls.find((call) => call[1]?.method === method)?.[1].body
+
+    async function editGoal(goal: Record<string, unknown>) {
+      fetchMock.mockResolvedValue([event])
+      const wrapper = mount(EventGoalWizard, {
+        props: { goal: { id: 'goal-1', type: 'EVENT', title: 'City Race', ...goal } },
+        global: { stubs }
+      })
+      await flushPromises()
+      return wrapper
+    }
+
+    it('sends the newly picked race type when editing', async () => {
+      const wrapper = await editGoal({ events: [event] })
+      const select = wrapper
+        .findAllComponents({ name: 'USelect' })
+        .find((c: any) => c.props('modelValue') === 'Marathon')!
+      select.vm.$emit('update:modelValue', 'Half Marathon')
+      await (wrapper.vm as any).saveGoal()
+
+      expect(sentBody('PATCH')).toMatchObject({ eventType: 'Half Marathon' })
+    })
+
+    it.each([
+      ['a goal whose event has a race type', { events: [event] }],
+      ['an older goal without one', { events: [{ id: 'event-1' }] }]
+    ])('leaves the race type alone when editing %s without picking one', async (_, goal) => {
+      const wrapper = await editGoal(goal)
+      await (wrapper.vm as any).saveGoal()
+
+      expect(sentBody('PATCH')).not.toHaveProperty('eventType')
+      expect(sentBody('PATCH').aiContext).not.toContain('Road Race')
+    })
+
+    it('sends the race type picked while creating, with the event it belongs to', async () => {
+      fetchMock.mockResolvedValue([event])
+      const wrapper = mount(EventGoalWizard, { global: { stubs } })
+      const vm = wrapper.vm as any
+      vm.selectType('EVENT')
+      await flushPromises()
+      vm.toggleUserEvent(event)
+      vm.step = 3
+      await wrapper.vm.$nextTick()
+      const select = wrapper
+        .findAllComponents({ name: 'USelect' })
+        .find((c: any) => c.props('modelValue') === 'Marathon')!
+      select.vm.$emit('update:modelValue', 'Half Marathon')
+      await vm.saveGoal()
+
+      expect(sentBody('POST').eventType).toBe('Half Marathon')
+      expect(sentBody('POST').eventId).toBe('event-1')
+    })
+  })
 })

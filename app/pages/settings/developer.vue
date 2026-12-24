@@ -2,10 +2,10 @@
   <div class="space-y-6">
     <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
       <template #header>
-        <h2 class="text-xl font-bold uppercase tracking-tight text-gray-900 dark:text-white">
+        <h2 class="text-lg font-semibold text-highlighted">
           {{ t('dev_header') }}
         </h2>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-muted">
           {{ t('dev_description') }}
         </p>
       </template>
@@ -15,17 +15,14 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-neutral-50 dark:bg-neutral-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-list-bullet"
-              class="w-6 h-6 text-neutral-600 dark:text-neutral-400"
-            />
+          <div class="p-2 bg-muted/20 rounded-lg shrink-0">
+            <UIcon name="i-heroicons-list-bullet" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_version_title') }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('dev_section_version_desc') }}
             </p>
           </div>
@@ -37,7 +34,7 @@
             variant="outline"
             icon="i-heroicons-list-bullet"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-semibold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_changelog') }}
           </UButton>
@@ -47,7 +44,7 @@
             variant="outline"
             icon="i-heroicons-sparkles"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-semibold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_release_notes') }}
           </UButton>
@@ -66,10 +63,10 @@
             />
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_api_title') }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('dev_section_api_desc') }}
             </p>
           </div>
@@ -82,7 +79,7 @@
             variant="outline"
             icon="i-heroicons-arrow-top-right-on-square"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-semibold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_view_docs') }}
           </UButton>
@@ -92,7 +89,7 @@
             variant="outline"
             icon="i-heroicons-cpu-chip"
             size="sm"
-            class="font-bold shrink-0"
+            class="self-start font-semibold shrink-0 sm:self-auto"
           >
             {{ t('dev_button_mcp_server') }}
           </UButton>
@@ -108,10 +105,10 @@
             <UIcon name="i-heroicons-bug-ant" class="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_tickets_title') }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('dev_section_tickets_desc') }}
             </p>
           </div>
@@ -122,7 +119,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-semibold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_get_help') }}
         </UButton>
@@ -140,10 +137,10 @@
             />
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_data_title') }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('dev_section_data_desc') }}
             </p>
           </div>
@@ -154,7 +151,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-semibold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_view_data') }}
         </UButton>
@@ -172,10 +169,10 @@
             />
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_oauth_title') }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('dev_section_oauth_desc') }}
             </p>
           </div>
@@ -186,7 +183,7 @@
           variant="outline"
           icon="i-heroicons-arrow-right"
           size="sm"
-          class="font-bold shrink-0"
+          class="self-start font-semibold shrink-0 sm:self-auto"
         >
           {{ t('dev_button_open_portal') }}
         </UButton>
@@ -197,7 +194,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('dev_keys_header') }}
           </h3>
           <UButton
@@ -205,7 +202,7 @@
             variant="solid"
             icon="i-heroicons-plus"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 isCreateModalOpen = true
@@ -226,62 +223,49 @@
           name="i-heroicons-key"
           class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
         />
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-muted">
           {{ t('dev_keys_empty') }}
         </p>
       </div>
 
       <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+        <table class="min-w-full divide-y divide-default">
           <thead>
             <tr>
-              <th
-                class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-              >
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('dev_keys_col_name') }}
               </th>
-              <th
-                class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-              >
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('dev_keys_col_prefix') }}
               </th>
-              <th
-                class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-              >
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('dev_keys_col_last_used') }}
               </th>
-              <th
-                class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-              >
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('dev_keys_col_created') }}
               </th>
-              <th
-                class="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-              >
+              <th class="px-4 py-3 text-right text-xs font-medium text-muted">
                 {{ t('usage_col_actions') }}
               </th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+          <tbody class="divide-y divide-default">
             <tr v-for="key in apiKeys" :key="key.id">
-              <td
-                class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white"
-              >
+              <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-highlighted">
                 {{ key.name }}
               </td>
-              <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                <code class="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded"
-                  >{{ key.prefix }}...</code
-                >
+              <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
+                <code class="bg-elevated px-1.5 py-0.5 rounded">{{ key.prefix }}...</code>
               </td>
-              <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+              <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                 {{ key.lastUsedAt ? formatDate(key.lastUsedAt) : t('dev_keys_last_used_never') }}
               </td>
-              <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+              <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                 {{ formatDate(key.createdAt) }}
               </td>
               <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
                   icon="i-heroicons-trash"
@@ -324,9 +308,7 @@
               class="w-5 h-5 text-yellow-600 dark:text-yellow-400 mt-0.5"
             />
             <div>
-              <p
-                class="text-xs font-bold text-yellow-800 dark:text-yellow-300 uppercase tracking-tight"
-              >
+              <p class="text-xs font-semibold text-yellow-800 dark:text-yellow-300">
                 {{ t('dev_modal_save_title') }}
               </p>
               <p class="text-xs text-yellow-700 dark:text-yellow-400 mt-1">
@@ -343,6 +325,11 @@
             >
               <template #trailing>
                 <UButton
+                  :aria-label="
+                    isKeyVisible
+                      ? $t({ key: 'a11y_hide', ns: 'common' })
+                      : $t({ key: 'a11y_show', ns: 'common' })
+                  "
                   color="neutral"
                   variant="ghost"
                   :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
@@ -442,12 +429,12 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Developer Settings',
-    meta: [
-      { name: 'description', content: 'Manage your API keys and access developer documentation.' }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('dev_meta_title'),
+      meta: [{ name: 'description', content: t.value('dev_description') }]
+    }))
+  )
 
   const loading = ref(true)
   const apiKeys = ref<any[]>([])
@@ -466,7 +453,11 @@
       apiKeys.value = await ($fetch as any)('/api/settings/api-keys')
     } catch (error) {
       console.error('Failed to fetch keys:', error)
-      toast.add({ title: 'Error', description: 'Failed to load API keys', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_load_failed'),
+        color: 'error'
+      })
     } finally {
       loading.value = false
     }
@@ -490,7 +481,11 @@
       })
     } catch (error) {
       console.error('Failed to create key:', error)
-      toast.add({ title: 'Error', description: 'Failed to create API key', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_create_failed'),
+        color: 'error'
+      })
     } finally {
       creating.value = false
     }
@@ -518,7 +513,11 @@
       })
     } catch (error) {
       console.error('Failed to delete key:', error)
-      toast.add({ title: 'Error', description: 'Failed to revoke API key', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_revoke_failed'),
+        color: 'error'
+      })
     } finally {
       deleting.value = false
     }
@@ -526,7 +525,11 @@
 
   function copyKey() {
     navigator.clipboard.writeText(generatedKey.value)
-    toast.add({ title: 'Copied', description: 'API key copied to clipboard', color: 'success' })
+    toast.add({
+      title: t.value('dev_toast_copied_title'),
+      description: t.value('dev_toast_copied_desc'),
+      color: 'success'
+    })
   }
 
   function closeCreateModal() {

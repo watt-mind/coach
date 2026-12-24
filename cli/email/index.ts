@@ -9,6 +9,7 @@ import pg from 'pg'
 import { config } from '@vue-email/compiler'
 import { resolve } from 'path'
 import { EMAIL_TEMPLATE_REGISTRY } from '../../server/utils/email-template-registry'
+import redactOrphanedCommand from './redact-orphaned'
 import { buildInterestingCopy, formatEmailDistance } from '../../server/utils/workout-insight-email'
 
 const emailCommand = new Command('email')
@@ -18,6 +19,8 @@ function queueEmailTask(payload: Record<string, any> & { userId: string }) {
 }
 
 emailCommand.description('Email management tools')
+
+emailCommand.addCommand(redactOrphanedCommand)
 
 emailCommand
   .command('send')
@@ -253,7 +256,7 @@ emailCommand
           workoutId: workout.id,
           sportCategory,
           workoutTitle: workout.title || 'Workout',
-          firstName: athleteName.split(' ')[0],
+          firstName: athleteName.split(' ')[0]!,
           distanceLabel,
           tss: workout.tss || undefined,
           loadDeltaPct: loadDeltaPct === null ? undefined : loadDeltaPct,
@@ -437,7 +440,7 @@ emailCommand
     const now = new Date()
     const isFutureDated = workout.date > now
 
-    const template = EMAIL_TEMPLATE_REGISTRY.WorkoutAnalysisReady
+    const template = EMAIL_TEMPLATE_REGISTRY.WorkoutAnalysisReady!
     const throttleTemplateKeys = Object.values(EMAIL_TEMPLATE_REGISTRY)
       .filter((entry) => entry.throttleGroup && entry.throttleGroup === template.throttleGroup)
       .map((entry) => entry.templateKey)

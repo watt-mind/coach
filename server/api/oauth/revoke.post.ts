@@ -25,7 +25,8 @@ defineRouteMeta({
     },
     responses: {
       200: { description: 'Success' },
-      400: { description: 'Bad Request' }
+      400: { description: 'Bad Request' },
+      401: { description: 'Invalid client credentials' }
     }
   }
 })
@@ -38,17 +39,19 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing token parameter' })
   }
 
-  // Optional client verification (recommended for confidential clients)
+  // Client credentials are optional, but are checked when sent. Public clients have no
+  // usable secret, so they are identified by client_id alone.
   if (client_id && client_secret) {
-    const isValid = await oauthRepository.verifyClient(client_id, client_secret)
+    const isValid =
+      (await oauthRepository.verifyClient(client_id, client_secret)) ||
+      (await oauthRepository.isPublicClient(client_id))
     if (!isValid) {
-      // RFC 7009 says: "The authorization server SHOULD NOT disclose the
-      // reason for a failed revocation to the client"
-      // But we return 200 even if token is not found.
+      setResponseStatus(event, 401)
+      return { error: 'invalid_client', error_description: 'Invalid client credentials' }
     }
   }
 
-  const revoked = await oauthRepository.revokeToken(token)
+  const revoked = await oauthRepository.revokeToken(token, client_id)
 
   if (revoked) {
     await logAction({

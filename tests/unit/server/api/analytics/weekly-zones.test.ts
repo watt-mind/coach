@@ -236,3 +236,12 @@ describe('weekly zones above the top zone (CW-1122)', () => {
     expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
   })
 })
+
+it('has no power zones without an FTP (CW-1160)', async () => {
+  mocks.user.mockResolvedValue({ ftp: null, lthr: 160, maxHr: 190 })
+  mocks.defaults.mockResolvedValue(null)
+
+  const response = await handler(event)
+  expect(response.zoneLabels.power).toEqual([])
+  expect(response.zoneLabels.hr).not.toEqual([])
+})

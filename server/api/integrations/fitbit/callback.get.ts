@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { subscribeFitbitWebhooks } from '../../../utils/fitbit-subscriptions'
 
 defineRouteMeta({
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -38,14 +41,10 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?fitbit_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'fitbit_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  if (!finishOAuthConnection(event, 'fitbit', session.user.id, state)) {
     console.error('Fitbit OAuth state mismatch')
-    deleteCookie(event, 'fitbit_oauth_state')
     return sendRedirect(event, '/settings?fitbit_error=invalid_state')
   }
-
-  deleteCookie(event, 'fitbit_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?fitbit_error=no_code')

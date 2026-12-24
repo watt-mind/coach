@@ -4,18 +4,18 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-shield-check" class="w-5 h-5 text-primary" />
-          <h2 class="text-xl font-semibold">{{ t('quotas_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('quotas_header') }}</h2>
         </div>
         <div class="flex items-center gap-2">
           <UBadge
             v-if="isTrialActive"
             color="primary"
             variant="solid"
-            class="font-black uppercase tracking-widest text-[9px] animate-pulse"
+            class="font-semibold text-xs animate-pulse"
           >
             {{ t('quotas_trial_active_badge') }}
           </UBadge>
-          <UBadge :color="tierColor" variant="soft" class="font-bold">
+          <UBadge :color="tierColor" variant="soft" class="font-semibold">
             {{ tierLabel }}
           </UBadge>
         </div>
@@ -30,21 +30,19 @@
       <div v-else-if="data?.quotas" class="space-y-5">
         <div v-for="quota in sortedQuotas" :key="quota.operation" class="space-y-2">
           <div class="flex items-center justify-between text-sm">
-            <span class="font-medium text-gray-900 dark:text-white capitalize">
-              {{ (quota.operation || t('quotas_unknown')).replace(/_/g, ' ') }}
+            <span class="font-medium text-highlighted capitalize">
+              {{ quota.operation ? operationName(quota.operation) : t('quotas_unknown') }}
             </span>
             <span class="text-xs text-muted">
               {{ quota.used }} / {{ quota.limit }} ({{
                 quota.window === 'calendar day'
                   ? t('quotas_per_day')
-                  : t('quotas_per_window', { window: quota.window })
+                  : t('quotas_per_window', { window: formatQuotaWindow(quota.window) })
               }})
             </span>
           </div>
 
-          <div
-            class="relative w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2.5 overflow-hidden"
-          >
+          <div class="relative w-full bg-elevated rounded-full h-2.5 overflow-hidden">
             <div
               class="h-full rounded-full transition-all duration-500"
               :class="getProgressBarColor(quota.used, quota.limit)"
@@ -53,7 +51,7 @@
           </div>
 
           <div
-            class="flex items-center justify-between text-[10px] text-muted-foreground uppercase tracking-wider font-semibold"
+            class="flex items-center justify-between text-xs text-muted-foreground font-semibold"
           >
             <span>{{ t('quotas_remaining', { count: quota.remaining }) }}</span>
             <span v-if="quota.resetsAt">
@@ -81,12 +79,10 @@
           <div class="flex items-center gap-3">
             <UIcon name="i-heroicons-bolt" class="w-5 h-5 text-primary-500" />
             <div class="flex-1">
-              <p
-                class="text-xs font-black uppercase tracking-tight text-primary-900 dark:text-primary-100"
-              >
+              <p class="text-xs font-semibold text-primary-900 dark:text-primary-100">
                 {{ t('quotas_trial_active_title') }}
               </p>
-              <p class="text-[10px] text-primary-700 dark:text-primary-400 leading-tight mt-0.5">
+              <p class="text-2xs text-primary-700 dark:text-primary-400 leading-tight mt-0.5">
                 {{ t('quotas_trial_active_desc', { date: trialEndsAtLabel }) }}
               </p>
             </div>
@@ -99,10 +95,10 @@
         >
           <div class="flex items-center justify-between gap-3">
             <div class="flex-1">
-              <p class="text-xs font-bold text-primary-700 dark:text-primary-400 mb-0.5">
+              <p class="text-xs font-semibold text-primary-700 dark:text-primary-400 mb-0.5">
                 {{ t('quotas_upgrade_title') }}
               </p>
-              <p class="text-[10px] text-primary-600 dark:text-primary-500 leading-tight">
+              <p class="text-2xs text-primary-600 dark:text-primary-500 leading-tight">
                 {{ t('quotas_upgrade_desc') }}
               </p>
             </div>
@@ -117,7 +113,7 @@
           </div>
         </div>
 
-        <p class="text-[11px] text-muted leading-relaxed">
+        <p class="text-2xs text-muted leading-relaxed">
           {{ t('quotas_footer_note') }}
         </p>
       </div>
@@ -130,8 +126,11 @@
   import type { QuotaStatus } from '~/types/quotas'
 
   const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
 
-  const { formatRelativeTime, formatUserDate, timezone } = useFormat()
+  const { formatUserDate, timezone } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
+  const { formatQuotaWindow } = useQuotaWindow()
 
   const { data, pending } = (useFetch as any)('/api/profile/quotas', {
     server: false,
@@ -184,6 +183,6 @@
   function getQuotaResetLabel(quota: QuotaStatus) {
     if (!quota.resetsAt) return ''
     if (quota.window === 'calendar day') return t.value('quotas_resets_midnight')
-    return t.value('quotas_resets_oldest', { time: formatRelativeTime(quota.resetsAt) })
+    return t.value('quotas_resets_oldest', { time: formatRelative(quota.resetsAt) })
   }
 </script>

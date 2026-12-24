@@ -1,17 +1,15 @@
 <template>
   <div class="px-4 sm:px-0">
     <div
-      class="rounded-xl border border-gray-200/80 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/60"
+      class="rounded-xl border border-default bg-default/70 px-4 py-3 shadow-sm backdrop-blur-sm"
     >
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
-          <div
-            class="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-gray-400 dark:text-gray-500"
-          >
+          <div class="mb-1 flex items-center gap-2 text-xs font-medium text-muted">
             <UIcon name="i-heroicons-heart" class="h-3.5 w-3.5" />
             {{ t('share_footer_title') }}
           </div>
-          <p class="text-sm text-gray-600 dark:text-gray-300">
+          <p class="text-sm text-toned">
             {{ t('share_footer_desc') }}
           </p>
         </div>

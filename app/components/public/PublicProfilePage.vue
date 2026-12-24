@@ -13,9 +13,9 @@
         class="mx-4 rounded-[1.5rem] border border-white/10 bg-white/5 p-8 text-center shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:p-12"
       >
         <h1 class="text-2xl font-black tracking-tight text-white">
-          {{ role === 'coach' ? 'Coach page not found' : 'Athlete page not found' }}
+          {{ role === 'coach' ? t('pp_coach_not_found') : t('pp_athlete_not_found') }}
         </h1>
-        <p class="mt-3 text-sm text-gray-400">This public page is unavailable.</p>
+        <p class="mt-3 text-sm text-gray-400">{{ t('pp_page_unavailable') }}</p>
       </div>
 
       <div v-else class="space-y-6">
@@ -24,14 +24,10 @@
         >
           <div>
             <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-              {{ role === 'coach' ? 'Public Coach Minisite' : 'Public Athlete Page' }}
+              {{ role === 'coach' ? t('pp_coach_minisite') : t('pp_athlete_page') }}
             </div>
             <div class="mt-1 text-sm text-gray-400">
-              {{
-                ownerMode
-                  ? 'Edit mode is live. Your changes preview directly on this page.'
-                  : 'Public view.'
-              }}
+              {{ ownerMode ? t('start_owner_hint') : t('pp_public_view') }}
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -40,7 +36,7 @@
               :to="`${route.path}?edit=1`"
               color="primary"
             >
-              Edit page
+              {{ t('start_edit') }}
             </UButton>
             <UButton
               v-if="viewer?.isOwner && ownerMode"
@@ -48,7 +44,7 @@
               color="neutral"
               variant="soft"
             >
-              Exit edit mode
+              {{ t('start_exit_edit') }}
             </UButton>
             <UButton
               v-if="viewer?.isOwner && ownerMode"
@@ -60,7 +56,7 @@
                 }
               "
             >
-              {{ previewMode === 'desktop' ? 'Mobile preview' : 'Desktop preview' }}
+              {{ previewMode === 'desktop' ? t('pp_mobile_preview') : t('pp_desktop_preview') }}
             </UButton>
           </div>
         </div>
@@ -82,7 +78,7 @@
                 class="mb-2 flex items-center justify-between rounded-xl bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300"
               >
                 <span>{{ formatSectionLabel(section.type) }}</span>
-                <span>{{ section.enabled ? 'Visible' : 'Hidden' }}</span>
+                <span>{{ section.enabled ? t('section_visible') : t('section_hidden') }}</span>
               </div>
 
               <component :is="renderSection(section)" />
@@ -109,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { h } from 'vue'
   import { buildPublicCoachStartPath } from '#shared/public-presence'
   import { buildPublicPlanPath } from '#shared/public-plans'
@@ -122,6 +119,10 @@
   import PublicContactSection from './PublicContactSection.vue'
   import PublicFeaturedPlanShowcase from './PublicFeaturedPlanShowcase.vue'
   import PublicProfileEditorRail from './PublicProfileEditorRail.vue'
+
+  const { t } = useTranslate('public-coach')
+  const { t: tCommon } = useTranslate('common')
+  const validationText = (key: string) => tCommon.value(key)
 
   const props = defineProps<{
     role: 'coach' | 'athlete'
@@ -144,7 +145,7 @@
   )
   const validationErrors = computed(() =>
     attemptedSave.value && editableProfile.value
-      ? validatePublicProfileDraft(editableProfile.value, props.role)
+      ? validatePublicProfileDraft(editableProfile.value, props.role, validationText)
       : {}
   )
 
@@ -192,8 +193,8 @@
         } catch (error: any) {
           if (request !== draftRequest) return
           toast.add({
-            title: 'Could not load your page',
-            description: formatPublicPresenceApiError(error, 'Reload the page to edit it.'),
+            title: t.value('toast_load_title'),
+            description: formatPublicPresenceApiError(error, t.value('toast_load_desc')),
             color: 'error'
           })
         }
@@ -240,11 +241,11 @@
   useSeoMeta({
     title: () =>
       resolvedProfile.value?.settings?.seoTitle ||
-      `${resolvedProfile.value?.settings?.displayName || author.value?.name || 'Profile'} | Coach Wattz`,
+      `${resolvedProfile.value?.settings?.displayName || author.value?.name || t.value('pp_profile')} | Coach Watts`,
     description: () =>
       resolvedProfile.value?.settings?.seoDescription ||
       resolvedProfile.value?.settings?.bio ||
-      `Explore this public ${props.role} page on Coach Wattz.`
+      t.value(props.role === 'coach' ? 'pp_seo_coach_desc' : 'pp_seo_athlete_desc')
   })
 
   useHead({
@@ -255,24 +256,24 @@
     return (
       (
         {
-          hero: 'Hero',
-          credibility: 'Credibility',
-          about: 'About',
-          specialties: 'Specialties',
-          credentials: 'Credentials',
-          faq: 'FAQ',
-          testimonials: 'Testimonials',
-          gallery: 'Gallery',
-          videoIntro: 'Video Introduction',
-          socials: 'Socials',
-          featuredPlans: 'Featured Plans',
-          allPlans: 'All Plans',
-          footerCta: 'Footer CTA',
-          contact: 'Contact',
-          story: 'Story',
-          highlights: 'Highlights',
-          achievements: 'Achievements',
-          links: 'Links'
+          hero: t.value('pp_sec_hero'),
+          credibility: t.value('pp_sec_credibility'),
+          about: t.value('pp_sec_about'),
+          specialties: t.value('specialties'),
+          credentials: t.value('credentials'),
+          faq: t.value('faq'),
+          testimonials: t.value('pp_testimonials'),
+          gallery: t.value('pp_gallery'),
+          videoIntro: t.value('pp_video_intro'),
+          socials: t.value('pp_socials'),
+          featuredPlans: t.value('pp_featured_plans'),
+          allPlans: t.value('pp_all_plans'),
+          footerCta: t.value('pp_footer_cta'),
+          contact: t.value('pp_contact'),
+          story: t.value('pp_story'),
+          highlights: t.value('pp_highlights'),
+          achievements: t.value('pp_achievements'),
+          links: t.value('pp_links')
         } as Record<string, string>
       )[type] || type
     )
@@ -286,7 +287,7 @@
         coverImage.value
           ? h('img', {
               src: coverImage.value.url,
-              alt: coverImage.value.alt || settings.displayName || 'Cover image',
+              alt: coverImage.value.alt || settings.displayName || t.value('pp_cover_image'),
               class: 'h-56 w-full object-cover'
             })
           : h('div', {
@@ -310,12 +311,12 @@
               h(
                 'p',
                 { class: 'text-xs font-black uppercase tracking-[0.22em] text-emerald-300' },
-                props.role === 'coach' ? 'Coach profile' : 'Athlete profile'
+                props.role === 'coach' ? t.value('pp_coach_profile') : t.value('pp_athlete_profile')
               ),
               h(
                 'h1',
                 { class: 'mt-3 text-3xl font-black tracking-tight text-white sm:text-5xl' },
-                settings.displayName || author.value?.name || 'Public profile'
+                settings.displayName || author.value?.name || t.value('pp_public_profile')
               ),
               settings.coachingBrand
                 ? h(
@@ -367,7 +368,7 @@
                       class:
                         'inline-flex items-center justify-center rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 shadow-sm transition hover:opacity-90'
                     },
-                    () => 'Work with me'
+                    () => t.value('pp_work_with_me')
                   )
                 )
               : null
@@ -382,7 +383,9 @@
 
     if (section.type === 'about' || section.type === 'story') {
       return renderTextSection(
-        section.headline || section.title || (section.type === 'about' ? 'About' : 'Story'),
+        section.headline ||
+          section.title ||
+          (section.type === 'about' ? t.value('pp_sec_about') : t.value('pp_story')),
         settings.bio,
         section.intro
       )
@@ -390,7 +393,7 @@
 
     if (section.type === 'specialties') {
       return renderTagSection(
-        section.headline || section.title || 'Specialties',
+        section.headline || section.title || t.value('specialties'),
         settings.specialties || [],
         section.intro
       )
@@ -398,7 +401,7 @@
 
     if (section.type === 'credentials') {
       return renderTagSection(
-        section.headline || section.title || 'Credentials',
+        section.headline || section.title || t.value('credentials'),
         settings.credentials || [],
         section.intro
       )
@@ -406,7 +409,7 @@
 
     if (section.type === 'faq') {
       return renderFaqSection(
-        section.headline || section.title || 'FAQ',
+        section.headline || section.title || t.value('faq'),
         section.content?.items || [],
         section.intro
       )
@@ -414,7 +417,7 @@
 
     if (section.type === 'testimonials') {
       return renderQuoteSection(
-        section.headline || section.title || 'Testimonials',
+        section.headline || section.title || t.value('pp_testimonials'),
         resolvedProfile.value?.testimonials || [],
         section.intro
       )
@@ -422,7 +425,7 @@
 
     if (section.type === 'gallery') {
       return renderGallerySection(
-        section.headline || section.title || 'Gallery',
+        section.headline || section.title || t.value('pp_gallery'),
         galleryImages.value,
         section.intro
       )
@@ -430,7 +433,7 @@
 
     if (section.type === 'videoIntro') {
       return renderVideoSection(
-        section.headline || section.title || 'Video Introduction',
+        section.headline || section.title || t.value('pp_video_intro'),
         section.content || {},
         section.intro
       )
@@ -444,7 +447,7 @@
               'div',
               { class: 'px-4 sm:px-2' },
               renderSectionHeading(
-                section.headline || section.title || 'Featured Plans',
+                section.headline || section.title || t.value('pp_featured_plans'),
                 section.intro
               )
             )
@@ -457,7 +460,7 @@
 
     if (section.type === 'allPlans') {
       return renderPlanSection(
-        section.headline || section.title || 'All Plans',
+        section.headline || section.title || t.value('pp_all_plans'),
         remainingPlans.value,
         section.intro
       )
@@ -474,7 +477,7 @@
 
     if (section.type === 'highlights') {
       return renderHighlightSection(
-        section.headline || section.title || 'Highlights',
+        section.headline || section.title || t.value('pp_highlights'),
         resolvedProfile.value?.highlights || [],
         section.intro
       )
@@ -482,7 +485,7 @@
 
     if (section.type === 'achievements') {
       return renderAchievementSection(
-        section.headline || section.title || 'Achievements',
+        section.headline || section.title || t.value('pp_achievements'),
         resolvedProfile.value?.achievements || [],
         section.intro
       )
@@ -492,7 +495,7 @@
       return renderLinksSection(
         settings.socialLinks || [],
         settings.websiteUrl,
-        section.headline || section.title || 'Links',
+        section.headline || section.title || t.value('pp_links'),
         section.intro,
         section.content?.websiteLabel
       )
@@ -502,8 +505,8 @@
       return renderLinksSection(
         settings.socialLinks || [],
         settings.websiteUrl,
-        section.headline || section.title || 'Socials',
-        section.intro || 'Follow, browse, or get in touch through the channels that fit best.',
+        section.headline || section.title || t.value('pp_socials'),
+        section.intro || t.value('pp_socials_intro'),
         section.content?.websiteLabel
       )
     }
@@ -512,7 +515,7 @@
       return h(PublicContactSection, {
         role: props.role,
         slug: slug.value,
-        title: section.headline || section.title || 'Contact',
+        title: section.headline || section.title || t.value('pp_contact'),
         intro: section.intro,
         content: section.content || {},
         ownerMode: ownerMode.value
@@ -544,11 +547,9 @@
     const testimonials = resolvedProfile.value?.testimonials || []
     const specialties = settings.specialties || []
     const credentials = settings.credentials || []
-    const eyebrow = section.content?.eyebrow || 'Proof points'
-    const spotlightTitle = section.content?.spotlightTitle || 'Why athletes choose this coach'
-    const spotlightBody =
-      section.content?.spotlightBody ||
-      'Use this section to turn trust into clarity: show who you help, what your coaching feels like, and why the next conversation is worth having.'
+    const eyebrow = section.content?.eyebrow || t.value('pp_proof_points')
+    const spotlightTitle = section.content?.spotlightTitle || t.value('pp_spotlight_title')
+    const spotlightBody = section.content?.spotlightBody || t.value('pp_spotlight_body')
     const trustBullets = Array.isArray(section.content?.trustBullets)
       ? section.content.trustBullets
       : []
@@ -556,10 +557,8 @@
     const showSpecialties = section.content?.showSpecialties !== false
     const showCredentials = section.content?.showCredentials !== false
     const showSocialProof = section.content?.showSocialProof !== false
-    const title = section.headline || section.title || 'Why athletes can trust this coach'
-    const intro =
-      section.intro ||
-      'Blend measurable signals with real positioning. This section should feel like proof, not filler.'
+    const title = section.headline || section.title || t.value('pp_trust_title')
+    const intro = section.intro || t.value('pp_trust_intro')
     const sportsCovered = [
       ...new Set(
         availablePlans.value
@@ -569,25 +568,25 @@
     ]
     const metrics = [
       {
-        label: 'Published plans',
+        label: t.value('pp_published_plans'),
         value: availablePlans.value.length.toString(),
         blurb: availablePlans.value.length
-          ? 'Public offers athletes can browse right away.'
-          : 'Add plans to turn this into a stronger marketplace signal.'
+          ? t.value('pp_published_plans_blurb')
+          : t.value('pp_published_plans_empty')
       },
       {
-        label: 'Sports covered',
+        label: t.value('pp_sports_covered'),
         value: sportsCovered.length.toString(),
         blurb: sportsCovered.length
           ? sportsCovered.slice(0, 3).join(' • ')
-          : 'Highlight your core coaching disciplines here.'
+          : t.value('pp_sports_covered_empty')
       },
       {
-        label: 'Testimonials',
+        label: t.value('pp_testimonials'),
         value: testimonials.length.toString(),
         blurb: testimonials.length
-          ? 'Social proof from athletes and collaborators.'
-          : 'Add client quotes to strengthen trust.'
+          ? t.value('pp_testimonials_blurb')
+          : t.value('pp_testimonials_empty_blurb')
       }
     ]
 
@@ -627,7 +626,7 @@
                   class:
                     'inline-flex items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-300/50 hover:bg-emerald-400/15'
                 },
-                () => 'Start a conversation'
+                () => t.value('pp_start_conversation')
               )
             : null
         ]),
@@ -667,7 +666,7 @@
                                 ? h(
                                     'p',
                                     { class: 'mt-3 text-sm leading-6 text-slate-400' },
-                                    'Enable spotlight to show this positioning block on the public page.'
+                                    t.value('pp_enable_spotlight_hint')
                                   )
                                 : null
                           ]),
@@ -718,16 +717,14 @@
                       {
                         class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
                       },
-                      'Trust markers'
+                      t.value('pp_trust_markers')
                     ),
                     h(
                       'div',
                       { class: 'mt-4 grid gap-3 sm:grid-cols-2' },
                       (trustBullets.length
                         ? trustBullets
-                        : [
-                            'Add short trust markers in edit mode to make your coaching feel specific and low-friction.'
-                          ]
+                        : [t.value('pp_trust_markers_empty')]
                       ).map((item: string) =>
                         h(
                           'div',
@@ -757,14 +754,14 @@
                       {
                         class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
                       },
-                      'Specialties'
+                      t.value('specialties')
                     ),
                     h(
                       'div',
                       { class: 'mt-4 flex flex-wrap gap-2' },
                       (showSpecialties && specialties.length
                         ? specialties.slice(0, 6)
-                        : ['Add specialties in edit mode']
+                        : [t.value('pp_add_specialties_hint')]
                       ).map((item: string) =>
                         h(
                           'span',
@@ -797,7 +794,7 @@
                                   class:
                                     'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
                                 },
-                                'Credentials'
+                                t.value('credentials')
                               ),
                               ...(showCredentials && credentials.length
                                 ? credentials.slice(0, 4).map((credential: string) =>
@@ -815,7 +812,7 @@
                                       h(
                                         'p',
                                         { class: 'text-sm leading-6 text-slate-400' },
-                                        'Add certifications, education, or standout experience in edit mode.'
+                                        t.value('pp_add_credentials_hint')
                                       )
                                     ]
                                   : [])
@@ -829,7 +826,7 @@
                                   class:
                                     'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
                                 },
-                                'Social proof'
+                                t.value('social_proof')
                               ),
                               showSocialProof && testimonials.length
                                 ? h(
@@ -847,7 +844,7 @@
                                       h(
                                         'footer',
                                         { class: 'mt-3 text-sm font-semibold text-white' },
-                                        testimonials[0].authorName || 'Athlete'
+                                        testimonials[0].authorName || t.value('pp_athlete')
                                       ),
                                       testimonials[0].authorRole
                                         ? h(
@@ -862,7 +859,7 @@
                                   ? h(
                                       'p',
                                       { class: 'text-sm leading-6 text-slate-400' },
-                                      'Add a testimonial in edit mode to strengthen trust instantly.'
+                                      t.value('pp_add_testimonial_hint')
                                     )
                                   : null
                             ])
@@ -890,7 +887,7 @@
     return h('div', {
       class:
         'prose prose-invert prose-p:text-slate-300 prose-headings:text-white prose-strong:text-white prose-li:text-slate-300 prose-img:my-6 prose-img:rounded-2xl prose-img:border prose-img:border-white/10 prose-img:shadow-sm prose-img:shadow-black/30 max-w-none leading-8',
-      innerHTML: html || '<p>Add copy for this section in edit mode.</p>'
+      innerHTML: html || `<p>${t.value('empty_section')}</p>`
     })
   }
 
@@ -909,7 +906,7 @@
       h(
         'div',
         { class: 'mt-4 flex flex-wrap gap-2' },
-        (items.length ? items : ['Add items in edit mode']).map((item) =>
+        (items.length ? items : [t.value('pp_add_items_hint')]).map((item) =>
           h(
             'span',
             {
@@ -934,8 +931,8 @@
           ? items
           : [
               {
-                question: 'Add frequently asked questions in edit mode',
-                answer: 'Use this section to answer common objections and explain how you work.'
+                question: t.value('pp_faq_empty_q'),
+                answer: t.value('pp_faq_empty_a')
               }
             ]
         ).map((item: any) =>
@@ -963,14 +960,14 @@
         { class: 'mt-5 grid gap-4 md:grid-cols-2' },
         (items.length
           ? items
-          : [{ quote: 'Add testimonials in edit mode.', authorName: 'You' }]
+          : [{ quote: t.value('pp_testimonials_empty_quote'), authorName: t.value('pp_you') }]
         ).map((item: any) =>
           h('blockquote', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5' }, [
             h('p', { class: 'text-base leading-7 text-slate-300' }, `“${item.quote}”`),
             h(
               'footer',
               { class: 'mt-4 text-sm font-semibold text-white' },
-              item.authorName || 'Client'
+              item.authorName || t.value('pp_client')
             ),
             item.authorRole ? h('div', { class: 'text-xs text-slate-400' }, item.authorRole) : null
           ])
@@ -988,7 +985,7 @@
         { class: 'mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3' },
         (items.length
           ? items
-          : [{ url: '/images/screenshots/image.png', caption: 'Add gallery images in edit mode.' }]
+          : [{ url: '/images/screenshots/image.png', caption: t.value('pp_gallery_empty_caption') }]
         ).map((item: any) =>
           h('figure', { class: 'overflow-hidden rounded-2xl border border-white/10 bg-white/5' }, [
             h('img', { src: item.url, alt: item.alt || title, class: 'h-48 w-full object-cover' }),
@@ -1031,7 +1028,7 @@
               class:
                 'mt-5 rounded-[1.6rem] border border-dashed border-white/15 bg-white/[0.03] px-4 py-10 text-center text-sm text-slate-400'
             },
-            'Add a YouTube video in edit mode to introduce this page with motion and personality.'
+            t.value('pp_video_empty')
           ),
       caption ? h('p', { class: 'mt-4 text-sm leading-7 text-slate-300' }, caption) : null
     ])
@@ -1042,7 +1039,11 @@
     return h('section', { class: sectionSurfaceSoftClass }, [
       h('div', { class: 'flex items-center justify-between gap-3' }, [
         h('div', { class: 'space-y-2' }, [...renderSectionHeading(title, intro)]),
-        h('span', { class: 'text-sm font-semibold text-slate-400' }, `${plans.length} plans`)
+        h(
+          'span',
+          { class: 'text-sm font-semibold text-slate-400' },
+          t.value('pp_plans_count', { count: plans.length })
+        )
       ]),
       h(
         'div',
@@ -1051,8 +1052,8 @@
           ? plans
           : [
               {
-                name: 'Select plans in edit mode',
-                publicHeadline: 'Feature your strongest offers here.'
+                name: t.value('pp_select_plans_hint'),
+                publicHeadline: t.value('pp_select_plans_desc')
               }
             ]
         ).map((plan: any) =>
@@ -1068,7 +1069,7 @@
               h(
                 'p',
                 { class: 'mt-2 text-sm text-slate-300' },
-                plan.publicHeadline || plan.publicDescription || 'No summary yet.'
+                plan.publicHeadline || plan.publicDescription || t.value('pp_no_summary')
               )
             ]
           )
@@ -1088,15 +1089,16 @@
       h(
         'h2',
         { class: 'text-3xl font-black tracking-tight' },
-        headline || (props.role === 'coach' ? 'Ready to work together?' : 'Stay connected')
+        headline ||
+          (props.role === 'coach' ? t.value('footer_title') : t.value('pp_stay_connected'))
       ),
       h(
         'p',
         { class: 'mt-3 max-w-2xl text-sm text-emerald-50/90' },
         intro ||
           (props.role === 'coach'
-            ? 'Use your strongest conversion CTA here so visitors know the next step.'
-            : 'Add a call to action or keep this section disabled.')
+            ? t.value('pp_footer_coach_intro')
+            : t.value('pp_footer_athlete_intro'))
       ),
       ctaUrl
         ? h(
@@ -1108,7 +1110,7 @@
               class:
                 'mt-5 inline-flex rounded-full bg-white px-5 py-3 text-sm font-semibold text-emerald-950'
             },
-            buttonLabel || 'Open link'
+            buttonLabel || t.value('pp_open_link')
           )
         : null
     ])
@@ -1122,9 +1124,9 @@
         ? items
         : [
             {
-              title: 'Add highlights in edit mode',
+              title: t.value('pp_highlights_empty_title'),
               value: '',
-              description: 'Selected milestones, identity, or training focus.'
+              description: t.value('pp_highlights_empty_desc')
             }
           ]
       ).map((item: any) =>
@@ -1153,9 +1155,9 @@
           ? items
           : [
               {
-                title: 'Add achievements in edit mode',
+                title: t.value('pp_achievements_empty_title'),
                 year: '',
-                description: 'This is where race results, milestones, and standout efforts go.'
+                description: t.value('pp_achievements_empty_desc')
               }
             ]
         ).map((item: any) =>
@@ -1182,13 +1184,13 @@
   function renderLinksSection(
     links: any[],
     websiteUrl?: string | null,
-    title = 'Links',
+    title = t.value('pp_links'),
     intro?: string | null,
     websiteLabel?: string | null
   ) {
     const allLinks = [...links]
     if (websiteUrl) {
-      allLinks.unshift({ label: websiteLabel || 'Website', url: websiteUrl })
+      allLinks.unshift({ label: websiteLabel || t.value('pp_website'), url: websiteUrl })
     }
     if (!allLinks.length && !ownerMode.value) return h('div')
     return h('section', { class: sectionSurfaceClass }, [
@@ -1196,7 +1198,7 @@
       h(
         'div',
         { class: 'mt-4 flex flex-wrap gap-2' },
-        (allLinks.length ? allLinks : [{ label: 'Add links in edit mode', url: '#' }]).map(
+        (allLinks.length ? allLinks : [{ label: t.value('pp_add_links_hint'), url: '#' }]).map(
           (link: any) =>
             h(
               'a',
@@ -1219,8 +1221,8 @@
     attemptedSave.value = true
     if (Object.keys(validationErrors.value).length) {
       toast.add({
-        title: 'Check the form',
-        description: getFirstValidationMessage(validationErrors.value),
+        title: t.value('toast_check_form'),
+        description: getFirstValidationMessage(validationErrors.value, validationText),
         color: 'warning'
       })
       return
@@ -1236,14 +1238,14 @@
       attemptedSave.value = false
       await refresh()
       toast.add({
-        title: 'Public page saved',
-        description: 'Your latest edits are now reflected in the profile.',
+        title: t.value('pp_page_saved'),
+        description: t.value('pp_page_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save this page.'),
+        title: t.value('toast_save_failed'),
+        description: formatPublicPresenceApiError(error, t.value('pp_save_page_failed')),
         color: 'error'
       })
     } finally {
@@ -1279,8 +1281,8 @@
       }
     } catch (error: any) {
       toast.add({
-        title: 'Upload failed',
-        description: error.data?.message || 'Could not upload this image.',
+        title: t.value('toast_upload_failed'),
+        description: error.data?.message || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {

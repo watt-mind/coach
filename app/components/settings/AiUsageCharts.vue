@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-chart-pie" class="w-5 h-5 text-primary" />
-        <h2 class="text-xl font-semibold">Usage Analytics</h2>
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
       </div>
     </template>
 
@@ -16,7 +16,9 @@
       <template v-if="!loading && data">
         <!-- Token Usage Chart -->
         <div>
-          <h3 class="text-sm font-medium text-muted mb-3">Token Usage Trend</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-3">
+            {{ t('usage_token_trend') }}
+          </h3>
           <div class="relative h-32">
             <svg viewBox="0 0 300 100" class="w-full h-full" preserveAspectRatio="none">
               <!-- Grid lines -->
@@ -74,7 +76,9 @@
 
         <!-- Operations Pie Chart -->
         <div>
-          <h3 class="text-sm font-medium text-muted mb-3">Operations Distribution</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-3">
+            {{ t('usage_operations_distribution') }}
+          </h3>
           <div class="space-y-2">
             <div
               v-for="(item, index) in operationData"
@@ -87,7 +91,7 @@
                   :style="{ backgroundColor: getColor(index) }"
                 />
                 <div class="flex-1 min-w-0">
-                  <div class="text-sm truncate">{{ formatOperation(item.operation) }}</div>
+                  <div class="text-sm truncate">{{ operationName(item.operation) }}</div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -117,6 +121,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
   const loading = ref(true)
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const chartContainer = ref<HTMLElement | null>(null)
@@ -229,7 +237,7 @@
       segments.push({
         path,
         color: getColor(index),
-        label: item.operation,
+        label: operationName(item.operation),
         value: item.calls,
         percentage: item.percentage
       })
@@ -252,20 +260,13 @@
     return colors[index % colors.length] || '#3b82f6'
   }
 
-  function formatOperation(op: string): string {
-    return op
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
-  }
-
   function formatDateLabel(dateStr: string): string {
     // The days are calendar days in the user's timezone, grouped by the API
     const today = getUserLocalDate()
     const daysAgo = Math.round((today.getTime() - new Date(dateStr).getTime()) / 86400000)
 
-    if (daysAgo === 0) return 'Today'
-    if (daysAgo === 1) return 'Yesterday'
+    if (daysAgo === 0) return t.value('usage_today')
+    if (daysAgo === 1) return t.value('usage_yesterday')
 
     return formatDateUTC(dateStr, 'MMM d')
   }

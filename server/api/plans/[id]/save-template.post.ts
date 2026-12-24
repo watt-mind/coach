@@ -135,7 +135,12 @@ export default defineEventHandler(async (event) => {
                 preservePlannedDuration: workout.durationSec,
                 syncStatus: 'LOCAL_ONLY'
               }).data
-            : {}
+            : {
+                durationSec: workout.durationSec,
+                tss: workout.tss,
+                distanceMeters: workout.distanceMeters,
+                workIntensity: workout.workIntensity
+              }
           const workoutDate = new Date(workout.date)
           const jsDay = workoutDate.getDay()
           const dayIndex = jsDay === 0 ? 6 : jsDay - 1

@@ -1,3 +1,8 @@
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
+import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
@@ -5,6 +10,7 @@ import {
   normalizeIntervalsPlannedWorkout,
   fetchIntervalsActivity,
   fetchIntervalsWorkouts,
+  fetchIntervalsPlannedWorkouts,
   fetchIntervalsActivityStreams
 } from '../../../../../server/utils/intervals'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -13,10 +19,14 @@ import { workoutStreamRepository } from '../../../../../server/utils/repositorie
 import { DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../../../../../server/utils/training-metrics'
 import { deduplicateWorkoutsTask } from '../../../../../trigger/deduplicate-workouts'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../../../server/utils/trigger-workout-deduplication'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { enqueueIntervalsStreamSync } from '../../../../../server/utils/intervals-stream-queue'
+
+vi.mock('../../../../../server/utils/activity-realtime', () => ({
+  publishActivityEvent: vi.fn()
+}))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -36,7 +46,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
-    workoutStream: { upsert: vi.fn() }
+    workoutStream: { upsert: vi.fn() },
+    event: { deleteMany: vi.fn() }
   }
 }))
 
@@ -220,6 +231,8 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       tags: ['local-tag', 'icu:old']
     } as any)
 
+    vi.mocked(normalizeTSS).mockResolvedValueOnce({ tss: 42 } as any)
+
     const syncSpy = vi.spyOn(IntervalsService, 'syncActivities').mockResolvedValue(0)
 
     const event = {
@@ -253,6 +266,25 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith(userId)
 
     syncSpy.mockRestore()
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
+  })
+
+  it('replaces the stored TSS when a thin payload only has a new load', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 50,
+      rawJson: {},
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 80 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: 80, tss: 80 })
+    )
   })
 
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
@@ -287,14 +319,17 @@ describe('IntervalsService syncActivities batch filtering', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.workout.findMany).mockResolvedValue([])
     vi.mocked(prisma.integration.findUnique).mockResolvedValue(null as any)
-    vi.mocked(fetchIntervalsActivity).mockImplementation(async (_integration, id) => ({
+    vi.mocked(fetchIntervalsActivity).mockImplementation((async (
+      _integration: unknown,
+      id: string
+    ) => ({
       id,
       start_date: '2026-04-27T17:41:56Z',
       name: 'Recovered Ride',
       type: 'Ride',
       moving_time: 3600,
       source: 'STRAVA'
-    }))
+    })) as any)
     vi.mocked(workoutRepository.upsert).mockResolvedValue({
       record: { id: 'w-sync' } as any,
       isNew: true
@@ -398,6 +433,7 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
   it('recalculates training load after deleting a counted activity', async () => {
     const date = new Date('2026-03-02')
     ;(prisma as any).$transaction = vi.fn(async (run: any) => run(prisma))
+    ;(prisma as any).personalBest = { findMany: vi.fn(async () => []) }
     vi.mocked(recalculateStressAfterDate).mockClear()
     const remove = (isDuplicate: boolean) => {
       vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
@@ -406,6 +442,7 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
         isDuplicate,
         duplicates: []
       } as any)
+      vi.mocked(prisma.workout.delete).mockResolvedValueOnce({ id: 'w1' } as any)
       return IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
     }
 
@@ -466,7 +503,7 @@ describe('IntervalsService syncActivities deduplication', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(fetchIntervalsWorkouts).mockResolvedValue([])
-    vi.mocked(prisma.integration.findUnique).mockImplementation(async (args: any) => {
+    vi.mocked(prisma.integration.findUnique).mockImplementation((async (args: any) => {
       if (args?.where?.userId_provider?.provider === 'intervals') {
         return {
           id: 'int-1',
@@ -474,7 +511,7 @@ describe('IntervalsService syncActivities deduplication', () => {
         } as any
       }
       return null
-    })
+    }) as any)
   })
 
   it('triggers deduplication after activity sync even when no new workouts were ingested', async () => {
@@ -533,7 +570,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   }
 
   function mockStoredWorkoutType(type: string | null) {
-    vi.mocked(prisma.workout.findUnique).mockImplementation(async (args: any) => {
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) => {
       if (args?.select?.type) return { type } as any
       return {
         averageWatts: 200,
@@ -541,7 +578,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
         normalizedPower: 210,
         elevationGain: 0
       } as any
-    })
+    }) as any)
   }
 
   beforeEach(() => {
@@ -610,6 +647,56 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(payload.powerZoneTimes).toEqual(empty === 'hr' ? [1, 1] : [1, 0, 1, 0, 0])
     }
   )
+
+  it('stores the power of an indoor ride and fills an empty power summary from it', async () => {
+    mockStreams([130, 150], [180, 220])
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
+      args?.select?.type
+        ? ({ type: 'VirtualRide' } as any)
+        : ({
+            averageWatts: null,
+            maxWatts: null,
+            normalizedPower: null,
+            elevationGain: 0
+          } as any)) as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
+    expect(payload.watts).toEqual([180, 220])
+    expect(prisma.workout.update).toHaveBeenCalledWith({
+      where: { id: workoutId },
+      data: expect.objectContaining({ averageWatts: 200, maxWatts: 220, normalizedPower: 200 })
+    })
+  })
+
+  it('publishes a workout update once the streams are stored', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([130, 150], [100, 200])
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
+  })
+
+  it('publishes nothing without streams or when storing them fails', async () => {
+    mockStoredWorkoutType('Run')
+    mockStreams([], [])
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    mockStreams([130], [100])
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValue(new Error('write failed'))
+    await expect(
+      IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    ).rejects.toThrow('write failed')
+
+    expect(publishActivityEvent).not.toHaveBeenCalled()
+  })
 
   it('uses activity-specific running zones instead of default zones', async () => {
     mockStoredWorkoutType('Run')
@@ -689,5 +776,118 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     // 130/150 land in DEFAULT Z2 (121-145 is Z2; 146-160 is Z3).
     expect(payload.hrZoneTimes).toEqual([0, 1, 1, 0, 0])
     expect(payload.powerZoneTimes).toEqual([1, 0, 0, 0, 0])
+  })
+})
+
+describe('a race changed into a regular workout on Intervals (CW-840)', () => {
+  type StoredEvent = Record<string, any>
+  let events: StoredEvent[]
+  const race = (fields: StoredEvent = {}): StoredEvent => ({
+    userId: 'user-1',
+    source: 'intervals',
+    externalId: '12345',
+    priority: 'A',
+    syncStatus: 'SYNCED',
+    ...fields
+  })
+  const matches = (row: StoredEvent, where: StoredEvent): boolean =>
+    Object.entries(where).every(([key, value]) => {
+      if (key === 'OR') return value.some((option: StoredEvent) => matches(row, option))
+      if (value && typeof value === 'object' && 'not' in value) return row[key] !== value.not
+      if (value && typeof value === 'object' && 'in' in value) return value.in.includes(row[key])
+      return row[key] === value
+    })
+
+  const item = (category: string) => ({
+    id: 12345,
+    name: 'Sunday ride',
+    type: 'Ride',
+    category,
+    start_date_local: '2026-07-13T08:00:00'
+  })
+  const imports: [string, (category: string) => Promise<unknown>][] = [
+    [
+      'full sync',
+      (category) => {
+        vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([item(category)] as any)
+        return IntervalsService.syncPlannedWorkouts(
+          'user-1',
+          new Date('2026-07-01'),
+          new Date('2026-07-31')
+        )
+      }
+    ],
+    [
+      'CALENDAR_UPDATED',
+      (category) =>
+        IntervalsService.processWebhookEvent('user-1', 'CALENDAR_UPDATED', {
+          events: [item(category)]
+        })
+    ]
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    events = []
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'i-1', settings: null } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.upsert).mockResolvedValue({ id: 'pw-1' } as any)
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({
+      externalId: '12345',
+      title: 'Sunday ride',
+      date: new Date('2026-07-13T08:00:00Z'),
+      type: 'Ride',
+      userId: 'user-1'
+    } as any)
+    ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
+    ;(prisma as any).event = {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn(async () => []),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        events = events.filter((row) => !matches(row, where))
+      }),
+      upsert: vi.fn(async ({ where, update, create }: any) => {
+        const row = events.find((e) => matches(e, where.userId_source_externalId))
+        if (row) Object.assign(row, update)
+        else events.push(create)
+      })
+    }
+  })
+
+  it.each(imports)('%s removes only the matching race and keeps the workout', async (_, run) => {
+    const others = [
+      race({ userId: 'user-2' }),
+      race({ source: 'strava' }),
+      race({ source: null, externalId: null }),
+      race({ externalId: '999' })
+    ]
+    events = [race(), ...others]
+
+    await run('WORKOUT')
+    await run('WORKOUT')
+
+    expect(events).toEqual(others)
+    expect(prisma.plannedWorkout.upsert).toHaveBeenCalledTimes(2)
+    expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each(imports)('%s keeps events that Coach Watts itself sends as a workout', async (_, run) => {
+    // No priority is published as WORKOUT; a pending edit has not reached Intervals yet.
+    events = [race({ priority: null }), race({ syncStatus: 'PENDING' })]
+    await run('WORKOUT')
+    expect(events).toHaveLength(2)
+  })
+
+  it.each(imports)('%s keeps a race that changes priority', async (_, run) => {
+    events = [race()]
+    for (const [category, priority] of [
+      ['RACE_B', 'B'],
+      ['RACE_C', 'C'],
+      ['EVENT', null],
+      ['RACE_A', 'A']
+    ]) {
+      await run(category!)
+      expect(events).toEqual([expect.objectContaining({ externalId: '12345', priority })])
+    }
   })
 })

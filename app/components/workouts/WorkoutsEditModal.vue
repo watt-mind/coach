@@ -1,8 +1,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Edit Workout"
-    description="Update the technical and descriptive details of your activity."
+    :title="t('editor_title')"
+    :description="t('editor_description')"
     :ui="{ content: 'sm:max-w-2xl', body: 'p-0' }"
   >
     <template #content>
@@ -10,24 +10,22 @@
         <div class="p-6 space-y-8 max-h-[70vh] overflow-y-auto">
           <!-- Section: Basic Info -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-                Activity Details
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('editor_section_details') }}
               </h4>
             </div>
 
             <UFormField
-              label="Activity Title"
+              :label="t('editor_activity_title')"
               name="title"
               required
-              description="Give your workout a descriptive name."
+              :description="t('editor_activity_title_help')"
             >
               <UInput
                 v-model="state.title"
-                placeholder="Morning Ride in the Park"
+                :placeholder="t('editor_activity_title_placeholder')"
                 size="lg"
                 icon="i-heroicons-pencil"
                 class="w-full"
@@ -35,10 +33,10 @@
             </UFormField>
 
             <UFormField
-              label="Activity Type"
+              :label="t('editor_activity_type')"
               name="type"
               required
-              description="Category for analysis."
+              :description="t('editor_activity_type_help')"
             >
               <USelectMenu
                 v-model="state.type as any"
@@ -46,20 +44,20 @@
                 value-key="value"
                 label-key="label"
                 searchable
-                placeholder="Select type"
+                :placeholder="t('editor_activity_type_placeholder')"
                 size="lg"
                 class="w-full"
               />
             </UFormField>
 
             <UFormField
-              label="Local Tags"
+              :label="t('editor_local_tags')"
               name="localTags"
-              description="Editable tags used for filtering and organization."
+              :description="t('editor_local_tags_help')"
             >
               <UInputTags
                 v-model="localTags"
-                placeholder="Add local tags"
+                :placeholder="t('editor_local_tags_placeholder')"
                 size="lg"
                 color="neutral"
                 variant="outline"
@@ -68,8 +66,8 @@
             </UFormField>
 
             <div v-if="intervalsTags.length > 0" class="space-y-2">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                Intervals tags
+              <div class="text-xs font-medium text-muted">
+                {{ t('editor_intervals_tags') }}
               </div>
               <div class="flex flex-wrap gap-2">
                 <UBadge
@@ -78,30 +76,33 @@
                   color="neutral"
                   variant="subtle"
                   size="sm"
-                  class="font-black tracking-tight lowercase"
+                  class="font-semibold lowercase"
                 >
                   {{ tag }}
                 </UBadge>
               </div>
-              <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                Source tags are read-only and remain managed by the Intervals import.
+              <p class="text-xs font-medium text-muted">
+                {{ t('editor_intervals_tags_hint') }}
               </p>
             </div>
           </section>
 
           <!-- Section: Time & Distance -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-clock" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-                Time & Distance
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('editor_section_time') }}
               </h4>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <UFormField label="Date" name="date" required hint="Local day">
+              <UFormField
+                :label="t('editor_date')"
+                name="date"
+                required
+                :hint="t('editor_date_hint')"
+              >
                 <UInput
                   v-model="state.date"
                   type="date"
@@ -111,7 +112,11 @@
                 />
               </UFormField>
 
-              <UFormField label="Start Time" name="startTime" hint="Local time">
+              <UFormField
+                :label="t('editor_start_time')"
+                name="startTime"
+                :hint="t('editor_start_time_hint')"
+              >
                 <UInput
                   v-model="state.startTime"
                   type="time"
@@ -122,9 +127,9 @@
               </UFormField>
 
               <UFormField
-                label="Duration"
+                :label="t('editor_duration')"
                 name="duration"
-                description="Total activity time."
+                :description="t('editor_duration_help')"
                 class="md:col-span-2"
               >
                 <div class="flex gap-2 items-center">
@@ -137,7 +142,7 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">h</span>
+                      <span class="text-xs font-semibold text-muted">h</span>
                     </template>
                   </UInput>
                   <UInput
@@ -150,7 +155,7 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">m</span>
+                      <span class="text-xs font-semibold text-muted">m</span>
                     </template>
                   </UInput>
                   <UInput
@@ -163,13 +168,17 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">s</span>
+                      <span class="text-xs font-semibold text-muted">s</span>
                     </template>
                   </UInput>
                 </div>
               </UFormField>
 
-              <UFormField label="Distance" name="distanceKm" description="Total path length.">
+              <UFormField
+                :label="t('editor_distance')"
+                name="distanceKm"
+                :description="t('editor_distance_help')"
+              >
                 <UInput
                   v-model.number="state.distanceKm"
                   type="number"
@@ -180,15 +189,15 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">km</span>
+                    <span class="text-xs font-semibold text-muted">{{ distanceUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
 
               <UFormField
-                label="Elevation Gain"
+                :label="t('editor_elevation')"
                 name="elevationGain"
-                description="Total vertical ascent."
+                :description="t('editor_elevation_help')"
               >
                 <UInput
                   v-model.number="state.elevationGain"
@@ -199,7 +208,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">m</span>
+                    <span class="text-xs font-semibold text-muted">{{ elevationUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -208,20 +217,18 @@
 
           <!-- Section: Impact & Load -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-                Impact & Metrics
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('editor_section_impact') }}
               </h4>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
               <UFormField
-                label="Training Load (TSS)"
+                :label="t('editor_training_load')"
                 name="trainingLoad"
-                description="Physiological cost of the activity."
+                :description="t('editor_training_load_help')"
               >
                 <UInput
                   v-model.number="state.trainingLoad"
@@ -238,23 +245,23 @@
                       variant="link"
                       size="xs"
                       icon="i-heroicons-sparkles"
-                      class="font-bold uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                       @click="
                         () => {
                           void estimateTSS()
                         }
                       "
                     >
-                      Estimate
+                      {{ t('editor_estimate') }}
                     </UButton>
                   </template>
                 </UInput>
               </UFormField>
 
               <UFormField
-                label="Energy (Calories)"
+                :label="t('editor_calories')"
                 name="calories"
-                description="Estimated kilocalories burned."
+                :description="t('editor_calories_help')"
               >
                 <UInput
                   v-model.number="state.calories"
@@ -270,14 +277,14 @@
                       variant="link"
                       size="xs"
                       icon="i-heroicons-sparkles"
-                      class="font-bold uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                       @click="
                         () => {
                           void estimateCalories()
                         }
                       "
                     >
-                      Estimate
+                      {{ t('editor_estimate') }}
                     </UButton>
                   </template>
                 </UInput>
@@ -287,12 +294,10 @@
 
           <!-- Section: Custom Metrics -->
           <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-puzzle-piece" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-                Custom Metrics
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('editor_section_custom') }}
               </h4>
             </div>
 
@@ -301,7 +306,7 @@
                 v-for="field in customFieldDefinitions"
                 :key="field.id"
                 :label="field.label"
-                :help="field.unit ? `Unit: ${field.unit}` : undefined"
+                :help="field.unit ? t('editor_custom_unit', { unit: field.unit }) : undefined"
               >
                 <UInput
                   v-if="field.dataType === 'NUMBER'"
@@ -326,26 +331,24 @@
 
           <!-- Section: Additional Info -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon
                 name="i-heroicons-chat-bubble-bottom-center-text"
                 class="w-4 h-4 text-primary"
               />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-                Additional Info
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('editor_section_additional') }}
               </h4>
             </div>
 
             <UFormField
-              label="Description"
+              :label="t('editor_notes')"
               name="description"
-              description="Personal notes or context."
+              :description="t('editor_notes_help')"
             >
               <UTextarea
                 v-model="state.description"
-                placeholder="How did you feel? Any mechanical issues?"
+                :placeholder="t('editor_notes_placeholder')"
                 :rows="4"
                 size="lg"
                 class="w-full"
@@ -354,15 +357,13 @@
           </section>
         </div>
 
-        <div
-          class="flex justify-between items-center p-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50"
-        >
+        <div class="flex justify-between items-center p-6 border-t border-default bg-muted/50">
           <UButton
-            label="Delete Activity"
+            :label="t('editor_delete')"
             color="error"
             variant="ghost"
             icon="i-heroicons-trash"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 void $emit('delete')
@@ -371,7 +372,7 @@
           />
           <div class="flex gap-3">
             <UButton
-              label="Cancel"
+              :label="t('editor_cancel')"
               color="neutral"
               variant="ghost"
               @click="
@@ -382,9 +383,9 @@
             />
             <UButton
               type="submit"
-              label="Save Activity Changes"
+              :label="t('editor_save')"
               color="primary"
-              class="px-6 font-bold"
+              class="px-6 font-semibold"
               :loading="saving"
             />
           </div>
@@ -395,7 +396,16 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+  import { convertDistance } from '~/utils/metrics'
+  import {
+    distanceInputToKm,
+    elevationInputToMeters,
+    elevationInputValue
+  } from '~/utils/display-units'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     workout: any
@@ -407,20 +417,27 @@
   const saving = ref(false)
   const toast = useToast()
   const { formatUserDate, timezone, getUserDateFromLocal } = useFormat()
+  const { units, distanceUnit, elevationUnit } = useDistanceUnits()
 
-  const schema = z.object({
-    title: z.string().min(1, 'Title is required'),
-    type: z.string().min(1, 'Activity type is required'),
-    date: z.string().min(1, 'Date is required'),
-    startTime: z.string().optional(),
-    description: z.string().optional().nullable(),
-    distanceKm: z.number().nullable().optional(),
-    trainingLoad: z.number().nullable().optional(),
-    calories: z.number().int().nullable().optional(),
-    elevationGain: z.number().int().nullable().optional()
-  })
+  function storedDistanceInput(meters: number | null | undefined) {
+    return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
+  }
 
-  type Schema = z.output<typeof schema>
+  const schema = computed(() =>
+    z.object({
+      title: z.string().min(1, t.value('editor_error_title_required')),
+      type: z.string().min(1, t.value('editor_error_type_required')),
+      date: z.string().min(1, t.value('editor_error_date_required')),
+      startTime: z.string().optional(),
+      description: z.string().optional().nullable(),
+      distanceKm: z.number().nullable().optional(),
+      trainingLoad: z.number().nullable().optional(),
+      calories: z.number().int().nullable().optional(),
+      elevationGain: z.number().int().nullable().optional()
+    })
+  )
+
+  type Schema = z.output<typeof schema.value>
 
   interface State {
     title: string
@@ -453,27 +470,27 @@
   const customMetrics = ref<Record<string, any>>({})
   const customFieldDefinitions = ref<any[]>([])
 
-  const activityOptions = [
-    { label: 'Cycling', value: 'Ride' },
-    { label: 'Virtual Ride', value: 'VirtualRide' },
-    { label: 'Mountain Bike', value: 'MountainBikeRide' },
-    { label: 'Gravel Ride', value: 'GravelRide' },
-    { label: 'E-Bike Ride', value: 'EBikeRide' },
-    { label: 'Running', value: 'Run' },
-    { label: 'Virtual Run', value: 'VirtualRun' },
-    { label: 'Trail Run', value: 'TrailRun' },
-    { label: 'Walking', value: 'Walk' },
-    { label: 'Hiking', value: 'Hike' },
-    { label: 'Swimming', value: 'Swim' },
-    { label: 'Strength / Gym', value: 'WeightTraining' },
-    { label: 'Yoga', value: 'Yoga' },
-    { label: 'Pilates', value: 'Pilates' },
-    { label: 'Rowing', value: 'Rowing' },
-    { label: 'Stair Stepper', value: 'StairStepper' },
-    { label: 'Elliptical', value: 'Elliptical' },
-    { label: 'Generic Workout', value: 'Workout' },
-    { label: 'Other', value: 'Other' }
-  ]
+  const activityOptions = computed(() => [
+    { label: t.value('editor_type_ride'), value: 'Ride' },
+    { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
+    { label: t.value('editor_type_mtb'), value: 'MountainBikeRide' },
+    { label: t.value('editor_type_gravel'), value: 'GravelRide' },
+    { label: t.value('editor_type_ebike'), value: 'EBikeRide' },
+    { label: t.value('editor_type_run'), value: 'Run' },
+    { label: t.value('editor_type_virtual_run'), value: 'VirtualRun' },
+    { label: t.value('editor_type_trail_run'), value: 'TrailRun' },
+    { label: t.value('editor_type_walk'), value: 'Walk' },
+    { label: t.value('editor_type_hike'), value: 'Hike' },
+    { label: t.value('editor_type_swim'), value: 'Swim' },
+    { label: t.value('editor_type_strength'), value: 'WeightTraining' },
+    { label: t.value('editor_type_yoga'), value: 'Yoga' },
+    { label: t.value('editor_type_pilates'), value: 'Pilates' },
+    { label: t.value('editor_type_rowing'), value: 'Rowing' },
+    { label: t.value('editor_type_stair'), value: 'StairStepper' },
+    { label: t.value('editor_type_elliptical'), value: 'Elliptical' },
+    { label: t.value('editor_type_generic'), value: 'Workout' },
+    { label: t.value('editor_type_other'), value: 'Other' }
+  ])
 
   const splitWorkoutTags = (tags: unknown) => {
     const values = Array.isArray(tags)
@@ -498,6 +515,14 @@
   )
 
   // Initialize state from props
+  // The profile can arrive after the workout: show its values in the unit of the label.
+  watch(units, () => {
+    if (!props.workout) return
+    state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
+    state.elevationGain =
+      elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+  })
+
   watch(
     () => props.workout,
     (newWorkout) => {
@@ -505,12 +530,11 @@
         state.title = newWorkout.title || ''
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''
-        state.distanceKm = newWorkout.distanceMeters
-          ? Number((newWorkout.distanceMeters / 1000).toFixed(2))
-          : null
+        state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
         state.trainingLoad = newWorkout.tss || newWorkout.trainingLoad || null
         state.calories = newWorkout.calories || null
-        state.elevationGain = newWorkout.elevationGain || null
+        state.elevationGain =
+          elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
 
         if (newWorkout.date) {
           // Use useFormat helper to get local date and time strings
@@ -567,8 +591,8 @@
 
     state.trainingLoad = Math.round((totalMinutes / 60) * hourlyTss)
     toast.add({
-      title: 'TSS Estimated',
-      description: `Based on ${state.type} duration.`,
+      title: t.value('editor_tss_estimated'),
+      description: t.value('editor_estimate_basis', { type: state.type }),
       color: 'info'
     })
   }
@@ -590,8 +614,8 @@
 
     state.calories = Math.round(totalMinutes * kcalPerMin)
     toast.add({
-      title: 'Calories Estimated',
-      description: `Based on ${state.type} duration.`,
+      title: t.value('editor_calories_estimated'),
+      description: t.value('editor_estimate_basis', { type: state.type }),
       color: 'info'
     })
   }
@@ -605,7 +629,13 @@
       Number(durationHours.value) * 3600 +
       Number(durationMinutes.value) * 60 +
       Number(durationSeconds.value)
-    const distanceMeters = state.distanceKm ? Math.round(state.distanceKm * 1000) : null
+    // An untouched field keeps the recorded value instead of its rounded display.
+    const storedMeters = props.workout.distanceMeters
+    const distanceMeters = !state.distanceKm
+      ? null
+      : storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
+        ? storedMeters
+        : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)
@@ -613,8 +643,8 @@
 
     if (isNaN(utcDate.getTime())) {
       toast.add({
-        title: 'Invalid Date',
-        description: 'Please provide a valid date and time.',
+        title: t.value('editor_invalid_date'),
+        description: t.value('editor_invalid_date_desc'),
         color: 'error'
       })
       return
@@ -635,14 +665,18 @@
           trainingLoad: state.trainingLoad,
           tss: state.trainingLoad, // Sync both for compatibility
           calories: state.calories,
-          elevationGain: state.elevationGain,
+          elevationGain: elevationInputToMeters(
+            state.elevationGain,
+            units.value,
+            props.workout.elevationGain
+          ),
           customMetrics: customMetrics.value
         }
       })
 
       toast.add({
-        title: 'Workout Updated',
-        description: 'The activity has been successfully corrected.',
+        title: t.value('editor_updated'),
+        description: t.value('editor_updated_desc'),
         color: 'success'
       })
 
@@ -651,8 +685,8 @@
     } catch (e: any) {
       console.error('Failed to update workout:', e)
       toast.add({
-        title: 'Update Failed',
-        description: e.data?.message || 'Failed to save changes. Please check your network.',
+        title: t.value('editor_update_failed'),
+        description: e.data?.message || t.value('editor_update_failed_desc'),
         color: 'error'
       })
     } finally {

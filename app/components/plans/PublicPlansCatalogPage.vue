@@ -4,20 +4,22 @@
 
     <div class="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div class="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted">
-        <NuxtLink to="/" class="transition-colors hover:text-primary">Home</NuxtLink>
+        <NuxtLink to="/" class="transition-colors hover:text-primary">{{
+          t('public_home')
+        }}</NuxtLink>
         <span>/</span>
-        <NuxtLink to="/training-plans" class="transition-colors hover:text-primary"
-          >Training Plans</NuxtLink
-        >
+        <NuxtLink to="/training-plans" class="transition-colors hover:text-primary">{{
+          t('public_training_plans')
+        }}</NuxtLink>
         <template v-if="activeSportMeta">
           <span>/</span>
           <NuxtLink :to="sportBrowsePath" class="transition-colors hover:text-primary">
-            {{ activeSportMeta.label }}
+            {{ label('sport', activeSportMeta.value) }}
           </NuxtLink>
         </template>
         <template v-if="activeSubtypeLabel">
           <span>/</span>
-          <span class="text-highlighted">{{ activeSubtypeLabel }}</span>
+          <span class="text-highlighted">{{ label('subtype', activeSubtypeLabel) }}</span>
         </template>
       </div>
 
@@ -25,16 +27,15 @@
         <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div class="max-w-3xl">
             <p class="text-xs font-black uppercase tracking-[0.28em] text-primary">
-              Marketplace Beta
+              {{ t('public_marketplace_beta') }}
             </p>
             <h1
               class="mt-4 text-4xl font-black tracking-tight text-highlighted sm:text-5xl lg:text-6xl"
             >
-              Find a coach-built plan that actually fits the athlete.
+              {{ t('public_catalog_title') }}
             </h1>
             <p class="mt-4 max-w-2xl text-base leading-7 text-muted sm:text-lg">
-              Browse endurance plans with sport-specific URLs, richer metadata, coach identity, and
-              clean public pages built for discovery.
+              {{ t('public_catalog_subtitle') }}
             </p>
           </div>
         </div>
@@ -45,23 +46,23 @@
           <UCard class="border border-default/70 bg-default shadow-sm">
             <template #header>
               <div>
-                <div class="text-lg font-bold text-highlighted">Filters</div>
+                <div class="text-lg font-bold text-highlighted">{{ t('architect_filters') }}</div>
                 <p class="mt-1 text-sm text-muted">
-                  Sport and subtype update the URL immediately. Apply the rest when you're ready.
+                  {{ t('public_filters_help') }}
                 </p>
               </div>
             </template>
 
             <div class="space-y-4">
-              <UFormField label="Search">
+              <UFormField :label="t('public_search')">
                 <UInput
                   v-model="filters.q"
-                  placeholder="Marathon, gravel, beginner..."
+                  :placeholder="t('public_search_placeholder')"
                   class="w-full"
                 />
               </UFormField>
 
-              <UFormField label="Sport">
+              <UFormField :label="t('public_sport')">
                 <USelect
                   v-model="filters.sport"
                   :items="sportOptions"
@@ -71,10 +72,10 @@
                 />
               </UFormField>
 
-              <UFormField label="Subtype">
+              <UFormField :label="t('public_subtype')">
                 <USelect
                   v-model="filters.subtype"
-                  :items="subtypeOptions"
+                  :items="subtypeItems"
                   class="w-full"
                   :disabled="!filters.sport"
                   @update:model-value="handleSubtypeChange"
@@ -82,15 +83,15 @@
               </UFormField>
 
               <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                <UFormField label="Skill level">
+                <UFormField :label="t('public_skill_level')">
                   <USelect v-model="filters.skillLevel" :items="skillLevelOptions" class="w-full" />
                 </UFormField>
 
-                <UFormField label="Language">
+                <UFormField :label="t('public_language')">
                   <USelect v-model="filters.language" :items="languageOptions" class="w-full" />
                 </UFormField>
 
-                <UFormField label="Days per week">
+                <UFormField :label="t('public_days_per_week')">
                   <UInput
                     v-model.number="filters.daysPerWeek"
                     type="number"
@@ -100,7 +101,7 @@
                   />
                 </UFormField>
 
-                <UFormField label="Length (weeks)">
+                <UFormField :label="t('public_length_weeks')">
                   <UInput
                     v-model.number="filters.lengthWeeks"
                     type="number"
@@ -110,7 +111,7 @@
                   />
                 </UFormField>
 
-                <UFormField label="Weekly volume">
+                <UFormField :label="t('public_weekly_volume')">
                   <USelect
                     v-model="filters.weeklyVolumeBand"
                     :items="volumeBandOptions"
@@ -118,7 +119,7 @@
                   />
                 </UFormField>
 
-                <UFormField label="Access">
+                <UFormField :label="t('public_access')">
                   <USelect
                     v-model="filters.accessState"
                     :items="accessStateOptions"
@@ -127,7 +128,7 @@
                 </UFormField>
               </div>
 
-              <UFormField label="Sort">
+              <UFormField :label="t('public_sort')">
                 <USelect
                   v-model="filters.sort"
                   :items="sortOptions"
@@ -146,7 +147,7 @@
                       void applyFilters()
                     }
                   "
-                  >Apply filters</UButton
+                  >{{ t('public_apply_filters') }}</UButton
                 >
                 <UButton
                   color="neutral"
@@ -156,7 +157,7 @@
                       void clearFilters()
                     }
                   "
-                  >Reset</UButton
+                  >{{ t('public_reset') }}</UButton
                 >
               </div>
             </div>
@@ -166,14 +167,13 @@
             class="rounded-[1.75rem] border border-default/60 bg-slate-900 p-6 text-white shadow-xl"
           >
             <div class="text-xs font-black uppercase tracking-[0.24em] text-primary-300">
-              Coach pages
+              {{ t('public_coach_pages') }}
             </div>
             <h2 class="mt-3 text-2xl font-black tracking-tight">
-              Every public plan should feel authored.
+              {{ t('public_authored_title') }}
             </h2>
             <p class="mt-3 text-sm leading-6 text-slate-300">
-              We’re building coach-first public pages with bio, brand, links, and discoverable plan
-              catalogs.
+              {{ t('public_authored_text') }}
             </p>
           </div>
         </div>
@@ -183,9 +183,15 @@
             class="flex flex-col gap-4 rounded-[1.75rem] border border-default/70 bg-default p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
-              <p class="text-sm text-muted">{{ plans.length }} public plans</p>
+              <p class="text-sm text-muted">
+                {{ t('public_plan_count', { count: plans.length }) }}
+              </p>
               <h2 class="mt-1 text-2xl font-black tracking-tight text-highlighted">
-                {{ activeSubtypeLabel || activeSportMeta?.label || 'All endurance plans' }}
+                {{
+                  label('subtype', activeSubtypeLabel) ||
+                  label('sport', activeSportMeta?.value) ||
+                  t('public_all_plans')
+                }}
               </h2>
             </div>
 
@@ -217,11 +223,10 @@
               class="rounded-[2rem] border border-dashed border-default/80 bg-default/70 p-12 text-center"
             >
               <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                No plans match these filters
+                {{ t('public_no_match_title') }}
               </h2>
               <p class="mt-3 text-sm text-muted">
-                Try broadening the sport, skill level, or duration filters to explore more public
-                plans.
+                {{ t('public_no_match_text') }}
               </p>
               <UButton
                 color="primary"
@@ -231,7 +236,7 @@
                     void clearFilters()
                   }
                 "
-                >Reset filters</UButton
+                >{{ t('architect_reset_filters') }}</UButton
               >
             </div>
 
@@ -246,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PublicPlanCard from '~/components/plans/PublicPlanCard.vue'
   import {
     PLAN_ACCESS_STATE_OPTIONS,
@@ -258,6 +264,7 @@
     getPublicSubtypeLabel,
     getSportSubtypeOptions
   } from '#shared/public-plans'
+  import { publicPlanLabel } from './publicPlanLabels'
   import type {
     PlanAccessState,
     PlanLanguage,
@@ -265,6 +272,8 @@
     PlanSport,
     PlanVolumeBand
   } from '#shared/public-plans'
+
+  const { t } = useTranslate('plans')
 
   const props = defineProps<{
     overrideSport?: string
@@ -289,22 +298,32 @@
       : null
   )
 
-  const sportOptions = PUBLIC_PLAN_SPORTS.map((sport) => ({
-    label: sport.label,
-    value: sport.value
-  }))
-  const skillLevelOptions = [...PLAN_SKILL_LEVEL_OPTIONS]
-  const volumeBandOptions = [...PLAN_VOLUME_BAND_OPTIONS]
-  const accessStateOptions = [...PLAN_ACCESS_STATE_OPTIONS].filter((item) => item !== 'PRIVATE')
-  const languageOptions = [...PLAN_LANGUAGE_OPTIONS]
-  const sortOptions = [
-    { label: 'Featured', value: 'featured' },
-    { label: 'Newest', value: 'newest' },
-    { label: 'Shortest', value: 'shortest' },
-    { label: 'Longest', value: 'longest' },
-    { label: 'Easiest', value: 'easiest' },
-    { label: 'Hardest', value: 'hardest' }
-  ]
+  const label = (group: string, value?: string | null) =>
+    publicPlanLabel((key) => t.value(key), group, value)
+  const toOptions = (group: string, values: readonly string[]) =>
+    values.map((value) => ({ label: label(group, value), value }))
+
+  const sportOptions = computed(() =>
+    PUBLIC_PLAN_SPORTS.map((sport) => ({
+      label: label('sport', sport.value),
+      value: sport.value
+    }))
+  )
+  const skillLevelOptions = computed(() => toOptions('option', PLAN_SKILL_LEVEL_OPTIONS))
+  const volumeBandOptions = computed(() => toOptions('option', PLAN_VOLUME_BAND_OPTIONS))
+  const accessStateOptions = computed(() =>
+    toOptions(
+      'option',
+      PLAN_ACCESS_STATE_OPTIONS.filter((item) => item !== 'PRIVATE')
+    )
+  )
+  const languageOptions = computed(() => toOptions('language', PLAN_LANGUAGE_OPTIONS))
+  const sortOptions = computed(() =>
+    ['featured', 'newest', 'shortest', 'longest', 'easiest', 'hardest'].map((value) => ({
+      label: t.value(`public_sort_${value}`),
+      value
+    }))
+  )
 
   const filters = reactive<{
     q: string
@@ -354,6 +373,10 @@
     if (!filters.sport) return []
     return getSportSubtypeOptions(filters.sport)
   })
+
+  const subtypeItems = computed(() =>
+    subtypeOptions.value.map((value) => ({ label: label('subtype', value), value }))
+  )
 
   const apiQuery = computed(() =>
     Object.fromEntries(
@@ -406,29 +429,25 @@
     return queryString ? `${base}?${queryString}` : base
   })
 
+  function pageTitle() {
+    const sport = activeSportMeta.value ? label('sport', activeSportMeta.value.value) : ''
+    let title = t.value('public_catalog_meta_default')
+    if (sport && activeSubtypeLabel.value) {
+      title = t.value('public_catalog_meta_sport_subtype', {
+        sport,
+        subtype: label('subtype', activeSubtypeLabel.value)
+      })
+    } else if (sport) {
+      title = t.value('public_catalog_meta_sport', { sport })
+    }
+    return `${title} | Coach Watts`
+  }
+
   useSeoMeta({
-    title: () => {
-      if (activeSubtypeLabel.value && activeSportMeta.value) {
-        return `${activeSportMeta.value.label} ${activeSubtypeLabel.value} Training Plans | Coach Wattz`
-      }
-      if (activeSportMeta.value) {
-        return `${activeSportMeta.value.label} Training Plans | Coach Wattz`
-      }
-      return 'Public Training Plans | Coach Wattz'
-    },
-    description:
-      'Browse public endurance training plans by sport, skill level, language, weekly rhythm, and duration.',
-    ogTitle: () => {
-      if (activeSubtypeLabel.value && activeSportMeta.value) {
-        return `${activeSportMeta.value.label} ${activeSubtypeLabel.value} Training Plans | Coach Wattz`
-      }
-      if (activeSportMeta.value) {
-        return `${activeSportMeta.value.label} Training Plans | Coach Wattz`
-      }
-      return 'Public Training Plans | Coach Wattz'
-    },
-    ogDescription:
-      'Browse public endurance training plans by sport, skill level, language, weekly rhythm, and duration.'
+    title: () => pageTitle(),
+    description: () => t.value('public_catalog_meta_description'),
+    ogTitle: () => pageTitle(),
+    ogDescription: () => t.value('public_catalog_meta_description')
   })
 
   useHead({

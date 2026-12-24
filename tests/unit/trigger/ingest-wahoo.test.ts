@@ -136,27 +136,30 @@ describe('Wahoo FIT ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     files = [{ ...foreignFile, fileData: Buffer.from(bytes) }]
-    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'integration-b' } as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      id: 'integration-b',
+      ingestWorkouts: true
+    } as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
     vi.mocked(fetchWahooWorkouts).mockResolvedValue({ workouts: [workout], total: 1 })
     // Model query filtering and persisted writes so a global hash lookup really
     // selects A's row and reproduces the ownership transfer.
     vi.mocked(prisma.fitFile.findFirst).mockImplementation(
-      async ({ where }: any) =>
+      (async ({ where }: any) =>
         (files.find((file) =>
           Object.entries(where).every(([key, value]) => file[key as keyof typeof file] === value)
-        ) as any) ?? null
+        ) as any) ?? null) as any
     )
-    vi.mocked(prisma.fitFile.create).mockImplementation(async ({ data }: any) => {
+    vi.mocked(prisma.fitFile.create).mockImplementation((async ({ data }: any) => {
       const file = { ...data, id: 'file-b', workoutId: null }
       files.push(file)
       return file
-    })
-    vi.mocked(prisma.fitFile.update).mockImplementation(async ({ where, data }: any) => {
+    }) as any)
+    vi.mocked(prisma.fitFile.update).mockImplementation((async ({ where, data }: any) => {
       const file = files.find((file) => file.id === where.id)!
       Object.assign(file, data)
       return file as any
-    })
+    }) as any)
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -183,7 +186,7 @@ describe('Wahoo FIT ownership', () => {
   }
 
   it('creates B’s own file for identical bytes without changing A’s linked file', async () => {
-    const result = await ingestWahooTask.run(payload)
+    const result = await (ingestWahooTask as any).run(payload)
 
     expect(result.counts).toEqual({ workouts: 1, fitFiles: 1 })
     expect(files).toEqual([
@@ -204,8 +207,8 @@ describe('Wahoo FIT ownership', () => {
 
   it('reuses B’s file on retry even when A’s matching hash appears first', async () => {
     files.push({ ...foreignFile, id: 'file-b', userId: 'user-b', workoutId: 'workout-b' })
-    await ingestWahooTask.run(payload)
-    await ingestWahooTask.run(payload)
+    await (ingestWahooTask as any).run(payload)
+    await (ingestWahooTask as any).run(payload)
 
     expect(files).toHaveLength(2)
     expect(files[0]).toEqual(foreignFile)
@@ -232,7 +235,7 @@ describe('Wahoo FIT ownership', () => {
       record: { id: 'summary-b' }
     } as any)
 
-    const result = await ingestWahooTask.run(payload)
+    const result = await (ingestWahooTask as any).run(payload)
 
     expect(result.counts).toEqual({ workouts: 1, fitFiles: 0 })
     expect(files).toEqual([foreignFile])
@@ -246,5 +249,26 @@ describe('Wahoo FIT ownership', () => {
       { externalId: '42' }
     )
     expect(calculateWorkoutStress).toHaveBeenCalledWith('summary-b', 'user-b')
+  })
+})
+
+describe('Wahoo workout import setting', () => {
+  const payload = { userId: 'user-1', startDate: '2026-01-01', endDate: '2026-01-02' }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      id: 'integration-1',
+      ingestWorkouts: false
+    } as any)
+  })
+
+  it('imports nothing when workout import is switched off', async () => {
+    const result = await (ingestWahooTask as any).run(payload)
+
+    expect(result).toMatchObject({ success: true, counts: { workouts: 0 } })
+    expect(fetchWahooWorkouts).not.toHaveBeenCalled()
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
   })
 })

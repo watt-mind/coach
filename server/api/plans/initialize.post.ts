@@ -1,20 +1,23 @@
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getUserTimezone } from '../../utils/date'
+import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
 import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
-  computeRampBaseMinutes,
   isRecoveryWeek
 } from '../../utils/plans/week-targets'
+import { eventLastDay } from '../../../shared/event-dates'
+import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
+import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 
 const initializePlanSchema = z.object({
   goalId: z.string(),
-  startDate: z.string().datetime(), // ISO string
+  startDate: z.string(), // YYYY-MM-DD, or an ISO timestamp
   endDate: z.string().datetime().optional(), // ISO string
   volumePreference: z.enum(['LOW', 'MID', 'HIGH']).default('MID'),
   volumeHours: z.number().optional(),
@@ -51,13 +54,18 @@ export default defineEventHandler(async (event) => {
   } = validation.data
   const userId = authUser.id
 
+  const timezone = await getUserTimezone(userId)
+  const start = parsePlanStartDate(startDate, timezone)
+  if (!start) throw createError({ statusCode: 400, message: 'Invalid start date.' })
+
   // 1. Fetch Goal to get target date
   const goal = await prisma.goal.findUnique({
     where: { id: goalId },
-    include: { events: true } // If linked to an event
+    include: { events: { where: { userId } } } // If linked to an event
   })
 
-  if (!goal) {
+  // Another user's goal reads the same as a missing one.
+  if (!goal || goal.userId !== userId) {
     throw createError({ statusCode: 404, message: 'Goal not found' })
   }
 
@@ -69,7 +77,7 @@ export default defineEventHandler(async (event) => {
 
   let targetDate = endDate ? new Date(endDate) : goal.targetDate || goal.eventDate
   if (!targetDate && goal.events.length > 0 && goal.events[0] && !endDate) {
-    targetDate = goal.events[0].date
+    targetDate = new Date(eventLastDay(goal.events[0]))
   }
 
   if (!targetDate) {
@@ -107,10 +115,6 @@ export default defineEventHandler(async (event) => {
   }
 
   // 2. Calculate Timeline
-  // Force start date to UTC midnight of the calendar day
-  const timezone = await getUserTimezone(userId)
-  const start = getUserLocalDate(timezone, new Date(startDate))
-
   const end = new Date(targetDate)
   const totalWeeks = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7))
 
@@ -124,8 +128,7 @@ export default defineEventHandler(async (event) => {
     goal.events.length > 0
       ? goal.events
           .map((e) => {
-            const dateStr = e.date instanceof Date ? e.date.toISOString().split('T')[0] : e.date
-            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${dateStr}. Distance: ${e.distance || 'N/A'}`
+            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${describeEventDates(e)}. Distance: ${e.distance || 'N/A'}`
           })
           .join('\n    ')
       : 'No specific events linked (General Fitness Goal).'
@@ -142,6 +145,7 @@ export default defineEventHandler(async (event) => {
 
     Scheduled Events:
     ${allEventsContext}
+    ${multiDayEventGuidance(goal.events)}
 
     Custom Instructions: ${customInstructions || 'None'}
 
@@ -262,18 +266,8 @@ export default defineEventHandler(async (event) => {
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple
   // of their real load. The cap grows per loading week until it reaches the
   // requested volume; it never raises targets.
-  const twentyEightDaysAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000)
-  const recentLoad = await prisma.workout.aggregate({
-    _sum: { durationSec: true },
-    where: {
-      userId,
-      isDuplicate: false,
-      date: { gte: twentyEightDaysAgo }
-    }
-  })
-  const recentWeeklyAvgMinutes = (recentLoad._sum.durationSec || 0) / 60 / 4
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
-  const rampBaseMinutes = computeRampBaseMinutes(recentWeeklyAvgMinutes)
+  const rampBaseMinutes = await getRampBaseMinutes(userId)
   let loadingWeekOrdinal = 0
 
   // 5. Create Plan Skeleton

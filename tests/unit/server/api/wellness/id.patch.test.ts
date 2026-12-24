@@ -117,32 +117,34 @@ describe('PATCH /api/wellness/:id', () => {
             ? value.in.includes(entry[key])
             : entry[key] === value
         )
-      vi.mocked(prisma.wellness.findUnique).mockImplementation(async () => wellness)
+      vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => wellness) as any)
       vi.mocked(prisma.wellness.update).mockImplementation(
-        async ({ data }: any) => (wellness = { ...wellness, ...data })
+        (async ({ data }: any) => (wellness = { ...wellness, ...data })) as any
       )
       vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockImplementation(
-        async ({ where }: any) => entries.find((e) => matches(e, where)) || null
+        (async ({ where }: any) => entries.find((e) => matches(e, where)) || null) as any
       )
-      vi.mocked(prisma.bodyMeasurementEntry.create).mockImplementation(async ({ data }: any) => {
+      vi.mocked(prisma.bodyMeasurementEntry.create).mockImplementation((async ({ data }: any) => {
         const entry = { id: String(entries.length), isDeleted: false, ...data }
         entries.push(entry)
         return entry
-      })
-      vi.mocked(prisma.bodyMeasurementEntry.update).mockImplementation(
-        async ({ where, data }: any) =>
-          Object.assign(
-            entries.find((e) => e.id === where.id),
-            data
-          )
-      )
-      vi.mocked(prisma.bodyMeasurementEntry.updateMany).mockImplementation(
-        async ({ where, data }: any) => {
-          const selected = entries.filter((e) => matches(e, where))
-          selected.forEach((e) => Object.assign(e, data))
-          return { count: selected.length }
-        }
-      )
+      }) as any)
+      vi.mocked(prisma.bodyMeasurementEntry.update).mockImplementation((async ({
+        where,
+        data
+      }: any) =>
+        Object.assign(
+          entries.find((e) => e.id === where.id),
+          data
+        )) as any)
+      vi.mocked(prisma.bodyMeasurementEntry.updateMany).mockImplementation((async ({
+        where,
+        data
+      }: any) => {
+        const selected = entries.filter((e) => matches(e, where))
+        selected.forEach((e) => Object.assign(e, data))
+        return { count: selected.length }
+      }) as any)
       const { bodyMeasurementService } =
         await import('../../../../../server/utils/services/bodyMeasurementService')
       await bodyMeasurementService.recordWellnessMetrics('user-1', wellness, source)
@@ -253,14 +255,12 @@ describe('PATCH /api/wellness/:id', () => {
         ]
       }
       const before = structuredClone(committed)
-      vi.mocked(prisma.wellness.findUnique).mockImplementation(async () =>
-        structuredClone(committed.wellness)
-      )
+      vi.mocked(prisma.wellness.findUnique).mockImplementation((async () =>
+        structuredClone(committed.wellness)) as any)
       // Only the transaction client writes to the staged copy. Root writes commit immediately,
       // so forgetting to pass tx cannot accidentally receive rollback semantics in this fixture.
-      vi.mocked(prisma.wellness.update).mockImplementation(async ({ data }: any) =>
-        Object.assign(committed.wellness, data)
-      )
+      vi.mocked(prisma.wellness.update).mockImplementation((async ({ data }: any) =>
+        Object.assign(committed.wellness, data)) as any)
       vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => {
         const staged = structuredClone(committed)
         const tx = {

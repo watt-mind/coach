@@ -87,7 +87,14 @@ function buildConverterWorkout(
   return {
     title: options.title,
     description: options.description,
+    type: options.type || options.workout?.type || undefined,
     ftp: exportContext.ftp ?? undefined,
+    thresholdPace:
+      Number(
+        exportContext.sportSettings?.thresholdPace ||
+          options.liveSportSettings?.thresholdPace ||
+          canonical.zoneProfileSnapshot.pace?.thresholdMps
+      ) || undefined,
     steps: canonical.steps.map(converterStep),
     exercises: canonical.exercises,
     messages: canonical.messages,

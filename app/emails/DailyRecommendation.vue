@@ -117,8 +117,8 @@
           >
 
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin: 0 0 20px">
-            For <strong style="color: #09090b">{{ date }}</strong
-            >, here's the highest-value move based on your latest training and recovery signals.
+            For <strong style="color: #09090b">{{ date }}</strong>, here's the highest-value move
+            based on your latest training and recovery signals.
           </EText>
 
           <EContainer

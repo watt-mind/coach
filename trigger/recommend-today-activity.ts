@@ -1,6 +1,12 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import {
+  describeEventDates,
+  multiDayEventGuidance,
+  notEndedEventWhere
+} from '../server/utils/event-schedule'
+import { eventDayCount } from '../shared/event-dates'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -60,6 +66,14 @@ import {
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import {
+  BACKGROUND_AI_RETRY,
+  isRetryAttempt,
+  willRetryTask,
+  type TaskAttemptContext
+} from '../server/utils/task-retry'
+import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -153,18 +167,26 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
-export async function runRecommendTodayActivity(payload: {
-  userId: string
-  date: Date
-  recommendationId?: string
-  userFeedback?: string
-  source?: 'AUTOMATIC' | 'MANUAL'
-}) {
+export async function runRecommendTodayActivity(
+  payload: {
+    userId: string
+    date: Date
+    recommendationId?: string
+    userFeedback?: string
+    source?: 'AUTOMATIC' | 'MANUAL'
+  },
+  context?: TaskAttemptContext
+) {
   const { userId, date: payloadDate, recommendationId, userFeedback, source = 'MANUAL' } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
 
   try {
+    if (recommendationId && isRetryAttempt(context)) {
+      const current = await activityRecommendationRepository.findById(recommendationId, userId)
+      if (!current || current.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+    }
+
     const aiSettings = await getUserAiSettings(userId)
 
     // Check Quota
@@ -202,6 +224,7 @@ export async function runRecommendTodayActivity(payload: {
         language: true,
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
+        aiConsentGranted: true,
         distanceUnits: true
       }
     })
@@ -223,7 +246,7 @@ export async function runRecommendTodayActivity(payload: {
     logger.log('Proceeding with recommendation using latest available context.')
 
     // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeReadiness is enabled
-    if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeReadiness) {
+    if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeReadiness && allowsAutomaticAi(user))) {
       logger.log('EXIT: Auto-analyze readiness disabled for user.')
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }
@@ -387,10 +410,8 @@ export async function runRecommendTodayActivity(payload: {
       prisma.event.findMany({
         where: {
           userId,
-          date: {
-            gte: today,
-            lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)
-          }
+          ...notEndedEventWhere(today),
+          date: { lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000) }
         },
         orderBy: { date: 'asc' }
       }),
@@ -635,9 +656,10 @@ UPCOMING EVENTS (Next 14 Days):
 ${upcomingEvents
   .map(
     (e) =>
-      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}`
+      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
   )
   .join('\n')}
+${multiDayEventGuidance(upcomingEvents)}
 `
     }
 
@@ -1131,7 +1153,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       emailPrefs.dailyCoach &&
       !emailPrefs.globalUnsubscribe
     ) {
-      const todayDayName = formatUserDate(today, userTimezone, 'EEEE').toUpperCase()
+      const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
       const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
       const isWithinPreferredTime = isWithinPreferredEmailTime({
         timezone: userTimezone,
@@ -1158,7 +1180,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
                 subject: `Today's Training: ${analysis.recommendation.toUpperCase().replace('_', ' ')}`,
                 props: {
                   name: fullUser.name || 'Athlete',
-                  date: formatUserDate(today, userTimezone, 'EEEE, MMM d'),
+                  date: formatDateUTC(today, 'EEEE, MMM d'),
                   recommendation: analysis.recommendation.toUpperCase().replace('_', ' '),
                   reasoning: analysis.reasoning,
                   unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
@@ -1204,7 +1226,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       error
     })
 
-    if (recommendationId) {
+    if (recommendationId && !willRetryTask(error, context)) {
       const failureMessage =
         error instanceof Error ? error.message : 'Recommendation generation failed'
       try {
@@ -1228,15 +1250,20 @@ registerTaskHandler('recommend-today-activity', runRecommendTodayActivity)
 
 export const recommendTodayActivityTask = task({
   id: 'recommend-today-activity',
-  maxDuration: 300,
+  retry: BACKGROUND_AI_RETRY,
+  // Up to two AI calls in a row, each bounded by the 240s request timeout.
+  maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: {
-    userId: string
-    date: Date
-    recommendationId?: string
-    userFeedback?: string
-    source?: 'AUTOMATIC' | 'MANUAL'
-  }) => {
-    return runRecommendTodayActivity(payload)
+  run: async (
+    payload: {
+      userId: string
+      date: Date
+      recommendationId?: string
+      userFeedback?: string
+      source?: 'AUTOMATIC' | 'MANUAL'
+    },
+    context
+  ) => {
+    return runRecommendTodayActivity(payload, context)
   }
 })

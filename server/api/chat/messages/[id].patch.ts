@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
+import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
@@ -131,7 +132,7 @@ export default defineEventHandler(async (event) => {
       nextMetadata.originalContent = message.content
     }
 
-    await prisma.$transaction(async (tx) => {
+    const removedFiles = await prisma.$transaction(async (tx) => {
       const activeDownstreamTurn = await tx.chatTurn.findFirst({
         where: {
           roomId: message.roomId,
@@ -173,14 +174,17 @@ export default defineEventHandler(async (event) => {
         }
       })
 
-      await tx.chatMessage.deleteMany({
-        where: {
-          roomId: message.roomId,
-          createdAt: {
-            gt: message.createdAt
-          }
+      const downstream = {
+        roomId: message.roomId,
+        createdAt: {
+          gt: message.createdAt
         }
+      }
+      const removed = await tx.chatMessage.findMany({
+        where: downstream,
+        select: { files: true }
       })
+      await tx.chatMessage.deleteMany({ where: downstream })
 
       await tx.chatMessage.update({
         where: { id: message.id },
@@ -205,7 +209,16 @@ export default defineEventHandler(async (event) => {
           ...(staleSummaryMetadata ? { metadata: staleSummaryMetadata } : {})
         }
       })
+
+      return filesOfMessages(removed)
     })
+
+    await deleteChatFiles(removedFiles, userId).catch((error) =>
+      console.error('Failed to delete the files of removed chat messages', {
+        roomId: message.roomId,
+        error
+      })
+    )
 
     const turn = await chatTurnService.createTurn({
       roomId: message.roomId,

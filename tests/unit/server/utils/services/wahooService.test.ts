@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { add, findFirst, upsert } = vi.hoisted(() => ({
+  add: vi.fn(),
+  findFirst: vi.fn(),
+  upsert: vi.fn()
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { integration: { findFirst }, workout: { upsert } }
+}))
+// The real dispatcher runs, so these tests see the options the queue gets.
+vi.mock('../../../../../server/utils/queue', () => ({ mainTaskQueue: { add } }))
+
+const NOW = new Date('2026-03-10T12:00:00.000Z')
+const TWO_MINUTES = 120_000
+
+const buildPayload = (fields: Record<string, unknown> = {}) => ({
+  event_type: 'workout_summary',
+  webhook_token: 'test-key',
+  user: { id: 60462 },
+  workout_summary: {
+    id: 1,
+    duration_active_accum: '3600',
+    workout: { id: 99, name: 'Posted ride', starts: '2026-03-10T10:00:00.000Z', minutes: 60 }
+  },
+  ...fields
+})
+
+describe('processWahooWebhookEvent', () => {
+  let processEvent: (payload: any) => Promise<{ handled: boolean; message: string }>
+  let warn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: NOW })
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'redis')
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    add.mockReset().mockResolvedValue({ id: 'job-1' })
+    upsert.mockReset()
+    findFirst
+      .mockReset()
+      .mockImplementation(async ({ where }: any) =>
+        where.externalUserId === '60462'
+          ? { userId: 'user-1', ingestWorkouts: true, settings: null }
+          : null
+      )
+    vi.resetModules()
+    processEvent = (await import('../../../../../server/utils/services/wahooService'))
+      .processWahooWebhookEvent
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  describe('without WAHOO_WEBHOOK_KEY', () => {
+    beforeEach(() => {
+      vi.stubEnv('WAHOO_WEBHOOK_KEY', '')
+    })
+
+    it('fetches the last 7 days from Wahoo and writes no posted value', async () => {
+      expect(await processEvent(buildPayload())).toMatchObject({ handled: true })
+      expect(upsert).not.toHaveBeenCalled()
+      expect(add).toHaveBeenCalledTimes(1)
+      expect(add.mock.calls[0]![0]).toBe('ingest-wahoo')
+      expect(add.mock.calls[0]![1].payload).toEqual({
+        userId: 'user-1',
+        startDate: '2026-03-03T12:00:00.000Z',
+        endDate: NOW.toISOString()
+      })
+    })
+
+    it('gives repeated events one key and starts the run when the key ends', async () => {
+      await processEvent(buildPayload())
+      vi.advanceTimersByTime(60_000)
+      await processEvent(buildPayload({ workout_summary: { id: 2 } }))
+
+      const [first, second] = add.mock.calls.map((call) => call[2])
+      expect(first).toMatchObject({ delay: TWO_MINUTES, deduplication: { ttl: TWO_MINUTES } })
+      expect(second.deduplication.id).toBe(first.deduplication.id)
+    })
+
+    it('does nothing for an unknown Wahoo user', async () => {
+      expect(await processEvent(buildPayload({ user: { id: 1 } }))).toMatchObject({
+        handled: false
+      })
+      expect(add).not.toHaveBeenCalled()
+    })
+
+    it('warns once, without the payload', async () => {
+      await processEvent(buildPayload())
+      await processEvent(buildPayload())
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]).toEqual([expect.stringContaining('WAHOO_WEBHOOK_KEY is not set')])
+    })
+  })
+
+  describe('with WAHOO_WEBHOOK_KEY', () => {
+    beforeEach(() => {
+      vi.stubEnv('WAHOO_WEBHOOK_KEY', 'test-key')
+    })
+
+    it('saves the workout of a correct token directly', async () => {
+      expect(await processEvent(buildPayload())).toMatchObject({ handled: true })
+      expect(upsert).toHaveBeenCalledTimes(1)
+      expect(upsert.mock.calls[0]![0].create).toMatchObject({
+        userId: 'user-1',
+        externalId: '99',
+        title: 'Posted ride'
+      })
+      expect(add).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it.each([undefined, 'wrong-key', 'test-kez'])('rejects the token %s', async (webhook_token) => {
+      expect(await processEvent(buildPayload({ webhook_token }))).toEqual({
+        handled: false,
+        message: 'Invalid webhook token'
+      })
+      expect(findFirst).not.toHaveBeenCalled()
+      expect(upsert).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each(['', 'test-key'])('respects disabled workout ingestion (key "%s")', async (key) => {
+    vi.stubEnv('WAHOO_WEBHOOK_KEY', key)
+    findFirst.mockResolvedValue({ userId: 'user-1', ingestWorkouts: false, settings: null })
+    expect(await processEvent(buildPayload())).toMatchObject({ handled: true })
+    expect(add).not.toHaveBeenCalled()
+    expect(upsert).not.toHaveBeenCalled()
+  })
+})

@@ -1,22 +1,18 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Deduplicate Activities"
+    :title="t('dedup_title')"
     :ui="{ content: 'sm:max-w-2xl' }"
     :prevent-close="isLoading"
-    description="Identify and merge duplicate activity records."
+    :description="t('dedup_desc')"
   >
     <template #body>
       <div class="space-y-4">
         <!-- Idle / Initial State -->
         <div v-if="state === 'idle'" class="text-center py-4">
-          <UIcon
-            name="i-heroicons-document-duplicate"
-            class="w-12 h-12 mx-auto text-gray-400 mb-2"
-          />
-          <p class="text-gray-600 dark:text-gray-300">
-            Scan your activity history for duplicate workouts. We'll identify similar activities
-            based on time, duration, and metadata, and let you review them before merging.
+          <UIcon name="i-heroicons-document-duplicate" class="w-12 h-12 mx-auto text-dimmed mb-2" />
+          <p class="text-toned">
+            {{ t('dedup_intro') }}
           </p>
         </div>
 
@@ -26,11 +22,11 @@
             name="i-heroicons-arrow-path"
             class="w-10 h-10 mx-auto animate-spin text-primary-500 mb-3"
           />
-          <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg mb-1">
-            {{ state === 'scanning' ? 'Scanning for Duplicates...' : 'Merging Activities...' }}
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ state === 'scanning' ? t('dedup_scanning') : t('dedup_merging') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400">
-            This may take a moment. Please don't close this window.
+          <p class="text-sm text-muted">
+            {{ t('dedup_wait') }}
           </p>
         </div>
 
@@ -38,24 +34,32 @@
         <div v-else-if="state === 'review'" class="space-y-4">
           <div v-if="duplicateGroups.length === 0" class="text-center py-6">
             <UIcon name="i-heroicons-check-circle" class="w-12 h-12 mx-auto text-green-500 mb-2" />
-            <p class="font-bold text-gray-900 dark:text-gray-100">No duplicates found!</p>
-            <p class="text-sm text-gray-500">Your activity history looks clean.</p>
+            <p class="font-semibold text-highlighted">{{ t('dedup_none_title') }}</p>
+            <p class="text-sm text-muted">{{ t('dedup_none_desc') }}</p>
           </div>
 
           <div v-else class="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
             <div class="flex items-center justify-between">
-              <p class="text-sm text-gray-600 dark:text-gray-300">
-                Found <strong>{{ duplicateGroups.length }}</strong> sets of duplicate activities.
+              <p class="text-sm text-toned">
+                <template
+                  v-for="(part, index) in markedParts(
+                    t('dedup_found', { count: duplicateGroups.length })
+                  )"
+                  :key="index"
+                >
+                  <strong v-if="index % 2">{{ part }}</strong>
+                  <template v-else>{{ part }}</template>
+                </template>
               </p>
               <div class="flex items-center gap-2">
-                <UCheckbox v-model="allSelected" label="Select All" />
+                <UCheckbox v-model="allSelected" :label="t('dedup_select_all')" />
               </div>
             </div>
 
             <div
               v-for="(group, idx) in duplicateGroups"
               :key="idx"
-              class="border dark:border-gray-800 rounded-lg p-3 bg-gray-50 dark:bg-gray-800/50 transition-colors"
+              class="border dark:border-gray-800 rounded-lg p-3 bg-muted/50 transition-colors"
               :class="{
                 'ring-2 ring-primary-500/20 bg-primary-50/10': selectedGroups.has(
                   group.bestWorkout.id
@@ -63,10 +67,17 @@
               }"
             >
               <div class="flex items-center justify-between mb-2">
-                <div class="text-xs font-bold uppercase text-gray-500">
-                  <span>Group {{ idx + 1 }}</span>
+                <div class="text-xs font-medium text-muted">
+                  <span>{{ t('dedup_group') }} {{ idx + 1 }}</span>
                   <span class="mx-1">•</span>
-                  <span>{{ formatDateUTC(new Date(group.bestWorkout.date), 'MMM d, yyyy') }}</span>
+                  <span>{{
+                    formatLocalizedDate(group.bestWorkout.date, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      timeZone: 'UTC'
+                    })
+                  }}</span>
                 </div>
                 <UCheckbox
                   :model-value="selectedGroups.has(group.bestWorkout.id)"
@@ -80,13 +91,13 @@
                 :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }"
               >
                 <div
-                  class="text-xs text-green-600 dark:text-green-400 font-bold mb-1 flex items-center gap-1"
+                  class="text-xs text-green-600 dark:text-green-400 font-semibold mb-1 flex items-center gap-1"
                 >
                   <UIcon name="i-heroicons-star" class="w-3 h-3" />
-                  Keeping (Best Version)
+                  {{ t('dedup_keeping') }}
                 </div>
                 <div
-                  class="bg-white dark:bg-gray-900 p-2 rounded border border-green-200 dark:border-green-900/30 shadow-sm flex items-center justify-between gap-4"
+                  class="bg-default p-2 rounded border border-green-200 dark:border-green-900/30 shadow-sm flex items-center justify-between gap-4"
                 >
                   <div class="flex items-center gap-2 flex-1 min-w-0">
                     <UIcon
@@ -102,14 +113,14 @@
                         <UTooltip class="shrink-0">
                           <template #text>
                             <div class="p-1">
-                              <div class="font-bold mb-1 text-xs">
-                                Quality Score: {{ group.bestWorkout.completenessScore }}
+                              <div class="font-semibold mb-1 text-xs">
+                                {{ t('dedup_quality') }} {{ group.bestWorkout.completenessScore }}
                               </div>
                               <div class="grid grid-cols-2 gap-x-3 gap-y-1">
                                 <div
                                   v-for="badge in getDataBadges(group.bestWorkout)"
                                   :key="badge.label"
-                                  class="flex items-center gap-1 text-[10px]"
+                                  class="flex items-center gap-1 text-2xs"
                                 >
                                   <UIcon :name="badge.icon" class="w-3 h-3" :class="badge.color" />
                                   <span>{{ badge.label }}</span>
@@ -131,7 +142,7 @@
                           </div>
                         </UTooltip>
                       </div>
-                      <div class="text-xs text-gray-500 flex items-center justify-between w-full">
+                      <div class="text-xs text-muted flex items-center justify-between w-full">
                         <div class="flex items-center gap-2 overflow-hidden">
                           <span class="truncate"
                             >{{ formatSource(group.bestWorkout) }} •
@@ -139,7 +150,7 @@
                           >
                           <span
                             v-if="group.originalGroup.proposedLink"
-                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-[10px] text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
+                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
                           >
                             <UIcon name="i-heroicons-link" class="w-3 h-3 shrink-0" />
                             <span class="truncate">{{
@@ -167,7 +178,7 @@
                     variant="subtle"
                     size="xs"
                     class="shrink-0 w-[75px] justify-center"
-                    >Primary</UBadge
+                    >{{ t('dedup_primary') }}</UBadge
                   >
                 </div>
               </div>
@@ -175,16 +186,16 @@
               <!-- Duplicates to Merge -->
               <div :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }">
                 <div
-                  class="text-xs text-amber-600 dark:text-amber-400 font-bold mb-1 flex items-center gap-1"
+                  class="text-xs text-amber-600 dark:text-amber-400 font-semibold mb-1 flex items-center gap-1"
                 >
                   <UIcon name="i-heroicons-link" class="w-3 h-3" />
-                  Merging & Linking
+                  {{ t('dedup_merging_linking') }}
                 </div>
                 <div class="space-y-2">
                   <div
                     v-for="dup in group.others"
                     :key="dup.id"
-                    class="bg-white dark:bg-gray-900 p-2 rounded border border-amber-200 dark:border-amber-900/30 opacity-75 flex items-center justify-between gap-4"
+                    class="bg-default p-2 rounded border border-amber-200 dark:border-amber-900/30 opacity-75 flex items-center justify-between gap-4"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
                       <UIcon
@@ -194,20 +205,20 @@
                       />
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2 mb-0.5">
-                          <div class="text-sm text-gray-700 dark:text-gray-300 truncate">
+                          <div class="text-sm text-default truncate">
                             {{ dup.title }}
                           </div>
                           <UTooltip class="shrink-0">
                             <template #text>
                               <div class="p-1">
-                                <div class="font-bold mb-1 text-xs">
-                                  Quality Score: {{ dup.completenessScore }}
+                                <div class="font-semibold mb-1 text-xs">
+                                  {{ t('dedup_quality') }} {{ dup.completenessScore }}
                                 </div>
                                 <div class="grid grid-cols-2 gap-x-3 gap-y-1">
                                   <div
                                     v-for="badge in getDataBadges(dup)"
                                     :key="badge.label"
-                                    class="flex items-center gap-1 text-[10px]"
+                                    class="flex items-center gap-1 text-2xs"
                                   >
                                     <UIcon :name="badge.icon" class="w-3 h-3" />
                                     <span>{{ badge.label }}</span>
@@ -215,7 +226,7 @@
                                 </div>
                               </div>
                             </template>
-                            <div class="flex text-gray-300">
+                            <div class="flex text-dimmed">
                               <UIcon
                                 v-for="i in 5"
                                 :key="i"
@@ -229,7 +240,7 @@
                             </div>
                           </UTooltip>
                         </div>
-                        <div class="text-xs text-gray-500 flex items-center justify-between w-full">
+                        <div class="text-xs text-muted flex items-center justify-between w-full">
                           <span
                             >{{ formatSource(dup) }} •
                             {{ formatDurationCompact(dup.durationSec) }}</span
@@ -254,7 +265,7 @@
                       variant="subtle"
                       size="xs"
                       class="shrink-0 w-[75px] justify-center"
-                      >Duplicate</UBadge
+                      >{{ t('dedup_duplicate') }}</UBadge
                     >
                   </div>
                 </div>
@@ -274,22 +285,26 @@
             class="w-12 h-12 mx-auto mb-2"
             :class="resultStats.skipped > 0 ? 'text-amber-500' : 'text-green-500'"
           />
-          <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg">
-            {{
-              resultStats.skipped > 0 ? 'Completed with Skipped Groups' : 'Deduplication Complete'
-            }}
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ resultStats.skipped > 0 ? t('dedup_done_skipped') : t('dedup_done') }}
           </h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">
-            Successfully merged <strong>{{ resultStats.kept }}</strong> activities and marked
-            <strong>{{ resultStats.deleted }}</strong> as duplicates.
+          <p class="text-toned mt-2">
+            <template
+              v-for="(part, index) in markedParts(
+                t('dedup_result', { kept: resultStats.kept, deleted: resultStats.deleted })
+              )"
+              :key="index"
+            >
+              <strong v-if="index % 2">{{ part }}</strong>
+              <template v-else>{{ part }}</template>
+            </template>
           </p>
           <p
             v-if="resultStats.skipped > 0"
             role="status"
             class="text-amber-600 dark:text-amber-400 mt-2"
           >
-            {{ resultStats.skipped }} duplicate groups were skipped because records changed during
-            merging. Scan again to review the current activities.
+            {{ t('dedup_skipped', { count: resultStats.skipped }) }}
           </p>
         </div>
       </div>
@@ -307,7 +322,7 @@
                 isOpen = false
               }
             "
-            >Cancel</UButton
+            >{{ t('dedup_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -316,13 +331,13 @@
                 void startScan()
               }
             "
-            >Scan for Duplicates</UButton
+            >{{ t('dedup_scan') }}</UButton
           >
         </template>
 
         <!-- Scanning/Processing Footer -->
         <template v-else-if="state === 'scanning' || state === 'processing'">
-          <UButton color="neutral" variant="ghost" disabled>Processing...</UButton>
+          <UButton color="neutral" variant="ghost" disabled>{{ t('dedup_processing') }}</UButton>
         </template>
 
         <!-- Review Footer -->
@@ -335,7 +350,7 @@
                 isOpen = false
               }
             "
-            >Cancel</UButton
+            >{{ t('dedup_cancel') }}</UButton
           >
           <UButton
             v-if="duplicateGroups.length > 0"
@@ -347,7 +362,7 @@
               }
             "
           >
-            Merge {{ selectedGroups.size }} Groups
+            {{ t('dedup_merge_groups', { count: selectedGroups.size }) }}
           </UButton>
           <UButton
             v-else
@@ -357,15 +372,15 @@
                 isOpen = false
               }
             "
-            >Done</UButton
+            >{{ t('dedup_done_button') }}</UButton
           >
         </template>
 
         <!-- Success Footer -->
         <template v-else-if="state === 'success'">
-          <UButton v-if="resultStats.skipped > 0" color="warning" @click="startScan"
-            >Scan Again</UButton
-          >
+          <UButton v-if="resultStats.skipped > 0" color="warning" @click="startScan">{{
+            t('dedup_scan_again')
+          }}</UButton>
           <UButton
             color="primary"
             @click="
@@ -373,7 +388,7 @@
                 void finish()
               }
             "
-            >Close</UButton
+            >{{ t('dedup_close') }}</UButton
           >
         </template>
       </div>
@@ -382,15 +397,23 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
 
   import { useUserRuns } from '~/composables/useUserRuns'
   import { getWorkoutIcon, getWorkoutColorClass } from '~/utils/activity-types'
 
+  const { t } = useTranslate('activities')
+  const { formatLocalizedDate } = useLocalizedDate()
+
   const isOpen = defineModel<boolean>('open')
   const emit = defineEmits(['updated'])
 
-  const { formatDateUTC } = useFormat()
+  // Translated sentences mark the emphasised numbers with <b> tags.
+  function markedParts(sentence: string) {
+    return sentence.split(/<\/?b>/)
+  }
   const { runs } = useUserRuns()
 
   type DedupeState = 'idle' | 'scanning' | 'review' | 'processing' | 'success'
@@ -452,7 +475,7 @@
         }
         currentTaskId.value = null // Stop watching this ID
       } else if (['FAILED', 'CRASHED', 'CANCELED', 'TIMED_OUT'].includes(run.status)) {
-        handleError('Task failed or was canceled.')
+        handleError(t.value('dedup_task_failed'))
         currentTaskId.value = null
       }
     },
@@ -460,7 +483,7 @@
   )
 
   function formatSource(workout: any) {
-    return getWorkoutSourceLabel(workout) || 'Unknown'
+    return getWorkoutSourceLabel(workout) || t.value('dedup_unknown')
   }
 
   function formatDurationCompact(seconds: number): string {
@@ -487,7 +510,7 @@
         // Watcher will handle the rest
       }
     } catch (err) {
-      handleError('Failed to start deduplication scan.')
+      handleError(t.value('dedup_scan_failed'))
     }
   }
 
@@ -532,7 +555,7 @@
         // Watcher will handle the rest
       }
     } catch (err) {
-      handleError('Failed to start deduplication process.')
+      handleError(t.value('dedup_start_failed'))
     }
   }
 
@@ -540,7 +563,7 @@
     state.value = 'idle' // Reset
     const toast = useToast()
     toast.add({
-      title: 'Error',
+      title: t.value('dedup_error'),
       description: msg,
       color: 'error'
     })
@@ -557,27 +580,30 @@
 
   function getDataBadges(workout: any) {
     const badges = []
-    if (workout.averageHr > 0) badges.push({ icon: 'i-heroicons-heart', label: 'Heart Rate' })
-    if (workout.averageWatts > 0) badges.push({ icon: 'i-heroicons-bolt', label: 'Power' })
+    if (workout.averageHr > 0)
+      badges.push({ icon: 'i-heroicons-heart', label: t.value('dedup_badge_hr') })
+    if (workout.averageWatts > 0)
+      badges.push({ icon: 'i-heroicons-bolt', label: t.value('dedup_badge_power') })
     if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
-    if (workout.averageCadence > 0) badges.push({ icon: 'i-ph-sneaker-move', label: 'Cadence' })
+    if (workout.averageCadence > 0)
+      badges.push({ icon: 'i-ph-sneaker-move', label: t.value('dedup_badge_cadence') })
     if (workout.streams)
       badges.push({
         icon: 'i-heroicons-chart-bar',
-        label: 'Detailed Streams',
+        label: t.value('dedup_badge_streams'),
         color: 'text-green-500'
       })
     if (workout.exercises && workout.exercises.length > 0)
       badges.push({
         icon: 'i-heroicons-clipboard-document-list',
-        label: 'Exercises',
+        label: t.value('dedup_badge_exercises'),
         color: 'text-indigo-500'
       })
     if (workout.elevationGain > 0)
       badges.push({
         icon: 'i-heroicons-arrow-trending-up',
-        label: 'Elevation',
-        color: 'text-gray-500'
+        label: t.value('dedup_badge_elevation'),
+        color: 'text-muted'
       })
     return badges
   }

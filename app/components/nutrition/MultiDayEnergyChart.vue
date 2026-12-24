@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -19,6 +20,8 @@
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import type { AthleteJourneyEvent } from '~/types/nutrition'
+
+  const { t } = useTranslate('nutrition')
 
   ChartJS.register(
     CategoryScale,
@@ -81,7 +84,7 @@
       }),
       datasets: [
         {
-          label: 'Energy availability',
+          label: t.value('chart_energy'),
           data: props.points.map((p) => p.level),
           borderColor: '#3b82f6',
           borderWidth: 2,
@@ -137,7 +140,7 @@
           }
         },
         {
-          label: 'Symptoms',
+          label: t.value('chart_symptoms'),
           data: props.points.map((p) => {
             if (!p || !chartSettings.value.showMarkers) return null
             const event = props.journeyEvents?.find((e) => {
@@ -190,7 +193,7 @@
         borderColor: 'rgba(156, 163, 175, 0.8)',
         borderWidth: 1.5,
         label: {
-          content: 'NOW',
+          content: t.value('chart_now'),
           display: true,
           position: 'start' as const,
           backgroundColor: 'rgba(0,0,0,0.5)',
@@ -297,7 +300,7 @@
               return `${p.dateKey} ${p.time}`
             },
             label: (context: any) => {
-              return `Glycogen: ${context.raw}%`
+              return t.value('chart_glycogen', { value: context.raw })
             },
             afterBody: (context: any) => {
               const p = props.points[context[0].dataIndex]
@@ -316,33 +319,35 @@
                 lines.push(
                   `${categoryIcons[event.category] || '⚠️'} ${event.category.replace(/_/g, ' ')}`
                 )
-                lines.push(`Severity: ${event.severity}/10`)
+                lines.push(t.value('chart_severity', { value: event.severity }))
                 if (event.description) lines.push(`"${event.description}"`)
                 return lines
               }
 
               const lines = []
               if (p.eventType === 'workout') {
-                lines.push(`Workout: ${p.event || 'Planned Activity'}`)
+                lines.push(
+                  t.value('chart_workout', { name: p.event || t.value('chart_planned_activity') })
+                )
               } else if (p.eventType === 'meal') {
                 const fallbackLabel =
                   p.eventProvenance === 'logged'
-                    ? 'Food Logged'
+                    ? t.value('chart_food_logged')
                     : p.eventProvenance === 'assumed'
-                      ? 'Assumed Meal'
-                      : 'Planned Meal'
-                lines.push(`Event: ${p.event || fallbackLabel}`)
-                if (p.eventCarbs) lines.push(`Carbs: ${p.eventCarbs}g`)
+                      ? t.value('chart_assumed_meal')
+                      : t.value('chart_planned_meal')
+                lines.push(t.value('chart_event', { name: p.event || fallbackLabel }))
+                if (p.eventCarbs) lines.push(t.value('chart_carbs', { grams: p.eventCarbs }))
                 // Never let an inferred meal read as something the athlete recorded.
                 if (p.eventProvenance === 'assumed') {
-                  lines.push('Assumed from your plan — not logged')
+                  lines.push(t.value('chart_assumed_note'))
                 }
               }
 
               if (p.eventFluid > 0) {
-                lines.push(`Fluid Intake: ${p.eventFluid}ml`)
+                lines.push(t.value('chart_fluid_intake', { ml: p.eventFluid }))
               } else if (p.fluidDeficit > 0) {
-                lines.push(`Fluid Debt: ${Math.round(p.fluidDeficit)}ml`)
+                lines.push(t.value('chart_fluid_debt', { ml: Math.round(p.fluidDeficit) }))
               }
 
               return lines

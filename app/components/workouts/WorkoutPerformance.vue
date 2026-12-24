@@ -1,8 +1,8 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between px-1">
-      <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-        Workout Performance
+      <h2 class="text-lg font-semibold text-highlighted">
+        {{ t('performance_title') }}
       </h2>
       <USelect v-model="period" :items="periodOptions" size="sm" class="w-32 sm:w-36" />
     </div>
@@ -15,7 +15,7 @@
       <!-- Score Cards -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
         <ScoreCard
-          title="Overall"
+          :title="t('performance_overall')"
           :score="trendsData.summary?.avgOverall"
           icon="i-heroicons-star"
           color="yellow"
@@ -33,7 +33,7 @@
           "
         />
         <ScoreCard
-          title="Technical"
+          :title="t('performance_technical')"
           :score="trendsData.summary?.avgTechnical"
           icon="i-heroicons-cog"
           color="blue"
@@ -51,7 +51,7 @@
           "
         />
         <ScoreCard
-          title="Effort"
+          :title="t('performance_effort')"
           :score="trendsData.summary?.avgEffort"
           icon="i-heroicons-fire"
           color="red"
@@ -64,7 +64,7 @@
           "
         />
         <ScoreCard
-          title="Pacing"
+          :title="t('performance_pacing')"
           :score="trendsData.summary?.avgPacing"
           icon="i-heroicons-chart-bar"
           color="green"
@@ -77,7 +77,7 @@
           "
         />
         <ScoreCard
-          title="Execution"
+          :title="t('detail_fact_execution')"
           :score="trendsData.summary?.avgExecution"
           icon="i-heroicons-check-circle"
           color="purple"
@@ -99,10 +99,8 @@
       <!-- Trend Chart and Radar Chart Side by Side -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-4">
-          <h3
-            class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-          >
-            Score Trends
+          <h3 class="text-base font-semibold text-highlighted px-1">
+            {{ t('performance_trends') }}
           </h3>
           <div class="h-[300px]">
             <TrendChart :data="trendsData.workouts" type="workout" />
@@ -110,10 +108,8 @@
         </div>
 
         <div class="lg:col-span-1 space-y-4">
-          <h3
-            class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-          >
-            Current Balance
+          <h3 class="text-base font-semibold text-highlighted px-1">
+            {{ t('performance_balance') }}
           </h3>
           <div class="h-[320px]">
             <RadarChart
@@ -134,6 +130,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     trendsData: any
     loading: boolean
@@ -152,6 +151,6 @@
     { label: '14 Days', value: 14 },
     { label: '30 Days', value: 30 },
     { label: '90 Days', value: 90 },
-    { label: 'Year to Date', value: 'YTD' }
+    { label: t.value('index_year_to_date'), value: 'YTD' }
   ]
 </script>

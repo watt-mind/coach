@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #title>
-          <span class="hidden sm:inline">{{ template?.title || 'Workout Template' }}</span>
+          <span class="hidden sm:inline">{{ template?.title || t('workout_title_fallback') }}</span>
         </template>
         <template #leading>
           <UButton
@@ -17,7 +17,7 @@
               }
             "
           >
-            Back
+            {{ t('workout_back') }}
           </UButton>
         </template>
         <template #right>
@@ -28,7 +28,7 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-pencil-square"
             @click="
               () => {
@@ -36,23 +36,24 @@
               }
             "
           >
-            Edit details
+            {{ t('workout_edit_details') }}
           </UButton>
 
           <UButton
             v-if="template"
+            :aria-label="t('workout_chat')"
             icon="i-heroicons-chat-bubble-left-right"
             color="primary"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 void chatAboutWorkout()
               }
             "
           >
-            <span class="hidden sm:inline">Chat</span>
+            <span class="hidden sm:inline">{{ t('workout_chat') }}</span>
           </UButton>
         </template>
       </UDashboardNavbar>
@@ -62,7 +63,7 @@
       <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8 pb-24">
         <!-- Loading State -->
         <div v-if="loading" class="space-y-6">
-          <UCard :ui="{ root: 'rounded-3xl shadow-none' }">
+          <UCard :ui="{ root: 'rounded-xl shadow-none' }">
             <div class="flex items-center justify-between mb-4">
               <div class="space-y-2">
                 <USkeleton class="h-8 w-64" />
@@ -73,7 +74,7 @@
               <USkeleton v-for="i in 4" :key="i" class="h-16 w-full rounded-lg" />
             </div>
           </UCard>
-          <USkeleton class="h-64 w-full rounded-3xl" />
+          <USkeleton class="h-64 w-full rounded-xl" />
         </div>
 
         <!-- Template Content -->
@@ -96,7 +97,7 @@
               size="sm"
               color="primary"
               variant="solid"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :loading="generating"
               :disabled="generating"
               @click="
@@ -105,7 +106,7 @@
                 }
               "
             >
-              {{ generating ? 'Generating...' : 'Build Structure with AI' }}
+              {{ generating ? t('workout_generating') : t('workout_build_ai') }}
             </UButton>
           </div>
         </template>
@@ -116,24 +117,24 @@
             name="i-heroicons-exclamation-circle"
             class="w-16 h-16 text-red-500 mx-auto mb-4"
           />
-          <h3 class="text-xl font-semibold mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
-                ? 'Access Denied'
+                ? t('workout_access_denied')
                 : loadError?.statusCode === 404
-                  ? 'Workout Template Not Found'
+                  ? t('workout_not_found')
                   : loadError
-                    ? 'Failed to Load Template'
-                    : 'Workout Template Not Found'
+                    ? t('workout_load_failed')
+                    : t('workout_not_found')
             }}
           </h3>
           <p class="text-muted mb-4">
             {{
               loadError?.statusCode === 403
-                ? "You don't have permission to view this workout template."
+                ? t('workout_no_permission')
                 : loadError?.statusCode === 404
-                  ? "The workout template you're looking for doesn't exist."
-                  : loadError?.message || 'Something went wrong while loading this template.'
+                  ? t('workout_missing')
+                  : loadError?.message || t('workout_load_error')
             }}
           </p>
           <div class="flex items-center justify-center gap-3">
@@ -146,7 +147,7 @@
                 }
               "
             >
-              Retry
+              {{ t('workout_retry') }}
             </UButton>
             <UButton
               color="neutral"
@@ -156,7 +157,7 @@
                   void goBack()
                 }
               "
-              >Go Back</UButton
+              >{{ t('workout_go_back') }}</UButton
             >
           </div>
         </div>
@@ -165,7 +166,7 @@
   </UDashboardPanel>
 
   <!-- Editor Modal -->
-  <UModal v-model:open="isEditorOpen" title="Edit Workout Template">
+  <UModal v-model:open="isEditorOpen" :title="t('workout_edit_modal_title')">
     <template #body>
       <div class="p-6">
         <WorkoutTemplateEditor
@@ -193,14 +194,14 @@
 
   <UModal
     v-model:open="showAdjustModal"
-    title="Adjust Workout Structure"
-    description="Tell Coach Watts how you want this structure updated."
+    :title="t('workout_adjust_title')"
+    :description="t('workout_adjust_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
-            Duration (minutes)
+          <label class="block text-sm font-medium mb-1.5 text-default">
+            {{ t('workout_duration_minutes') }}
           </label>
           <UInput
             v-model.number="adjustForm.durationMinutes"
@@ -211,21 +212,21 @@
         </div>
 
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
-            Intensity
+          <label class="block text-sm font-medium mb-1.5 text-default">
+            {{ t('workout_intensity') }}
           </label>
           <USelect v-model="adjustForm.intensity" :items="intensityOptions" class="w-full" />
         </div>
 
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
-            What should change?
+          <label class="block text-sm font-medium mb-1.5 text-default">
+            {{ t('workout_what_change') }}
           </label>
           <UTextarea
             v-model="adjustForm.feedback"
             :rows="5"
             class="w-full"
-            placeholder="Make this easier on tired legs, keep the main lifts, and shorten accessories."
+            :placeholder="t('workout_adjust_placeholder')"
           />
         </div>
       </div>
@@ -240,7 +241,7 @@
               showAdjustModal = false
             }
           "
-          >Cancel</UButton
+          >{{ t('workout_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -251,7 +252,7 @@
             }
           "
         >
-          Adjust Structure
+          {{ t('workout_adjust_button') }}
         </UButton>
       </div>
     </template>
@@ -259,6 +260,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
   import WorkoutTemplatePreview from '~/components/workouts/WorkoutTemplatePreview.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
@@ -268,6 +271,8 @@
   import SwimView from '~/components/workouts/planned/SwimView.vue'
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
+
+  const { t } = useTranslate('library')
 
   definePageMeta({
     middleware: 'auth'
@@ -280,6 +285,8 @@
   const loading = ref(true)
   const loadError = ref<{ statusCode?: number; message?: string } | null>(null)
   const template = ref<any>(null)
+  useHead({ title: () => template.value?.title || t.value('workout_meta_title') })
+
   const userFtp = ref<number | undefined>(undefined)
   const userLthr = ref<number | undefined>(undefined)
   const generating = ref(false)
@@ -293,13 +300,13 @@
     intensity: 'moderate',
     feedback: ''
   })
-  const intensityOptions = [
-    { label: 'Recovery', value: 'recovery' },
-    { label: 'Easy', value: 'easy' },
-    { label: 'Moderate', value: 'moderate' },
-    { label: 'Hard', value: 'hard' },
-    { label: 'Very Hard', value: 'very_hard' }
-  ]
+  const intensityOptions = computed(() => [
+    { label: t.value('workout_intensity_recovery'), value: 'recovery' },
+    { label: t.value('workout_intensity_easy'), value: 'easy' },
+    { label: t.value('workout_intensity_moderate'), value: 'moderate' },
+    { label: t.value('workout_intensity_hard'), value: 'hard' },
+    { label: t.value('workout_intensity_very_hard'), value: 'very_hard' }
+  ])
 
   // Technical View state
   const showViewModal = ref(false)
@@ -330,7 +337,7 @@
       const statusCode = error?.statusCode || error?.status
       loadError.value = {
         statusCode,
-        message: error?.data?.message || error?.message || 'Failed to load workout template.'
+        message: error?.data?.message || error?.message || t.value('workout_load_template_failed')
       }
       template.value = null
       console.error('Failed to fetch template', error)
@@ -384,15 +391,15 @@
         }
       )
       toast.add({
-        title: 'Generation Started',
-        description: 'AI is building the workout structure.',
+        title: t.value('workout_toast_generation_started'),
+        description: t.value('workout_toast_building'),
         color: 'success'
       })
     } catch (error: any) {
       generating.value = false
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to trigger generation',
+        title: t.value('workout_toast_generation_failed'),
+        description: error.data?.message || t.value('workout_toast_trigger_failed'),
         color: 'error'
       })
     }
@@ -422,11 +429,11 @@
             : {})
         }
       })
-      toast.add({ title: 'Structure Updated', color: 'success' })
+      toast.add({ title: t.value('workout_toast_updated'), color: 'success' })
       await fetchTemplate()
       activeStepsTab.value = 'view'
     } catch (error: any) {
-      toast.add({ title: 'Update Failed', color: 'error' })
+      toast.add({ title: t.value('workout_toast_update_failed'), color: 'error' })
     }
   }
 
@@ -468,15 +475,15 @@
       refreshRuns()
       showAdjustModal.value = false
       toast.add({
-        title: 'Adjustment Started',
-        description: 'AI is redesigning the workout structure.',
+        title: t.value('workout_toast_adjust_started'),
+        description: t.value('workout_toast_redesigning'),
         color: 'success'
       })
     } catch (error: any) {
       adjusting.value = false
       toast.add({
-        title: 'Adjustment Failed',
-        description: error.data?.message || 'Failed to submit adjustment',
+        title: t.value('workout_toast_adjust_failed'),
+        description: error.data?.message || t.value('workout_toast_submit_failed'),
         color: 'error'
       })
     }
@@ -495,8 +502,8 @@
   const structureJobStatusLabel = computed(() => {
     if (!activeStructureRun.value) return null
     return activeStructureRun.value.taskIdentifier === 'adjust-structured-workout'
-      ? 'Structure adjustment running...'
-      : 'Structure generation running...'
+      ? t.value('workout_adjusting')
+      : t.value('workout_generating_running')
   })
 
   onTaskCompleted('generate-structured-workout', async (run) => {
@@ -504,8 +511,8 @@
       await fetchTemplate()
       generating.value = false
       toast.add({
-        title: 'Structure Ready',
-        description: 'AI has finished generating the structure.',
+        title: t.value('workout_toast_ready'),
+        description: t.value('workout_toast_ready_desc'),
         color: 'success'
       })
     }
@@ -516,8 +523,8 @@
       await fetchTemplate()
       adjusting.value = false
       toast.add({
-        title: 'Structure Updated',
-        description: 'AI has finished adjusting the structure.',
+        title: t.value('workout_toast_updated'),
+        description: t.value('workout_toast_adjusted_desc'),
         color: 'success'
       })
     }
@@ -528,8 +535,8 @@
       return
     generating.value = false
     toast.add({
-      title: 'Generation Failed',
-      description: run.error?.message || 'Failed to generate workout structure',
+      title: t.value('workout_toast_generation_failed'),
+      description: run.error?.message || t.value('workout_toast_generate_failed_desc'),
       color: 'error'
     })
   })
@@ -539,8 +546,8 @@
       return
     adjusting.value = false
     toast.add({
-      title: 'Adjustment Failed',
-      description: run.error?.message || 'Failed to adjust workout structure',
+      title: t.value('workout_toast_adjust_failed'),
+      description: run.error?.message || t.value('workout_toast_adjust_failed_desc'),
       color: 'error'
     })
   })

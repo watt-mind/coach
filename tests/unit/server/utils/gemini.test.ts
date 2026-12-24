@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
+  generateCoachAnalysis,
+  generateStructuredAnalysis,
   buildWorkoutSummary,
   buildConciseWorkoutSummary,
   loadFlatFileMock,
@@ -8,6 +10,28 @@ import {
   GEMINI_CONNECT_TIMEOUT_MS,
   GEMINI_REQUEST_TIMEOUT_MS
 } from '../../../../server/utils/gemini'
+import { executeRegisteredTask, registerTaskHandler } from '../../../../server/utils/task-registry'
+
+const { generateText, generateObject, logUsage } = vi.hoisted(() => ({
+  generateText: vi.fn(),
+  generateObject: vi.fn(),
+  logUsage: vi.fn()
+}))
+vi.mock('ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('ai')>()),
+  generateText,
+  generateObject
+}))
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: { llmUsage: { create: logUsage } }
+}))
+vi.mock('../../../../server/utils/ai-operation-settings', () => ({
+  getLlmOperationSettings: async () => ({
+    modelId: 'gemini-test',
+    thinkingLevel: 'low',
+    thinkingBudget: 0
+  })
+}))
 
 describe('Gemini Utility & Prompt Formatters', () => {
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
@@ -242,6 +266,18 @@ describe('classifyGeminiError (CW-328)', () => {
       transient: false
     },
     {
+      label: 'blocked prompt reported as an empty answer',
+      error: err(
+        'AI_NoObjectGeneratedError',
+        'No object generated: could not parse the response.',
+        {
+          finishReason: 'content-filter'
+        }
+      ),
+      expected: 'content_filter',
+      transient: false
+    },
+    {
       label: 'unrecognised failure',
       error: err('Error', 'something odd happened'),
       expected: 'api_error',
@@ -345,5 +381,88 @@ describe('Gemini call policy (CW-328)', () => {
 
     expect(call).toContain('GEMINI_MAX_RETRIES')
     expect(call).toContain('GEMINI_REQUEST_TIMEOUT_MS')
+  })
+})
+
+describe.each([
+  [
+    'generateCoachAnalysis',
+    generateText,
+    (tracking?: any) => generateCoachAnalysis('Prompt', 'flash', tracking)
+  ],
+  [
+    'generateStructuredAnalysis',
+    generateObject,
+    (tracking?: any) => generateStructuredAnalysis('Prompt', {}, 'flash', tracking)
+  ]
+])('%s inside a background task', (name, provider, generate) => {
+  const answer = { text: 'answer', object: { answer: true }, usage: {} }
+  const saveResult = vi.fn()
+  const taskId = `test-${name}`
+  registerTaskHandler(taskId, async () => {
+    saveResult(await generate({ operation: 'test' }))
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    logUsage.mockResolvedValue({ id: 'usage-1' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it('returns the answer when the task is within its deadline', async () => {
+    provider.mockResolvedValue(answer)
+
+    await executeRegisteredTask(taskId, {}, { signal: new AbortController().signal })
+
+    expect(saveResult).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the deadline to the provider and discards an answer that comes later', async () => {
+    let answerLate = (_answer: any) => {}
+    provider.mockReturnValue(new Promise((resolve) => (answerLate = resolve)))
+    const controller = new AbortController()
+
+    const run = executeRegisteredTask(taskId, {}, { signal: controller.signal })
+    await vi.waitFor(() => expect(provider).toHaveBeenCalled())
+    const { abortSignal } = provider.mock.calls[0]![0]
+    expect(abortSignal.aborted).toBe(false)
+
+    controller.abort(new DOMException('Too late', 'TimeoutError'))
+    expect(abortSignal.aborted).toBe(true)
+    answerLate(answer)
+
+    await expect(run).rejects.toThrow('Too late')
+    expect(saveResult).not.toHaveBeenCalled()
+    expect(logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ success: false, errorType: 'timeout' })
+      })
+    )
+  })
+
+  it('does not call the provider when the deadline passed before the call', async () => {
+    const controller = new AbortController()
+    registerTaskHandler(`${taskId}-expired`, async () => {
+      controller.abort(new Error('Too late'))
+      saveResult(await generate())
+    })
+
+    await expect(
+      executeRegisteredTask(`${taskId}-expired`, {}, { signal: controller.signal })
+    ).rejects.toThrow('Too late')
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('keeps its own time limit without a task', async () => {
+    provider.mockResolvedValue(answer)
+
+    await generate({ operation: 'test', timeoutMs: 10 })
+
+    const { abortSignal, timeout } = provider.mock.calls[0]![0]
+    if (timeout) {
+      expect({ abortSignal, timeout }).toEqual({ abortSignal: undefined, timeout: { totalMs: 10 } })
+    } else {
+      await vi.waitFor(() => expect(abortSignal.aborted).toBe(true))
+    }
   })
 })

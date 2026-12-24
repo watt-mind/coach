@@ -16,13 +16,20 @@ defineRouteMeta({
       'Creates a coach-generated athlete invite. If an email is provided, the join link is emailed to the athlete; otherwise a shareable public invite link is created.',
     responses: {
       201: { description: 'Created' },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Athlete invites cannot be created while acting as an athlete'
+    })
+  }
   const body = await readValidatedBody(event, createInviteSchema.parse)
   const invite = await coachingRepository.createAthleteInviteForCoach(user.id, body.email)
 

@@ -158,7 +158,7 @@ describe('Nutrition Timezone Handling', () => {
       }
     ] as any)
 
-    const tools = nutritionTools(userId, timezone)
+    const tools = nutritionTools(userId, timezone, {} as any)
     const result = await (tools.get_nutrition_log.execute as any)({
       start_date: '2026-01-29',
       end_date: '2026-01-29'

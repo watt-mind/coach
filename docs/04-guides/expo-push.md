@@ -22,13 +22,16 @@ sends.
 
 1. Honor per-user preference gates (`isMobilePushTypeEnabled`).
 2. Load all registered device tokens for the user.
-3. POST a batch to Expo’s push API (with optional access-token header).
+3. POST the messages to Expo’s push API (with optional access-token header), in
+   batches of 100, which is Expo’s limit per request. A failed batch is logged and
+   the other batches are still sent.
 4. Parse per-device tickets:
    - `DeviceNotRegistered` → prune the token from `MobilePushDevice`.
    - Any other ticket error → structured `console.warn` with `userId`,
      `type`, `deviceId`, token suffix, Expo `error` code, and message.
 5. Emit a structured `send_completed` info log with
-   `deviceCount` / `ok` / `ticketErrors` / `pruned` / `receiptIdCount`.
+   `deviceCount` / `ok` / `ticketErrors` / `pruned` / `receiptIdCount` /
+   `failedBatches`.
 
 Domain callers keep best-effort semantics unless product later requires hard
 failure.
@@ -49,7 +52,7 @@ Expo push is two-phase:
 - Companion push volume is still low; ticket-level observability covers the
   failures we can act on immediately.
 - Receipt polling needs durable storage of ticket IDs, a delayed job
-  (Trigger.dev task or cron), and prune/metrics wiring — outside the current
+  (background task or cron), and prune/metrics wiring — outside the current
   reliability scope and would expand owned surface into `trigger/`.
 - Successful tickets already expose `id`; we count them as `receiptIdCount` in
   the completion log so a future worker can be scoped without changing the
@@ -64,7 +67,7 @@ Revisit when any of these are true:
 - Expo rate limits or `InvalidCredentials` appear in ticket-error logs.
 
 **Recommended future shape:** persist ticket IDs (or enqueue them) from
-`sendExpoPushToUser`, then a Trigger.dev task polls
+`sendExpoPushToUser`, then a background task polls
 `https://exp.host/--/api/v2/push/getReceipts` after ~15 minutes, prunes
 `DeviceNotRegistered`, and emits delivery metrics.
 

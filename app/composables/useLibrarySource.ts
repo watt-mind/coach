@@ -1,3 +1,4 @@
+import { useTranslate } from '@tolgee/vue'
 import { useStorage } from '@vueuse/core'
 import { useCoachingStore } from '~/stores/coaching'
 
@@ -7,10 +8,11 @@ export function useLibrarySource(
   storageKey = 'default',
   options?: {
     includeAll?: boolean
-    itemLabel?: string // e.g. "workouts" or "plans"
+    itemLabel?: 'workouts' | 'plans' | 'exercises'
   }
 ) {
   const coachingStore = useCoachingStore()
+  const { t } = useTranslate('library')
   const includeAll = options?.includeAll !== false
   const itemLabel = options?.itemLabel || 'library'
 
@@ -27,13 +29,13 @@ export function useLibrarySource(
 
   const optionsList = computed(() => {
     if (!coachingStore.isCoachingMode) {
-      return [{ label: `My ${itemLabel}`, value: 'athlete' as const }]
+      return [{ label: t.value(`source_my_${itemLabel}`), value: 'athlete' as const }]
     }
 
     return [
-      { label: `Coach ${itemLabel}`, value: 'coach' as const },
-      { label: `Athlete ${itemLabel}`, value: 'athlete' as const },
-      ...(includeAll ? [{ label: 'Both', value: 'all' as const }] : [])
+      { label: t.value(`source_coach_${itemLabel}`), value: 'coach' as const },
+      { label: t.value(`source_athlete_${itemLabel}`), value: 'athlete' as const },
+      ...(includeAll ? [{ label: t.value('source_both'), value: 'all' as const }] : [])
     ]
   })
 

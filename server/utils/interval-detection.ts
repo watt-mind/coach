@@ -1,4 +1,5 @@
 import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from './zones'
+import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -28,14 +29,20 @@ export interface Interval {
   ambiguity_note?: string
 }
 
+export interface PlannedStepTarget {
+  value?: number
+  range?: { start: number; end: number }
+  units?: string
+}
+
 export interface PlannedStep {
   name?: string
   durationSeconds?: number
   duration?: number
   type?: string
-  power?: { value?: number; range?: { start: number; end: number } }
-  heartRate?: { value?: number; range?: { start: number; end: number } }
-  pace?: { value?: number; range?: { start: number; end: number } }
+  power?: PlannedStepTarget
+  heartRate?: PlannedStepTarget
+  pace?: PlannedStepTarget
   cadence?: number
   ramp?: boolean
 }
@@ -55,6 +62,15 @@ export interface ProviderIntervalSummary {
   intensity?: number | null
   avgPower?: number | null
   avgSpeed?: number | null
+}
+
+/**
+ * Last sample of an Intervals.icu lap. Their `end_index` is exclusive (see
+ * "Server side data model for scripts" on the Intervals.icu forum), ours is not.
+ */
+export function toInclusiveProviderEndIndex<T>(startIndex: unknown, endIndex: T): T | number {
+  if (typeof startIndex !== 'number' || typeof endIndex !== 'number') return endIndex
+  return Math.max(startIndex, endIndex - 1)
 }
 
 const PROVIDER_RECOVERY_TOKENS = [
@@ -259,9 +275,9 @@ export interface HrZoneRefs {
  * - **Disjoint and contiguous.** Consecutive segments never share a sample:
  *   `next.start_index === prev.end_index + 1`. No sample is counted twice and
  *   none is dropped.
- * - This is the same convention providers use for synced laps
- *   (Intervals.icu `icu_intervals[].start_index`/`end_index`), and both sources
- *   are normalised through one code path downstream, so they must agree.
+ * - Intervals.icu laps do NOT use it: `icu_intervals[].end_index` is the first
+ *   sample after the lap. Convert it with `toInclusiveProviderEndIndex` where laps
+ *   are read, because everything downstream expects the convention above.
  * - `start_time`/`end_time` are the timestamps of those two samples and
  *   `duration` is the elapsed span between them. At 1 Hz a K-sample block is
  *   therefore `K - 1` seconds long — the same arithmetic the whole-session
@@ -412,6 +428,20 @@ export function detectIntervals(
     if (current) merged.push(current)
   }
 
+  // A wide smoothing window supplied by the caller blurs the edges
+  if (smoothedValues) {
+    for (const [index, candidate] of merged.entries()) {
+      const previousEnd = merged[index - 1]?.end ?? -1
+      const nextStart = merged[index + 1]?.start ?? values.length
+      candidate.start = refineStepEdge(values, candidate.start, previousEnd + 1, candidate.end)
+      candidate.end = refineStepEdge(values, candidate.end + 1, candidate.start, nextStart - 1) - 1
+    }
+  }
+
+  if (threshold && metricType !== 'heartrate') {
+    addShortEffortSeries(merged, times, values, threshold, workThreshold)
+  }
+
   // Third pass: Classify and calculate stats
   // Identify warmup (first segment before first work interval)
   // Identify cooldown (segment after last work interval)
@@ -555,12 +585,142 @@ export function detectIntervals(
   return intervals
 }
 
+/** Length limits of the efforts that are only an interval as part of a series. */
+const SHORT_EFFORT_MIN_SEC = 15
+const SHORT_EFFORT_MAX_SEC = 30
+/** Average of such an effort, as a fraction of threshold. */
+const SHORT_EFFORT_MIN_FACTOR = 1.2
+/** Efforts in a row that make a series. Races and hilly rides rarely repeat so evenly. */
+const SHORT_SERIES_MIN_COUNT = 6
+/** Longest time between the starts of two efforts. */
+const SHORT_SERIES_MAX_PERIOD_SEC = 300
+/** How much lengths and start-to-start times may differ from the median of the series. */
+const SHORT_SERIES_TOLERANCE = 0.15
+const SHORT_SERIES_MIN_TOLERANCE_SEC = 3
+/** Up to this length the efforts cannot be a slightly short recording of 30 s reps. */
+const SHORT_SERIES_CLEARLY_SHORT_SEC = 25
+/** Runs above threshold shorter than this are noise. */
+const EFFORT_MIN_SEC = 5
+/** Slower recordings cannot show efforts this short. */
+const SHORT_EFFORT_MAX_SAMPLE_SEC = 2
+
+function medianOfNumbers(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)] ?? 0
+}
+
+/**
+ * Add evenly repeated efforts of 15 to 29 s well above threshold to the work intervals in
+ * `merged` (CW-1184). They are too short for the detection above, which has to ignore
+ * single surges such as a sprint away from a traffic light.
+ *
+ * Intervals that are already in the list never change. A series that shares its time with
+ * them is left out, unless they are efforts of that same series.
+ */
+function addShortEffortSeries(
+  merged: { start: number; end: number }[],
+  times: number[],
+  values: number[],
+  threshold: number,
+  recoveryLimit: number
+) {
+  const spacing = medianOfNumbers(
+    times.slice(1).map((time, index) => time - (times[index] ?? time))
+  )
+  if (!(spacing > 0) || spacing > SHORT_EFFORT_MAX_SAMPLE_SEC) return
+
+  const mean = (from: number, to: number) => computeSegmentAverage(values, from, to) ?? 0
+  const smoothed = smoothData(values, 5)
+  const isAbove = (index: number) => (values[index] ?? 0) >= threshold
+
+  const efforts: { start: number; end: number; startTime: number; seconds: number }[] = []
+  for (let index = 0; index < smoothed.length; index++) {
+    if (smoothed[index]! < threshold) continue
+    let start = index
+    while (index + 1 < smoothed.length && smoothed[index + 1]! >= threshold) index++
+    let end = index
+    // The light smoothing moves the edges by a sample or two
+    while (start < end && !isAbove(start)) start++
+    while (end > start && !isAbove(end)) end--
+    while (start > 0 && isAbove(start - 1)) start--
+    while (end + 1 < values.length && isAbove(end + 1)) end++
+    index = Math.max(index, end)
+
+    const seconds = times[end]! - times[start]! + spacing
+    if (seconds >= EFFORT_MIN_SEC) efforts.push({ start, end, startTime: times[start]!, seconds })
+  }
+
+  type Effort = (typeof efforts)[number]
+  const isShortEffort = ({ start, end, seconds }: Effort) =>
+    seconds >= SHORT_EFFORT_MIN_SEC &&
+    seconds < SHORT_EFFORT_MAX_SEC &&
+    mean(start, end) >= threshold * SHORT_EFFORT_MIN_FACTOR
+  const isEven = (numbers: number[]) => {
+    const median = medianOfNumbers(numbers)
+    const tolerance = Math.max(SHORT_SERIES_MIN_TOLERANCE_SEC, median * SHORT_SERIES_TOLERANCE)
+    return numbers.every((number) => Math.abs(number - median) <= tolerance)
+  }
+  const isSeries = (series: Effort[]) => {
+    const last = series[series.length - 1]!
+    const previous = series[series.length - 2]
+    if (!isShortEffort(last)) return false
+    if (!previous) return true
+    const periods = series.slice(1).map((effort, i) => effort.startTime - series[i]!.startTime)
+    return (
+      periods[periods.length - 1]! <= SHORT_SERIES_MAX_PERIOD_SEC &&
+      mean(previous.end + 1, last.start - 1) < recoveryLimit &&
+      isEven(periods) &&
+      isEven(series.map((effort) => effort.seconds))
+    )
+  }
+
+  const found: { start: number; end: number }[] = []
+  const addSeries = (series: Effort[]) => {
+    if (series.length < SHORT_SERIES_MIN_COUNT) return
+    const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+      a.start <= b.end && b.start <= a.end
+    const span = { start: series[0]!.start, end: series[series.length - 1]!.end }
+    const known = merged.filter((interval) => overlaps(interval, span))
+    const isClearlyShort =
+      medianOfNumbers(series.map((effort) => effort.seconds)) <= SHORT_SERIES_CLEARLY_SHORT_SEC
+    const areOwnEfforts = known.every(
+      (interval) => series.filter((effort) => overlaps(interval, effort)).length === 1
+    )
+    if (known.length > 0 && !(isClearlyShort && areOwnEfforts)) return
+    for (const effort of series) {
+      if (known.some((interval) => overlaps(interval, effort))) continue
+      found.push({ start: effort.start, end: effort.end })
+    }
+  }
+
+  let series: Effort[] = []
+  for (const effort of efforts) {
+    if (isSeries([...series, effort])) {
+      series.push(effort)
+      continue
+    }
+    addSeries(series)
+    // The last effort can open the next series, for example after a longer break
+    const last = series[series.length - 1]
+    if (series.length < SHORT_SERIES_MIN_COUNT && last && isSeries([last, effort])) {
+      series = [last, effort]
+    } else series = isSeries([effort]) ? [effort] : []
+  }
+  addSeries(series)
+
+  merged.push(...found)
+  merged.sort((a, b) => a.start - b.start)
+}
+
 type NormalizedPlannedDetectionStep = {
   id: string
   name?: string
   durationSeconds: number
   type: Interval['type']
+  /** Paces given as time per distance are converted to m/s, so higher is always harder. */
   metricTarget: number | null
+  /** Unit of `metricTarget`, empty when the plan does not say. */
+  metricUnits: string
   cadence: number | null
   ramp: boolean
 }
@@ -648,6 +808,137 @@ export function normalizePlannedStepType(
   return targetSaysWork ? 'WORK' : 'RECOVERY'
 }
 
+/** How far below a harder step a target has to be, as a fraction of threshold, to be easy. */
+const EASY_STEP_MIN_GAP = 0.15
+/** Easy steps up to this long are recovery, longer ones can be an endurance block. */
+const EASY_STEP_SHORT_SEC = 180
+/** After an effort a step up to this long is recovery too, if it is far easier. */
+const LONG_RECOVERY_MAX_SEC = 300
+const LONG_RECOVERY_MIN_GAP = 0.25
+/** Heart rate and pace differ less between effort and recovery than power does. */
+const LONG_RECOVERY_MIN_GAP_HR_PACE = 0.2
+/** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
+const EASY_STEP_ZONE_1_FACTOR = 0.55
+/** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
+const EASY_STEP_ZONE_1_RPE_FACTOR = 0.3
+/** Longest step next to the first or last effort that is a warm-up or cool-down, not a ride. */
+const EASY_STEP_EDGE_MAX_SEC = 1200
+
+export type PlannedStepContextEvidence = PlannedStepTypeEvidence & {
+  /** 0 or empty for untimed steps. */
+  durationSeconds?: number | null
+  /** The metric `intensityFactor` comes from. */
+  metric?: 'power' | 'heartRate' | 'pace' | 'rpe' | null
+  ramp?: boolean
+}
+
+/**
+ * Types of all steps of a plan, in the order they are performed (CW-1182).
+ *
+ * Applies `normalizePlannedStepType` to each step, and then reads the ones without
+ * a recovery label against their neighbours: plans often type the easy part of a
+ * repeat `Active`. Such a step is recovery when its target is clearly below a
+ * work-intensity step (`PLANNED_WORK_INTENSITY_FACTOR` or more) on both sides, or
+ * directly next to one at the start or end of the efforts.
+ *
+ * Everything else stays work: steps without a target, ramps, longer endurance
+ * blocks between intervals, and all steps of a session without a harder one.
+ */
+export function resolvePlannedStepTypes(
+  steps: PlannedStepContextEvidence[]
+): Array<Interval['type'] | undefined> {
+  const types = steps.map((step) => normalizePlannedStepType(step))
+  const factors = steps.map((step) =>
+    typeof step.intensityFactor === 'number' && Number.isFinite(step.intensityFactor)
+      ? step.intensityFactor
+      : null
+  )
+  const isWork = (index: number) => (types[index] ?? 'WORK') === 'WORK'
+  const hardLevels = factors.map((factor, index) =>
+    factor !== null && factor >= PLANNED_WORK_INTENSITY_FACTOR && isWork(index) ? factor : 0
+  )
+
+  let hardest = 0
+  const hardestBefore = hardLevels.map((level) => {
+    const before = hardest
+    hardest = Math.max(hardest, level)
+    return before
+  })
+  hardest = 0
+  const hardestAfter = [...hardLevels]
+    .reverse()
+    .map((level) => {
+      const after = hardest
+      hardest = Math.max(hardest, level)
+      return after
+    })
+    .reverse()
+
+  const isEasyNextTo = (index: number, level: number, minGap = EASY_STEP_MIN_GAP) => {
+    const factor = factors[index]
+    return (
+      typeof factor === 'number' &&
+      factor < PLANNED_WORK_INTENSITY_FACTOR &&
+      level - factor >= minGap - 1e-9
+    )
+  }
+  const isCandidate = (index: number, maxZone1Seconds: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    if (!isWork(index) || ramp) return false
+    const seconds = Number(durationSeconds) || 0
+    if (seconds <= EASY_STEP_SHORT_SEC) return true
+    const limit = metric === 'rpe' ? EASY_STEP_ZONE_1_RPE_FACTOR : EASY_STEP_ZONE_1_FACTOR
+    return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
+  }
+
+  const isLongRecovery = (index: number, level: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    const minGap =
+      metric === 'heartRate' || metric === 'pace'
+        ? LONG_RECOVERY_MIN_GAP_HR_PACE
+        : LONG_RECOVERY_MIN_GAP
+    return (
+      isWork(index) &&
+      !ramp &&
+      Number(durationSeconds) <= LONG_RECOVERY_MAX_SEC &&
+      isEasyNextTo(index, level, minGap)
+    )
+  }
+
+  const isBetween = steps.map((_, index) => {
+    const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
+    return (
+      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) || isLongRecovery(index, level)
+    )
+  })
+  isBetween.forEach((between, index) => {
+    if (between) types[index] = 'RECOVERY'
+  })
+
+  // Before the first and after the last effort only an unbroken run of easy steps counts
+  const markEdge = (indexes: number[], isAfterEfforts: boolean) => {
+    let level = 0
+    for (const index of indexes) {
+      if (hardLevels[index]) level = hardLevels[index]!
+      else if (types[index] === 'RECOVERY') continue
+      else if (
+        (isEasyNextTo(index, level) && isCandidate(index, EASY_STEP_EDGE_MAX_SEC)) ||
+        (isAfterEfforts && isLongRecovery(index, level))
+      ) {
+        types[index] = 'RECOVERY'
+      } else level = 0
+    }
+  }
+  const indexes = steps.map((_, index) => index)
+  markEdge(
+    indexes.filter((index) => !hardestAfter[index]),
+    true
+  )
+  markEdge(indexes.filter((index) => !hardestBefore[index]).reverse(), false)
+
+  return types
+}
+
 function getTargetMidpoint(
   target: PlannedStep['power'] | PlannedStep['heartRate'] | PlannedStep['pace']
 ) {
@@ -666,38 +957,52 @@ function getTargetMidpoint(
   return null
 }
 
+const PACE_DISTANCE_METERS: Record<string, number> = {
+  km: 1000,
+  mi: 1609.344,
+  mile: 1609.344,
+  '100m': 100,
+  '100y': 91.44,
+  '100yd': 91.44
+}
+
+/** Converter to m/s for a unit of time per distance (`/km`, `min/mi`, `s/km`), else null. */
+function getPaceConverter(units: string): ((value: number) => number) | null {
+  const [time = '', distance = ''] = units.split('/')
+  const meters = PACE_DISTANCE_METERS[distance]
+  if (!meters || !/^(|min|mins|minutes|s|sec|secs|seconds)$/.test(time)) return null
+  // A plain `/km` is in minutes, but some plans store seconds (see `paceValueToMps`)
+  const inSeconds = (value: number) => time.startsWith('s') || (!time && value > 40)
+  return (value) => meters / (inSeconds(value) ? value : value * 60)
+}
+
 function getPlannedTargetForMetric(
   step: PlannedStep,
   metricType: 'power' | 'heartrate' | 'pace'
-): number | null {
-  if (metricType === 'power') return getTargetMidpoint(step.power)
-  if (metricType === 'heartrate') return getTargetMidpoint(step.heartRate)
-  return getTargetMidpoint(step.pace)
+): { value: number | null; units: string } {
+  const target =
+    metricType === 'power' ? step.power : metricType === 'heartrate' ? step.heartRate : step.pace
+  const units = String(target?.units || '')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+  const toMps = metricType === 'pace' ? getPaceConverter(units) : null
+  if (!target || !toMps) return { value: getTargetMidpoint(target), units }
+
+  const { value, range } = target
+  const speed = getTargetMidpoint({
+    value: typeof value === 'number' ? toMps(value) : undefined,
+    range: range && { start: toMps(range.start), end: toMps(range.end) }
+  })
+  return { value: speed, units: 'm/s' }
 }
 
 function flattenPlannedStepsForDetection(
   steps: PlannedStep[] | undefined,
-  metricType: 'power' | 'heartrate' | 'pace',
-  path = 'step'
+  metricType: 'power' | 'heartrate' | 'pace'
 ): NormalizedPlannedDetectionStep[] {
   const flattened: NormalizedPlannedDetectionStep[] = []
-  for (let index = 0; index < (steps || []).length; index++) {
-    const step = steps?.[index]
-    if (!step || typeof step !== 'object') continue
+  for (const { step, path } of listExecutablePlannedSteps(steps)) {
     const durationSeconds = Number(step.durationSeconds || step.duration || 0)
-    if (Array.isArray((step as any).steps) && (step as any).steps.length > 0) {
-      const reps = Math.max(1, Math.trunc(Number((step as any).reps || 1)) || 1)
-      for (let rep = 0; rep < reps; rep++) {
-        flattened.push(
-          ...flattenPlannedStepsForDetection(
-            (step as any).steps,
-            metricType,
-            `${path}-${index}-${rep}`
-          )
-        )
-      }
-      continue
-    }
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) continue
     // The free-text name is offered ONLY when the step carries no type at all.
     //
@@ -716,15 +1021,17 @@ function flattenPlannedStepsForDetection(
         type: step.type,
         name: step.type ? undefined : step.name
       }) ?? 'WORK'
+    const target = getPlannedTargetForMetric(step, metricType)
     flattened.push({
-      id: `${path}-${index}`,
+      id: `step-${path}`,
       name: step.name,
       durationSeconds,
       type: resolvedType,
-      metricTarget: getPlannedTargetForMetric(step, metricType),
+      metricTarget: target.value,
+      metricUnits: target.units,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
-      ramp: Boolean((step as any).ramp || resolvedType === 'COOLDOWN')
+      ramp: Boolean(step.ramp || resolvedType === 'COOLDOWN')
     })
   }
   return flattened
@@ -885,6 +1192,278 @@ function scoreBoundaryCandidate(params: {
   return { score, ambiguityNote }
 }
 
+/** How far, in samples, a detected edge may move to reach the actual step. */
+const EDGE_SEARCH_SAMPLES = 15
+/** Samples averaged on each side of a possible edge. */
+const EDGE_CONTRAST_SAMPLES = 10
+/** Smaller changes than this share of the higher side are noise, not a step. */
+const EDGE_MIN_CONTRAST = 0.15
+
+/**
+ * Move an edge found on a smoothed signal to the sharpest nearby change in the
+ * recorded values. `edge` is the first sample of the later segment, and the result
+ * is too. `first` and `last` are the outer samples of the two segments it separates.
+ *
+ * A clean step is found exactly. The edge stays where it was when there is no clear
+ * step, for example inside a ramp or between two steps with the same target.
+ */
+function refineStepEdge(values: number[], edge: number, first: number, last: number): number {
+  const mean = (from: number, to: number) => {
+    let sum = 0
+    for (let i = from; i <= to; i++) sum += values[i] || 0
+    return sum / (to - from + 1)
+  }
+  const contrastAt = (index: number) => {
+    const before = mean(index - EDGE_CONTRAST_SAMPLES, index - 1)
+    const after = mean(index, index + EDGE_CONTRAST_SAMPLES - 1)
+    return { delta: after - before, level: Math.max(before, after) }
+  }
+
+  const from = Math.max(edge - EDGE_SEARCH_SAMPLES, first + EDGE_CONTRAST_SAMPLES)
+  const to = Math.min(edge + EDGE_SEARCH_SAMPLES, last - EDGE_CONTRAST_SAMPLES + 1)
+  if (from > edge || to < edge) return edge
+
+  const wide = EDGE_SEARCH_SAMPLES + EDGE_CONTRAST_SAMPLES
+  const direction = Math.sign(
+    mean(edge, Math.min(last, edge + wide)) - mean(Math.max(first, edge - wide), edge - 1)
+  )
+
+  let best = edge
+  let bestDelta = 0
+  for (let index = from; index <= to; index++) {
+    const { delta, level } = contrastAt(index)
+    const directed = delta * direction
+    if (directed < level * EDGE_MIN_CONTRAST) continue
+    const isCloser = Math.abs(index - edge) < Math.abs(best - edge)
+    if (directed > bestDelta || (directed === bestDelta && isCloser)) {
+      best = index
+      bestDelta = directed
+    }
+  }
+  return best
+}
+
+/** Longest part of each step, in samples, used to judge the noise around a planned edge. */
+const PLANNED_EDGE_NOISE_SAMPLES = 120
+/** Smaller steps than this many standard deviations of the noise cannot be placed exactly. */
+const PLANNED_EDGE_MIN_STEP = 1.5
+/** How much better, in units of the noise variance, a place must fit than the planned one. */
+const PLANNED_EDGE_MIN_GAIN = 8
+
+/**
+ * Like `refineStepEdge`, for an edge with a planned place. The plan is usually right, so
+ * noise must not move an edge away from it: another place is used only when it explains
+ * the recorded values clearly better than the planned one would by chance.
+ *
+ * `edge` is the edge found so far and `plannedEdge` the one the plan expects, both as the
+ * first sample of the later step. The result is that too. `first` and `last` are the outer
+ * samples of the two steps.
+ *
+ * Each place splits the same window in two parts with their own mean, and is rated by the
+ * squared error that leaves. Power noise lasts for several samples, which makes chance
+ * improvements larger, so the noise variance is raised to match.
+ */
+function refinePlannedEdge(
+  values: number[],
+  edge: number,
+  plannedEdge: number,
+  first: number,
+  last: number
+): number {
+  const wide = EDGE_SEARCH_SAMPLES + EDGE_CONTRAST_SAMPLES
+  const start = Math.max(first, edge - wide)
+  const end = Math.min(last, edge + wide - 1)
+  const from = Math.max(edge - EDGE_SEARCH_SAMPLES, start + EDGE_CONTRAST_SAMPLES)
+  const to = Math.min(edge + EDGE_SEARCH_SAMPLES, end - EDGE_CONTRAST_SAMPLES + 1)
+  if (from > edge || to < edge) return edge
+
+  /** Means on both sides of `index`, and the squared error they leave. */
+  const split = (index: number, low: number, high: number) => {
+    const part = (a: number, b: number) => {
+      let sum = 0
+      let squares = 0
+      for (let i = a; i <= b; i++) {
+        const value = values[i] || 0
+        sum += value
+        squares += value * value
+      }
+      return { mean: sum / (b - a + 1), error: squares - (sum * sum) / (b - a + 1) }
+    }
+    const before = part(low, index - 1)
+    const after = part(index, high)
+    return { before: before.mean, after: after.mean, error: before.error + after.error }
+  }
+
+  let best = edge
+  let bestError = Infinity
+  for (let index = from; index <= to; index++) {
+    const { error } = split(index, start, end)
+    if (error < bestError) {
+      best = index
+      bestError = error
+    }
+  }
+
+  const nearby = split(best, start, end)
+  const minStep = Math.max(nearby.before, nearby.after) * EDGE_MIN_CONTRAST
+  if (Math.abs(nearby.after - nearby.before) < minStep) return edge
+
+  const low = Math.max(first, best - PLANNED_EDGE_NOISE_SAMPLES)
+  const high = Math.min(last, best + PLANNED_EDGE_NOISE_SAMPLES - 1)
+  const { before, after, error } = split(best, low, high)
+  const variance = error / (high - low + 1)
+  if (Math.abs(after - before) < Math.sqrt(variance) * PLANNED_EDGE_MIN_STEP) return edge
+
+  let products = 0
+  for (let i = low + 1; i <= high; i++) {
+    const residual = (values[i] || 0) - (i < best ? before : after)
+    products += residual * ((values[i - 1] || 0) - (i - 1 < best ? before : after))
+  }
+  const correlation = error > 0 ? Math.min(0.9, Math.max(0, products / error)) : 0
+  const noise = (variance * (1 + correlation)) / (1 - correlation)
+
+  const reference = plannedEdge >= from && plannedEdge <= to ? plannedEdge : edge
+  const gain = split(reference, start, end).error - bestError
+  return gain > noise * PLANNED_EDGE_MIN_GAIN ? best : reference
+}
+
+/** Seconds between the start offsets tried for a plan. */
+const PLAN_OFFSET_STEP_SEC = 5
+/** Longest extra time before the first planned change that is looked for. */
+const PLAN_MAX_OFFSET_SEC = 1800
+/** How much better (in correlation) a shifted plan must fit than a stretched one. */
+const PLAN_FIT_MARGIN = 0.1
+
+/**
+ * How hard each planned step is compared with the others: its target, or only work
+ * against not work when the targets cannot be compared with each other.
+ */
+function resolvePlannedLevels(steps: NormalizedPlannedDetectionStep[]): number[] {
+  const targets = steps.map((step) => step.metricTarget ?? 0)
+  const isWork = steps.map((step) => step.type === 'WORK')
+  const workLevels = isWork.map((work) => (work ? 1 : 0))
+
+  const lowest = Math.min(...targets)
+  if (!(lowest > 0)) return workLevels
+  // Mixed units, such as a ratio next to watts or m/s, also when they are not named
+  if (steps.some((step) => step.metricUnits !== steps[0]!.metricUnits)) return workLevels
+  if (Math.max(...targets) / lowest >= 20) return workLevels
+
+  // Work below the other steps means a pace whose unit is missing: higher is slower
+  const average = (work: boolean) => {
+    const group = targets.filter((_, index) => isWork[index] === work)
+    return group.reduce((sum, target) => sum + target, 0) / group.length
+  }
+  return average(true) <= average(false) ? workLevels : targets
+}
+
+/**
+ * Expected end time of each planned step on the recorded clock.
+ *
+ * Stretching the plan over the whole recording is right only when every step was
+ * longer or shorter by the same share. A longer warmup or cooldown is far more
+ * common, and stretching then moves every boundary by minutes, more than the later
+ * boundary search can repair. So the plan is also tried at its own length, with the
+ * first and last steps taking up the difference, and that is used when it clearly
+ * fits the recorded values better.
+ *
+ * The result is shorter than the plan when the recording stops before the last steps.
+ */
+function resolvePlannedStepEndTimes(
+  times: number[],
+  values: number[],
+  steps: NormalizedPlannedDetectionStep[]
+): number[] {
+  const firstTime = times[0]!
+  const lastTime = times[times.length - 1]!
+  const actualDuration = lastTime - firstTime
+  const plannedDuration = steps.reduce((sum, step) => sum + step.durationSeconds, 0)
+
+  let elapsed = 0
+  const plannedEnds = steps.map((step) => (elapsed += step.durationSeconds))
+  const stretched = plannedEnds.map((end) => firstTime + (end * actualDuration) / plannedDuration)
+
+  const levels = resolvePlannedLevels(steps)
+
+  const prefix = [0]
+  let sumSquares = 0
+  for (const value of values) {
+    const safe = value || 0
+    prefix.push(prefix[prefix.length - 1]! + safe)
+    sumSquares += safe * safe
+  }
+  const count = values.length
+  const valueSum = prefix[count]!
+
+  const firstIndexAt = (time: number) => {
+    let low = 0
+    let high = count
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (times[middle]! < time) low = middle + 1
+      else high = middle
+    }
+    return low
+  }
+
+  /** Correlation between the recorded values and the planned levels, or -1 without one. */
+  const fit = (endTimes: number[]) => {
+    let from = 0
+    let levelSum = 0
+    let levelSquares = 0
+    let products = 0
+    endTimes.forEach((endTime, index) => {
+      const to = index === endTimes.length - 1 ? count : firstIndexAt(endTime)
+      const level = levels[index]!
+      levelSum += level * (to - from)
+      levelSquares += level * level * (to - from)
+      products += level * (prefix[to]! - prefix[from]!)
+      from = to
+    })
+    const spread =
+      (count * levelSquares - levelSum * levelSum) * (count * sumSquares - valueSum * valueSum)
+    return spread > 0 ? (count * products - levelSum * valueSum) / Math.sqrt(spread) : -1
+  }
+
+  let best = stretched
+  let bestFit = fit(stretched) + PLAN_FIT_MARGIN
+
+  // Extra or missing time can only belong to the first step when it is not a rep itself
+  const canShift = steps[0]!.type !== 'WORK'
+  const firstStep = steps[0]!.durationSeconds
+  const minOffset = canShift ? -Math.floor(firstStep / 2) : 0
+  const maxOffset = canShift ? PLAN_MAX_OFFSET_SEC : 0
+  const stoppedEarly = actualDuration < plannedDuration * 0.9
+
+  // No shift first, so that it wins a tie
+  const offsets = [0]
+  for (let offset = PLAN_OFFSET_STEP_SEC; offset <= maxOffset; offset += PLAN_OFFSET_STEP_SEC) {
+    offsets.push(offset)
+  }
+  for (let offset = PLAN_OFFSET_STEP_SEC; offset <= -minOffset; offset += PLAN_OFFSET_STEP_SEC) {
+    offsets.push(-offset)
+  }
+
+  for (const offset of offsets) {
+    const ends = plannedEnds.map((end) => firstTime + offset + end)
+    const started = ends.filter((_, index) => {
+      const start = index === 0 ? firstTime : ends[index - 1]!
+      return lastTime - start >= Math.min(20, steps[index]!.durationSeconds / 2)
+    })
+    // Leaving out planned steps needs a recording that is clearly too short for them
+    if (started.length < 2) continue
+    if (started.length < steps.length && (!stoppedEarly || Math.abs(offset) > 120)) continue
+
+    const candidateFit = fit(started)
+    if (candidateFit > bestFit) {
+      best = started
+      bestFit = candidateFit
+    }
+  }
+
+  return best
+}
+
 function detectIntervalsFromPlannedSteps(
   times: number[],
   values: number[],
@@ -905,17 +1484,15 @@ function detectIntervalsFromPlannedSteps(
   const plannedDuration = flattened.reduce((sum, step) => sum + step.durationSeconds, 0)
   if (plannedDuration <= 0) return []
 
-  const actualDuration = lastTime - firstTime
-  const scale = actualDuration / plannedDuration
   const smoothed = smoothedValues || smoothData(values, 10)
+  const stepEndTimes = resolvePlannedStepEndTimes(times, smoothed, flattened)
   const intervals: Interval[] = []
   let currentStartIdx = 0
-  let plannedElapsed = 0
 
-  for (let index = 0; index < flattened.length; index++) {
+  for (let index = 0; index < stepEndTimes.length; index++) {
     const step = flattened[index]!
-    const plannedEndTime = firstTime + (plannedElapsed + step.durationSeconds) * scale
-    const isLast = index === flattened.length - 1
+    const plannedEndTime = stepEndTimes[index]!
+    const isLast = index === stepEndTimes.length - 1
     let endIdx = isLast
       ? times.length - 1
       : findLastIndexBeforeTime(times, plannedEndTime, currentStartIdx)
@@ -968,7 +1545,14 @@ function detectIntervalsFromPlannedSteps(
         }
       }
 
-      endIdx = best.index
+      if (smoothedValues) {
+        const nextEndTime = (times[best.index] ?? plannedEndTime) + nextStep.durationSeconds
+        const nextEndIdx = findLastIndexBeforeTime(times, nextEndTime, best.index)
+        endIdx =
+          refinePlannedEdge(values, best.index + 1, endIdx + 1, currentStartIdx, nextEndIdx) - 1
+      } else {
+        endIdx = best.index
+      }
       ambiguityNote = best.ambiguityNote
       confidence = Math.max(0.35, Math.min(0.99, 0.45 + Math.max(0, best.score) / 4))
     }
@@ -1000,7 +1584,6 @@ function detectIntervalsFromPlannedSteps(
     intervals.push(interval)
 
     currentStartIdx = Math.min(endIdx + 1, times.length - 1)
-    plannedElapsed += step.durationSeconds
   }
 
   return intervals.filter((interval) => interval.duration > 0)
@@ -1258,7 +1841,7 @@ export function findPeakEfforts(
  * and last `half` outputs are means of fewer samples. That is unchanged, and is
  * the standard trade for not inventing data outside the stream.
  */
-function smoothData(data: number[], windowSize: number): number[] {
+export function smoothData(data: number[], windowSize: number): number[] {
   const half = Math.floor(windowSize / 2)
   const result: number[] = []
   for (let i = 0; i < data.length; i++) {

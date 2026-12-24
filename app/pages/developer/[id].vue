@@ -1,9 +1,10 @@
 <template>
   <UDashboardPanel id="developer-detail">
     <template #header>
-      <UDashboardNavbar :title="app?.name || 'Loading...'">
+      <UDashboardNavbar :title="app?.name || t('loading')">
         <template #leading>
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -16,7 +17,7 @@
         </template>
         <template #right>
           <UButton
-            label="Delete App"
+            :label="t('delete_app')"
             icon="i-heroicons-trash"
             color="error"
             variant="ghost"
@@ -40,8 +41,8 @@
         <!-- App Info & Logo -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
-              Application Details
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('details_heading') }}
             </h3>
           </template>
 
@@ -55,7 +56,7 @@
               />
               <div class="text-center">
                 <UButton
-                  label="Change Logo"
+                  :label="t('change_logo')"
                   icon="i-heroicons-camera"
                   size="xs"
                   variant="outline"
@@ -65,8 +66,8 @@
                     }
                   "
                 />
-                <p class="text-[10px] text-gray-500 mt-2 max-w-[120px]">
-                  PNG, JPG, GIF up to 5MB. Will be resized to 512x512px.
+                <p class="text-2xs text-muted mt-2 max-w-[120px]">
+                  {{ t('logo_hint') }}
                 </p>
               </div>
               <input
@@ -84,49 +85,44 @@
               class="flex-1 space-y-4"
               @submit="onUpdateSubmit"
             >
-              <UFormField label="Name" name="name" required>
+              <UFormField :label="t('name')" name="name" required>
                 <UInput v-model="updateForm.name" class="w-full" />
               </UFormField>
 
               <UFormField
-                label="Source Attribution Name"
+                :label="t('source_name')"
                 name="sourceName"
-                help="Short label used in workout source attribution, e.g. RunGap."
+                :help="t('source_name_help_used')"
               >
                 <UInput v-model="updateForm.sourceName" class="w-full" placeholder="RunGap" />
               </UFormField>
 
-              <UFormField label="Description" name="description">
+              <UFormField :label="t('description')" name="description">
                 <UTextarea v-model="updateForm.description" class="w-full" />
               </UFormField>
 
-              <UFormField label="Homepage URL" name="homepageUrl">
+              <UFormField :label="t('homepage')" name="homepageUrl">
                 <UInput v-model="updateForm.homepageUrl" class="w-full" />
               </UFormField>
 
               <UFormField
-                label="Visibility"
+                :label="t('visibility')"
                 name="isPublic"
-                :help="
-                  isAdmin
-                    ? 'Public apps appear in the public OAuth applications directory.'
-                    : 'Only admins can change whether an app is publicly visible.'
-                "
+                :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
               >
                 <div
-                  class="flex items-center justify-between gap-4 rounded-xl border border-gray-200 dark:border-gray-800 px-4 py-3"
+                  class="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3"
                 >
                   <div>
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">
-                      Show this app publicly
+                    <p class="text-sm font-medium text-highlighted">
+                      {{ t('show_publicly') }}
                     </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <p class="text-xs text-muted mt-1">
                       <template v-if="isAdmin">
-                        Turn this on to make the app visible to others, similar to HealthSync.
+                        {{ t('show_publicly_admin') }}
                       </template>
                       <template v-else>
-                        Visibility is managed by admins. You can still edit the rest of the app
-                        settings here.
+                        {{ t('show_publicly_locked') }}
                       </template>
                     </p>
                   </div>
@@ -135,7 +131,12 @@
               </UFormField>
 
               <div class="flex justify-end">
-                <UButton type="submit" label="Save Changes" color="primary" :loading="updating" />
+                <UButton
+                  type="submit"
+                  :label="t('save_changes')"
+                  color="primary"
+                  :loading="updating"
+                />
               </div>
             </UForm>
           </div>
@@ -144,13 +145,13 @@
         <!-- OAuth Credentials -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
-              OAuth Credentials
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('credentials_heading') }}
             </h3>
           </template>
 
           <div class="space-y-6">
-            <UFormField label="Client ID" help="Public identifier for your application.">
+            <UFormField :label="t('client_id_label')" :help="t('client_id_help')">
               <UInput
                 :model-value="app.clientId"
                 readonly
@@ -158,16 +159,13 @@
                 class="w-full font-mono"
                 @click="
                   () => {
-                    void copyToClipboard(app.clientId, 'Client ID')
+                    void copyToClipboard(app.clientId, t('client_id_label'))
                   }
                 "
               />
             </UFormField>
 
-            <UFormField
-              label="Client Secret"
-              help="Keep this secret! Used to authenticate your application."
-            >
+            <UFormField :label="t('client_secret_label')" :help="t('client_secret_help')">
               <div class="flex items-center gap-2">
                 <UInput
                   :model-value="generatedSecret || '••••••••••••••••••••••••••••••••'"
@@ -177,17 +175,18 @@
                 />
                 <UButton
                   v-if="generatedSecret"
+                  :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                   icon="i-heroicons-clipboard"
                   color="neutral"
                   variant="ghost"
                   @click="
                     () => {
-                      void copyToClipboard(generatedSecret, 'Client Secret')
+                      void copyToClipboard(generatedSecret, t('client_secret_label'))
                     }
                   "
                 />
                 <UButton
-                  label="Regenerate"
+                  :label="t('regenerate')"
                   icon="i-heroicons-arrow-path"
                   color="warning"
                   variant="outline"
@@ -200,13 +199,13 @@
               </div>
               <div
                 v-if="generatedSecret"
-                class="mt-2 text-xs font-bold text-yellow-600 dark:text-yellow-400"
+                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
               >
-                Make sure to copy this secret now! You won't be able to see it again.
+                {{ t('copy_now') }}
               </div>
             </UFormField>
 
-            <UFormField label="Redirect URIs" help="Allowed callback URLs. One per line.">
+            <UFormField :label="t('redirect_uris')" :help="t('redirect_help_callback')">
               <UTextarea
                 v-model="redirectUrisString"
                 placeholder="https://example.com/callback"
@@ -214,7 +213,7 @@
               />
               <div class="flex justify-end mt-2">
                 <UButton
-                  label="Update Redirects"
+                  :label="t('update_redirects')"
                   size="xs"
                   variant="soft"
                   :loading="updating"
@@ -237,8 +236,8 @@
                 <UIcon name="i-heroicons-users" class="w-6 h-6 text-primary" />
               </div>
               <div>
-                <p class="text-xs text-gray-500 uppercase font-bold tracking-widest">
-                  Authorized Users
+                <p class="text-xs text-muted font-medium">
+                  {{ t('authorized_users') }}
                 </p>
                 <p class="text-2xl font-bold">{{ app._count?.consents || 0 }}</p>
               </div>
@@ -247,12 +246,12 @@
 
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-neutral-100 dark:bg-neutral-800 rounded-xl">
-                <UIcon name="i-heroicons-key" class="w-6 h-6 text-neutral-500" />
+              <div class="p-3 bg-elevated rounded-xl">
+                <UIcon name="i-heroicons-key" class="w-6 h-6 text-muted" />
               </div>
               <div>
-                <p class="text-xs text-gray-500 uppercase font-bold tracking-widest">
-                  Active Tokens
+                <p class="text-xs text-muted font-medium">
+                  {{ t('active_tokens') }}
                 </p>
                 <p class="text-2xl font-bold">{{ app._count?.tokens || 0 }}</p>
               </div>
@@ -263,18 +262,17 @@
         <!-- Incoming Webhook -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
-              Incoming Webhook
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('webhook_heading') }}
             </h3>
           </template>
 
           <div class="space-y-6">
-            <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-              You can push data to Coach Watts using our generic webhook endpoint. We capture the
-              raw request body and associate it with your application.
+            <p class="text-sm text-toned font-medium">
+              {{ t('webhook_intro') }}
             </p>
 
-            <UFormField label="Webhook URL" help="Your unique endpoint for pushing data.">
+            <UFormField :label="t('webhook_url')" :help="t('webhook_url_help')">
               <UInput
                 :model-value="webhookUrl"
                 readonly
@@ -282,44 +280,39 @@
                 class="w-full font-mono"
                 @click="
                   () => {
-                    void copyToClipboard(webhookUrl, 'Webhook URL')
+                    void copyToClipboard(webhookUrl, t('webhook_url'))
                   }
                 "
               />
             </UFormField>
 
-            <UFormField
-              label="Webhook Secret"
-              help="Used to sign or validate your webhook requests. Include this in your 'X-Webhook-Secret' header."
-            >
+            <UFormField :label="t('webhook_secret')" :help="t('webhook_secret_help')">
               <div class="flex items-center gap-2">
                 <UInput
                   :model-value="
                     generatedWebhookSecret ||
-                    (app.webhookSecret ? '••••••••••••••••••••••••••••••••' : '')
+                    (app.hasWebhookSecret ? '••••••••••••••••••••••••••••••••' : '')
                   "
-                  placeholder="No secret generated yet"
+                  :placeholder="t('no_secret_yet')"
                   readonly
                   :type="generatedWebhookSecret ? 'text' : 'password'"
                   class="flex-1 font-mono"
                 />
                 <UButton
-                  v-if="generatedWebhookSecret || app.webhookSecret"
+                  v-if="generatedWebhookSecret"
+                  :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                   icon="i-heroicons-clipboard"
                   color="neutral"
                   variant="ghost"
                   @click="
                     () => {
-                      void copyToClipboard(
-                        generatedWebhookSecret || app.webhookSecret,
-                        'Webhook Secret'
-                      )
+                      void copyToClipboard(generatedWebhookSecret, t('webhook_secret'))
                     }
                   "
                 />
                 <UButton
-                  :label="app.webhookSecret ? 'Regenerate' : 'Generate Secret'"
-                  :icon="app.webhookSecret ? 'i-heroicons-arrow-path' : 'i-heroicons-plus'"
+                  :label="app.hasWebhookSecret ? t('regenerate') : t('generate_secret')"
+                  :icon="app.hasWebhookSecret ? 'i-heroicons-arrow-path' : 'i-heroicons-plus'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -329,11 +322,17 @@
                   "
                 />
               </div>
+              <div
+                v-if="generatedWebhookSecret"
+                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
+              >
+                {{ t('copy_now') }}
+              </div>
             </UFormField>
 
             <div class="flex justify-end pt-4">
               <UButton
-                label="View Recent Logs"
+                :label="t('view_logs')"
                 icon="i-heroicons-list-bullet"
                 color="primary"
                 variant="soft"
@@ -353,32 +352,32 @@
   <!-- Webhook Logs Modal -->
   <UModal
     v-model:open="isLogsModalOpen"
-    title="Recent Webhook Logs"
+    :title="t('logs_title')"
     :ui="{ content: 'sm:max-w-4xl' }"
-    description="Inspect the recent webhook requests and processing results for this application."
+    :description="t('logs_desc')"
   >
     <template #body>
       <div class="space-y-4">
         <div v-if="loadingLogs" class="flex justify-center py-12">
           <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
         </div>
-        <div v-else-if="!logs?.length" class="text-center py-12 text-gray-500">
-          No logs found for this application.
+        <div v-else-if="!logs?.length" class="text-center py-12 text-muted">
+          {{ t('logs_empty') }}
         </div>
         <div v-else class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
+          <table class="min-w-full divide-y divide-default">
             <thead>
-              <tr class="text-left text-[10px] uppercase font-bold text-gray-500 tracking-widest">
-                <th class="pb-2 px-2">Time</th>
-                <th class="pb-2 px-2">Status</th>
-                <th class="pb-2 px-2">Secret</th>
-                <th class="pb-2 px-2 text-right">Action</th>
+              <tr class="text-left text-xs font-medium text-muted">
+                <th class="pb-2 px-2">{{ t('col_time') }}</th>
+                <th class="pb-2 px-2">{{ t('col_status') }}</th>
+                <th class="pb-2 px-2">{{ t('col_secret') }}</th>
+                <th class="pb-2 px-2 text-right">{{ t('col_action') }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
+            <tbody class="divide-y divide-default">
               <template v-for="log in logs" :key="log.id">
                 <tr class="text-sm">
-                  <td class="py-3 px-2 whitespace-nowrap text-gray-500 font-medium">
+                  <td class="py-3 px-2 whitespace-nowrap text-muted font-medium">
                     {{ new Date(log.createdAt).toLocaleString() }}
                   </td>
                   <td class="py-3 px-2">
@@ -392,17 +391,17 @@
                   </td>
                   <td class="py-3 px-2">
                     <UBadge
-                      :color="log.error === 'SECRET_MATCHED' ? 'success' : 'warning'"
+                      :color="log.secretStatus === 'SECRET_MATCHED' ? 'success' : 'warning'"
                       variant="soft"
                       size="xs"
                       class="font-mono"
                     >
-                      {{ log.error || 'NONE' }}
+                      {{ log.secretStatus || 'NONE' }}
                     </UBadge>
                   </td>
                   <td class="py-3 px-2 text-right">
                     <UButton
-                      label="Inspect"
+                      :label="t('inspect')"
                       variant="ghost"
                       size="xs"
                       @click="
@@ -414,34 +413,40 @@
                   </td>
                 </tr>
                 <tr v-if="selectedLog?.id === log.id">
-                  <td colspan="4" class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
+                  <td colspan="4" class="p-4 bg-muted/50 rounded-lg">
                     <div class="space-y-4">
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="space-y-1">
-                          <p class="text-[10px] font-bold text-gray-500 uppercase">Headers</p>
+                          <p class="text-xs font-medium text-muted">
+                            {{ t('headers') }}
+                          </p>
                           <div
-                            class="p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-48"
+                            class="p-2 bg-default border border-default rounded overflow-auto max-h-48"
                           >
-                            <pre class="text-[10px] font-mono">{{
+                            <pre class="text-2xs font-mono">{{
                               JSON.stringify(log.headers, null, 2)
                             }}</pre>
                           </div>
                         </div>
                         <div class="space-y-1">
-                          <p class="text-[10px] font-bold text-gray-500 uppercase">Query</p>
+                          <p class="text-xs font-medium text-muted">
+                            {{ t('query') }}
+                          </p>
                           <div
-                            class="p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-48"
+                            class="p-2 bg-default border border-default rounded overflow-auto max-h-48"
                           >
-                            <pre class="text-[10px] font-mono">{{
+                            <pre class="text-2xs font-mono">{{
                               JSON.stringify(log.query, null, 2)
                             }}</pre>
                           </div>
                         </div>
                       </div>
                       <div class="space-y-1">
-                        <p class="text-[10px] font-bold text-gray-500 uppercase">Payload</p>
+                        <p class="text-xs font-medium text-muted">
+                          {{ t('payload') }}
+                        </p>
                         <div
-                          class="p-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-96"
+                          class="p-4 bg-default border border-default rounded overflow-auto max-h-96"
                         >
                           <VueJsonPretty
                             :data="log.payload"
@@ -463,9 +468,9 @@
     </template>
     <template #footer>
       <div class="flex justify-between items-center w-full">
-        <p class="text-[10px] text-gray-500">Showing last 50 requests</p>
+        <p class="text-2xs text-muted">{{ t('showing_last') }}</p>
         <UButton
-          label="Close"
+          :label="t('close')"
           color="neutral"
           variant="ghost"
           @click="
@@ -481,20 +486,20 @@
   <!-- Regenerate Secret Modal -->
   <UModal
     v-model:open="isRegenerateModalOpen"
-    title="Regenerate Client Secret"
-    description="Are you sure you want to regenerate the client secret? The old one will immediately stop working."
+    :title="t('regen_client_title')"
+    :description="t('regen_client_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-        Are you sure you want to regenerate the client secret?
-        <strong class="text-red-500">The old secret will stop working immediately.</strong>
-        You will need to update your application with the new secret.
+      <p class="text-sm text-toned font-medium">
+        {{ t('regen_client_question') }}
+        <strong class="text-red-500">{{ t('old_secret_stops') }}</strong>
+        {{ t('update_with_new_secret') }}
       </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-3">
         <UButton
-          label="Cancel"
+          :label="t('cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -504,7 +509,7 @@
           "
         />
         <UButton
-          label="Regenerate"
+          :label="t('regenerate')"
           color="warning"
           :loading="regenerating"
           @click="
@@ -520,22 +525,21 @@
   <!-- Regenerate Webhook Secret Modal -->
   <UModal
     v-model:open="isRegenerateWebhookModalOpen"
-    :title="app?.webhookSecret ? 'Regenerate Webhook Secret' : 'Generate Webhook Secret'"
-    description="Confirm the generation or regeneration of the webhook signing secret."
+    :title="app?.hasWebhookSecret ? t('regen_webhook_title') : t('generate_webhook_title')"
+    :description="t('webhook_confirm_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-        Are you sure you want to {{ app?.webhookSecret ? 'regenerate' : 'generate' }} the webhook
-        secret?
-        <span v-if="app?.webhookSecret" class="text-red-500 font-bold"
-          >The old secret will stop working immediately.</span
-        >
+      <p class="text-sm text-toned font-medium">
+        {{ app?.hasWebhookSecret ? t('regen_webhook_question') : t('generate_webhook_question') }}
+        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-semibold">{{
+          t('old_secret_stops')
+        }}</span>
       </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-3">
         <UButton
-          label="Cancel"
+          :label="t('cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -545,7 +549,7 @@
           "
         />
         <UButton
-          :label="app?.webhookSecret ? 'Regenerate' : 'Generate'"
+          :label="app?.hasWebhookSecret ? t('regenerate') : t('generate')"
           color="warning"
           :loading="regeneratingWebhook"
           @click="
@@ -561,20 +565,19 @@
   <!-- Delete Modal -->
   <UModal
     v-model:open="isDeleteModalOpen"
-    title="Delete Application"
-    description="Permanently delete this application and revoke all user authorizations."
+    :title="t('delete_title')"
+    :description="t('delete_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
-        Are you sure you want to delete <strong>{{ app?.name }}</strong
-        >? This action is permanent and will revoke access for all
-        {{ app?._count?.consents }} users.
+      <p class="text-sm text-toned font-medium">
+        {{ deleteQuestion[0] }}<strong>{{ app?.name }}</strong
+        >{{ deleteQuestion[1] }}
       </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-3">
         <UButton
-          label="Cancel"
+          :label="t('cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -584,7 +587,7 @@
           "
         />
         <UButton
-          label="Delete Permanently"
+          :label="t('delete_permanently')"
           color="error"
           :loading="deleting"
           @click="
@@ -601,12 +604,14 @@
 <script setup lang="ts">
   import { z } from 'zod'
   import VueJsonPretty from 'vue-json-pretty'
+  import { useTranslate } from '@tolgee/vue'
   import 'vue-json-pretty/lib/styles.css'
 
   definePageMeta({
     middleware: 'auth'
   })
 
+  const { t } = useTranslate('developer')
   const route = useRoute()
   const toast = useToast()
   const runtimeConfig = useRuntimeConfig()
@@ -628,12 +633,12 @@
 
   useHead({
     title: computed(() =>
-      app.value ? `${app.value.name} | Developer Portal` : 'Developer Portal'
+      app.value ? t.value('meta_title_app', { name: app.value.name }) : t.value('portal_title')
     ),
     meta: [
       {
         name: 'description',
-        content: 'Manage your OAuth application settings and credentials.'
+        content: computed(() => t.value('meta_detail_description'))
       }
     ]
   })
@@ -654,6 +659,13 @@
   const selectedLog = ref<any>(null)
 
   const logoInput = ref<HTMLInputElement | null>(null)
+
+  // Split around the app name so it can stay bold in any word order
+  const deleteQuestion = computed(() =>
+    t
+      .value('delete_question', { name: '\u0000', count: app.value?._count?.consents ?? 0 })
+      .split('\u0000')
+  )
 
   const updateAppSchema = z.object({
     name: z.string().min(3).max(50),
@@ -710,8 +722,8 @@
       logs.value = await ($fetch as any)(`/api/developer/apps/${appId}/webhook-logs`)
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to fetch logs',
+        title: t.value('error'),
+        description: error.data?.message || t.value('fetch_logs_failed'),
         color: 'error'
       })
     } finally {
@@ -731,12 +743,12 @@
         method: 'PATCH',
         body
       })
-      toast.add({ title: 'Success', description: 'Application updated', color: 'success' })
+      toast.add({ title: t.value('success'), description: t.value('updated'), color: 'success' })
       refresh()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to update application',
+        title: t.value('error'),
+        description: error.data?.message || t.value('update_failed'),
         color: 'error'
       })
     } finally {
@@ -752,11 +764,15 @@
       })
       generatedSecret.value = data.clientSecret
       isRegenerateModalOpen.value = false
-      toast.add({ title: 'Success', description: 'New client secret generated', color: 'success' })
+      toast.add({
+        title: t.value('success'),
+        description: t.value('secret_generated'),
+        color: 'success'
+      })
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to regenerate secret',
+        title: t.value('error'),
+        description: error.data?.message || t.value('secret_failed'),
         color: 'error'
       })
     } finally {
@@ -775,12 +791,16 @@
       )
       generatedWebhookSecret.value = data.webhookSecret
       isRegenerateWebhookModalOpen.value = false
-      toast.add({ title: 'Success', description: 'Webhook secret generated', color: 'success' })
+      toast.add({
+        title: t.value('success'),
+        description: t.value('webhook_generated'),
+        color: 'success'
+      })
       refresh()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to generate webhook secret',
+        title: t.value('error'),
+        description: error.data?.message || t.value('webhook_failed'),
         color: 'error'
       })
     } finally {
@@ -794,12 +814,12 @@
       await $fetch<any, string & {}>(`/api/developer/apps/${appId}`, {
         method: 'DELETE'
       })
-      toast.add({ title: 'Success', description: 'Application deleted', color: 'success' })
+      toast.add({ title: t.value('success'), description: t.value('deleted'), color: 'success' })
       navigateTo('/developer')
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to delete application',
+        title: t.value('error'),
+        description: error.data?.message || t.value('delete_failed'),
         color: 'error'
       })
     } finally {
@@ -820,20 +840,24 @@
 
     try {
       toast.add({
-        title: 'Uploading...',
-        description: 'Please wait while we upload your logo.',
+        title: t.value('uploading'),
+        description: t.value('uploading_desc'),
         color: 'neutral'
       })
       await $fetch<any, string & {}>(`/api/developer/apps/${appId}/logo`, {
         method: 'POST',
         body: formData
       })
-      toast.add({ title: 'Success', description: 'Logo updated successfully', color: 'success' })
+      toast.add({
+        title: t.value('success'),
+        description: t.value('logo_updated'),
+        color: 'success'
+      })
       refresh()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to upload logo',
+        title: t.value('error'),
+        description: error.data?.message || t.value('logo_failed'),
         color: 'error'
       })
     }
@@ -843,8 +867,8 @@
     if (!text) return
     navigator.clipboard.writeText(text)
     toast.add({
-      title: 'Copied',
-      description: `${label} copied to clipboard`,
+      title: t.value('copied'),
+      description: t.value('copied_desc', { label }),
       color: 'success'
     })
   }

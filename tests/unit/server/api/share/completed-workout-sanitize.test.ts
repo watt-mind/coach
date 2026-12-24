@@ -38,7 +38,10 @@ const record = {
   userId: 'owner',
   externalId: 'completed-provider-id',
   plannedWorkout: privatePlan,
-  planAdherence: { score: 95 },
+  planAdherence: { overallScore: 95, summary: 'As planned', modelVersion: 'internal' },
+  notes: 'private note',
+  rawJson: { private_note: 'private' },
+  futurePrivateField: 'must stay private',
   user: { name: 'Runner', image: null }
 }
 const getHandler = async () =>
@@ -55,15 +58,24 @@ describe('public completed workout response (CW-822)', () => {
       expiresAt: null
     })
     mocks.workout.mockResolvedValue(record)
-    mocks.attach.mockImplementation(async (workout) => ({ ...workout, streams: { watts: [100] } }))
+    mocks.attach.mockImplementation(async (workout) => ({
+      ...workout,
+      streams: { watts: [100], latlng: [[1, 2]] }
+    }))
   })
 
   it('allowlists the linked plan while preserving adherence, streams and top-level stripping', async () => {
     const result = await (await getHandler())({} as any)
     expect(result.plannedWorkout).toEqual(publicPlan)
-    expect(result).not.toHaveProperty('userId')
-    expect(result).not.toHaveProperty('externalId')
-    expect(result.planAdherence).toEqual(record.planAdherence)
+    expect(Object.keys(result).sort()).toEqual([
+      'id',
+      'planAdherence',
+      'plannedWorkout',
+      'streams',
+      'title',
+      'user'
+    ])
+    expect(result.planAdherence).toEqual({ overallScore: 95, summary: 'As planned' })
     expect(result.streams).toEqual({ watts: [100] })
     expect(result.user).toEqual(record.user)
     expect(mocks.token).toHaveBeenCalledWith({ where: { token: 'valid-token' } })

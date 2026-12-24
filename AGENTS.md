@@ -1,10 +1,10 @@
 # Agent Guidelines (AGENTS.md)
 
-Primary context for AI agents (Claude Code, Gemini CLI, Cursor) working in this repository.
+Primary context for AI agents (Claude Code, Gemini CLI, Cursor) working in this repository. Read [`RULES.md`](./RULES.md) before writing code; the documentation is listed in [`docs/INDEX.md`](./docs/INDEX.md).
 
 ## Project
 
-**Coach Watts** — AI endurance coaching platform. Nuxt 3 + Nuxt UI, Vercel AI SDK, Prisma, Trigger.dev.
+**Coach Watts** — AI endurance coaching platform. Nuxt + Nuxt UI, Vercel AI SDK, Prisma, own BullMQ worker for background jobs.
 
 ## Issue tracking
 
@@ -12,7 +12,7 @@ All work is tracked in **Linear**, team key **`CW`**. Issue IDs look like `CW-10
 
 **Read [`docs/04-guides/issue-management.md`](docs/04-guides/issue-management.md) before picking up any ticket.** It defines the label taxonomy, workflow states, the AI-ready ticket template, and the concurrent-agent claim protocol.
 
-Task state lives in Linear, never in git-tracked markdown. Files under `docs/issues/` are the **archive** of already-resolved issues plus specs — do not treat them as a live queue and do not update their status as a way of tracking work.
+Task state lives in Linear, never in git-tracked markdown. Do not commit issue files, progress trackers, audit reports, prompts, screenshots for validation, or plans for finished work.
 
 ## Non-negotiables for agents
 
@@ -47,6 +47,7 @@ Every ticket gets its own worktree, port, database and `.env`, all derived from 
 ```bash
 bin/worktree-up.sh   CW-105 [type] [slug]           # create or refresh — safe to re-run
 bin/worktree-dev.sh                                 # dev server, from inside the worktree
+bin/worktree-verify.sh [tests]                      # lint, typecheck, unit tests — use it when other worktrees are busy
 bin/worktree-down.sh CW-105 [--force] [--delete-branch]
 bin/worktree-warm.sh [--rebuild]                    # refresh the shared template DB + cache
 ```
@@ -63,30 +64,29 @@ bin/worktree-warm.sh [--rebuild]                    # refresh the shared templat
 
 Rules:
 
-- **Start the dev server with `bin/worktree-dev.sh`, never bare `pnpm dev`.** `nuxt.config.ts` pins `devServer.port: 3099` and Nuxt's CLI resolves the port before `.env` is read, so `pnpm dev` inside a worktree silently binds the _main checkout's_ port. `bin/worktree-dev.sh` exports the allocated `NUXT_PORT` and execs `pnpm dev` (extra arguments are passed through).
+- **The dev server takes the worktree's port from its `.env`.** `nuxt.config.ts` reads `NUXT_PORT` (or `PORT`) and falls back to 3099 for the main checkout. `bin/worktree-dev.sh` does the same as `pnpm dev`, but stops if the port is already taken instead of moving to another one.
 - **Never hand-edit `.env`.** `worktree-up.sh` regenerates the database/port keys on every run and carries everything else over, so re-running is always safe. Keys you add yourself survive a refresh.
-- **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; to pick up migrations that landed on `develop`, just re-run it.
+- **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; re-running it applies the migrations present in the worktree's branch. Merging `develop` into the branch, to get newer ones, is a separate step.
 - **Re-run `bin/worktree-up.sh <TICKET>` whenever you are unsure** — it is idempotent and never touches uncommitted work.
 - **Tear down with `bin/worktree-down.sh <TICKET>`** after the PR merges: it drops the database and removes the worktree, and refuses if there are uncommitted changes or unpushed commits (`--force` overrides, `--delete-branch` also deletes the branch).
 - If `worktree-up.sh` reports a divergent database (history rows not in `prisma/migrations/`), do not patch it by hand — recreate it with the commands the error prints.
 - Two tickets whose numbers differ by exactly 200 share a port; run those sequentially.
-- **Realtime and chat pub/sub channels are namespaced per dev server.** Redis pub/sub ignores the per-ticket Redis database index, so `realtime-bus.ts` / `chat-realtime-bus.ts` used to leak events between concurrently running dev servers (every template-cloned database carries the _same_ seeded dev-user UUID, so the `userId` dispatch matched). They now suffix the channel with a namespace derived from the worktree's Redis index and dev port whenever `NODE_ENV=development` — so worktrees and the main checkout no longer see each other's events, and you can verify realtime/chat with other agents' dev servers running. Production is unaffected (`NODE_ENV=production` keeps the shared `app:realtime` / `chat:realtime` channels so multiple app containers still broadcast to each other). Set `REALTIME_CHANNEL_NAMESPACE` in `.env` to override the derived value.
+- **The realtime pub/sub channel is namespaced per dev server.** Redis pub/sub ignores the per-ticket Redis database index, so `realtime-bus.ts` (which also carries chat events) used to leak events between concurrently running dev servers (every template-cloned database carries the _same_ seeded dev-user UUID, so the `userId` dispatch matched). It now suffixes the channel with a namespace derived from the worktree's Redis index and dev port whenever `NODE_ENV=development` — so worktrees and the main checkout no longer see each other's events, and you can verify realtime/chat with other agents' dev servers running. Production is unaffected (`NODE_ENV=production` keeps the shared `app:realtime` channel so multiple app containers still broadcast to each other). Set `REALTIME_CHANNEL_NAMESPACE` in `.env` to override the derived value.
 - **Every process that must share a dev realtime channel has to agree on `NODE_ENV` / `REALTIME_CHANNEL_NAMESPACE`.** The web server is not the only publisher: the worker (`pnpm dev:worker` → `cli/worker`) and the trigger tasks publish through `server/utils/ws-state.ts` → `realtime-bus`, and cross-process delivery to the web process's WebSocket peers is the whole reason the Redis bus exists. A process that resolves a different namespace publishes into a channel nobody subscribes to and its events are **dropped silently, with no log** — the feature just looks broken. Who sets `NODE_ENV`, exhaustively: `pnpm dev` (`nuxt dev`) sets `development` on its own; `pnpm dev:worker` sets it explicitly in the script; every other worker entrypoint (`pnpm cw:worker`, `cli/worker/run.sh`, the compose `worker-e2e` service, `e2e/scripts/run-app-host.ts`) goes through `cli/worker/cli.ts`, which defaults an unset `NODE_ENV` to `development` and warns on stderr when it does (an explicit value, including `production`, is never overridden — CW-611). The one publisher whose `NODE_ENV` nothing in this repo controls is `pnpm dev:trigger`, which runs tasks inside the Trigger.dev CLI's own child processes: for that, set `REALTIME_CHANNEL_NAMESPACE=<value>` in `.env` instead — it wins over the derived value in every environment, and every process that loads dotenv picks it up regardless of `NODE_ENV`. Any new publisher process you add either runs under a known `NODE_ENV` or needs the same treatment.
 - These scripts are for the local macOS environment (Docker + `watts-postgres`). On the Cursor Cloud VM there are no worktrees — work in the checkout you are given (see below).
 
 ## Commands
 
 ```bash
-bin/worktree-dev.sh   # dev server in a worktree (pnpm dev only in the main checkout)
-pnpm dev              # dev server — main checkout only (port 3099)
+bin/worktree-dev.sh   # dev server in a worktree, on its own port
+pnpm dev              # dev server (port 3099 in the main checkout)
 pnpm build            # production build
 pnpm typecheck        # tsc
 pnpm test             # unit tests
 pnpm lint             # eslint
+pnpm format           # prettier; CI fails on unformatted files
 pnpm exec prisma migrate deploy   # apply committed migrations (never 'migrate dev' in an agent shell)
 ```
-
-See [`docs/04-guides/`](docs/04-guides/) for typechecking, e2e testing, chat development, localization, and analytics guides.
 
 ## Scope
 
@@ -101,7 +101,7 @@ The Cloud VM snapshot already has: Node 24 (via nvm), pnpm deps, a local `.env`,
   - Postgres: `sudo pg_ctlcluster 16 main start` (cluster `16 main`, listens on `localhost:5432`).
   - Redis: `sudo redis-server /etc/redis/redis.conf --daemonize yes` (password `dragonfly`, port 6379). Check with `redis-cli -a dragonfly ping`.
 - Local `.env` (gitignored) differs from `.env.example`: Postgres runs on the standard port `5432` (not 5439) with role/db `watts`/`watts` (password `password`), so `DATABASE_URL=postgresql://watts:password@localhost:5432/watts`. The dev server runs on `http://localhost:3099`.
-- Apply DB migrations with `npx prisma migrate deploy` (or `npx prisma migrate dev`). The DB already has migrations applied in the snapshot; re-running deploy is a no-op.
+- Apply DB migrations with `npx prisma migrate deploy`. The DB already has migrations applied in the snapshot; re-running deploy is a no-op.
 - Login without Google OAuth: `.env` sets `AUTH_BYPASS_USER=dev@coachwatts.test`, so hitting any protected page auto-creates a session for that seeded admin user (see `server/plugins/auth-bypass.ts`). Recreate the user if the DB is reset with `npx tsx scripts/seed-dev-user.ts`.
 - Prisma 7 uses a driver adapter — construct `PrismaClient` with `new PrismaPg(new pg.Pool(...))` (see `server/utils/db.ts`); `new PrismaClient()` alone throws. Standalone scripts must do the same.
 - Commands (`pnpm dev`, `build`, `typecheck`, `test`, `lint`, etc.) are defined in `package.json`. Note: `pnpm lint` and `pnpm typecheck` need generated Nuxt types first — run `pnpm exec nuxt prepare` once (CI does this) or start `pnpm dev` before them.

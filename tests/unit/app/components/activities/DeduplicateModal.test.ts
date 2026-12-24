@@ -3,6 +3,19 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { ref, computed, watch, nextTick } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Modal from '../../../../../app/components/activities/DeduplicateModal.vue'
+
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (await import('../../../../../app/i18n/en/activities.json'))
+    .default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string, params: Record<string, unknown> = {}) =>
+    (en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 const mocks = vi.hoisted(() => ({ runs: null as any }))
 vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({ formatDateUTC: () => 'Jan 1' })

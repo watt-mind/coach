@@ -801,7 +801,13 @@ export interface AnalysisFactsPromptBlockOptions {
  * scope. Such rows render whenever the value is non-null; there is no
  * `promptDecisions` entry to gate them on.
  */
-type AnalysisFactItem = { label: string; path?: string; value?: string | null }
+type AnalysisFactItem = {
+  label: string
+  path?: string
+  value?: string | null
+  /** Replaces the bare "No" of a boolean fact that would otherwise read as a failing. */
+  falseText?: string
+}
 
 export function buildAnalysisFactsPromptBlock(
   analysisFacts?: WorkoutAnalysisFactsV2,
@@ -847,6 +853,12 @@ export function buildAnalysisFactsPromptBlock(
         { path: 'adherence.durationVsPlanPct', label: 'Duration vs Plan %' },
         { path: 'adherence.workIntervalHitRate', label: 'Work Interval Hit Rate' },
         { path: 'adherence.recoveryHitRate', label: 'Recovery Hit Rate' },
+        { path: 'adherence.cadenceHitRate', label: 'Cadence Hit Rate' },
+        {
+          path: 'adherence.cadenceAssessable',
+          label: 'Cadence Assessable',
+          falseText: 'No (prescribed cadence could not be assessed; this is not a miss)'
+        },
         { path: 'adherence.targetOvershootPct', label: 'Target Overshoot %' },
         { path: 'adherence.targetUndershootPct', label: 'Target Undershoot %' },
         { path: 'adherence.structureMatched', label: 'Structure Matched' },
@@ -964,7 +976,8 @@ export function buildAnalysisFactsPromptBlock(
           }
           if (!promptDecisions[item.path]?.include) return null
           const rawValue = getFactValueByPath(analysisFacts, item.path)
-          const formatted = formatPromptFactValue(rawValue)
+          const formatted =
+            rawValue === false && item.falseText ? item.falseText : formatPromptFactValue(rawValue)
           return formatted ? `- ${item.label}: ${formatted}` : null
         })
         .filter((line): line is string => Boolean(line))

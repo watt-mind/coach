@@ -1,6 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { analyzePacingStrategy } from '../../../utils/pacing'
+import { analyzePacingStrategy, withLapPaceUnits } from '../../../utils/pacing'
 import {
   getZoneIndex,
   DEFAULT_HR_ZONES,
@@ -310,6 +310,7 @@ export default defineEventHandler(async (event) => {
         const TARGET_POINTS = 2000
         // Already defined processedStream above, just enrich it
         processedStream.pacingStrategy = strategy as any
+        processedStream.lapSplits = withLapPaceUnits(workoutStream.lapSplits, user.distanceUnits)
 
         // Only downsample if time stream is long enough
         if (

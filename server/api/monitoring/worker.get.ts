@@ -1,4 +1,4 @@
-import { assertMonitoringSecret } from '../../utils/monitoring-auth'
+import { getMonitoringAccess } from '../../utils/monitoring-auth'
 import {
   collectWorkerMonitoringSnapshot,
   workerMonitoringHttpStatus
@@ -19,16 +19,22 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  assertMonitoringSecret(event)
+  const access = getMonitoringAccess(event)
 
   try {
     const snapshot = await collectWorkerMonitoringSnapshot()
     setResponseStatus(event, workerMonitoringHttpStatus(snapshot.status))
 
+    if (access === 'summary') {
+      return { status: snapshot.status, timestamp: snapshot.timestamp }
+    }
     return snapshot
   } catch (error: any) {
     console.error('Failed to collect worker monitoring snapshot:', error)
     setResponseStatus(event, 503)
+    if (access === 'summary') {
+      return { status: 'critical', timestamp: new Date().toISOString() }
+    }
 
     return {
       status: 'critical',

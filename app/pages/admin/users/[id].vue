@@ -85,14 +85,19 @@
 
     sendingEmailIds.value.push(deliveryId)
     try {
-      await $fetch<any, string & {}>(`/api/admin/emails/${deliveryId}/send`, {
+      const result = await $fetch<any, string & {}>(`/api/admin/emails/${deliveryId}/send`, {
         method: 'POST'
       })
-      toast.add({
-        title: 'Success',
-        description: 'Email sent successfully via Resend',
-        color: 'success'
-      })
+
+      toast.add(
+        result.success
+          ? {
+              title: 'Success',
+              description: 'Email sent successfully via Resend',
+              color: 'success'
+            }
+          : { title: 'Not sent', description: result.data?.errorMessage, color: 'warning' }
+      )
       await refresh()
     } catch (error: any) {
       toast.add({
@@ -258,7 +263,13 @@
     <template #header>
       <UDashboardNavbar :title="`User: ${data?.profile.name || 'Unknown'}`">
         <template #leading>
-          <UButton to="/admin/users" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+          <UButton
+            aria-label="Back"
+            to="/admin/users"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+          />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -303,6 +314,7 @@
               "
             />
             <UButton
+              aria-label="Refresh"
               color="neutral"
               variant="ghost"
               icon="i-lucide-refresh-cw"
@@ -769,6 +781,7 @@
                       <div class="flex items-center justify-end gap-2">
                         <UButton
                           v-if="isSendableEmail(delivery.status)"
+                          aria-label="Send"
                           color="primary"
                           variant="ghost"
                           icon="i-heroicons-paper-airplane"
@@ -781,6 +794,7 @@
                           "
                         />
                         <UButton
+                          aria-label="View"
                           :to="`/admin/emails?userId=${data.profile.id}`"
                           color="neutral"
                           variant="ghost"
@@ -844,6 +858,7 @@
                     </td>
                     <td class="py-2 text-right">
                       <UButton
+                        aria-label="View"
                         :to="`/admin/llm/logs/${log.id}`"
                         color="neutral"
                         variant="ghost"
@@ -927,8 +942,8 @@
         You cannot use the admin deletion action on your own account.
       </p>
       <p v-else>
-        This will schedule deletion for <strong>{{ data?.profile.email }}</strong
-        >, invalidate all active sessions, and prepare a transactional notification email.
+        This will schedule deletion for <strong>{{ data?.profile.email }}</strong>, invalidate all
+        active sessions, and prepare a transactional notification email.
       </p>
     </template>
 

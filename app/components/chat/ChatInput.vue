@@ -88,7 +88,9 @@
   })
   const queueLabel = computed(() => {
     if (!props.queuedCount) return ''
-    return props.queuedCount === 1 ? '1 message queued' : `${props.queuedCount} messages queued`
+    return t.value(props.hasActiveTurn ? 'input_queued_active' : 'input_queued', {
+      count: props.queuedCount
+    })
   })
   const attachmentMenuItems = computed(() => [
     [
@@ -294,6 +296,7 @@
           ? await normalizeImageForUpload(file)
           : file
         const formData = new FormData()
+        formData.append('purpose', 'chat')
         formData.append('file', normalizedFile)
 
         const response = await ($fetch as any)('/api/storage/upload', {
@@ -310,8 +313,9 @@
         })
       } catch (error: any) {
         toast.add({
-          title: 'Upload failed',
-          description: error?.data?.message || `Could not upload ${file.name}.`,
+          title: t.value('input_upload_failed'),
+          description:
+            error?.data?.message || t.value('input_upload_failed_desc', { name: file.name }),
           color: 'error'
         })
       } finally {
@@ -441,7 +445,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('input_error_capture_failed'),
-        description: error?.message || 'Could not capture webcam photo.',
+        description: error?.message || t.value('input_capture_photo_failed'),
         color: 'error'
       })
     } finally {
@@ -511,8 +515,8 @@
           isWebcamModalOpen.value = false
         } catch (error: any) {
           toast.add({
-            title: 'Upload failed',
-            description: error?.message || 'Could not upload webcam video.',
+            title: t.value('input_upload_failed'),
+            description: error?.message || t.value('input_video_upload_failed'),
             color: 'error'
           })
         }
@@ -532,8 +536,8 @@
       webcamRecorder = null
       isRecordingWebcamVideo.value = false
       toast.add({
-        title: 'Recording failed',
-        description: 'Could not start webcam video recording.',
+        title: t.value('input_recording_failed'),
+        description: t.value('input_recording_failed_desc'),
         color: 'error'
       })
     }
@@ -616,8 +620,8 @@
           }
         } catch (error: any) {
           toast.add({
-            title: 'Transcription failed',
-            description: error?.data?.message || 'Could not transcribe your voice note.',
+            title: t.value('input_transcription_failed'),
+            description: error?.data?.message || t.value('input_transcription_failed_desc'),
             color: 'error'
           })
         } finally {
@@ -738,7 +742,7 @@
 </script>
 
 <template>
-  <div class="flex-shrink-0 border-t border-gray-200 dark:border-gray-800">
+  <div class="flex-shrink-0 border-t border-default">
     <UContainer
       class="space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
     >
@@ -747,7 +751,7 @@
         type="file"
         accept="image/*,video/*"
         multiple
-        aria-label="Upload files"
+        :aria-label="t('input_upload_files')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, imageInputRef)"
       />
@@ -756,7 +760,7 @@
         type="file"
         accept="image/*"
         capture="environment"
-        aria-label="Take photo"
+        :aria-label="t('input_action_take_photo')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, cameraInputRef)"
       />
@@ -765,7 +769,7 @@
         type="file"
         accept="video/*"
         capture="environment"
-        aria-label="Record video"
+        :aria-label="t('input_action_record_video')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, videoInputRef)"
       />
@@ -774,12 +778,12 @@
         <div
           v-for="attachment in attachments"
           :key="attachment.id"
-          class="relative w-24 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          class="relative w-24 overflow-hidden rounded-xl border border-default bg-default"
         >
           <img
             v-if="isImageAttachment(attachment)"
             :src="attachment.url"
-            :alt="attachment.filename || 'Attachment preview'"
+            :alt="attachment.filename || t('input_attachment_preview')"
             class="h-24 w-full object-cover"
           />
           <video
@@ -789,15 +793,12 @@
             muted
             playsinline
           />
-          <div
-            v-else
-            class="flex h-24 w-full items-center justify-center bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-          >
+          <div v-else class="flex h-24 w-full items-center justify-center bg-elevated text-muted">
             <UIcon name="i-heroicons-paper-clip" class="h-6 w-6" />
           </div>
           <button
             type="button"
-            aria-label="Remove attachment"
+            :aria-label="t('input_remove_attachment')"
             class="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white"
             @click="
               () => {
@@ -807,19 +808,19 @@
           >
             <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
           </button>
-          <div class="border-t border-gray-200 px-2 py-1 text-[11px] dark:border-gray-800">
-            <div class="truncate">{{ attachment.filename || 'Image' }}</div>
-            <div class="text-gray-500">{{ formatFileSize(attachment.size) }}</div>
+          <div class="border-t border-default px-2 py-1 text-2xs">
+            <div class="truncate">{{ attachment.filename || t('input_image_fallback') }}</div>
+            <div class="text-muted">{{ formatFileSize(attachment.size) }}</div>
           </div>
         </div>
       </div>
 
-      <div class="min-h-5 flex items-center text-xs text-gray-500 dark:text-gray-400">
+      <div class="min-h-5 flex items-center text-xs text-muted">
         <span v-if="uploadingCount > 0">{{ t('input_uploading_attachment') }}</span>
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>
         <span v-else-if="props.queuedCount">
-          {{ queueLabel }}{{ props.hasActiveTurn ? ' while the current reply finishes' : '' }}
+          {{ queueLabel }}
         </span>
         <span v-else-if="isRecordingWebcamVideo">
           {{ t('input_recording_webcam', { time: webcamRecordingLabel }) }}
@@ -849,9 +850,9 @@
               size="md"
               square
               icon="i-heroicons-plus"
-              class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              class="text-muted hover:text-default"
               :disabled="composerDisabled"
-              aria-label="Add attachment"
+              :aria-label="t('input_add_attachment')"
             />
           </UDropdownMenu>
         </template>
@@ -864,7 +865,7 @@
           :icon="isRecording ? 'i-heroicons-stop-circle' : 'i-heroicons-microphone'"
           class="shrink-0"
           :disabled="props.disabled || isTranscribing"
-          :aria-label="isRecording ? 'Stop dictation' : 'Start dictation'"
+          :aria-label="isRecording ? t('input_stop_dictation') : t('input_start_dictation')"
           @click="
             () => {
               void toggleRecording()
@@ -895,9 +896,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div
-          class="overflow-hidden rounded-2xl border border-gray-200 bg-gray-950 dark:border-gray-800"
-        >
+        <div class="overflow-hidden rounded-xl border border-default bg-gray-950">
           <video
             ref="webcamVideoRef"
             autoplay
@@ -907,13 +906,10 @@
           />
         </div>
 
-        <p v-if="isOpeningWebcam" class="text-sm text-gray-500 dark:text-gray-400">
+        <p v-if="isOpeningWebcam" class="text-sm text-muted">
           {{ t('modal_webcam_starting') }}
         </p>
-        <div
-          v-if="webcamMode === 'video'"
-          class="overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"
-        >
+        <div v-if="webcamMode === 'video'" class="overflow-hidden rounded-full bg-accented">
           <div
             class="h-2 bg-primary transition-[width] duration-100 ease-linear"
             :style="{ width: `${webcamRecordingProgress}%` }"

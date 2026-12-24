@@ -5,9 +5,8 @@ import {
 } from '../../../trigger/generate-score-explanations'
 
 /**
- * CW-652. This file tests declaration, not enforcement: `maxLength` is stripped
- * by `@ai-sdk/google` and responses are never length-checked. Only the
- * `description` wording reaches the model.
+ * CW-652. This file tests declaration: `maxLength` is stripped by
+ * `@ai-sdk/google`, so only the `description` wording reaches the model.
  */
 
 type Node = {

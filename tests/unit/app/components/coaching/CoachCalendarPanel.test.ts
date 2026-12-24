@@ -5,6 +5,15 @@ import { describe, expect, it, vi } from 'vitest'
 import CoachCalendarPanel from '../../../../../app/components/coaching/CoachCalendarPanel.vue'
 import CoachCalendarDayCard from '../../../../../app/components/coaching/CoachCalendarDayCard.vue'
 
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const t = (key: string) => key
+    t.value = t
+    return { t }
+  },
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+
 vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({
     formatDateUTC: (date: string | Date) => String(date),

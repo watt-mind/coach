@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -26,7 +27,12 @@ import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { normalizeTSS } from '../normalize-tss'
-import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate,
+  recalculateStressAfterMove
+} from '../calculate-workout-stress'
+import { publishActivityEvent } from '../activity-realtime'
 import { getUserTimezone, getEndOfDayUTC } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
@@ -39,6 +45,11 @@ import {
 import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
+import {
+  linkWorkoutToPairedPlannedWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
+import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
@@ -183,6 +194,25 @@ async function buildIntervalsWellnessContext(userId: string) {
     baselineRawReadiness,
     historicalEndLocal
   }
+}
+
+/**
+ * Whether a wellness record only differs from the imported one in calories and macros, which are
+ * not imported. Coach Watts may have sent them itself (see intervalsNutritionExport.ts).
+ */
+async function isNutritionOnlyWellnessChange(userId: string, record: any) {
+  const date = parseIntervalsWellnessDate(record?.id)
+  if (!date) return false
+  const existing = await wellnessRepository.getByDate(userId, date)
+  const imported = existing?.rawJson as Record<string, any> | null | undefined
+  if (!imported) return false
+
+  const ignored = ['updated', 'kcalConsumed', 'carbohydrates', 'protein', 'fatTotal']
+  const relevant = (source: Record<string, any>) =>
+    Object.fromEntries(
+      Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
+    )
+  return isDeepStrictEqual(relevant(imported), relevant(record))
 }
 
 async function upsertIntervalsWellnessSnapshot(
@@ -360,6 +390,41 @@ function isIncompleteStravaIntervalsActivity(activity: any): boolean {
     typeof activity?._note === 'string' &&
     activity._note.includes('not available via the API')
   )
+}
+
+/**
+ * Remove the racing event left behind when its Intervals item became a regular workout.
+ *
+ * Events without a priority are published to Intervals as WORKOUT, and unsynced local edits are
+ * not on Intervals yet, so for both of these WORKOUT does not mean the race is gone.
+ */
+async function deleteFormerRacingEvent(userId: string, externalId: string) {
+  await prisma.event.deleteMany({
+    where: {
+      userId,
+      source: 'intervals',
+      externalId,
+      priority: { not: null },
+      OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
+    }
+  })
+}
+
+/** Loads of a workout stored from a partial payload. Never fails the webhook. */
+async function updateWorkoutLoad(
+  userId: string,
+  workoutId: string,
+  move?: { from: Date; to?: Date }
+) {
+  try {
+    if (move?.to) await recalculateStressAfterMove(userId, move.from, move.to)
+    const tssResult = await normalizeTSS(workoutId, userId)
+    if (tssResult.tss !== null) {
+      await calculateWorkoutStress(workoutId, userId)
+    }
+  } catch (error) {
+    console.error(`[IntervalsService] Failed to update the load of workout ${workoutId}`, error)
+  }
 }
 
 export const IntervalsService = {
@@ -608,6 +673,7 @@ export const IntervalsService = {
       const workout = normalizeIntervalsWorkout(activity, userId)
 
       // Link to Planned Workout if paired in Intervals.icu
+      let pairedPlannedWorkoutId: string | null = null
       if (activity.paired_event_id) {
         const pairedExternalId = String(activity.paired_event_id)
         const plannedWorkout = await prisma.plannedWorkout.findUnique({
@@ -619,19 +685,7 @@ export const IntervalsService = {
           },
           select: { id: true }
         })
-
-        if (plannedWorkout) {
-          ;(workout as any).plannedWorkoutId = plannedWorkout.id
-
-          // Mark the planned workout as completed
-          await prisma.plannedWorkout.update({
-            where: { id: plannedWorkout.id },
-            data: {
-              completed: true,
-              completionStatus: 'COMPLETED'
-            }
-          })
-        }
+        pairedPlannedWorkoutId = plannedWorkout?.id ?? null
       }
 
       const { isNew: workoutIsNew, record: upsertedWorkout } = await workoutRepository.upsert(
@@ -643,6 +697,10 @@ export const IntervalsService = {
       )
       if (workoutIsNew) {
         upsertedCount++
+      }
+
+      if (pairedPlannedWorkoutId) {
+        await linkWorkoutToPairedPlannedWorkout(userId, upsertedWorkout.id, pairedPlannedWorkoutId)
       }
 
       // Normalize TSS
@@ -926,6 +984,14 @@ export const IntervalsService = {
       }
     }
 
+    // Open pages rendered before the streams arrived, so tell them to read the workout again.
+    await publishActivityEvent(userId, {
+      scope: 'activity',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
+
     return workoutStream
   },
 
@@ -1076,6 +1142,10 @@ export const IntervalsService = {
 
     let upsertedCount = 0
     for (const record of sortedRecords) {
+      if (options.mode !== 'fitness' && (await isNutritionOnlyWellnessChange(userId, record))) {
+        continue
+      }
+
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)
@@ -1408,6 +1478,8 @@ export const IntervalsService = {
 
         await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
         eventsUpserted++
+      } else if (category === 'WORKOUT') {
+        await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
       }
     }
 
@@ -1445,6 +1517,7 @@ export const IntervalsService = {
       : []
 
     let earliestDate = workoutToDelete.date
+    let pbTypes: string[] = []
 
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
@@ -1489,11 +1562,16 @@ export const IntervalsService = {
         }
       }
 
+      pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
+
       // Finally, delete the workout
-      await tx.workout.delete({
+      const { plannedWorkoutId } = await tx.workout.delete({
         where: { id: workoutToDelete.id }
       })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
+
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
 
     if (!workoutToDelete.isDuplicate) {
       try {
@@ -1579,6 +1657,7 @@ export const IntervalsService = {
           const normalized = normalizeIntervalsWorkout(activity, userId)
 
           // Link to Planned Workout if paired in Intervals.icu
+          let pairedPlannedWorkoutId: string | null = null
           if (activity.paired_event_id) {
             const pairedExternalId = String(activity.paired_event_id)
             const plannedWorkout = await prisma.plannedWorkout.findUnique({
@@ -1590,17 +1669,7 @@ export const IntervalsService = {
               },
               select: { id: true }
             })
-
-            if (plannedWorkout) {
-              ;(normalized as any).plannedWorkoutId = plannedWorkout.id
-              await prisma.plannedWorkout.update({
-                where: { id: plannedWorkout.id },
-                data: {
-                  completed: true,
-                  completionStatus: 'COMPLETED'
-                }
-              })
-            }
+            pairedPlannedWorkoutId = plannedWorkout?.id ?? null
           }
 
           const { record } = await workoutRepository.upsert(
@@ -1610,6 +1679,10 @@ export const IntervalsService = {
             normalized,
             normalized
           )
+
+          if (pairedPlannedWorkoutId) {
+            await linkWorkoutToPairedPlannedWorkout(userId, record.id, pairedPlannedWorkoutId)
+          }
 
           try {
             const tssResult = await normalizeTSS(record.id, userId)
@@ -1708,6 +1781,8 @@ export const IntervalsService = {
             if (toNumberOrNull(activity.tss) !== null) deltaData.tss = activity.tss
             if (toNumberOrNull(activity.icu_training_load) !== null) {
               deltaData.trainingLoad = activity.icu_training_load
+              // The stored TSS came from the old load, and would keep the new one from counting.
+              deltaData.tss ??= activity.icu_training_load
             }
             if (toNumberOrNull(activity.icu_hrss) !== null) deltaData.hrLoad = activity.icu_hrss
             if (toNumberOrNull(activity.trimp) !== null)
@@ -1752,6 +1827,10 @@ export const IntervalsService = {
 
             if (Object.keys(deltaData).length > 0) {
               await workoutRepository.update(existing.id, deltaData)
+              await updateWorkoutLoad(userId, existing.id, {
+                from: existing.date,
+                to: deltaData.date
+              })
             }
           } else {
             // Delta-only worker mode: create a minimal local record when date exists.
@@ -1777,13 +1856,14 @@ export const IntervalsService = {
                 userId
               )
 
-              await workoutRepository.upsert(
+              const { record } = await workoutRepository.upsert(
                 userId,
                 'intervals',
                 normalized.externalId,
                 normalized,
                 normalized
               )
+              await updateWorkoutLoad(userId, record.id)
             } else {
               console.warn(
                 `[IntervalsService] ${type} has unknown activity date for ${activityId}; skipping without full sync`
@@ -2073,6 +2153,8 @@ export const IntervalsService = {
                 planned.id.toString(),
                 eventData
               )
+            } else if (category === 'WORKOUT') {
+              await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
             }
           }
         }

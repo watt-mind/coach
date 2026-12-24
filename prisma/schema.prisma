@@ -11,6 +11,8 @@ model User {
   name                               String?
   email                              String                       @unique
   emailVerified                      DateTime?
+  emailOwnershipConfirmed            Boolean? // null: account from before this was recorded
+  signInMethodsResetAt               DateTime? // earlier methods and connections no longer sign in on their own
   image                              String?
   createdAt                          DateTime                     @default(now())
   updatedAt                          DateTime                     @updatedAt
@@ -43,6 +45,7 @@ model User {
   sex                                String?
   state                              String?
   temperatureUnits                   String?                      @default("Celsius")
+  defaultWorkoutStartTime            String? // HH:mm in the athlete's timezone
   uiLanguage                         String?                      @default("en")
   timezone                           String?
   visibility                         String?                      @default("Private")
@@ -60,6 +63,9 @@ model User {
   isAdmin                            Boolean                      @default(false)
   lthr                               Int?
   healthConsentAcceptedAt            DateTime?
+  aiConsentGranted                   Boolean?
+  aiConsentVersion                   String?
+  aiConsentUpdatedAt                 DateTime?
   privacyPolicyVersion               String?
   termsAcceptedAt                    DateTime?
   termsVersion                       String?
@@ -172,6 +178,7 @@ model User {
   trainingPlanFolders                TrainingPlanFolder[]
   favoriteTrainingPlans              FavoriteTrainingPlan[]
   bodyMeasurementEntries             BodyMeasurementEntry[]
+  intervalsNutritionExports          IntervalsNutritionExport[]
   personalBests                      PersonalBest[]
   workoutTemplates                   WorkoutTemplate[]
   workoutTemplateFolders             WorkoutTemplateFolder[]
@@ -187,6 +194,7 @@ model User {
   groupMemberships                   AthleteGroupMember[]         @relation("AthleteGroupMemberships")
   teamMemberships                    TeamMember[]
   ownedTeams                         Team[]                       @relation("TeamOwner")
+  sentTeamInvites                    TeamInvite[]                 @relation("TeamInviteSender")
   dashboards                         Dashboard[]
   widgets                            Widget[]
   customFieldDefinitions             CustomFieldDefinition[]
@@ -354,6 +362,7 @@ model OAuthToken {
   scopes                String[]
   resource              String?
   refreshTokenRotatedAt DateTime?
+  clientAuthRequired    Boolean   @default(false) // set once a refresh sent the client secret
   createdAt             DateTime  @default(now())
   lastUsedAt            DateTime?
   lastIp                String?
@@ -558,6 +567,7 @@ model Event {
   title            String
   description      String?
   date             DateTime
+  endDate          DateTime? // last day of an event over several days
   type             String?
   subType          String?
   distance         Float?
@@ -596,6 +606,7 @@ model Account {
   scope             String?
   id_token          String?
   session_state     String?
+  confirmationRequiredAt DateTime? // refused at sign-in until connected again from a session
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -664,6 +675,8 @@ model Workout {
   averageHr                       Int?
   maxHr                           Int?
   tss                             Float?
+  /// Rough value from duration and average heart rate. While tss equals it, tss is an estimate.
+  tssEstimate                     Float?
   kilojoules                      Int?
   tags                            String[]          @default([])
   rawJson                         Json?
@@ -711,6 +724,10 @@ model Workout {
   notes                           String?
   notesUpdatedAt                  DateTime?
   plannedWorkoutId                String?
+  /// Set when the athlete unlinks the activity; automatic matching skips it until a manual link.
+  autoLinkDisabledAt              DateTime?
+  /// Activities the athlete separated this one from; deduplication keeps them apart.
+  separatedFromIds                String[]          @default([])
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?
@@ -1504,6 +1521,7 @@ model TrainingPlan {
   activityTypes          Json?
   customInstructions     String?
   recoveryRhythm         Int             @default(4)
+  weeklyVolumeMinutes Int? // loading volume chosen after creation; null: derived from the weeks
   hasBeenSavedAsTemplate Boolean         @default(false)
   folderId               String?
   teamId                 String?
@@ -2042,16 +2060,21 @@ model SupportMessage {
 }
 
 model WebhookLog {
-  id          String    @id @default(uuid())
-  provider    String
-  eventType   String?
-  payload     Json?
-  headers     Json?
-  query       Json?
-  status      String    @default("PENDING")
-  error       String?
-  processedAt DateTime?
-  createdAt   DateTime  @default(now())
+  id           String    @id @default(uuid())
+  provider     String
+  eventType    String?
+  payload      Json?
+  headers      Json?
+  query        Json?
+  status       String    @default("PENDING")
+  /// Failure message. Null unless something went wrong.
+  error        String?
+  /// Outcome note of a row that did not fail (what was done, or why it was ignored).
+  message      String?
+  /// Secret check of a generic OAuth webhook: SECRET_MATCHED, SECRET_MISMATCH or NO_SECRET_PROVIDED.
+  secretStatus String?
+  processedAt  DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([provider, eventType])
   @@index([createdAt])
@@ -2470,6 +2493,26 @@ model MetricHistory {
   @@index([date])
 }
 
+/// What Coach Watts last sent to the Intervals.icu wellness record of a day, so that
+/// changes are sent once and values from other sources are left alone.
+model IntervalsNutritionExport {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  /// The Intervals.icu athlete the values went to.
+  athleteId String?
+  /// The logged totals this day was last checked with. Null while the day is still to be sent.
+  logged    Json?
+  /// The values that Intervals.icu confirmed.
+  sent      Json     @default("{}")
+  /// The values of a request that has not been confirmed, saved before it goes out.
+  pending   Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+}
+
 model BodyMeasurementEntry {
   id            String   @id @default(uuid())
   userId        String
@@ -2599,13 +2642,16 @@ model TeamInvite {
   status    String   @default("PENDING") // PENDING, ACCEPTED, EXPIRED, REVOKED
   expiresAt DateTime
   groupId   String?
+  invitedById String? // null: the invite is older than this column, or the sender's account is gone
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
   group     AthleteGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  invitedBy User?    @relation("TeamInviteSender", fields: [invitedById], references: [id], onDelete: SetNull)
 
   @@index([teamId])
   @@index([code])
+  @@index([invitedById])
 }
 
 model CustomFieldDefinition {

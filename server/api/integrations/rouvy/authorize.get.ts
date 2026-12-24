@@ -1,9 +1,11 @@
 import { requireAuth } from '../../../utils/auth-guard'
-import { defineEventHandler, sendRedirect, setCookie, createError } from 'h3'
-import crypto from 'uncrypto'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { defineEventHandler, sendRedirect, createError } from 'h3'
+import { startOAuthConnection } from '../../../utils/oauth/state'
 
 export default defineEventHandler(async (event) => {
-  await requireAuth(event)
+  const user = await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context.session)
   const config = useRuntimeConfig()
 
   const clientId = process.env.ROUVY_CLIENT_ID
@@ -16,18 +18,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Generate a random state to prevent CSRF
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-
-  // Store state in a cookie for validation in callback
-  setCookie(event, 'rouvy_oauth_state', state, {
-    maxAge: 600, // 10 minutes
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production'
-  })
+  // The callback only connects the account that started here
+  const state = startOAuthConnection(event, 'rouvy', user.id)
 
   // Build ROUVY OAuth authorization URL
   const authUrl = new URL('https://api.rouvy.com/oauth/authorize')

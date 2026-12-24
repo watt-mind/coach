@@ -35,9 +35,8 @@ if (forceTss) {
 async function main() {
   // Use dynamic imports to ensure process.env.DATABASE_URL is set BEFORE prisma is initialized
   const { prisma } = await import('../server/utils/db')
-  // We import pure calculation functions. Note: training-stress.ts is safe to import as it uses dynamic imports for db
-  const { calculateCTL, calculateATL, getStressScore } =
-    await import('../server/utils/training-stress')
+  const { previewStressRecalculation, recalculateStressAfterDate } =
+    await import('../server/utils/calculate-workout-stress')
   const { normalizeTSS } = await import('../server/utils/normalize-tss')
 
   console.log('🚀 Starting global training stress recalculation...')
@@ -69,128 +68,26 @@ async function main() {
     for (const user of users) {
       console.log(`👤 Processing user: ${user.email}`)
 
-      // Get all workouts for this user, ordered by date
-      const workouts = await prisma.workout.findMany({
-        where: {
-          userId: user.id,
-          isDuplicate: false
-        },
-        orderBy: { date: 'asc' },
-        select: {
-          id: true,
-          date: true,
-          tss: true,
-          trimp: true,
-          ctl: true,
-          atl: true,
-          source: true
+      // Force TSS re-normalization if requested. It writes, so a dry run skips it.
+      if (forceTss && !isDryRun) {
+        const workouts = await prisma.workout.findMany({
+          where: { userId: user.id, isDuplicate: false, source: { not: 'intervals' } },
+          orderBy: { date: 'asc' },
+          select: { id: true }
+        })
+        for (const workout of workouts) {
+          await normalizeTSS(workout.id, user.id, true)
         }
-      })
-
-      if (workouts.length === 0) {
-        console.log('   ℹ️ No workouts found for this user.')
-        continue
       }
 
-      console.log(
-        `   📅 Found ${workouts.length} workouts. Starting from ${workouts[0].date.toISOString().split('T')[0]}`
-      )
-
-      let ctl = 0
-      let atl = 0
-      let updatedCount = 0
-      let changedCount = 0
-      let maxCtlDiff = 0
-      let prevDate: Date | null = null
-
-      for (let i = 0; i < workouts.length; i++) {
-        const workout = workouts[i]
-
-        // Use Intervals.icu data as starting point if available on the first workout
-        if (
-          i === 0 &&
-          workout.source === 'intervals' &&
-          workout.ctl !== null &&
-          workout.atl !== null
-        ) {
-          ctl = workout.ctl
-          atl = workout.atl
-          console.log(
-            `      🎯 Using Intervals.icu starting point: CTL=${ctl.toFixed(1)}, ATL=${atl.toFixed(1)}`
-          )
-          updatedCount++
-          prevDate = new Date(workout.date)
-          continue
-        }
-
-        // Apply decay for gap days
-        if (prevDate) {
-          // Normalize to midnight to count calendar days
-          const d1 = new Date(prevDate)
-          d1.setHours(0, 0, 0, 0)
-          const d2 = new Date(workout.date)
-          d2.setHours(0, 0, 0, 0)
-
-          const diffTime = Math.abs(d2.getTime() - d1.getTime())
-          const daysDiff = Math.round(diffTime / (1000 * 60 * 60 * 24))
-
-          if (daysDiff > 1) {
-            // Decay for the rest days (daysDiff - 1)
-            // CTL time constant = 42 -> decay factor = 41/42
-            // ATL time constant = 7  -> decay factor = 6/7
-            const gapDays = daysDiff - 1
-            ctl = ctl * Math.pow(41 / 42, gapDays)
-            atl = atl * Math.pow(6 / 7, gapDays)
-          }
-        }
-
-        let tss = getStressScore(workout)
-
-        // Force TSS re-normalization if requested
-        if (forceTss && workout.source !== 'intervals') {
-          const result = await normalizeTSS(workout.id, user.id, true)
-          if (result.tss !== null) {
-            tss = result.tss
-            if (workout.tss !== tss) {
-              changedCount++
-              console.log(
-                `      🔄 Updated TSS for "${workout.source}" workout: ${workout.tss} -> ${tss}`
-              )
-            }
-          }
-        }
-
-        ctl = calculateCTL(ctl, tss)
-        atl = calculateATL(atl, tss)
-
-        // Check for diff
-        const currentCtl = workout.ctl ?? 0
-        const currentAtl = workout.atl ?? 0
-        const ctlDiff = Math.abs(currentCtl - ctl)
-        const atlDiff = Math.abs(currentAtl - atl)
-
-        if (ctlDiff > 0.1 || atlDiff > 0.1) {
-          changedCount++
-          if (ctlDiff > maxCtlDiff) maxCtlDiff = ctlDiff
-        }
-
-        if (!isDryRun) {
-          await prisma.workout.update({
-            where: { id: workout.id },
-            data: { ctl, atl }
-          })
-        }
-        updatedCount++
-        prevDate = new Date(workout.date)
-      }
-
+      // The app's own recalculation, which advances the loads once per calendar day.
+      const from = new Date(0)
       if (isDryRun) {
-        console.log(`   🧪 Dry Run Results:`)
-        console.log(`      Processed: ${updatedCount}`)
-        console.log(`      Would Change: ${changedCount}`)
-        console.log(`      Max CTL Diff: ${maxCtlDiff.toFixed(2)}`)
+        const { workoutCount, changedCount } = await previewStressRecalculation(user.id, from)
+        console.log(`   🧪 Dry Run: ${workoutCount} workouts, would change ${changedCount}`)
       } else {
-        console.log(`   ✅ Success: Updated ${updatedCount} workouts.`)
+        const workoutCount = await recalculateStressAfterDate(user.id, from)
+        console.log(`   ✅ Success: Recalculated ${workoutCount} workouts.`)
       }
     }
 

@@ -25,16 +25,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/withings.png"
-                  alt="Withings Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Withings' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Withings') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Withings') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{
                     p(
@@ -49,12 +51,14 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What you'll get:</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ tr('connect_what_youll_get', `What you'll get:`) }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>• Automatic weight syncing</li>
-                <li>• Body fat percentage tracking</li>
-                <li>• Muscle mass and hydration metrics</li>
-                <li>• Historical data import</li>
+                <li>• {{ p('get_weight', 'Automatic weight syncing') }}</li>
+                <li>• {{ p('get_fat', 'Body fat percentage tracking') }}</li>
+                <li>• {{ p('get_muscle', 'Muscle mass and hydration metrics') }}</li>
+                <li>• {{ p('get_history', 'Historical data import') }}</li>
               </ul>
             </div>
 
@@ -69,19 +73,27 @@
                     {{ secureOAuthTitle() }}
                   </p>
                   <p class="text-blue-700 dark:text-blue-300">
-                    You'll be redirected to Withings' secure login page. We never see your password.
-                    You can revoke access anytime from your Withings account settings.
+                    {{
+                      p(
+                        'redirect',
+                        `You'll be redirected to Withings' secure login page. We never see your password. You can revoke access anytime from your Withings account settings.`
+                      )
+                    }}
                   </p>
                 </div>
               </div>
             </div>
 
             <div class="space-y-3">
-              <h3 class="font-medium">Permissions we'll request:</h3>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
+              </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read user metrics (weight, body composition)</span>
+                  <span>{{
+                    p('perm_metrics', 'Read user metrics (weight, body composition)')
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -112,7 +124,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('withings')
+  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('withings')
 
   definePageMeta({
     middleware: 'auth'

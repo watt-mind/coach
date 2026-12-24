@@ -566,7 +566,13 @@
     <template #header>
       <UDashboardNavbar :title="tr('llm_meta_title', 'LLM Intelligence Stats')">
         <template #leading>
-          <UButton to="/admin/stats" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+          <UButton
+            aria-label="Back"
+            to="/admin/stats"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+          />
         </template>
         <template #trailing>
           <UButton
@@ -1083,6 +1089,7 @@
                     </td>
                     <td class="py-2 px-4 text-right">
                       <UButton
+                        aria-label="View"
                         :to="`/admin/llm/logs/${log.id}`"
                         color="neutral"
                         variant="ghost"

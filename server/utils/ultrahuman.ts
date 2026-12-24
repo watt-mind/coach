@@ -37,21 +37,31 @@ export async function refreshUltrahumanToken(integration: Integration): Promise<
 
   console.log('Refreshing Ultrahuman token for integration:', integration.id)
 
-  const response = await fetch('https://partner.ultrahuman.com/api/partners/oauth/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken,
-      client_id: clientId,
-      client_secret: clientSecret
-    }).toString()
-  })
+  let response: Response
+  try {
+    response = await fetch('https://partner.ultrahuman.com/api/partners/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: integration.refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret
+      }).toString()
+    })
+  } catch {
+    throw new IntegrationProviderError({
+      provider: 'ultrahuman',
+      integrationId: integration.id,
+      message: 'Ultrahuman token refresh unavailable: network error'
+    })
+  }
 
   if (!response.ok) {
-    const errorText = await response.text()
+    // A connection dropped mid-body must not hide the status
+    const errorText = await response.text().catch(() => '')
     console.error('Ultrahuman token refresh failed:', errorText)
 
     if (response.status === 400 || response.status === 401) {
@@ -127,6 +137,18 @@ async function ensureValidToken(integration: Integration): Promise<Integration> 
 
 // --- Data Fetching ---
 
+// A 5xx is an outage on Ultrahuman's side, not an application error.
+function ultrahumanApiError(response: Response, integrationId: string) {
+  const message = `Ultrahuman API error: ${response.status} ${response.statusText}`
+  if (response.status < 500) return new Error(message)
+  return new IntegrationProviderError({
+    provider: 'ultrahuman',
+    integrationId,
+    statusCode: response.status,
+    message
+  })
+}
+
 /**
  * Fetches daily metrics from Ultrahuman
  * Based on docs: /api/partners/v1/user_data/metrics?date=YYYY-MM-DD
@@ -159,7 +181,7 @@ export async function fetchUltrahumanDaily(integration: Integration, date: Date)
       statusText: response.statusText,
       error: errorText
     })
-    throw new Error(`Ultrahuman API error: ${response.status} ${response.statusText}`)
+    throw ultrahumanApiError(response, integration.id)
   }
 
   const result = await response.json()
@@ -185,7 +207,9 @@ export async function fetchUltrahumanProfile(tokenOrIntegration: string | Integr
   )
 
   if (!response.ok) {
-    throw new Error(`Ultrahuman API error: ${response.status} ${response.statusText}`)
+    // A bare access token has no integration to name yet
+    const integrationId = typeof tokenOrIntegration === 'string' ? '' : tokenOrIntegration.id
+    throw ultrahumanApiError(response, integrationId)
   }
 
   return await response.json()

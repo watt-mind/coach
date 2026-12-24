@@ -172,6 +172,28 @@ describe('wellnessRepository', () => {
       )
     })
 
+    it('should keep a value that the source never had (CW-1188)', async () => {
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+        id: '1',
+        userId,
+        date,
+        mood: 8,
+        rawJson: { restingHR: 50, mood: null },
+        history: []
+      } as any)
+
+      await wellnessRepository.upsert(
+        userId,
+        date,
+        { userId, date, mood: null } as any,
+        { mood: null } as any,
+        'intervals',
+        { clearFields: ['mood'] }
+      )
+
+      expect(vi.mocked(prisma.wellness.upsert).mock.lastCall![0].update).toEqual({})
+    })
+
     it('should clear explicitly configured nullable fields when the source sends them blank', async () => {
       vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
         id: '1',
@@ -179,6 +201,7 @@ describe('wellnessRepository', () => {
         date,
         stress: 10,
         fatigue: 7,
+        rawJson: { stress: 4, fatigue: 3 },
         history: []
       } as any)
 

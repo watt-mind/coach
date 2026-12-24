@@ -5,8 +5,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Doughnut } from 'vue-chartjs'
   import { Chart as ChartJS, ArcElement, Tooltip, Legend, type ChartOptions } from 'chart.js'
+
+  const { t } = useTranslate('plans')
 
   ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -28,8 +31,21 @@
     return 'rgba(148, 163, 184, 0.7)'
   }
 
+  function activityLabel(label: string) {
+    const keys: Record<string, string> = {
+      Run: 'activity_run',
+      Ride: 'activity_ride',
+      Gym: 'activity_gym',
+      'Rest/Recovery': 'activity_rest',
+      Notes: 'activity_notes',
+      Other: 'activity_other'
+    }
+    const key = keys[label]
+    return key ? t.value(key) : label
+  }
+
   const chartData = computed(() => {
-    const labels = props.data.map((d) => d.label)
+    const labels = props.data.map((d) => activityLabel(d.label))
     const values = props.data.map((d) => (props.metric === 'minutes' ? d.minutes : d.tss))
     const backgroundColors = props.data.map((d) => activityColor(d.label))
 

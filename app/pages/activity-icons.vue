@@ -1,7 +1,9 @@
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Activity Icons Reference" />
+      <UDashboardNavbar :title="t('activity_icons_title')"
+        ><template #leading><UDashboardSidebarCollapse /></template
+      ></UDashboardNavbar>
     </template>
 
     <template #body>
@@ -11,18 +13,18 @@
             <div
               v-for="type in activityTypes"
               :key="type"
-              class="flex flex-col items-center justify-center p-4 rounded-xl border-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+              class="flex flex-col items-center justify-center p-4 rounded-xl border-2 hover:bg-muted/50 transition-colors"
               :class="getWorkoutBorderColorClass(type)"
             >
-              <div class="p-3 rounded-full bg-gray-100 dark:bg-gray-800 mb-3">
+              <div class="p-3 rounded-full bg-elevated mb-3">
                 <UIcon
                   :name="getWorkoutIcon(type)"
                   class="w-8 h-8"
                   :class="getWorkoutColorClass(type)"
                 />
               </div>
-              <span class="font-bold text-sm text-center">{{ type }}</span>
-              <span class="text-xs text-gray-500 mt-1">{{ getWorkoutIcon(type) }}</span>
+              <span class="font-semibold text-sm text-center">{{ type }}</span>
+              <span class="text-xs text-muted mt-1">{{ getWorkoutIcon(type) }}</span>
             </div>
           </div>
         </UCard>
@@ -32,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_ICONS,
     getWorkoutIcon,
@@ -39,9 +42,11 @@
     getWorkoutBorderColorClass
   } from '~/utils/activity-types'
 
+  const { t } = useTranslate('common')
+
   const activityTypes = Object.keys(WORKOUT_ICONS)
 
   useHead({
-    title: 'Activity Icons'
+    title: () => t.value('activity_icons_meta_title')
   })
 </script>

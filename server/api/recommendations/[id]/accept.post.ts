@@ -1,10 +1,16 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../../utils/default-start-time'
+import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../../utils/intervals-sync'
 import { isIntervalsEventId } from '../../../utils/intervals'
+import { buildStructureClearFields } from '../../../utils/planned-workout-structure-sync'
+import { supersedeActiveStructureGenerationRuns } from '../../../utils/structure-generation-run'
 import { validateRecommendationAcceptanceTarget } from '../../../utils/recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../utils/planned-workout-structure-trigger'
 
@@ -125,6 +131,7 @@ export default defineEventHandler(async (event) => {
   let updatedWorkout
 
   if (targetPlannedWorkoutId) {
+    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
@@ -135,7 +142,8 @@ export default defineEventHandler(async (event) => {
         description: newDescription,
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
-        syncError: null
+        syncError: null,
+        ...(type === 'Rest' ? buildStructureClearFields() : {})
       }
     })
   } else {
@@ -144,6 +152,7 @@ export default defineEventHandler(async (event) => {
         userId,
         externalId: `recommendation-${id}`,
         date: recommendation.date,
+        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
         title,
         description: newDescription,
         type,

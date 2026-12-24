@@ -1,4 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { assertDeveloperRedirectUris } from '../../../utils/oauth/redirect-uri'
+import { toDeveloperApp } from '../../../utils/oauth/developer-app'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { logAction } from '../../../utils/audit'
@@ -38,7 +40,34 @@ defineRouteMeta({
       }
     },
     responses: {
-      200: { description: 'Success' },
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                sourceName: { type: 'string', nullable: true },
+                description: { type: 'string', nullable: true },
+                homepageUrl: { type: 'string', nullable: true },
+                logoUrl: { type: 'string', nullable: true },
+                clientId: { type: 'string' },
+                redirectUris: { type: 'array', items: { type: 'string' } },
+                hasWebhookSecret: { type: 'boolean' },
+                isTrusted: { type: 'boolean' },
+                isOfficial: { type: 'boolean' },
+                isPublic: { type: 'boolean' },
+                isPublicClient: { type: 'boolean' },
+                registrationType: { type: 'string' },
+                createdAt: { type: 'string', format: 'date-time' },
+                updatedAt: { type: 'string', format: 'date-time' }
+              }
+            }
+          }
+        }
+      },
       400: { description: 'Bad Request' },
       401: { description: 'Unauthorized' },
       403: { description: 'Forbidden' },
@@ -49,6 +78,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event)
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Developer apps cannot be changed while acting as an athlete'
+    })
+  }
   const userId = await getEffectiveUserId(event)
   const session = await getServerSession(event)
   const id = getRouterParam(event, 'id')
@@ -67,6 +102,10 @@ export default defineEventHandler(async (event) => {
 
   if (existingApp.ownerId !== userId) {
     throw createError({ statusCode: 403, message: 'You do not own this application' })
+  }
+
+  if (validatedData.redirectUris) {
+    assertDeveloperRedirectUris(validatedData.redirectUris, existingApp.redirectUris)
   }
 
   const isAdmin = Boolean(session?.user?.isAdmin)
@@ -92,6 +131,10 @@ export default defineEventHandler(async (event) => {
       isPublic: isAdmin ? validatedData.isPublic : undefined
     })
 
+    if (!updatedApp) {
+      throw new Error('Application not found')
+    }
+
     const auditMetadata = { ...validatedData }
     if (auditMetadata.webhookSecret) {
       auditMetadata.webhookSecret = '[REDACTED]'
@@ -106,7 +149,7 @@ export default defineEventHandler(async (event) => {
       event
     })
 
-    return updatedApp
+    return toDeveloperApp(updatedApp)
   } catch (error: any) {
     throw createError({
       statusCode: error.message.includes('permission') ? 403 : 404,

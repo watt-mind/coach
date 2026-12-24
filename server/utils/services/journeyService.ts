@@ -10,6 +10,8 @@ export interface WellnessEventInput {
   category: JourneyEventCategory
   severity: number
   description?: string
+  /** An identical event this close to `timestamp` is the same one logged again. */
+  repeatWindowMs?: number
 }
 
 export const journeyService = {
@@ -18,6 +20,7 @@ export const journeyService = {
    */
   async recordEvent(input: WellnessEventInput) {
     const { userId, timestamp, eventType, category, severity, description } = input
+    const repeatWindowMs = input.repeatWindowMs || 0
     const timezone = await getUserTimezone(userId)
 
     // 1. Get Metabolic Snapshot at the time of the event
@@ -49,23 +52,42 @@ export const journeyService = {
       timezone
     )
 
-    // 3. Persist Event
-    const event = await prisma.athleteJourneyEvent.create({
-      data: {
-        userId,
-        timestamp,
-        eventType,
-        category,
-        severity,
-        description,
-        metabolicSnapshot: {
-          glycogenLevel: snapshot?.level,
-          fluidDeficit: snapshot?.fluidDeficit,
-          kcalBalance: snapshot?.kcalBalance,
-          carbBalance: snapshot?.carbBalance
-        } as any,
-        suspectedTriggerId: rca.suspectedTriggerId
-      }
+    // 3. Persist Event, once. The lock makes a repeated call wait and then find the first one.
+    const event = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`wellness-event:${userId}`}))`
+
+      const existing = await tx.athleteJourneyEvent.findFirst({
+        where: {
+          userId,
+          eventType,
+          category,
+          severity,
+          description: description ?? null,
+          timestamp: {
+            gte: new Date(timestamp.getTime() - repeatWindowMs),
+            lte: new Date(timestamp.getTime() + repeatWindowMs)
+          }
+        }
+      })
+      if (existing) return existing
+
+      return tx.athleteJourneyEvent.create({
+        data: {
+          userId,
+          timestamp,
+          eventType,
+          category,
+          severity,
+          description,
+          metabolicSnapshot: {
+            glycogenLevel: snapshot?.level,
+            fluidDeficit: snapshot?.fluidDeficit,
+            kcalBalance: snapshot?.kcalBalance,
+            carbBalance: snapshot?.carbBalance
+          } as any,
+          suspectedTriggerId: rca.suspectedTriggerId
+        }
+      })
     })
 
     return {

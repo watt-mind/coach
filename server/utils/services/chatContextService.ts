@@ -1,3 +1,4 @@
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
@@ -97,7 +98,8 @@ export async function buildAthleteContext(
         eventType: true,
         priority: true,
         aiContext: true,
-        createdAt: true
+        createdAt: true,
+        events: multiDayGoalEvents(userId)
       }
     }),
     sportSettingsRepository.getByUserId(userId),
@@ -473,6 +475,9 @@ export async function buildAthleteContext(
       if (goal.eventDate) {
         athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
+
+      const eventDays = describeMultiDayGoalEvents(goal, '\n- ').trim()
+      if (eventDays) athleteContext += `${eventDays}\n`
 
       if (goal.aiContext) {
         athleteContext += `- **Context**: ${goal.aiContext}\n`

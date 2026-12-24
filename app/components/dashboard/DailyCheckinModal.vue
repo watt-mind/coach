@@ -38,7 +38,7 @@
               leave-from-class="transform translate-y-0 opacity-100"
               leave-to-class="transform -translate-y-2 opacity-0"
             >
-              <p :key="currentLoadingMessage" class="text-sm text-gray-500 absolute w-full left-0">
+              <p :key="currentLoadingMessage" class="text-sm text-muted absolute w-full left-0">
                 {{ currentLoadingMessage }}
               </p>
             </Transition>
@@ -129,13 +129,13 @@
 
           <div
             v-if="checkin?.openingRemark"
-            class="text-sm text-gray-700 dark:text-gray-200 bg-primary-50/50 dark:bg-primary-900/10 p-4 rounded-lg border border-primary-100 dark:border-primary-800 flex gap-3 items-start shadow-sm"
+            class="text-sm text-default bg-primary-50/50 dark:bg-primary-900/10 p-4 rounded-lg border border-primary-100 dark:border-primary-800 flex gap-3 items-start shadow-sm"
           >
             <UIcon
               name="i-heroicons-chat-bubble-bottom-center-text"
               class="w-6 h-6 text-primary-500 shrink-0 mt-0.5"
             />
-            <div class="italic leading-relaxed">
+            <div class="leading-relaxed">
               {{ checkin.openingRemark }}
             </div>
           </div>
@@ -153,9 +153,7 @@
             "
           >
             <div class="flex items-start justify-between gap-3">
-              <label
-                class="text-sm font-medium text-gray-900 dark:text-white block flex-1 cursor-pointer"
-              >
+              <label class="text-sm font-medium text-highlighted block flex-1 cursor-pointer">
                 {{ q.text }}
               </label>
               <UButton
@@ -172,11 +170,11 @@
             <!-- Expanded Reasoning -->
             <div
               v-if="isExpanded(q.id)"
-              class="mt-3 text-sm text-gray-600 dark:text-gray-400 bg-gray-100/50 dark:bg-gray-800/50 p-3 rounded-md flex gap-2.5 items-start border border-gray-100 dark:border-gray-800"
+              class="mt-3 text-sm text-toned bg-elevated/50 p-3 rounded-md flex gap-2.5 items-start border border-default"
             >
               <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
-                <span class="font-medium text-gray-900 dark:text-gray-200 block mb-0.5">
+                <span class="font-medium text-highlighted block mb-0.5">
                   {{ tr('daily_checkin_coach_reasoning', "Coach's Reasoning") }}
                 </span>
                 {{ q.reasoning }}
@@ -199,7 +197,7 @@
           <!-- User Notes -->
           <UCard :ui="{ body: 'p-3 sm:p-6' }">
             <div class="space-y-3">
-              <label class="text-sm font-medium text-gray-900 dark:text-white block">
+              <label class="text-sm font-medium text-highlighted block">
                 {{ tr('daily_checkin_share_label', 'Do you have anything to share?') }}
               </label>
               <UTextarea
@@ -229,7 +227,7 @@
         </div>
 
         <div v-else class="text-center py-8">
-          <p class="text-gray-500">
+          <p class="text-muted">
             {{ tr('daily_checkin_no_questions', 'No questions available.') }}
           </p>
           <UButton
@@ -244,16 +242,13 @@
           />
         </div>
 
-        <div
-          v-if="recentCheckins.length"
-          class="rounded-xl border border-gray-200 p-4 dark:border-gray-800"
-        >
+        <div v-if="recentCheckins.length" class="rounded-xl border border-default p-4">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <p class="text-[10px] font-black uppercase tracking-[0.24em] text-gray-400">
+              <p class="text-xs font-medium text-muted">
                 {{ tr('daily_checkin_recent_header', 'Recent Check-ins') }}
               </p>
-              <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              <p class="mt-1 text-sm text-toned">
                 {{
                   tr(
                     'daily_checkin_recent_desc',
@@ -285,7 +280,7 @@
               v-for="entry in recentCheckins"
               :key="entry.id"
               type="button"
-              class="w-full rounded-xl border border-gray-200 px-4 py-3 text-left transition hover:border-primary-300 dark:border-gray-800"
+              class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary-300"
               @click="
                 () => {
                   void loadCheckinIntoEditor(entry)
@@ -293,10 +288,10 @@
               "
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-medium text-gray-900 dark:text-white">
+                <p class="text-sm font-medium text-highlighted">
                   {{ formatDateUTC(entry.date, 'EEE, MMM d') }}
                 </p>
-                <span class="text-[10px] uppercase tracking-widest text-gray-400">
+                <span class="text-xs text-muted">
                   {{
                     tr('daily_checkin_answers_count', '{count} answers', {
                       count: summarizeCheckin(entry).length
@@ -304,7 +299,7 @@
                   }}
                 </span>
               </div>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="mt-1 text-xs text-muted">
                 {{
                   summarizeCheckin(entry).slice(0, 2).join(' • ') ||
                   tr('daily_checkin_no_answers', 'No answers captured')
@@ -331,7 +326,7 @@
                 () => {
                   void handleLockedAction({
                     operation: 'daily_checkin',
-                    featureTitle: 'Daily Coach Check-In',
+                    featureTitle: tr('daily_checkin_title', 'Daily Coach Check-In'),
                     onAllowed: () => generate(true)
                   })
                 }
@@ -342,7 +337,7 @@
               color="warning"
               variant="subtle"
               size="xs"
-              class="shrink-0 uppercase tracking-wide font-bold"
+              class="shrink-0 font-semibold"
             >
               {{ lockedTierLabel }}
             </UBadge>
@@ -351,7 +346,7 @@
               color="neutral"
               variant="subtle"
               size="xs"
-              class="shrink-0 uppercase tracking-wide font-bold"
+              class="shrink-0 font-semibold"
             >
               {{ checkinRemainingLabel }}
             </UBadge>
@@ -526,13 +521,11 @@
 
   // Listeners
   onTaskCompleted('generate-daily-checkin', async (run) => {
-    // Refresh checkin data
-    await fetchToday()
-    if (checkin.value?.status === 'COMPLETED') {
-      localQuestions.value = checkin.value.questions || []
-      loadNotes(checkin.value.userNotes)
-      useCheckinStore().currentCheckin = checkin.value
-    } else if (checkin.value?.status === 'FAILED') {
+    // Silent, so it keeps an unsaved note and an entry opened from the history
+    const data = await fetchToday(true)
+    if (data?.status === 'COMPLETED') {
+      useCheckinStore().currentCheckin = data
+    } else if (data?.status === 'FAILED' && data.id === checkin.value?.id) {
       error.value = tr('daily_checkin_generation_failed', 'Generation failed')
     }
   })
@@ -557,6 +550,8 @@
       if (!silent) loading.value = true
       error.value = null
       const data = (await ($fetch as any)('/api/checkin/today')) as any
+      // A background refresh must not replace another entry the athlete has opened
+      if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
       if (data) {
         checkin.value = data
 
@@ -580,6 +575,7 @@
         // Generate if not found
         await generate(false)
       }
+      return data
     } catch (e: any) {
       if (!silent) error.value = e.message
     } finally {
@@ -618,7 +614,7 @@
           answers.value = {}
         }
       }
-      loadNotes('')
+      loadNotes(data.userNotes)
 
       refreshRuns()
     } catch (e: any) {
@@ -630,8 +626,8 @@
         )
         await showQuotaPaywall({
           operation: 'daily_checkin',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Daily Coach Check-In',
+          title: tr('daily_checkin_quota_title', 'Usage Quota Reached'),
+          featureTitle: tr('daily_checkin_title', 'Daily Coach Check-In'),
           reason: 'quota_exceeded'
         })
       } else {

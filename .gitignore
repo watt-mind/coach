@@ -87,6 +87,5 @@ coverage
 /.tmp
 /gcs.env
 
-.tolgeerc
 /.pi
 .eslintcache

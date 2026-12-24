@@ -3,8 +3,9 @@
     <!-- Step 1: Goal Type Selection -->
     <div v-if="step === 1" class="space-y-6">
       <div class="flex items-center justify-between">
-        <h3 class="text-xl font-semibold">What are you training for?</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_training_for') }}</h3>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -25,7 +26,7 @@
           :class="
             selectedType === type.id
               ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-gray-200 dark:border-gray-800'
+              : 'border-default'
           "
           @click="
             () => {
@@ -47,6 +48,7 @@
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-3">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -56,9 +58,10 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Select your target event</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_select_event') }}</h3>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -78,33 +81,30 @@
               name="i-heroicons-arrow-path"
               class="w-8 h-8 animate-spin text-primary mx-auto mb-2"
             />
-            <p class="text-sm text-muted">Loading your events...</p>
+            <p class="text-sm text-muted">{{ t('wizard_loading_events') }}</p>
           </div>
         </div>
 
         <div
           v-else-if="userEvents.length === 0"
-          class="text-center py-12 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+          class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
-          <UIcon
-            name="i-heroicons-calendar"
-            class="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3"
-          />
-          <h4 class="font-semibold text-lg mb-1">No events found</h4>
-          <p class="text-muted text-sm mb-4">You need to add an event to your calendar first.</p>
+          <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <h4 class="text-sm font-semibold text-highlighted mb-1">{{ t('wizard_no_events') }}</h4>
+          <p class="text-muted text-sm mb-4">{{ t('wizard_no_events_hint') }}</p>
           <UButton to="/events" color="primary" variant="soft" icon="i-heroicons-plus">
-            Go to Events
+            {{ t('wizard_go_to_events') }}
           </UButton>
         </div>
 
         <div v-else class="space-y-3">
           <div class="flex justify-between items-center mb-2">
-            <h4 class="text-sm font-medium text-muted uppercase tracking-wider">
-              Your Upcoming Events
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('wizard_upcoming_events') }}
             </h4>
-            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-bold"
-              >{{ form.eventIds.length }} selected</span
-            >
+            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-semibold">{{
+              t('wizard_selected', { count: form.eventIds.length })
+            }}</span>
           </div>
           <div
             v-for="event in userEvents"
@@ -113,7 +113,7 @@
             :class="
               form.eventIds.includes(event.id)
                 ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary'
-                : 'border-gray-200 dark:border-gray-700 hover:border-primary/50'
+                : 'border-default hover:border-primary/50'
             "
             @click="
               () => {
@@ -130,9 +130,9 @@
               </div>
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                {{ formatDateUTC(event.date) }}
+                {{ formatEventDays(event) }}
                 <span class="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
-                {{ event.type }}
+                {{ eventTypeLabel(tEvents, event.type) }}
               </div>
             </div>
             <div
@@ -140,7 +140,7 @@
               :class="
                 form.eventIds.includes(event.id)
                   ? 'bg-primary border-primary text-white'
-                  : 'border-gray-300 dark:border-gray-600 group-hover:border-primary'
+                  : 'border-accented group-hover:border-primary'
               "
             >
               <UIcon
@@ -165,8 +165,8 @@
             >
               {{
                 isEditMode
-                  ? 'Back to Config'
-                  : `Continue with ${form.eventIds.length} Event${form.eventIds.length !== 1 ? 's' : ''}`
+                  ? t('wizard_back_to_config')
+                  : t('wizard_continue_events', { count: form.eventIds.length })
               }}
             </UButton>
           </div>
@@ -179,6 +179,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -188,11 +189,16 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">
-            {{ isEditMode ? 'Edit Goal' : `Configure ${selectedTypeLabel}` }}
+          <h3 class="text-base font-semibold text-highlighted">
+            {{
+              isEditMode
+                ? t('wizard_edit_goal')
+                : t('wizard_configure', { type: selectedTypeLabel })
+            }}
           </h3>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
           variant="ghost"
           color="neutral"
@@ -207,25 +213,22 @@
 
       <div class="space-y-6">
         <!-- Primary Information Group -->
-        <div
-          class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6"
-        >
+        <div class="p-4 bg-muted/50 rounded-xl border border-default space-y-6">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
                 <UIcon name="i-heroicons-tag" class="w-5 h-5 text-primary" />
-                Goal Title
+                {{ t('wizard_goal_title') }}
               </div>
             </template>
             <UInput
               v-model="form.title"
-              placeholder="e.g. Sub-4 Hour Marathon or Lose 5kg"
+              :placeholder="t('wizard_title_example')"
               size="xl"
               class="w-full"
             />
             <template #help>
-              Make the goal title descriptive so the AI can better understand and support your
-              objectives.
+              {{ t('wizard_title_help') }}
             </template>
           </UFormField>
 
@@ -234,7 +237,7 @@
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
                   <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-primary" />
-                  Goal Deadline
+                  {{ t('wizard_deadline') }}
                 </div>
               </template>
               <UInput v-model="deadline" type="date" size="xl" class="w-full" />
@@ -244,19 +247,10 @@
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
                   <UIcon name="i-heroicons-flag" class="w-5 h-5 text-primary" />
-                  Priority
+                  {{ t('wizard_priority') }}
                 </div>
               </template>
-              <USelect
-                v-model="form.priority"
-                :items="[
-                  { label: '🔥 High Priority', value: 'HIGH' },
-                  { label: '⚖️ Medium Priority', value: 'MEDIUM' },
-                  { label: '🌱 Low Priority', value: 'LOW' }
-                ]"
-                size="xl"
-                class="w-full"
-              />
+              <USelect v-model="form.priority" :items="priorityItems" size="xl" class="w-full" />
             </UFormField>
           </div>
         </div>
@@ -270,10 +264,20 @@
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
                   <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-muted" />
-                  Event Type
+                  {{ t('wizard_event_type') }}
                 </div>
               </template>
-              <USelect v-model="form.eventType" :items="eventSubTypes" size="xl" class="w-full" />
+              <USelect
+                v-model="form.eventType"
+                :items="eventSubTypeItems"
+                size="xl"
+                class="w-full"
+                @update:model-value="
+                  () => {
+                    raceTypeChosen = true
+                  }
+                "
+              />
             </UFormField>
           </div>
 
@@ -283,13 +287,14 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-heroicons-scale" class="w-4 h-4 text-muted" />
-                    Start Weight (kg)
+                    {{ t('wizard_start_weight_kg') }}
                   </div>
                 </template>
                 <UInputNumber
                   v-model="form.startValue"
                   size="xl"
                   placeholder="90.0"
+                  :step="0.1"
                   class="w-full"
                 />
               </UFormField>
@@ -297,13 +302,14 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 text-muted" />
-                    Target Weight (kg)
+                    {{ t('wizard_target_weight_kg') }}
                   </div>
                 </template>
                 <UInputNumber
                   v-model="form.targetValue"
                   size="xl"
                   placeholder="85.0"
+                  :step="0.1"
                   class="w-full"
                 />
               </UFormField>
@@ -315,28 +321,17 @@
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
                   <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-muted" />
-                  Metric to Improve
+                  {{ t('wizard_metric_improve') }}
                 </div>
               </template>
-              <USelect
-                v-model="form.metric"
-                :items="[
-                  'FTP (Watts)',
-                  'VO2 Max',
-                  '5k Pace (min/km)',
-                  '10k Pace (min/km)',
-                  'Max Heart Rate'
-                ]"
-                size="xl"
-                class="w-full"
-              />
+              <USelect v-model="form.metric" :items="metricItems" size="xl" class="w-full" />
             </UFormField>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4 text-muted" />
-                    Current Value
+                    {{ t('wizard_current_value') }}
                   </div>
                 </template>
                 <UInputNumber
@@ -350,7 +345,7 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-muted" />
-                    Target Value
+                    {{ t('wizard_target_value') }}
                   </div>
                 </template>
                 <UInputNumber
@@ -369,7 +364,7 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 text-muted" />
-                    Weekly Commitment
+                    {{ t('wizard_weekly_commitment') }}
                   </div>
                 </template>
                 <UInputNumber
@@ -379,18 +374,13 @@
                   class="w-full"
                 />
               </UFormField>
-              <UFormField label="Metric">
-                <USelect
-                  v-model="form.metric"
-                  :items="['Hours', 'Workouts', 'TSS']"
-                  size="xl"
-                  class="w-full"
-                />
+              <UFormField :label="t('wizard_metric')">
+                <USelect v-model="form.metric" :items="unitItems" size="xl" class="w-full" />
               </UFormField>
             </div>
-            <p class="text-xs text-muted italic flex items-center gap-1">
+            <p class="text-xs text-muted flex items-center gap-1">
               <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
-              This sets a target date for building this habit and maintaining this level.
+              {{ t('wizard_consistency_note') }}
             </p>
           </div>
         </div>
@@ -399,8 +389,8 @@
         <template v-if="selectedType === 'EVENT'">
           <div class="space-y-4">
             <div class="flex items-center justify-between px-1">
-              <h4 class="text-sm font-medium text-gray-500 uppercase tracking-wider">
-                Linked Events ({{ selectedEvents.length }})
+              <h4 class="text-sm font-semibold text-highlighted">
+                {{ t('wizard_linked_events', { count: selectedEvents.length }) }}
               </h4>
               <UButton
                 v-if="isEditMode"
@@ -414,13 +404,13 @@
                   }
                 "
               >
-                Manage Events
+                {{ t('wizard_manage_events') }}
               </UButton>
             </div>
             <div
               v-for="event in selectedEvents"
               :key="event.id"
-              class="p-4 bg-gray-50 hover:bg-gray-100 dark:bg-gray-800/50 dark:hover:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700 relative overflow-hidden cursor-pointer transition-colors group/event"
+              class="p-4 bg-muted/50 hover:bg-elevated/80 rounded-xl border border-default relative overflow-hidden cursor-pointer transition-colors group/event"
               @click="
                 () => {
                   void openEventUrl(event.id)
@@ -433,7 +423,7 @@
 
               <div class="flex items-center justify-between mb-3 relative z-10">
                 <div
-                  class="font-bold text-gray-900 dark:text-white group-hover/event:text-primary transition-colors"
+                  class="font-semibold text-highlighted group-hover/event:text-primary transition-colors"
                 >
                   {{ event.title }}
                 </div>
@@ -445,21 +435,29 @@
 
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">Date</span>
-                  <span class="text-sm font-medium">{{ formatDateUTC(event.date) }}</span>
+                  <span class="text-xs text-muted block font-medium">{{ t('wizard_date') }}</span>
+                  <span class="text-sm font-medium">{{ formatEventDays(event) }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">Type</span>
-                  <span class="text-sm font-medium">{{ event.type || 'N/A' }}</span>
+                  <span class="text-xs text-muted block font-medium">{{ t('wizard_type') }}</span>
+                  <span class="text-sm font-medium">{{
+                    event.type ? eventTypeLabel(tEvents, event.type) : t('wizard_not_available')
+                  }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">Distance</span>
+                  <span class="text-xs text-muted block font-medium">{{
+                    t('wizard_distance')
+                  }}</span>
                   <span class="text-sm font-medium">{{ formatDistance(event) }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">Elevation</span>
+                  <span class="text-xs text-muted block font-medium">{{
+                    t('wizard_elevation')
+                  }}</span>
                   <span class="text-sm font-medium">{{
-                    event.elevation ? `${event.elevation} m` : 'N/A'
+                    event.elevation
+                      ? `${elevationValue(event.elevation)} ${elevationUnit}`
+                      : t('wizard_not_available')
                   }}</span>
                 </div>
               </div>
@@ -468,19 +466,17 @@
         </template>
 
         <!-- Description Group -->
-        <div
-          class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
+        <div class="p-4 bg-muted/50 rounded-xl border border-default">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
                 <UIcon name="i-heroicons-pencil-square" class="w-5 h-5 text-primary" />
-                Notes & Motivation (Optional)
+                {{ t('wizard_notes') }}
               </div>
             </template>
             <UTextarea
               v-model="form.description"
-              placeholder="Add some details about why this goal is important, specific sub-goals, or motivation..."
+              :placeholder="t('wizard_notes_placeholder')"
               :rows="5"
               size="xl"
               class="w-full"
@@ -494,14 +490,14 @@
             color="primary"
             :loading="saving"
             icon="i-heroicons-check"
-            class="px-10 font-bold"
+            class="px-10 font-semibold"
             @click="
               () => {
                 void saveGoal()
               }
             "
           >
-            {{ isEditMode ? 'Update Goal' : 'Create Goal' }}
+            {{ isEditMode ? t('wizard_update') : t('wizard_create') }}
           </UButton>
         </div>
       </div>
@@ -510,13 +506,50 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { eventLastDay } from '#shared/event-dates'
+  import { eventTypeLabel } from '~/utils/event-labels'
+  import { sportForRaceType } from '../../../shared/race-types'
+
+  const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
     hideApproach?: boolean
   }>()
 
   const emit = defineEmits(['close', 'created', 'updated'])
-  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
+  const { getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
+
+  const { t } = useTranslate('goals')
+  const { t: tEvents } = useTranslate('events')
+  const { formatLocalizedDateRange } = useLocalizedDate()
+
+  // Event dates are calendar days at UTC midnight.
+  const formatEventDays = (event: any) =>
+    formatLocalizedDateRange(event.date, event.endDate, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+
+  const priorityItems = computed(() => [
+    { label: t.value('wizard_option_high'), value: 'HIGH' },
+    { label: t.value('wizard_option_medium'), value: 'MEDIUM' },
+    { label: t.value('wizard_option_low'), value: 'LOW' }
+  ])
+  const metricItems = computed(() => [
+    { label: t.value('metric_ftp'), value: 'FTP (Watts)' },
+    { label: t.value('metric_vo2max'), value: 'VO2 Max' },
+    { label: t.value('metric_pace_5k'), value: '5k Pace (min/km)' },
+    { label: t.value('metric_pace_10k'), value: '10k Pace (min/km)' },
+    { label: t.value('metric_max_hr'), value: 'Max Heart Rate' }
+  ])
+  const unitItems = computed(() => [
+    { label: t.value('metric_hours'), value: 'Hours' },
+    { label: t.value('metric_workouts'), value: 'Workouts' },
+    { label: 'TSS', value: 'TSS' }
+  ])
 
   const isEditMode = computed(() => !!props.goal)
   const step = ref(1)
@@ -534,7 +567,7 @@
     targetValue: undefined as number | undefined,
     targetDate: undefined as string | undefined,
     eventDate: undefined as string | undefined,
-    eventType: 'Road Race',
+    eventType: '',
     distance: undefined as number | undefined,
     elevation: undefined as number | undefined,
     expectedDuration: undefined as number | undefined,
@@ -547,36 +580,39 @@
     source: undefined as string | undefined
   })
 
-  const goalTypes = [
+  // The race type is only saved when the user picks one, so other edits leave it alone.
+  const raceTypeChosen = ref(false)
+
+  const goalTypes = computed(() => [
     {
       id: 'EVENT',
-      label: 'Event Preparation',
-      description: 'Prepare for a specific race or event.',
+      label: t.value('type_event'),
+      description: t.value('type_event_desc'),
       icon: 'i-heroicons-calendar',
       color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30'
     },
     {
       id: 'BODY_COMPOSITION',
-      label: 'Body Composition',
-      description: 'Lose weight, gain muscle, or maintain.',
+      label: t.value('type_body_composition'),
+      description: t.value('type_body_composition_desc'),
       icon: 'i-heroicons-scale',
       color: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30'
     },
     {
       id: 'PERFORMANCE',
-      label: 'Performance',
-      description: 'Improve FTP, VO2 Max, or pace.',
+      label: t.value('type_performance'),
+      description: t.value('type_performance_desc'),
       icon: 'i-heroicons-bolt',
       color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30'
     },
     {
       id: 'CONSISTENCY',
-      label: 'Consistency',
-      description: 'Build habits like weekly hours or frequency.',
+      label: t.value('type_consistency'),
+      description: t.value('type_consistency_desc'),
       icon: 'i-heroicons-arrow-path',
       color: 'bg-green-100 text-green-600 dark:bg-green-900/30'
     }
-  ]
+  ])
 
   const eventSubTypes = [
     'Road Race',
@@ -588,7 +624,7 @@
     'Gravel',
     'Cyclocross',
     'Social Ride',
-    { label: 'Cyclotour (Toertocht)', value: 'Cyclotour' },
+    'Cyclotour',
     'Running (5k)',
     'Running (10k)',
     'Half Marathon',
@@ -599,6 +635,17 @@
     'Triathlon (70.3)',
     'Triathlon (Full)'
   ]
+
+  const eventSubTypeItems = computed(() =>
+    // An event can carry a race type that is not offered here.
+    [...new Set([...eventSubTypes, form.eventType].filter(Boolean))].map((value) => ({
+      label:
+        value === 'Cyclotour'
+          ? tEvents.value('type_cyclotour_toertocht')
+          : eventTypeLabel(tEvents.value, value),
+      value
+    }))
+  )
 
   const priorityOptions = [
     {
@@ -652,7 +699,7 @@
   ]
 
   const selectedTypeLabel = computed(
-    () => goalTypes.find((t) => t.id === selectedType.value)?.label || ''
+    () => goalTypes.value.find((type) => type.id === selectedType.value)?.label || ''
   )
 
   const selectedEvents = computed(() => {
@@ -661,7 +708,9 @@
 
   function formatDistance(event: { distance?: number | null }) {
     const distance = event.distance ?? props.goal?.distance
-    return distance == null ? 'N/A' : `${distance} km`
+    return distance == null
+      ? t.value('wizard_not_available')
+      : `${eventDistanceValue(distance)} ${distanceUnit.value}`
   }
 
   // Proxy to handle unified date input in Step 3
@@ -718,20 +767,21 @@
       if (primaryEvent) {
         // If multiple, maybe generic title?
         if (form.eventIds.length > 1) {
-          form.title = `${primaryEvent.title} and others`
+          form.title = t.value('wizard_title_and_others', { title: primaryEvent.title })
         } else {
           form.title = primaryEvent.title
         }
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.targetDate = form.eventDate // Initialize goal deadline with event date
+        form.targetDate = eventLastDay(primaryEvent) // Initialize goal deadline with event date
         form.description = primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 
         form.distance = primaryEvent.distance ?? undefined
         form.elevation = primaryEvent.elevation ?? undefined
         form.expectedDuration = primaryEvent.expectedDuration ?? undefined
-        form.eventType = primaryEvent.type ?? 'Road Race'
+        form.eventType = primaryEvent.subType || ''
+        raceTypeChosen.value = false
         form.terrain = primaryEvent.terrain ?? 'Rolling'
       }
     } else {
@@ -761,7 +811,8 @@
     // Construct AI Context
     let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}. Phase Preference: ${form.phase}.`
     if (selectedType.value === 'EVENT') {
-      aiContext += ` Race Type: ${form.eventType}. Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
+      if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
+      aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
     }
 
     // Construct Payload
@@ -784,13 +835,14 @@
 
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
-      // Only send event metadata during creation or if explicitly overriding
-      // In edit mode, we only want to update the GOAL itself, not the linked EVENT
+      if (raceTypeChosen.value) payload.eventType = form.eventType
+
+      // Only send event metadata during creation. In edit mode, a newly picked race type is the
+      // only thing that also changes the linked EVENT.
       if (!isEditMode.value) {
         if (form.eventDate) {
           payload.eventDate = getUserDateFromLocal(form.eventDate, '00:00:00').toISOString()
         }
-        payload.eventType = form.eventType
         payload.distance = form.distance
         payload.elevation = form.elevation
         payload.duration = form.expectedDuration
@@ -804,7 +856,8 @@
             title: form.title,
             // Events are stored as a calendar day, unlike the goal's own dates
             date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
-            subType: form.eventType,
+            type: sportForRaceType(form.eventType),
+            subType: form.eventType || undefined,
             distance: form.distance,
             elevation: form.elevation,
             expectedDuration: form.expectedDuration,
@@ -847,7 +900,10 @@
       form.eventDate = props.goal.eventDate
         ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined
-      form.eventType = props.goal.eventType || 'Road Race'
+      // Event goals keep the race type on the event; older ones may have none at all.
+      const onlyEvent = props.goal.events?.length === 1 ? props.goal.events[0] : undefined
+      form.eventType = onlyEvent?.subType || props.goal.eventType || ''
+      raceTypeChosen.value = false
       form.distance = props.goal.distance
       form.elevation = props.goal.elevation
       form.expectedDuration = props.goal.duration

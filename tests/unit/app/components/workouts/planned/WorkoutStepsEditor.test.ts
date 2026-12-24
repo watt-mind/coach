@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
+
+import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
+
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (
+    await import('../../../../../../app/i18n/en/planned-workout.json')
+  ).default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
+vi.mock('vuedraggable', () => ({
+  default: defineComponent({
+    props: { modelValue: { type: Array, default: () => [] } },
+    setup(props, { slots }) {
+      return () =>
+        h(
+          'div',
+          (props.modelValue as any[]).map((element, index) => slots.item?.({ element, index }))
+        )
+    }
+  })
+}))
+
+const UInput = defineComponent({
+  props: ['modelValue', 'modelModifiers', 'placeholder', 'type'],
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () =>
+      h('input', {
+        value: props.modelValue,
+        placeholder: props.placeholder,
+        onInput: (event: any) => emit('update:modelValue', event.target.value)
+      })
+  }
+})
+
+const step = (name: string, extra: Record<string, unknown>) => ({
+  type: 'Active',
+  name,
+  power: { value: 0.8, units: '%' },
+  ...extra
+})
+
+const steps = [
+  step('Sprint', { durationSeconds: 20 }),
+  step('Surge', { duration: 45 }),
+  {
+    type: 'Active',
+    name: 'Set',
+    reps: 3,
+    steps: [step('Over', { durationSeconds: 90, duration: 90 })]
+  },
+  step('Steady', { durationSeconds: 300 })
+]
+
+const mountEditor = () =>
+  mount(WorkoutStepsEditor, {
+    props: { steps },
+    global: {
+      stubs: {
+        UInput,
+        UModal: true,
+        UAlert: true,
+        UButton: true,
+        USelect: true,
+        USlider: true,
+        UIcon: true,
+        UDropdownMenu: true
+      }
+    }
+  })
+
+async function save(wrapper: ReturnType<typeof mountEditor>) {
+  ;(wrapper.vm as any).saveChanges()
+  await nextTick()
+  return wrapper.emitted('save')!.at(-1)![0] as any[]
+}
+
+const seconds = (saved: any[]) => [
+  saved[0].durationSeconds,
+  saved[1].durationSeconds ?? saved[1].duration,
+  saved[2].steps[0].durationSeconds,
+  saved[3].durationSeconds
+]
+
+const nameInputs = (wrapper: ReturnType<typeof mountEditor>) =>
+  wrapper.findAll('input[placeholder="Step Name"]')
+
+describe('WorkoutStepsEditor durations', () => {
+  it('keeps exact seconds when other fields are edited', async () => {
+    const wrapper = mountEditor()
+    for (const name of ['Sprint', 'Surge', 'Set', 'Over', 'Steady']) {
+      const input = nameInputs(wrapper).find((i) => (i.element as HTMLInputElement).value === name)!
+      await input.setValue(`${name} edited`)
+    }
+
+    const saved = await save(wrapper)
+
+    expect(saved[2].steps[0].name).toBe('Over edited')
+    expect(seconds(saved)).toEqual([20, 45, 90, 300])
+    expect(saved[0]).not.toHaveProperty('_durationMin')
+  })
+
+  it('applies an edited duration and keeps scaled seconds through later edits', async () => {
+    const wrapper = mountEditor()
+    const duration = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '0.33')!
+    await duration.setValue('0.5')
+    expect((await save(wrapper))[0]).toMatchObject({ durationSeconds: 30, duration: 30 })
+
+    const vm = wrapper.vm as any
+    vm.durationFactor = 1.5
+    vm.applyScaling()
+    await nextTick()
+    await nameInputs(wrapper)[0]!.setValue('Sprint scaled')
+
+    expect(seconds(await save(wrapper))).toEqual([45, 68, 135, 450])
+  })
+})

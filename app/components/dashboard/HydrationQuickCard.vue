@@ -16,12 +16,10 @@
             <UIcon name="i-tabler-droplet" class="h-5 w-5" />
           </div>
           <div>
-            <h3
-              class="text-xs font-black uppercase tracking-widest text-gray-500 dark:text-gray-400"
-            >
+            <h3 class="text-base font-semibold text-highlighted">
               {{ title }}
             </h3>
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ statusLabel }}
             </p>
           </div>
@@ -35,7 +33,7 @@
           size="xs"
           icon="i-heroicons-arrow-right"
           trailing
-          title="Open Journal"
+          :title="t('nutrition_fueling_open_journal')"
         />
       </div>
     </template>
@@ -50,46 +48,42 @@
 
     <div v-else class="flex h-full flex-col gap-4">
       <div
-        class="rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40"
+        class="rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40"
       >
         <div class="flex items-end justify-between gap-4">
           <div>
-            <div class="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
+            <div class="text-3xl font-bold tracking-tight text-highlighted">
               {{ actualLiters }}
             </div>
-            <div
-              class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
-            >
-              of {{ targetLiters }} target
+            <div class="text-xs font-medium text-muted">
+              {{ t('hydration_card_of_target', { target: targetLiters }) }}
             </div>
           </div>
           <UBadge
             :color="progressBadgeColor"
             variant="soft"
             size="sm"
-            class="shrink-0 font-black uppercase"
+            class="shrink-0 font-semibold"
           >
             {{ progressPercent }}%
           </UBadge>
         </div>
 
-        <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/80 dark:bg-white/10">
+        <div class="mt-3 h-2 overflow-hidden rounded-full bg-default/80">
           <div
             class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
             :style="{ width: `${Math.min(progressPercent, 100)}%` }"
           />
         </div>
 
-        <p class="mt-3 text-xs font-medium leading-relaxed text-gray-600 dark:text-gray-300">
+        <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
           {{ statusMessage }}
         </p>
       </div>
 
       <div class="space-y-2">
-        <div
-          class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
-        >
-          Quick Add
+        <div class="text-xs font-medium text-muted">
+          {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
           <UButton
@@ -99,7 +93,7 @@
             :loading="submitting && pendingVolume === chip"
             color="primary"
             variant="soft"
-            class="justify-center font-black"
+            class="justify-center font-semibold"
             @click="
               () => {
                 void quickAdd(chip)
@@ -122,12 +116,10 @@
           <UIcon name="i-tabler-droplet" class="h-4.5 w-4.5" />
         </div>
         <div>
-          <h3
-            class="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400"
-          >
+          <h3 class="text-base font-semibold text-highlighted">
             {{ title }}
           </h3>
-          <p class="text-sm font-bold text-gray-900 dark:text-white">
+          <p class="text-sm font-semibold text-highlighted">
             {{ statusLabel }}
           </p>
         </div>
@@ -141,7 +133,7 @@
         size="xs"
         icon="i-heroicons-arrow-right"
         trailing
-        title="Open Journal"
+        :title="t('nutrition_fueling_open_journal')"
       />
     </div>
 
@@ -158,33 +150,26 @@
       :class="
         embeddedPlain
           ? 'space-y-4'
-          : 'rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40'
+          : 'rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40'
       "
     >
       <div class="flex items-end justify-between gap-4">
         <div>
-          <div class="text-2xl font-black tracking-tight text-gray-900 dark:text-white">
+          <div class="text-2xl font-bold tracking-tight text-highlighted">
             {{ actualLiters }}
           </div>
-          <div
-            class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
-          >
-            of {{ targetLiters }} target
+          <div class="text-xs font-medium text-muted">
+            {{ t('hydration_card_of_target', { target: targetLiters }) }}
           </div>
         </div>
-        <UBadge
-          :color="progressBadgeColor"
-          variant="soft"
-          size="sm"
-          class="shrink-0 font-black uppercase"
-        >
+        <UBadge :color="progressBadgeColor" variant="soft" size="sm" class="shrink-0 font-semibold">
           {{ progressPercent }}%
         </UBadge>
       </div>
 
       <div
         class="mt-3 h-2 overflow-hidden rounded-full"
-        :class="embeddedPlain ? 'bg-gray-100 dark:bg-white/10' : 'bg-white/80 dark:bg-white/10'"
+        :class="embeddedPlain ? 'bg-elevated' : 'bg-default/80'"
       >
         <div
           class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
@@ -192,15 +177,13 @@
         />
       </div>
 
-      <p class="mt-3 text-xs font-medium leading-relaxed text-gray-600 dark:text-gray-300">
+      <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
         {{ statusMessage }}
       </p>
 
       <div class="mt-4 space-y-2">
-        <div
-          class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
-        >
-          Quick Add
+        <div class="text-xs font-medium text-muted">
+          {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
           <UButton
@@ -210,7 +193,7 @@
             :loading="submitting && pendingVolume === chip"
             color="primary"
             variant="soft"
-            class="justify-center font-black"
+            class="justify-center font-semibold"
             @click="
               () => {
                 void quickAdd(chip)
@@ -226,6 +209,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('dashboard')
   const props = defineProps<{
     nutrition?: any | null
     settings?: any | null
@@ -307,18 +293,18 @@
   const actualLiters = computed(() => `${(effectiveWaterMl.value / 1000).toFixed(1)}L`)
   const targetLiters = computed(() => `${(targetWaterMl.value / 1000).toFixed(1)}L`)
   const statusLabel = computed(() => {
-    if (progressPercent.value >= 100) return 'Target reached'
-    if (progressPercent.value >= 70) return 'Nearly there'
-    if (progressPercent.value >= 35) return 'Keep sipping'
-    return 'Below target'
+    if (progressPercent.value >= 100) return t.value('hydration_card_target_reached')
+    if (progressPercent.value >= 70) return t.value('hydration_card_nearly_there')
+    if (progressPercent.value >= 35) return t.value('hydration_card_keep_sipping')
+    return t.value('hydration_card_below_target')
   })
   const statusMessage = computed(() => {
     if (progressPercent.value >= 100) {
-      return 'Hydration is on track. Keep intake steady across the rest of the day.'
+      return t.value('hydration_card_on_track')
     }
 
     const remainingMl = Math.max(0, targetWaterMl.value - effectiveWaterMl.value)
-    return `${Math.round(remainingMl)}ml left to hit today’s target.`
+    return t.value('hydration_card_remaining', { ml: Math.round(remainingMl) })
   })
   const progressBadgeColor = computed(() => {
     if (progressPercent.value >= 100) return 'success'
@@ -330,7 +316,7 @@
   const embeddedPlain = computed(() => props.embeddedPlain === true)
   const showHeader = computed(() => props.showHeader !== false)
   const showJournalButton = computed(() => props.showJournalButton !== false)
-  const title = computed(() => props.title || 'Hydration')
+  const title = computed(() => props.title || t.value('nutrition_fueling_hydration'))
 
   async function quickAdd(volumeMl: number) {
     if (submitting.value) return
@@ -354,16 +340,17 @@
       }
 
       toast?.add({
-        title: 'Hydration logged',
-        description: `Added ${volumeMl}ml to today.`,
+        title: t.value('hydration_card_logged'),
+        description: t.value('hydration_card_added', { ml: volumeMl }),
         color: 'success'
       })
       emit('refresh')
     } catch (error: any) {
       optimisticWaterMl.value = previousWaterMl
       toast?.add({
-        title: 'Hydration log failed',
-        description: error?.data?.message || error?.message || 'Please try again.',
+        title: t.value('hydration_card_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {

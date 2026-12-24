@@ -66,9 +66,9 @@ Tool results must be durably representable as canonical tool messages so future 
 
 Relevant files:
 
-- [`server/utils/chat/history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/history.ts)
-- [`server/utils/ai-history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ai-history.ts)
-- [`server/utils/services/chatTurnService.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/services/chatTurnService.ts)
+- [`server/utils/chat/history.ts`](../../server/utils/chat/history.ts)
+- [`server/utils/ai-history.ts`](../../server/utils/ai-history.ts)
+- [`server/utils/services/chatTurnService.ts`](../../server/utils/services/chatTurnService.ts)
 
 ## 4. Turn Lifecycle Rules
 
@@ -112,7 +112,7 @@ Mutating tools must remain idempotent across retries and restarts.
 
 Use the turn-aware execution ledger:
 
-- [`server/utils/chat/tool-execution.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/tool-execution.ts)
+- [`server/utils/chat/tool-execution.ts`](../../server/utils/chat/tool-execution.ts)
 
 Do not add a mutating chat tool without checking:
 
@@ -153,9 +153,9 @@ Chat polling should only back off when actual `chat_*` websocket events are bein
 
 Relevant files:
 
-- [`server/utils/ws-state.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ws-state.ts)
-- [`server/api/websocket.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/websocket.ts)
-- [`app/pages/chat.vue`](/Users/hdkiller/Develop/coach-wattz/app/pages/chat.vue)
+- [`server/utils/ws-state.ts`](../../server/utils/ws-state.ts)
+- [`server/api/websocket.ts`](../../server/api/websocket.ts)
+- [`app/pages/chat.vue`](../../app/pages/chat.vue)
 
 ## 8. Frontend Rules
 
@@ -206,8 +206,8 @@ When modifying the runner:
 
 Relevant files:
 
-- [`server/utils/chat/turn-runner.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-runner.ts)
-- [`server/plugins/chat-turn-runner.ts`](/Users/hdkiller/Develop/coach-wattz/server/plugins/chat-turn-runner.ts)
+- [`server/utils/chat/turn-runner.ts`](../../server/utils/chat/turn-runner.ts)
+- [`server/plugins/chat-turn-runner.ts`](../../server/plugins/chat-turn-runner.ts)
 
 ## 10. When You Change Chat
 
@@ -229,19 +229,19 @@ If you only check one layer, you will miss regressions.
 
 Backend:
 
-- [`server/api/chat/messages.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/messages.post.ts)
-- [`server/utils/chat/turn-executor.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-executor.ts)
-- [`server/utils/chat/history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/history.ts)
-- [`server/utils/ai-history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ai-history.ts)
-- [`server/utils/chat/tool-execution.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/tool-execution.ts)
-- [`server/utils/services/chatTurnService.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/services/chatTurnService.ts)
-- [`server/utils/ws-state.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ws-state.ts)
+- [`server/api/chat/messages.post.ts`](../../server/api/chat/messages.post.ts)
+- [`server/utils/chat/turn-executor.ts`](../../server/utils/chat/turn-executor.ts)
+- [`server/utils/chat/history.ts`](../../server/utils/chat/history.ts)
+- [`server/utils/ai-history.ts`](../../server/utils/ai-history.ts)
+- [`server/utils/chat/tool-execution.ts`](../../server/utils/chat/tool-execution.ts)
+- [`server/utils/services/chatTurnService.ts`](../../server/utils/services/chatTurnService.ts)
+- [`server/utils/ws-state.ts`](../../server/utils/ws-state.ts)
 
 Frontend:
 
-- [`app/pages/chat.vue`](/Users/hdkiller/Develop/coach-wattz/app/pages/chat.vue)
-- [`app/components/chat/ChatMessageList.vue`](/Users/hdkiller/Develop/coach-wattz/app/components/chat/ChatMessageList.vue)
-- [`app/components/chat/ChatMessageContent.vue`](/Users/hdkiller/Develop/coach-wattz/app/components/chat/ChatMessageContent.vue)
+- [`app/pages/chat.vue`](../../app/pages/chat.vue)
+- [`app/components/chat/ChatMessageList.vue`](../../app/components/chat/ChatMessageList.vue)
+- [`app/components/chat/ChatMessageContent.vue`](../../app/components/chat/ChatMessageContent.vue)
 
 ## 12. Documentation References
 

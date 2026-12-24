@@ -2,7 +2,11 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { enqueuePlannedWorkoutStructureAdjustment } from '../../../../utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../utils/db'
-import { checkQuota } from '../../../../utils/quotas/engine'
+import {
+  checkQuota,
+  isQuotaExceededError,
+  resolveEffectiveTierForUser
+} from '../../../../utils/quotas/engine'
 
 const adjustSchema = z.object({
   durationMinutes: z.number().int().positive().max(1440).optional(),
@@ -32,7 +36,6 @@ export default defineEventHandler(async (event) => {
     include: {
       user: {
         select: {
-          subscriptionTier: true,
           timezone: true
         }
       }
@@ -51,13 +54,14 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for structured workout generation.'
+        message: error.message || 'Quota exceeded for structured workout generation.',
+        data: error.data
       })
     }
     throw error
   }
 
-  if (workout.user.subscriptionTier === 'FREE') {
+  if ((await resolveEffectiveTierForUser(workout.userId)) === 'FREE') {
     const { getUserLocalDate } = await import('../../../../utils/date')
     const timezone = workout.user.timezone || 'UTC'
     const today = getUserLocalDate(timezone)
@@ -79,6 +83,9 @@ export default defineEventHandler(async (event) => {
     adjustments,
     source: 'api',
     quotaCheckedAtEnqueue: true
+  }).catch((error: any) => {
+    if (!isQuotaExceededError(error)) throw error
+    throw createError({ statusCode: 429, message: error.message, data: error.data })
   })
   if (queued.status !== 'queued') {
     throw createError({ statusCode: 500, message: queued.error })

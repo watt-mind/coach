@@ -447,3 +447,57 @@ describe('resolveWorkoutTargeting', () => {
     expect(resolved.targetFormatPolicy.pace.preferRange).toBe(false)
   })
 })
+
+describe('zone range targets', () => {
+  const zones = [
+    { min: 1, max: 2 },
+    { min: 2.1, max: 3 },
+    { min: 3.1, max: 4 },
+    { min: 4.1, max: 5 }
+  ]
+  const scaled = (factor: number) =>
+    zones.map((zone) => ({ min: zone.min * factor, max: zone.max * factor }))
+  const refs = {
+    ftp: 400,
+    lthr: 160,
+    maxHr: 190,
+    thresholdPace: 0,
+    powerZones: scaled(100),
+    hrZones: scaled(40),
+    paceZones: zones
+  }
+  const { targetFormatPolicy } = resolveWorkoutTargeting({
+    targetFormatPolicy: { power: { mode: 'watts' }, heartRate: { mode: 'bpm' } }
+  })
+  const save = (step: any) => {
+    applyTargetFormatPolicyToStep(step, targetFormatPolicy, refs)
+    return step
+  }
+
+  it.each([
+    ['power', 'power_zone', { start: 210, end: 400 }],
+    ['heartRate', 'hr_zone', { start: 84, end: 160 }],
+    ['pace', 'pace_zone', { start: 2.1, end: 4 }]
+  ])(
+    'saves a %s range of zone 2 to 3 from the start of 2 to the end of 3',
+    (metric, units, range) => {
+      const step = save({ type: 'Active', [metric]: { range: { start: 2, end: 3 }, units } })
+
+      expect(step[metric].range).toEqual(range)
+    }
+  )
+
+  it('keeps the direction of a descending ramp', () => {
+    const power = { range: { start: 3, end: 2 }, ramp: true, units: 'power_zone' }
+
+    expect(save({ type: 'Cooldown', power }).power.range).toEqual({ start: 400, end: 210 })
+  })
+
+  it('keeps a single zone and a zone the athlete has no bounds for', () => {
+    const power = { value: 2, units: 'power_zone' }
+    const unknown = { range: { start: 4, end: 6 }, units: 'power_zone' }
+
+    expect(save({ type: 'Active', power }).power.range).toEqual({ start: 210, end: 300 })
+    expect(save({ type: 'Active', power: unknown }).power).toEqual(unknown)
+  })
+})

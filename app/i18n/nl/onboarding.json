@@ -1,6 +1,6 @@
 {
-  "connect_button": "Verbinden",
-  "connect_now": "Nu verbinden",
+  "connect_button": "Koppelen",
+  "connect_now": "Nu koppelen",
   "fitbit_description": "Haal voedingsgeschiedenis en dagelijkse voedingslogboeken op.",
   "getting_started_header": "Aan de slag",
   "intervals_description": "Vereist voor je atletenprofiel, vermogensgegevens en trainingskalender. Dit vormt de kern van je AI-coach.",
@@ -11,7 +11,7 @@
   "step_analysis_title": "AI-analyse",
   "step_connect_data_desc": "Koppel Intervals.icu om te starten",
   "step_connect_data_title": "Gegevens koppelen",
-  "step_report_desc": "Ontvang je baseline-inzichten",
+  "step_report_desc": "Ontvang je eerste basisinzichten",
   "step_report_title": "Eerste rapport",
   "strava_description": "Importeer activiteiten, segmenten en sociale trainingsgegevens.",
   "strava_disabled": "Strava-integratie is tijdelijk onbeschikbaar",
@@ -70,5 +70,11 @@
   "setup_progress_view_insight": "Inzicht bekijken",
   "setup_progress_retry_sync": "Opnieuw synchroniseren",
   "setup_progress_connect_apps": "Apps koppelen",
-  "setup_progress_data_summary": "Tot nu toe zijn {workouts} trainingen en {wellness} welzijnsgegevens gevonden."
+  "setup_progress_data_summary": "Tot nu toe zijn {workouts} trainingen en {wellness} welzijnsgegevens gevonden.",
+  "setup_progress_dismiss": "Installatievoortgang verbergen",
+  "restart_working": "Onboarding wordt opnieuw gestart…",
+  "restart_retry": "Opnieuw proberen",
+  "restart_dashboard": "Naar dashboard",
+  "restart_page_title": "Onboarding opnieuw starten",
+  "restart_failed": "Kon de onboarding niet opnieuw starten. Probeer het opnieuw."
 }

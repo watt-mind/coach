@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
 defineRouteMeta({
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -38,17 +41,11 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?whoop_error=' + encodeURIComponent(error))
   }
 
-  // Verify state parameter for CSRF protection
-  const storedState = getCookie(event, 'whoop_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  // Only the account that started this connection can finish it
+  if (!finishOAuthConnection(event, 'whoop', session.user.id, state)) {
     console.error('WHOOP OAuth state mismatch')
-    // Clear the state cookie
-    deleteCookie(event, 'whoop_oauth_state')
     return sendRedirect(event, '/settings?whoop_error=invalid_state')
   }
-
-  // Clear the state cookie after validation
-  deleteCookie(event, 'whoop_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?whoop_error=no_code')

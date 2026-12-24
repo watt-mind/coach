@@ -11,9 +11,11 @@ import { nutritionRepository } from '../server/utils/repositories/nutritionRepos
 import { applyCanonicalNutritionTargets } from '../server/utils/nutrition/canonical-targets'
 import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
 import {
+  encryptLegacyYazioPassword,
   fetchYazioDailySummary,
   fetchYazioConsumedItems,
   fetchYazioProductDetails,
+  getYazioPassword,
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../server/utils/yazio'
@@ -78,6 +80,9 @@ export const ingestYazioTask = task({
           endDate
         }
       }
+
+      // Fail the whole sync here; errors of single dates below are skipped.
+      getYazioPassword(integration)
 
       // Parse dates
       const start = new Date(startDate)
@@ -358,6 +363,14 @@ export const ingestYazioTask = task({
       logger.log(`   API fetches: ${apiFetches}`)
       logger.log(`   Total products processed: ${dbCacheHits + apiFetches}`)
       logger.log('='.repeat(60))
+
+      if (errorCount < dates.length) {
+        try {
+          await encryptLegacyYazioPassword(integration)
+        } catch {
+          logger.warn('Failed to encrypt the stored Yazio credentials; the next sync tries again')
+        }
+      }
 
       // Update sync status
       await writeSyncStatus(integration.id, {

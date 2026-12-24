@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
+import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../db'
 
 /**
@@ -101,7 +103,7 @@ export const eventRepository = {
     // Verify ownership
     const existing = await prisma.event.findUnique({
       where: { id },
-      select: { userId: true }
+      select: { userId: true, date: true, endDate: true }
     })
 
     if (!existing || existing.userId !== userId) {
@@ -115,6 +117,10 @@ export const eventRepository = {
       where: { id },
       data: {
         ...eventData,
+        endDate:
+          eventData.date && eventData.endDate === undefined && existing.endDate
+            ? movedEventEnd(existing, eventData.date)
+            : eventData.endDate,
         goals: ownedGoalIds
           ? {
               set: ownedGoalIds.map((id: string) => ({ id }))
@@ -143,19 +149,25 @@ export const eventRepository = {
     })
   },
 
+  /** The last day that keeps a stored event's length when an import moves its first day. */
+  async endAfterMove(
+    where: Prisma.EventWhereUniqueInput,
+    newDate: Date,
+    tx: Prisma.TransactionClient = prisma
+  ): Promise<Date | null | undefined> {
+    const existing = await tx.event.findUnique({ where, select: { date: true, endDate: true } })
+    return existing?.endDate ? movedEventEnd(existing, newDate) : undefined
+  },
+
   /**
    * Upsert an external event (from Intervals/Strava)
    */
   async upsertExternal(userId: string, source: string, externalId: string, data: any) {
+    const where = { userId_source_externalId: { userId, source, externalId } }
+    // Races on Intervals.icu take one day, so a longer event keeps its length from here.
     return prisma.event.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source,
-          externalId
-        }
-      },
-      update: data,
+      where,
+      update: { ...data, endDate: await this.endAfterMove(where, data.date) },
       create: {
         ...data,
         userId,

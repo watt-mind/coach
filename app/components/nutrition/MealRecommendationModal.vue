@@ -1,12 +1,12 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Meal Recommendations"
+    :title="t('rec_title')"
     :ui="{
       content: 'sm:max-w-2xl z-[9999]',
       overlay: 'z-[9998]'
     }"
-    description="Nutritional recommendations based on your planned activity and metabolic state."
+    :description="t('rec_desc')"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
@@ -15,15 +15,16 @@
             <UIcon name="i-lucide-utensils" class="w-5 h-5 text-primary-500" />
           </div>
           <div>
-            <h3 class="text-lg font-black uppercase tracking-tight leading-tight">
-              Fueling Recommendations
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('rec_heading') }}
             </h3>
-            <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+            <p class="text-xs font-medium text-muted">
               {{ recommendationSubtitle }}
             </p>
           </div>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
@@ -47,49 +48,53 @@
             </div>
           </div>
           <div class="text-center">
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ activeLoadingStage.title }}
             </p>
-            <p class="text-xs text-gray-500 mt-1">{{ activeLoadingStage.subtitle }}</p>
+            <p class="text-xs text-muted mt-1">{{ activeLoadingStage.subtitle }}</p>
           </div>
         </div>
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div
-            class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/30"
-          >
-            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Daily Impact Preview
+          <div class="rounded-xl border border-default bg-muted/70 p-3">
+            <p class="text-xs font-medium text-muted">
+              {{ t('daily_impact') }}
             </p>
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
-                <p class="text-[10px] uppercase text-gray-500">Target</p>
-                <p class="font-black">{{ dayTargetCarbs }}g</p>
+                <p class="text-xs text-muted">{{ t('col_target') }}</p>
+                <p class="font-semibold">{{ dayTargetCarbs }}g</p>
               </div>
               <div>
-                <p class="text-[10px] uppercase text-gray-500">Planned (now)</p>
-                <p class="font-black">{{ dayPlannedCarbs }}g</p>
+                <p class="text-xs text-muted">{{ t('planned_now') }}</p>
+                <p class="font-semibold">{{ dayPlannedCarbs }}g</p>
               </div>
               <div>
-                <p class="text-[10px] uppercase text-gray-500">Projected</p>
-                <p class="font-black text-primary-600 dark:text-primary-400">
+                <p class="text-xs text-muted">
+                  {{ t('horizon_legend_projected') }}
+                </p>
+                <p class="font-semibold text-primary-600 dark:text-primary-400">
                   {{ projectedDayCarbs }}g
                 </p>
               </div>
             </div>
-            <p class="mt-1 text-[10px] text-gray-500">
-              Remaining after apply: <span class="font-bold">{{ projectedRemainingCarbs }}g</span>
-              <span v-if="isMergedAssignment" class="ml-1"
-                >• split across {{ assignmentCount }} windows</span
-              >
+            <p class="mt-1 text-2xs text-muted">
+              {{ t('remaining_after') }}
+              <span class="font-semibold">{{ projectedRemainingCarbs }}g</span>
+              <span v-if="isMergedAssignment" class="ml-1">{{
+                t('split_across', { count: assignmentCount })
+              }}</span>
             </p>
           </div>
           <div class="flex items-start justify-between gap-3">
-            <p class="text-xs text-gray-500 font-medium">
-              Based on your {{ windowType?.replace('_', ' ') || 'current window' }}, we've scaled
-              these performance-tested options to meet your
-              <span class="font-bold text-primary-600">{{ targetCarbs }}g carb target</span>.
+            <p class="text-xs text-muted font-medium">
+              {{
+                t('scaled_options', {
+                  window: windowType?.replace('_', ' ') || t('current_window'),
+                  grams: targetCarbs
+                })
+              }}
             </p>
             <UButton
               size="xs"
@@ -103,7 +108,7 @@
                 }
               "
             >
-              Re-generate
+              {{ t('regenerate') }}
             </UButton>
           </div>
 
@@ -131,19 +136,19 @@
                 }
               "
             >
-              Don't like these? Ask AI for fresh ideas
+              {{ t('ask_fresh') }}
             </UButton>
           </div>
         </div>
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <div class="p-3 bg-gray-100 dark:bg-gray-800 rounded-full mb-4">
-            <UIcon name="i-lucide-search-x" class="size-8 text-gray-400" />
+          <div class="p-3 bg-elevated rounded-full mb-4">
+            <UIcon name="i-lucide-search-x" class="size-8 text-dimmed" />
           </div>
-          <p class="text-sm font-bold">No catalog matches found</p>
-          <p class="text-xs text-gray-500 mt-1 max-w-xs">
-            We couldn't find a perfect match in your catalog. Try asking the AI for a suggestion.
+          <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
+          <p class="text-xs text-muted mt-1 max-w-xs">
+            {{ t('no_matches_desc') }}
           </p>
           <UButton
             class="mt-6"
@@ -156,7 +161,7 @@
               }
             "
           >
-            Ask AI for Recommendations
+            {{ t('ask_ai_rec') }}
           </UButton>
         </div>
       </div>
@@ -165,8 +170,10 @@
     <template #footer>
       <div class="flex justify-between items-center w-full">
         <div v-if="selectedOption" class="text-left">
-          <p class="text-[10px] font-black uppercase text-gray-400 tracking-widest">Selected</p>
-          <p class="text-xs font-bold truncate max-w-[200px]">{{ selectedOption.title }}</p>
+          <p class="text-xs font-medium text-muted">
+            {{ t('selected') }}
+          </p>
+          <p class="text-xs font-semibold truncate max-w-[200px]">{{ selectedOption.title }}</p>
         </div>
         <div v-else></div>
 
@@ -180,7 +187,7 @@
               }
             "
           >
-            Cancel
+            {{ $t({ key: 'library_cancel', ns: 'common' }) }}
           </UButton>
           <UButton
             color="primary"
@@ -192,7 +199,7 @@
               }
             "
           >
-            Apply to Plan
+            {{ t('apply_to_plan') }}
           </UButton>
         </div>
       </div>
@@ -201,7 +208,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useUserRunsState } from '~/composables/useUserRuns'
+
+  const { t } = useTranslate('nutrition')
 
   const recommendationCache = new Map<
     string,
@@ -243,80 +253,80 @@
   const loadingStageIndex = ref(0)
   let loadingStageTimer: NodeJS.Timeout | null = null
   let loadingStageOrder: number[] = []
-  const loadingStages = [
+  const loadingStages = computed(() => [
     {
-      title: 'Calculating Metabolic Needs...',
-      subtitle: 'Reading your current glycogen state and active fueling window.'
+      title: t.value('stage1_t'),
+      subtitle: t.value('stage1_s')
     },
     {
-      title: 'Aligning Macro Targets...',
-      subtitle: 'Balancing carbs, protein, and energy targets for this slot.'
+      title: t.value('stage2_t'),
+      subtitle: t.value('stage2_s')
     },
     {
-      title: 'Scanning Your Meal Catalog...',
-      subtitle: 'Finding options that match your constraints and prep profile.'
+      title: t.value('stage3_t'),
+      subtitle: t.value('stage3_s')
     },
     {
-      title: 'Ranking Best Matches...',
-      subtitle: 'Scoring options by macro fit and absorption timing.'
+      title: t.value('stage4_t'),
+      subtitle: t.value('stage4_s')
     },
     {
-      title: 'Finalizing Recommendations...',
-      subtitle: 'Packaging your top choices with exact portions.'
+      title: t.value('stage5_t'),
+      subtitle: t.value('stage5_s')
     },
     {
-      title: 'Consulting Your Inner Nutrition Scientist...',
-      subtitle: 'Running tiny macro experiments so you do not have to.'
+      title: t.value('stage6_t'),
+      subtitle: t.value('stage6_s')
     },
     {
-      title: 'Cross-Checking the Fuel Matrix...',
-      subtitle: 'Making sure this meal supports the workload, not just the appetite.'
+      title: t.value('stage7_t'),
+      subtitle: t.value('stage7_s')
     },
     {
-      title: 'Composing the Carb Symphony...',
-      subtitle: 'Balancing fast notes, steady notes, and recovery chords.'
+      title: t.value('stage8_t'),
+      subtitle: t.value('stage8_s')
     },
     {
-      title: 'Performing a Gut-Check...',
-      subtitle: 'Avoiding options that look good on paper but feel rough in-session.'
+      title: t.value('stage9_t'),
+      subtitle: t.value('stage9_s')
     },
     {
-      title: 'Tuning Portions with Laser Focus...',
-      subtitle: 'Dialing grams so targets are hit without over-shooting.'
+      title: t.value('stage10_t'),
+      subtitle: t.value('stage10_s')
     },
     {
-      title: 'Decoding the Pantry...',
-      subtitle: 'Matching practical foods to performance targets.'
+      title: t.value('stage11_t'),
+      subtitle: t.value('stage11_s')
     },
     {
-      title: 'Negotiating with Tomorrow’s Legs...',
-      subtitle: 'Finding today’s meal that tomorrow’s workout will thank you for.'
+      title: t.value('stage12_t'),
+      subtitle: t.value('stage12_s')
     },
     {
-      title: 'Building a No-Drama Plate...',
-      subtitle: 'Simple prep, predictable digestion, reliable energy.'
+      title: t.value('stage13_t'),
+      subtitle: t.value('stage13_s')
     },
     {
-      title: 'Inspecting Recovery Trajectory...',
-      subtitle: 'Prioritizing choices that speed up bounce-back.'
+      title: t.value('stage14_t'),
+      subtitle: t.value('stage14_s')
     },
     {
-      title: 'Applying Constraint Karate...',
-      subtitle: 'No allergies, no intolerances, no nonsense.'
+      title: t.value('stage15_t'),
+      subtitle: t.value('stage15_s')
     },
     {
-      title: 'Searching for a Clean Macro Landing...',
-      subtitle: 'Trying to stick the numbers like a perfect dismount.'
+      title: t.value('stage16_t'),
+      subtitle: t.value('stage16_s')
     },
     {
-      title: 'Performing Last-Mile Quality Control...',
-      subtitle: 'Checking timing, absorption type, and practicality.'
+      title: t.value('stage17_t'),
+      subtitle: t.value('stage17_s')
     }
-  ] as const
+  ])
   const activeLoadingStage = computed(() => {
     const indexFromOrder = loadingStageOrder[loadingStageIndex.value]
     const resolvedIndex = indexFromOrder ?? 0
-    return loadingStages[resolvedIndex] || loadingStages[0]
+    return loadingStages.value[resolvedIndex] || loadingStages.value[0]!
   })
   const assignmentCount = computed(() =>
     Array.isArray(props.windowAssignments) ? props.windowAssignments.length : 0
@@ -324,9 +334,12 @@
   const isMergedAssignment = computed(() => assignmentCount.value > 1)
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {
-      return `Merged Window Plan • ${props.targetCarbs}g Carbs`
+      return t.value('merged_subtitle', { grams: props.targetCarbs })
     }
-    return `${props.windowType?.replace('_', ' ') || 'Strategic Meal'} • ${props.targetCarbs}g Carbs`
+    return t.value('window_carbs_subtitle', {
+      window: props.windowType?.replace('_', ' ') || t.value('strategic_meal'),
+      grams: props.targetCarbs
+    })
   })
   const projectedDayCarbs = computed(() => {
     if (!selectedOption.value) return Number(props.dayPlannedCarbs || 0)
@@ -359,7 +372,7 @@
 
   function startLoadingStageRotation() {
     stopLoadingStageRotation()
-    loadingStageOrder = [...Array(loadingStages.length).keys()]
+    loadingStageOrder = [...Array(loadingStages.value.length).keys()]
       .map((index) => ({ index, sort: Math.random() }))
       .sort((a, b) => a.sort - b.sort)
       .map(({ index }) => index)
@@ -367,7 +380,7 @@
     loadingStageTimer = setInterval(() => {
       const nextIndex = loadingStageIndex.value + 1
       if (nextIndex >= loadingStageOrder.length) {
-        loadingStageOrder = [...Array(loadingStages.length).keys()]
+        loadingStageOrder = [...Array(loadingStages.value.length).keys()]
           .map((index) => ({ index, sort: Math.random() }))
           .sort((a, b) => a.sort - b.sort)
           .map(({ index }) => index)
@@ -515,8 +528,8 @@
     loadingLlm.value = false
     recommendations.value = []
     toast.add({
-      title: 'Recommendation Failed',
-      description: run.error?.message || 'Failed to generate meal recommendations',
+      title: t.value('rec_failed'),
+      description: run.error?.message || t.value('rec_failed_desc'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -678,10 +691,7 @@
       console.warn('[MealRecommendationModal] polling timed out', {
         runId: currentRunId.value
       })
-      finishWithError(
-        'Still Working',
-        'Meal recommendations are taking longer than expected. Please try again.'
-      )
+      finishWithError(t.value('still_working'), t.value('still_working_desc'))
       return
     }
 
@@ -704,10 +714,7 @@
       }
 
       if (TERMINAL_RUN_STATUSES.includes(run.status)) {
-        finishWithError(
-          'Recommendation Failed',
-          run.error?.message || 'Failed to generate meal recommendations'
-        )
+        finishWithError(t.value('rec_failed'), run.error?.message || t.value('rec_failed_desc'))
         return
       }
     } catch (e) {
@@ -806,11 +813,8 @@
     } catch (e: any) {
       console.error('Failed to confirm selection:', e)
       toast.add({
-        title: 'Failed to Apply Meal',
-        description:
-          e?.data?.message ||
-          e?.message ||
-          'Could not add this meal to your plan. Please try again.',
+        title: t.value('apply_failed'),
+        description: e?.data?.message || e?.message || t.value('apply_failed_desc'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })

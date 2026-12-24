@@ -2,7 +2,11 @@ import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
-import { dailyBaseWindowKey } from '../../../shared/window-keys'
+import {
+  dailyBaseWindowKey,
+  mealMatchesWindowSession,
+  windowWorkoutIds
+} from '../../../shared/window-keys'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
@@ -180,7 +184,9 @@ export const nutritionPlanService = {
   },
 
   buildTargetJson(window: any, fallbackTotals?: any) {
+    const plannedWorkoutIds = windowWorkoutIds(window)
     return {
+      ...(plannedWorkoutIds.length > 0 ? { plannedWorkoutIds } : {}),
       carbs: Number(window?.targetCarbs ?? fallbackTotals?.carbs ?? 0),
       protein: Number(window?.targetProtein ?? fallbackTotals?.protein ?? 0),
       kcal: Number(window?.targetKcal ?? fallbackTotals?.kcal ?? 0)
@@ -209,9 +215,16 @@ export const nutritionPlanService = {
     }
   },
 
-  matchPlanMealToWindow(planMeal: any, window: any) {
+  matchPlanMealToWindow(planMeal: any, window: any, dayWindows: any[] = []) {
     if (!planMeal || !window) return false
 
+    return (
+      this.matchPlanMealToWindowKey(planMeal, window) &&
+      mealMatchesWindowSession(planMeal, window, dayWindows)
+    )
+  },
+
+  matchPlanMealToWindowKey(planMeal: any, window: any) {
     const expectedWindowType = this.resolveWindowKey(window)
     if (planMeal.windowType === expectedWindowType) return true
 
@@ -247,7 +260,7 @@ export const nutritionPlanService = {
     fuelingPlan.windows = windows.map((window: any) => {
       const activeMeal = (plan.meals || []).find(
         (planMeal: any) =>
-          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window)
+          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window, windows)
       )
 
       if (!activeMeal) {
@@ -326,6 +339,19 @@ export const nutritionPlanService = {
     }
   },
 
+  /** Computed, unsaved windows of a day. A failure only costs the session link, not the lock. */
+  async getLiveWindows(userId: string, date: Date): Promise<any[]> {
+    try {
+      const result = (await metabolicService.calculateFuelingPlanForDate(userId, date, {
+        persist: false
+      })) as any
+      return result?.plan?.windows || []
+    } catch (error) {
+      console.warn('[nutritionPlanService] could not compute fueling windows', error)
+      return []
+    }
+  },
+
   async lockMeal(
     userId: string,
     date: Date | string,
@@ -335,6 +361,8 @@ export const nutritionPlanService = {
     options?: {
       windowAssignments?: WindowAssignment[]
       windowKey?: string
+      /** Swapping the food of a saved meal: it keeps the session and time it was saved for. */
+      replacing?: boolean
     }
   ) {
     const timezone = await getUserTimezone(userId)
@@ -456,6 +484,13 @@ export const nutritionPlanService = {
       : []
 
     const persistedPlanMeals: any[] = []
+    let liveWindows: any[] | null = null
+    const findWindow = (windows: any[], key: string) =>
+      windows.find((window: any) => this.resolveWindowKey(window) === key) ||
+      // A bare type addresses the first window of that type.
+      windows.find(
+        (window: any) => window.type === key && this.resolveWindowKey(window) === `${key}#1`
+      )
 
     for (const assignment of splitTotalsForAssignments) {
       const mealForAssignment = {
@@ -486,9 +521,12 @@ export const nutritionPlanService = {
 
       // The window's clock time, so a manually locked meal doesn't sort to midnight while
       // generated ones sit at their window start.
-      const sourceWindow = dayWindows.find(
-        (window: any) => this.resolveWindowKey(window) === assignment.normalizedWindowType
-      )
+      let sourceWindow = findWindow(dayWindows, assignment.normalizedWindowType)
+      // Days ahead often have no stored plan yet, but a workout meal needs to know its session.
+      if (!sourceWindow && /WORKOUT|TRANSITION/.test(assignment.normalizedWindowType)) {
+        liveWindows ??= await this.getLiveWindows(userId, dayStartUtc)
+        sourceWindow = findWindow(liveWindows, assignment.normalizedWindowType)
+      }
       const windowStart = sourceWindow?.startTime ? new Date(sourceWindow.startTime) : null
       const scheduledAt =
         windowStart && !Number.isNaN(windowStart.getTime())
@@ -496,6 +534,9 @@ export const nutritionPlanService = {
           : typeof date === 'string'
             ? dayStartUtc
             : date
+
+      const plannedWorkoutIds = windowWorkoutIds(sourceWindow)
+      if (plannedWorkoutIds.length > 0) Object.assign(targetJson, { plannedWorkoutIds })
 
       const planMeal = await prisma.nutritionPlanMeal.upsert({
         where: {
@@ -520,8 +561,17 @@ export const nutritionPlanService = {
             replacedPreviousTitle: undefined
           },
           status: 'PLANNED',
-          scheduledAt,
-          ...(hasExplicitTarget ? { targetJson } : {}),
+          ...(options?.replacing
+            ? {}
+            : {
+                scheduledAt,
+                // The session ids must follow the meal even when no targets were sent.
+                ...(hasExplicitTarget
+                  ? { targetJson }
+                  : plannedWorkoutIds.length > 0
+                    ? { targetJson: this.buildTargetJson(sourceWindow, assignment.totals) }
+                    : {})
+              }),
           actualNutritionItemId: null,
           updatedAt: new Date()
         }
@@ -668,6 +718,9 @@ export const nutritionPlanService = {
         const existingMeal = existingMeals.get(key)
 
         if (existingMeal) {
+          // Saved for another session: leave it as it is.
+          if (!this.matchPlanMealToWindow(existingMeal, window, windows)) continue
+
           await prisma.nutritionPlanMeal.update({
             where: { id: existingMeal.id },
             data: {
@@ -701,41 +754,26 @@ export const nutritionPlanService = {
         if (!selectedOption) continue
         if (selectedOption.id) usedTemplateIds.add(selectedOption.id)
 
-        await prisma.nutritionPlanMeal.upsert({
-          where: {
-            planId_date_windowType: {
+        // Insert only: a meal locked into this window while the catalog was being read stays.
+        await prisma.nutritionPlanMeal.createMany({
+          data: [
+            {
               planId: plan.id,
               // `day` is already a UTC day start; re-deriving it through the local-tz
               // formatter would shift it a day west of UTC.
               date: day,
-              windowType: normalizedWindowType
+              windowType: normalizedWindowType,
+              scheduledAt: new Date(window.startTime),
+              status: 'PLANNED',
+              targetJson: this.buildTargetJson(window, selectedOption.totals),
+              mealJson: {
+                ...selectedOption,
+                autoGenerated: true,
+                generatedFrom: 'catalog'
+              }
             }
-          },
-          create: {
-            planId: plan.id,
-            date: day,
-            windowType: normalizedWindowType,
-            scheduledAt: new Date(window.startTime),
-            status: 'PLANNED',
-            targetJson: this.buildTargetJson(window, selectedOption.totals),
-            mealJson: {
-              ...selectedOption,
-              autoGenerated: true,
-              generatedFrom: 'catalog'
-            }
-          },
-          update: {
-            scheduledAt: new Date(window.startTime),
-            targetJson: this.buildTargetJson(window, selectedOption.totals),
-            mealJson: {
-              ...selectedOption,
-              autoGenerated: true,
-              generatedFrom: 'catalog'
-            },
-            status: 'PLANNED',
-            actualNutritionItemId: null,
-            updatedAt: new Date()
-          }
+          ],
+          skipDuplicates: true
         })
       }
 
@@ -816,7 +854,9 @@ export const nutritionPlanService = {
     loggedItems: any[],
     usedIds: Set<string>
   ) {
-    const relevantWindow = windows.find((window) => this.matchPlanMealToWindow(planMeal, window))
+    const relevantWindow = windows.find((window) =>
+      this.matchPlanMealToWindow(planMeal, window, windows)
+    )
     if (!relevantWindow) return null
 
     const start = parseDateTimeInTimezone(relevantWindow.startTime, 'UTC')
@@ -902,7 +942,13 @@ export const nutritionPlanService = {
 
       const matched = this.matchLoggedItemToPlanMeal(meal, windows, loggedItems, usedIds)
       if (!matched) {
-        if (!automaticallyLogged) continue
+        // A meal saved for another session than the one now under its key keeps its state.
+        const savedForAnotherSession = windows.some(
+          (window: any) =>
+            this.matchPlanMealToWindowKey(meal, window) &&
+            !mealMatchesWindowSession(meal, window, windows)
+        )
+        if (!automaticallyLogged || savedForAnotherSession) continue
         updates.push(
           prisma.nutritionPlanMeal.update({
             where: { id: meal.id },
@@ -977,7 +1023,9 @@ export const nutritionPlanService = {
 
     if (action === 'replace') {
       if (!payload?.meal) throw new Error('Meal is required for replace action')
-      return this.lockMeal(userId, existing.date, existing.windowType, payload.meal)
+      return this.lockMeal(userId, existing.date, existing.windowType, payload.meal, undefined, {
+        replacing: true
+      })
     }
 
     const nextStatus = action === 'complete' ? 'DONE' : 'SKIPPED'

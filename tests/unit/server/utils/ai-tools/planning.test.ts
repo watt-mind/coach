@@ -16,6 +16,14 @@ import {
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findFirst: async () => null },
+    plannedWorkout: { findUnique: async () => null },
+    user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) }
+  }
+}))
+
 vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => ({
   publishPlannedWorkoutToIntervals: vi.fn()
 }))
@@ -147,7 +155,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_structure.execute(
         { workout_id: 'pw-1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-1', userId, {
@@ -200,9 +208,9 @@ describe('planningTools', () => {
         }
       } as any)
 
-      const result = await tools.get_planned_workout_structure.execute(
+      const result: any = await tools.get_planned_workout_structure.execute(
         { workout_id: 'pw-1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result.structured_workout.zoneProfileSnapshot).toBeUndefined()
@@ -217,7 +225,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_structure.execute(
         { workout_id: 'missing' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Planned workout not found' })
@@ -225,8 +233,31 @@ describe('planningTools', () => {
   })
 
   describe('update_training_week', () => {
+    it('moves the TSS target along with a new volume (CW-1196)', async () => {
+      const week = {
+        id: 'tw-1',
+        startDate: new Date('2026-03-09T00:00:00Z'),
+        endDate: new Date('2026-03-15T00:00:00Z'),
+        tssTarget: 250,
+        volumeTargetMinutes: 300,
+        block: { plan: { id: 'plan-1', userId } }
+      }
+      vi.mocked(trainingWeekRepository.getById).mockResolvedValue(week as any)
+      vi.mocked(trainingWeekRepository.update).mockResolvedValue(week as any)
+
+      await tools.update_training_week.execute(
+        { week_id: 'tw-1', volume_target_minutes: 600 },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(trainingWeekRepository.update).toHaveBeenCalledWith('tw-1', {
+        volumeTargetMinutes: 600,
+        tssTarget: 500
+      })
+    })
+
     it('requires approval', async () => {
-      await expect(tools.update_training_week.needsApproval?.()).resolves.toBe(true)
+      await expect((tools.update_training_week.needsApproval as any)?.()).resolves.toBe(true)
     })
 
     it('updates a training week directly by week id', async () => {
@@ -269,7 +300,7 @@ describe('planningTools', () => {
           focus_key: 'threshold',
           focus_label: 'Threshold Build'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(trainingWeekRepository.getById).toHaveBeenCalledWith('tw-1', {
@@ -345,7 +376,7 @@ describe('planningTools', () => {
           is_recovery: true,
           tss_target: 360
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-1', userId, {
@@ -379,7 +410,7 @@ describe('planningTools', () => {
         {
           week_id: 'tw-1'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -422,6 +453,111 @@ describe('planningTools', () => {
       ])
     })
 
+    describe('units of the targets', () => {
+      const setTargets = async (step: any, user: any = { ftp: null, lthr: null, maxHr: null }) => {
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+        vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+          id: 'pw-1',
+          syncStatus: 'LOCAL_ONLY',
+          type: 'Ride',
+          durationSec: 3600,
+          structuredWorkout: null,
+          user
+        } as any)
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+          workout: { id: 'pw-1', type: 'Ride', structuredWorkout: {} }
+        } as any)
+        const steps = [{ reps: 4, steps: [{ type: 'Active', durationSeconds: 480, ...step }] }]
+        const result: any = await tools.set_planned_workout_structure.execute(
+          { workout_id: 'pw-1', structured_workout: { steps } },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+        return { result, step: (call?.[0] as any)?.structure?.steps[0].steps[0] }
+      }
+
+      it.each([
+        ['no FTP', null],
+        ['an FTP', 250]
+      ])('keeps 95 %% of FTP a percentage with %s', async (_name, ftp) => {
+        const { step } = await setTargets(
+          { power: { mode: 'percentFtp', value: 95 } },
+          { ftp, lthr: null, maxHr: null }
+        )
+
+        expect(step.power.units).toBe('%')
+        const { value, range } = step.power
+        expect(range ? (range.start + range.end) / 2 : value).toBeCloseTo(0.95, 2)
+      })
+
+      it('keeps watts', async () => {
+        const { step } = await setTargets({ power: { units: 'watts', value: 210 } })
+        expect(step.power).toMatchObject({ units: 'w', value: 210 })
+      })
+
+      it.each([{ power: { value: 95 } }, { heartRate: { range: { start: 80, end: 85 } } }])(
+        'saves nothing when the units are missing: %j',
+        async (target) => {
+          const { result, step } = await setTargets(target)
+          expect(result).toMatchObject({ success: false, error: expect.stringContaining('units') })
+          expect(step).toBeUndefined()
+        }
+      )
+    })
+
+    describe('intervals sent as exercises', () => {
+      const setStructure = async (type: string, exercises: any[]) => {
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+          id: 'pw-1',
+          syncStatus: 'LOCAL_ONLY',
+          type,
+          durationSec: 3600,
+          structuredWorkout: null,
+          user: { ftp: 250, lthr: 168, maxHr: 185 }
+        } as any)
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+          workout: { id: 'pw-1', type, structuredWorkout: {} }
+        } as any)
+        vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+          synced: false,
+          sync_status: 'LOCAL_ONLY'
+        })
+        const result: any = await tools.set_planned_workout_structure.execute(
+          { workout_id: 'pw-1', structured_workout: { exercises } },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+        return { result, structure: (call?.[0] as any)?.structure }
+      }
+
+      it.each(['Ride', 'VirtualRide', 'Run', 'Swim'])(
+        'saves nothing for a %s and asks for steps',
+        async (type) => {
+          const { result, structure } = await setStructure(type, [
+            { type: 'Warmup', durationSeconds: 600 },
+            { reps: 3, steps: [{ type: 'Active', durationSeconds: 480 }] }
+          ])
+
+          expect(result).toMatchObject({ success: false, error: expect.stringContaining('steps') })
+          expect(structure).toBeUndefined()
+        }
+      )
+
+      it.each(['WeightTraining', 'Gym', 'Strength', 'Yoga'])(
+        'saves the exercises of a %s workout',
+        async (type) => {
+          const { result, structure } = await setStructure(type, [
+            { name: 'Plank', sets: 3, duration: 60 }
+          ])
+
+          expect(result.success).toBe(true)
+          expect(structure.exercises).toHaveLength(1)
+        }
+      )
+    })
+
     it('updates structure and marks sync pending for synced workouts', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
         id: 'pw-1',
@@ -461,7 +597,7 @@ describe('planningTools', () => {
             steps: [{ type: 'Active', name: '4x5m' }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -508,7 +644,7 @@ describe('planningTools', () => {
           workout_id: 'pw-local',
           structured_workout: { steps: [{ type: 'Warmup', name: '10m' }] }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -545,7 +681,7 @@ describe('planningTools', () => {
             steps: [{ name: 'Main Set', steps: [{ name: 'On' }], type: 'Repeat', repeat: 4 }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -584,7 +720,7 @@ describe('planningTools', () => {
             steps: [{ type: 'Active', name: 'Main updated' }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(hasActiveStructureGenerationRun).toHaveBeenCalledWith('pw-inflight')
@@ -600,6 +736,34 @@ describe('planningTools', () => {
   })
 
   describe('patch_planned_workout_structure', () => {
+    it('keeps a patched percentage a percentage without an FTP', async () => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-1',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 3600,
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 480 }] },
+        user: { ftp: null, lthr: null, maxHr: null }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-1', type: 'Ride', structuredWorkout: {} }
+      } as any)
+
+      await tools.patch_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-1',
+          operations: [
+            { op: 'add', path: 'steps.0.power', value: { mode: 'percentFtp', value: 95 } }
+          ]
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+      expect((call?.[0] as any).structure.steps[0].power.units).toBe('%')
+    })
+
     it('replaces a nested step field', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
         id: 'pw-1',
@@ -631,7 +795,7 @@ describe('planningTools', () => {
           workout_id: 'pw-1',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'Revised warmup' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -686,7 +850,7 @@ describe('planningTools', () => {
             { op: 'add', path: 'exercises.1', value: { name: 'Lunge' } }
           ]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -710,7 +874,7 @@ describe('planningTools', () => {
           workout_id: 'pw-3',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'x' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({
@@ -731,7 +895,7 @@ describe('planningTools', () => {
           workout_id: 'pw-4',
           operations: [{ op: 'replace', path: 'steps.99.name', value: 'x' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -772,7 +936,7 @@ describe('planningTools', () => {
           workout_id: 'pw-5',
           operations: [{ op: 'add', path: 'steps.0.repeat', value: 4 }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -808,7 +972,7 @@ describe('planningTools', () => {
           workout_id: 'pw-inflight',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'Revised warmup' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(hasActiveStructureGenerationRun).toHaveBeenCalledWith('pw-inflight')
@@ -856,7 +1020,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_details.execute(
         { workout_id: 'pw-details' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -883,7 +1047,7 @@ describe('planningTools', () => {
 
       const result = await tools.publish_planned_workout.execute(
         { workout_id: 'pw-pub' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(publishPlannedWorkoutToIntervals).toHaveBeenCalledWith(userId, 'pw-pub')
@@ -905,7 +1069,7 @@ describe('planningTools', () => {
 
       const result = await tools.publish_planned_workout.execute(
         { workout_id: 'pw-conflict' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -938,7 +1102,7 @@ describe('planningTools', () => {
           new_date: '2026-02-21',
           new_time_of_day: '09:30'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.update).toHaveBeenCalledWith(
@@ -984,7 +1148,7 @@ describe('planningTools', () => {
           title_contains: 'endurance',
           new_date: '2026-02-21'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -1013,7 +1177,7 @@ describe('planningTools', () => {
 
       const result = await tools.delete_workout.execute(
         { workout_id: 'w-del' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
@@ -1035,7 +1199,7 @@ describe('planningTools', () => {
 
       const result = await tools.delete_planned_workout.execute(
         { workout_id: 'pw-del' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-del', userId, {
@@ -1090,7 +1254,7 @@ describe('planningTools', () => {
             { type: 'ADD', name: 'Peak', block_type: 'PEAK', duration_weeks: 2 }
           ]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(trainingPlanRepository.getById).toHaveBeenCalledWith('plan-1', userId, {
@@ -1119,7 +1283,7 @@ describe('planningTools', () => {
 
       const result = await tools.modify_training_plan_structure.execute(
         { plan_id: 'missing-plan', operations: [] },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: false, error: 'Plan not found' })
@@ -1138,7 +1302,7 @@ describe('planningTools', () => {
           plan_id: 'plan-2',
           operations: [{ type: 'ADD', name: 'Base', block_type: 'BASE', duration_weeks: 4 }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: false, error: 'Plan not found' })
@@ -1157,4 +1321,32 @@ describe('planned workout duration bounds', () => {
       expect(field.safeParse(90).success).toBe(true)
     }
   )
+})
+
+describe('create_planned_workout start time', () => {
+  it.each([
+    ['the default', undefined, '06:00'],
+    ['the time from the chat', '17:30', '17:30']
+  ])('uses %s', async (_name, time_of_day, startTime) => {
+    vi.mocked(plannedWorkoutRepository.create)
+      .mockReset()
+      .mockResolvedValue({ id: 'new' } as any)
+
+    const tool = planningTools('user-1', 'UTC', {} as any).create_planned_workout as any
+    await tool.execute(
+      {
+        date: '2027-01-04',
+        time_of_day,
+        title: 'Ride',
+        type: 'Ride',
+        duration_minutes: 60,
+        generate_structure: false
+      },
+      { toolCallId: '1', messages: [] }
+    )
+
+    expect(vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0]).toMatchObject({
+      startTime
+    })
+  })
 })

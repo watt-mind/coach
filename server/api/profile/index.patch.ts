@@ -205,6 +205,7 @@ export default defineEventHandler(async (event) => {
         heightUnits: true,
         distanceUnits: true,
         temperatureUnits: true,
+        defaultWorkoutStartTime: true,
         restingHr: true,
         visibility: true,
         teamVisibility: true,

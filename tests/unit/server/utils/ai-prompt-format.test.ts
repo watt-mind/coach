@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { formatPromptHeight } from '../../../../server/utils/ai-prompt-format'
+import {
+  formatPromptDistanceUnitRule,
+  formatPromptHeight
+} from '../../../../server/utils/ai-prompt-format'
 
 describe('formatPromptHeight', () => {
   it('returns a feet/inches string when heightUnits is ft/in', () => {
@@ -31,5 +34,13 @@ describe('formatPromptHeight', () => {
   it('returns Unknown when height is null or undefined', () => {
     expect(formatPromptHeight(null, 'ft/in')).toBe('Unknown')
     expect(formatPromptHeight(undefined, 'cm')).toBe('Unknown')
+  })
+})
+
+describe('formatPromptDistanceUnitRule', () => {
+  it('asks for miles only from athletes who use them', () => {
+    expect(formatPromptDistanceUnitRule('Miles')).toContain('min/mile and elevation in feet')
+    expect(formatPromptDistanceUnitRule('Kilometers')).toContain('distances in kilometers')
+    expect(formatPromptDistanceUnitRule(null)).toContain('distances in kilometers')
   })
 })

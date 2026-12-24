@@ -1,6 +1,20 @@
+import { createPrivateKey } from 'node:crypto'
 import { Storage } from '@google-cloud/storage'
 
 const BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'coach-wattz-public-assets'
+
+// Never logs the parse error: its message can quote part of the key.
+const readCredentials = () => {
+  if (!process.env.GCS_KEY_JSON) return undefined
+  try {
+    return JSON.parse(process.env.GCS_KEY_JSON)
+  } catch {
+    console.warn(
+      'GCS_KEY_JSON is not valid JSON; ignoring it. Set it to the key file contents on one line, or unset it.'
+    )
+    return undefined
+  }
+}
 
 // Initialize storage client
 const getStorage = () => {
@@ -9,12 +23,9 @@ const getStorage = () => {
   }
 
   // In production, we prefer environment variable for secrets
-  if (process.env.GCS_KEY_JSON) {
-    try {
-      options.credentials = JSON.parse(process.env.GCS_KEY_JSON)
-    } catch (e) {
-      console.error('Failed to parse GCS_KEY_JSON', e)
-    }
+  const credentials = readCredentials()
+  if (credentials) {
+    options.credentials = credentials
   } else if (process.env.NODE_ENV === 'development') {
     // In development, try to load from local file
     // The library handles keyFilename resolution relative to cwd
@@ -26,7 +37,19 @@ const getStorage = () => {
 
 const storage = getStorage()
 
-export const isStorageConfigured = () => !!process.env.GCS_KEY_JSON
+/** Whether GCS_KEY_JSON holds credentials; a service account key must also be able to sign. */
+export const isStorageConfigured = () => {
+  try {
+    const { type, client_email, private_key } = JSON.parse(process.env.GCS_KEY_JSON || '')
+    // Other credential types, such as external_account, have no key of their own.
+    if (type && type !== 'service_account') return true
+    createPrivateKey(private_key)
+    return Boolean(client_email)
+  } catch {
+    // Never logged: the error can quote part of the key.
+    return false
+  }
+}
 
 /** Asks Google if this account may add files to the bucket, without adding one. */
 export const canUploadPublicAssets = async (): Promise<boolean> => {
@@ -71,4 +94,54 @@ export const uploadPublicAsset = async (
       message: 'Failed to upload asset'
     })
   }
+}
+
+const privateBucket = () => {
+  const name = process.env.GCS_PRIVATE_BUCKET_NAME
+  if (!name) throw new Error('GCS_PRIVATE_BUCKET_NAME is not set')
+  return storage.bucket(name)
+}
+
+/** Stores a file that can only be read through a signed address. */
+export const uploadPrivateAsset = async (
+  fileBuffer: Buffer | Uint8Array,
+  filename: string,
+  contentType?: string
+) => {
+  await privateBucket()
+    .file(filename)
+    .save(Buffer.from(fileBuffer), {
+      contentType,
+      resumable: false,
+      metadata: { cacheControl: 'private, max-age=3600' }
+    })
+}
+
+const SIGNING_WINDOW_MS = 30 * 60 * 1000
+
+/**
+ * An address that opens a private file for at least `validForMs`. It is the same for every call
+ * within a window, so that browsers can cache the file.
+ */
+export const signPrivateAsset = async (filename: string, validForMs: number) => {
+  const accessibleAt = Math.floor(Date.now() / SIGNING_WINDOW_MS) * SIGNING_WINDOW_MS
+  const [url] = await privateBucket()
+    .file(filename)
+    .getSignedUrl({
+      version: 'v4',
+      action: 'read',
+      accessibleAt,
+      expires: accessibleAt + SIGNING_WINDOW_MS + validForMs
+    })
+  return url
+}
+
+export const deletePrivateAsset = async (filename: string) => {
+  await privateBucket().file(filename).delete({ ignoreNotFound: true })
+}
+
+/** Deletes every private file below a folder; `prefix` must end with a slash. */
+export const deletePrivateFolder = async (prefix: string) => {
+  if (!/^[^/]+\/[^/]+\/$/.test(prefix)) throw new Error('Not a private folder')
+  await privateBucket().deleteFiles({ prefix })
 }

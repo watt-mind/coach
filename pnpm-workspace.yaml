@@ -17,8 +17,11 @@ allowBuilds:
   prisma: true
   unrs-resolver: true
   vue-demi: true
+catalog:
+  ai: ^7.1.18
 overrides:
-  ai: $ai
+  # One copy of the AI SDK: a second one, pulled in by an adapter, breaks its types.
+  ai: 'catalog:'
   # Security floors for packages whose parent pins, or locks onto, a vulnerable
   # release. Each stays within the major version the parent asks for. Drop an
   # entry once the parent's own range picks up the fix.

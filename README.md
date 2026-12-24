@@ -8,7 +8,6 @@
   <p align="center">
     <a href="https://nuxt.com"><img src="https://img.shields.io/badge/Nuxt-4.2-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" /></a>
     <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
-    <a href="https://trigger.dev"><img src="https://img.shields.io/badge/Trigger.dev-Background_Jobs-4F46E5?style=flat-square" alt="Trigger.dev" /></a>
     <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/Gemini-AI-8E75B2?style=flat-square" alt="Google Gemini" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue.svg?style=flat-square" alt="License" /></a>
   </p>
@@ -41,7 +40,7 @@ Unlike static dashboards, Coach Watts understands context—analyzing not just y
 - **🤖 AI Coach:**
   - **Workout Analysis:** Detailed breakdown of every session with execution scores.
   - **Daily Recommendations:** Smart suggestions ("Push hard" vs "Rest") based on HRV and sleep.
-  - **Interactive Chat:** High-performance AI SDK v5 powered chat for data-backed answers to your training questions.
+  - **Interactive Chat:** High-performance AI SDK powered chat for data-backed answers to your training questions.
 - **📈 Advanced Analytics:** Track Fitness (CTL), Fatigue (ATL), Form (TSB), and Power Curves with intuitive visualizations.
 - **🥗 Nutrition Tracking:** Metabolic fueling logic (Eco/Steady/Performance) based on training intensity.
 - **📅 Smart Planning:** Generate adaptive training plans that fit your schedule and goals.
@@ -91,7 +90,7 @@ Coach Watts is built for the global endurance community. We currently support:
 - **Hungarian** (hu), **Italian** (it), **Japanese** (ja), **Dutch** (nl)
 - **Russian** (ru), **Chinese** (zh)
 
-We use **Tolgee** for managing translations. If you'd like to help translate Coach Watts into your language, please join our [Discord](https://discord.gg/dPYkzg49T9)!
+The translations are JSON files in `app/i18n/`. If you'd like to help translate Coach Watts into your language, please join our [Discord](https://discord.gg/dPYkzg49T9)!
 
 ## ⚡ Quick Start
 
@@ -127,13 +126,15 @@ Edit the `.env` file to fill in your own API keys (see below):
 vim .env # or on MacOS: open -a TextEdit .env
 ```
 
-> **Note:** You will need API keys for Google (Auth & Gemini), and optionally Intervals.icu, Strava, etc. See [Getting Credentials](./docs/04-guides/implementation-guide.md#prerequisites).
+> **Note:** You will need API keys for Google (Auth & Gemini), and optionally Intervals.icu, Strava, etc. Every variable is explained in [`.env.example`](./.env.example).
+
+> **Self-hosting without an Intervals.icu OAuth app:** set `NUXT_PUBLIC_INTERVALS_OAUTH_ENABLED=false`. The Intervals.icu sign-in buttons disappear, and users connect the account in the settings with their athlete ID and API key.
 
 ### 4. Run Migrations
 
 ```bash
 pnpm prisma:generate
-npx prisma migrate dev
+npx prisma migrate deploy
 ```
 
 ### 5. Launch Development Server
@@ -152,9 +153,6 @@ Coach Watts includes a powerful CLI for administrative tasks:
 # General help
 pnpm cw:cli --help
 
-# Monitor Trigger.dev status
-pnpm cw:cli trigger list --prod
-
 # Manage users and locations
 pnpm cw:cli users location list-missing
 ```
@@ -164,7 +162,7 @@ pnpm cw:cli users location list-missing
 We have extensive documentation available in the [`docs/`](./docs) directory:
 
 - [**Architecture**](./docs/01-architecture/system-overview.md): System design and data flow.
-- [**Database Schema**](./docs/01-architecture/database-schema.md): Detailed Prisma models.
+- [**Database Schema**](./prisma/schema.prisma): Detailed Prisma models.
 - [**Timezone Handling**](./docs/04-guides/timezone-handling.md): How we manage global athlete data.
 - [**Chat Development**](./docs/04-guides/chat-development.md): Strict AI SDK & Gemini sequencing rules.
 - [**Release Notes**](./public/content/releases): Detailed change logs for each version.

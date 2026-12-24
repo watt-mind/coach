@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
+import { buildTemplateStructureWriteData } from '../../../../../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../../../../../server/utils/db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -39,6 +40,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       create: vi.fn(),
       deleteMany: vi.fn()
     },
+    $executeRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -277,6 +279,59 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
   })
 })
 
+describe('PATCH /api/library/plans/:id/architect library session uses', () => {
+  const save = async (workouts: any[]) =>
+    (await getHandler())({
+      params: { id: 'plan-attacker' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-attacker',
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'week-attacker',
+                workouts: workouts.map((workout) => ({
+                  ...baseBlockPayload.weeks[0]!.workouts[0],
+                  ...workout
+                }))
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(attackerPlan as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+  })
+
+  it('counts each added session, and not the ones saved before', async () => {
+    await save([
+      { id: 'workout-attacker', libraryTemplateId: 'saved' },
+      { id: 'temp-1', libraryTemplateId: 'added' },
+      { id: 'temp-2', libraryTemplateId: 'added' },
+      { id: 'temp-3' }
+    ])
+
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
+    const [, count, , id] = vi.mocked(prisma.$executeRaw).mock.calls[0]!
+    expect([id, count]).toEqual(['added', 2])
+  })
+
+  it('counts nothing when the save fails', async () => {
+    vi.mocked(prisma.plannedWorkout.create).mockRejectedValue(new Error('database busy'))
+
+    await expect(save([{ id: 'temp-1', libraryTemplateId: 'added' }])).rejects.toThrow()
+    expect(prisma.$executeRaw).not.toHaveBeenCalled()
+  })
+})
+
 describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
   const plan = {
     id: 'plan-1',
@@ -487,6 +542,24 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
       workIntensity: null
     })
   })
+
+  it.each([
+    ['update', 'workout-1', 85, 85],
+    ['create', 'temp-1', 85, 85],
+    ['update', 'workout-1', 0, 60],
+    ['create', 'temp-1', null, 60]
+  ])(
+    'on %s of a structured workout stores TSS for an entered %s %s',
+    async (op, id, tss, saved) => {
+      vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 60 } } as any)
+      vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+
+      await save({ ...note, id, type: 'Ride', category: 'Workout', tss, structuredWorkout: {} })
+
+      const write = op === 'update' ? prisma.plannedWorkout.update : prisma.plannedWorkout.create
+      expect(vi.mocked(write).mock.calls[0]![0].data.tss).toBe(saved)
+    }
+  )
 
   it('keeps the saved structure when the request omits it', async () => {
     const { structuredWorkout: _omitted, ...withoutStructure } = note

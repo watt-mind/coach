@@ -1,4 +1,9 @@
-import type { PartnerCampaign, PartnerCampaignRedemption, SubscriptionTier } from '@prisma/client'
+import type {
+  PartnerCampaign,
+  PartnerCampaignRedemption,
+  Prisma,
+  SubscriptionTier
+} from '@prisma/client'
 import { prisma } from './db'
 import { maxSubscriptionTier, resolveEffectiveTier } from '../../shared/effective-tier'
 import { normalizeSlug } from '../../shared/slug'
@@ -50,7 +55,8 @@ export type PartnerRedemptionResult = {
   redemption: {
     grantedTier: SubscriptionTier
     startsAt: string
-    endsAt: string
+    /** Null when the access from an earlier redemption is over. */
+    endsAt: string | null
   }
   entitlements: UserEntitlements
   paidSubscriptionPreserved: boolean
@@ -211,9 +217,10 @@ export async function listBrowsablePartnerCampaigns(now = new Date()) {
 
 export async function getActivePromotionalGrant(
   userId: string,
-  now = new Date()
+  now = new Date(),
+  client: Prisma.TransactionClient = prisma
 ): Promise<ActivePromotionalGrant | null> {
-  const redemption = await prisma.partnerCampaignRedemption.findFirst({
+  const redemption = await client.partnerCampaignRedemption.findFirst({
     where: {
       userId,
       endsAt: { gt: now }
@@ -318,24 +325,28 @@ export async function redeemPartnerCampaign(
     const activeGrant = await getActivePromotionalGrant(user.id, now)
     const entitlements = getUserEntitlements({
       ...user,
-      promotionalGrantTier: activeGrant?.tier ?? existingRedemption.grantedTier
+      promotionalGrantTier: activeGrant?.tier ?? null
     })
+
+    const isOver = existingRedemption.endsAt <= now
 
     return {
       status: 'ALREADY_REDEEMED',
       redemption: {
         grantedTier: existingRedemption.grantedTier,
         startsAt: existingRedemption.startsAt.toISOString(),
-        endsAt: existingRedemption.endsAt.toISOString()
+        endsAt: isOver ? null : existingRedemption.endsAt.toISOString()
       },
       entitlements,
       paidSubscriptionPreserved: hasActivePaidSubscription(user),
-      message: buildRedemptionMessage({
-        grantedTier: existingRedemption.grantedTier,
-        endsAt: existingRedemption.endsAt,
-        paidSubscriptionPreserved: hasActivePaidSubscription(user),
-        existingPaidTier: hasActivePaidSubscription(user) ? user.subscriptionTier : null
-      })
+      message: isOver
+        ? `Your complimentary ${existingRedemption.grantedTier} access from this offer has ended.`
+        : buildRedemptionMessage({
+            grantedTier: existingRedemption.grantedTier,
+            endsAt: existingRedemption.endsAt,
+            paidSubscriptionPreserved: hasActivePaidSubscription(user),
+            existingPaidTier: hasActivePaidSubscription(user) ? user.subscriptionTier : null
+          })
     }
   }
 

@@ -25,6 +25,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+}))
+
 function makeRawSplitsWorkout(distanceUnits: string | null) {
   return {
     id: 'workout-1',
@@ -51,7 +55,7 @@ describe('GET /api/workouts/[id]/streams pace unit handling', () => {
     workoutFindFirst.mockResolvedValue(makeRawSplitsWorkout('Kilometers'))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    const result = await mod.default({ context: { params: { id: 'workout-1' } } })
+    const result = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     expect(result.lapSplits[0].pace).toBe('5:00/km')
     expect(result.lapSplits[1].pace).toBe('5:30/km')
@@ -61,9 +65,26 @@ describe('GET /api/workouts/[id]/streams pace unit handling', () => {
     workoutFindFirst.mockResolvedValue(makeRawSplitsWorkout('Miles'))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    const result = await mod.default({ context: { params: { id: 'workout-1' } } })
+    const result = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     expect(result.lapSplits[0].pace).toBe('8:03/mi')
     expect(result.lapSplits[1].pace).toBe('8:51/mi')
+  })
+
+  it('converts stored lap splits, which carry per-km text, for a Miles-preference athlete', async () => {
+    workoutFindFirst.mockResolvedValue(makeRawSplitsWorkout('Miles'))
+    findByWorkoutId.mockResolvedValue({
+      workoutId: 'workout-1',
+      time: [0, 300, 630],
+      lapSplits: [
+        { lap: 1, distance: 1000, time: 300, pace: '5:00/km', paceSeconds: 300 },
+        { lap: 2, distance: 1000, time: 330, pace: '5:30/km', paceSeconds: 330 }
+      ]
+    })
+
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    const result = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+    expect(result.lapSplits.map((split: any) => split.pace)).toEqual(['8:03/mi', '8:51/mi'])
   })
 })

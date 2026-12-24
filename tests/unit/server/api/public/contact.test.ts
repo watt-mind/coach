@@ -35,6 +35,7 @@ describe('public contact endpoint', () => {
       id: 'user-1',
       name: 'Coach Jane',
       email: 'coach@example.com',
+      visibility: 'Public',
       coachProfileEnabled: true,
       coachProfileSlug: 'coach-jane',
       coachPublicPage: {
@@ -66,12 +67,12 @@ describe('public contact endpoint', () => {
         subject: 'Coaching inquiry',
         message: 'I would love help preparing for my first marathon.'
       }
-    })
+    } as any)
 
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'coach@example.com',
-        subject: '[Coach Wattz] Coaching inquiry'
+        subject: '[Coach Watts] Coaching inquiry'
       })
     )
     expect(result).toEqual({ success: true })
@@ -82,6 +83,7 @@ describe('public contact endpoint', () => {
       id: 'user-1',
       name: 'Coach Jane',
       email: 'coach@example.com',
+      visibility: 'Public',
       coachProfileEnabled: true,
       coachProfileSlug: 'coach-jane',
       coachPublicPage: {
@@ -117,7 +119,7 @@ describe('public contact endpoint', () => {
           message: 'Hello there',
           website: 'spam'
         }
-      })
+      } as any)
     ).rejects.toThrow(/invalid submission/i)
   })
 })

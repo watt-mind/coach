@@ -5,7 +5,7 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, isMethod } from 'h3'
+import { deleteCookie, eventHandler, isMethod, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
 import {
@@ -16,12 +16,17 @@ import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
 import {
-  addsLoginToSession,
+  accountNotLinkedPath,
   CALLBACK_COOKIE_NAME,
   dropPolledCookies,
+  evaluateProviderSignIn,
   forgetLinkIntent,
+  linkConfirmingAccount,
+  provesAccountOwnership,
   rememberLinkIntent
-} from '../../utils/provider-sign-in-session'
+} from '../../utils/auth-account-linking'
+import { isExternalAccountConflict } from '../../utils/integration-conflict'
+import { INTERVALS_CONNECT_ERROR_COOKIE } from '../../../shared/integration-errors'
 
 async function currentEvent() {
   try {
@@ -44,12 +49,42 @@ async function tryAttributeReferralDuringAuth(userId: string) {
 
 const adapter = PrismaAdapter(prisma)
 const originalLinkAccount = adapter.linkAccount
-adapter.linkAccount = (account: any) => {
+adapter.linkAccount = async (account: any) => {
   const sanitizedAccount = { ...account }
   if (sanitizedAccount.athlete) {
     delete sanitizedAccount.athlete
   }
+
+  const context = (await currentEvent())?.context
+  if (context?.providerEmail?.isConfirmed) {
+    return linkConfirmingAccount(sanitizedAccount, {
+      verifiedEmail: context.providerEmail.address,
+      hasSession: Boolean(context.providerLinkNeedsSession)
+    }) as any
+  }
   return originalLinkAccount!(sanitizedAccount)
+}
+const originalCreateUser = adapter.createUser
+adapter.createUser = async (user: any) => {
+  const context = (await currentEvent())?.context
+  const created = await originalCreateUser!({
+    ...user,
+    emailOwnershipConfirmed: context?.providerEmail?.isConfirmed ?? null
+  })
+  if (context) context.createdUserId = created.id
+  return created
+}
+const originalGetUserByEmail = adapter.getUserByEmail
+adapter.getUserByEmail = async (email: string) => {
+  // next-auth only looks a user up by email when it found no session itself. A sign-in
+  // allowed because of a session must therefore never continue here.
+  const event = await currentEvent()
+  if (event?.context.providerLinkNeedsSession) {
+    const error = new Error('Provider account can only be linked to the signed-in user')
+    error.name = 'AccountNotLinkedError'
+    throw error
+  }
+  return originalGetUserByEmail!(email)
 }
 const originalGetSessionAndUser = adapter.getSessionAndUser
 adapter.getSessionAndUser = async (sessionToken: string) => {
@@ -112,6 +147,15 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
     }
   } catch (error) {
     console.error('Failed to sync Intervals.icu integration:', error)
+    // next-auth decides where the browser goes next, so the settings page reads this instead.
+    const event = isExternalAccountConflict(error) ? await currentEvent() : null
+    if (event) {
+      setCookie(event, INTERVALS_CONNECT_ERROR_COOKIE, 'account-already-linked', {
+        path: '/',
+        sameSite: 'lax',
+        maxAge: 10 * 60
+      })
+    }
   }
 }
 
@@ -266,10 +310,11 @@ function buildAuthProviders() {
           include: { user: true }
         })
 
-        const email =
-          existingIntegration?.user?.email ||
-          profile.email ||
-          `${profile.id}@intervals.coachwatts.com`
+        const connectedEmail =
+          existingIntegration && provesAccountOwnership(existingIntegration)
+            ? existingIntegration.user?.email
+            : null
+        const email = connectedEmail || profile.email || `${profile.id}@intervals.coachwatts.com`
 
         console.log(`[Auth] Intervals profile mapping for ${profile.id}: using email ${email}`)
 
@@ -318,25 +363,15 @@ const authHandler = NuxtAuthHandler({
     error: '/login'
   },
   callbacks: {
-    async signIn({ user }: any) {
-      const existingUser = user?.id
-        ? await prisma.user.findUnique({
-            where: { id: user.id },
-            select: {
-              deactivatedAt: true
-            }
-          })
-        : null
-
-      if (existingUser?.deactivatedAt) {
-        // Redirect (string) so the login page can show a deactivated message.
-        return '/login?error=deactivated'
-      }
-
-      // Read again when next-auth looks for a session.
+    async signIn({ user, account, profile }: any) {
       const event = await currentEvent()
-      if (event) event.context.providerStartsNewSession = !addsLoginToSession(event)
+      const decision = await evaluateProviderSignIn({ user, account, profile }, event)
 
+      // Redirect (string) so the login page can show a message.
+      if (decision === 'deactivated') return '/login?error=deactivated'
+      if (decision === 'refuse') return accountNotLinkedPath(event)
+
+      if (decision === 'allow-with-session') event!.context.providerLinkNeedsSession = true
       return true
     },
     async session({ session, user }: any) {
@@ -360,6 +395,10 @@ const authHandler = NuxtAuthHandler({
   },
   events: {
     async createUser({ user }: any) {
+      // next-auth also reports an existing user here, when a login is linked to them by email.
+      const event = await currentEvent()
+      if (event && event.context.createdUserId !== user.id) return
+
       try {
         const trialDays = DEFAULT_TRIAL_DAYS
         const trialEndsAt = new Date()
@@ -429,6 +468,19 @@ const authHandler = NuxtAuthHandler({
       }
       if (account?.provider === 'strava') {
         await syncStravaIntegration(user, account)
+      }
+
+      // Whoever stopped the app in their Apple settings gets a new token at the next sign-in, and
+      // only that one can be revoked when the account is deleted.
+      if (account?.provider === 'apple' && account.refresh_token) {
+        try {
+          await prisma.account.updateMany({
+            where: { provider: 'apple', providerAccountId: account.providerAccountId },
+            data: { refresh_token: account.refresh_token }
+          })
+        } catch (error) {
+          console.error('Failed to store the Apple token:', error)
+        }
       }
 
       // Capture login info

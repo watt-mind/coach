@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="feed" class="overflow-x-hidden" :ui="{ body: 'p-0' }">
     <template #header>
-      <UDashboardNavbar title="Activity Feed">
+      <UDashboardNavbar :title="t('feed_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -17,15 +17,15 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-black uppercase tracking-widest text-[10px]"
-              aria-label="Filters"
+              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-semibold text-xs"
+              :aria-label="t('feed_filters')"
               @click="
                 () => {
                   showFilters = !showFilters
                 }
               "
             >
-              <span class="hidden md:inline">Filters</span>
+              <span class="hidden md:inline">{{ t('feed_filters') }}</span>
             </UButton>
             <UButton
               to="/chat"
@@ -33,10 +33,10 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
-              aria-label="Chat"
+              class="font-semibold text-xs"
+              :aria-label="t('header_chat')"
             >
-              Chat
+              <span class="hidden sm:inline">{{ t('header_chat') }}</span>
             </UButton>
           </div>
         </template>
@@ -55,26 +55,26 @@
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
                 v-model="selectedSport"
-                :options="sportOptions"
-                placeholder="All Sports"
+                :items="sportOptions"
+                :placeholder="t('feed_all_sports')"
                 class="w-40"
                 size="sm"
-                value-attribute="value"
-                option-attribute="label"
+                value-key="value"
+                :search-input="false"
               />
               <USelectMenu
                 v-model="selectedIntensity"
-                :options="intensityOptions"
-                placeholder="All Intensity"
+                :items="intensityOptions"
+                :placeholder="t('feed_all_intensity')"
                 class="w-56"
                 size="sm"
-                value-attribute="value"
-                option-attribute="label"
+                value-key="value"
+                :search-input="false"
               />
               <USelectMenu
                 v-model="limit"
-                :options="[10, 20, 50, 100]"
-                placeholder="Limit"
+                :items="[10, 20, 50, 100]"
+                :placeholder="t('feed_limit')"
                 class="w-24"
                 size="sm"
               />
@@ -90,7 +90,7 @@
                   }
                 "
               >
-                Reset
+                {{ t('feed_reset') }}
               </UButton>
             </div>
           </UCard>
@@ -98,7 +98,7 @@
 
         <!-- Feed List -->
         <div v-if="status === 'pending' && workouts.length === 0" class="space-y-0">
-          <div v-for="i in 3" :key="i" class="border-b border-gray-100 dark:border-gray-800">
+          <div v-for="i in 3" :key="i" class="border-b border-default">
             <USkeleton class="h-80 w-full rounded-none" />
           </div>
         </div>
@@ -108,10 +108,10 @@
             name="i-heroicons-exclamation-triangle"
             class="w-16 h-16 text-red-400 dark:text-red-500 mx-auto mb-4"
           />
-          <h3 class="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Failed to load feed
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('feed_error_title') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          <p class="text-sm text-muted mt-2">
             {{ fetchErrorMessage }}
           </p>
           <UButton
@@ -124,7 +124,7 @@
               }
             "
           >
-            Retry
+            {{ t('feed_retry') }}
           </UButton>
         </div>
 
@@ -133,14 +133,14 @@
             name="i-heroicons-archive-box"
             class="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
-          <h3 class="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            No activities found
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('feed_empty_title') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
-            Try adjusting your filters or sync your data to see your latest workouts.
+          <p class="text-sm text-muted mt-2">
+            {{ t('feed_empty_description') }}
           </p>
           <UButton to="/dashboard" color="primary" variant="link" class="mt-4">
-            Back to Dashboard
+            {{ t('feed_back_to_dashboard') }}
           </UButton>
         </div>
 
@@ -163,14 +163,14 @@
               color="neutral"
               variant="outline"
               icon="i-heroicons-arrow-path"
-              class="font-black uppercase tracking-widest text-[10px] px-8 py-3"
+              class="font-semibold text-xs px-8 py-3"
               @click="
                 () => {
                   void loadMore()
                 }
               "
             >
-              Load Older Activities
+              {{ t('feed_load_older') }}
             </UButton>
           </div>
         </div>
@@ -180,19 +180,20 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('dashboard')
+
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Activity Feed',
-    meta: [
-      {
-        name: 'description',
-        content: 'Your chronological training history and workout analysis.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('feed_title'),
+      meta: [{ name: 'description', content: t.value('feed_meta_description') }]
+    }))
+  )
 
   const showFilters = ref(false)
   const selectedSport = ref('all')
@@ -201,22 +202,22 @@
   const workouts = ref<any[]>([])
   const hasMore = ref(true)
 
-  const sportOptions = [
-    { label: 'All Sports', value: 'all' },
-    { label: 'Cycling', value: 'Ride' },
-    { label: 'Running', value: 'Run' },
-    { label: 'Swimming', value: 'Swim' },
-    { label: 'Strength', value: 'WeightTraining' }
-  ]
+  const sportOptions = computed(() => [
+    { label: t.value('feed_all_sports'), value: 'all' },
+    { label: t.value('navigation_cycling'), value: 'Ride' },
+    { label: t.value('navigation_running'), value: 'Run' },
+    { label: t.value('navigation_swimming'), value: 'Swim' },
+    { label: t.value('navigation_strength'), value: 'WeightTraining' }
+  ])
 
-  const intensityOptions = [
-    { label: 'All Intensity', value: 'all' },
-    { label: 'Recovery (< 0.60 IF)', value: 'recovery' },
-    { label: 'Endurance (0.60 - 0.75 IF)', value: 'endurance' },
-    { label: 'Tempo/SS (0.75 - 0.85 IF)', value: 'tempo' },
-    { label: 'Threshold (0.85 - 0.95 IF)', value: 'threshold' },
-    { label: 'High/Race (> 0.95 IF)', value: 'high' }
-  ]
+  const intensityOptions = computed(() => [
+    { label: t.value('feed_all_intensity'), value: 'all' },
+    { label: t.value('feed_intensity_recovery'), value: 'recovery' },
+    { label: t.value('feed_intensity_endurance'), value: 'endurance' },
+    { label: t.value('feed_intensity_tempo'), value: 'tempo' },
+    { label: t.value('feed_intensity_threshold'), value: 'threshold' },
+    { label: t.value('feed_intensity_high'), value: 'high' }
+  ])
 
   const selectedIntensity = ref('all')
 
@@ -233,7 +234,7 @@
     () =>
       (error.value as any)?.data?.message ||
       (error.value as any)?.message ||
-      'Something went wrong while loading your activities.'
+      t.value('feed_error_generic')
   )
 
   function retryFeed() {

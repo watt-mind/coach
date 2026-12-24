@@ -1,14 +1,14 @@
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between gap-4">
-      <div class="flex items-center gap-2 overflow-x-auto pb-2 flex-1 scrollbar-hide">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div class="flex min-w-0 items-center gap-2 overflow-x-auto sm:flex-1 scrollbar-hide">
         <UButton
           v-for="group in [{ id: 'all', name: t('group_all_athletes', 'All Athletes') }, ...groups]"
           :key="group.id"
           :color="activeGroupId === group.id ? 'primary' : 'neutral'"
           :variant="activeGroupId === group.id ? 'solid' : 'ghost'"
           size="sm"
-          class="font-black uppercase tracking-tight whitespace-nowrap"
+          class="font-semibold whitespace-nowrap"
           @click="
             () => {
               void $emit('update:activeGroupId', group.id)
@@ -16,7 +16,7 @@
           "
         >
           {{ group.name }}
-          <span v-if="group.id !== 'all'" class="ml-1 opacity-50 text-[10px]">
+          <span v-if="group.id !== 'all'" class="ml-1 opacity-50 text-2xs">
             ({{ group._count?.members || 0 }})
           </span>
         </UButton>
@@ -27,6 +27,7 @@
         variant="outline"
         icon="i-heroicons-cog-6-tooth"
         size="sm"
+        class="self-start sm:self-auto"
         :label="t('group_manage_button', 'Manage Groups')"
         @click="
           () => {
@@ -46,9 +47,9 @@
         <div class="space-y-4">
           <div
             v-if="groups.length === 0"
-            class="text-center py-8 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+            class="text-center py-8 border-2 border-dashed border-default rounded-lg"
           >
-            <p class="text-sm text-neutral-500">
+            <p class="text-sm text-muted">
               {{ t('group_empty', 'No groups created yet.') }}
             </p>
           </div>
@@ -57,11 +58,11 @@
             <div
               v-for="group in groups"
               :key="group.id"
-              class="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
+              class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
             >
               <div>
-                <p class="font-bold text-sm">{{ group.name }}</p>
-                <p class="text-[10px] text-neutral-500 uppercase font-black">
+                <p class="font-semibold text-sm">{{ group.name }}</p>
+                <p class="text-xs text-muted font-medium">
                   {{ athleteCountLabel(group._count?.members || 0) }}
                   <span v-if="group.team" class="ml-2 text-primary-500"
                     >• {{ group.team.name }}</span
@@ -211,6 +212,7 @@
                 class="flex-1"
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 color="primary"
                 icon="i-heroicons-plus"
                 :disabled="!selectedAthleteId"
@@ -225,7 +227,7 @@
           </UFormField>
 
           <div>
-            <h4 class="text-xs font-black uppercase text-neutral-400 mb-2">
+            <h4 class="text-sm font-semibold text-highlighted mb-2">
               {{ t('group_current_members', 'Current Members') }}
             </h4>
             <div v-if="loadingMembers" class="space-y-2">
@@ -233,7 +235,7 @@
             </div>
             <div
               v-else-if="currentMembers.length === 0"
-              class="text-center py-4 text-xs text-neutral-500 italic"
+              class="text-center py-4 text-xs text-muted"
             >
               {{ t('group_no_members', 'No athletes in this group.') }}
             </div>
@@ -241,7 +243,7 @@
               <div
                 v-for="member in currentMembers"
                 :key="member.athleteId"
-                class="flex items-center justify-between p-2 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
+                class="flex items-center justify-between p-2 bg-muted/50 rounded-lg border border-default"
               >
                 <div class="flex items-center gap-2">
                   <UAvatar :src="member.athlete.image" :alt="member.athlete.name" size="xs" />

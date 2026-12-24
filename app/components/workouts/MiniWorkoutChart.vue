@@ -64,12 +64,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
   import { normalizeStrengthBlocks, type StrengthBlockType } from '~/utils/strengthWorkout'
   import { ZONE_COLORS, FALLBACK_ZONE_COLOR } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
+
+  const { t } = useTranslate('workout')
 
   const props = withDefaults(
     defineProps<{
@@ -429,7 +432,11 @@
       (sum: number, step: any) => sum + Math.max(step?.setRows?.length || 0, 1),
       0
     )
-    return `${block.title || 'Strength Block'}: ${exerciseCount} exercises, ${setCount} sets`
+    return t.value('chart_block_summary', {
+      title: block.title || t.value('chart_strength_block'),
+      exercises: exerciseCount,
+      sets: setCount
+    })
   }
 
   function formatDuration(seconds: number): string {
@@ -442,7 +449,7 @@
     const cadenceMeta = getStepCadenceMeta(step)
     if (cadenceMeta.value > 0) {
       return cadenceMeta.inferred
-        ? `${base} @ ${Math.round(cadenceMeta.value)} rpm (inferred)`
+        ? t.value('chart_step_inferred', { step: base, cadence: Math.round(cadenceMeta.value) })
         : `${base} @ ${Math.round(cadenceMeta.value)} rpm`
     }
     return base
@@ -577,7 +584,7 @@
   }
 
   function getHeartRateReference() {
-    return Number(effectiveSportSettings.value?.lthr || 0) || 200
+    return Number(effectiveSportSettings.value?.lthr || 0) || 0
   }
 
   function getPowerReference() {
@@ -806,6 +813,9 @@
     const units = String(normalized.units || '')
       .trim()
       .toLowerCase()
+
+    // Without a threshold heart rate, the step is drawn at its default height.
+    if (['bpm', 'hr_zone', 'zone'].includes(units) && !getHeartRateReference()) return null
 
     if (units === 'bpm') {
       if (normalized.range) {

@@ -1,0 +1,28 @@
+// @vitest-environment nuxt
+
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, expect, it, vi } from 'vitest'
+
+import MiniWorkoutChart from '../../../../../app/components/workouts/MiniWorkoutChart.vue'
+
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return { useTranslate: () => ({ t: ref((key: string) => key) }) }
+})
+
+const target = async (sportSettings: any, heartRate: any) => {
+  const wrapper = await mountSuspended(MiniWorkoutChart, {
+    props: { workout: { steps: [] }, preference: 'hr', sportSettings } as any,
+    shallow: true
+  })
+  return (wrapper.vm as any).normalizeHrTarget(heartRate)
+}
+
+describe('MiniWorkoutChart heart rate', () => {
+  it('scales bpm by the threshold heart rate and assumes none when it is not set', async () => {
+    const bpm = { value: 144, units: 'bpm' }
+    expect(await target({ lthr: 160 }, bpm)).toEqual({ value: 0.9 })
+    expect(await target({}, bpm)).toBeNull()
+    expect(await target({}, { value: 0.8, units: 'LTHR' })).toMatchObject({ value: 0.8 })
+  })
+})

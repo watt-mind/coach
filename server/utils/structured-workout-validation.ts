@@ -29,7 +29,7 @@ function isRecoveryStep(step: any): boolean {
  * A leaf work step: an effort the athlete actually performs, not a rest,
  * cooldown, warmup, or a repeat/container block.
  */
-function isLeafWorkStep(step: any): boolean {
+export function isLeafWorkStep(step: any): boolean {
   if (!step || typeof step !== 'object') return false
   if (Array.isArray(step.steps) && step.steps.length > 0) return false
   if (Number(step.reps ?? step.repeat ?? step.intervals ?? 1) > 1) return false
@@ -41,7 +41,7 @@ function isLeafWorkStep(step: any): boolean {
  * Canonical description of a work step's prescription. Two steps sharing this
  * key are the same effort repeated, not a progression or an over-under.
  */
-function workStepSignature(step: any): string {
+export function workStepSignature(step: any): string {
   const duration = Number(step.durationSeconds) || Number(step.duration) || 0
   const distance = Number(step.distanceMeters) || Number(step.distance) || 0
   const power = step.power

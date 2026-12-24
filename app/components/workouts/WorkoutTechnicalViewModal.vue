@@ -1,8 +1,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Workout Structure View"
-    description="Preview the Intervals.icu description and inspect the raw template JSON."
+    :title="t('technical_title')"
+    :description="t('technical_description')"
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -24,8 +24,8 @@
           />
           <pre
             v-else
-            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
-            >{{ intervalsPreviewText || 'No Intervals.icu description available.' }}</pre>
+            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
+            >{{ intervalsPreviewText || t('technical_no_preview') }}</pre>
           <div class="flex justify-end">
             <UButton
               size="xs"
@@ -39,14 +39,14 @@
                 }
               "
             >
-              Copy Text
+              {{ t('technical_copy_text') }}
             </UButton>
           </div>
         </div>
 
         <div v-else class="space-y-3">
           <pre
-            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
+            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
             >{{ rawJson }}</pre>
           <div class="flex justify-end">
             <UButton
@@ -60,7 +60,7 @@
                 }
               "
             >
-              Copy JSON
+              {{ t('technical_copy_json') }}
             </UButton>
           </div>
         </div>
@@ -70,6 +70,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     workout: any
     isPlanned?: boolean
@@ -84,10 +87,10 @@
   const intervalsPreviewText = ref('')
   const error = ref('')
   const viewTab = ref('intervals')
-  const viewTabs = [
+  const viewTabs = computed(() => [
     { label: 'Intervals.icu', value: 'intervals' },
-    { label: 'Raw JSON', value: 'raw' }
-  ]
+    { label: t.value('technical_raw_json'), value: 'raw' }
+  ])
 
   const rawJson = computed(() => JSON.stringify(props.workout || {}, null, 2))
   const toast = useToast()
@@ -112,7 +115,7 @@
       })) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (e: any) {
-      error.value = e?.data?.message || 'Failed to load Intervals.icu preview.'
+      error.value = e?.data?.message || t.value('technical_load_failed')
     } finally {
       loading.value = false
     }
@@ -124,12 +127,12 @@
     try {
       await navigator.clipboard.writeText(text)
       toast.add({
-        title: kind === 'intervals' ? 'Text Copied' : 'JSON Copied',
+        title: t.value(kind === 'intervals' ? 'technical_text_copied' : 'technical_json_copied'),
         color: 'success'
       })
     } catch {
       toast.add({
-        title: 'Copy Failed',
+        title: t.value('technical_copy_failed'),
         color: 'error'
       })
     }

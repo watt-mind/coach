@@ -43,3 +43,22 @@ export async function revokeLifetimeSubscription(userId: string) {
     }
   })
 }
+
+export function stripeBillingResetData(isLifetime: boolean) {
+  if (isLifetime) {
+    return {
+      stripeCustomerId: null,
+      stripeSubscriptionId: null
+    }
+  }
+
+  return {
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    subscriptionTier: 'FREE' as const,
+    subscriptionStatus: 'NONE' as const,
+    subscriptionPeriodEnd: null,
+    pendingSubscriptionTier: null,
+    pendingSubscriptionPeriodEnd: null
+  }
+}

@@ -1,18 +1,18 @@
 <template>
   <aside
-    class="flex min-h-full flex-col overflow-hidden rounded-none border-y border-default/80 bg-default/90 shadow-sm backdrop-blur sm:rounded-3xl sm:border"
+    class="flex min-h-full flex-col overflow-hidden rounded-none border-y border-default/80 bg-default/90 shadow-sm backdrop-blur sm:rounded-xl sm:border"
   >
     <div class="border-b border-default/80 px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <div class="text-[10px] font-black uppercase tracking-[0.24em] text-primary/80">
-            Utility Panel
+          <div class="text-xs font-semibold text-primary/80">
+            {{ t('architect_utility_panel') }}
           </div>
-          <h3 class="mt-2 text-lg font-black tracking-tight text-highlighted">
-            Blueprint Heuristics
+          <h3 class="text-base font-semibold text-highlighted mt-2">
+            {{ t('architect_heuristics') }}
           </h3>
           <p class="mt-1 text-xs leading-5 text-muted">
-            Manage plan strategy, coach notes, and athlete-facing instructions.
+            {{ t('architect_utility_description') }}
           </p>
         </div>
       </div>
@@ -22,21 +22,21 @@
       <div class="space-y-8">
         <!-- Blueprint Overview Stats -->
         <section class="space-y-4">
-          <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-            Health & Density
+          <div class="text-xs font-medium text-muted">
+            {{ t('architect_health_density') }}
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div
               v-for="stat in enhancedStats"
               :key="stat.label"
-              class="rounded-2xl border border-default/70 bg-muted/25 px-4 py-3"
+              class="rounded-xl border border-default/70 bg-muted/25 px-4 py-3"
             >
-              <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ stat.label }}
               </div>
-              <div class="mt-1.5 text-sm font-bold text-highlighted">{{ stat.value }}</div>
-              <div v-if="stat.subValue" class="mt-0.5 text-[10px] text-muted">
+              <div class="mt-1.5 text-sm font-semibold text-highlighted">{{ stat.value }}</div>
+              <div v-if="stat.subValue" class="mt-0.5 text-2xs text-muted">
                 {{ stat.subValue }}
               </div>
             </div>
@@ -45,15 +45,13 @@
 
         <!-- Discipline Distribution -->
         <section v-if="distribution.length" class="space-y-4">
-          <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-            Discipline Mix
+          <div class="text-xs font-medium text-muted">
+            {{ t('architect_discipline_mix') }}
           </div>
           <div class="space-y-3">
             <div v-for="item in distribution" :key="item.label" class="space-y-1.5">
-              <div
-                class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider"
-              >
-                <span class="text-highlighted">{{ item.label }}</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold">
+                <span class="text-highlighted">{{ activityLabel(item.label) }}</span>
                 <span class="text-muted">{{ item.percentage }}%</span>
               </div>
               <UProgress :model-value="item.percentage" :color="item.color" size="xs" />
@@ -64,14 +62,14 @@
         <!-- Coach Notes (Private) -->
         <section class="space-y-3">
           <div class="flex items-center justify-between">
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-              Notes for Coach
+            <div class="text-xs font-medium text-muted">
+              {{ t('architect_coach_notes') }}
             </div>
-            <UBadge color="neutral" variant="soft" size="sm">Private</UBadge>
+            <UBadge color="neutral" variant="soft" size="sm">{{ t('library_private') }}</UBadge>
           </div>
           <UTextarea
             v-model="coachNotesModel"
-            placeholder="Internal strategy, block progression logic, or season priorities..."
+            :placeholder="t('architect_coach_placeholder')"
             :rows="6"
             variant="soft"
             class="w-full bg-muted/10"
@@ -82,14 +80,14 @@
         <!-- Athlete Notes (Visible) -->
         <section class="space-y-3">
           <div class="flex items-center justify-between">
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-              Notes for Athlete
+            <div class="text-xs font-medium text-muted">
+              {{ t('architect_athlete_notes') }}
             </div>
-            <UBadge color="primary" variant="soft" size="sm">Visible</UBadge>
+            <UBadge color="primary" variant="soft" size="sm">{{ t('architect_visible') }}</UBadge>
           </div>
           <UTextarea
             v-model="athleteNotesModel"
-            placeholder="General advice, gear requirements, or psychological focus for this plan..."
+            :placeholder="t('architect_athlete_placeholder')"
             :rows="6"
             variant="soft"
             class="w-full bg-muted/10"
@@ -102,6 +100,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('plans')
   const props = defineProps<{
     coachNotes: string
     athleteNotes: string
@@ -138,26 +139,39 @@
 
   const enhancedStats = computed(() => [
     {
-      label: 'Weekly density',
-      value: `${props.stats.workoutDensity.toFixed(1)} sesh`,
-      subValue: 'Avg workouts per week'
+      label: t.value('architect_weekly_density'),
+      value: t.value('architect_density_value', { value: props.stats.workoutDensity.toFixed(1) }),
+      subValue: t.value('architect_avg_workouts')
     },
     {
-      label: 'Avg weekly vol',
+      label: t.value('architect_avg_volume'),
       value: `${Math.round(props.stats.avgWeeklyMinutes)} min`,
-      subValue: 'Target duration'
+      subValue: t.value('architect_target_duration')
     },
     {
-      label: 'Avg weekly load',
+      label: t.value('architect_avg_load'),
       value: `${Math.round(props.stats.avgWeeklyTss)} TSS`,
-      subValue: 'Target stress'
+      subValue: t.value('architect_target_stress')
     },
     {
-      label: 'Total span',
-      value: `${props.stats.totalWeeks} weeks`,
-      subValue: `${props.stats.totalWorkouts} total workouts`
+      label: t.value('architect_total_span'),
+      value: t.value('architect_weeks_lower', { count: props.stats.totalWeeks }),
+      subValue: t.value('architect_total_workouts', { count: props.stats.totalWorkouts })
     }
   ])
+
+  function activityLabel(label: string) {
+    const keys: Record<string, string> = {
+      Run: 'activity_run',
+      Ride: 'activity_ride',
+      Gym: 'activity_gym',
+      'Rest/Recovery': 'activity_rest',
+      Notes: 'activity_notes',
+      Other: 'activity_other'
+    }
+    const key = keys[label]
+    return key ? t.value(key) : label
+  }
 
   const distribution = computed(() => {
     const total = Object.values(props.stats.disciplineBreakdown).reduce((a, b) => a + b, 0)

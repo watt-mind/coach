@@ -292,7 +292,7 @@ describe('cadence stability applicability rows (CW-532)', () => {
       laps.push({
         type: 'WORK',
         start_index: start,
-        end_index: cursor - 1,
+        end_index: cursor,
         moving_time: block.seconds,
         average_watts: block.watts,
         average_cadence: block.cadence,
@@ -332,6 +332,42 @@ describe('cadence stability applicability rows (CW-532)', () => {
     expect(block).toContain(
       '- Cadence Stability Applicability Reason: Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
     )
+  })
+
+  const cadenceTargetPlan = {
+    ...CADENCE_PLAN,
+    structuredWorkout: {
+      steps: CADENCE_PLAN.structuredWorkout.steps.map((step) => ({ ...step, cadence: 90 }))
+    }
+  }
+
+  const factsBlockFor = (withCadence: boolean, plannedWorkout: unknown) =>
+    buildAnalysisFactsPromptBlock(
+      buildWorkoutAnalysisFactsV2({
+        workout: buildCadenceStabilityWorkout(withCadence),
+        plannedWorkout,
+        sportSettings: { ftp: 280 }
+      } as any)
+    )
+
+  it('renders the cadence hit rate of a measured cadence-targeted plan (CW-520)', () => {
+    const block = factsBlockFor(true, cadenceTargetPlan)
+    expect(block).toMatch(/- Cadence Hit Rate: \d/)
+    expect(block).toContain('- Cadence Assessable: Yes')
+  })
+
+  it('says prescribed but unmeasured cadence could not be assessed (CW-520)', () => {
+    const block = factsBlockFor(false, cadenceTargetPlan)
+    expect(block).toContain(
+      '- Cadence Assessable: No (prescribed cadence could not be assessed; this is not a miss)'
+    )
+    expect(block).not.toContain('Cadence Hit Rate')
+  })
+
+  it('adds no cadence adherence row when the plan prescribes no cadence (CW-520)', () => {
+    const block = factsBlockFor(true, CADENCE_PLAN)
+    expect(block).not.toContain('Cadence Assessable')
+    expect(block).not.toContain('Cadence Hit Rate')
   })
 
   it('omits the cadence-stability rows when the signal is applicable', () => {
@@ -486,7 +522,7 @@ describe('buildWorkoutAnalysisPrompt', () => {
       facts
     )
 
-    expect(prompt).toContain('**Fallback Rule**: No preferred metric')
+    expect(prompt).toContain('**Fallback Rule**: No metric can lead this ride')
     expect(prompt).not.toContain('## Pace & Speed (Primary Metric)')
   })
 

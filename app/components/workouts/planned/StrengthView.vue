@@ -3,14 +3,14 @@
     :class="[
       'px-0 py-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-3xl'
-        : 'bg-white dark:bg-gray-900 border-x-0 border-y border-gray-100 shadow-sm dark:border-gray-800 rounded-none sm:border sm:rounded-xl'
+        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-xl'
+        : 'bg-default border-x-0 border-y border-default shadow-sm rounded-none sm:border sm:rounded-xl'
     ]"
   >
     <div
       class="mb-4 flex flex-col gap-3 px-4 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
-      <h3 class="text-base font-semibold sm:text-lg">Strength Training</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
       <div class="grid grid-cols-2 gap-2 sm:flex">
         <UButton
           size="xs"
@@ -23,7 +23,7 @@
             }
           "
         >
-          View
+          {{ t('view_view') }}
         </UButton>
         <UButton
           size="xs"
@@ -36,7 +36,7 @@
             }
           "
         >
-          Adjust
+          {{ t('view_adjust') }}
         </UButton>
         <UButton
           size="xs"
@@ -50,7 +50,7 @@
             }
           "
         >
-          Edit
+          {{ t('view_edit') }}
         </UButton>
         <UButton
           size="xs"
@@ -64,7 +64,7 @@
             }
           "
         >
-          Regenerate
+          {{ t('detail_regenerate') }}
         </UButton>
       </div>
     </div>
@@ -75,7 +75,9 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Blocks</div>
+        <div class="text-xs text-muted">
+          {{ t('strength_blocks') }}
+        </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
           {{ summary.blockCount }}
         </div>
@@ -83,7 +85,9 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Exercises</div>
+        <div class="text-xs text-muted">
+          {{ t('strength_exercises') }}
+        </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
           {{ summary.exerciseCount }}
         </div>
@@ -91,7 +95,9 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Sets</div>
+        <div class="text-xs text-muted">
+          {{ t('strength_sets') }}
+        </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
           {{ summary.totalSets }}
         </div>
@@ -99,7 +105,9 @@
       <div
         class="min-w-[132px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Duration</div>
+        <div class="text-xs text-muted">
+          {{ t('detail_col_duration') }}
+        </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
           {{ formatDuration(displayDurationSec) }}
         </div>
@@ -107,7 +115,7 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">TSS</div>
+        <div class="text-xs text-muted">TSS</div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">{{ displayTss }}</div>
       </div>
     </div>
@@ -127,17 +135,17 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-2xl sm:border"
+        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-xl sm:border"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-3 sm:px-5 sm:py-4">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
-                <UBadge color="primary" variant="soft" size="sm" class="uppercase tracking-wide">
+                <UBadge color="primary" variant="soft" size="sm">
                   {{ blockTypeLabel(block.type) }}
                 </UBadge>
-                <div class="text-xs uppercase tracking-[0.18em] text-muted">
-                  {{ block.steps.length }} exercise{{ block.steps.length === 1 ? '' : 's' }}
+                <div class="text-xs text-muted">
+                  {{ t('strength_exercise_count', { count: block.steps.length }) }}
                 </div>
               </div>
               <div class="text-lg font-semibold text-highlighted">{{ block.title }}</div>
@@ -153,8 +161,8 @@
           <div
             v-for="(step, stepIndex) in block.steps"
             :key="step.id"
-            class="rounded-none bg-gray-50 px-3 py-4 transition-colors dark:bg-gray-950 sm:rounded-xl sm:p-4"
-            :class="allowEdit ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-900' : ''"
+            class="rounded-none bg-muted px-3 py-4 transition-colors sm:rounded-xl sm:p-4"
+            :class="allowEdit ? 'cursor-pointer hover:bg-elevated' : ''"
             @click="
               () => {
                 void openStepDetails(blockIndex, stepIndex)
@@ -165,13 +173,13 @@
               <div class="space-y-4">
                 <div class="flex gap-4">
                   <div
-                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary"
+                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
                   >
                     {{ blockIndex + 1 }}{{ alphabet(stepIndex) }}
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <div class="font-medium text-gray-900 dark:text-white">{{ step.name }}</div>
+                      <div class="font-medium text-highlighted">{{ step.name }}</div>
                       <UButton
                         v-if="step.name"
                         :to="getYouTubeSearchUrl(step.name)"
@@ -181,7 +189,7 @@
                         variant="ghost"
                         size="xs"
                         icon="i-simple-icons-youtube"
-                        aria-label="Search YouTube for this exercise"
+                        :aria-label="t('strength_youtube_aria')"
                         @click.stop
                       />
                       <UBadge
@@ -189,13 +197,12 @@
                         color="primary"
                         variant="soft"
                         size="sm"
-                        class="uppercase tracking-wide"
                       >
-                        Saved Exercise
+                        {{ t('strength_saved_exercise') }}
                       </UBadge>
                     </div>
                     <div class="mt-0.5 flex flex-wrap text-sm text-muted">
-                      <span>{{ step.setRows.length }} sets</span>
+                      <span>{{ t('strength_set_count', { count: step.setRows.length }) }}</span>
                       <span class="mx-2">•</span>
                       <span>{{ prescriptionColumnLabel(step.prescriptionMode) }}</span>
                       <span v-if="step.loadMode !== 'none'" class="mx-2">•</span>
@@ -203,9 +210,11 @@
                         loadModeLabel(step.loadMode)
                       }}</span>
                       <span v-if="step.defaultRest" class="mx-2">•</span>
-                      <span v-if="step.defaultRest">Rest {{ step.defaultRest }}</span>
+                      <span v-if="step.defaultRest">{{
+                        t('strength_rest_value', { value: step.defaultRest })
+                      }}</span>
                     </div>
-                    <div v-if="step.notes" class="mt-1 text-xs italic text-gray-500">
+                    <div v-if="step.notes" class="mt-1 text-xs text-muted">
                       {{ step.notes }}
                     </div>
                   </div>
@@ -217,7 +226,7 @@
                 >
                   <iframe
                     :src="getYouTubeEmbedUrl(step.videoUrl) || undefined"
-                    title="Exercise video"
+                    :title="t('strength_video')"
                     class="aspect-video w-full"
                     loading="lazy"
                     allow="
@@ -245,27 +254,23 @@
                   </colgroup>
                   <thead class="bg-muted/10">
                     <tr>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
-                        Set
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
+                        {{ t('strength_set') }}
                       </th>
                       <th
                         v-if="step.loadMode !== 'none'"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
                         {{ loadModeLabel(step.loadMode) }}
                       </th>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ prescriptionColumnLabel(step.prescriptionMode) }}
                       </th>
                       <th
                         v-if="step.showRestColumn"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
-                        Rest
+                        {{ t('strength_rest') }}
                       </th>
                     </tr>
                   </thead>
@@ -289,26 +294,24 @@
       </div>
     </div>
     <div v-else-if="workout.description" class="space-y-4">
-      <div
-        class="rounded-lg bg-gray-50 p-4 text-sm text-gray-700 whitespace-pre-wrap dark:bg-gray-950 dark:text-gray-300"
-      >
+      <div class="rounded-lg bg-muted p-4 text-sm text-default whitespace-pre-wrap">
         {{ workout.description }}
       </div>
     </div>
-    <div v-else class="py-8 text-center text-muted">No exercises generated yet.</div>
+    <div v-else class="py-8 text-center text-muted">{{ t('strength_no_exercises') }}</div>
 
     <USlideover
       v-model:open="isStepDetailsOpen"
       side="right"
-      title="Exercise Details"
-      description="Quick view of this strength exercise."
+      :title="t('strength_details_title')"
+      :description="t('strength_details_desc')"
     >
       <template #content>
         <div v-if="selectedStep" class="flex h-full flex-col gap-4 p-6">
           <div>
             <div class="text-lg font-semibold text-highlighted">{{ selectedStep.name }}</div>
             <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-              <span>{{ selectedStep.setRows.length }} sets</span>
+              <span>{{ t('strength_set_count', { count: selectedStep.setRows.length }) }}</span>
               <span>•</span>
               <span>{{ prescriptionColumnLabel(selectedStep.prescriptionMode) }}</span>
               <span v-if="selectedStep.loadMode !== 'none'">•</span>
@@ -316,21 +319,25 @@
                 loadModeLabel(selectedStep.loadMode)
               }}</span>
               <span v-if="selectedStep.defaultRest">•</span>
-              <span v-if="selectedStep.defaultRest">Rest {{ selectedStep.defaultRest }}</span>
+              <span v-if="selectedStep.defaultRest">{{
+                t('strength_rest_value', { value: selectedStep.defaultRest })
+              }}</span>
             </div>
           </div>
 
           <div class="grid gap-3 md:grid-cols-2">
             <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
-              <div class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                Movement Pattern
+              <div class="text-xs font-medium text-muted">
+                {{ t('strength_movement_pattern') }}
               </div>
               <div class="mt-2 text-sm text-highlighted">
                 {{ selectedStep.movementPattern || '--' }}
               </div>
             </div>
             <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
-              <div class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">Intent</div>
+              <div class="text-xs font-medium text-muted">
+                {{ t('strength_intent') }}
+              </div>
               <div class="mt-2 text-sm text-highlighted">{{ selectedStep.intent || '--' }}</div>
             </div>
           </div>
@@ -341,7 +348,7 @@
           >
             <iframe
               :src="getYouTubeEmbedUrl(selectedStep.videoUrl) || undefined"
-              title="Exercise video"
+              :title="t('strength_video')"
               class="aspect-video w-full"
               loading="lazy"
               allow="
@@ -360,27 +367,23 @@
             <table class="min-w-full divide-y divide-default/70 text-sm">
               <thead class="bg-muted/10">
                 <tr>
-                  <th
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                  >
-                    Set
+                  <th class="px-3 py-2 text-left text-xs font-medium text-muted">
+                    {{ t('strength_set') }}
                   </th>
                   <th
                     v-if="selectedStep.loadMode !== 'none'"
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                    class="px-3 py-2 text-left text-xs font-medium text-muted"
                   >
                     {{ loadModeLabel(selectedStep.loadMode) }}
                   </th>
-                  <th
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                  >
+                  <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                     {{ prescriptionColumnLabel(selectedStep.prescriptionMode) }}
                   </th>
                   <th
                     v-if="selectedStep.showRestColumn"
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                    class="px-3 py-2 text-left text-xs font-medium text-muted"
                   >
-                    Rest
+                    {{ t('strength_rest') }}
                   </th>
                 </tr>
               </thead>
@@ -412,6 +415,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import StrengthExercisesEditor from './StrengthExercisesEditor.vue'
   import {
     normalizeStrengthBlocks,
@@ -424,6 +429,8 @@
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
   import { getYouTubeEmbedUrl } from '~/utils/strengthExerciseLibrary'
+
+  const { t } = useTranslate('planned-workout')
 
   const props = defineProps<{
     workout: any
@@ -455,46 +462,46 @@
   const selectedStep = ref<StrengthBlockStep | null>(null)
 
   function blockTypeLabel(value: StrengthBlockType) {
-    if (value === 'warmup') return 'Warm Up'
-    if (value === 'cooldown') return 'Cooldown'
-    if (value === 'superset') return 'Superset'
-    if (value === 'circuit') return 'Circuit'
-    return 'Single Exercise'
+    if (value === 'warmup') return t.value('strength_block_warmup')
+    if (value === 'cooldown') return t.value('strength_block_cooldown')
+    if (value === 'superset') return t.value('strength_block_superset')
+    if (value === 'circuit') return t.value('strength_block_circuit')
+    return t.value('strength_block_single')
   }
 
   function prescriptionColumnLabel(mode: StrengthPrescriptionMode) {
     switch (mode) {
       case 'reps_per_side':
-        return 'Reps / Side'
+        return t.value('strength_col_reps_side')
       case 'duration':
-        return 'Duration'
+        return t.value('detail_col_duration')
       case 'distance_meters':
-        return 'Distance (m)'
+        return t.value('strength_col_distance_m')
       case 'distance_km':
-        return 'Distance (km)'
+        return t.value('strength_col_distance_km')
       case 'distance_ft':
-        return 'Distance (ft)'
+        return t.value('strength_col_distance_ft')
       case 'distance_yd':
-        return 'Distance (yd)'
+        return t.value('strength_col_distance_yd')
       case 'distance_miles':
-        return 'Distance (miles)'
+        return t.value('strength_col_distance_miles')
       default:
-        return 'Reps'
+        return t.value('strength_col_reps')
     }
   }
 
   function loadModeLabel(mode: StrengthLoadMode) {
     switch (mode) {
       case 'weight_lb':
-        return 'Weight (lb)'
+        return t.value('strength_col_weight_lb')
       case 'weight_kg':
-        return 'Weight (kg)'
+        return t.value('strength_col_weight_kg')
       case 'weight_per_side_lb':
-        return 'Weight / Side (lb)'
+        return t.value('strength_col_weight_side_lb')
       case 'weight_per_side_kg':
-        return 'Weight / Side (kg)'
+        return t.value('strength_col_weight_side_kg')
       default:
-        return 'Load'
+        return t.value('strength_col_load')
     }
   }
 
@@ -503,7 +510,7 @@
     if (!value) return '--'
     switch (step.prescriptionMode) {
       case 'reps_per_side':
-        return `${value} / side`
+        return t.value('strength_value_side', { value })
       case 'duration':
         return `${value}s`
       case 'distance_meters':
@@ -515,7 +522,7 @@
       case 'distance_yd':
         return `${value} yd`
       case 'distance_miles':
-        return `${value} miles`
+        return t.value('strength_value_miles', { value })
       default:
         return value
     }

@@ -1,15 +1,15 @@
 <template>
-  <UModal v-model:open="isOpen" class="sm:max-w-2xl" title="Wellness Overview">
+  <UModal v-model:open="isOpen" class="sm:max-w-2xl" :title="t('wellness_modal_title')">
     <template #header>
       <div class="flex w-full items-start justify-between gap-6">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span>Wellness Overview</span>
+            <span>{{ t('wellness_modal_title') }}</span>
             <UTooltip v-if="isStale" :text="staleLabel">
               <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-amber-500" />
             </UTooltip>
           </div>
-          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-2 text-sm text-muted">
             {{ formattedDate }}
           </p>
         </div>
@@ -20,7 +20,7 @@
             color="neutral"
             variant="ghost"
             size="sm"
-            aria-label="Close"
+            :aria-label="t('common_close')"
             class="-mr-2"
             @click="
               () => {
@@ -30,10 +30,8 @@
           />
 
           <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
-              Includes data from
+            <span class="text-xs font-medium text-muted">
+              {{ t('wellness_modal_includes_data') }}
             </span>
             <img
               src="/images/logos/Garmin-Tag-black-high-res.png"
@@ -65,8 +63,7 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-heart" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span
-                class="text-xs font-bold text-blue-900 dark:text-blue-100 uppercase tracking-tight"
+              <span class="text-xs font-semibold text-blue-900 dark:text-blue-100"
                 >HRV (rMSSD)</span
               >
             </div>
@@ -92,14 +89,15 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-moon" class="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span
-                class="text-xs font-bold text-purple-900 dark:text-purple-100 uppercase tracking-tight"
-                >Sleep</span
-              >
+              <span class="text-xs font-semibold text-purple-900 dark:text-purple-100">{{
+                t('athlete_profile_short_sleep')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-purple-900 dark:text-purple-50">
               {{ wellnessData.hoursSlept.toFixed(1) }}
-              <span class="text-xs font-medium opacity-70">hrs</span>
+              <span class="text-xs font-medium opacity-70">{{
+                t('wellness_modal_hours_unit')
+              }}</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
@@ -122,10 +120,7 @@
                 name="i-heroicons-heart-20-solid"
                 class="w-4 h-4 text-rose-600 dark:text-rose-400"
               />
-              <span
-                class="text-xs font-bold text-rose-900 dark:text-rose-100 uppercase tracking-tight"
-                >RHR</span
-              >
+              <span class="text-xs font-semibold text-rose-900 dark:text-rose-100">RHR</span>
             </div>
             <div class="text-2xl font-bold text-rose-900 dark:text-rose-50">
               {{ wellnessData.restingHr }} <span class="text-xs font-medium opacity-70">bpm</span>
@@ -151,10 +146,9 @@
                 name="i-heroicons-bolt"
                 class="w-4 h-4 text-emerald-600 dark:text-emerald-400"
               />
-              <span
-                class="text-xs font-bold text-emerald-900 dark:text-emerald-100 uppercase tracking-tight"
-                >Recovery</span
-              >
+              <span class="text-xs font-semibold text-emerald-900 dark:text-emerald-100">{{
+                t('activity_card_recovery')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-emerald-900 dark:text-blue-50">
               {{ wellnessData.recoveryScore }}%
@@ -177,10 +171,9 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span
-                class="text-xs font-bold text-blue-900 dark:text-blue-100 uppercase tracking-tight"
-                >Readiness</span
-              >
+              <span class="text-xs font-semibold text-blue-900 dark:text-blue-100">{{
+                t('athlete_profile_readiness')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-blue-900 dark:text-blue-50">
               {{ wellnessData.readiness }}{{ wellnessData.readiness > 10 ? '%' : '/10' }}
@@ -199,16 +192,15 @@
           <!-- Weight -->
           <div
             v-if="wellnessData.weight != null"
-            class="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+            class="p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-scale" class="w-4 h-4 text-gray-600 dark:text-gray-400" />
-              <span
-                class="text-xs font-bold text-gray-900 dark:text-gray-100 uppercase tracking-tight"
-                >Weight</span
-              >
+              <UIcon name="i-heroicons-scale" class="w-4 h-4 text-toned" />
+              <span class="text-xs font-semibold text-highlighted">{{
+                t('athlete_profile_weight')
+              }}</span>
             </div>
-            <div class="text-2xl font-bold text-gray-900 dark:text-gray-50">
+            <div class="text-2xl font-bold text-highlighted">
               {{ formatWeight(wellnessData.weight) }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -229,10 +221,7 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-cloud" class="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-              <span
-                class="text-xs font-bold text-cyan-900 dark:text-cyan-100 uppercase tracking-tight"
-                >SpO2</span
-              >
+              <span class="text-xs font-semibold text-cyan-900 dark:text-cyan-100">SpO2</span>
             </div>
             <div class="text-2xl font-bold text-cyan-900 dark:text-cyan-50">
               {{ wellnessData.spO2.toFixed(0) }}
@@ -256,10 +245,9 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-activity" class="w-4 h-4 text-red-600 dark:text-red-400" />
-              <span
-                class="text-xs font-bold text-red-900 dark:text-red-100 uppercase tracking-tight"
-                >BP</span
-              >
+              <span class="text-xs font-semibold text-red-900 dark:text-red-100">{{
+                t('athlete_profile_short_blood_pressure')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-red-900 dark:text-red-50">
               {{ wellnessData.systolic }}/{{ wellnessData.diastolic }}
@@ -283,15 +271,14 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-fire" class="w-4 h-4 text-orange-600 dark:text-orange-400" />
-              <span
-                class="text-xs font-bold text-orange-900 dark:text-orange-100 uppercase tracking-tight"
-                >Stress</span
-              >
+              <span class="text-xs font-semibold text-orange-900 dark:text-orange-100">{{
+                t('athlete_profile_metric_stress')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-orange-900 dark:text-orange-50">
               {{ normalizedStress }}/10
               <span class="text-xs font-medium opacity-70 block mt-0.5">{{
-                getStressLabel(normalizedStress ?? 0)
+                stressLabel(normalizedStress ?? 0)
               }}</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -315,15 +302,14 @@
                 name="i-heroicons-face-smile"
                 class="w-4 h-4 text-yellow-600 dark:text-yellow-400"
               />
-              <span
-                class="text-xs font-bold text-yellow-900 dark:text-yellow-100 uppercase tracking-tight"
-                >Mood</span
-              >
+              <span class="text-xs font-semibold text-yellow-900 dark:text-yellow-100">{{
+                t('athlete_profile_metric_mood')
+              }}</span>
             </div>
             <div class="text-2xl font-bold text-yellow-900 dark:text-yellow-50">
               {{ wellnessData.mood }}/10
               <span class="text-xs font-medium opacity-70 block mt-0.5">{{
-                getMoodLabel(wellnessData.mood)
+                moodLabel(wellnessData.mood)
               }}</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -341,18 +327,16 @@
         <!-- Metric Explanations -->
         <div class="space-y-4">
           <div class="flex items-center justify-between px-1">
-            <h4
-              class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
-              Insights
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('wellness_modal_insights') }}
             </h4>
             <!-- AI Analyze Button (Only if NOT already analyzed) -->
             <UButton
-              v-if="wellnessData.aiAnalysisJson && wellnessData.aiAnalysisStatus !== 'PROCESSING'"
+              v-if="wellnessData.aiAnalysisJson && !isProcessing"
               color="neutral"
               variant="link"
               size="xs"
-              class="p-0 text-gray-400 hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400 transition-colors font-medium"
+              class="p-0 text-muted hover:text-primary-500 dark:hover:text-primary-400 transition-colors font-medium"
               :loading="analyzingWellness"
               :disabled="analyzingWellness"
               @click="
@@ -361,10 +345,10 @@
                 }
               "
             >
-              Regenerate
+              {{ t('wellness_modal_regenerate') }}
             </UButton>
             <UButton
-              v-else-if="wellnessData.aiAnalysisStatus === 'PROCESSING'"
+              v-else-if="isProcessing"
               icon="i-heroicons-arrow-path"
               color="primary"
               variant="ghost"
@@ -372,7 +356,7 @@
               loading
               disabled
             >
-              Analyzing...
+              {{ t('wellness_modal_analyzing') }}
             </UButton>
           </div>
 
@@ -391,9 +375,9 @@
               <div class="space-y-3 w-full">
                 <div>
                   <div class="flex items-center justify-between">
-                    <span class="font-bold text-indigo-900 dark:text-indigo-100"
-                      >AI Coach Analysis</span
-                    >
+                    <span class="font-semibold text-indigo-900 dark:text-indigo-100">{{
+                      t('wellness_modal_ai_analysis')
+                    }}</span>
                     <div class="flex items-center gap-2" @click.stop>
                       <AiFeedback
                         v-if="wellnessData.llmUsageId"
@@ -404,7 +388,7 @@
                       />
                       <span
                         v-if="wellnessData.aiAnalysisJson.status"
-                        class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/50 dark:bg-indigo-900/40"
+                        class="text-xs font-semibold px-1.5 py-0.5 rounded bg-white/50 dark:bg-indigo-900/40"
                       >
                         {{ formatStatus(wellnessData.aiAnalysisJson.status) }}
                       </span>
@@ -415,9 +399,9 @@
                   </p>
                   <div class="flex justify-end mt-2">
                     <span
-                      class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 group-hover/ai-card:underline uppercase tracking-tight"
+                      class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 group-hover/ai-card:underline"
                     >
-                      View Full Details
+                      {{ t('wellness_modal_view_details') }}
                       <UIcon name="i-heroicons-arrow-right" class="w-3 h-3" />
                     </span>
                   </div>
@@ -429,8 +413,8 @@
           <!-- Analyze Action (Empty State) -->
           <button
             v-else-if="wellnessData.id"
-            class="w-full text-left p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:ring-primary-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all group flex items-start gap-3"
-            :disabled="analyzingWellness"
+            class="w-full text-left p-4 bg-muted/40 rounded-xl ring-1 ring-inset ring-default hover:ring-primary-500 hover:bg-elevated transition-all group flex items-start gap-3"
+            :disabled="analyzingWellness || isProcessing"
             @click="
               () => {
                 void analyzeWellness()
@@ -443,40 +427,41 @@
               :class="{ 'animate-spin': analyzingWellness }"
             />
             <div>
-              <span class="font-bold text-gray-900 dark:text-white block">{{
-                analyzingWellness ? t('wellness_modal_analyzing') : 'Analyze with AI'
+              <span class="font-semibold text-highlighted block">{{
+                analyzingWellness || isProcessing
+                  ? t('wellness_modal_analyzing')
+                  : wellnessData.aiAnalysisStatus === 'FAILED'
+                    ? t('wellness_modal_analysis_retry')
+                    : t('wellness_modal_analyze')
               }}</span>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Get personalized insights on your recovery and readiness.
+              <p class="text-xs text-muted mt-0.5">
+                {{ t('wellness_modal_analyze_hint') }}
               </p>
             </div>
             <UIcon
               name="i-heroicons-arrow-right"
-              class="w-4 h-4 text-gray-400 group-hover:text-primary-500 ml-auto mt-1"
+              class="w-4 h-4 text-dimmed group-hover:text-primary-500 ml-auto mt-1"
             />
           </button>
         </div>
 
         <!-- 7-Day Trends -->
         <div v-if="trendData && trendData.length > 1" class="space-y-4">
-          <h4
-            class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-          >
-            7-Day Trends
+          <h4 class="text-sm font-semibold text-highlighted px-1">
+            {{ t('wellness_modal_trends') }}
           </h4>
 
           <div class="grid md:grid-cols-2 gap-6">
             <!-- HRV Trend Chart -->
             <div v-if="trendData.some((d) => d.hrv != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
-                <span
-                  class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-                  >HRV History</span
-                >
+                <span class="text-xs font-semibold text-default">{{
+                  t('wellness_modal_hrv_history')
+                }}</span>
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -487,14 +472,14 @@
                     }"
                   >
                     <span
-                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap"
+                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
                       {{ day.hrv ? Math.round(day.hrv) + 'ms' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
-                      {{ formatDateUTC(day.date, 'MMM d') }}:
+                      {{ formatShortDate(day.date) }}:
                       {{ day.hrv ? Math.round(day.hrv) + 'ms' : 'N/A' }}
                     </div>
                   </div>
@@ -503,9 +488,9 @@
                   <div
                     v-for="(day, idx) in trendData"
                     :key="`hrv-date-${idx}`"
-                    class="flex-1 text-center text-[10px] font-medium text-gray-500 dark:text-gray-400"
+                    class="flex-1 text-center text-2xs font-medium text-muted"
                   >
-                    {{ formatDateUTC(day.date, 'MMM d') }}
+                    {{ formatShortDate(day.date) }}
                   </div>
                 </div>
               </div>
@@ -514,14 +499,13 @@
             <!-- Sleep Trend Chart -->
             <div v-if="trendData.some((d) => d.hoursSlept != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
-                <span
-                  class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-                  >Sleep Duration</span
-                >
+                <span class="text-xs font-semibold text-default">{{
+                  t('wellness_modal_sleep_duration')
+                }}</span>
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -534,14 +518,14 @@
                     }"
                   >
                     <span
-                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap"
+                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
                       {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
-                      {{ formatDateUTC(day.date, 'MMM d') }}:
+                      {{ formatShortDate(day.date) }}:
                       {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : 'N/A' }}
                     </div>
                   </div>
@@ -550,9 +534,9 @@
                   <div
                     v-for="(day, idx) in trendData"
                     :key="`sleep-date-${idx}`"
-                    class="flex-1 text-center text-[10px] font-medium text-gray-500 dark:text-gray-400"
+                    class="flex-1 text-center text-2xs font-medium text-muted"
                   >
-                    {{ formatDateUTC(day.date, 'MMM d') }}
+                    {{ formatShortDate(day.date) }}
                   </div>
                 </div>
               </div>
@@ -561,14 +545,13 @@
             <!-- Resting HR Trend Chart -->
             <div v-if="trendData.some((d) => d.restingHr != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
-                <span
-                  class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-                  >Resting HR</span
-                >
+                <span class="text-xs font-semibold text-default">{{
+                  t('athlete_profile_resting_hr')
+                }}</span>
               </div>
               <div class="space-y-2">
                 <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
                 >
                   <div
                     v-for="(day, idx) in trendData"
@@ -581,14 +564,14 @@
                     }"
                   >
                     <span
-                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap"
+                      class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
                       {{ day.restingHr ? day.restingHr + 'bpm' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
-                      {{ formatDateUTC(day.date, 'MMM d') }}:
+                      {{ formatShortDate(day.date) }}:
                       {{ day.restingHr ? day.restingHr + 'bpm' : 'N/A' }}
                     </div>
                   </div>
@@ -597,9 +580,9 @@
                   <div
                     v-for="(day, idx) in trendData"
                     :key="`rhr-date-${idx}`"
-                    class="flex-1 text-center text-[10px] font-medium text-gray-500 dark:text-gray-400"
+                    class="flex-1 text-center text-2xs font-medium text-muted"
                   >
-                    {{ formatDateUTC(day.date, 'MMM d') }}
+                    {{ formatShortDate(day.date) }}
                   </div>
                 </div>
               </div>
@@ -608,13 +591,12 @@
             <!-- Recovery Score Trend Chart -->
             <div v-if="trendData.some((d) => d.recoveryScore != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
-                <span
-                  class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-                  >Recovery Score</span
-                >
+                <span class="text-xs font-semibold text-default">{{
+                  t('wellness_modal_recovery_score')
+                }}</span>
               </div>
               <div
-                class="h-32 flex items-end justify-between gap-1.5 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+                class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
               >
                 <div
                   v-for="(day, idx) in trendData"
@@ -625,9 +607,9 @@
                   }"
                 >
                   <div
-                    class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                    class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                   >
-                    {{ formatDateUTC(day.date, 'MMM d') }}:
+                    {{ formatShortDate(day.date) }}:
                     {{ day.recoveryScore ? day.recoveryScore + '%' : 'N/A' }}
                   </div>
                 </div>
@@ -650,8 +632,8 @@
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500 flex-shrink-0" />
             <div class="space-y-3 w-full">
               <div>
-                <h4 class="font-bold text-primary-900 dark:text-primary-100">
-                  Coach Recommendation
+                <h4 class="text-sm font-semibold text-primary-900 dark:text-primary-100">
+                  {{ t('wellness_modal_recommendation') }}
                 </h4>
 
                 <div
@@ -683,9 +665,9 @@
 
                 <div class="flex justify-end mt-2">
                   <span
-                    class="text-[10px] font-bold text-primary-600 dark:text-primary-400 flex items-center gap-1 group-hover/rec-card:underline uppercase tracking-tight"
+                    class="text-xs font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1 group-hover/rec-card:underline"
                   >
-                    View Full Details
+                    {{ t('wellness_modal_view_details') }}
                     <UIcon name="i-heroicons-arrow-right" class="w-3 h-3" />
                   </span>
                 </div>
@@ -695,19 +677,17 @@
         </div>
 
         <!-- 4. Daily Logs & Custom Metrics -->
-        <div
-          v-if="wellnessData.id"
-          class="space-y-6 pt-6 border-t border-gray-100 dark:border-gray-800"
-        >
+        <div v-if="wellnessData.id" class="space-y-6 pt-6 border-t border-default">
           <div>
-            <h4
-              class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1 mb-4"
-            >
-              Daily Logs & Subjective Metrics
+            <h4 class="text-sm font-semibold text-highlighted px-1 mb-4">
+              {{ t('wellness_modal_logs_title') }}
             </h4>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 px-1">
-              <UFormField label="Mood" :help="getMoodLabel(localWellness.mood)">
+              <UFormField
+                :label="t('athlete_profile_metric_mood')"
+                :help="moodLabel(localWellness.mood)"
+              >
                 <USlider
                   v-model="localWellness.mood"
                   :min="1"
@@ -717,7 +697,10 @@
                 />
               </UFormField>
 
-              <UFormField label="Stress" :help="getStressLabel(localWellness.stress)">
+              <UFormField
+                :label="t('athlete_profile_metric_stress')"
+                :help="stressLabel(localWellness.stress)"
+              >
                 <USlider
                   v-model="localWellness.stress"
                   :min="1"
@@ -728,8 +711,12 @@
               </UFormField>
 
               <UFormField
-                label="Fatigue"
-                :help="localWellness.fatigue > 7 ? 'Feeling very tired' : 'Normal fatigue'"
+                :label="t('athlete_profile_metric_fatigue')"
+                :help="
+                  localWellness.fatigue > 7
+                    ? t('wellness_modal_very_tired')
+                    : t('wellness_modal_normal_fatigue')
+                "
               >
                 <USlider
                   v-model="localWellness.fatigue"
@@ -741,8 +728,12 @@
               </UFormField>
 
               <UFormField
-                label="Soreness"
-                :help="localWellness.soreness > 7 ? 'Significant muscle pain' : 'Normal recovery'"
+                :label="t('wellness_modal_soreness')"
+                :help="
+                  localWellness.soreness > 7
+                    ? t('wellness_modal_muscle_pain')
+                    : t('wellness_modal_normal_recovery')
+                "
               >
                 <USlider
                   v-model="localWellness.soreness"
@@ -757,15 +748,15 @@
 
           <!-- Dynamic Custom Metrics -->
           <div v-if="customFieldDefinitions.length > 0" class="space-y-4">
-            <h5 class="text-[10px] font-black uppercase text-neutral-400 tracking-widest px-1">
-              Custom Fields
+            <h5 class="text-xs font-medium text-muted px-1">
+              {{ t('wellness_modal_custom_fields') }}
             </h5>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 px-1">
               <UFormField
                 v-for="field in customFieldDefinitions"
                 :key="field.id"
                 :label="field.label"
-                :help="field.unit ? `Unit: ${field.unit}` : undefined"
+                :help="field.unit ? t('wellness_modal_unit', { unit: field.unit }) : undefined"
               >
                 <UInput
                   v-if="field.dataType === 'NUMBER'"
@@ -786,10 +777,10 @@
             </div>
           </div>
 
-          <UFormField label="Daily Comments">
+          <UFormField :label="t('wellness_modal_comments')">
             <UTextarea
               v-model="localWellness.comments"
-              placeholder="How did you feel today? Any specific notes for your coach?"
+              :placeholder="t('wellness_modal_comments_placeholder')"
               class="w-full"
               :rows="3"
             />
@@ -798,7 +789,7 @@
           <div class="flex justify-end gap-3">
             <UButton
               color="primary"
-              label="Save Logs"
+              :label="t('wellness_modal_save_logs')"
               icon="i-heroicons-check"
               :loading="savingWellness"
               :disabled="!hasChanges"
@@ -814,7 +805,7 @@
 
       <div v-else-if="fetchError" class="py-12 text-center space-y-4">
         <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto" />
-        <p class="text-gray-700 dark:text-gray-300 font-medium font-sans">{{ fetchError }}</p>
+        <p class="text-default font-medium font-sans">{{ fetchError }}</p>
         <UButton
           v-if="props.date"
           color="primary"
@@ -826,13 +817,15 @@
             }
           "
         >
-          Retry
+          {{ t('wellness_modal_retry') }}
         </UButton>
       </div>
 
       <div v-else class="py-12 text-center">
-        <UIcon name="i-heroicons-calendar-days" class="w-12 h-12 text-gray-300 mx-auto mb-4" />
-        <p class="text-gray-500 font-medium font-sans">No wellness data available for this date</p>
+        <UIcon name="i-heroicons-calendar-days" class="w-12 h-12 text-dimmed mx-auto mb-4" />
+        <p class="text-muted font-medium font-sans">
+          {{ t('wellness_modal_no_data') }}
+        </p>
       </div>
     </template>
   </UModal>
@@ -842,6 +835,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { subDays, format as formatDateFns } from 'date-fns'
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
+  import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const props = defineProps<{
     open: boolean
@@ -854,6 +848,9 @@
 
   const { t } = useTranslate('dashboard')
   const { formatDate, formatDateUTC, formatWeight, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const formatShortDate = (date: Date) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   const toast = useToast()
   const { checkWellnessStale } = useDataStatus()
   const integrationStore = useIntegrationStore()
@@ -878,12 +875,23 @@
   })
 
   const formattedDate = computed(() => {
-    return props.date ? formatDateUTC(props.date, 'EEEE, MMMM d, yyyy') : ''
+    return props.date
+      ? formatLocalizedDate(props.date, {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
+      : ''
   })
 
   const loading = ref(false)
   const fetchError = ref<string | null>(null)
   const wellnessData = ref<any>(null)
+  const isProcessing = computed(() =>
+    isAnalysisProcessing(wellnessData.value?.aiAnalysisStatus, wellnessData.value?.updatedAt)
+  )
   const trendData = ref<any[]>([])
   const analyzingWellness = ref(false)
   const savingWellness = ref(false)
@@ -919,7 +927,7 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Listeners
   onTaskCompleted('analyze-wellness', async (run) => {
@@ -928,10 +936,17 @@
     }
     analyzingWellness.value = false
     toast.add({
-      title: 'Analysis Complete',
+      title: t.value('wellness_modal_analysis_complete'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
+  })
+
+  onTaskFailed('analyze-wellness', async () => {
+    if (props.date) {
+      await fetchWellnessData(props.date)
+    }
+    analyzingWellness.value = false
   })
 
   // Watch for date changes to fetch data
@@ -996,7 +1011,7 @@
     } catch (error: any) {
       console.error('Error fetching wellness data:', error)
       fetchError.value =
-        error?.data?.message || error?.message || 'Failed to load wellness data for this date.'
+        error?.data?.message || error?.message || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []
     } finally {
@@ -1013,9 +1028,9 @@
         body: localWellness.value
       })
       wellnessData.value = response
-      toast.add({ title: 'Logs saved', color: 'success' })
+      toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Failed to save logs', color: 'error' })
+      toast.add({ title: t.value('wellness_modal_logs_save_failed'), color: 'error' })
     } finally {
       savingWellness.value = false
     }
@@ -1045,8 +1060,8 @@
         analyzingWellness.value = false
 
         toast.add({
-          title: 'Analysis Ready',
-          description: 'Wellness analysis is ready',
+          title: t.value('wellness_modal_analysis_ready'),
+          description: t.value('wellness_modal_analysis_ready_desc'),
           color: 'success',
           icon: 'i-heroicons-check-circle'
         })
@@ -1056,12 +1071,13 @@
       // Update status and start polling
       if (wellnessData.value) {
         wellnessData.value.aiAnalysisStatus = result.status || 'PROCESSING'
+        wellnessData.value.updatedAt = new Date().toISOString()
       }
       refreshRuns()
 
       toast.add({
-        title: 'Analysis Started',
-        description: 'AI is analyzing your wellness data...',
+        title: t.value('wellness_modal_analysis_started'),
+        description: t.value('wellness_modal_analysis_started_desc'),
         color: 'info',
         icon: 'i-heroicons-sparkles'
       })
@@ -1073,14 +1089,14 @@
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'wellness_analysis',
-          featureTitle: 'Wellness analysis'
+          featureTitle: t.value('wellness_modal_feature_title')
         })
         return
       }
 
       toast.add({
-        title: 'Analysis Failed',
-        description: e.data?.message || 'Failed to start analysis',
+        title: t.value('wellness_modal_analysis_failed'),
+        description: e.data?.message || t.value('wellness_modal_analysis_start_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -1100,27 +1116,49 @@
     return values.length > 0 ? Math.max(...values) * 1.2 : 100
   })
 
+  function moodLabel(score: number) {
+    const labels: Record<string, string> = {
+      Great: t.value('wellness_modal_mood_great'),
+      Good: t.value('wellness_modal_mood_good'),
+      OK: t.value('wellness_modal_mood_ok'),
+      Grumpy: t.value('wellness_modal_mood_grumpy')
+    }
+    const label = getMoodLabel(score)
+    return labels[label] || label
+  }
+
+  function stressLabel(score: number) {
+    const labels: Record<string, string> = {
+      Extreme: t.value('wellness_modal_stress_extreme'),
+      High: t.value('wellness_modal_stress_high'),
+      Average: t.value('wellness_modal_stress_average'),
+      Low: t.value('wellness_modal_stress_low')
+    }
+    const label = getStressLabel(score)
+    return labels[label] || label
+  }
+
   function formatStatus(status: string) {
     if (!status) return ''
     return status.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
   }
 
   function getHRVInterpretation(hrv: number): string {
-    if (hrv >= 70) return 'Excellent recovery, ready for high-intensity training.'
-    if (hrv >= 50) return 'Good recovery, suitable for moderate to high intensity.'
-    if (hrv >= 30) return 'Moderate recovery, consider lighter training.'
-    return 'Low recovery, prioritize rest and recovery.'
+    if (hrv >= 70) return t.value('wellness_modal_hrv_excellent')
+    if (hrv >= 50) return t.value('wellness_modal_hrv_good')
+    if (hrv >= 30) return t.value('wellness_modal_hrv_moderate')
+    return t.value('wellness_modal_hrv_low')
   }
 
   function getSleepInterpretation(hours: number): string {
-    if (hours >= 8) return 'Excellent sleep duration for recovery.'
-    if (hours >= 7) return 'Good sleep duration, adequate for most athletes.'
-    if (hours >= 6) return 'Below optimal, consider prioritizing more sleep.'
-    return 'Insufficient sleep, recovery may be compromised.'
+    if (hours >= 8) return t.value('wellness_modal_sleep_excellent')
+    if (hours >= 7) return t.value('wellness_modal_sleep_good')
+    if (hours >= 6) return t.value('wellness_modal_sleep_below')
+    return t.value('wellness_modal_sleep_insufficient')
   }
 
   function getTrainingRecommendation(): string {
-    if (!wellnessData.value) return 'No data available for recommendations.'
+    if (!wellnessData.value) return t.value('wellness_modal_rec_no_data')
 
     const recovery = wellnessData.value.recoveryScore
     const hrv = wellnessData.value.hrv
@@ -1129,22 +1167,22 @@
 
     // High recovery
     if (recovery && recovery >= 67) {
-      return "You're well recovered! This is a great day for high-intensity training or hard workouts. Your body is ready to handle significant stress."
+      return t.value('wellness_modal_rec_recovered')
     }
 
     // Check HRV and sleep
     if (hrv && hrv >= 60 && sleep && sleep >= 7.5) {
-      return "Good recovery metrics indicate you're ready for challenging training. Consider intervals, tempo runs, or strength work."
+      return t.value('wellness_modal_rec_good')
     }
 
     // Moderate recovery
     if ((recovery && recovery >= 34) || (hrv && hrv >= 40)) {
-      return 'Moderate recovery suggests sticking to moderate-intensity training. Good day for aerobic base work, technique sessions, or moderate volume.'
+      return t.value('wellness_modal_rec_moderate')
     }
 
     // Low recovery indicators
     if ((recovery && recovery < 34) || (hrv && hrv < 40) || (sleep && sleep < 6.5)) {
-      return 'Your body needs recovery. Focus on easy aerobic work, mobility, or consider a rest day. Quality recovery now will pay dividends later.'
+      return t.value('wellness_modal_rec_low')
     }
 
     // Elevated resting HR
@@ -1158,10 +1196,10 @@
 
       if (rhrTrend.direction === 'up') {
         // Up is bad for 'lower-is-better' (e.g. Elevated)
-        return 'Elevated resting heart rate suggests your body is under stress. Prioritize recovery activities like easy movement, stretching, or complete rest.'
+        return t.value('wellness_modal_rec_rhr')
       }
     }
 
-    return 'Listen to your body and adjust training intensity based on how you feel throughout your session.'
+    return t.value('wellness_modal_rec_default')
   }
 </script>

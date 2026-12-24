@@ -3,14 +3,21 @@ import { runs } from '@trigger.dev/sdk/v3'
 import {
   cancelTaskRun,
   dispatchTask,
+  dispatchTaskAndWait,
   getTaskDriver,
+  getTaskRun,
   getTaskStatus,
   isTaskRunningForUser,
+  listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId
 } from '../../../../server/utils/task-dispatcher'
 import { mainTaskQueue } from '../../../../server/utils/queue'
-import { executeRegisteredTask, hasTaskHandler } from '../../../../server/utils/task-registry'
+import {
+  executeRegisteredTask,
+  getCurrentTaskExecution,
+  hasTaskHandler
+} from '../../../../server/utils/task-registry'
 import * as triggerCheck from '../../../../server/utils/trigger-check'
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -281,7 +288,7 @@ describe('Task Dispatcher Framework', () => {
   describe('Redis run management', () => {
     it('lists tagged jobs across BullMQ states and filters out other users', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
-      delete process.env.TRIGGER_SECRET_KEY
+      process.env.TRIGGER_SECRET_KEY = 'tr_prod_secret_123'
       const ownedJob = redisJob()
       const foreignJob = redisJob({
         id: 'foreign-job',
@@ -301,6 +308,32 @@ describe('Task Dispatcher Framework', () => {
         status: 'EXECUTING',
         tags: ['user:u1']
       })
+      expect(runs.list).not.toHaveBeenCalled()
+    })
+
+    it('returns the result of a job that finishes while its state is read', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const getState = vi.fn().mockResolvedValue('completed')
+      vi.mocked(mainTaskQueue.getJob)
+        .mockResolvedValueOnce(redisJob({ getState, returnvalue: null }) as any)
+        .mockResolvedValueOnce(
+          redisJob({ getState, finishedOn: Date.now(), returnvalue: { success: true } }) as any
+        )
+
+      await expect(getTaskRun('redis:redis_job_888')).resolves.toMatchObject({
+        status: 'COMPLETED',
+        output: { success: true },
+        finishedAt: expect.any(String)
+      })
+    })
+
+    it('lists recent Redis runs without asking Trigger.dev', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      process.env.TRIGGER_SECRET_KEY = 'tr_prod_secret_123'
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([redisJob()] as any)
+
+      await expect(listRecentTaskRuns()).resolves.toMatchObject([{ id: 'redis:redis_job_888' }])
+      expect(runs.list).not.toHaveBeenCalled()
     })
 
     it('cancels a queued Redis job but refuses an active one', async () => {
@@ -317,5 +350,36 @@ describe('Task Dispatcher Framework', () => {
         reason: 'ALREADY_RUNNING'
       })
     })
+  })
+
+  it('does not retry an awaited child task once its parent is past the deadline', async () => {
+    process.env.TASK_QUEUE_DRIVER = 'redis'
+    const error = new Error('Too late')
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({
+      taskId: 'parent',
+      signal: AbortSignal.abort(error)
+    })
+    vi.mocked(executeRegisteredTask).mockRejectedValue(error)
+
+    await expect(
+      dispatchTaskAndWait('ingest-strava', {}, { retry: { maxAttempts: 3 } })
+    ).resolves.toEqual({ ok: false, error })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Aborted child tasks', () => {
+  it('does not retry an awaited child task that aborted', async () => {
+    vi.resetAllMocks()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'inline')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    const error = Object.assign(new Error('nothing to do'), { name: 'AbortTaskRunError' })
+    vi.mocked(executeRegisteredTask).mockRejectedValue(error)
+
+    await expect(
+      dispatchTaskAndWait('ingest-strava', {}, { retry: { maxAttempts: 3 } })
+    ).resolves.toEqual({ ok: false, error })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
   })
 })

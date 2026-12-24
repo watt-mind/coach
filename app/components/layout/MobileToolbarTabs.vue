@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   export type MobileToolbarTab = {
     id: string
     label: string
@@ -62,7 +66,7 @@
         :items="selectItems"
         value-key="value"
         label-key="label"
-        :aria-label="selectLabel || 'Section navigation'"
+        :aria-label="selectLabel || t('a11y_section_navigation')"
         class="w-full"
         @update:model-value="
           (value: string) => {
@@ -84,7 +88,7 @@
           role="tab"
           :aria-selected="activeId === item.id"
           :data-active-tab="activeId === item.id ? 'true' : undefined"
-          :variant="activeId === item.id ? 'solid' : 'ghost'"
+          :variant="activeId === item.id ? 'soft' : 'ghost'"
           :color="activeId === item.id ? 'primary' : 'neutral'"
           class="min-h-11 shrink-0 snap-start whitespace-nowrap"
           @click="

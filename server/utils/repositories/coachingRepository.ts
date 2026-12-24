@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { sportSettingsRepository } from './sportSettingsRepository'
@@ -93,6 +94,53 @@ async function getCoachInviteWithCoachByCode(code: string) {
   }
 }
 
+/** Close the open requests of a pair whose connection was made or ended some other way. */
+async function closePendingCoachingRequests(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string,
+  status: 'APPROVED' | 'CANCELLED'
+) {
+  await tx.coachingRequest.updateMany({
+    where: { coachId, athleteId, status: 'PENDING' },
+    data: { status, reviewedAt: new Date() }
+  })
+}
+
+/**
+ * Waits for a review in progress, so that a relationship it creates or reactivates is seen by
+ * the caller. Take this lock before the relationship's own row, as a review does.
+ */
+async function lockPendingCoachingRequests(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string
+) {
+  await tx.$queryRaw`
+    SELECT "id" FROM "CoachingRequest"
+    WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId} AND "status" = 'PENDING'
+    ORDER BY "id"
+    FOR UPDATE
+  `
+}
+
+/** Connecting again after an access was ended takes a new request or code from the athlete. */
+async function withdrawPendingConsent(
+  tx: Prisma.TransactionClient,
+  coachId: string,
+  athleteId: string,
+  connectedAt: Date
+) {
+  await closePendingCoachingRequests(tx, coachId, athleteId, 'CANCELLED')
+  // Also a code from before they connected; a newer one may be meant for another coach.
+  await tx.coachingInvite.updateMany({
+    where: { athleteId, status: 'PENDING', createdAt: { lt: connectedAt } },
+    data: { status: 'EXPIRED' }
+  })
+}
+
+type RelationshipParty = 'coach' | 'athlete'
+
 export const coachingRepository = {
   // --- Relationship Management ---
 
@@ -129,7 +177,7 @@ export const coachingRepository = {
             // Fetch next major event
             events: {
               where: {
-                date: { gte: new Date() },
+                ...notEndedEventWhere(startOfUtcToday()),
                 priority: 'A'
               },
               orderBy: { date: 'asc' },
@@ -271,7 +319,7 @@ export const coachingRepository = {
             },
             events: {
               where: {
-                date: { gte: new Date() }
+                ...notEndedEventWhere(startOfUtcToday())
               },
               orderBy: { date: 'asc' },
               take: 3
@@ -415,11 +463,77 @@ export const coachingRepository = {
   },
 
   async removeRelationship(coachId: string, athleteId: string) {
-    return (prisma as any).coachingRelationship.deleteMany({
-      where: {
-        coachId,
-        athleteId
+    return await prisma.$transaction(async (tx) => {
+      await lockPendingCoachingRequests(tx, coachId, athleteId)
+
+      const relationship = await tx.coachingRelationship.findUnique({
+        where: { coachId_athleteId: { coachId, athleteId } },
+        select: { createdAt: true }
+      })
+
+      const removed = await (tx as any).coachingRelationship.deleteMany({
+        where: {
+          coachId,
+          athleteId
+        }
+      })
+
+      if (removed.count > 0) {
+        await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
       }
+
+      return removed
+    })
+  },
+
+  /**
+   * Suspend or reactivate a relationship for one of its parties. `permissions.suspendedBy` lists
+   * who suspended it; each party can only take back their own suspension, and access returns
+   * when none is left. Returns null when the pair has no relationship.
+   */
+  async setRelationshipStatus(
+    coachId: string,
+    athleteId: string,
+    party: RelationshipParty,
+    status: 'ACTIVE' | 'SUSPENDED'
+  ): Promise<{ allowed: boolean; status: string } | null> {
+    return await prisma.$transaction(async (tx) => {
+      await lockPendingCoachingRequests(tx, coachId, athleteId)
+      await tx.$queryRaw`
+        SELECT "id" FROM "CoachingRelationship"
+        WHERE "coachId" = ${coachId} AND "athleteId" = ${athleteId}
+        FOR UPDATE
+      `
+      const relationship = await tx.coachingRelationship.findUnique({
+        where: { coachId_athleteId: { coachId, athleteId } }
+      })
+      if (!relationship) return null
+      if (relationship.status === status && status === 'ACTIVE') return { allowed: true, status }
+
+      const permissions = (relationship.permissions ?? {}) as Prisma.JsonObject
+      // A list left on an active relationship is from before it was connected again.
+      const suspendedBy =
+        relationship.status === 'SUSPENDED' && Array.isArray(permissions.suspendedBy)
+          ? permissions.suspendedBy
+          : []
+
+      if (status === 'ACTIVE' && !suspendedBy.includes(party)) {
+        return { allowed: false, status: relationship.status }
+      }
+
+      const others = suspendedBy.filter((item) => item !== party)
+      const remaining = status === 'SUSPENDED' ? [...others, party] : others
+      const updated = await tx.coachingRelationship.update({
+        where: { id: relationship.id },
+        data: {
+          status: remaining.length > 0 ? 'SUSPENDED' : 'ACTIVE',
+          permissions: { ...permissions, suspendedBy: remaining }
+        }
+      })
+      if (status === 'SUSPENDED' && party === 'athlete') {
+        await withdrawPendingConsent(tx, coachId, athleteId, relationship.createdAt)
+      }
+      return { allowed: true, status: updated.status }
     })
   },
 
@@ -516,26 +630,6 @@ export const coachingRepository = {
         }
       },
       orderBy: { createdAt: 'desc' }
-    })
-  },
-
-  async getPendingCoachingRequestForCoachById(coachId: string, requestId: string) {
-    return await (prisma as any).coachingRequest.findFirst({
-      where: {
-        id: requestId,
-        coachId,
-        status: 'PENDING'
-      },
-      include: {
-        athlete: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true
-          }
-        }
-      }
     })
   },
 
@@ -687,18 +781,21 @@ export const coachingRepository = {
   },
 
   async declineCoachingRequest(coachId: string, requestId: string) {
-    const request = await this.getPendingCoachingRequestForCoachById(coachId, requestId)
-    if (!request) {
-      throw new Error('Request not found')
-    }
-
-    return await (prisma as any).coachingRequest.update({
-      where: { id: request.id },
+    // Conditional on PENDING, so a decline never replaces an approval.
+    const [declined] = await prisma.coachingRequest.updateManyAndReturn({
+      where: { id: requestId, coachId, status: 'PENDING' },
       data: {
         status: 'DECLINED',
         reviewedAt: new Date()
       }
     })
+    if (declined) return declined
+
+    const reviewed = await prisma.coachingRequest.findFirst({
+      where: { id: requestId, coachId },
+      select: { id: true }
+    })
+    throw new Error(reviewed ? 'Request already reviewed' : 'Request not found')
   },
 
   async getActivePublicAthleteInviteForCoach(coachId: string) {
@@ -950,6 +1047,8 @@ export const coachingRepository = {
     }
 
     return await prisma.$transaction(async (tx) => {
+      await closePendingCoachingRequests(tx, invite.coachId, athleteId, 'APPROVED')
+
       const relationship = await (tx as any).coachingRelationship.upsert({
         where: {
           coachId_athleteId: {
@@ -1002,8 +1101,19 @@ export const coachingRepository = {
       throw new Error('You cannot coach yourself')
     }
 
-    // Create the relationship and mark invite as used
+    // Mark the invite as used and create the relationship
     return await prisma.$transaction(async (tx) => {
+      // Another coach may have redeemed it since it was read; only one claim can succeed.
+      const claimed = await (tx as any).coachingInvite.updateMany({
+        where: { id: invite.id, status: 'PENDING', expiresAt: { gt: new Date() } },
+        data: { status: 'ACCEPTED', usedBy: coachId }
+      })
+      if (claimed.count === 0) {
+        throw new Error('Invalid or expired invite code')
+      }
+
+      await closePendingCoachingRequests(tx, coachId, invite.athleteId, 'APPROVED')
+
       const relationship = await (tx as any).coachingRelationship.upsert({
         where: {
           coachId_athleteId: {
@@ -1017,11 +1127,6 @@ export const coachingRepository = {
           athleteId: invite.athleteId,
           status: 'ACTIVE'
         }
-      })
-
-      await (tx as any).coachingInvite.update({
-        where: { id: invite.id },
-        data: { status: 'ACCEPTED', usedBy: coachId }
       })
 
       return relationship

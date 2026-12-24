@@ -1,16 +1,24 @@
 import { defineWebSocketHandler } from 'h3'
 import { prisma } from '../utils/db'
 import { verifyWsToken, wsAuthHasScopes } from '../utils/ws-auth'
+import type { WsAuthResult } from '../utils/ws-auth'
 import { checkQuota } from '../utils/quotas/engine'
-import { peerContext } from '../utils/ws-state'
+import {
+  addPendingPeer,
+  admitPeer,
+  disconnectPeer,
+  forgetPeer,
+  peerContext
+} from '../utils/ws-state'
+import type { PeerContext } from '../utils/ws-state'
 import { chatService } from '../utils/services/chatService'
 import { chatTurnService } from '../utils/services/chatTurnService'
 import { formatErrorForLog } from '../utils/errorFormatter'
 
 export default defineWebSocketHandler({
   open(peer) {
+    addPendingPeer(peer)
     peer.send(JSON.stringify({ type: 'welcome', message: 'Connected to Coach Watts WebSocket' }))
-    peerContext.set(peer, {})
   },
 
   async message(peer, message) {
@@ -27,11 +35,10 @@ export default defineWebSocketHandler({
       if (data.type === 'authenticate') {
         const auth = verifyWsToken(data.token)
         if (auth) {
-          const ctx = peerContext.get(peer) || {}
-          ctx.userId = auth.userId
-          ctx.scopes = auth.scopes
-          peerContext.set(peer, ctx)
-          peer.send(JSON.stringify({ type: 'authenticated', userId: auth.userId }))
+          const ctx = admitPeer(peer)
+          if (!ctx) return
+          ctx.authenticating = authenticatePeer(peer, ctx, auth)
+          await ctx.authenticating
         } else {
           peer.send(
             JSON.stringify({
@@ -45,6 +52,7 @@ export default defineWebSocketHandler({
       }
 
       if (data.type === 'chat_message') {
+        await peerContext.get(peer)?.authenticating
         const ctx = peerContext.get(peer)
         if (!ctx?.userId) {
           peer.send(
@@ -71,6 +79,26 @@ export default defineWebSocketHandler({
         const { roomId, content, replyMessage } = data
         if (!roomId || !content) return
 
+        let active: boolean
+        try {
+          active = await areAccountsActive(ctx.userId, ctx.actorId)
+        } catch (error) {
+          console.error('WebSocket account check failed:', formatErrorForLog(error))
+          peer.send(
+            JSON.stringify({
+              type: 'error',
+              roomId,
+              code: 'CHAT_ERROR',
+              message: 'Could not process the message. Please try again.'
+            })
+          )
+          return
+        }
+        if (!active) {
+          rejectDeactivatedPeer(peer)
+          return
+        }
+
         await handleChatMessage(peer, ctx.userId, roomId, content, replyMessage)
       }
     } catch (error) {
@@ -79,13 +107,60 @@ export default defineWebSocketHandler({
   },
 
   close(peer) {
-    peerContext.delete(peer)
+    forgetPeer(peer)
   },
 
   error() {
     // WebSocket errors are handled by the peer/client.
   }
 })
+
+async function areAccountsActive(userId: string, actorId?: string): Promise<boolean> {
+  if (actorId && !(await isAccountActive(actorId))) return false
+  return isAccountActive(userId)
+}
+
+async function isAccountActive(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { deactivatedAt: true }
+  })
+  return !!user && !user.deactivatedAt
+}
+
+function rejectDeactivatedPeer(peer: any) {
+  peer.send(
+    JSON.stringify({
+      type: 'error',
+      code: 'ACCOUNT_DEACTIVATED',
+      message: 'This account is no longer active'
+    })
+  )
+  disconnectPeer(peer)
+}
+
+async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult) {
+  let active: boolean
+  try {
+    active = await areAccountsActive(auth.userId, auth.actorId)
+  } catch (error) {
+    // Closing makes clients reconnect with a new token.
+    console.error('WebSocket account check failed:', formatErrorForLog(error))
+    disconnectPeer(peer)
+    return
+  }
+  // The socket may have closed during the lookup.
+  if (peerContext.get(peer) !== ctx) return
+
+  if (!active) {
+    rejectDeactivatedPeer(peer)
+    return
+  }
+  ctx.userId = auth.userId
+  ctx.actorId = auth.actorId
+  ctx.scopes = auth.scopes
+  peer.send(JSON.stringify({ type: 'authenticated', userId: auth.userId }))
+}
 
 async function handleChatMessage(
   peer: any,

@@ -1,9 +1,10 @@
 import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
+import { shortenText } from '../llm-text-limits'
 
 export const CHAT_SKILL_IDS = [
   'support',
@@ -144,12 +145,13 @@ const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
 const skillSelectionSchema = z.object({
-  skillIds: z.array(z.enum(CHAT_SKILL_IDS)).max(3).default(['general_chat']),
+  // Lengths are trimmed after the call: a bound here would reject the whole route.
+  skillIds: z.array(z.enum(CHAT_SKILL_IDS)).default(['general_chat']),
   confidence: z.number().min(0).max(1).default(0.5),
   useTools: z.boolean().default(false),
   extractMemories: z.boolean().default(false),
-  memoryReason: z.string().max(240).optional(),
-  reason: z.string().max(240).optional()
+  memoryReason: z.string().optional(),
+  reason: z.string().optional()
 })
 
 const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
@@ -496,7 +498,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Answer directly when tools are not needed.
 - Do not invent tool outputs or claim actions that were not executed.`,
-    contextFlags: ['time'],
+    contextFlags: ['time', 'date_context'],
     approvalToolNames: [],
     priority: 10
   }
@@ -703,6 +705,126 @@ export function getDirectTimeQuestionSkillSelection(messages: any[]): ChatSkillS
   }
 }
 
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
+const RELATIVE_DAY = `(?:today|tonight|tomorrow|yesterday|(?:the )?day (?:before yesterday|after tomorrow)|(?:(?:this|next|last|this past|this coming) )?${WEEKDAY}|\\d+ days (?:ago|from now)|in \\d+ days)`
+
+/**
+ * The days other languages may name. Only weekdays, weeks and months: any other word, such as
+ * "last workout", needs the router to look it up.
+ */
+const HU_DAY =
+  '(?:ma|tegnap|holnap|tegnapelőtt|holnapután|(?:múlt|elmúlt|jövő) (?:hétfőn|kedden|szerdán|csütörtökön|pénteken|szombaton|vasárnap|héten|hónapban))'
+const DE_DAY =
+  '(?:heute|gestern|morgen|vorgestern|übermorgen|(?:am )?(?:letzten|nächsten) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monat)|(?:letzte|nächste) woche)'
+const ES_DAY =
+  '(?:hoy|ayer|mañana|anteayer|el (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo|mes) pasado|la semana pasada)'
+const FR_DAY =
+  "(?:d'aujourd'hui|d'hier|de demain|(?:de )?(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) (?:dernier|prochain)|de la semaine (?:dernière|prochaine)|du mois (?:dernier|prochain))"
+const IT_DAY =
+  '(?:oggi|ieri|domani|(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato) scorso|domenica scorsa|la settimana scorsa|il mese scorso)'
+const NL_DAY =
+  '(?:vandaag|gisteren|morgen|eergisteren|overmorgen|van vandaag|(?:afgelopen|vorige|volgende) (?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|week|maand))'
+const RU_DAY =
+  '(?:вчера|завтра|позавчера|послезавтра|в прошлый (?:понедельник|вторник|четверг)|в прошлую (?:среду|пятницу|субботу)|в прошлое воскресенье|на прошлой неделе|в прошлом месяце)'
+
+/**
+ * Each pattern must cover a whole clause, so that "what day is my long run?" is left to the
+ * router, which can attach the workout and planning tools. A past or future question must name
+ * its day: "what was the date?" refers to something in the conversation.
+ */
+const DIRECT_DATE_QUESTION_PATTERNS = [
+  // English
+  `what(?:'s| is|s) (?:the |today's )?date(?: today)?(?: (?:of |on )?${RELATIVE_DAY})?`,
+  `what(?:'s| is|s| was| will be) (?:the |today's )?date(?: today)? (?:(?:of |on )?${RELATIVE_DAY})`,
+  `what(?:'s| is|s| was) ${RELATIVE_DAY}'s date`,
+  `(?:what|which) (?:day|date)(?: of the (?:week|month))? (?:is|was|will) (?:it |be )?(?:today|${RELATIVE_DAY})`,
+  `(?:what|which) (?:day|date)(?: of the (?:week|month))? is it(?: ${RELATIVE_DAY})?`,
+  `today's date`,
+  `when (?:is|was) (?:last|next|this) ${WEEKDAY}`,
+  // Hungarian
+  `(?:hányadika|mi a (?:mai )?dátum)(?: van)?(?: ma)?`,
+  `milyen nap (?:van(?: ma)?|ma(?: van)?)`,
+  `(?:milyen nap|hányadika|mi a dátum)(?: (?:van|volt|lesz))? ${HU_DAY}`,
+  // German
+  '(?:welcher tag|welches datum|der wievielte) (?:ist|haben wir)(?: es)?(?: heute)?',
+  `(?:welcher tag|welches datum|der wievielte) (?:ist|war|haben wir)(?: es)? ${DE_DAY}`,
+  'den wievielten haben wir(?: heute)?',
+  'was ist (?:das heutige datum|das datum(?: heute| von heute)?)',
+  // Spanish
+  '(?:qué|que) (?:día|dia|fecha) es(?: hoy)?',
+  `(?:qué|que) (?:día|dia|fecha) (?:es|fue|era) ${ES_DAY}`,
+  '(?:a )?(?:qué|que) (?:día|dia|fecha) estamos(?: hoy)?',
+  'cuál es la fecha(?: de hoy)?',
+  // French
+  "quel jour (?:sommes[- ]nous|on est|est[- ]on|est-ce)(?: aujourd'hui)?",
+  "(?:on est|nous sommes) quel jour(?: aujourd'hui)?",
+  "quelle date (?:sommes[- ]nous|on est)(?: aujourd'hui)?",
+  "quelle est la date(?: d'aujourd'hui)?",
+  `quelle (?:est|était) la date ${FR_DAY}`,
+  // Italian
+  'che (?:giorno|data) è(?: oggi)?',
+  `che (?:giorno|data) (?:è|era) ${IT_DAY}`,
+  'quanti ne abbiamo(?: oggi)?',
+  'qual è la data(?: di oggi)?',
+  // Dutch
+  '(?:welke (?:dag|datum) is(?: het)?|wat is de datum|de hoeveelste is het)(?: vandaag| van vandaag)?',
+  `(?:welke (?:dag|datum) (?:is|was)(?: het)?|wat is de datum|de hoeveelste is het) ${NL_DAY}`,
+  // Russian
+  '(?:какое сегодня число|какой сегодня день(?: недели)?|какая сегодня дата)',
+  `(?:какое число|какой день(?: недели)?) (?:было|был|будет) ${RU_DAY}`,
+  // Japanese
+  '(?:今日|昨日|明日|先週の[月火水木金土日]曜日)は?(?:何日|何曜日|何月何日)(?:ですか|だっけ|でしたか)?',
+  '今日の日付(?:は|を教えて(?:ください)?)?',
+  // Chinese
+  '(?:今天|昨天|明天|上(?:个)?(?:周|星期|礼拜)[一二三四五六日天])(?:是)?(?:几号|几月几[号日]|星期几|周几|礼拜几|什么日期)(?:呢|啊|了)?'
+].map(
+  (pattern) =>
+    new RegExp(
+      `^(?:(?:hey|hi|ok|okay|so|and|also|please|can you tell me|do you know|tell me) )*${pattern}(?: (?:again|please|now))?$`,
+      'iu'
+    )
+)
+
+const GREETING_CLAUSE_PATTERN =
+  /^(?:hi|hey|hello|ok|okay|so|thanks|thank you|please|szia|hallo|hola|salut|bonjour|ciao)(?: coach)?$/i
+
+/**
+ * Whether the message asks for a calendar date and nothing else. A message that also asks for
+ * something else is left to the router, so that it keeps the tools for that request.
+ */
+export function looksLikeDirectDateQuestion(text: string) {
+  const clauses = splitIntoClauses(
+    text
+      .normalize('NFC')
+      .replace(/’/g, "'")
+      .replace(/[¿¡]/g, '')
+      .replace(/[？。！]/g, '?')
+  ).filter((clause) => !GREETING_CLAUSE_PATTERN.test(clause))
+
+  return (
+    clauses.length > 0 &&
+    clauses.every((clause) => DIRECT_DATE_QUESTION_PATTERNS.some((pattern) => pattern.test(clause)))
+  )
+}
+
+/** The date counterpart of getDirectTimeQuestionSkillSelection. */
+export function getDirectDateQuestionSkillSelection(messages: any[]): ChatSkillSelection | null {
+  if (!looksLikeDirectDateQuestion(getLatestUserText(messages))) {
+    return null
+  }
+
+  return {
+    skillIds: ['general_chat'],
+    confidence: 1,
+    useTools: true,
+    extractMemories: false,
+    reason:
+      'Direct question about a calendar date; attach resolve_temporal_reference so the date is not computed by the model.',
+    usedFallback: false,
+    source: 'fallback'
+  }
+}
+
 function getRecentAssistantReplyPresence(messages: any[]) {
   const latestAssistantText = getLatestAssistantText(messages)
   if (!latestAssistantText) return false
@@ -808,7 +930,9 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
           CHAT_SKILL_IDS.includes(skillId as ChatSkillId)
         )
       : []
-  )
+  ).slice(0, 3)
+  const memoryReason = raw?.memoryReason && shortenText(raw.memoryReason, 240)
+  const reason = raw?.reason && shortenText(raw.reason, 240)
 
   const confidence = Number.isFinite(raw?.confidence) ? Number(raw?.confidence) : 0
   const useTools = !!raw?.useTools
@@ -824,8 +948,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
       confidence,
       useTools: false,
       extractMemories,
-      memoryReason: raw?.memoryReason,
-      reason: raw?.reason,
+      memoryReason,
+      reason,
       usedFallback: false,
       source: 'router' as const
     }
@@ -837,8 +961,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
       confidence,
       useTools: false,
       extractMemories: confidence >= ROUTER_CONFIDENCE_THRESHOLD ? extractMemories : false,
-      memoryReason: raw?.memoryReason,
-      reason: raw?.reason || 'Low-confidence or empty router result.',
+      memoryReason,
+      reason: reason || 'Low-confidence or empty router result.',
       usedFallback: true,
       source: 'fallback' as const
     }
@@ -849,8 +973,8 @@ function normalizeChatSkillSelection(raw: Partial<ChatSkillSelection> | null | u
     confidence,
     useTools,
     extractMemories,
-    memoryReason: raw?.memoryReason,
-    reason: raw?.reason,
+    memoryReason,
+    reason,
     usedFallback: false,
     source: 'router' as const
   }
@@ -1329,11 +1453,24 @@ export async function classifyChatSkills(
     return directTimeQuestion
   }
 
+  const directDateQuestion = getDirectDateQuestionSkillSelection(params.messages)
+  if (directDateQuestion) {
+    await logRouterUsage({
+      userId: params.userId,
+      turnId: params.turnId,
+      provider: 'internal',
+      model: 'direct_date_question_guard',
+      success: true,
+      promptPreview: getLatestUserText(params.messages) || '(direct date question)',
+      responsePreview: JSON.stringify(directDateQuestion),
+      durationMs: 0
+    })
+    return directDateQuestion
+  }
+
   const prompt = buildRouterPrompt(params)
   const startedAt = Date.now()
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const google = createGeminiProvider()
 
   try {
     const { object, usage } = await generateObject({
@@ -1472,8 +1609,10 @@ export function composeSkillInstructions(
       context.useTools && contextFlags.includes('time')
         ? `\n\n## Time Tool Usage (CRITICAL)
 
-- The athlete is asking about the current time or "now". Call \`get_current_time\` and answer using its returned \`local_formatted\` value and \`timezone\` field.
-- Do not infer, guess, or compute the time yourself, and never assume UTC. Always ground the answer in what the tool returns.`
+- The athlete is asking about the current time or a calendar date.
+- For the time, today's date or "now", call \`get_current_time\` and answer using its returned \`local_formatted\` value and \`timezone\` field.
+- For any other day (e.g. "last Tuesday"), call \`resolve_temporal_reference\` with the phrase in English, or with \`offset_days\`, and use its \`resolved_date\`.
+- Do not infer, guess, or compute the time or date yourself, and never assume UTC. Always ground the answer in what the tool returns.`
         : ''
 
     return `${baseInstruction}\n\n${CHAT_SKILL_MANIFESTS.general_chat.instructionFragment}${timeToolInstruction}`

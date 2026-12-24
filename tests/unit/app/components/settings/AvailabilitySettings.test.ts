@@ -1,0 +1,85 @@
+// @vitest-environment nuxt
+
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, expect, it, vi } from 'vitest'
+
+import AvailabilitySettings from '../../../../../app/components/settings/AvailabilitySettings.vue'
+
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const t = (key: string) => key
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    useTranslate: () => ({ t: Object.assign(t, { value: t }) })
+  }
+})
+
+const windows = { morning: true, afternoon: false, evening: true }
+const access = { gymAccess: true, bikeAccess: false, indoorOnly: true }
+const slot = { id: 's1', name: 'Ride', startTime: '13:00', duration: 60, activityTypes: ['Ride'] }
+
+const stored = [
+  // boolean-only record
+  { dayOfWeek: 1, ...windows, ...access, slots: null },
+  { dayOfWeek: 2, ...windows, ...access, slots: [slot] },
+  // all-false rest day
+  { dayOfWeek: 3, morning: false, afternoon: false, evening: false, slots: [] }
+]
+
+async function mount() {
+  const wrapper = await mountSuspended(AvailabilitySettings, {
+    props: { initialAvailability: structuredClone(stored) },
+    global: { stubs: { UTooltip: true, UDropdownMenu: true, USelectMenu: true } }
+  })
+  const vm = wrapper.vm as any
+  const day = (dayOfWeek: number) =>
+    vm.$.setupState.availability.find((d: any) => d.dayOfWeek === dayOfWeek)
+  const save = () => {
+    vm.$.setupState.save()
+    const [saved] = wrapper.emitted('save')!.at(-1) as any[]
+    return (dayOfWeek: number) => saved.find((d: any) => d.dayOfWeek === dayOfWeek)
+  }
+  return { setup: vm.$.setupState, day, save }
+}
+
+describe('AvailabilitySettings save', () => {
+  it('keeps the flags of untouched days without slots and derives the others', async () => {
+    const { save } = await mount()
+    const saved = save()
+
+    expect(saved(1)).toMatchObject({ ...windows, ...access })
+    expect(saved(2)).toMatchObject({
+      morning: false,
+      afternoon: true,
+      evening: false,
+      gymAccess: false,
+      bikeAccess: true
+    })
+    expect(saved(3)).toMatchObject({ morning: false, afternoon: false, evening: false })
+  })
+
+  it('makes a rest day when the last slot is removed or a day is cleared', async () => {
+    const { setup, day, save } = await mount()
+    setup.removeSlot(day(2), 0)
+    setup.clearDay(day(1))
+    const saved = save()
+
+    for (const dayOfWeek of [1, 2]) {
+      expect(saved(dayOfWeek)).toMatchObject({
+        morning: false,
+        afternoon: false,
+        evening: false,
+        gymAccess: false,
+        bikeAccess: false,
+        indoorOnly: false,
+        slots: []
+      })
+    }
+  })
+
+  it('copies the flags of a day without slots to the weekdays', async () => {
+    const { setup, day, save } = await mount()
+    setup.copyToWeekdays(day(1))
+
+    expect(save()(2)).toMatchObject({ ...windows, ...access, slots: [] })
+  })
+})

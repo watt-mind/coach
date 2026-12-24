@@ -2,9 +2,9 @@
   <div class="h-full w-full relative min-h-[300px]">
     <div
       v-if="!data || data.length === 0"
-      class="flex items-center justify-center h-full text-gray-500 font-bold uppercase tracking-widest text-[10px]"
+      class="flex items-center justify-center h-full text-muted font-medium text-xs"
     >
-      No performance data available
+      {{ t('score_no_performance') }}
     </div>
     <component
       :is="chartComponent"
@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar, Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -32,6 +33,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(
     CategoryScale,
@@ -72,27 +75,27 @@
       return [
         {
           key: 'overallScore',
-          label: 'Overall',
+          label: t.value('score_overall'),
           color: theme.colors.value.get('amber', 500)
         },
         {
           key: 'technicalScore',
-          label: 'Technical',
+          label: t.value('score_technical'),
           color: theme.colors.value.get('blue', 500)
         },
         {
           key: 'effortScore',
-          label: 'Effort',
+          label: t.value('score_effort'),
           color: theme.colors.value.get('red', 500)
         },
         {
           key: 'pacingScore',
-          label: 'Pacing',
+          label: t.value('score_pacing'),
           color: theme.colors.value.get('green', 500)
         },
         {
           key: 'executionScore',
-          label: 'Execution',
+          label: t.value('score_execution'),
           color: theme.colors.value.get('purple', 500)
         }
       ]
@@ -100,27 +103,27 @@
       return [
         {
           key: 'overallScore',
-          label: 'Overall',
+          label: t.value('score_overall'),
           color: theme.colors.value.get('amber', 500)
         },
         {
           key: 'macroBalanceScore',
-          label: 'Macro Balance',
+          label: t.value('score_macro_balance'),
           color: theme.colors.value.get('blue', 500)
         },
         {
           key: 'qualityScore',
-          label: 'Quality',
+          label: t.value('score_quality'),
           color: theme.colors.value.get('green', 500)
         },
         {
           key: 'adherenceScore',
-          label: 'Adherence',
+          label: t.value('score_adherence'),
           color: theme.colors.value.get('purple', 500)
         },
         {
           key: 'hydrationScore',
-          label: 'Hydration',
+          label: t.value('score_hydration'),
           color: theme.colors.value.get('cyan', 500)
         }
       ]
@@ -199,15 +202,7 @@
           font: { size: 10, weight: 'bold' as const },
           usePointStyle: true,
           boxWidth: 6,
-          padding: 15,
-          generateLabels: (chart: any) => {
-            const generate = Legend.defaults?.labels?.generateLabels
-            const original = generate ? generate(chart) : []
-            return original.map((label: any) => ({
-              ...label,
-              text: label.text.toUpperCase()
-            }))
-          }
+          padding: 15
         }
       },
       datalabels: {

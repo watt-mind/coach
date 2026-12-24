@@ -2,9 +2,11 @@
   <div class="space-y-6">
     <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
       <template #header>
-        <h2 class="text-xl font-bold uppercase tracking-tight text-error">Danger Zone</h2>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-          Manage sensitive account settings and data deletion.
+        <h2 class="text-lg font-semibold text-error">
+          {{ t('danger_zone_header') }}
+        </h2>
+        <p class="text-sm text-muted">
+          {{ t('danger_zone_description') }}
         </p>
       </template>
     </UCard>
@@ -13,14 +15,19 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+
+  const { t } = useTranslate('settings')
 
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Danger Zone',
-    meta: [{ name: 'description', content: 'Manage sensitive account settings and data deletion.' }]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('danger_zone_header'),
+      meta: [{ name: 'description', content: t.value('danger_zone_description') }]
+    }))
+  )
 </script>

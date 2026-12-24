@@ -5,6 +5,9 @@ import { v4 as uuidv4 } from 'uuid'
 import { validateRedirectUris } from '../oauth/redirect-uri'
 import { mcpMetrics } from '../mcp/metrics'
 
+const clientAuthRequiredError = () =>
+  Object.assign(new Error('Client secret required'), { oauthError: 'invalid_client' })
+
 /**
  * Repository for managing OAuth 2.0 applications and related entities.
  */
@@ -226,6 +229,14 @@ export const oauthRepository = {
     return secret
   },
 
+  async isPublicClient(clientId: string) {
+    const app = await prisma.oAuthApp.findUnique({
+      where: { clientId },
+      select: { isPublicClient: true }
+    })
+    return app?.isPublicClient ?? false
+  },
+
   async verifyClient(clientId: string, clientSecret: string) {
     const app = await prisma.oAuthApp.findUnique({
       where: { clientId }
@@ -306,6 +317,23 @@ export const oauthRepository = {
     })
   },
 
+  /**
+   * Removes everything a user granted to an app. Returns whether a consent existed.
+   */
+  async revokeAppAccess(userId: string, appId: string) {
+    const where = { userId, appId }
+    // Codes go first: redeemAuthCode claims the code row first, so waiting on that
+    // row means the next statement sees the token a concurrent exchange created.
+    // The second token delete does the same for a token that a concurrent refresh rotated in.
+    const [, , , consents] = await prisma.$transaction([
+      prisma.oAuthAuthCode.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
+      prisma.oAuthToken.deleteMany({ where }),
+      prisma.oAuthConsent.deleteMany({ where })
+    ])
+    return consents.count > 0
+  },
+
   async createToken(
     data: {
       appId: string
@@ -362,9 +390,13 @@ export const oauthRepository = {
     })
   },
 
+  /**
+   * `clientAuthenticated` means that the caller has verified the client secret. A token refreshed
+   * that way once needs the secret from then on. Public clients have no secret to send.
+   */
   async rotateRefreshToken(
     refreshToken: string,
-    options?: { clientId?: string; resource?: string }
+    options?: { clientId?: string; resource?: string; clientAuthenticated?: boolean }
   ) {
     const oldToken = await prisma.oAuthToken.findUnique({
       where: { refreshToken },
@@ -384,28 +416,42 @@ export const oauthRepository = {
       throw new Error('Client mismatch')
     }
 
+    const clientAuthenticated = options?.clientAuthenticated === true
+    const lacksClientAuth = !clientAuthenticated && !oldToken.app.isPublicClient
+    if (lacksClientAuth && oldToken.clientAuthRequired) throw clientAuthRequiredError()
+    const requireClientAuth = clientAuthenticated ? { clientAuthRequired: true } : {}
+    const reportMissingSecret = () => {
+      if (!lacksClientAuth) return
+      console.warn('[OAuth] Confidential client refreshed without a client secret', {
+        appId: oldToken.appId
+      })
+    }
+
     if (oldToken.resource) {
       if (!options?.resource || options.resource !== oldToken.resource) {
         throw new Error('Resource mismatch')
       }
 
-      if (oldToken.refreshTokenRotatedAt) {
-        await prisma.oAuthToken.deleteMany({
-          where: {
-            appId: oldToken.appId,
-            userId: oldToken.userId,
-            resource: oldToken.resource
-          }
-        })
+      const rejectReuse = async () => {
+        const where = {
+          appId: oldToken.appId,
+          userId: oldToken.userId,
+          resource: oldToken.resource
+        }
+        // The second delete sees a token that a concurrent refresh rotated in while the first waited.
+        await prisma.oAuthToken.deleteMany({ where })
+        await prisma.oAuthToken.deleteMany({ where })
         mcpMetrics.recordRefreshReuseDetected()
         throw new Error('Refresh token reuse detected')
       }
+
+      if (oldToken.refreshTokenRotatedAt) return rejectReuse()
 
       const crypto = await import('node:crypto')
       const accessToken = crypto.randomBytes(32).toString('hex')
       const nextRefreshToken = crypto.randomBytes(32).toString('hex')
 
-      return prisma.$transaction(async (tx) => {
+      const rotated = await prisma.$transaction(async (tx) => {
         const current = await tx.oAuthToken.findUnique({ where: { refreshToken } })
         if (!current) {
           return null
@@ -418,20 +464,15 @@ export const oauthRepository = {
           },
           data: {
             refreshTokenRotatedAt: new Date(),
-            accessTokenExpiresAt: new Date(0)
+            accessTokenExpiresAt: new Date(0),
+            ...requireClientAuth
           }
         })
 
         if (claimed.count === 0) {
-          await tx.oAuthToken.deleteMany({
-            where: {
-              appId: current.appId,
-              userId: current.userId,
-              resource: current.resource
-            }
-          })
-          mcpMetrics.recordRefreshReuseDetected()
-          throw new Error('Refresh token reuse detected')
+          const latest = await tx.oAuthToken.findUnique({ where: { id: current.id } })
+          if (lacksClientAuth && latest?.clientAuthRequired) throw clientAuthRequiredError()
+          return 'reused' as const
         }
 
         const newToken = await tx.oAuthToken.create({
@@ -442,6 +483,7 @@ export const oauthRepository = {
             userId: current.userId,
             scopes: current.scopes,
             resource: current.resource,
+            clientAuthRequired: current.clientAuthRequired || clientAuthenticated,
             accessTokenExpiresAt: new Date(Date.now() + 3600 * 1000),
             refreshTokenExpiresAt: new Date(Date.now() + 90 * 24 * 3600 * 1000),
             lastUsedAt: new Date()
@@ -450,30 +492,45 @@ export const oauthRepository = {
 
         return newToken
       })
+      // Revoked outside the transaction, because the rejection would roll it back.
+      if (rotated === 'reused') return rejectReuse()
+      if (rotated) reportMissingSecret()
+      return rotated
     }
 
     const crypto = await import('node:crypto')
     const accessToken = crypto.randomBytes(32).toString('hex')
 
-    return prisma.oAuthToken.update({
-      where: { id: oldToken.id },
+    // The condition covers a refresh with the secret that finished since the read above.
+    const [refreshed] = await prisma.oAuthToken.updateManyAndReturn({
+      where: { id: oldToken.id, ...(lacksClientAuth ? { clientAuthRequired: false } : {}) },
       data: {
         accessToken,
         accessTokenExpiresAt: new Date(Date.now() + 3600 * 1000),
-        lastUsedAt: new Date()
+        lastUsedAt: new Date(),
+        ...requireClientAuth
       }
     })
+    if (!refreshed) {
+      const latest = await prisma.oAuthToken.findUnique({ where: { id: oldToken.id } })
+      if (latest) throw clientAuthRequiredError()
+      return null
+    }
+    reportMissingSecret()
+    return refreshed
   },
 
-  async revokeToken(token: string) {
-    const byAccess = await prisma.oAuthToken.findUnique({ where: { accessToken: token } })
-    if (byAccess) {
-      return prisma.oAuthToken.delete({ where: { id: byAccess.id } })
-    }
-    const byRefresh = await prisma.oAuthToken.findUnique({ where: { refreshToken: token } })
-    if (byRefresh) {
-      return prisma.oAuthToken.delete({ where: { id: byRefresh.id } })
-    }
-    return null
+  /**
+   * Revokes an access or refresh token. With a clientId, only a token issued to that
+   * client is revoked.
+   */
+  async revokeToken(token: string, clientId?: string) {
+    const include = { app: { select: { clientId: true } } }
+    const found =
+      (await prisma.oAuthToken.findUnique({ where: { accessToken: token }, include })) ??
+      (await prisma.oAuthToken.findUnique({ where: { refreshToken: token }, include }))
+
+    if (!found || (clientId && found.app.clientId !== clientId)) return null
+    return prisma.oAuthToken.delete({ where: { id: found.id } })
   }
 }

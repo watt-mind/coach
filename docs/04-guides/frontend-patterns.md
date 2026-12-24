@@ -1,5 +1,26 @@
 # Frontend Patterns
 
+## Text, Cards and Colours in the Member Area
+
+Every page behind the sign-in uses the same few styles. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves them.
+
+| Role                   | Classes                                                 |
+| ---------------------- | ------------------------------------------------------- |
+| Page title (`h1`)      | `text-2xl font-bold tracking-tight text-highlighted`    |
+| Line under the title   | `text-sm text-muted`                                    |
+| Section title (`h2`)   | `text-lg font-semibold text-highlighted`                |
+| Card title (`h3`)      | `text-base font-semibold text-highlighted`              |
+| Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                |
+| Label above a value    | `text-xs font-medium text-muted`                        |
+| Number in a card       | `text-2xl font-bold tracking-tight`, at most `text-3xl` |
+| Dense tables, calendar | `text-2xs` (11px), the smallest size                    |
+
+- Write labels in sentence or title case in the translation file. Do not use `uppercase`, wide `tracking-*`, `italic` or `font-black`: they are hard to read when small and need more room in other languages.
+- Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
+- Use the theme colours, which switch with dark mode: `text-highlighted`, `text-default`, `text-toned`, `text-muted`, `text-dimmed` (icons), `bg-default`, `bg-muted`, `bg-elevated`, `border-default`. Do not write `text-gray-500 dark:text-gray-400`.
+- Cards are `rounded-xl` with a `border-default` border and at most `shadow-sm`. Boxes inside a card are `rounded-lg`. No glows.
+- Summary numbers at the top of a page use `<UiStatCard>`. Colour belongs to its icon and its trend, not to the card.
+
 ## Nuxt UI Modals
 
 When implementing modals using Nuxt UI (`<UModal>`), follow these best practices to ensure consistent behavior and visibility.
@@ -71,7 +92,7 @@ To maximize usable space and provide a premium "app-like" feel on mobile, follow
 <template #body>
   <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8">
     <!-- Edge-to-Edge Header/Card -->
-    <div class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800">
+    <div class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default">
       Content here
     </div>
 
@@ -108,14 +129,14 @@ Follow these standards to create consistent, high-density, and user-friendly for
 ### Form Structure
 
 1.  **Logical Sections:** Group related fields using a consistent section header pattern.
-    - Use an icon, small caps title (`text-sm font-bold uppercase`), and a subtle bottom border.
+    - Use an icon, a title (`text-sm font-semibold`), and a subtle bottom border.
     - Add descriptive text to `UFormField` to explain complex metrics.
 
     ```vue
     <section class="space-y-4">
-      <div class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2">
+      <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
         <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
-        <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+        <h4 class="text-sm font-semibold text-highlighted">
           Section Title
         </h4>
       </div>
@@ -130,13 +151,13 @@ Follow these standards to create consistent, high-density, and user-friendly for
 ### Input Standards
 
 1.  **Inline Units:** Numerical fields MUST show their units using the `#trailing` slot of `UInput`.
-    - Format: `text-xs font-bold text-gray-400`.
+    - Format: `text-xs font-medium text-muted`.
     - Examples: `h`, `m`, `s`, `km`, `m`, `TSS`, `kcal`.
 
     ```vue
     <UInput v-model.number="value" type="number">
       <template #trailing>
-        <span class="text-xs font-bold text-gray-400">km</span>
+        <span class="text-xs font-medium text-muted">km</span>
       </template>
     </UInput>
     ```
@@ -144,7 +165,7 @@ Follow these standards to create consistent, high-density, and user-friendly for
 2.  **Uniform Dimensions:** For related side-by-side inputs (like Duration hours/minutes/seconds), use identical fixed widths (e.g., `class="w-24"`) to maintain visual alignment.
 
 3.  **Smart Estimation:** When a value can be derived from other fields (e.g., Estimating Calories from Duration), provide an "Estimate" button in the `#trailing` slot.
-    - Style: `variant="link" size="xs" font-bold uppercase tracking-widest text-[9px]`.
+    - Style: `variant="link" size="xs" class="text-xs"`.
 
 4.  **Description Field:** Always place the large-form text area (`UTextarea`) at the bottom of its section or the form to provide maximum vertical expansion space.
 

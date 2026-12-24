@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import ChatMdcContent from '~/components/chat/ChatMdcContent.vue'
   import ChatToolCall from '~/components/ChatToolCall.vue'
   import ChatChart from '~/components/ChatChart.vue'
@@ -9,6 +10,7 @@
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
+  const { t } = useTranslate('chat')
   const props = withDefaults(
     defineProps<{
       message: any
@@ -78,7 +80,7 @@
 
   const getApprovalCardResult = (approvalId: string) =>
     getApprovalResult(approvalId) ??
-    (isDraftCancelled.value ? 'Cancelled by a later message.' : null)
+    (isDraftCancelled.value ? t.value('message_cancelled_later') : null)
 
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {
@@ -245,16 +247,11 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
-        <div
-          class="prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty"
-        >
+        <div class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty">
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
         </div>
-        <div
-          v-if="isUserMessage && message.metadata?.editedAt"
-          class="mt-2 text-[11px] text-gray-500"
-        >
-          Edited
+        <div v-if="isUserMessage && message.metadata?.editedAt" class="mt-2 text-2xs text-muted">
+          {{ t('message_edited') }}
         </div>
       </div>
 
@@ -264,18 +261,18 @@
           :href="part.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="block overflow-hidden rounded-2xl border border-gray-200 bg-white/60 transition hover:opacity-95 dark:border-gray-800 dark:bg-gray-900/60"
+          class="block overflow-hidden rounded-xl border border-default bg-default/60 transition hover:opacity-95"
         >
           <img
             :src="part.url"
-            :alt="part.filename || 'Uploaded image'"
+            :alt="part.filename || t('message_uploaded_image')"
             class="max-h-80 w-full object-cover"
           />
         </a>
 
         <div
           v-else-if="isAudioFile(part)"
-          class="rounded-2xl border border-gray-200 bg-white/70 p-3 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-xl border border-default bg-default/70 p-3"
         >
           <audio controls preload="metadata" class="w-full">
             <source :src="part.url" :type="part.mediaType" />
@@ -284,7 +281,7 @@
 
         <div
           v-else-if="isVideoFile(part)"
-          class="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-800 dark:bg-gray-900/60"
+          class="overflow-hidden rounded-xl border border-default bg-default/70"
         >
           <video controls preload="metadata" class="aspect-video w-full bg-black object-cover">
             <source :src="part.url" :type="part.mediaType" />
@@ -307,7 +304,7 @@
             "
             class="h-4 w-4"
           />
-          <span>{{ part.filename || 'Open attachment' }}</span>
+          <span>{{ part.filename || t('message_open_attachment') }}</span>
         </a>
       </div>
 
@@ -408,7 +405,7 @@
       <!-- Fallback Debug (ignore step-start) -->
       <div
         v-else-if="part.type !== 'step-start'"
-        class="text-[10px] text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
+        class="text-2xs text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
       >
         <div>Unknown part type: {{ part.type }}</div>
         <pre>{{ JSON.stringify(part, null, 2) }}</pre>

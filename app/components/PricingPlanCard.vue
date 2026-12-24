@@ -12,7 +12,7 @@
       v-if="showPopular && plan.popular"
       class="absolute top-0 right-0 bg-primary text-white text-xs font-bold px-3 py-1 rounded-bl-lg"
     >
-      POPULAR
+      {{ t('plan_card_popular') }}
     </div>
 
     <!-- Current Plan Badge -->
@@ -20,25 +20,26 @@
       v-if="isCurrentPlan"
       class="absolute top-0 left-0 bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-br-lg"
     >
-      CURRENT
+      {{ t('plan_card_current') }}
     </div>
 
     <template #header>
-      <h3 :class="compact ? 'text-lg' : 'text-xl'" class="font-bold">{{ plan.name }}</h3>
+      <h3 :class="compact ? 'text-lg' : 'text-xl'" class="font-bold">
+        {{ t(`plan.${plan.key}.name`) }}
+      </h3>
       <div :class="compact ? 'mt-2' : 'mt-4'" class="flex items-baseline gap-1">
         <span :class="compact ? 'text-2xl' : 'text-4xl'" class="font-extrabold">
           {{ formatPrice(priceFor(plan, interval, currency), currency) }}
         </span>
         <span class="text-sm text-gray-500 dark:text-gray-400">
-          / {{ interval === 'annual' ? 'year' : 'month' }}
+          {{ interval === 'annual' ? t('billing.per_year') : t('billing.per_month') }}
         </span>
       </div>
       <p
         :class="compact ? 'mt-1 text-xs' : 'mt-2 text-sm'"
         class="text-gray-500 dark:text-gray-400"
       >
-        <span class="sm:hidden">{{ plan.mobileDescription || plan.description }}</span>
-        <span class="hidden sm:inline">{{ plan.description }}</span>
+        {{ t(`plan.${plan.key}.description`) }}
       </p>
     </template>
 
@@ -73,19 +74,22 @@
           }
         "
       >
-        {{ subscriptionsEnabled || plan.key === 'free' ? buttonLabel : 'Unavailable' }}
+        {{ subscriptionsEnabled || plan.key === 'free' ? buttonLabel : t('plan_card_unavailable') }}
       </UButton>
     </template>
   </UCard>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     formatPrice,
     type PricingPlan,
     type SupportedCurrency,
     type BillingInterval
   } from '~/utils/pricing'
+
+  const { t } = useTranslate('pricing')
 
   // Prices come from Stripe so the card cannot disagree with the invoice.
   const { priceFor } = useLivePricing()
@@ -123,14 +127,14 @@
   })
 
   const displayFeatures = computed(() => {
-    if (props.compact) {
-      return props.plan.features.slice(0, 3)
-    }
-    return props.plan.features
+    const features = props.plan.features.map((_, index) =>
+      t.value(`plan.${props.plan.key}.feature_${index + 1}`)
+    )
+    return props.compact ? features.slice(0, 3) : features
   })
 
   const buttonLabel = computed(() => {
-    if (isCurrentPlan.value) return 'Current Plan'
-    return 'Upgrade'
+    if (isCurrentPlan.value) return t.value('plan_card_current_plan')
+    return t.value('plan_card_upgrade')
   })
 </script>

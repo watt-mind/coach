@@ -12,7 +12,8 @@
     "monthly": "Mensuel",
     "per_month": "/ mois",
     "per_year": "/ an",
-    "save_pct": "Économisez {pct}%"
+    "save_pct": "Économisez {pct}%",
+    "price_per_mo": "{price}/mois"
   },
   "btn": {
     "choose_supporter": "Choisir Supporter",
@@ -26,28 +27,28 @@
     "switch_pro": "Passer à Pro",
     "switch_supporter": "Passer à Supporter",
     "unavailable": "Temporairement indisponible",
-    "upgrade_pro": "Passer à la version Pro"
+    "upgrade_pro": "Passer à Pro"
   },
-  "cancel_anytime": "Annulez à tout moment. Rétrogradation immédiate vers l'offre gratuite.",
-  "description": "Du suivi occasionnel au coaching IA professionnel. Commencez gratuitement et évoluez selon vos besoins.",
+  "cancel_anytime": "Annulez à tout moment. Rétrogradation immédiate vers le forfait gratuit.",
+  "description": "Commencez gratuitement avec 14 jours d'accès complet. Passez à un forfait supérieur quand vous en avez besoin.",
   "guarantee": "Tous les forfaits incluent une garantie satisfait ou remboursé de 14 jours. Aucune carte de crédit n'est requise pour le forfait gratuit.",
   "headline": "Des forfaits pour chaque athlète",
   "label": "TARIFS",
   "modal": {
-    "cancel": "Cancel",
+    "cancel": "Annuler",
     "confirm_change": "Confirmer la modification",
     "description": "Vérifiez les modifications apportées à votre abonnement",
     "keep_plan": "Garder mon forfait actuel",
     "stripe_note": "Stripe calculera automatiquement les crédits pour votre temps non utilisé et les appliquera à vos prochaines factures.",
     "switch_to": "Passer à {name} ?",
     "title": "Confirmer la rétrogradation",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "Vous passez à un forfait inférieur. Certaines fonctionnalités (comme l'analyse Deep AI) seront limitées une fois le changement traité.",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "upgrade_confirm": "Confirmer et payer",
+    "upgrade_title": "Confirmer le changement de forfait",
+    "upgrade_warning": "La différence au prorata pour le reste de la période de facturation en cours vous sera débitée maintenant, puis {price} à chaque renouvellement.",
+    "warning": "Vous passez à un forfait inférieur. Certaines fonctionnalités (comme l'analyse IA approfondie) seront limitées une fois le changement traité.",
+    "interval_confirm": "Confirmer le changement",
+    "interval_title": "Confirmer le changement de facturation",
+    "interval_warning": "Vous passerez à la facturation « {interval} » au prix de {price}. La différence au prorata sera appliquée à votre prochaine facture ; aucun débit immédiat."
   },
   "plan": {
     "free": {
@@ -62,14 +63,14 @@
       "description": "Votre jumeau numérique et coach complet.",
       "feature_1": "Stratégie de course adaptative et planification périodisée",
       "feature_2": "Coaching IA approfondi avec analyse de scénarios",
-      "feature_3": "Alertes proactives pour la préparation et le risque de surentraînement",
+      "feature_3": "Alertes proactives sur la disponibilité et le risque de surmenage",
       "feature_4": "Intelligence avancée des tendances avec prévisions à long terme",
       "feature_5": "Traitement et réponse prioritaires",
       "name": "Pro"
     },
     "supporter": {
       "description": "Analyses automatisées pour l'athlète s'entraînant seul.",
-      "feature_1": "Synchronisation automatique des entraînements et des données de santé",
+      "feature_1": "Synchronisation automatique des séances et des données de santé",
       "feature_2": "Analyse par IA en continu après de nouvelles activités",
       "feature_3": "Traitement prioritaire lors des pics d'utilisation",
       "feature_4": "Suivi fiable des tendances et résumés hebdomadaires",
@@ -77,14 +78,21 @@
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+    "billing_details": "Détails de facturation",
+    "close": "Fermer",
+    "compare_plans": "Comparer tous les forfaits",
+    "default_title": "Passez à un forfait supérieur",
+    "eyebrow": "La solution pour la performance d'élite",
+    "maintenance_body": "Notre système d'abonnement est en cours de maintenance. Revenez plus tard !",
+    "maintenance_title": "Abonnements temporairement indisponibles",
+    "maybe_later": "Peut-être plus tard",
+    "reassurance": "Accès immédiat. Annulez ou changez de forfait à tout moment."
+  },
+  "plan_card_popular": "POPULAIRE",
+  "plan_card_current": "ACTUEL",
+  "plan_card_unavailable": "Indisponible",
+  "plan_card_current_plan": "Forfait actuel",
+  "plan_card_upgrade": "Passer à l'offre supérieure",
+  "page_meta_title": "Tarifs",
+  "page_meta_description": "Choisissez le forfait idéal pour votre entraînement d'endurance, du suivi gratuit au coaching IA professionnel."
 }

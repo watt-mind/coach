@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   // `detectIntervals` is spied so the exact work bar and zone refs the endpoint hands it can
   // be asserted; `resolveHrWorkThreshold` stays real so the assertion exercises the shared
   // helper rather than a re-implementation of it.
-  detectIntervals: vi.fn(() => [] as any[])
+  detectIntervals: vi.fn((..._args: any[]) => [] as any[])
 }))
 
 const { workoutFindFirst, findByWorkoutId, getForActivityType, detectIntervals } = mocks
@@ -92,7 +92,7 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    await mod.default({ context: { params: { id: 'workout-1' } } })
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     const call = hrCall()
     expect(call).toBeDefined()
@@ -104,7 +104,7 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     getForActivityType.mockResolvedValue({ lthr: 150, maxHr: 185 })
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    await mod.default({ context: { params: { id: 'workout-1' } } })
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     expect(hrCall()![3]).toBe(150 * HR_WORK_BAR_FRACTION_OF_LTHR)
   })
@@ -113,7 +113,7 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: null }))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    await mod.default({ context: { params: { id: 'workout-1' } } })
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     expect(hrCall()![3]).toBe(190 * HR_WORK_BAR_FRACTION_OF_MAX_HR)
   })
@@ -122,7 +122,7 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    await mod.default({ context: { params: { id: 'workout-1' } } })
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     expect(hrCall()![7]).toEqual({ lthr: 165, maxHr: 190 })
   })
@@ -140,7 +140,7 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
 
     const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-    await mod.default({ context: { params: { id: 'workout-1' } } })
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
 
     const call = hrCall()
     expect(call).toBeDefined()

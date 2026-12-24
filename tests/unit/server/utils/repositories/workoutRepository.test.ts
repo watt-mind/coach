@@ -14,7 +14,9 @@ vi.mock('../../../../../server/utils/db', () => ({
       upsert: vi.fn(),
       updateMany: vi.fn(),
       delete: vi.fn()
-    }
+    },
+    personalBest: { findMany: vi.fn(async () => []) },
+    $transaction: vi.fn()
   }
 }))
 
@@ -74,6 +76,7 @@ describe('workoutRepository', () => {
   describe('delete', () => {
     it('should delete a workout with userId check', async () => {
       vi.mocked(prisma.workout.delete).mockResolvedValue(mockWorkout as any)
+      vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
 
       await workoutRepository.delete(workoutId, userId)
 

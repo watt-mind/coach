@@ -505,6 +505,7 @@
       <UDashboardNavbar :title="report?.title || 'Issue Details'">
         <template #leading>
           <UButton
+            aria-label="Back"
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
@@ -515,6 +516,7 @@
           <div class="flex items-center gap-2">
             <UButton
               v-if="report"
+              aria-label="Edit"
               icon="i-heroicons-pencil-square"
               color="neutral"
               variant="outline"
@@ -525,10 +527,11 @@
                 }
               "
             >
-              Edit
+              <span class="hidden sm:inline">Edit</span>
             </UButton>
             <UButton
               v-if="report"
+              aria-label="Delete"
               icon="i-heroicons-trash"
               color="error"
               variant="ghost"
@@ -540,20 +543,30 @@
                 }
               "
             >
-              Delete
+              <span class="hidden sm:inline">Delete</span>
             </UButton>
             <UBadge
               :color="getPriorityColor(report?.priority || 'MEDIUM')"
               variant="outline"
-              class="mr-2"
+              class="hidden sm:inline-flex"
             >
               {{ report?.priority || 'MEDIUM' }}
             </UBadge>
-            <UBadge :color="getStatusColor(report?.status || '')" variant="subtle">
+            <UBadge
+              :color="getStatusColor(report?.status || '')"
+              variant="subtle"
+              class="hidden sm:inline-flex"
+            >
               {{ report?.status }}
             </UBadge>
             <UDropdownMenu :items="dropdownItems">
-              <UButton icon="i-heroicons-chevron-down" color="neutral" variant="ghost" size="sm" />
+              <UButton
+                aria-label="More actions"
+                icon="i-heroicons-chevron-down"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+              />
             </UDropdownMenu>
           </div>
         </template>
@@ -582,6 +595,7 @@
                     ID: {{ report?.id }}
                   </span>
                   <UButton
+                    aria-label="Copy"
                     icon="i-heroicons-clipboard-document"
                     variant="ghost"
                     color="neutral"
@@ -659,6 +673,7 @@
                 <UPopover v-model:open="isIssueReactionPopoverOpen">
                   <template #default>
                     <UButton
+                      aria-label="Add reaction"
                       icon="i-heroicons-face-smile-20-solid"
                       variant="ghost"
                       color="neutral"
@@ -741,6 +756,7 @@
                         {{ new Date(comment.createdAt).toLocaleString() }}
                       </span>
                       <UButton
+                        aria-label="Edit"
                         icon="i-heroicons-pencil-square"
                         color="neutral"
                         variant="ghost"
@@ -752,6 +768,7 @@
                         "
                       />
                       <UButton
+                        aria-label="Delete"
                         icon="i-heroicons-trash"
                         color="error"
                         variant="ghost"
@@ -778,15 +795,7 @@
                           : ''
                       ]"
                     >
-                      <MDC
-                        :value="comment.content"
-                        class="prose prose-sm max-w-none"
-                        :class="
-                          comment.isAdmin && comment.type === 'MESSAGE'
-                            ? 'prose-invert'
-                            : 'dark:prose-invert'
-                        "
-                      />
+                      <MDC :value="comment.content" class="max-w-none" />
                     </div>
                     <div class="mt-1 flex items-center justify-between">
                       <div v-if="!comment.isAdmin">
@@ -843,6 +852,7 @@
                         >
                           <template #default>
                             <UButton
+                              aria-label="Add reaction"
                               icon="i-heroicons-face-smile-20-solid"
                               variant="ghost"
                               color="neutral"
@@ -1066,6 +1076,7 @@
                         >{{ report?.user.id.substring(0, 8) }}...</span
                       >
                       <UButton
+                        aria-label="Copy"
                         icon="i-heroicons-clipboard-document"
                         variant="ghost"
                         color="neutral"
@@ -1232,6 +1243,7 @@
                 <div class="flex items-center justify-between">
                   <h3 class="text-sm font-semibold">Internal Metadata</h3>
                   <UButton
+                    aria-label="Edit"
                     icon="i-heroicons-pencil-square"
                     variant="ghost"
                     color="neutral"
@@ -1250,6 +1262,7 @@
                   <div class="flex items-center gap-1">
                     <span class="font-mono text-[11px] break-all">{{ report?.id }}</span>
                     <UButton
+                      aria-label="Copy"
                       icon="i-heroicons-clipboard-document"
                       variant="ghost"
                       color="neutral"
@@ -1300,6 +1313,7 @@
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-semibold leading-6">Edit Internal Metadata</h3>
                 <UButton
+                  aria-label="Close"
                   color="neutral"
                   variant="ghost"
                   icon="i-heroicons-x-mark"
@@ -1374,8 +1388,7 @@
         <template #body>
           <div class="space-y-3">
             <p class="text-sm text-gray-600 dark:text-gray-300">
-              Are you sure you want to delete <strong>{{ report?.title }}</strong
-              >?
+              Are you sure you want to delete <strong>{{ report?.title }}</strong>?
             </p>
             <div class="flex justify-end gap-2">
               <UButton

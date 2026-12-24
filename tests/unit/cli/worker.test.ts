@@ -7,7 +7,11 @@ import {
   claimPendingWebhookLogs,
   createWebhookClaimFailureTracker,
   drainClaimedWebhookLogs,
+  formatMemoryUsage,
   handleMainTaskFailure,
+  processMainTaskJob,
+  processPolarWebhookJob,
+  queueGarminAdminRetry,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
@@ -23,7 +27,28 @@ import {
   IntegrationAuthError,
   IntegrationProviderError
 } from '../../../server/utils/integration-errors'
+import { registerTaskHandler } from '../../../server/utils/task-registry'
 
+const { dispatchTask, findIntegration, publishRunUpdate, updateWebhookStatus } = vi.hoisted(() => ({
+  publishRunUpdate: vi.fn().mockResolvedValue(undefined),
+  dispatchTask: vi.fn(),
+  findIntegration: vi.fn(),
+  updateWebhookStatus: vi.fn()
+}))
+vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  dispatchTask
+}))
+vi.mock('../../../server/utils/task-run-events', () => ({
+  publishTaskRunUpdateEvent: publishRunUpdate
+}))
+vi.mock('../../../server/utils/webhook-logger', () => ({
+  logWebhookRequest: vi.fn(),
+  updateWebhookStatus
+}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: { integration: { findFirst: findIntegration } }
+}))
 vi.mock('@sentry/node', () => ({ init: vi.fn(), captureException: vi.fn() }))
 
 describe('Worker schedule registration', () => {
@@ -177,7 +202,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { a: 1 },
         headers: null,
         query: null,
-        error: null
+        secretStatus: null
       }
     ])
 
@@ -246,7 +271,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { x: 1 },
         headers: { h: 1 },
         query: { q: 1 },
-        error: null
+        secretStatus: null
       })
     ).toEqual({
       queueJobName: 'intervals-webhook-bulk',
@@ -270,7 +295,7 @@ describe('Webhook poller atomic claim', () => {
         payload: null,
         headers: null,
         query: null,
-        error: 'SECRET_MATCHED'
+        secretStatus: 'SECRET_MATCHED'
       })
     ).toEqual({
       queueJobName: 'oauth-webhook',
@@ -294,7 +319,7 @@ describe('Webhook poller atomic claim', () => {
         payload: { type: 'email.delivered', data: { id: 'e1' }, created_at: '2026-01-01' },
         headers: null,
         query: null,
-        error: null
+        secretStatus: null
       })
     ).toEqual({
       queueJobName: 'resend-webhook',
@@ -385,7 +410,7 @@ describe('Webhook poller batch drain', () => {
       payload: { i },
       headers: null,
       query: null,
-      error: null
+      secretStatus: null
     }))
   }
 
@@ -407,10 +432,25 @@ describe('Webhook poller batch drain', () => {
     const { client, released } = makeReleaseClient()
     const queue = { add: vi.fn(async () => ({}) as never) }
 
-    await drainClaimedWebhookLogs(client, queue, makeLogs(3))
+    await drainClaimedWebhookLogs(client as any, queue, makeLogs(3))
 
     expect(queue.add).toHaveBeenCalledTimes(3)
     expect(released).toEqual([])
+  })
+
+  it('retries only Strava jobs, starting after 5 minutes', async () => {
+    const { client } = makeReleaseClient()
+    const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
+    const [strava, other] = makeLogs(2)
+    other!.provider = 'garmin'
+
+    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!])
+
+    expect(queue.add.mock.calls[0]![2]).toEqual({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 300_000 }
+    })
+    expect(queue.add.mock.calls[1]![2]).toBeUndefined()
   })
 
   it('releases the failing row AND the whole unenqueued remainder', async () => {
@@ -425,7 +465,9 @@ describe('Webhook poller batch drain', () => {
       })
     }
 
-    await expect(drainClaimedWebhookLogs(client, queue, makeLogs(6))).rejects.toThrow('redis down')
+    await expect(drainClaimedWebhookLogs(client as any, queue, makeLogs(6))).rejects.toThrow(
+      'redis down'
+    )
 
     // log-0..log-1 enqueued; log-2 threw; log-2..log-5 all handed back.
     expect(released).toEqual(['log-2', 'log-3', 'log-4', 'log-5'])
@@ -448,10 +490,75 @@ describe('Webhook poller batch drain', () => {
       })
     }
 
-    await expect(drainClaimedWebhookLogs(client, queue, makeLogs(3))).rejects.toThrow('redis down')
+    await expect(drainClaimedWebhookLogs(client as any, queue, makeLogs(3))).rejects.toThrow(
+      'redis down'
+    )
 
     // log-1's release failed but must not abort the rest of the drain.
     expect(released).toEqual(['log-0', 'log-2'])
+  })
+})
+
+describe('Polar webhook job', () => {
+  const run = (type: string, payload: unknown) => {
+    const { jobData } = buildWebhookJob({
+      id: 'log-1',
+      provider: 'polar',
+      eventType: type,
+      payload,
+      headers: null,
+      query: null,
+      secretStatus: null
+    })
+    return processPolarWebhookJob({ id: 'job-1', data: jobData })
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    dispatchTask.mockReset().mockResolvedValue({ id: 'run-1' })
+    updateWebhookStatus.mockReset()
+    findIntegration
+      .mockReset()
+      .mockImplementation(async ({ where }: any) =>
+        where.provider === 'polar' && where.externalUserId === '475' ? { userId: 'user-1' } : null
+      )
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('syncs the athlete whose stored Polar id matches the numeric user_id', async () => {
+    await run('EXERCISE', { event: 'EXERCISE', user_id: 475 })
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'ingest-polar',
+      { userId: 'user-1' },
+      { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+    )
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith(
+      'log-1',
+      'PROCESSED',
+      'Triggered sync'
+    )
+  })
+
+  it.each([
+    ['unknown', { event: 'SLEEP', user_id: 999 }, 'User not found'],
+    ['missing', { event: 'SLEEP' }, 'Missing user_id']
+  ])('ignores an event with an %s user', async (_case, payload, reason) => {
+    await run('SLEEP', payload)
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith('log-1', 'IGNORED', reason)
+  })
+
+  it('acknowledges a PING without a sync', async () => {
+    await run('PING', { event: 'PING' })
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(updateWebhookStatus).toHaveBeenCalledExactlyOnceWith(
+      'log-1',
+      'PROCESSED',
+      'Ping received'
+    )
   })
 })
 
@@ -495,6 +602,17 @@ describe('Main task worker failure reporting', () => {
     })
   })
 
+  it('tags the Gemini error class', () => {
+    const error = Object.assign(new Error('boom'), { geminiErrorType: 'timeout' })
+
+    handleMainTaskFailure(makeJob(1, 3), error)
+
+    expect(capture).toHaveBeenCalledWith(error, {
+      tags: { worker: 'mainTaskWorker', taskId: 'ingest-withings', gemini_error_type: 'timeout' },
+      extra: { jobId: 'job-1', attemptsMade: 1 }
+    })
+  })
+
   it('captures other errors on every attempt, without touching the job', () => {
     const job = makeJob(1, 3)
     const before = structuredClone(job)
@@ -506,5 +624,153 @@ describe('Main task worker failure reporting', () => {
 
     expect(capture).toHaveBeenCalledTimes(4)
     expect(job).toEqual(before)
+  })
+})
+
+describe('Main task worker deadline', () => {
+  const handler = vi.fn()
+  registerTaskHandler('test-deadline', handler)
+
+  const makeJob = (attemptsMade = 0, maxDuration: number | undefined = 2) =>
+    ({
+      id: 'job-1',
+      name: 'test-deadline',
+      timestamp: 0,
+      attemptsMade,
+      opts: { attempts: 2 },
+      data: { payload: {}, options: { maxDuration, tags: ['user:user-1'] } }
+    }) as unknown as Job
+  const runNow = (_key: string | undefined, _limit: number, work: () => Promise<any>) => work()
+  const publishedStatuses = () => publishRunUpdate.mock.calls.map((call) => call[3].status)
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    handler.mockReset()
+    publishRunUpdate.mockClear()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    [0, 'REATTEMPTING'],
+    [1, 'FAILED']
+  ])('reports attempt %i that ends after its deadline as %s', async (attemptsMade, status) => {
+    handler.mockImplementation(async () => {
+      await sleep(3_000)
+      return 'late'
+    })
+
+    const run = processMainTaskJob(makeJob(attemptsMade), runNow)
+    const failed = expect(run).rejects.toThrow('Task test-deadline exceeded its time limit of 2s')
+    await vi.advanceTimersByTimeAsync(3_000)
+    await failed
+
+    expect(publishedStatuses()).toEqual(['EXECUTING', status])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('completes a task that ends in time and clears its timer', async () => {
+    handler.mockResolvedValue('done')
+
+    await expect(processMainTaskJob(makeJob(), runNow)).resolves.toBe('done')
+
+    expect(publishedStatuses()).toEqual(['EXECUTING', 'COMPLETED'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('clears the timer when the task fails', async () => {
+    handler.mockRejectedValue(new Error('boom'))
+
+    await expect(processMainTaskJob(makeJob(), runNow)).rejects.toThrow('boom')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not count the wait for a free slot', async () => {
+    handler.mockResolvedValue('done')
+
+    const run = processMainTaskJob(makeJob(), async (_key, _limit, work) => {
+      await sleep(5_000)
+      return work()
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await expect(run).resolves.toBe('done')
+  })
+})
+
+describe('Main task worker abort errors', () => {
+  const handler = vi.fn()
+  registerTaskHandler('test-abort', handler)
+
+  const job = {
+    id: 'job-1',
+    name: 'test-abort',
+    timestamp: 0,
+    attemptsMade: 0,
+    opts: { attempts: 3 },
+    data: { payload: {}, options: { tags: ['user:user-1'] } }
+  } as unknown as Job
+  const runNow = (_key: string | undefined, _limit: number, work: () => Promise<any>) => work()
+  const failWith = async (error: Error) => {
+    publishRunUpdate.mockClear()
+    handler.mockRejectedValue(error)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    return await processMainTaskJob(job, runNow).catch((thrown) => thrown)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('ends an aborted task at once with the error BullMQ does not retry', async () => {
+    const error = Object.assign(new Error('nothing to do'), { name: 'AbortTaskRunError' })
+
+    const thrown = await failWith(error)
+
+    expect(thrown.name).toBe('UnrecoverableError')
+    expect(thrown.message).toBe('nothing to do')
+    expect(publishRunUpdate.mock.calls.at(-1)?.[3].status).toBe('FAILED')
+  })
+
+  it('keeps the retry budget for any other error', async () => {
+    const error = new Error('rejected')
+
+    expect(await failWith(error)).toBe(error)
+    expect(publishRunUpdate.mock.calls.at(-1)?.[3].status).toBe('REATTEMPTING')
+  })
+})
+
+describe('Garmin admin event retry', () => {
+  const events = { deregistrations: [{ userId: 'garmin-1' }], userPermissionsChange: [] }
+
+  it('queues the events alone, delayed and with backoff', async () => {
+    const add = vi.fn()
+    await queueGarminAdminRetry({ add }, events, 'log-1')
+
+    expect(add).toHaveBeenCalledExactlyOnceWith(
+      'garmin-webhook',
+      { provider: 'garmin', payload: events, logId: 'log-1', adminRetry: true },
+      { delay: 300_000, attempts: 4, backoff: { type: 'exponential', delay: 600_000 } }
+    )
+  })
+
+  it('keeps the original job going when the queue is unavailable', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const add = vi.fn().mockRejectedValue(new Error('down'))
+    await expect(queueGarminAdminRetry({ add }, events)).resolves.toBeUndefined()
+  })
+})
+
+describe('Worker memory line', () => {
+  it('shows the used heap against its limit', () => {
+    const mb = 1024 * 1024
+    expect(
+      formatMemoryUsage({ heapUsed: 300 * mb, external: 20 * mb, rss: 512 * mb }, 8192 * mb)
+    ).toBe('heap 300/8192MB external 20MB rss 512MB')
   })
 })

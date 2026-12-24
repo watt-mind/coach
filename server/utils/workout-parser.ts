@@ -118,6 +118,47 @@ export const WorkoutParser = {
       text = text.replace(rpmMatch[0], '').trim()
     }
 
+    // Zone targets and m/s paces are read first: "4.20 m/s" is not a distance, and the
+    // "HR"/"Pace" behind a zone must not label a percentage elsewhere on the line.
+    const speedMatch = text.match(
+      /(?:ramp\s+)?(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*m\/s\b/i
+    )
+    if (speedMatch) {
+      const start = Number(speedMatch[1])
+      step.pace = speedMatch[2]
+        ? { range: { start, end: Number(speedMatch[2]) }, units: 'm/s' }
+        : { value: start, units: 'm/s' }
+      text = text.replace(speedMatch[0], '').trim()
+    }
+
+    // Zones are targets where the serializer writes targets: behind the duration or
+    // distance, or else at the end of the line. Anywhere else they are part of the name.
+    const amount = text.match(/\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mtrs?))\b/i)
+    const split = amount
+      ? amount.index! + amount[0].length
+      : text.search(/(?:(?<![\w-])Z[1-9](?:-Z?[1-9])?(?:\s+(?:HR|Pace))?\s*)+$/i)
+    if (split >= 0) {
+      const zoneTarget = (match: RegExpMatchArray, units: string) =>
+        match[2]
+          ? { range: { start: Number(match[1]), end: Number(match[2]) }, units }
+          : { value: Number(match[1]), units }
+      let targets = text.slice(split)
+
+      for (const match of targets.matchAll(/(?<![\w-])Z([1-9])(?:-Z?([1-9]))?\s+(HR|Pace)\b/gi)) {
+        if (match[3]!.toLowerCase() === 'hr') step.heartRate = zoneTarget(match, 'hr_zone')
+        else step.pace = zoneTarget(match, 'pace_zone')
+        targets = targets.replace(match[0], '')
+      }
+
+      // A bare zone is a power target
+      const powerZone = isSwim ? null : targets.match(/(?<![\w-])Z([1-9])(?:-Z?([1-9]))?(?![\w-])/i)
+      if (powerZone) {
+        step.power = zoneTarget(powerZone, 'power_zone')
+        targets = targets.replace(powerZone[0], '')
+      }
+      text = `${text.slice(0, split)}${targets}`.trim()
+    }
+
     // 2. Swim-specific distance extraction must happen before duration parsing,
     // otherwise bare "200m" is interpreted as 200 minutes.
     if (isSwim) {
@@ -157,15 +198,23 @@ export const WorkoutParser = {
 
     // 5. Extract Intensity (Power/HR/Pace)
     // Percentage: "50%", "ramp 50-70%", "50-70%"
+    // The label behind the percentage decides; other words on the line are only a fallback.
+    const percentLabel = (match: RegExpMatchArray) => {
+      const behind = text.slice(match.index! + match[0].length).match(/^\s*(lthr|hr|pace)\b/i)
+      const label = behind?.[1] || text.match(/\b(lthr|hr|pace)\b/i)?.[1]
+      return label?.toLowerCase()
+    }
     const rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
     if (rampMatch) {
       const start = parseInt(rampMatch[1] || '0', 10) / 100
       const end = parseInt(rampMatch[2] || '0', 10) / 100
       const isRamp = /^ramp\b/i.test(rampMatch[0] || '')
-      // Assume power by default, but could be HR if LTHR is mentioned
-      if (text.toLowerCase().includes('lthr') || text.toLowerCase().includes('hr')) {
-        step.heartRate = { range: { start, end }, ramp: isRamp, units: 'LTHR' }
-      } else if (text.toLowerCase().includes('pace')) {
+      const label = percentLabel(rampMatch)
+      // Assume power by default. "HR" is a share of the maximum heart rate.
+      if (label === 'lthr' || label === 'hr') {
+        const units = label === 'hr' ? 'HR' : 'LTHR'
+        step.heartRate = { range: { start, end }, ramp: isRamp, units }
+      } else if (label === 'pace') {
         step.pace = { range: { start, end }, ramp: isRamp, units: 'Pace' }
       } else {
         step.power = { range: { start, end }, ramp: isRamp, units: '%' }
@@ -175,9 +224,10 @@ export const WorkoutParser = {
       const pctMatch = text.match(/(\d+)%/i)
       if (pctMatch) {
         const value = parseInt(pctMatch[1] || '0', 10) / 100
-        if (text.toLowerCase().includes('lthr') || text.toLowerCase().includes('hr')) {
-          step.heartRate = { value, units: 'LTHR' }
-        } else if (text.toLowerCase().includes('pace')) {
+        const label = percentLabel(pctMatch)
+        if (label === 'lthr' || label === 'hr') {
+          step.heartRate = { value, units: label === 'hr' ? 'HR' : 'LTHR' }
+        } else if (label === 'pace') {
           step.pace = { value, units: 'Pace' }
         } else {
           step.power = { value, units: '%' }
@@ -203,8 +253,15 @@ export const WorkoutParser = {
       step.power = { value: parseInt(wattMatch[1] || '0', 10), units: 'w' }
       text = text.replace(wattMatch[0] || '', '').trim()
     }
-    const bpmMatch = text.match(/(\d+)bpm/i)
-    if (bpmMatch) {
+    const bpmRangeMatch = text.match(/(\d+)\s*-\s*(\d+)\s*bpm/i)
+    const bpmMatch = bpmRangeMatch ? null : text.match(/(\d+)bpm/i)
+    if (bpmRangeMatch) {
+      step.heartRate = {
+        range: { start: Number(bpmRangeMatch[1]), end: Number(bpmRangeMatch[2]) },
+        units: 'bpm'
+      }
+      text = text.replace(bpmRangeMatch[0], '').trim()
+    } else if (bpmMatch) {
       step.heartRate = { value: parseInt(bpmMatch[1] || '0', 10), units: 'bpm' }
       text = text.replace(bpmMatch[0] || '', '').trim()
     }

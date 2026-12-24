@@ -1,5 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import {
   generateStructuredAnalysis,
   buildWorkoutSummary,
@@ -20,6 +20,12 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 /**
  * Analysis schema for structured JSON output.
@@ -152,18 +158,16 @@ Be specific with data and numbers. Provide supportive, actionable feedback.`
 
 export const generateCustomReportTask = task({
   id: 'generate-custom-report',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string; config: any }) => {
+  run: async (payload: { userId: string; reportId: string; config: any }, context) => {
     const { userId, reportId, config } = payload
 
     logger.log('Starting custom report generation', { userId, reportId, config })
 
     // Update report status
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'PROCESSING' }
-    })
+    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
       // Fetch user profile
@@ -188,7 +192,7 @@ export const generateCustomReportTask = task({
       })
 
       if (!report) {
-        throw new Error('Report not found')
+        throw new AbortTaskRunError('Report not found')
       }
 
       const startDate = report.dateRangeStart
@@ -356,12 +360,7 @@ export const generateCustomReportTask = task({
     } catch (error) {
       logger.error('Error generating custom report', { error })
 
-      await prisma.report.update({
-        where: { id: reportId },
-        data: {
-          status: 'FAILED'
-        }
-      })
+      await failReportAttempt(reportId, error, context)
 
       throw error
     }

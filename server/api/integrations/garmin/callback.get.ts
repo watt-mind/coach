@@ -1,6 +1,8 @@
-import { createHash, timingSafeEqual } from 'crypto'
+import { createHash } from 'crypto'
 import { dispatchTask } from '../../../utils/task-dispatcher'
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { refreshGarminIntegrationPermissions } from '../../../utils/garmin'
 import { isGarminExternalUserIdConflict } from '../../../utils/services/garminService'
@@ -18,25 +20,19 @@ defineRouteMeta({
   }
 })
 
-function safeCompare(a: string, b: string): boolean {
-  const bufA = Buffer.from(a)
-  const bufB = Buffer.from(b)
-  if (bufA.length !== bufB.length) return false
-  return timingSafeEqual(bufA, bufB)
-}
-
 function clearAuthCookies(event: any) {
   deleteCookie(event, 'garmin_code_verifier')
   deleteCookie(event, 'garmin_oauth_state')
+  deleteCookie(event, 'garmin_oauth_user')
 }
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) throw createError({ statusCode: 401, message: 'Unauthorized' })
+  rejectWhileActingAsAthlete(session)
 
   const { code, state, error: garminError } = getQuery(event)
   const verifier = getCookie(event, 'garmin_code_verifier')
-  const savedState = getCookie(event, 'garmin_oauth_state')
 
   if (garminError) {
     console.error('[GarminCallback] Garmin returned authorization error:', garminError)
@@ -44,11 +40,8 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings/apps?garmin_error=access-denied')
   }
 
-  if (!state || !savedState || !safeCompare(state as string, savedState)) {
-    console.warn('[GarminCallback] OAuth state mismatch or missing', {
-      hasState: !!state,
-      hasSavedState: !!savedState
-    })
+  if (!finishOAuthConnection(event, 'garmin', session.user.id, state)) {
+    console.warn('[GarminCallback] OAuth state mismatch or missing')
     clearAuthCookies(event)
     return sendRedirect(event, '/settings/apps?garmin_error=state-mismatch')
   }

@@ -1,5 +1,6 @@
 import { Prisma, type Workout } from '@prisma/client'
 import { prisma } from '../db'
+import { teamRepository } from './teamRepository'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -139,7 +140,35 @@ const comparisonMetricLabels: Record<string, string> = {
   variabilityIndex: 'Variability Index',
   trimp: 'TRIMP',
   hrLoad: 'HR Load',
-  workAboveFtp: 'Work Above FTP'
+  workAboveFtp: 'Work Above FTP',
+  hrv: 'HRV',
+  restingHr: 'Resting HR',
+  sleepHours: 'Sleep Hours',
+  sleepScore: 'Sleep Score',
+  weight: 'Weight',
+  ctl: 'Fitness (CTL)',
+  atl: 'Fatigue (ATL)',
+  tsb: 'Form (TSB)',
+  recoveryScore: 'Recovery Score',
+  protein: 'Protein',
+  carbs: 'Carbs',
+  fat: 'Fat',
+  fiber: 'Fiber',
+  sugar: 'Sugar',
+  caloriesGoal: 'Calorie Goal',
+  proteinGoal: 'Protein Goal',
+  carbsGoal: 'Carb Goal',
+  fatGoal: 'Fat Goal',
+  waterMl: 'Water (ml)',
+  overallScore: 'Overall Score',
+  macroBalanceScore: 'Macro Balance Score',
+  qualityScore: 'Quality Score',
+  adherenceScore: 'Adherence Score',
+  hydrationScore: 'Hydration Score',
+  startingGlycogenPercentage: 'Starting Glycogen (%)',
+  startingFluidDeficit: 'Starting Fluid Deficit',
+  endingGlycogenPercentage: 'Ending Glycogen (%)',
+  endingFluidDeficit: 'Ending Fluid Deficit'
 }
 
 function toDateKey(value: Date | string) {
@@ -152,6 +181,71 @@ function normalizeNumber(value: unknown) {
   return Number.isNaN(number) ? null : number
 }
 
+/** A missing average/min/max is a gap; an empty sum or count is zero. */
+function toSeriesValue(
+  value: unknown,
+  aggregation: AnalyticsQueryOptions['metrics'][number]['aggregation']
+) {
+  return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
+}
+
+/** SQL for a numeric field of a source; only allowlisted and owned custom fields get through. */
+function toFieldExpression(
+  field: string,
+  source: AnalyticsQueryOptions['source'],
+  allowedCustomFields: Set<string>,
+  usage: 'metric' | 'filter'
+): Prisma.Sql {
+  if (field.startsWith('custom.')) {
+    const fieldKey = field.slice('custom.'.length)
+    if (!allowedCustomFields.has(fieldKey)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Unsupported custom ${usage}: ${field}`
+      })
+    }
+
+    return Prisma.sql`NULLIF("customMetrics"->>${fieldKey}, '')::double precision`
+  }
+
+  if (!standardFieldsBySource[source].has(field)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Unsupported ${usage} field: ${field}`
+    })
+  }
+
+  return Prisma.raw(`"${field}"`)
+}
+
+/** A row without a value matches no filter. */
+function toFilterCondition(
+  filter: NonNullable<AnalyticsQueryOptions['filters']>[number],
+  source: AnalyticsQueryOptions['source'],
+  allowedCustomFields: Set<string>
+): Prisma.Sql {
+  const expression = toFieldExpression(filter.field, source, allowedCustomFields, 'filter')
+  const values: unknown[] = filter.operator === 'in' ? filter.value : [filter.value]
+
+  if (!Array.isArray(values) || !values.every((value) => Number.isFinite(value))) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Unsupported filter value for ${filter.field}`
+    })
+  }
+
+  if (values.length === 0) return Prisma.sql`FALSE`
+
+  // Both sides are cast, so that a fraction can be compared with a whole-number column.
+  const column = Prisma.sql`(${expression})::double precision`
+  const params = values.map((value) => Prisma.sql`${value}::double precision`)
+
+  if (filter.operator === 'in') return Prisma.sql`${column} IN (${Prisma.join(params)})`
+  if (filter.operator === 'gt') return Prisma.sql`${column} > ${params[0]}`
+  if (filter.operator === 'lt') return Prisma.sql`${column} < ${params[0]}`
+  return Prisma.sql`${column} = ${params[0]}`
+}
+
 export const analyticsRepository = {
   async query(userId: string, options: AnalyticsQueryOptions) {
     if (options.comparison?.type === 'workouts') {
@@ -159,6 +253,14 @@ export const analyticsRepository = {
         throw createError({
           statusCode: 400,
           statusMessage: 'Stream and interval comparison use dedicated endpoints'
+        })
+      }
+
+      // Comparisons read the chosen workouts; filtering them is not supported.
+      if (options.filters?.length) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Filters are not supported for workout comparisons'
         })
       }
 
@@ -199,7 +301,8 @@ export const analyticsRepository = {
         include: { members: true }
       })
       const memberIds: string[] = group?.members.map((member: any) => member.athleteId) || []
-      if (!group || group.teamId || memberIds.length === 0) return memberIds
+      if (!group || memberIds.length === 0) return memberIds
+      if (group.teamId) return teamRepository.filterTeamGroupAthletes(group.teamId, memberIds)
 
       // Private membership can outlive a coaching relationship. Recheck on every read.
       const relationships = await prisma.coachingRelationship.findMany({
@@ -265,8 +368,11 @@ export const analyticsRepository = {
           options.metrics.length === 1
             ? athleteLabel
             : `${athleteLabel} · ${this.getMetricLabel(metric.field, metric.aggregation)}`,
-        data: labels.map(
-          (label) => Number((valuesByLabel.get(label) as any)?.[`metric_${metricIndex}`]) || 0
+        data: labels.map((label) =>
+          toSeriesValue(
+            (valuesByLabel.get(label) as any)?.[`metric_${metricIndex}`],
+            metric.aggregation
+          )
         )
       }))
     })
@@ -510,28 +616,12 @@ export const analyticsRepository = {
         count: 'COUNT'
       }
       const aggregation = aggregationMap[metric.aggregation]
-      let expression: Prisma.Sql
-
-      if (metric.field.startsWith('custom.')) {
-        const fieldKey = metric.field.slice('custom.'.length)
-        if (!allowedCustomFields.has(fieldKey)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: `Unsupported custom metric: ${metric.field}`
-          })
-        }
-
-        expression = Prisma.sql`NULLIF("customMetrics"->>${fieldKey}, '')::double precision`
-      } else {
-        if (!standardFieldsBySource[options.source].has(metric.field)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: `Unsupported metric field: ${metric.field}`
-          })
-        }
-
-        expression = Prisma.raw(`"${metric.field}"`)
-      }
+      const expression = toFieldExpression(
+        metric.field,
+        options.source,
+        allowedCustomFields,
+        'metric'
+      )
 
       return Prisma.sql`${Prisma.raw(aggregation)}(${expression}) AS ${Prisma.raw(`metric_${index}`)}`
     })
@@ -546,6 +636,10 @@ export const analyticsRepository = {
 
     if (options.source === 'workouts') {
       conditions.push(Prisma.sql`"isDuplicate" = false`)
+    }
+
+    for (const filter of options.filters ?? []) {
+      conditions.push(toFilterCondition(filter, options.source, allowedCustomFields))
     }
 
     const metricListSql = metricClauses.reduce<Prisma.Sql>(
@@ -575,7 +669,7 @@ export const analyticsRepository = {
 
     const datasets = options.metrics.map((metric, index) => ({
       label: this.getMetricLabel(metric.field, metric.aggregation),
-      data: results.map((result) => Number(result[`metric_${index}`]) || 0)
+      data: results.map((result) => toSeriesValue(result[`metric_${index}`], metric.aggregation))
     }))
 
     return { labels, datasets }

@@ -1,20 +1,21 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Nutrition Database Search"
+    :title="t('search_modal_title')"
     :ui="{
       content: 'z-[9999]',
       overlay: 'z-[9998]'
     }"
-    description="Search branded & generic foods or lookup barcodes."
+    :description="t('search_modal_desc')"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-magnifying-glass-circle" class="w-6 h-6 text-primary-500" />
-          <h3 class="text-lg font-black uppercase tracking-tight">Food Database Search</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
@@ -30,7 +31,7 @@
     <template #body>
       <div class="space-y-4">
         <!-- Search mode tabs -->
-        <div class="flex border-b border-neutral-200 dark:border-neutral-800 pb-2 gap-2">
+        <div class="flex border-b border-default pb-2 gap-2">
           <UButton
             :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
             :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
@@ -42,7 +43,7 @@
               }
             "
           >
-            Keyword Search
+            {{ t('search_tab_keyword') }}
           </UButton>
           <UButton
             :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
@@ -55,7 +56,7 @@
               }
             "
           >
-            Barcode Lookup
+            {{ t('search_tab_barcode') }}
           </UButton>
         </div>
 
@@ -63,7 +64,7 @@
         <div v-if="searchMode === 'keyword'" class="space-y-2">
           <UInput
             v-model="searchQuery"
-            placeholder="Search foods (e.g., Nutella, Oats, Greek Yogurt)..."
+            :placeholder="t('search_placeholder')"
             icon="i-heroicons-magnifying-glass"
             class="w-full"
             :loading="loading"
@@ -74,14 +75,14 @@
         <div v-else class="flex gap-2">
           <UInput
             v-model="barcodeQuery"
-            placeholder="Enter UPC/EAN barcode..."
+            :placeholder="t('barcode_placeholder')"
             icon="i-heroicons-qr-code"
             class="flex-1"
             :loading="loading"
             @keyup.enter="performBarcodeLookup"
           />
           <UButton color="primary" :loading="loading" @click="performBarcodeLookup">
-            Lookup
+            {{ t('barcode_lookup') }}
           </UButton>
         </div>
 
@@ -103,7 +104,7 @@
             :class="
               selectedItem === item
                 ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-950/30'
-                : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/50'
+                : 'border-default hover:border-accented bg-muted/50'
             "
             @click="selectItem(item)"
           >
@@ -111,41 +112,36 @@
               <div class="flex items-center gap-2">
                 <span
                   v-if="item.brand"
-                  class="text-xs font-semibold px-2 py-0.5 rounded bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
+                  class="text-xs font-semibold px-2 py-0.5 rounded bg-accented text-default"
                 >
                   {{ item.brand }}
                 </span>
-                <span class="font-bold text-sm text-neutral-900 dark:text-neutral-100">{{
-                  item.name
-                }}</span>
+                <span class="font-semibold text-sm text-highlighted">{{ item.name }}</span>
               </div>
-              <p
-                v-if="item.serving_description"
-                class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5"
-              >
-                Serving: {{ item.serving_description }}
+              <p v-if="item.serving_description" class="text-xs text-muted mt-0.5">
+                {{ t('serving', { serving: item.serving_description }) }}
               </p>
             </div>
             <div class="flex items-center gap-2 text-xs font-mono">
               <span
-                class="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold"
+                class="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold"
               >
                 {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
               </span>
-              <span class="text-neutral-600 dark:text-neutral-400">
+              <span class="text-toned">
                 P: {{ item.nutrients_per_100g.protein_g }}g | C:
                 {{ item.nutrients_per_100g.carbs_g }}g | F: {{ item.nutrients_per_100g.fat_g }}g
               </span>
-              <span class="text-[10px] text-neutral-400 dark:text-neutral-500">(100g)</span>
+              <span class="text-2xs text-muted">(100g)</span>
             </div>
           </div>
         </div>
 
         <div
           v-else-if="!loading && (searchQuery.trim().length >= 2 || hasSearchedBarcode)"
-          class="p-6 text-center text-sm text-neutral-500 dark:text-neutral-400"
+          class="p-6 text-center text-sm text-muted"
         >
-          No food items found matching your criteria.
+          {{ t('search_empty') }}
         </div>
 
         <!-- Portion Size Calculator -->
@@ -155,18 +151,18 @@
         >
           <div class="flex items-center justify-between">
             <h4
-              class="text-sm font-bold uppercase tracking-wide text-primary-700 dark:text-primary-300 flex items-center gap-1.5"
+              class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-1.5"
             >
               <UIcon name="i-heroicons-calculator" class="w-4 h-4" />
-              Portion Calculator
+              {{ t('portion_calculator') }}
             </h4>
-            <span class="text-xs font-medium text-neutral-500">
+            <span class="text-xs font-medium text-muted">
               {{ selectedItem.name }}
             </span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <UFormField label="Portion Size (g)">
+            <UFormField :label="t('portion_size')">
               <UInput v-model.number="portionGrams" type="number" min="1" step="5" class="w-full" />
             </UFormField>
 
@@ -182,7 +178,7 @@
                   }
                 "
               >
-                1 Serving ({{ selectedItem.serving_size_g }}g)
+                {{ t('one_serving', { grams: selectedItem.serving_size_g }) }}
               </UButton>
               <UButton
                 size="xs"
@@ -203,27 +199,35 @@
           <div
             class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary-200/60 dark:border-primary-800/60"
           >
-            <div class="p-2 rounded bg-neutral-100 dark:bg-neutral-800/80">
-              <div class="text-[10px] text-neutral-500 uppercase font-semibold">Calories</div>
-              <div class="text-base font-black text-amber-600 dark:text-amber-400">
+            <div class="p-2 rounded bg-elevated/80">
+              <div class="text-xs text-muted font-medium">
+                {{ t('history_table_calories') }}
+              </div>
+              <div class="text-base font-semibold text-amber-600 dark:text-amber-400">
                 {{ calculatedPortion.calories }}
               </div>
             </div>
-            <div class="p-2 rounded bg-neutral-100 dark:bg-neutral-800/80">
-              <div class="text-[10px] text-neutral-500 uppercase font-semibold">Carbs</div>
-              <div class="text-base font-black text-blue-600 dark:text-blue-400">
+            <div class="p-2 rounded bg-elevated/80">
+              <div class="text-xs text-muted font-medium">
+                {{ t('history_table_carbs') }}
+              </div>
+              <div class="text-base font-semibold text-blue-600 dark:text-blue-400">
                 {{ calculatedPortion.carbs_g }}g
               </div>
             </div>
-            <div class="p-2 rounded bg-neutral-100 dark:bg-neutral-800/80">
-              <div class="text-[10px] text-neutral-500 uppercase font-semibold">Protein</div>
-              <div class="text-base font-black text-emerald-600 dark:text-emerald-400">
+            <div class="p-2 rounded bg-elevated/80">
+              <div class="text-xs text-muted font-medium">
+                {{ t('history_table_protein') }}
+              </div>
+              <div class="text-base font-semibold text-emerald-600 dark:text-emerald-400">
                 {{ calculatedPortion.protein_g }}g
               </div>
             </div>
-            <div class="p-2 rounded bg-neutral-100 dark:bg-neutral-800/80">
-              <div class="text-[10px] text-neutral-500 uppercase font-semibold">Fat</div>
-              <div class="text-base font-black text-rose-600 dark:text-rose-400">
+            <div class="p-2 rounded bg-elevated/80">
+              <div class="text-xs text-muted font-medium">
+                {{ t('history_table_fat') }}
+              </div>
+              <div class="text-base font-semibold text-rose-600 dark:text-rose-400">
                 {{ calculatedPortion.fat_g }}g
               </div>
             </div>
@@ -243,7 +247,7 @@
             }
           "
         >
-          Cancel
+          {{ $t({ key: 'library_cancel', ns: 'common' }) }}
         </UButton>
         <UButton
           color="primary"
@@ -251,7 +255,7 @@
           :disabled="!selectedItem"
           @click="confirmSelection"
         >
-          Use Food Item
+          {{ t('use_food_item') }}
         </UButton>
       </div>
     </template>
@@ -259,7 +263,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { ref, computed, watch } from 'vue'
+
+  const { t } = useTranslate('nutrition')
 
   export interface FoodItemPayload {
     name: string
@@ -324,7 +331,7 @@
       } catch (err: any) {
         if (requestId !== latestRequest) return
         console.error('Failed to search food database:', err)
-        errorMessage.value = err.data?.message || 'Error searching food database'
+        errorMessage.value = err.data?.message || t.value('search_error')
         items.value = []
         selectedItem.value = null
       } finally {
@@ -352,13 +359,14 @@
       } else {
         items.value = []
         selectedItem.value = null
-        errorMessage.value = `No item found for barcode ${barcodeQuery.value}`
+        errorMessage.value = t.value('barcode_no_item', { barcode: barcodeQuery.value })
       }
     } catch (err: any) {
       if (requestId !== latestRequest) return
       items.value = []
       selectedItem.value = null
-      errorMessage.value = err.data?.message || `Barcode ${barcodeQuery.value} not found.`
+      errorMessage.value =
+        err.data?.message || t.value('barcode_not_found', { barcode: barcodeQuery.value })
     } finally {
       if (requestId === latestRequest) loading.value = false
     }

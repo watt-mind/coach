@@ -1,9 +1,12 @@
 import { prisma } from './db'
+import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from './intervals-sync'
 import { isIntervalsEventId } from './intervals'
+import { buildStructureClearFields } from './planned-workout-structure-sync'
+import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { validateRecommendationAcceptanceTarget } from './recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
@@ -87,6 +90,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let updatedWorkout
 
   if (targetPlannedWorkoutId) {
+    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
@@ -97,7 +101,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         description: newDescription,
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
-        syncError: null
+        syncError: null,
+        ...(type === 'Rest' ? buildStructureClearFields() : {})
       }
     })
   } else {
@@ -106,6 +111,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         userId,
         externalId: `recommendation-${recommendationId}`,
         date: recommendation.date,
+        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
         title,
         description: newDescription,
         type,

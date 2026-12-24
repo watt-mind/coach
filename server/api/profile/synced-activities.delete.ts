@@ -1,4 +1,5 @@
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { Prisma } from '@prisma/client'
 
@@ -44,6 +45,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const userId = (session.user as any).id
 
@@ -59,9 +61,24 @@ export default defineEventHandler(async (event) => {
 
   // 3. Delete Workouts
   // This will cascade delete: exercises, sets, streams, report-workout links, plan-adherence, etc.
-  const workoutsDelete = await prisma.workout.deleteMany({
-    where: { userId }
-  })
+  const workoutsDelete = await prisma.$transaction(
+    async (tx) => {
+      const linked = await tx.workout.findMany({
+        where: { userId, plannedWorkoutId: { not: null } },
+        select: { plannedWorkoutId: true },
+        distinct: ['plannedWorkoutId']
+      })
+      const deleted = await tx.workout.deleteMany({ where: { userId } })
+      // No activity is left, so none of these plans can still be completed.
+      await tx.plannedWorkout.updateMany({
+        where: { userId, id: { in: linked.map((workout) => workout.plannedWorkoutId!) } },
+        data: { completed: false, completionStatus: 'PENDING' }
+      })
+      return deleted
+    },
+    // An athlete can have years of activities.
+    { timeout: 60_000 }
+  )
 
   // 4. Update User Profile Scores (Reset)
   await prisma.user.update({

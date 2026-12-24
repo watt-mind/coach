@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
       include: {
         goals: {
           orderBy: { createdAt: 'desc' },
-          include: { events: true }
+          include: { events: { where: { userId: userAuth.id } } }
         }
       }
     })

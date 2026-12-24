@@ -2,14 +2,14 @@
   "badge": "Transparente Intelligenz",
   "badge_link": "Architektur ansehen",
   "card_fitness": "FITNESS-SCORE",
-  "card_insight": "Täglicher Einblick",
+  "card_insight": "Tägliche Erkenntnis",
   "card_live": "Live",
-  "card_recovery": "WIEDERHERSTELLUNG",
+  "card_recovery": "ERHOLUNG",
   "cta_primary": "Sichere dir deinen digitalen Zwilling (kostenlos)",
   "cta_secondary": "So funktioniert es",
-  "description": "Der KI-Ausdauertrainer, der Training, Erholung und Verpflegung jeden Tag anpasst. Wir verwandeln deine Workouts und Ernährungsprotokolle in klare Leistungsentscheidungen.",
-  "headline_1": "Entfesseln Sie Ihr wahres Potenzial.",
-  "headline_2": "Hör auf zu raten. Fang an zu gewinnen.",
-  "hero_title": "Smarter trainieren",
-  "tagline": "Training nach Watt. Ernährung nach Physiologie."
+  "description": "Der KI-Ausdauercoach, der Training, Erholung und Verpflegung jeden Tag anpasst. Kostenlos starten – mit 14 Tagen Vollzugriff zum Testen.",
+  "headline_1": "Trainiere nach Watt. Verpflege dich nach deiner Physiologie.",
+  "preview_aria": "Produktvorschau mit Live-Coaching-Erkenntnis, Fitness und Erholung",
+  "preview_insight": "Erholung ist niedrig (34 %). Intervalle werden auf Zone 2 umgestellt ...",
+  "preview_recovery_low": "Niedrig"
 }

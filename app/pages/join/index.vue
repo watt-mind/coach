@@ -21,18 +21,6 @@
               {{ joinTagline }}
             </p>
           </div>
-
-          <div class="mt-10 border-t border-white/8 pt-8">
-            <blockquote class="text-sm font-medium leading-relaxed text-gray-300">
-              “Precision endurance coaching backed by live biometric load & readiness analytics.”
-            </blockquote>
-            <div class="mt-4 flex items-center gap-3">
-              <span class="h-2 w-2 rounded-full bg-primary-400" />
-              <span class="text-xs font-bold uppercase tracking-widest text-gray-400"
-                >Adaptive Intelligence</span
-              >
-            </div>
-          </div>
         </aside>
 
         <div class="flex flex-col justify-center p-8 sm:p-12 lg:col-span-7 lg:p-16">
@@ -103,6 +91,7 @@
               </UButton>
 
               <UButton
+                v-if="intervalsOauthEnabled"
                 block
                 size="xl"
                 color="neutral"
@@ -147,8 +136,7 @@
               {{ joinAnd }}
               <NuxtLink to="/privacy" class="underline underline-offset-2 hover:text-white">{{
                 joinPrivacy
-              }}</NuxtLink
-              >.
+              }}</NuxtLink>.
             </p>
           </div>
         </div>
@@ -163,10 +151,7 @@
 
   const { t } = useTranslate('auth')
 
-  // Tolgee resolves these keys from bundled static data in production, but in dev it
-  // replaces the namespace with whatever the Tolgee platform returns. Any key that has
-  // not been pushed to the platform yet would then render as its raw key, so every
-  // lookup on this public page carries its English source string as a fallback.
+  // This public page carries its English text as a fallback for keys without a message.
   const translateOrFallback = (key: string, fallback: string, invalidValues: string[] = []) =>
     computed(() => {
       const translated = t.value(key)
@@ -179,11 +164,13 @@
   const { trackSignupStarted, trackSignupFailed } = useAnalytics()
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
+  const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   const acquisitionContext = computed(() => buildAcquisitionContext(route.query, 'join'))
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     middleware: ['guest'],
     auth: false
   })

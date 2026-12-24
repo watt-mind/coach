@@ -12,9 +12,7 @@
       <!-- Header -->
       <div class="flex justify-between items-start gap-2">
         <div>
-          <h4
-            class="text-sm font-black uppercase tracking-tight text-gray-900 dark:text-white leading-tight"
-          >
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ option.title }}
           </h4>
           <NutritionExcludedFoodWarning v-if="option.namesExcludedFood" class="mt-1" />
@@ -22,44 +20,48 @@
             <UBadge color="neutral" variant="subtle" size="xs">
               {{ option.absorptionType }}
             </UBadge>
-            <span class="text-[10px] text-gray-500 flex items-center gap-1">
+            <span class="text-2xs text-muted flex items-center gap-1">
               <UIcon name="i-lucide-clock" class="size-3" />
-              {{ option.prepMinutes }}m prep
+              {{ t('prep_minutes', { minutes: option.prepMinutes }) }}
             </span>
           </div>
         </div>
         <div class="text-right">
-          <span class="text-lg font-black text-primary-600 dark:text-primary-400">
+          <span class="text-lg font-semibold text-primary-600 dark:text-primary-400">
             {{ option.totals.carbs }}g
           </span>
-          <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Carbs</p>
+          <p class="text-xs text-muted font-medium">
+            {{ t('history_table_carbs') }}
+          </p>
         </div>
       </div>
 
       <!-- Macros -->
-      <div class="grid grid-cols-3 gap-2 py-2 border-y border-gray-100 dark:border-gray-800">
+      <div class="grid grid-cols-3 gap-2 py-2 border-y border-default">
         <div class="text-center">
-          <p class="text-[10px] text-gray-400 font-bold uppercase">Pro</p>
-          <p class="text-xs font-bold">{{ option.totals.protein }}g</p>
+          <p class="text-xs text-muted font-medium">{{ t('macro_pro') }}</p>
+          <p class="text-xs font-semibold">{{ option.totals.protein }}g</p>
         </div>
-        <div class="text-center border-x border-gray-100 dark:border-gray-800">
-          <p class="text-[10px] text-gray-400 font-bold uppercase">Fat</p>
-          <p class="text-xs font-bold">{{ option.totals.fat }}g</p>
+        <div class="text-center border-x border-default">
+          <p class="text-xs text-muted font-medium">{{ t('history_table_fat') }}</p>
+          <p class="text-xs font-semibold">{{ option.totals.fat }}g</p>
         </div>
         <div class="text-center">
-          <p class="text-[10px] text-gray-400 font-bold uppercase">Kcal</p>
-          <p class="text-xs font-bold">{{ option.totals.kcal }}</p>
+          <p class="text-xs text-muted font-medium">Kcal</p>
+          <p class="text-xs font-semibold">{{ option.totals.kcal }}</p>
         </div>
       </div>
 
       <!-- Ingredients -->
       <div class="space-y-1">
-        <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Ingredients</p>
+        <p class="text-xs font-medium text-muted">
+          {{ t('ingredients_heading') }}
+        </p>
         <div class="flex flex-wrap gap-1.5">
           <span
             v-for="ing in option.ingredients"
             :key="ing.item"
-            class="text-[11px] px-2 py-0.5 bg-gray-100 dark:bg-gray-800 rounded-full text-gray-700 dark:text-gray-300"
+            class="text-2xs px-2 py-0.5 bg-elevated rounded-full text-default"
           >
             {{ ing.quantity }}{{ ing.unit }} {{ ing.item }}
           </span>
@@ -73,13 +75,14 @@
           class="p-2 bg-amber-50 dark:bg-amber-950/20 rounded border border-amber-100 dark:border-amber-900/50 flex items-start gap-2"
         >
           <UIcon name="i-lucide-alert-triangle" class="size-3.5 text-amber-500 mt-0.5 shrink-0" />
-          <p class="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
-            <strong>Target exceeds limit:</strong> This meal is capped at
-            {{ option.totals.carbs }}g. Remaining {{ option.postWorkoutDebtCarbs }}g will be shifted
-            to your post-workout window.
+          <p class="text-2xs text-amber-700 dark:text-amber-400 leading-tight">
+            <strong>{{ t('target_exceeds') }}</strong>
+            {{
+              t('target_capped', { carbs: option.totals.carbs, debt: option.postWorkoutDebtCarbs })
+            }}
           </p>
         </div>
-        <p v-else-if="option.reasoning" class="text-[10px] text-gray-500 italic leading-relaxed">
+        <p v-else-if="option.reasoning" class="text-2xs text-muted leading-relaxed">
           {{ option.reasoning }}
         </p>
       </div>
@@ -96,6 +99,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   defineProps<{
     option: any
     selected?: boolean

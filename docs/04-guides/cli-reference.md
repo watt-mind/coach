@@ -80,7 +80,7 @@ Audit and reconcile Stripe subscription state.
 
 > **Warning:** Do not use `debug subscription set ... ACTIVE` for complimentary or lifetime access — Stripe webhooks and sync will overwrite it. Use `users contributor add` or the admin user page instead.
 
-#### 3. Trigger.dev (`trigger`)
+#### 3. Background jobs (`trigger`)
 
 Monitor and manually trigger background tasks.
 
@@ -97,6 +97,8 @@ A large collection of specialized scripts for fixing data issues, migrating sche
 - `planned-workouts`, `workouts`: Fix or update workout records.
 - `intervals-parsing`, `max-watts`: Fix specific data parsing errors.
 - `profile`, `wellness-oura`, `plan-indices`: Sync or fix user profile/wellness/plan data.
+- `hidden-duplicates [--user <email_or_id>] [--batch-size <n>] [--apply] [--prod]`: Show workouts again that are hidden as duplicates without a visible copy. Lists the changes unless `--apply` is given; read `--help` before running it on production.
+- `missing-loads [--user <email_or_id>] [--apply] [--prod]`: Calculate the training load of Garmin and Polar workouts that have none, then recalculate fitness and fatigue. Only counts them unless `--apply` is given.
 - `chat-rooms`: Maintain or migrate chat room data.
 
 #### 5. Nutrition & Metabolism (`nutrition`)
@@ -114,7 +116,7 @@ Deep debugging and analysis of nutrition data and metabolic calculations.
 - `debug ping`: Test external URL connectivity.
 - `debug workout-facts --id <uuid> [--json] [--prod]`: Compute the shared workout analysis facts payload used for workout-detail debugging.
 - `check env`: Validates the local `.env` setup.
-- `monitor [--prod]`: Checks the `/api/health` and Trigger.dev status endpoints.
+- `monitor [--prod]`: Checks the `/api/health` and background job status endpoints.
 
 #### 7. Integrations (`oura`, `polar`, `oauth`, `garmin`)
 
@@ -128,29 +130,12 @@ Deep debugging and analysis of nutrition data and metabolic calculations.
 
 #### 8. Translations (`translations`)
 
-Manage i18n keys and namespaces across the Tolgee platform. Requires `TOLGEE_API_URL` and `TOLGEE_API_KEY` in `.env`.
+Check the translation files in `app/i18n/`. They are the only source of translations; no account or key is needed.
 
-- `sync-all [--dry-run]`: **One-command workflow** — pushes all English namespace values (creating any missing keys automatically), checks every JSON file is registered in `tolgee.ts` staticData, then pulls all translations. Use this for any routine sync after adding or changing keys.
-- `check [--patterns <globs>]`: Two-part check — (1) verifies all `useTranslate('ns')` namespaces are registered in `app/plugins/tolgee.ts` staticData; (2) runs `tolgee extract check` for extraction warnings.
-- `list-missing [--patterns <globs>] [--namespace <ns>]`: Compares keys found in code against the Tolgee platform and lists any that are missing. Groups output by namespace.
-- `status`: Shows a per-language coverage table — which namespaces have JSON files and which are missing.
-- `push-values --namespace <ns> [--dry-run]`: Reads `app/i18n/en/<ns>.json` and pushes every key's English value to the platform. Auto-creates keys that don't exist yet. Use for a single namespace.
-- `sync [--patterns <globs>] [--dry-run]`: Runs `tolgee sync` to create key stubs on the platform with the correct namespace (reads namespace from `useTranslate()` in code). Safer than `pnpm i18n:push` for new namespaces.
-- `untranslated [--lang <codes>] [--namespace <ns>]`: Lists all keys that are missing translations on the platform. Groups output by language then namespace. `--lang` accepts comma-separated codes (e.g. `de,fr`); defaults to all non-English languages.
-
-**Routine sync (after adding or changing any keys):**
-
-```bash
-cw:cli translations sync-all
-```
-
-**Typical workflow for a new page:**
-
-```bash
-# 1. Create app/i18n/en/<ns>.json, add useTranslate('<ns>') to the component
-# 2. Register the namespace in app/plugins/tolgee.ts staticData
-cw:cli translations sync-all      # push all English values, check registration, pull
-```
+- `check`: Verifies that all `useTranslate('ns')` namespaces are registered in `app/plugins/tolgee.ts`.
+- `list-missing [--glob <pattern>] [--namespace <ns>]`: Lists keys used in code that are missing from `app/i18n/en/`.
+- `untranslated [--lang <codes>] [--namespace <ns>]`: Lists English keys that other languages have no text for. `--lang` accepts comma-separated codes (e.g. `de,fr`).
+- `status`: Shows which namespaces have JSON files in each language.
 
 ---
 
@@ -203,4 +188,4 @@ cli/
 1. **Always verify with `--help`**: Commands evolve quickly.
 2. **Use `--prod` with caution**: Most commands that can modify data will default to development unless `--prod` is passed.
 3. **Piping**: CLI output is designed to be greppable.
-4. **Maintenance**: **IMPORTANT**: Maintain this document whenever updating the CLI or discovering issues/new commands. It is referenced in `GEMINI.md` and `RULES.md`.
+4. **Maintenance**: **IMPORTANT**: Maintain this document whenever updating the CLI or discovering issues/new commands. It is referenced in `RULES.md`.

@@ -10,7 +10,6 @@
     <LandingDeepDiveArchitecture class="py-20 sm:py-24" />
     <LandingFeatureBento class="py-16 sm:py-24" />
     <LandingFeatureGoals class="py-20 sm:py-28" />
-    <LandingCommunity class="py-16 sm:py-20" />
     <LandingPricing class="py-20 sm:py-24" />
 
     <!-- Closing band — left-biased, not another centered SaaS CTA -->
@@ -32,9 +31,6 @@
           <UButton size="xl" to="/join" color="primary" class="whitespace-nowrap">{{
             t('cta.primary')
           }}</UButton>
-          <UButton size="xl" to="/stories" color="neutral" variant="ghost" class="whitespace-nowrap"
-            >{{ t('cta.secondary') }} <span aria-hidden="true">→</span></UButton
-          >
         </div>
       </div>
     </section>
@@ -49,6 +45,7 @@
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     auth: false
   })
 

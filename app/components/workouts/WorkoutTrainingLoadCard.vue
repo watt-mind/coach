@@ -7,21 +7,22 @@
   >
     <template #header>
       <div class="flex items-start justify-between gap-3">
-        <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-          Training Load (30d)
+        <h3 class="text-base font-semibold text-highlighted">
+          {{ t('card_training_load_30d') }}
         </h3>
         <div class="flex items-center gap-2">
           <div
-            class="rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-[10px] font-bold text-gray-600 dark:text-gray-300"
+            class="rounded border border-default px-2 py-1 text-2xs font-semibold whitespace-nowrap text-toned"
           >
-            {{ stats.current }} load
+            {{ t('card_load_value', { value: stats.current }) }}
           </div>
           <div
-            class="rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-[10px] font-bold text-gray-600 dark:text-gray-300"
+            class="rounded border border-default px-2 py-1 text-2xs font-semibold whitespace-nowrap text-toned"
           >
             {{ stats.deltaLabel }}
           </div>
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"
@@ -54,8 +55,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { Bar, Line } from 'vue-chartjs'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     loading: boolean

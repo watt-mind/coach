@@ -1,5 +1,6 @@
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
-import { randomBytes } from 'node:crypto'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const config = useRuntimeConfig()
   const clientId = process.env.ULTRAHUMAN_CLIENT_ID
@@ -31,13 +33,8 @@ export default defineEventHandler(async (event) => {
     throw new Error('Ultrahuman Client ID not configured')
   }
 
-  // Generate a random state for CSRF protection
-  const state = randomBytes(16).toString('hex')
-  setCookie(event, 'ultrahuman_oauth_state', state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 600 // 10 minutes
-  })
+  // The callback only connects the account that started here
+  const state = startOAuthConnection(event, 'ultrahuman', session.user.id)
 
   const scopes = ['ring_data', 'cgm_data', 'profile']
 

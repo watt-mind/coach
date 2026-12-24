@@ -194,7 +194,7 @@ gantt
 
 ## 5. Standard Practices for E2E Spec Development
 
-When creating or modifying E2E spec files, strictly follow the principles in [docs/04-guides/e2e-testing.md](file:///Users/hdkiller/Develop/coach-wattz/docs/04-guides/e2e-testing.md):
+When creating or modifying E2E spec files, strictly follow the principles in [docs/04-guides/e2e-testing.md](./e2e-testing.md):
 
 1. **Page Object Model**: Put all element locators and page interactions in `e2e/pages/`.
 2. **Auth Fixtures**: Use `authedPage` or `adminPage` from `e2e/fixtures/test-fixtures.ts`.

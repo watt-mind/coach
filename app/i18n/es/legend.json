@@ -1,10 +1,10 @@
 {
-  "completed": "Terminado",
-  "fuel_states": "Estados de combustible",
-  "goal": "Meta",
+  "completed": "Completado",
+  "fuel_states": "Estados de energía",
+  "goal": "Objetivo",
   "missed": "Omitido",
   "personal_best": "Mejor marca personal",
   "plan": "Plan",
   "proposed": "Propuesto",
-  "threshold": "Límite"
+  "threshold": "Umbral"
 }

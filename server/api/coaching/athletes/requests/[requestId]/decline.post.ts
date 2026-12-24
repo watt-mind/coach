@@ -1,8 +1,10 @@
 import { requireAuth } from '../../../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
 import { createUserNotification } from '../../../../../utils/notifications'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  rejectWhileActingAsAthlete(event.context.session)
   const requestId = getRouterParam(event, 'requestId')
 
   if (!requestId) {
@@ -25,8 +27,12 @@ export default defineEventHandler(async (event) => {
 
     return request
   } catch (error: any) {
+    const statusCodes: Record<string, number> = {
+      'Request not found': 404,
+      'Request already reviewed': 409
+    }
     throw createError({
-      statusCode: error?.message === 'Request not found' ? 404 : 400,
+      statusCode: statusCodes[error?.message] ?? 400,
       message: error?.message || 'Could not decline coaching request.'
     })
   }

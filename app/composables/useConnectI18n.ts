@@ -4,10 +4,11 @@ import { resolveTranslation } from './resolveTranslation'
 export function useConnectI18n(provider: string) {
   const { t } = useTranslate('integrations')
 
-  const tr = (key: string, fallback: string) =>
-    resolveTranslation(t.value, 'useConnectI18n', key, fallback)
+  const tr = (key: string, fallback: string, params?: Record<string, string>) =>
+    resolveTranslation(t.value, 'useConnectI18n', key, fallback, params)
 
-  const p = (suffix: string, fallback: string) => tr(`connect_${provider}_${suffix}`, fallback)
+  const p = (suffix: string, fallback: string, params?: Record<string, string>) =>
+    tr(`connect_${provider}_${suffix}`, fallback, params)
 
   return {
     tr,

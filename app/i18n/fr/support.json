@@ -11,6 +11,7 @@
   },
   "form": {
     "email": "E-mail",
+    "email_placeholder": "votre@email.com",
     "message": "Message",
     "message_placeholder": "Décrivez votre problème ou votre avis...",
     "name": "Nom",
@@ -23,15 +24,18 @@
   },
   "github": {
     "btn": "Ouvrir un ticket",
-    "desc": "Vous avez trouvé un bug ou vous avez une suggestion ? Ouvrez une issue sur notre dépôt GitHub pour suivre sa progression et contribuer.",
+    "desc": "Vous avez trouvé un bug ou vous avez une suggestion ? Ouvrez un ticket sur notre dépôt GitHub pour suivre sa progression et contribuer.",
     "title": "Tickets GitHub"
   },
   "subtitle": "Nous sommes là pour vous aider. Choisissez le canal qui vous convient le mieux.",
   "title": "Support",
+  "meta_title": "Assistance | Coach Watts",
+  "meta_description": "Obtenez de l'aide sur Coach Watts. Rejoignez notre communauté Discord ou contactez notre équipe d'assistance.",
   "toast": {
     "error": "Échec de l'envoi du message",
     "missing_content": "Le sujet et le message sont obligatoires",
     "missing_fields": "Le nom et l'e-mail sont requis",
-    "success": "Message envoyé avec succès !"
+    "success": "Message envoyé avec succès !",
+    "unknown_error": "Erreur inconnue"
   }
 }

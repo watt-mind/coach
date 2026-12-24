@@ -1,4 +1,6 @@
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -21,6 +23,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const config = useRuntimeConfig()
   const clientId = process.env.WITHINGS_CLIENT_ID
@@ -33,16 +36,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Generate a random state for CSRF protection
-  const state = Math.random().toString(36).substring(2, 15)
-
-  // Store state in a cookie (httpOnly, secure)
-  setCookie(event, 'withings_oauth_state', state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 10, // 10 minutes
-    path: '/'
-  })
+  // The callback only connects the account that started here
+  const state = startOAuthConnection(event, 'withings', session.user.id)
 
   // Scopes: user.metrics for weight/body comp, user.activity for workouts
   const scope = 'user.metrics,user.activity'

@@ -1,6 +1,6 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { createGoogle } from '@ai-sdk/google'
+import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-provider'
 import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
@@ -73,18 +73,38 @@ export const summarizeChatTask = task({
       )
     }
 
-    if (messages.length === 0) {
+    const formatConversation = (list: typeof messages) =>
+      list
+        .map((m) => `${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`)
+        .join('\n\n')
+
+    let hasEnoughContextForRename =
+      messages.length >= TITLE_MIN_MESSAGES || estimatedNewTokens >= TITLE_MIN_TOKENS
+    let titleContext = formatConversation(messages)
+
+    // A requested rename must run on what was already summarized too, not only on what is new.
+    if (forceRename && !hasEnoughContextForRename) {
+      const recent = await prisma.chatMessage.findMany({
+        where: { roomId },
+        orderBy: { createdAt: 'desc' },
+        take: 50
+      })
+      titleContext = [
+        metadata.historySummary ? `Summary so far: ${metadata.historySummary}` : '',
+        formatConversation(recent.reverse())
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+      hasEnoughContextForRename = Boolean(titleContext)
+    }
+
+    if (messages.length === 0 && !(forceRename && hasEnoughContextForRename)) {
       logger.info(`No new messages to process in room ${roomId}`)
       return { success: true, reason: 'up_to_date' }
     }
 
     // 2. Format messages for the AI
-    const conversationText = messages
-      .map((m) => {
-        const role = m.senderId === 'ai_agent' ? 'Assistant' : 'User'
-        return `${role}: ${m.content}`
-      })
-      .join('\n\n')
+    const conversationText = formatConversation(messages)
 
     const extractionMessages = messages
       .map((message) => ({
@@ -94,9 +114,7 @@ export const summarizeChatTask = task({
       .filter((message) => message.content.length > 0)
 
     // 3. Call AI to summarize and potentially rename
-    const google = createGoogle({
-      apiKey: process.env.GEMINI_API_KEY
-    })
+    const google = createGeminiProvider()
 
     const existingSummary = metadata.historySummary || ''
     let summary = existingSummary
@@ -114,7 +132,11 @@ export const summarizeChatTask = task({
 
     if (shouldSummarizeInitially || shouldSummarizeIncrementally) {
       logger.info(`Generating summary for ${messages.length} messages`)
-      const { text: newSummary, usage: summaryUsage } = await generateText({
+      const {
+        text: newSummary,
+        usage: summaryUsage,
+        finishReason
+      } = await generateText({
         model: google('gemini-flash-lite-latest'),
         instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
@@ -123,6 +145,8 @@ export const summarizeChatTask = task({
         prompt: `NEW MESSAGES IN CONVERSATION:\n${conversationText}`
       })
 
+      // An empty answer must not replace the stored summary or mark the messages as covered.
+      assertGeminiText(newSummary, finishReason)
       summary = newSummary
       summarizedNewMessages = true
 
@@ -151,15 +175,13 @@ export const summarizeChatTask = task({
     }
 
     let newTitle = null
-    const hasEnoughContextForRename =
-      messages.length >= TITLE_MIN_MESSAGES || estimatedNewTokens >= TITLE_MIN_TOKENS
     if (shouldRename && hasEnoughContextForRename) {
       logger.info(`Generating title for room ${roomId}`)
       const { text: title, usage: titleUsage } = await generateText({
         model: google('gemini-flash-lite-latest'),
         instructions:
           'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
-        prompt: conversationText
+        prompt: titleContext
       })
       newTitle = title.trim().replace(/^"|"$/g, '')
 
@@ -187,22 +209,33 @@ export const summarizeChatTask = task({
       })
     }
 
-    const existingMemories = await userMemoryService.listMemories({ userId })
-    const memoryExtraction = await extractMemoryCandidatesFromConversation({
-      userId,
-      roomId,
-      messages: extractionMessages,
-      existingMemories: existingMemories.map((memory) => ({
-        scope: memory.scope,
-        content: memory.content
-      })),
-      operation: 'summarize-chat-memory',
-      entityType: 'ChatRoom',
-      entityId: roomId
-    })
+    // Memories only come from new messages
+    let memoryCandidates: Awaited<
+      ReturnType<typeof extractMemoryCandidatesFromConversation>
+    >['candidates'] = []
+    if (messages.length > 0) {
+      const existingMemories = await userMemoryService.listMemories({ userId })
+      const memoryExtraction = await extractMemoryCandidatesFromConversation({
+        userId,
+        roomId,
+        messages: extractionMessages,
+        existingMemories: existingMemories.map((memory) => ({
+          id: memory.id,
+          scope: memory.scope,
+          content: memory.content
+        })),
+        operation: 'summarize-chat-memory',
+        entityType: 'ChatRoom',
+        entityId: roomId
+      })
+      memoryCandidates = memoryExtraction.candidates
+    }
 
-    // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile
+    // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile. The memories
+    // are saved with them: once the cursor has moved, these messages are not read again.
     const written = await prisma.$transaction(async (tx) => {
+      // Before the room lock: saving a room memory locks in this order too.
+      if (memoryCandidates.length > 0) await userMemoryService.lockUserMemories(tx, userId)
       await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${roomId} FOR UPDATE`
 
       const room = await tx.chatRoom.findUnique({
@@ -252,19 +285,19 @@ export const summarizeChatTask = task({
           name: newTitle || undefined
         }
       })
+      if (memoryCandidates.length > 0) {
+        await userMemoryService.saveMemoryCandidates({
+          userId,
+          candidates: memoryCandidates,
+          tx
+        })
+      }
       return true
     })
 
     if (!written) {
       logger.info(`Conversation in room ${roomId} changed during summarization, discarding result`)
       return { success: false, reason: 'conversation_changed' }
-    }
-
-    if (memoryExtraction.candidates.length > 0) {
-      await userMemoryService.saveMemoryCandidates({
-        userId,
-        candidates: memoryExtraction.candidates
-      })
     }
 
     logger.info(`Successfully processed room ${roomId}`)

@@ -54,6 +54,44 @@ describe('workout analysis enqueue', () => {
     expect(result).toEqual({ queued: true, status: 'PENDING', runId: 'run-1' })
   })
 
+  describe('an unfinished analysis', () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000)
+    const enqueue = (currentStatus: string, updatedAt: Date) =>
+      enqueueWorkoutAnalysis({
+        workoutId: 'workout-1',
+        userId: 'user-1',
+        currentStatus,
+        updatedAt,
+        source: 'MANUAL'
+      })
+
+    it.each([
+      ['PROCESSING', 14],
+      ['PENDING', 4]
+    ])('is left alone while %s for %i minutes', async (status, minutes) => {
+      await expect(enqueue(status, minutesAgo(minutes))).resolves.toEqual({
+        queued: false,
+        status
+      })
+      expect(prisma.workout.updateMany).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['PROCESSING', 16],
+      ['PENDING', 6]
+    ])('is started again once %s for %i minutes', async (status, minutes) => {
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-2' })
+      const updatedAt = minutesAgo(minutes)
+
+      await expect(enqueue(status, updatedAt)).resolves.toMatchObject({ queued: true })
+      expect(prisma.workout.updateMany).toHaveBeenCalledWith({
+        where: { id: 'workout-1', userId: 'user-1', aiAnalysisStatus: status, updatedAt },
+        data: { aiAnalysisStatus: 'PENDING' }
+      })
+    })
+  })
+
   it('does not enqueue when another caller already claimed the workout', async () => {
     vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 0 } as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue({ aiAnalysisStatus: 'PENDING' } as any)
@@ -92,6 +130,19 @@ describe('workout analysis enqueue', () => {
       },
       data: { aiAnalysisStatus: 'FAILED' }
     })
+  })
+
+  it('queues nothing after the AI permission was withdrawn', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: false
+    } as any)
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toEqual({
+      enabled: false,
+      queued: 0
+    })
+    expect(prisma.workout.findMany).not.toHaveBeenCalled()
   })
 
   it('runs independently for users with automatic analysis enabled', async () => {

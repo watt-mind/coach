@@ -5,7 +5,7 @@
     :class="
       isExhausted
         ? 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100'
-        : 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-300'
+        : 'border-default bg-muted/50 text-default'
     "
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -22,7 +22,7 @@
         {{ t('meter_upgrade_link') }}
       </button>
     </div>
-    <p v-if="nextTierLabel" class="mt-1 text-[11px] text-muted-foreground">
+    <p v-if="nextTierLabel" class="mt-1 text-2xs text-muted-foreground">
       {{ nextTierLabel }}
     </p>
   </div>
@@ -39,7 +39,8 @@
   }>()
 
   const { t } = useTranslate('quotas')
-  const { formatRelativeTime } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
+  const { formatQuotaWindow } = useQuotaWindow()
   const { quotaSummary, ensureQuotasLoaded, isQuotaExhausted, showQuotaPaywall } = useQuotaPaywall()
   const now = useNow({ interval: 30_000 })
 
@@ -83,14 +84,14 @@
     if (quota.value.window === 'calendar day') {
       return t.value('meter_resets_midnight')
     }
-    return t.value('meter_resets_at', { time: formatRelativeTime(quota.value.resetsAt) })
+    return t.value('meter_resets_at', { time: formatRelative(quota.value.resetsAt) })
   })
 
   const nextTierLabel = computed(() => {
     if (!quota.value?.nextTierLimit || !quota.value.nextTier) return ''
     const windowLabel =
       quota.value.window === 'calendar day' ? 'day' : quota.value.window.replace('calendar ', '')
-    const params = { limit: quota.value.nextTierLimit, window: windowLabel }
+    const params = { limit: quota.value.nextTierLimit, window: formatQuotaWindow(windowLabel) }
     return quota.value.nextTier === 'SUPPORTER'
       ? t.value('meter_next_tier_supporter', params)
       : t.value('meter_next_tier_pro', params)
@@ -99,8 +100,6 @@
   async function openUpgrade() {
     await showQuotaPaywall({
       operation: props.operation as any,
-      title: 'Usage Quota Reached',
-      featureTitle: props.operation.replace(/_/g, ' '),
       reason: 'proactive_quota_meter',
       quota: quota.value
     })

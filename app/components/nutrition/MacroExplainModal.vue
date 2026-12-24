@@ -5,8 +5,8 @@
       content: 'sm:max-w-md z-[9999]',
       overlay: 'z-[9998]'
     }"
-    title="Macro Analysis"
-    description="Explanation of macronutrients and their role in your metabolic strategy."
+    :title="t('macro_modal_title')"
+    :description="t('macro_modal_desc')"
   >
     <template #content>
       <div class="p-6 space-y-6">
@@ -14,28 +14,24 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon :name="macroInfo.icon" class="w-6 h-6" :class="macroInfo.iconColor" />
-            <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              {{ label }} Analysis
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('state_analysis_title', { state: t(`history_table_${label.toLowerCase()}`) }) }}
             </h3>
           </div>
-          <div class="text-2xl font-black" :class="macroInfo.iconColor">
+          <div class="text-2xl font-bold" :class="macroInfo.iconColor">
             {{ Math.round(actual) }}{{ unit }}
           </div>
         </div>
 
         <!-- Target Summary -->
-        <div
-          class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
+        <div class="bg-muted/50 p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest"
-              >Total Daily Target</span
-            >
-            <span class="text-sm font-black text-gray-900 dark:text-white"
+            <span class="text-xs font-medium text-muted">{{ t('total_daily_target') }}</span>
+            <span class="text-sm font-semibold text-highlighted"
               >{{ Math.round(target) }}{{ unit }}</span
             >
           </div>
-          <div class="h-1.5 w-full bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden mt-2">
+          <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
               class="h-full bg-primary-500 rounded-full"
               :style="{ width: `${Math.min((actual / target) * 100, 100)}%` }"
@@ -45,39 +41,35 @@
 
         <!-- Logic Breakdown -->
         <div class="space-y-4">
-          <h4
-            class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1"
-          >
+          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
             <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
-            Calculation logic
+            {{ t('calc_logic') }}
           </h4>
 
           <div
             v-for="item in breakdown"
             :key="item.label"
-            class="flex items-start justify-between py-2 border-b border-gray-100 dark:border-gray-800 last:border-0"
+            class="flex items-start justify-between py-2 border-b border-default last:border-0"
           >
             <div class="space-y-0.5">
-              <div
-                class="text-sm font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1.5"
-              >
+              <div class="text-sm font-semibold text-default flex items-center gap-1.5">
                 <span>{{ item.label }}</span>
                 <UTooltip v-if="item.badgeLabel && item.badgeTooltip" :text="item.badgeTooltip">
                   <UBadge
                     size="xs"
                     variant="subtle"
                     :color="(item.badgeColor as any) || 'neutral'"
-                    class="font-black uppercase tracking-wide text-[9px] px-1.5 py-0.5 leading-none"
+                    class="font-semibold text-xs px-1.5 py-0.5 leading-none"
                   >
                     {{ item.badgeLabel }}
                   </UBadge>
                 </UTooltip>
               </div>
-              <div class="text-[10px] text-gray-400 font-medium leading-tight max-w-[220px]">
+              <div class="text-2xs text-muted font-medium leading-tight max-w-[220px]">
                 {{ item.description }}
               </div>
             </div>
-            <div class="text-sm font-black text-gray-900 dark:text-white whitespace-nowrap">
+            <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
               {{ item.value }}
             </div>
           </div>
@@ -88,12 +80,12 @@
           class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
         >
           <p
-            class="text-sm font-bold text-primary-700 dark:text-primary-300 flex items-center gap-2"
+            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
-            Coach Insight
+            {{ t('coach_insight') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed italic">
+          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
             {{ coachTip }}
           </p>
         </div>
@@ -102,14 +94,14 @@
           color="neutral"
           variant="soft"
           block
-          class="font-bold uppercase tracking-tight text-xs"
+          class="font-semibold text-xs"
           @click="
             () => {
               isOpen = false
             }
           "
         >
-          Close
+          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
         </UButton>
       </div>
     </template>
@@ -117,6 +109,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   const props = defineProps<{
     modelValue: boolean
     label: string
@@ -189,40 +184,39 @@
       const totalAllocation = sumWindowMacro('targetCarbs')
 
       items.push({
-        label: 'Metabolic Baseline',
-        description: `Based on your Fuel State ${props.fuelState} activity intensity.`,
+        label: t.value('item_metabolic_baseline'),
+        description: t.value('item_metabolic_baseline_desc', { state: props.fuelState }),
         value: `${base.toFixed(1)} g/kg`
       })
       items.push({
-        label: 'Sensitivity Factor',
-        description: 'Global multiplier applied to your carb ranges.',
+        label: t.value('item_sensitivity'),
+        description: t.value('item_sensitivity_desc'),
         value: `x${s.fuelingSensitivity || 1.0}`
       })
       if (s.targetAdjustmentPercent !== 0) {
         items.push({
-          label: 'Goal Adjustment',
-          description: `Scaled for your current profile goal (${s.goalProfile}).`,
+          label: t.value('item_goal_adjustment'),
+          description: t.value('item_goal_adjustment_desc', { goal: s.goalProfile }),
           value: `${s.targetAdjustmentPercent > 0 ? '+' : ''}${s.targetAdjustmentPercent}%`
         })
       }
 
       if (totalAllocation > 0) {
         items.push({
-          label: 'Workout Window Allocation',
-          description: 'Carbs assigned to pre/intra/post workout windows.',
+          label: t.value('item_window_alloc'),
+          description: t.value('item_window_alloc_carbs_desc'),
           value: `${Math.round(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
-            label: 'Daily Base Allocation',
-            description: 'Carbs reserved for non-workout baseline meals.',
+            label: t.value('item_daily_base_alloc'),
+            description: t.value('item_daily_base_alloc_desc'),
             value: `${Math.round(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
-            label: 'Unassigned Daily Balance',
-            description:
-              'No explicit baseline meal slots were saved for this day. This remaining carb budget can be distributed across regular meals.',
+            label: t.value('item_unassigned'),
+            description: t.value('item_unassigned_carbs_desc'),
             value: `${Math.round(fallbackBaseAllocation)} g`
           })
         }
@@ -230,22 +224,22 @@
 
       const finalGkg = target / weight
       items.push({
-        label: 'Final Target Intensity',
-        description: 'Resulting grams per kilogram after all multipliers.',
+        label: t.value('item_final_intensity'),
+        description: t.value('item_final_intensity_carbs_desc'),
         value: `${finalGkg.toFixed(2)} g/kg`
       })
       items.push({
-        label: 'Energy Contribution',
-        description: 'Calories provided by this carb target.',
+        label: t.value('item_energy'),
+        description: t.value('item_energy_carbs_desc'),
         value: `${Math.round(target * 4)} kcal`
       })
       items.push({
-        label: 'Progress Today',
-        description: 'Logged intake compared with your daily target.',
+        label: t.value('item_progress'),
+        description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? `${Math.round(actual - target)}g above target`
-            : `${Math.round(target - actual)}g remaining`
+            ? t.value('grams_above', { grams: Math.round(actual - target) })
+            : t.value('grams_remaining', { grams: Math.round(target - actual) })
       })
     } else if (props.label === 'Protein') {
       const workoutAllocation = sumWindowMacro('targetProtein', [
@@ -260,53 +254,52 @@
       const finalGkg = target / safeWeight
 
       items.push({
-        label: 'Muscle Maintenance',
-        description: 'Standard recommendation for endurance athletes to support repair.',
+        label: t.value('item_muscle'),
+        description: t.value('item_muscle_desc'),
         value: `${s.baseProteinPerKg || 1.6} g/kg`
       })
       items.push({
-        label: 'Athlete Weight',
-        description: 'Your current weight used for scale-based calculation.',
+        label: t.value('item_weight'),
+        description: t.value('item_weight_desc'),
         value: `${w.toFixed(1)} kg`
       })
       if (totalAllocation > 0) {
         items.push({
-          label: 'Workout Recovery Allocation',
-          description: 'Protein specifically distributed around training windows.',
+          label: t.value('item_recovery_alloc'),
+          description: t.value('item_recovery_alloc_desc'),
           value: `${Math.round(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
-            label: 'Baseline Meal Allocation',
-            description: 'Protein distributed across regular meal windows.',
+            label: t.value('item_meal_alloc'),
+            description: t.value('item_meal_alloc_protein_desc'),
             value: `${Math.round(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
-            label: 'Unassigned Daily Balance',
-            description:
-              'No explicit baseline meal slots were saved for this day. This remaining protein budget can be distributed across regular meals.',
+            label: t.value('item_unassigned'),
+            description: t.value('item_unassigned_protein_desc'),
             value: `${Math.round(fallbackBaseAllocation)} g`
           })
         }
       }
       items.push({
-        label: 'Final Target Intensity',
-        description: 'Resulting grams per kilogram at your current target.',
+        label: t.value('item_final_intensity'),
+        description: t.value('item_final_intensity_desc'),
         value: `${finalGkg.toFixed(2)} g/kg`
       })
       items.push({
-        label: 'Energy Contribution',
-        description: 'Calories provided by this protein target.',
+        label: t.value('item_energy'),
+        description: t.value('item_energy_protein_desc'),
         value: `${Math.round(target * 4)} kcal`
       })
       items.push({
-        label: 'Progress Today',
-        description: 'Logged intake compared with your daily target.',
+        label: t.value('item_progress'),
+        description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? `${Math.round(actual - target)}g above target`
-            : `${Math.round(target - actual)}g remaining`
+            ? t.value('grams_above', { grams: Math.round(actual - target) })
+            : t.value('grams_remaining', { grams: Math.round(target - actual) })
       })
     } else if (props.label === 'Fat') {
       const workoutAllocation = sumWindowMacro('targetFat', [
@@ -321,53 +314,52 @@
       const finalGkg = target / safeWeight
 
       items.push({
-        label: 'Hormonal Baseline',
-        description: 'Essential fats for hormonal health and vitamin absorption.',
+        label: t.value('item_hormonal'),
+        description: t.value('item_hormonal_desc'),
         value: `${s.baseFatPerKg || 1.0} g/kg`
       })
       items.push({
-        label: 'Athlete Weight',
-        description: 'Your current weight used for scale-based calculation.',
+        label: t.value('item_weight'),
+        description: t.value('item_weight_desc'),
         value: `${w.toFixed(1)} kg`
       })
       if (totalAllocation > 0) {
         items.push({
-          label: 'Workout Window Allocation',
-          description: 'Fat assigned to training-adjacent meals.',
+          label: t.value('item_window_alloc'),
+          description: t.value('item_window_alloc_fat_desc'),
           value: `${Math.round(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
-            label: 'Baseline Meal Allocation',
-            description: 'Fat distributed across regular meal windows.',
+            label: t.value('item_meal_alloc'),
+            description: t.value('item_meal_alloc_fat_desc'),
             value: `${Math.round(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
-            label: 'Unassigned Daily Balance',
-            description:
-              'No explicit baseline meal slots were saved for this day. This remaining fat budget can be distributed across regular meals.',
+            label: t.value('item_unassigned'),
+            description: t.value('item_unassigned_fat_desc'),
             value: `${Math.round(fallbackBaseAllocation)} g`
           })
         }
       }
       items.push({
-        label: 'Final Target Intensity',
-        description: 'Resulting grams per kilogram at your current target.',
+        label: t.value('item_final_intensity'),
+        description: t.value('item_final_intensity_desc'),
         value: `${finalGkg.toFixed(2)} g/kg`
       })
       items.push({
-        label: 'Energy Contribution',
-        description: 'Calories provided by this fat target.',
+        label: t.value('item_energy'),
+        description: t.value('item_energy_fat_desc'),
         value: `${Math.round(target * 9)} kcal`
       })
       items.push({
-        label: 'Progress Today',
-        description: 'Logged intake compared with your daily target.',
+        label: t.value('item_progress'),
+        description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? `${Math.round(actual - target)}g above target`
-            : `${Math.round(target - actual)}g remaining`
+            ? t.value('grams_above', { grams: Math.round(actual - target) })
+            : t.value('grams_remaining', { grams: Math.round(target - actual) })
       })
     } else if (props.label === 'Calories') {
       const fp = props.fuelingPlan?.dailyTotals || props.settings?.fuelingPlan?.dailyTotals || {}
@@ -391,19 +383,19 @@
 
       if (baseCaloriesMode === 'MANUAL_NON_EXERCISE') {
         items.push({
-          label: 'Manual Non-Exercise Baseline',
-          description: 'Your explicit daily calorie baseline for days without structured training.',
+          label: t.value('item_manual_baseline'),
+          description: t.value('item_manual_baseline_desc'),
           value: `${baseCalories} kcal`
         })
       } else {
         items.push({
-          label: 'Base Calories (Auto)',
-          description: 'Computed from BMR and your selected activity level.',
+          label: t.value('item_base_auto'),
+          description: t.value('item_base_auto_desc'),
           value: `${baseCalories} kcal`
         })
         items.push({
-          label: 'Basal Metabolic Rate (BMR)',
-          description: 'Energy required for basic life functions at rest.',
+          label: t.value('item_bmr'),
+          description: t.value('item_bmr_desc'),
           value: `${bmrBase} kcal`
         })
       }
@@ -413,28 +405,24 @@
         fp.workoutCalories.forEach((w: any) => {
           const sourceType = w?.sourceType === 'actual' ? 'actual' : 'estimated'
           items.push({
-            label: w.title || 'Training Demand',
+            label: w.title || t.value('item_training_demand'),
             description:
-              sourceType === 'actual'
-                ? 'Actual recorded energy cost of this completed workout.'
-                : 'Estimated energy cost of this workout.',
+              sourceType === 'actual' ? t.value('item_actual_desc') : t.value('item_est_desc'),
             value: `+${Math.round(w.calories)} kcal`,
-            badgeLabel: sourceType === 'actual' ? 'ACTUAL' : 'EST',
+            badgeLabel: sourceType === 'actual' ? t.value('badge_actual') : t.value('badge_est'),
             badgeColor: sourceType === 'actual' ? 'success' : 'neutral',
             badgeTooltip:
-              sourceType === 'actual'
-                ? 'This value comes from recorded workout energy.'
-                : 'This value is predicted from planned intensity and duration.'
+              sourceType === 'actual' ? t.value('item_actual_tooltip') : t.value('item_est_tooltip')
           })
         })
       } else if (fp.activityCalories > 5) {
         items.push({
-          label: 'Training Demand',
-          description: "Estimated energy cost of today's planned workouts.",
+          label: t.value('item_training_demand'),
+          description: t.value('item_today_desc'),
           value: `+${Math.round(fp.activityCalories)} kcal`,
-          badgeLabel: 'EST',
+          badgeLabel: t.value('badge_est'),
           badgeColor: 'neutral',
-          badgeTooltip: 'This value is predicted from planned workouts.'
+          badgeTooltip: t.value('item_planned_tooltip')
         })
       }
 
@@ -454,8 +442,8 @@
 
       if (Math.abs(adjustmentValue) > 5) {
         items.push({
-          label: `Goal Adjustment (${s.goalProfile || 'MAINTAIN'})`,
-          description: `Adjustment applied for your goal.`,
+          label: t.value('item_goal_adjustment_named', { goal: s.goalProfile || 'MAINTAIN' }),
+          description: t.value('item_goal_applied_desc'),
           value: `${adjustmentValue > 0 ? '+' : ''}${Math.round(adjustmentValue)} kcal`
         })
       }
@@ -467,9 +455,8 @@
       const macroFloor = Math.round(Number(props.target || 0) - energyBudget)
       if (macroFloor > 5) {
         items.push({
-          label: 'Macro Floor',
-          description:
-            'Your carb, protein and fat targets already require more energy than the day-budget above. The target is raised to match them.',
+          label: t.value('item_macro_floor'),
+          description: t.value('item_macro_floor_desc'),
           value: `+${macroFloor} kcal`
         })
       }
@@ -481,22 +468,18 @@
   const coachTip = computed(() => {
     if (props.label === 'Carbs') {
       if (props.actual >= props.target) {
-        return 'Daily carb target reached. Extra carbs are optional and should be used only if a timing-specific window still needs support.'
+        return t.value('tip_carbs_reached')
       }
-      return props.fuelState === 3
-        ? 'Today is a high-output day. Prioritize carbs around key windows first, then close any remaining daily gap.'
-        : 'Lower intensity day: keep carbs steady and focus on timing around training demands rather than overfeeding late.'
+      return props.fuelState === 3 ? t.value('tip_carbs_high') : t.value('tip_carbs_low')
     }
     if (props.label === 'Protein') {
       return props.actual >= props.target
-        ? 'Protein target is already covered. Keep the rest of the day lighter and prioritize hydration and sleep.'
-        : 'Spread protein across 4-5 servings and prioritize one feeding in the recovery window for best muscle repair.'
+        ? t.value('tip_protein_reached')
+        : t.value('tip_protein_spread')
     }
     if (props.label === 'Fat') {
-      return props.actual >= props.target
-        ? 'Fat intake is already high for today. Keep upcoming meals lower-fat to improve digestion and preserve carb timing flexibility.'
-        : 'Use quality fats (olive oil, nuts, avocado) and keep heavy fat away from pre/intra/post workout windows.'
+      return props.actual >= props.target ? t.value('tip_fat_high') : t.value('tip_fat_quality')
     }
-    return 'These targets are dynamic. They adjust automatically whenever your training plan or intensity changes.'
+    return t.value('tip_default')
   })
 </script>

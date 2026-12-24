@@ -26,25 +26,7 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 
-vi.stubGlobal('useRuntimeConfig', () => ({
-  stripeSecretKey: 'sk_test'
-}))
-
-vi.mock('../../../../server/utils/entitlements', async () => {
-  const actual = await vi.importActual('../../../../server/utils/entitlements')
-  return {
-    ...actual,
-    getUserEntitlements: vi.fn((user: any) => ({
-      tier: user.promotionalGrantTier || user.subscriptionTier || 'FREE',
-      autoSync: (user.promotionalGrantTier || user.subscriptionTier) !== 'FREE',
-      autoAnalysis: (user.promotionalGrantTier || user.subscriptionTier) !== 'FREE',
-      aiModel:
-        user.promotionalGrantTier === 'PRO' || user.subscriptionTier === 'PRO' ? 'pro' : 'flash',
-      priorityProcessing: (user.promotionalGrantTier || user.subscriptionTier) !== 'FREE',
-      proactivity: user.promotionalGrantTier === 'PRO' || user.subscriptionTier === 'PRO'
-    }))
-  }
-})
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ stripeSecretKey: 'sk_test' }) }))
 
 vi.stubGlobal('createError', (err: any) => {
   const error = new Error(err.message || err.statusMessage)
@@ -158,6 +140,75 @@ describe('partner campaigns', () => {
     expect(result.status).toBe('ALREADY_REDEEMED')
     expect(result.entitlements.tier).toBe('PRO')
     expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  describe('repeated redemption', () => {
+    const free = {
+      id: 'user-1',
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null,
+      trialEndsAt: null
+    }
+    const supporter = { ...free, subscriptionTier: 'SUPPORTER', subscriptionStatus: 'ACTIVE' }
+    const trial = { ...free, trialEndsAt: new Date(Date.now() + 86_400_000) }
+    const grant = (grantedTier: string) => ({
+      grantedTier,
+      endsAt: new Date(Date.now() + 86_400_000),
+      campaign: { slug: 'other', partnerName: 'Other', campaignName: 'Other', grantedTier }
+    })
+
+    it.each([
+      ['no active grant', free, null, 'FREE'],
+      ['another active grant', free, grant('SUPPORTER'), 'SUPPORTER'],
+      ['a paid plan', supporter, null, 'SUPPORTER'],
+      ['a trial', trial, null, 'SUPPORTER'],
+      ['the original grant still active', free, grant('PRO'), 'PRO']
+    ])('returns current access with %s', async (_name, user, activeGrant, tier) => {
+      const startsAt = new Date('2026-01-01T00:00:00.000Z')
+      const endsAt = new Date('2099-03-01T00:00:00.000Z')
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(user as any)
+      vi.mocked(prisma.partnerCampaign.findUnique).mockResolvedValue(baseCampaign)
+      vi.mocked(prisma.partnerCampaignRedemption.findUnique).mockResolvedValue({
+        grantedTier: 'PRO',
+        startsAt,
+        endsAt
+      } as any)
+      vi.mocked(prisma.partnerCampaignRedemption.findFirst).mockResolvedValue(activeGrant as any)
+
+      const result = await redeemPartnerCampaign('user-1', 'skool4cyclists')
+
+      expect(result.status).toBe('ALREADY_REDEEMED')
+      expect(result.entitlements.tier).toBe(tier)
+      expect(result.redemption).toEqual({
+        grantedTier: 'PRO',
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString()
+      })
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+  })
+
+  it('gives no access date for a redemption that is over (CW-1163)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null,
+      trialEndsAt: null
+    } as any)
+    vi.mocked(prisma.partnerCampaign.findUnique).mockResolvedValue(baseCampaign)
+    vi.mocked(prisma.partnerCampaignRedemption.findUnique).mockResolvedValue({
+      grantedTier: 'PRO',
+      startsAt: new Date(Date.now() - 2 * 86_400_000),
+      endsAt: new Date(Date.now() - 86_400_000)
+    } as any)
+    vi.mocked(prisma.partnerCampaignRedemption.findFirst).mockResolvedValue(null)
+
+    const result = await redeemPartnerCampaign('user-1', 'skool4cyclists')
+
+    expect(result.redemption.endsAt).toBeNull()
+    expect(result.message).toContain('has ended')
   })
 
   it('redeems without touching Stripe subscription fields', async () => {

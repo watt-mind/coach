@@ -1,6 +1,6 @@
 {
   "coach_output": "A profilod alapján akkor segít a legtöbbet a pihenés, amikor a HRV-d 40 ms alá csökken. Ma tartsunk pihenőnapot.",
-  "context_desc": "A legtöbb platform elszigetelten elemez egy edzést. A Coach Watts az egész történetednek, a táplálkozásodnak és a regenerációdnak a kontextusában elemzi.",
+  "context_desc": "A legtöbb platform önmagában vizsgál egy-egy edzést. A Coach Watts a teljes edzésmúltaddal, a táplálkozásoddal és a regenerációddal együtt értékeli.",
   "context_title": "A teljes kép számít.",
   "data_nutrition": "Táplálkozás",
   "data_wellness": "Közérzet",
@@ -8,7 +8,7 @@
   "description": "Nem csak lépéseket számolunk. A Coach Watts többrétegű AI-folyamata a szervezeted működését leíró digitális ikert épít.",
   "engine": "ADATMOTOR",
   "engine_sub": "Egységesítés és biztonság",
-  "feat1_desc": "Minden csatlakoztatott forrásodból egyetlen átfogó nézetbe egyesítjük az adatokat. Ez megoldja a \"töredezett adatok\" problémáját.",
+  "feat1_desc": "Minden csatlakoztatott forrásodból egyetlen átfogó nézetbe egyesítjük az adatokat. Ez megoldja a „töredezett adatok” problémáját.",
   "feat1_title": "Egységes adatnézet",
   "feat2_desc": "AI-edzőnk minden új edzést elemez, és a számok mögötti összefüggéseket is feltárja – például ha a harmadik intervallumban valószínűleg a fáradtság miatt esett vissza a teljesítményed.",
   "feat2_title": "Intelligens edzéselemzés",

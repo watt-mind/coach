@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { fetchWahooUser } from '../../../utils/wahoo'
 
@@ -28,6 +30,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -39,14 +42,10 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?wahoo_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'wahoo_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  if (!finishOAuthConnection(event, 'wahoo', session.user.id, state)) {
     console.error('[Wahoo] OAuth state mismatch')
-    deleteCookie(event, 'wahoo_oauth_state')
     return sendRedirect(event, '/settings?wahoo_error=invalid_state')
   }
-
-  deleteCookie(event, 'wahoo_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?wahoo_error=no_code')

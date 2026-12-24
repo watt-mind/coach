@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { encryptCredential } from '../../../utils/credential-encryption'
 import { getUserTimezone, formatUserDate } from '../../../utils/date'
 
 defineRouteMeta({
@@ -51,11 +53,12 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const body = await readBody(event)
   const { username, password } = body
 
-  if (!username || !password) {
+  if (!username || typeof password !== 'string' || !password) {
     throw createError({
       statusCode: 400,
       message: 'Username and password are required'
@@ -76,6 +79,7 @@ export default defineEventHandler(async (event) => {
     await yazio.user.getDailySummary({ date: today })
 
     // Store integration
+    const storedPassword = encryptCredential(password)
     const integration = await prisma.integration.upsert({
       where: {
         userId_provider: {
@@ -85,15 +89,16 @@ export default defineEventHandler(async (event) => {
       },
       update: {
         accessToken: username,
-        refreshToken: password,
+        refreshToken: storedPassword,
         syncStatus: 'SUCCESS',
+        errorMessage: null,
         lastSyncAt: new Date()
       },
       create: {
         userId: (session.user as any).id,
         provider: 'yazio',
         accessToken: username,
-        refreshToken: password,
+        refreshToken: storedPassword,
         syncStatus: 'SUCCESS'
       }
     })
@@ -103,7 +108,11 @@ export default defineEventHandler(async (event) => {
       integrationId: integration.id
     }
   } catch (error) {
-    console.error('Yazio connection error:', error)
+    // The message only: the error object can carry the request with the credentials.
+    console.error(
+      'Yazio connection error:',
+      error instanceof Error ? error.message : 'Unknown error'
+    )
     throw createError({
       statusCode: 401,
       message: 'Invalid Yazio credentials or API error'

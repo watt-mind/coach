@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   assertInternalApiTokenConfigured,
@@ -5,6 +6,7 @@ import {
   describeInternalAuthFailure,
   getInternalApiToken,
   getInternalApiTokenStatus,
+  isInternalApiBootCheckEnabled,
   parseInternalAuthFailureReason
 } from '../../../../server/utils/internal-api-token'
 
@@ -327,5 +329,71 @@ describe('assertInternalApiTokenConfigured', () => {
     const logged = collectLoggedText(logger)
     expect(logged).not.toContain(token)
     expect(logged).not.toContain(String(token.length))
+  })
+})
+
+describe('boot check wiring (CW-635)', () => {
+  const plugin = async () => {
+    vi.stubGlobal('defineNitroPlugin', (setup: () => void) => setup)
+    const { default: setup } = await import('../../../../server/plugins/internal-api-token')
+    return setup as unknown as () => void
+  }
+  const spies = () =>
+    (['error', 'warn', 'info'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    )
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('checks once, as the web service, when the server starts', async () => {
+    const setup = await plugin()
+    vi.stubEnv('VITEST', '')
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('INTERNAL_API_TOKEN', '')
+    const [error, warn, info] = spies()
+
+    setup()
+
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(String(error!.mock.calls[0]![0])).toContain('service=web')
+    expect(warn).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['INTERNAL_API_BOOT_CHECK=false', { INTERNAL_API_BOOT_CHECK: 'false', VITEST: '' }],
+    ['NODE_ENV=test', { NODE_ENV: 'test', VITEST: '' }],
+    ['vitest', { VITEST: 'true' }]
+  ])('stays silent with %s', async (_name, env) => {
+    const setup = await plugin()
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('INTERNAL_API_TOKEN', '')
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+    const calls = spies()
+
+    expect(isInternalApiBootCheckEnabled()).toBe(false)
+    setup()
+
+    for (const spy of calls) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('does not check just because the module is loaded', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITEST', '')
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('INTERNAL_API_TOKEN', '')
+    const [error] = spies()
+    await import('../../../../server/utils/internal-api-token')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('checks as the worker after NODE_ENV is settled', () => {
+    const source = readFileSync('cli/worker/cli.ts', 'utf8')
+    const check = source.indexOf("assertInternalApiTokenConfigured({ service: 'worker' })")
+    expect(check).toBeGreaterThan(source.indexOf('\nensureNodeEnv()'))
+    expect(check).toBeLessThan(source.indexOf('program.parse('))
   })
 })

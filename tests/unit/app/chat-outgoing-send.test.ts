@@ -367,7 +367,7 @@ it.each(['a', 'b'])(
     const chat = new Chat({
       transport: {
         sendMessages: async ({ body }) => {
-          const room = body!.roomId as 'a' | 'b'
+          const room = (body as { roomId: 'a' | 'b' }).roomId
           if (room === 'a') started.resolve(undefined)
           await gates[room].promise
           if (room === failedRoom) throw new Error(room + ' 503')

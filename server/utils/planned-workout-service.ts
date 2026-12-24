@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import {
   createIntervalsPlannedWorkout,
   deleteIntervalsPlannedWorkout,
@@ -6,7 +8,13 @@ import {
   isIntervalsEventId,
   cleanIntervalsDescription
 } from './intervals'
-import { syncPlannedWorkoutToIntervals } from './intervals-sync'
+import {
+  queueSyncOperation,
+  removeReplacedPlannedWorkoutsFromIntervals,
+  syncPlannedWorkoutToIntervals
+} from './intervals-sync'
+import { dispatchTask } from './task-dispatcher'
+import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -31,6 +39,24 @@ export function normalizePlannedWorkoutDate(value: string | Date) {
 
   const rawDate = new Date(value)
   return new Date(Date.UTC(rawDate.getUTCFullYear(), rawDate.getUTCMonth(), rawDate.getUTCDate()))
+}
+
+/** One day, the same limit as for adjusting a workout and in the chat tools. */
+const MAX_PLANNED_DURATION_SEC = 1440 * 60
+
+/** Checks the duration in the body of a request that creates or updates a planned workout. */
+export function assertPlannedDuration(body: any) {
+  const isValid = (value: unknown, max: number) =>
+    value == null || (typeof value === 'number' && value >= 0 && value <= max)
+  if (
+    !isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) ||
+    !isValid(body?.duration_minutes, MAX_PLANNED_DURATION_SEC / 60)
+  ) {
+    throw createError({
+      statusCode: 400,
+      message: 'The duration of a planned workout must be between 0 and 24 hours.'
+    })
+  }
 }
 
 async function buildWorkoutDoc(userId: string, workout: any, body: any) {
@@ -59,8 +85,11 @@ async function buildWorkoutDoc(userId: string, workout: any, body: any) {
   })
 }
 
-async function getPlannedWorkoutSyncSettings(userId: string) {
-  const integration = await prisma.integration.findFirst({
+async function getPlannedWorkoutSyncSettings(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const integration = await client.integration.findFirst({
     where: { userId, provider: 'intervals' }
   })
   const settings = (integration?.settings as any) || {}
@@ -75,7 +104,18 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     throw createError({ statusCode: 400, message: 'Date and title are required' })
   }
 
+  const trainingWeekId =
+    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
+  if (trainingWeekId) {
+    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
+  }
+
   const forcedDate = normalizePlannedWorkoutDate(body.date)
+  const startTime = resolveNewWorkoutStartTime(
+    body.startTime,
+    body.type,
+    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
+  )
   const structureSettings = body.structuredWorkout
     ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
     : null
@@ -123,7 +163,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     try {
       intervalsWorkout = await createIntervalsPlannedWorkout(integration, {
         date: forcedDate,
-        startTime: body.startTime,
+        startTime,
         title: body.title,
         description: body.description,
         type: body.type || 'Ride',
@@ -148,7 +188,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     userId,
     externalId,
     date: forcedDate,
-    startTime: body.startTime,
+    startTime,
     title: body.title,
     description: body.description || '',
     type: body.type || 'Ride',
@@ -160,9 +200,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     completed: false,
     syncStatus,
     managedBy: 'USER',
-    ...(typeof body.trainingWeekId === 'string' && body.trainingWeekId
-      ? { trainingWeekId: body.trainingWeekId }
-      : {}),
+    ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
     rawJson: intervalsWorkout || {}
   })
@@ -178,6 +216,227 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   return {
     success: true,
     workout: plannedWorkout
+  }
+}
+
+async function refreshFueling(userId: string, dates: Date[], action: string) {
+  try {
+    if (!(await isNutritionTrackingEnabled(userId))) return
+  } catch (err) {
+    console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
+    return
+  }
+  for (const date of dates) {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+    } catch (err) {
+      console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
+    }
+  }
+}
+
+/** Whether date changes of published workouts are sent to Intervals.icu. */
+export async function isPlannedWorkoutSyncEnabled(
+  userId: string,
+  client?: Prisma.TransactionClient
+) {
+  const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, client)
+  return Boolean(integration) && importPlannedWorkouts
+}
+
+/**
+ * Marks workouts whose date changed in this transaction, so that an import does not remove or
+ * move back the published ones before Intervals.icu has the new dates. Returns the ids to pass
+ * to `queueMovedPlannedWorkouts` after the commit; none when sync is off.
+ */
+export async function markMovedPlannedWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  moved: Prisma.PlannedWorkoutWhereInput
+): Promise<string[]> {
+  const workouts = await tx.plannedWorkout.findMany({
+    where: { ...moved, userId },
+    select: { id: true, externalId: true }
+  })
+  const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
+  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
+    return []
+  }
+
+  await tx.plannedWorkout.updateMany({
+    where: { id: { in: publishedIds } },
+    data: { syncStatus: 'PENDING', modifiedLocally: true }
+  })
+  return publishedIds
+}
+
+/**
+ * Queues the Intervals.icu updates of published workouts whose dates were changed together.
+ * Call it after the change is committed; it never throws.
+ */
+export async function queueMovedPlannedWorkouts(userId: string, workoutIds: string[]) {
+  if (workoutIds.length === 0) return
+
+  try {
+    const workouts = await prisma.plannedWorkout.findMany({
+      where: { id: { in: workoutIds }, userId }
+    })
+    // The new updates carry the whole workout, so an older one must not be replayed after them.
+    await prisma.syncQueue.updateMany({
+      where: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: { in: workoutIds },
+        operation: 'UPDATE',
+        status: 'PENDING'
+      },
+      data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+    })
+
+    for (const workout of workouts) {
+      try {
+        await queueSyncOperation({
+          userId,
+          entityType: 'planned_workout',
+          entityId: workout.id,
+          operation: 'UPDATE',
+          structureRevision: workout.structureRevision,
+          payload: {
+            id: workout.id,
+            externalId: workout.externalId,
+            date: workout.date,
+            startTime: workout.startTime,
+            title: workout.title,
+            description: cleanIntervalsDescription(workout.description || ''),
+            type: workout.type,
+            durationSec: workout.durationSec,
+            tss: workout.tss,
+            workout_doc: await buildWorkoutDoc(userId, workout, {}),
+            managedBy: workout.managedBy
+          }
+        })
+      } catch (error) {
+        console.error(`Failed to queue the moved workout ${workout.id}:`, error)
+        await prisma.plannedWorkout.update({
+          where: { id: workout.id },
+          data: {
+            syncStatus: 'FAILED',
+            syncError: 'The new date could not be sent to Intervals.icu.'
+          }
+        })
+      }
+    }
+
+    // The periodic sync also processes the queue, so a failed dispatch only delays the updates.
+    await dispatchTask('process-sync-queue', {})
+  } catch (error) {
+    console.error('Failed to queue moved workouts for Intervals.icu:', error)
+  }
+}
+
+/**
+ * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
+ * their Intervals.icu events. Completed ones and those of the athlete stay: deleting the weeks
+ * only detaches them. Returns the number of queued removals, to pass to
+ * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
+ * deleted.
+ */
+export async function removeGeneratedPlannedWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  weekIds: string[],
+  from?: Date
+): Promise<number> {
+  if (weekIds.length === 0) return 0
+
+  const where = {
+    userId,
+    trainingWeekId: { in: weekIds },
+    managedBy: { not: 'USER' },
+    ...(from ? { date: { gte: from } } : {}),
+    ...NOT_COMPLETED
+  } satisfies Prisma.PlannedWorkoutWhereInput
+  const candidates = await tx.plannedWorkout.findMany({
+    where,
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      publishTargets: { where: { provider: 'intervals' }, select: { externalId: true } }
+    }
+  })
+  if (candidates.length === 0) return 0
+
+  const ids = candidates.map((w) => w.id)
+  await tx.plannedWorkout.deleteMany({ where: { ...where, id: { in: ids } } })
+  if (!(await isPlannedWorkoutSyncEnabled(userId, tx))) return 0
+
+  // A workout that was completed in the meantime survives the delete.
+  const survivors = await tx.plannedWorkout.findMany({
+    where: { id: { in: ids } },
+    select: { id: true }
+  })
+  const removals = candidates.flatMap((workout) => {
+    if (survivors.some((s) => s.id === workout.id)) return []
+    // A publish can record the event only on its target, which the delete cascades away.
+    const published = workout.publishTargets[0]?.externalId ?? null
+    const externalId = isIntervalsEventId(published)
+      ? published
+      : workout.managedBy === 'COACH_WATTS'
+        ? workout.externalId
+        : null
+    if (!isIntervalsEventId(externalId)) return []
+    return {
+      userId,
+      entityType: 'planned_workout',
+      entityId: workout.id,
+      operation: 'DELETE',
+      payload: { externalId },
+      status: 'PENDING',
+      attempts: 0
+    }
+  })
+  if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
+  return removals.length
+}
+
+/**
+ * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
+ * workouts stay without the plan, and completed ones stay as they are. Run `processQueuedRemovals`
+ * after the transaction.
+ */
+export async function clearFuturePlanWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  from: Date
+) {
+  const weeks = await tx.trainingWeek.findMany({
+    where: { block: { trainingPlanId: planId } },
+    select: { id: true }
+  })
+  const weekIds = weeks.map((week) => week.id)
+  const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
+
+  await tx.plannedWorkout.updateMany({
+    where: { ...future, completed: false, managedBy: 'USER' },
+    data: { trainingWeekId: null }
+  })
+  const deletedWorkouts = await tx.plannedWorkout.count({
+    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED }
+  })
+  const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, from)
+  return { deletedWorkouts, queuedRemovals }
+}
+
+/** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */
+export async function processQueuedRemovals(queued: number) {
+  if (queued === 0) return
+  try {
+    await dispatchTask('process-sync-queue', {})
+  } catch (error) {
+    // The periodic sync also processes the queue, so this only delays the removals.
+    console.error('Failed to start the queued Intervals.icu removals:', error)
   }
 }
 
@@ -257,15 +516,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
-  try {
-    if (await isNutritionTrackingEnabled(userId)) {
-      await metabolicService.calculateFuelingPlanForDate(userId, forcedDate || updated.date, {
-        persist: true
-      })
-    }
-  } catch (err) {
-    console.error('[PlannedWorkoutUpdate] Failed to trigger regeneration:', err)
-  }
+  const newDate = forcedDate || updated.date
+  // A moved workout changes the targets of the day it left as well as the day it landed on.
+  const leftDate =
+    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
+  await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
   const workoutDoc = await buildWorkoutDoc(userId, updated, body)
@@ -290,15 +545,26 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       userId
     )
 
-    const finalWorkout = await plannedWorkoutRepository.update(workoutId, userId, {
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
-      syncError: syncResult.error || null,
-      ...(syncResult.synced &&
-        syncResult.result?.id && {
-          externalId: String(syncResult.result.id)
-        })
-    })
+    const finalWorkout = await plannedWorkoutRepository
+      .update(workoutId, userId, {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? new Date() : undefined,
+        syncError: syncResult.error || null,
+        ...(syncResult.synced &&
+          syncResult.result?.id && {
+            externalId: String(syncResult.result.id)
+          })
+      })
+      .catch(async (error: any) => {
+        if (error?.code !== 'P2025') throw error
+        // The workout was deleted while it was being published: take the event back.
+        if (syncResult.synced && syncResult.result?.id) {
+          await removeReplacedPlannedWorkoutsFromIntervals(userId, [
+            { id: workoutId, externalId: String(syncResult.result.id) }
+          ])
+        }
+        throw createError({ statusCode: 404, message: 'Workout not found' })
+      })
 
     return {
       success: true,
@@ -375,7 +641,9 @@ export async function movePlannedWorkoutForUser(
     }
   })
 
-  await prisma.$transaction(async (tx) => {
+  const dateChanged = sourceWorkout.date.getTime() !== targetDate.getTime()
+
+  const movedPublishedIds = await prisma.$transaction(async (tx) => {
     if (conflictingWorkout) {
       await tx.plannedWorkout.update({
         where: { id: conflictingWorkout.id },
@@ -387,7 +655,17 @@ export async function movePlannedWorkoutForUser(
       where: { id: workoutId },
       data: { date: targetDate }
     })
+
+    if (!dateChanged) return []
+    return await markMovedPlannedWorkouts(tx, userId, {
+      id: { in: conflictingWorkout ? [workoutId, conflictingWorkout.id] : [workoutId] }
+    })
   })
+
+  if (dateChanged) {
+    await queueMovedPlannedWorkouts(userId, movedPublishedIds)
+    await refreshFueling(userId, [targetDate, sourceWorkout.date], 'Move')
+  }
 
   return { success: true }
 }

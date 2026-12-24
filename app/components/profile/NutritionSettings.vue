@@ -4,10 +4,10 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div>
-            <h3 class="text-base font-bold text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_enable') }}
             </h3>
-            <p class="text-sm text-gray-500 dark:text-gray-400">
+            <p class="text-sm text-muted">
               {{ t('nutrition_desc_enable') }}
             </p>
           </div>
@@ -41,10 +41,10 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_metabolic') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_metabolic') }}
             </p>
           </div>
@@ -59,7 +59,7 @@
         >
           <UInput :model-value="displayWeight" type="number" disabled class="w-full">
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
+              <span class="text-muted text-xs">{{
                 props.profile?.weightUnits === 'Pounds' ? 'lbs' : 'kg'
               }}</span>
             </template>
@@ -77,9 +77,7 @@
               class="flex-1"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                  t('nutrition_unit_kcal_day')
-                }}</span>
+                <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
               </template>
             </UInput>
             <UButton
@@ -140,9 +138,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_kcal_day')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -161,12 +157,10 @@
             type="number"
             disabled
             class="w-full"
-            :ui="{ base: 'bg-gray-50 dark:bg-gray-800' }"
+            :ui="{ base: 'bg-muted' }"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_kcal_day')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -186,7 +180,7 @@
               class="flex-1"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs"
+                <span class="text-muted text-xs"
                   >{{ Math.round(localSettings.metabolicFloor * 100) }}%</span
                 >
               </template>
@@ -211,17 +205,17 @@
 
           <div
             v-if="localSettings.goalProfile !== 'MAINTAIN'"
-            class="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg border border-gray-100 dark:border-gray-800"
+            class="bg-muted/50 p-4 rounded-lg border border-default"
           >
             <div class="flex justify-between mb-2">
-              <label class="text-sm font-medium text-gray-700 dark:text-gray-200">
+              <label class="text-sm font-medium text-default">
                 {{
                   t('nutrition_label_aggressiveness', {
                     pct: `${localSettings.targetAdjustmentPercent > 0 ? '+' : ''}${localSettings.targetAdjustmentPercent}`
                   })
                 }}
               </label>
-              <span class="text-xs text-gray-500">
+              <span class="text-xs text-muted">
                 {{
                   localSettings.goalProfile === 'LOSE'
                     ? t('nutrition_badge_deficit')
@@ -236,7 +230,7 @@
               :step="adjustmentRange.step"
               :color="localSettings.goalProfile === 'LOSE' ? 'warning' : 'success'"
             />
-            <p class="text-xs text-gray-500 mt-2">
+            <p class="text-xs text-muted mt-2">
               {{
                 localSettings.goalProfile === 'LOSE'
                   ? t('nutrition_help_deficit_desc')
@@ -256,12 +250,10 @@
             type="number"
             disabled
             class="w-full"
-            :ui="{ base: 'font-bold text-primary-600 dark:text-primary-400' }"
+            :ui="{ base: 'font-semibold text-primary-600 dark:text-primary-400' }"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_kcal_day')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -272,10 +264,10 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_meal_schedule') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_meal_schedule') }}
             </p>
           </div>
@@ -307,6 +299,7 @@
           />
           <UInput v-model="meal.time" type="time" class="w-32" />
           <UButton
+            :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             icon="i-heroicons-trash"
             color="error"
             variant="ghost"
@@ -318,7 +311,7 @@
             "
           />
         </div>
-        <p v-if="!localSettings.mealPattern?.length" class="text-sm text-gray-500 italic">
+        <p v-if="!localSettings.mealPattern?.length" class="text-sm text-muted">
           {{ t('nutrition_empty_meal_schedule') }}
         </p>
       </div>
@@ -326,13 +319,13 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_constraints') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_constraints') }}
         </p>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-xs text-muted">
           {{ t('nutrition_constraints_english_only') }}
         </p>
       </template>
@@ -413,7 +406,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-shield-exclamation" class="w-4 h-4 text-neutral-500" />
+              <UIcon name="i-heroicons-shield-exclamation" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -424,15 +417,13 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3
-              class="text-lg font-medium leading-6 text-gray-900 dark:text-white flex items-center gap-2"
-            >
+            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_fuel_calibration') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_fuel_calibration') }}
             </p>
           </div>
@@ -468,25 +459,25 @@
             :step="0.05"
             color="primary"
           />
-          <p class="text-xs text-gray-500 mt-2">
+          <p class="text-xs text-muted mt-2">
             {{ t('nutrition_help_fueling_sensitivity') }}
           </p>
         </div>
 
         <div class="grid grid-cols-1 gap-6">
           <!-- State 1 -->
-          <div
-            class="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
-          >
+          <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-700 dark:text-green-400 font-bold text-sm"
+                class="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-700 dark:text-green-400 font-semibold text-sm"
               >
                 1
               </div>
               <div>
-                <h4 class="text-sm font-bold">{{ t('nutrition_state1_title') }}</h4>
-                <p class="text-xs text-gray-500">{{ t('nutrition_state1_desc') }}</p>
+                <h4 class="text-sm font-semibold text-highlighted">
+                  {{ t('nutrition_state1_title') }}
+                </h4>
+                <p class="text-xs text-muted">{{ t('nutrition_state1_desc') }}</p>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -518,18 +509,18 @@
           </div>
 
           <!-- State 2 -->
-          <div
-            class="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
-          >
+          <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-400 font-bold text-sm"
+                class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-400 font-semibold text-sm"
               >
                 2
               </div>
               <div>
-                <h4 class="text-sm font-bold">{{ t('nutrition_state2_title') }}</h4>
-                <p class="text-xs text-gray-500">{{ t('nutrition_state2_desc') }}</p>
+                <h4 class="text-sm font-semibold text-highlighted">
+                  {{ t('nutrition_state2_title') }}
+                </h4>
+                <p class="text-xs text-muted">{{ t('nutrition_state2_desc') }}</p>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -561,18 +552,18 @@
           </div>
 
           <!-- State 3 -->
-          <div
-            class="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
-          >
+          <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-700 dark:text-orange-400 font-bold text-sm"
+                class="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-700 dark:text-orange-400 font-semibold text-sm"
               >
                 3
               </div>
               <div>
-                <h4 class="text-sm font-bold">{{ t('nutrition_state3_title') }}</h4>
-                <p class="text-xs text-gray-500">{{ t('nutrition_state3_desc') }}</p>
+                <h4 class="text-sm font-semibold text-highlighted">
+                  {{ t('nutrition_state3_title') }}
+                </h4>
+                <p class="text-xs text-muted">{{ t('nutrition_state3_desc') }}</p>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -613,24 +604,20 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3
-              class="text-lg font-medium leading-6 text-gray-900 dark:text-white flex items-center gap-2"
-            >
+            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_adaptive_engine') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_adaptive_engine') }}
             </p>
           </div>
         </div>
       </template>
 
-      <div
-        class="mb-8 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
-      >
+      <div class="mb-8 p-4 bg-muted/50 rounded-lg border border-default">
         <UFormField
           :label="t('nutrition_form_training_phase')"
           name="trainingPhase"
@@ -673,9 +660,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_grams_per_hour')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_grams_per_hour') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -693,9 +678,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_grams_per_hour')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_grams_per_hour') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -714,9 +697,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_multiplier')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_multiplier') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -744,9 +725,7 @@
         </div>
       </div>
 
-      <div
-        class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-gray-200 dark:border-gray-800"
-      >
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-default">
         <UFormField
           :label="t('nutrition_form_protein')"
           name="baseProteinPerKg"
@@ -761,9 +740,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_grams_per_kg')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_grams_per_kg') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -782,9 +759,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_grams_per_kg')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_grams_per_kg') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -805,9 +780,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_minutes')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_minutes') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -826,9 +799,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_minutes')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_minutes') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -837,10 +808,10 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_hydration') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_hydration') }}
         </p>
       </template>
@@ -860,9 +831,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_liters_per_hour')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_liters_per_hour') }}</span>
             </template>
           </UInput>
         </UFormField>
@@ -883,7 +852,7 @@
               class="w-full"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">ml</span>
+                <span class="text-muted text-xs">ml</span>
               </template>
             </UInput>
           </div>
@@ -903,9 +872,7 @@
             class="w-full"
           >
             <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">{{
-                t('nutrition_unit_mg_per_liter')
-              }}</span>
+              <span class="text-muted text-xs">{{ t('nutrition_unit_mg_per_liter') }}</span>
             </template>
           </UInput>
         </UFormField>

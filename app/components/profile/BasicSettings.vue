@@ -5,10 +5,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_personal_info_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_personal_info_description') }}
             </p>
           </div>
@@ -42,18 +42,14 @@
         </UFormField>
 
         <UFormField :label="t('basic_form_email')" name="email" :help="t('basic_form_email_help')">
-          <UInput
-            id="profile-email-input"
-            :model-value="email"
-            disabled
-            class="w-full bg-gray-50 dark:bg-gray-800"
-          />
+          <UInput id="profile-email-input" :model-value="email" disabled class="w-full bg-muted" />
         </UFormField>
 
         <UFormField :label="t('basic_form_sex')" name="sex">
           <USelectMenu
             v-model="localProfile.sex"
-            :items="['Male', 'Female', 'Other']"
+            :items="sexOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -80,10 +76,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_body_metrics_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_body_metrics_description') }}
             </p>
           </div>
@@ -115,7 +111,7 @@
                 class="w-full"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">{{
+                  <span class="text-muted text-xs">{{
                     localProfile.weightUnits === 'Pounds' ? 'lbs' : 'kg'
                   }}</span>
                 </template>
@@ -124,7 +120,8 @@
             <UFormField :label="t('basic_body_metrics_units')" name="weightUnits">
               <USelectMenu
                 v-model="localProfile.weightUnits"
-                :items="['Kilograms', 'Pounds']"
+                :items="weightUnitOptions"
+                value-key="value"
                 class="w-full"
                 :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
               />
@@ -132,10 +129,7 @@
           </div>
 
           <UBadge variant="soft" color="neutral">
-            Current effective weight:
-            {{ formattedEffectiveWeight }}
-            <span v-if="effectiveWeightLabel"> from {{ effectiveWeightLabel }}</span>
-            <span v-if="effectiveWeightDate"> on {{ effectiveWeightDate }}</span>
+            {{ effectiveWeightSummary }}
           </UBadge>
         </div>
 
@@ -151,7 +145,7 @@
                 @update:model-value="syncHeightFromFtIn"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">ft</span>
+                  <span class="text-muted text-xs">ft</span>
                 </template>
               </UInput>
               <UInput
@@ -163,7 +157,7 @@
                 @update:model-value="syncHeightFromFtIn"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">in</span>
+                  <span class="text-muted text-xs">in</span>
                 </template>
               </UInput>
             </div>
@@ -175,7 +169,7 @@
               class="w-full"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">cm</span>
+                <span class="text-muted text-xs">cm</span>
               </template>
             </UInput>
           </UFormField>
@@ -195,10 +189,10 @@
     <!-- Localization & Preferences Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('basic_localization_title') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-muted">
           {{ t('basic_localization_description') }}
         </p>
       </template>
@@ -284,7 +278,8 @@
         <UFormField :label="t('basic_localization_distance_units')" name="distanceUnits">
           <USelectMenu
             v-model="localProfile.distanceUnits"
-            :items="['Kilometers', 'Miles']"
+            :items="distanceUnitOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -293,10 +288,19 @@
         <UFormField :label="t('basic_localization_temperature_units')" name="temperatureUnits">
           <USelectMenu
             v-model="localProfile.temperatureUnits"
-            :items="['Celsius', 'Fahrenheit']"
+            :items="temperatureUnitOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
+        </UFormField>
+
+        <UFormField
+          :label="t('basic_training_default_start_time')"
+          name="defaultWorkoutStartTime"
+          :help="t('basic_training_default_start_time_help')"
+        >
+          <UInput v-model="localProfile.defaultWorkoutStartTime" type="time" class="w-full" />
         </UFormField>
       </div>
     </UCard>
@@ -304,11 +308,11 @@
     <!-- Privacy & Location Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
-          Privacy & Location
+        <h3 class="text-base font-semibold text-highlighted">
+          {{ t('basic_privacy_title') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Control your visibility and location details.
+        <p class="mt-1 text-sm text-muted">
+          {{ t('basic_privacy_description') }}
         </p>
       </template>
 
@@ -344,23 +348,21 @@
         <UFormField :label="t('basic_location_visibility')" name="visibility">
           <USelectMenu
             v-model="localProfile.visibility"
-            :items="['Private', 'Public', 'Followers Only']"
+            :items="visibilityOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
         </UFormField>
 
         <UFormField
-          label="Team Data Visibility"
+          :label="t('basic_privacy_team_visibility')"
           name="teamVisibility"
-          help="Control who can see your detailed metrics in professional teams."
+          :help="t('basic_privacy_team_visibility_help')"
         >
           <USelectMenu
             v-model="localProfile.teamVisibility"
-            :items="[
-              { label: 'Coaches Only', value: 'COACHES_ONLY' },
-              { label: 'Teammates & Coaches', value: 'TEAMMATES' }
-            ]"
+            :items="teamVisibilityOptions"
             value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
@@ -374,23 +376,23 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_login_methods_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_login_methods_description') }}
             </p>
           </div>
           <div class="flex flex-col items-end gap-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-zinc-500">{{
+            <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
             <div class="flex items-center gap-2">
-              <code
-                class="text-xs font-mono text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded"
-                >{{ modelValue.id }}</code
-              >
+              <code class="text-xs font-mono text-muted bg-elevated px-2 py-1 rounded">{{
+                modelValue.id
+              }}</code>
               <UButton
+                :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                 icon="i-heroicons-clipboard"
                 size="xs"
                 color="neutral"
@@ -410,34 +412,41 @@
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-800"
+          class="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-default"
         >
           <div class="flex items-center gap-4">
             <div
-              class="w-10 h-10 rounded-lg flex items-center justify-center bg-white dark:bg-gray-900 ring-1 ring-gray-200 dark:ring-gray-700 overflow-hidden"
+              class="w-10 h-10 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
             >
               <img
                 v-if="method.id === 'intervals'"
                 src="/images/logos/intervals.png"
-                alt="Intervals.icu Logo"
+                :alt="t('basic_login_methods_logo_alt', { name: method.name })"
                 class="w-full h-full object-cover"
               />
               <UIcon v-else :name="method.icon" class="w-6 h-6" :class="method.iconClass" />
             </div>
             <div>
-              <p class="font-semibold text-gray-900 dark:text-white">{{ method.name }}</p>
+              <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
                 <p class="text-xs text-green-500 font-medium">
                   {{ t('basic_login_methods_connected') }}
-                  <span v-if="method.linkedAt" class="text-gray-500 dark:text-gray-400 font-normal">
-                    on {{ formatDateUTC(method.linkedAt, 'PPP') }}
+                  <span v-if="method.linkedAt" class="text-muted font-normal">
+                    {{
+                      t('basic_login_methods_linked_on', {
+                        date: formatDateUTC(method.linkedAt, 'PPP')
+                      })
+                    }}
                   </span>
                 </p>
               </div>
+              <p v-else-if="method.needsReconnect" class="text-xs text-amber-500 font-medium">
+                {{ t('basic_login_methods_reconnect') }}
+              </p>
               <p v-else-if="method.isIntegrated" class="text-xs text-amber-500 font-medium">
                 {{ t('basic_login_methods_linked') }}
               </p>
-              <p v-else class="text-xs text-gray-500 dark:text-gray-400">
+              <p v-else class="text-xs text-muted">
                 {{ t('basic_login_methods_not_connected') }}
               </p>
             </div>
@@ -487,24 +496,22 @@
     <!-- Autodetect Confirmation Modal -->
     <UModal
       v-model:open="showConfirmModal"
-      title="Confirm Profile Updates"
-      description="We found differences between your current profile and your connected apps. Review the changes below:"
+      :title="t('basic_confirm_title')"
+      :description="t('basic_confirm_description')"
     >
       <template #body>
-        <ul
-          class="divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-md"
-        >
+        <ul class="divide-y divide-default border border-default rounded-md">
           <li v-for="(value, key) in pendingDiffs" :key="key" class="p-3 text-sm">
             <div
               class="flex items-center justify-between"
               :class="{ 'mb-2': key === 'sportSettings' }"
             >
-              <span class="font-medium text-gray-700 dark:text-gray-200 capitalize">
+              <span class="font-medium text-default capitalize">
                 {{ formatFieldName(key) }}
               </span>
               <div v-if="key !== 'sportSettings'" class="flex items-center gap-3">
                 <div class="text-right">
-                  <span class="block text-xs text-gray-500 line-through mr-2">
+                  <span class="block text-xs text-muted line-through mr-2">
                     {{ formatValue(key, modelValue[key]) }}
                   </span>
                 </div>
@@ -518,12 +525,10 @@
               <div
                 v-for="sport in value"
                 :key="sport.externalId"
-                class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+                class="flex items-center gap-2 text-xs text-muted"
               >
                 <UIcon :name="getSportIcon(sport.types)" class="w-3 h-3" />
-                <span class="font-medium text-gray-700 dark:text-gray-300">{{
-                  sport.types.join(', ')
-                }}</span>
+                <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
                 <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
                   >{{ sport.lthr }}bpm</span
@@ -544,7 +549,7 @@
                 showConfirmModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('basic_confirm_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -553,7 +558,7 @@
                 void confirmAutodetect()
               }
             "
-            >Apply Changes</UButton
+            >{{ t('basic_confirm_apply') }}</UButton
           >
         </div>
       </template>
@@ -570,6 +575,35 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('profile')
+  const tr = (key: string, fallback: string, params?: Record<string, any>) =>
+    typeof t.value === 'function' ? t.value(key, params) : fallback
+
+  const sexOptions = computed(() => [
+    { label: tr('basic_sex_male', 'Male'), value: 'Male' },
+    { label: tr('basic_sex_female', 'Female'), value: 'Female' },
+    { label: tr('basic_sex_other', 'Other'), value: 'Other' }
+  ])
+  const weightUnitOptions = computed(() => [
+    { label: tr('basic_unit_kilograms', 'Kilograms'), value: 'Kilograms' },
+    { label: tr('basic_unit_pounds', 'Pounds'), value: 'Pounds' }
+  ])
+  const distanceUnitOptions = computed(() => [
+    { label: tr('basic_unit_kilometers', 'Kilometers'), value: 'Kilometers' },
+    { label: tr('basic_unit_miles', 'Miles'), value: 'Miles' }
+  ])
+  const temperatureUnitOptions = computed(() => [
+    { label: 'Celsius', value: 'Celsius' },
+    { label: 'Fahrenheit', value: 'Fahrenheit' }
+  ])
+  const visibilityOptions = computed(() => [
+    { label: tr('basic_visibility_private', 'Private'), value: 'Private' },
+    { label: tr('basic_visibility_public', 'Public'), value: 'Public' },
+    { label: tr('basic_visibility_followers', 'Followers Only'), value: 'Followers Only' }
+  ])
+  const teamVisibilityOptions = computed(() => [
+    { label: tr('basic_privacy_coaches_only', 'Coaches Only'), value: 'COACHES_ONLY' },
+    { label: tr('basic_privacy_teammates', 'Teammates & Coaches'), value: 'TEAMMATES' }
+  ])
 
   const props = defineProps<{
     modelValue: any
@@ -602,47 +636,55 @@
 
   const localProfile = ref(toFormProfile(props.modelValue))
 
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
     const integrations = props.modelValue?.integrations || []
+    const signInState = (provider: string) => {
+      const linked = accounts.filter((a: any) => a.provider === provider)
+      const active = linked.find((a: any) => !a.confirmationRequired)
+      return {
+        isConnected: Boolean(active),
+        needsReconnect: !active && linked.length > 0,
+        linkedAt: active?.createdAt
+      }
+    }
 
     return [
       {
         id: 'google',
         name: 'Google',
         icon: 'i-simple-icons-google',
-        iconClass: 'text-gray-900 dark:text-white',
-        isConnected: accounts.some((a: any) => a.provider === 'google'),
-        isIntegrated: false, // Google is login-only for now
-        linkedAt: accounts.find((a: any) => a.provider === 'google')?.createdAt
+        iconClass: 'text-highlighted',
+        ...signInState('google'),
+        isIntegrated: false // Google is login-only for now
       },
       {
         id: 'strava',
         name: 'Strava',
         icon: 'i-simple-icons-strava',
         iconClass: 'text-[#FC4C02]',
-        isConnected: accounts.some((a: any) => a.provider === 'strava'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'strava'),
-        linkedAt: accounts.find((a: any) => a.provider === 'strava')?.createdAt
+        ...signInState('strava'),
+        isIntegrated: integrations.some((i: any) => i.provider === 'strava')
       },
       {
         id: 'intervals',
         name: 'Intervals.icu',
         icon: 'i-heroicons-calendar-days',
         iconClass: 'text-primary',
-        isConnected: accounts.some((a: any) => a.provider === 'intervals'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'intervals'),
-        linkedAt: accounts.find((a: any) => a.provider === 'intervals')?.createdAt
+        ...signInState('intervals'),
+        isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
       }
-    ]
+    ].filter((method) => method.id !== 'intervals' || intervalsOauthEnabled || method.isConnected)
   })
 
   function copyUserId() {
     if (import.meta.client) {
       navigator.clipboard.writeText(props.modelValue.id)
       toast.add({
-        title: 'Copied',
-        description: 'Internal Athlete ID copied to clipboard.',
+        title: tr('basic_toast_copied_title', 'Copied'),
+        description: tr('basic_toast_copied_desc', 'Internal Athlete ID copied to clipboard.'),
         color: 'success'
       })
     }
@@ -718,13 +760,25 @@
   })
   const formattedEffectiveWeight = computed(() => {
     const effectiveWeight = localProfile.value.effectiveWeight
-    if (!effectiveWeight) return 'Not set'
+    if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
       return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
     }
 
     return `${effectiveWeight.toFixed(1)} kg`
+  })
+
+  const effectiveWeightSummary = computed(() => {
+    const weight = formattedEffectiveWeight.value
+    const source = effectiveWeightLabel.value
+    const date = effectiveWeightDate.value
+    const suffix = source && date ? '' : source ? '_source' : date ? '_date' : '_only'
+    return tr(
+      `basic_body_metrics_effective_weight${suffix}`,
+      `Current effective weight: ${weight}`,
+      { weight, source, date }
+    )
   })
 
   watch(
@@ -781,22 +835,31 @@
           showConfirmModal.value = true
         } else {
           toast.add({
-            title: 'No Updates Found',
-            description: 'Your profile is already in sync with connected apps.',
+            title: tr('basic_toast_no_updates_title', 'No Updates Found'),
+            description: tr(
+              'basic_toast_no_updates_desc',
+              'Your profile is already in sync with connected apps.'
+            ),
             color: 'neutral'
           })
         }
       } else {
         toast.add({
-          title: 'No Updates Found',
-          description: response.message || 'Your profile is already in sync with connected apps.',
+          title: tr('basic_toast_no_updates_title', 'No Updates Found'),
+          description:
+            response.message ||
+            tr(
+              'basic_toast_no_updates_desc',
+              'Your profile is already in sync with connected apps.'
+            ),
           color: 'neutral'
         })
       }
     } catch (error: any) {
       toast.add({
-        title: 'Autodetect Failed',
-        description: error.message || 'Failed to sync with apps.',
+        title: tr('basic_toast_autodetect_failed_title', 'Autodetect Failed'),
+        description:
+          error.message || tr('basic_toast_autodetect_failed_desc', 'Failed to sync with apps.'),
         color: 'error'
       })
     } finally {
@@ -815,18 +878,18 @@
 
   function formatFieldName(key: string | number) {
     const k = String(key)
-    if (k === 'hrZones') return 'Heart Rate Zones'
-    if (k === 'powerZones') return 'Power Zones'
-    if (k === 'sportSettings') return 'Sport Specific Settings'
-    if (k === 'restingHr') return 'Resting HR'
-    if (k === 'maxHr') return 'Max HR'
+    if (k === 'hrZones') return tr('basic_field_hr_zones', 'Heart Rate Zones')
+    if (k === 'powerZones') return tr('basic_field_power_zones', 'Power Zones')
+    if (k === 'sportSettings') return tr('basic_field_sport_settings', 'Sport Specific Settings')
+    if (k === 'restingHr') return tr('basic_personal_info_resting_hr', 'Resting HR')
+    if (k === 'maxHr') return tr('basic_personal_info_max_hr', 'Max HR')
     if (k === 'lthr') return 'LTHR'
     if (k === 'ftp') return 'FTP'
     return k.charAt(0).toUpperCase() + k.slice(1).replace(/([A-Z])/g, ' $1')
   }
 
   function formatValue(key: string | number, value: any) {
-    if (value === null || value === undefined) return 'Not set'
+    if (value === null || value === undefined) return tr('basic_not_set', 'Not set')
     if (key === 'restingHr' || key === 'maxHr' || key === 'lthr') {
       return `${value} bpm`
     }
@@ -834,7 +897,8 @@
       return `${value} W`
     }
     if (key === 'hrZones' || key === 'powerZones') {
-      return `${(value as any[]).length} zones`
+      const count = (value as any[]).length
+      return tr('basic_value_zones', `${count} zones`, { count })
     }
     if (key === 'sportSettings') {
       const types = (value as any[]).flatMap((s) => s.types).filter(Boolean)
@@ -842,9 +906,12 @@
       const remainder = types.length - uniqueTypes.length
 
       let label = uniqueTypes.join(', ')
-      if (remainder > 0) label += ` +${remainder} more`
+      if (remainder > 0) {
+        label += ` ${tr('basic_value_more', `+${remainder} more`, { count: remainder })}`
+      }
 
-      return `${(value as any[]).length} sports (${label})`
+      const count = (value as any[]).length
+      return tr('basic_value_sports', `${count} sports (${label})`, { count, list: label })
     }
     return value
   }
@@ -862,6 +929,7 @@
     'timezone',
     'distanceUnits',
     'temperatureUnits',
+    'defaultWorkoutStartTime',
     'city',
     'state',
     'country',

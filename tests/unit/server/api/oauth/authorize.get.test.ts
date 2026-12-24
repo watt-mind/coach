@@ -83,7 +83,7 @@ describe('GET /api/oauth/authorize', () => {
 
   it('redirects non-official apps to the consent page', async () => {
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/authorize?')
@@ -101,7 +101,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).toHaveBeenCalledWith({
       appId: 'app-1',
@@ -115,6 +115,62 @@ describe('GET /api/oauth/authorize', () => {
     expect(result.location).toBe('coachwatts://oauth/callback?code=auth-code-123&state=state-123')
   })
 
+  it.each([
+    ['no code_challenge', { code_challenge: '', code_challenge_method: '' }],
+    ['the plain method', { code_challenge_method: 'plain' }]
+  ])('rejects an official public client with %s', async (_name, overrides) => {
+    Object.assign(queryState, overrides)
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true,
+      isPublicClient: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
+
+    await expect((await getHandler())({} as any)).rejects.toMatchObject({ statusCode: 400 })
+    expect(createAuthCode).not.toHaveBeenCalled()
+  })
+
+  it('issues a code for an official public client using S256', async () => {
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      clientId: 'client-1',
+      redirectUris: ['coachwatts://oauth/callback'],
+      isOfficial: true,
+      isPublicClient: true
+    })
+    getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
+
+    const result: any = await (await getHandler())({} as any)
+    expect(result.location).toContain('code=auth-code-123')
+  })
+
+  it.each([
+    ['Cursor MCP', 'http://localhost:51234/callback', true],
+    ['Cursor MCP', 'http://user:pass@localhost:51234/callback', false],
+    ['Other app', 'http://localhost:51234/callback', false]
+  ])('checks an unlisted callback for %s: %s', async (name, redirectUri, allowed) => {
+    queryState.redirect_uri = redirectUri
+    findUnique.mockResolvedValue({
+      id: 'app-1',
+      name,
+      clientId: 'client-1',
+      redirectUris: ['http://localhost:8787/callback'],
+      isOfficial: false,
+      isPublicClient: true
+    })
+
+    const result = (await getHandler())({} as any)
+    if (allowed) {
+      const { location } = (await result) as any
+      expect(new URL(location).searchParams.get('redirect_uri')).toBe(redirectUri)
+    } else {
+      await expect(result).rejects.toMatchObject({ statusCode: 400 })
+    }
+  })
+
   it('rejects a coaching session for official apps without redirecting', async () => {
     findUnique.mockResolvedValue({
       id: 'app-1',
@@ -126,7 +182,7 @@ describe('GET /api/oauth/authorize', () => {
 
     const handler = await getHandler()
 
-    await expect(handler({})).rejects.toMatchObject({
+    await expect(handler({} as any)).rejects.toMatchObject({
       statusCode: 403,
       message: expect.stringContaining('Exit the athlete view')
     })
@@ -144,7 +200,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
 
     const handler = await getHandler()
-    await handler({})
+    await handler({} as any)
 
     expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
   })
@@ -160,7 +216,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/login?')
@@ -182,7 +238,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue(null)
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/login?')
@@ -202,7 +258,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/authorize?')
@@ -219,7 +275,7 @@ describe('GET /api/oauth/authorize', () => {
     })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(getServerSession).not.toHaveBeenCalled()
     expect(result.location).toBe(
@@ -233,7 +289,7 @@ describe('GET /api/oauth/authorize', () => {
 
     const handler = await getHandler()
 
-    await expect(handler({})).rejects.toMatchObject({ statusCode: 400 })
+    await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 400 })
     expect(sendRedirect).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.stringContaining('attacker.example'),

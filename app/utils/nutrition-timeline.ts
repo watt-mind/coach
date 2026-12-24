@@ -291,15 +291,7 @@ export function mapNutritionToTimeline(
 
   // 2. Inject WORKOUT_EVENT markers
   const timelineWithEvents: FuelingTimelineWindow[] = []
-  const representedWorkoutIds = new Set<string>()
   const injectedEventIds = new Set<string>()
-
-  // Collect all workouts that have associated fueling windows
-  baseTimeline.forEach((w) => {
-    if (w.workoutIds) {
-      w.workoutIds.forEach((id) => representedWorkoutIds.add(id))
-    }
-  })
 
   baseTimeline.sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
 
@@ -336,9 +328,10 @@ export function mapNutritionToTimeline(
     timelineWithEvents.push(window)
   })
 
-  // 3. Inject "orphaned" workouts (ones with no fueling windows)
+  // 3. Every other workout still needs its event: PRE/POST windows alone don't show the session
+  // (a short one gets no intra window)
   trainingWorkouts.forEach((workout) => {
-    if (!representedWorkoutIds.has(workout.id) && !injectedEventIds.has(workout.id)) {
+    if (!injectedEventIds.has(workout.id)) {
       const workoutStart = new Date(getWorkoutDate(workout, options.timezone))
       const eventWindow: FuelingTimelineWindow = {
         type: 'WORKOUT_EVENT',

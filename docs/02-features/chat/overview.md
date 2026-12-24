@@ -10,11 +10,11 @@ This replaced the older request-bound chat model where the HTTP request owned th
 
 The current chat stack has five layers:
 
-- **Frontend UI**: [`app/pages/chat.vue`](/Users/hdkiller/Develop/coach-wattz/app/pages/chat.vue), [`app/components/chat/ChatMessageList.vue`](/Users/hdkiller/Develop/coach-wattz/app/components/chat/ChatMessageList.vue), and related chat components.
-- **Submission API**: [`server/api/chat/messages.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/messages.post.ts) persists the triggering message and creates a `ChatTurn`.
-- **Turn Execution**: [`server/utils/chat/turn-executor.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-executor.ts) runs the LLM/tool loop and persists incremental progress.
-- **In-App Worker**: [`server/utils/chat/turn-runner.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-runner.ts) claims queued turns from the database and executes them inside the Node app.
-- **Realtime Delivery**: websocket fanout via [`server/api/websocket.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/websocket.ts) and [`server/utils/ws-state.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ws-state.ts), with HTTP polling only as fallback.
+- **Frontend UI**: [`app/pages/chat.vue`](../../../app/pages/chat.vue), [`app/components/chat/ChatMessageList.vue`](../../../app/components/chat/ChatMessageList.vue), and related chat components.
+- **Submission API**: [`server/api/chat/messages.post.ts`](../../../server/api/chat/messages.post.ts) persists the triggering message and creates a `ChatTurn`.
+- **Turn Execution**: [`server/utils/chat/turn-executor.ts`](../../../server/utils/chat/turn-executor.ts) runs the LLM/tool loop and persists incremental progress.
+- **In-App Worker**: [`server/utils/chat/turn-runner.ts`](../../../server/utils/chat/turn-runner.ts) claims queued turns from the database and executes them inside the Node app.
+- **Realtime Delivery**: websocket fanout via [`server/api/websocket.ts`](../../../server/api/websocket.ts) and [`server/utils/ws-state.ts`](../../../server/utils/ws-state.ts), with HTTP polling only as fallback.
 
 ## Persistence Model
 
@@ -66,7 +66,7 @@ The HTTP request no longer owns model execution.
 
 ### 2. In-App Turn Runner
 
-[`server/plugins/chat-turn-runner.ts`](/Users/hdkiller/Develop/coach-wattz/server/plugins/chat-turn-runner.ts) starts a singleton runner inside the app process.
+[`server/plugins/chat-turn-runner.ts`](../../../server/plugins/chat-turn-runner.ts) starts a singleton runner inside the app process.
 
 The runner:
 
@@ -79,7 +79,7 @@ This keeps chat low-latency without depending on Trigger.dev for the interactive
 
 ### 3. Turn Execution
 
-[`server/utils/chat/turn-executor.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-executor.ts):
+[`server/utils/chat/turn-executor.ts`](../../../server/utils/chat/turn-executor.ts):
 
 - reconstructs model history from persisted room state
 - creates or reuses an assistant draft message
@@ -104,9 +104,9 @@ The system now persists canonical `system_tool` chat messages so later prompts c
 
 Relevant files:
 
-- [`server/utils/chat/tool-execution.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/tool-execution.ts)
-- [`server/utils/chat/history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/history.ts)
-- [`server/utils/ai-history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/ai-history.ts)
+- [`server/utils/chat/tool-execution.ts`](../../../server/utils/chat/tool-execution.ts)
+- [`server/utils/chat/history.ts`](../../../server/utils/chat/history.ts)
+- [`server/utils/ai-history.ts`](../../../server/utils/ai-history.ts)
 
 ### Idempotency
 
@@ -165,8 +165,8 @@ If the process dies or a deploy interrupts execution:
 
 ### Resume / Retry
 
-- [`server/api/chat/turns/[id]/resume.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/turns/[id]/resume.post.ts)
-- [`server/api/chat/turns/[id]/retry.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/turns/[id]/retry.post.ts)
+- [`server/api/chat/turns/[id]/resume.post.ts`](../../../server/api/chat/turns/[id]/resume.post.ts)
+- [`server/api/chat/turns/[id]/retry.post.ts`](../../../server/api/chat/turns/[id]/retry.post.ts)
 
 `Resume` is for interrupted turns that can continue from existing state.
 
@@ -185,22 +185,22 @@ The chat UI now differs from the older implementation in a few important ways:
 
 Backend:
 
-- [`server/api/chat/messages.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/messages.post.ts)
-- [`server/api/chat/messages.get.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/messages.get.ts)
-- [`server/api/chat/turns/[id]/resume.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/turns/[id]/resume.post.ts)
-- [`server/api/chat/turns/[id]/retry.post.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/chat/turns/[id]/retry.post.ts)
-- [`server/api/websocket.ts`](/Users/hdkiller/Develop/coach-wattz/server/api/websocket.ts)
-- [`server/utils/chat/turn-executor.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-executor.ts)
-- [`server/utils/chat/turn-runner.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/turn-runner.ts)
-- [`server/utils/chat/history.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/history.ts)
-- [`server/utils/chat/tool-execution.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/chat/tool-execution.ts)
-- [`server/utils/services/chatTurnService.ts`](/Users/hdkiller/Develop/coach-wattz/server/utils/services/chatTurnService.ts)
+- [`server/api/chat/messages.post.ts`](../../../server/api/chat/messages.post.ts)
+- [`server/api/chat/messages.get.ts`](../../../server/api/chat/messages.get.ts)
+- [`server/api/chat/turns/[id]/resume.post.ts`](../../../server/api/chat/turns/[id]/resume.post.ts)
+- [`server/api/chat/turns/[id]/retry.post.ts`](../../../server/api/chat/turns/[id]/retry.post.ts)
+- [`server/api/websocket.ts`](../../../server/api/websocket.ts)
+- [`server/utils/chat/turn-executor.ts`](../../../server/utils/chat/turn-executor.ts)
+- [`server/utils/chat/turn-runner.ts`](../../../server/utils/chat/turn-runner.ts)
+- [`server/utils/chat/history.ts`](../../../server/utils/chat/history.ts)
+- [`server/utils/chat/tool-execution.ts`](../../../server/utils/chat/tool-execution.ts)
+- [`server/utils/services/chatTurnService.ts`](../../../server/utils/services/chatTurnService.ts)
 
 Frontend:
 
-- [`app/pages/chat.vue`](/Users/hdkiller/Develop/coach-wattz/app/pages/chat.vue)
-- [`app/components/chat/ChatMessageList.vue`](/Users/hdkiller/Develop/coach-wattz/app/components/chat/ChatMessageList.vue)
-- [`app/components/chat/ChatMessageContent.vue`](/Users/hdkiller/Develop/coach-wattz/app/components/chat/ChatMessageContent.vue)
+- [`app/pages/chat.vue`](../../../app/pages/chat.vue)
+- [`app/components/chat/ChatMessageList.vue`](../../../app/components/chat/ChatMessageList.vue)
+- [`app/components/chat/ChatMessageContent.vue`](../../../app/components/chat/ChatMessageContent.vue)
 
 ## What This Is Not
 

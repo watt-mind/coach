@@ -1,3 +1,5 @@
+import { describeEventDates, notEndedEventWhere } from '../event-schedule'
+import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
@@ -35,6 +37,14 @@ import {
 } from '../recommendation-guardrails'
 import { registerTaskHandler } from '../task-registry'
 import { dispatchTask } from '../task-dispatcher'
+import { userAllowsAutomaticAi } from '../ai-consent'
+import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../analysis-run'
 
 const checkinSchema = {
   type: 'object',
@@ -79,6 +89,10 @@ export type GenerateDailyCheckinPayload = {
  */
 export async function triggerDailyCheckinIfNeeded(userId: string) {
   try {
+    if (!(await userAllowsAutomaticAi(userId))) {
+      return { triggered: false, reason: 'AI permission withdrawn' }
+    }
+
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
 
@@ -169,10 +183,15 @@ ${content}`
     .join('\n\n')
 }
 
-export async function runGenerateDailyCheckin(payload: GenerateDailyCheckinPayload) {
+export async function runGenerateDailyCheckin(
+  payload: GenerateDailyCheckinPayload,
+  context?: TaskAttemptContext
+) {
   const { userId, date } = payload
   let { checkinId } = payload
   const source: DailyCheckinSource = payload.source ?? 'user'
+
+  let previousQuestions: Prisma.JsonValue = []
 
   try {
     // Redis/BullMQ JSON payloads revive Dates as ISO strings.
@@ -183,21 +202,43 @@ export async function runGenerateDailyCheckin(payload: GenerateDailyCheckinPaylo
         : getUserLocalDate(await getUserTimezone(userId))
 
     if (!checkinId) {
-      const existing = await dailyCheckinRepository.getByDate(userId, today)
-      if (existing) {
-        checkinId = existing.id
-        await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
-      } else {
-        const newCheckin = await dailyCheckinRepository.create({
-          user: { connect: { id: userId } },
-          date: today,
-          questions: [],
-          status: 'PROCESSING'
+      checkinId = (await dailyCheckinRepository.getByDate(userId, today))?.id
+    }
+
+    if (source === 'auto' && !(await userAllowsAutomaticAi(userId))) {
+      // A first attempt has written nothing yet; a retry left its row in progress.
+      if (checkinId && isRetryAttempt(context)) {
+        await dailyCheckinRepository.updateIfStatus(checkinId, getOwnedAnalysisStatuses(context), {
+          status: 'FAILED'
         })
-        checkinId = newCheckin.id
       }
+      return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+    }
+
+    // The questions this run replaces. Once they differ, someone else has written the row.
+    if (checkinId) {
+      if (
+        isRetryAttempt(context) &&
+        !(await dailyCheckinRepository.updateIfStatus(
+          checkinId,
+          getOwnedAnalysisStatuses(context),
+          { status: 'PROCESSING' }
+        ))
+      ) {
+        return SUPERSEDED_RUN_RESULT
+      }
+      const claimed = isRetryAttempt(context)
+        ? await dailyCheckinRepository.findById(checkinId)
+        : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+      previousQuestions = claimed?.questions ?? []
     } else {
-      await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+      const newCheckin = await dailyCheckinRepository.create({
+        user: { connect: { id: userId } },
+        date: today,
+        questions: [],
+        status: 'PROCESSING'
+      })
+      checkinId = newCheckin.id
     }
 
     if (source !== 'auto') {
@@ -331,10 +372,8 @@ export async function runGenerateDailyCheckin(payload: GenerateDailyCheckinPaylo
       prisma.event.findMany({
         where: {
           userId,
-          date: {
-            gte: today,
-            lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
-          }
+          ...notEndedEventWhere(today),
+          date: { lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) }
         },
         orderBy: { date: 'asc' }
       }),
@@ -479,7 +518,7 @@ ATHLETE CONTEXT:
     if (upcomingEvents.length > 0) {
       prompt += `\nUPCOMING EVENTS:\n`
       upcomingEvents.forEach((e) => {
-        prompt += `- ${formatDateUTC(e.date, 'yyyy-MM-dd')}: ${e.title}${e.type ? ` [${e.type}]` : ''}\n`
+        prompt += `- ${describeEventDates(e)}: ${e.title}${e.type ? ` [${e.type}]` : ''}\n`
       })
     }
 
@@ -519,21 +558,22 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
       }
     )
 
-    const checkinExists = await prisma.dailyCheckin.findUnique({
-      where: { id: checkinId },
-      select: { id: true }
-    })
+    const saved = await dailyCheckinRepository.updateIfStatus(
+      checkinId,
+      ANALYSIS_RESULT_STATUSES,
+      {
+        questions: analysis.questions,
+        openingRemark: analysis.openingRemark,
+        status: 'COMPLETED',
+        modelVersion: aiSettings.aiModelPreference
+      },
+      previousQuestions
+    )
 
-    if (!checkinExists) {
+    // Deleted, or completed and possibly answered since this run started.
+    if (!saved) {
       return { success: true, skipped: true }
     }
-
-    await dailyCheckinRepository.update(checkinId, {
-      questions: analysis.questions,
-      openingRemark: analysis.openingRemark,
-      status: 'COMPLETED',
-      modelVersion: aiSettings.aiModelPreference
-    })
 
     return {
       success: true,
@@ -541,9 +581,14 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     }
   } catch (error: any) {
     if (checkinId) {
-      await dailyCheckinRepository.update(checkinId, {
-        status: 'FAILED'
-      })
+      // Reading today's check-in can meanwhile have marked this run as failed, or shown the
+      // previous questions again.
+      await dailyCheckinRepository.updateIfStatus(
+        checkinId,
+        [...new Set([...getOwnedAnalysisStatuses(context), ...ANALYSIS_RESULT_STATUSES])],
+        { status: getFailedAttemptStatus(error, context) },
+        previousQuestions
+      )
     }
     throw error
   }

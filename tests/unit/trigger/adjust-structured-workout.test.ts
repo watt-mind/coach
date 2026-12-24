@@ -3,6 +3,7 @@ import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-w
 
 const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
+  findUsage: vi.fn(),
   templateUpdate: vi.fn(),
   sportSettings: vi.fn()
 }))
@@ -15,6 +16,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    llmUsage: { findFirst: mocks.findUsage },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',
@@ -80,6 +82,49 @@ const prompts = () => mocks.generateStructuredAnalysis.mock.calls.map((call) => 
 const saved = () => mocks.templateUpdate.mock.calls[0]![0].data
 const savedMain = () => saved().structuredWorkout.steps[1]
 
+describe('adjust structured workout allowance on a retried run', () => {
+  const requestedAt = '2026-02-15T06:00:00.000Z'
+  const attempt = async (attemptNumber: number) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.templateUpdate.mockImplementation(async ({ data }) => data)
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    await runAdjustStructuredWorkout(
+      {
+        workoutTemplateId: 'template-1',
+        adjustments: {},
+        generatorOverride: 'legacy_json',
+        quotaCheckedAtEnqueue: true,
+        requestedAt
+      },
+      { attemptNumber }
+    )
+    return mocks.generateStructuredAnalysis.mock.calls[0]![3].counted
+  }
+
+  it('counts only one successful call over all attempts', async () => {
+    mocks.findUsage.mockResolvedValue({ id: 'usage-1' })
+    expect(await attempt(1)).toBe(true)
+    expect(await attempt(2)).toBe(false)
+    expect(mocks.findUsage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          entityId: 'template-1',
+          operation: 'adjust_structured_workout',
+          counted: true,
+          createdAt: { gte: new Date(requestedAt) }
+        })
+      })
+    )
+  })
+
+  it('counts a retry when no earlier call succeeded', async () => {
+    mocks.findUsage.mockResolvedValue(null)
+    expect(await attempt(2)).toBe(true)
+  })
+})
+
 describe('adjust structured workout FTP handling', () => {
   beforeEach(() => {
     mocks.generateStructuredAnalysis.mockReset()
@@ -120,6 +165,9 @@ describe('adjust structured workout FTP handling', () => {
 
     expect(prompts()).toHaveLength(2)
     expect(prompts()[1]).toContain('FTP is unknown')
+    // The corrective retry belongs to the same run, which takes one unit of the allowance.
+    const counted = mocks.generateStructuredAnalysis.mock.calls.map((call) => call[3].counted)
+    expect(counted).toEqual([true, false])
     // The export needs a power value, so the effort is stored as a share of FTP.
     expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
     expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })

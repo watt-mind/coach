@@ -4,23 +4,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/intervals.png"
-            alt="Intervals.icu Logo"
+            :alt="t('apps_logo_alt', { provider: 'Intervals.icu' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Intervals.icu</h3>
-          <p class="text-sm text-muted">Power data and training calendar</p>
+          <h3 class="text-base font-semibold text-highlighted">Intervals.icu</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_intervals_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!intervalsConnected" class="flex flex-col items-end gap-2">
           <UButton
             color="neutral"
@@ -28,13 +26,16 @@
             @click="
               () => {
                 trackIntegrationConnectStart('intervals')
-                connectAccount('intervals')
+                intervalsOauthEnabled
+                  ? connectAccount('intervals')
+                  : navigateTo('/connect-intervals')
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
           <UButton
+            v-if="intervalsOauthEnabled"
             color="neutral"
             variant="link"
             size="xs"
@@ -46,7 +47,7 @@
               }
             "
           >
-            Connect manually (API Key)
+            {{ t('apps_button_connect_manual') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -54,7 +55,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('intervals')"
             @click="
@@ -63,11 +64,12 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
 
           <UDropdownMenu :items="intervalsActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -82,26 +84,28 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/whoop_square.svg"
-            alt="WHOOP Logo"
+            :alt="t('apps_logo_alt', { provider: 'WHOOP' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">WHOOP</h3>
-          <p class="text-sm text-muted">Recovery, sleep, and strain data</p>
+          <h3 class="text-base font-semibold text-highlighted">WHOOP</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_whoop_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!whoopConnected">
             <UTooltip
-              :text="isWhoopDisabled ? 'WHOOP integration is temporarily unavailable' : ''"
-              :popper="{ placement: 'top' }"
+              :text="
+                isWhoopDisabled ? t('apps_integration_unavailable', { provider: 'WHOOP' }) : ''
+              "
+              :content="{ side: 'top' }"
             >
               <UButton
                 color="neutral"
@@ -115,7 +119,7 @@
                   }
                 "
               >
-                {{ isWhoopDisabled ? 'Temporarily unavailable' : 'Connect' }}
+                {{ isWhoopDisabled ? t('apps_status_unavailable') : t('apps_button_connect') }}
               </UButton>
             </UTooltip>
           </div>
@@ -124,7 +128,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('whoop')"
               @click="
@@ -133,10 +137,11 @@
                 }
               "
             >
-              Sync Now
+              {{ t('apps_button_sync_now') }}
             </UButton>
             <UDropdownMenu :items="whoopActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -152,17 +157,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
-          <img src="/images/logos/oura.svg" alt="Oura Logo" class="w-full h-full object-cover" />
+          <img
+            src="/images/logos/oura.svg"
+            :alt="t('apps_logo_alt', { provider: 'Oura' })"
+            class="w-full h-full object-cover"
+          />
         </div>
         <div>
-          <h3 class="font-semibold">Oura</h3>
-          <p class="text-sm text-muted">Readiness, sleep, and activity data</p>
+          <h3 class="text-base font-semibold text-highlighted">Oura</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_oura_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ouraConnected">
             <UButton
@@ -175,7 +184,7 @@
                 }
               "
             >
-              Connect
+              {{ t('apps_button_connect') }}
             </UButton>
           </div>
           <div v-else class="flex items-center gap-2">
@@ -183,7 +192,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('oura')"
               @click="
@@ -192,10 +201,11 @@
                 }
               "
             >
-              Sync Now
+              {{ t('apps_button_sync_now') }}
             </UButton>
             <UDropdownMenu :items="ouraActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -211,23 +221,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/withings.png"
-            alt="Withings Logo"
+            :alt="t('apps_logo_alt', { provider: 'Withings' })"
             class="w-8 h-8 object-contain"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Withings</h3>
-          <p class="text-sm text-muted">Weight, body composition, and health metrics</p>
+          <h3 class="text-base font-semibold text-highlighted">Withings</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_withings_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!withingsConnected">
           <UButton
             color="neutral"
@@ -239,7 +247,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -247,7 +255,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('withings')"
             @click="
@@ -256,10 +264,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="withingsActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -274,23 +283,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/yazio_square.webp"
-            alt="Yazio Logo"
+            :alt="t('apps_logo_alt', { provider: 'Yazio' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Yazio</h3>
-          <p class="text-sm text-muted">Nutrition tracking and meal planning</p>
+          <h3 class="text-base font-semibold text-highlighted">Yazio</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_yazio_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!yazioConnected">
           <UButton
             color="neutral"
@@ -302,7 +309,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -310,7 +317,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('yazio')"
             @click="
@@ -319,10 +326,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="yazioActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -337,23 +345,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/fitbit_square.png"
-            alt="Fitbit Logo"
+            :alt="t('apps_logo_alt', { provider: 'Fitbit' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Fitbit</h3>
-          <p class="text-sm text-muted">Nutrition history and food logs</p>
+          <h3 class="text-base font-semibold text-highlighted">Fitbit</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_fitbit_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!fitbitConnected">
           <UButton
             color="neutral"
@@ -365,7 +371,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -373,7 +379,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('fitbit')"
             @click="
@@ -382,10 +388,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="fitbitActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -400,19 +407,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
-          <img src="/images/logos/hevy-icon.png" alt="Hevy Logo" class="w-8 h-8 object-contain" />
+          <img
+            src="/images/logos/hevy-icon.png"
+            :alt="t('apps_logo_alt', { provider: 'Hevy' })"
+            class="w-8 h-8 object-contain"
+          />
         </div>
         <div>
-          <h3 class="font-semibold">Hevy</h3>
-          <p class="text-sm text-muted">Strength training and workout logging</p>
+          <h3 class="text-base font-semibold text-highlighted">Hevy</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_hevy_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!hevyConnected">
           <UButton
             color="neutral"
@@ -424,7 +433,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -432,7 +441,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('hevy')"
             @click="
@@ -441,10 +450,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="hevyActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -461,19 +471,17 @@
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg">
           <img
             src="/images/logos/liftosaur.svg"
-            alt="Liftosaur Logo"
+            :alt="t('apps_logo_alt', { provider: 'Liftosaur' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Liftosaur</h3>
-          <p class="text-sm text-muted">Strength workouts and body measurements</p>
+          <h3 class="text-base font-semibold text-highlighted">Liftosaur</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_liftosaur_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!liftosaurConnected">
           <UButton
             color="neutral"
@@ -485,7 +493,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -493,7 +501,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('liftosaur')"
             @click="
@@ -502,10 +510,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="liftosaurActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -522,15 +531,14 @@
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/Garmin_Connect_app_1024x1024.png"
-            alt="Garmin Logo"
+            :alt="t('apps_logo_alt', { provider: 'Garmin' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Garmin</h3>
+          <h3 class="text-base font-semibold text-highlighted">Garmin</h3>
           <p class="text-sm text-muted">
-            Direct sync for activities and health metrics, plus manual workout send from planned
-            workout details
+            {{ t('apps_card_garmin_desc') }}
           </p>
         </div>
       </div>
@@ -543,9 +551,7 @@
         :description="garminErrorMessage"
       />
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!garminConnected">
           <UButton
             color="neutral"
@@ -557,7 +563,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -565,7 +571,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('garmin')"
             @click="
@@ -574,10 +580,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="garminActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -592,23 +599,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/wahoo_logo_square.jpeg"
-            alt="Wahoo Logo"
+            :alt="t('apps_logo_alt', { provider: 'Wahoo' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Wahoo</h3>
-          <p class="text-sm text-muted">Activities and planned workouts sync</p>
+          <h3 class="text-base font-semibold text-highlighted">Wahoo</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_wahoo_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!wahooConnected">
           <UButton
             color="neutral"
@@ -620,7 +625,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -628,7 +633,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('wahoo')"
             @click="
@@ -637,10 +642,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="wahooActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -655,23 +661,21 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/polar_logo_square.png"
-            alt="Polar Logo"
+            :alt="t('apps_logo_alt', { provider: 'Polar' })"
             class="w-8 h-8 object-contain"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Polar</h3>
-          <p class="text-sm text-muted">Activities, sleep, and nightly recharge</p>
+          <h3 class="text-base font-semibold text-highlighted">Polar</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_polar_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!polarConnected">
           <UButton
             color="neutral"
@@ -683,7 +687,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -691,7 +695,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('polar')"
             @click="
@@ -700,10 +704,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="polarActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -718,27 +723,27 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/strava.svg"
-            alt="Strava Logo"
+            :alt="t('apps_logo_alt', { provider: 'Strava' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Strava</h3>
-          <p class="text-sm text-muted">Activities and performance tracking</p>
+          <h3 class="text-base font-semibold text-highlighted">Strava</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_strava_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!stravaConnected">
           <UTooltip
-            :text="isStravaDisabled ? 'Strava integration is temporarily unavailable' : ''"
-            :popper="{ placement: 'top' }"
+            :text="
+              isStravaDisabled ? t('apps_integration_unavailable', { provider: 'Strava' }) : ''
+            "
+            :content="{ side: 'top' }"
           >
             <UButton
               color="neutral"
@@ -752,7 +757,7 @@
                 }
               "
             >
-              {{ isStravaDisabled ? 'Temporarily unavailable' : 'Connect' }}
+              {{ isStravaDisabled ? t('apps_status_unavailable') : t('apps_button_connect') }}
             </UButton>
           </UTooltip>
         </div>
@@ -761,7 +766,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('strava')"
             @click="
@@ -770,10 +775,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="stravaActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -790,19 +796,17 @@
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/rouvy-symbol-rgb.svg"
-            alt="ROUVY Logo"
+            :alt="t('apps_logo_alt', { provider: 'ROUVY' })"
             class="w-full h-full object-contain"
           />
         </div>
         <div>
-          <h3 class="font-semibold">ROUVY</h3>
-          <p class="text-sm text-muted">Indoor cycling activities and workouts</p>
+          <h3 class="text-base font-semibold text-highlighted">ROUVY</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_rouvy_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!rouvyConnected">
           <UButton
             color="neutral"
@@ -814,7 +818,7 @@
               }
             "
           >
-            Connect
+            {{ t('apps_button_connect') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -822,7 +826,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('rouvy')"
             @click="
@@ -831,10 +835,11 @@
               }
             "
           >
-            Sync Now
+            {{ t('apps_button_sync_now') }}
           </UButton>
           <UDropdownMenu :items="rouvyActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -851,17 +856,17 @@
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/ultrahuman_logo.png"
-            alt="Ultrahuman Logo"
+            :alt="t('apps_logo_alt', { provider: 'Ultrahuman' })"
             class="w-full h-full object-cover"
           />
         </div>
         <div>
-          <h3 class="font-semibold">Ultrahuman</h3>
-          <p class="text-sm text-muted">Metabolic health, sleep, and recovery data</p>
+          <h3 class="text-base font-semibold text-highlighted">Ultrahuman</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_ultrahuman_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ultrahumanConnected">
             <UButton
@@ -874,7 +879,7 @@
                 }
               "
             >
-              Connect
+              {{ t('apps_button_connect') }}
             </UButton>
           </div>
           <div v-else class="flex items-center gap-2">
@@ -882,7 +887,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('ultrahuman')"
               @click="
@@ -891,10 +896,11 @@
                 }
               "
             >
-              Sync Now
+              {{ t('apps_button_sync_now') }}
             </UButton>
             <UDropdownMenu :items="ultrahumanActions">
               <UButton
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -910,19 +916,17 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <UIcon name="i-simple-icons-telegram" class="w-8 h-8 text-[#26A5E4]" />
         </div>
         <div>
-          <h3 class="font-semibold">Telegram</h3>
-          <p class="text-sm text-muted">Chat with your AI Coach on the go</p>
+          <h3 class="text-base font-semibold text-highlighted">Telegram</h3>
+          <p class="text-sm text-muted">{{ t('apps_card_telegram_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!telegramConnected">
           <UButton
             color="neutral"
@@ -935,7 +939,7 @@
               }
             "
           >
-            Connect Bot
+            {{ t('apps_button_connect_bot') }}
           </UButton>
         </div>
         <div v-else class="flex items-center gap-2">
@@ -943,14 +947,15 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-check-circle"
           >
-            Connected
+            {{ t('apps_status_connected') }}
           </UButton>
 
           <UDropdownMenu :items="telegramActions">
             <UButton
+              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               color="neutral"
               variant="outline"
               size="sm"
@@ -963,27 +968,26 @@
 
     <UModal
       v-model:open="advancedSyncModalOpen"
-      :title="`${advancedSyncProviderName} Advanced Sync`"
-      description="Select the historical range for data synchronization."
+      :title="t('apps_advanced_sync_title', { provider: advancedSyncProviderName })"
+      :description="t('apps_advanced_sync_desc')"
     >
       <template #body>
         <div class="space-y-4">
           <p>
-            Select how many days of historical data you would like to sync from
-            {{ advancedSyncProviderName }}.
+            {{ t('apps_advanced_sync_body', { provider: advancedSyncProviderName }) }}
           </p>
           <USelectMenu
             v-model="selectedDays"
             :items="[
-              { label: 'Last 30 Days', value: 30 },
-              { label: 'Last 90 Days', value: 90 },
-              { label: 'Last 180 Days', value: 180 },
-              { label: 'Last 365 Days', value: 365 },
-              { label: 'All Time (10 Years)', value: 3650 }
+              { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
+              { label: t('apps_sync_last_days', { days: 90 }), value: 90 },
+              { label: t('apps_sync_last_days', { days: 180 }), value: 180 },
+              { label: t('apps_sync_last_days', { days: 365 }), value: 365 },
+              { label: t('apps_sync_all_time'), value: 3650 }
             ]"
             value-key="value"
             label-key="label"
-            placeholder="Select duration"
+            :placeholder="t('apps_sync_select_duration')"
           />
         </div>
       </template>
@@ -999,7 +1003,7 @@
               }
             "
           >
-            Cancel
+            {{ t('apps_button_cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -1011,7 +1015,7 @@
               }
             "
           >
-            Sync
+            {{ t('apps_button_sync') }}
           </UButton>
         </div>
       </template>
@@ -1019,23 +1023,23 @@
 
     <UModal
       v-model:open="ultrahumanAdvancedSyncModalOpen"
-      title="Ultrahuman Advanced Sync"
-      description="Select the historical range for data synchronization."
+      :title="t('apps_advanced_sync_title', { provider: 'Ultrahuman' })"
+      :description="t('apps_advanced_sync_desc')"
     >
       <template #body>
         <div class="space-y-4">
-          <p>Select how many days of historical data you would like to sync from Ultrahuman.</p>
+          <p>{{ t('apps_advanced_sync_body', { provider: 'Ultrahuman' }) }}</p>
           <USelectMenu
             v-model="selectedDays"
             :items="[
-              { label: 'Last 30 Days', value: 30 },
-              { label: 'Last 90 Days', value: 90 },
-              { label: 'Last 180 Days', value: 180 },
-              { label: 'Last 365 Days', value: 365 }
+              { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
+              { label: t('apps_sync_last_days', { days: 90 }), value: 90 },
+              { label: t('apps_sync_last_days', { days: 180 }), value: 180 },
+              { label: t('apps_sync_last_days', { days: 365 }), value: 365 }
             ]"
             value-key="value"
             label-key="label"
-            placeholder="Select duration"
+            :placeholder="t('apps_sync_select_duration')"
           />
         </div>
       </template>
@@ -1051,7 +1055,7 @@
               }
             "
           >
-            Cancel
+            {{ t('apps_button_cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -1063,7 +1067,7 @@
               }
             "
           >
-            Sync
+            {{ t('apps_button_sync') }}
           </UButton>
         </div>
       </template>
@@ -1071,63 +1075,65 @@
 
     <UModal
       v-model:open="intervalsSettingsModalOpen"
-      title="Intervals.icu Settings"
-      description="Configure data mapping and synchronization preferences for Intervals.icu."
+      :title="t('apps_settings_title', { provider: 'Intervals.icu' })"
+      :description="t('apps_intervals_settings_desc')"
     >
       <template #body>
         <div class="space-y-6 sm:min-w-[400px]">
           <UFormField
-            label="Readiness Score Scale"
-            description="How should we interpret the 'readiness' value from Intervals.icu?"
+            :label="t('apps_intervals_readiness_label')"
+            :description="t('apps_intervals_readiness_desc')"
           >
             <USelectMenu
               :model-value="getProviderSettings('intervals')?.readinessScale || 'STANDARD'"
               :items="[
-                { label: 'Standard (0-100)', value: 'STANDARD' },
-                { label: '10-Point Scale (1-10)', value: 'TEN_POINT' },
-                { label: 'Polar Scale (1-6)', value: 'POLAR' },
-                { label: 'HRV4Training (Absolute)', value: 'HRV4TRAINING' }
+                { label: t('apps_scale_standard'), value: 'STANDARD' },
+                { label: t('apps_scale_ten'), value: 'TEN_POINT' },
+                { label: t('apps_scale_polar'), value: 'POLAR' },
+                { label: t('apps_scale_hrv4training'), value: 'HRV4TRAINING' }
               ]"
+              value-key="value"
               class="w-full"
               @update:model-value="
-                (item: any) =>
+                (value: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
                     ...getProviderSettings('intervals'),
-                    readinessScale: item.value
+                    readinessScale: value
                   })
               "
             />
           </UFormField>
 
           <UFormField
-            label="Sleep Score Scale"
-            description="How should we interpret the 'sleep score' value from Intervals.icu?"
+            :label="t('apps_intervals_sleep_label')"
+            :description="t('apps_intervals_sleep_desc')"
           >
             <USelectMenu
               :model-value="getProviderSettings('intervals')?.sleepScoreScale || 'STANDARD'"
               :items="[
-                { label: 'Standard (0-100)', value: 'STANDARD' },
-                { label: '10-Point Scale (1-10)', value: 'TEN_POINT' },
-                { label: 'Polar Scale (1-6)', value: 'POLAR' }
+                { label: t('apps_scale_standard'), value: 'STANDARD' },
+                { label: t('apps_scale_ten'), value: 'TEN_POINT' },
+                { label: t('apps_scale_polar'), value: 'POLAR' }
               ]"
+              value-key="value"
               class="w-full"
               @update:model-value="
-                (item: any) =>
+                (value: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
                     ...getProviderSettings('intervals'),
-                    sleepScoreScale: item.value
+                    sleepScoreScale: value
                   })
               "
             />
           </UFormField>
 
           <UFormField
-            label="Planned Workouts Sync"
-            description="Enable bidirectional synchronization of planned workouts with Intervals.icu."
+            :label="t('apps_intervals_planned_label')"
+            :description="t('apps_intervals_planned_desc')"
           >
             <UCheckbox
               :model-value="getProviderSettings('intervals')?.importPlannedWorkouts !== false"
-              label="Enable Sync"
+              :label="t('apps_intervals_enable_sync')"
               @update:model-value="
                 (checked: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
@@ -1139,12 +1145,12 @@
           </UFormField>
 
           <UFormField
-            label="Activities"
-            description="Import completed activities from Intervals.icu."
+            :label="t('apps_option_activities')"
+            :description="t('apps_intervals_activities_desc', { provider: 'Intervals.icu' })"
           >
             <UCheckbox
               :model-value="intervalsIngestWorkouts"
-              label="Ingest Activities"
+              :label="t('apps_option_ingest_activities')"
               @update:model-value="
                 (checked: any) => $emit('updateSetting', 'intervals', 'ingestWorkouts', !!checked)
               "
@@ -1152,12 +1158,12 @@
           </UFormField>
 
           <UFormField
-            label="Wellness"
-            description="Import readiness, sleep, weight, and other wellness metrics from Intervals.icu."
+            :label="t('apps_option_wellness')"
+            :description="t('apps_intervals_wellness_desc')"
           >
             <UCheckbox
               :model-value="isProviderSettingEnabled('intervals', 'ingestWellness')"
-              label="Ingest Wellness Data"
+              :label="t('apps_option_ingest_wellness')"
               @update:model-value="
                 (checked: any) => updateProviderSetting('intervals', 'ingestWellness', !!checked)
               "
@@ -1165,14 +1171,31 @@
           </UFormField>
 
           <UFormField
-            label="Configure Sports Auto-sync"
-            description="When you manually sync Intervals.icu, automatically refresh sport-specific thresholds and zones (Configure Sports Auto-detect)."
+            :label="t('apps_intervals_nutrition_label')"
+            :description="t('apps_intervals_nutrition_desc')"
+          >
+            <UCheckbox
+              :model-value="getProviderSettings('intervals')?.exportNutrition === true"
+              :label="t('apps_intervals_nutrition_checkbox')"
+              @update:model-value="
+                (checked: any) =>
+                  $emit('updateSetting', 'intervals', 'settings', {
+                    ...getProviderSettings('intervals'),
+                    exportNutrition: !!checked
+                  })
+              "
+            />
+          </UFormField>
+
+          <UFormField
+            :label="t('apps_intervals_sports_label')"
+            :description="t('apps_intervals_sports_desc')"
           >
             <UCheckbox
               :model-value="
                 getProviderSettings('intervals')?.autoSyncSportSettingsOnManualSync === true
               "
-              label="Auto-sync sport settings on manual sync"
+              :label="t('apps_intervals_sports_checkbox')"
               @update:model-value="
                 (checked: any) =>
                   $emit('updateSetting', 'intervals', 'settings', {
@@ -1184,8 +1207,7 @@
           </UFormField>
 
           <p class="text-xs text-muted">
-            Note: Changing these settings only affects future data syncs. Existing records in the
-            database will not be updated automatically.
+            {{ t('apps_intervals_note') }}
           </p>
         </div>
       </template>
@@ -1201,7 +1223,7 @@
               }
             "
           >
-            Close
+            {{ t('apps_button_close') }}
           </UButton>
         </div>
       </template>
@@ -1253,7 +1275,7 @@
           </UFormField>
 
           <p class="text-xs text-muted">
-            Changes apply to future syncs and webhooks. Existing imported records stay unchanged.
+            {{ t('apps_provider_note') }}
           </p>
         </div>
       </template>
@@ -1269,7 +1291,7 @@
               }
             "
           >
-            Close
+            {{ t('apps_button_close') }}
           </UButton>
         </div>
       </template>
@@ -1278,6 +1300,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '#shared/garmin'
   type ProviderSettingOption =
     | {
@@ -1305,6 +1328,8 @@
     description: string
     options: ProviderSettingOption[]
   }
+
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
 
   const props = defineProps<{
     intervalsConnected: boolean
@@ -1338,6 +1363,7 @@
     wahooIngestWorkouts: boolean
   }>()
 
+  const { t } = useTranslate('settings')
   const { signIn } = useAuth()
   const { trackIntegrationConnectStart } = useAnalytics()
   const advancedSyncModalOpen = ref(false)
@@ -1353,219 +1379,219 @@
   const emit = defineEmits<{
     disconnect: [provider: string]
     sync: [provider: string, days?: number]
-    'sync-profile': [provider: string]
+    'sync-profile': [provider: string, restoreDeletedProfiles?: boolean]
     'connect-telegram': []
     updateSetting: [provider: string, setting: string, value: any]
   }>()
 
-  const providerSettingsDefinitions: Record<string, ProviderSettingsDefinition> = {
+  const providerSettingsDefinitions = computed<Record<string, ProviderSettingsDefinition>>(() => ({
     whoop: {
       provider: 'whoop',
-      title: 'WHOOP Settings',
-      description: 'Choose which WHOOP data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'WHOOP' }),
+      description: t.value('apps_provider_choose_data', { provider: 'WHOOP' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed workouts from WHOOP.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_provider_completed_workouts_desc', { provider: 'WHOOP' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         },
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import recovery and sleep metrics from WHOOP.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_whoop_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         }
       ]
     },
     oura: {
       provider: 'oura',
-      title: 'Oura Settings',
-      description: 'Choose which Oura data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Oura' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Oura' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed workouts from Oura.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_provider_completed_workouts_desc', { provider: 'Oura' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         },
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import sleep, readiness, activity, and other wellness metrics from Oura.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_oura_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         }
       ]
     },
     withings: {
       provider: 'withings',
-      title: 'Withings Settings',
-      description: 'Choose which Withings data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Withings' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Withings' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import workouts and activity sessions from Withings.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_provider_withings_workouts_desc'),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         },
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import body metrics, weight, and sleep data from Withings.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_withings_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         }
       ]
     },
     yazio: {
       provider: 'yazio',
-      title: 'YAZIO Settings',
-      description: 'Choose which YAZIO data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'YAZIO' }),
+      description: t.value('apps_provider_choose_data', { provider: 'YAZIO' }),
       options: [
         {
           key: 'ingestNutrition',
-          title: 'Nutrition',
-          description: 'Import daily nutrition logs and meal data from YAZIO.',
-          label: 'Ingest Nutrition Data',
+          title: t.value('apps_option_nutrition'),
+          description: t.value('apps_provider_yazio_nutrition_desc'),
+          label: t.value('apps_option_ingest_nutrition'),
           target: 'settings'
         }
       ]
     },
     fitbit: {
       provider: 'fitbit',
-      title: 'Fitbit Settings',
-      description: 'Choose which Fitbit data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Fitbit' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Fitbit' }),
       options: [
         {
           key: 'ingestNutrition',
-          title: 'Nutrition',
-          description: 'Import food logs, water, and nutrition summaries from Fitbit.',
-          label: 'Ingest Nutrition Data',
+          title: t.value('apps_option_nutrition'),
+          description: t.value('apps_provider_fitbit_nutrition_desc'),
+          label: t.value('apps_option_ingest_nutrition'),
           target: 'settings'
         }
       ]
     },
     strava: {
       provider: 'strava',
-      title: 'Strava Settings',
-      description: 'Choose which Strava data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Strava' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Strava' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed activities from Strava.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_intervals_activities_desc', { provider: 'Strava' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         }
       ]
     },
     hevy: {
       provider: 'hevy',
-      title: 'Hevy Settings',
-      description: 'Choose which Hevy data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Hevy' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Hevy' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed strength workouts from Hevy.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_provider_strength_workouts_desc', { provider: 'Hevy' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         }
       ]
     },
     liftosaur: {
       provider: 'liftosaur',
-      title: 'Liftosaur Settings',
-      description: 'Choose which Liftosaur data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Liftosaur' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Liftosaur' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Completed workouts',
-          description: 'Import completed strength workouts from Liftosaur.',
-          label: 'Ingest Workouts',
+          title: t.value('apps_option_completed_workouts'),
+          description: t.value('apps_provider_strength_workouts_desc', { provider: 'Liftosaur' }),
+          label: t.value('apps_option_ingest_workouts'),
           target: 'root'
         },
         {
           key: 'ingestMeasurements',
-          title: 'Body measurements',
-          description: 'Import bodyweight and body-fat measurements from Liftosaur.',
-          label: 'Ingest Measurements',
+          title: t.value('apps_option_body_measurements'),
+          description: t.value('apps_provider_liftosaur_measurements_desc'),
+          label: t.value('apps_option_ingest_measurements'),
           target: 'settings'
         }
       ]
     },
     polar: {
       provider: 'polar',
-      title: 'Polar Settings',
-      description: 'Choose which Polar data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Polar' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Polar' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed workouts from Polar.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_provider_completed_workouts_desc', { provider: 'Polar' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         },
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import sleep and nightly recharge data from Polar.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_polar_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         }
       ]
     },
     garmin: {
       provider: 'garmin',
-      title: 'Garmin Settings',
-      description: 'Choose which Garmin data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Garmin' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Garmin' }),
       options: [
         {
           key: 'ingestWorkouts',
-          title: 'Activities',
-          description: 'Import completed activities from Garmin.',
-          label: 'Ingest Activities',
+          title: t.value('apps_option_activities'),
+          description: t.value('apps_intervals_activities_desc', { provider: 'Garmin' }),
+          label: t.value('apps_option_ingest_activities'),
           target: 'root'
         },
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import sleep, HRV, body metrics, and daily wellness data from Garmin.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_garmin_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         }
       ]
     },
     ultrahuman: {
       provider: 'ultrahuman',
-      title: 'Ultrahuman Settings',
-      description: 'Choose which Ultrahuman data Coach Watts should import.',
+      title: t.value('apps_settings_title', { provider: 'Ultrahuman' }),
+      description: t.value('apps_provider_choose_data', { provider: 'Ultrahuman' }),
       options: [
         {
           key: 'ingestWellness',
-          title: 'Wellness',
-          description: 'Import sleep, recovery, biometrics, and activity indexes from Ultrahuman.',
-          label: 'Ingest Wellness Data',
+          title: t.value('apps_option_wellness'),
+          description: t.value('apps_provider_ultrahuman_wellness_desc'),
+          label: t.value('apps_option_ingest_wellness'),
           target: 'settings'
         },
         {
           key: 'autoSync',
-          title: 'Daily Auto-Sync',
-          description: 'Automatically sync your data in the background.',
-          label: 'Enabled',
+          title: t.value('apps_option_auto_sync'),
+          description: t.value('apps_option_auto_sync_desc'),
+          label: t.value('apps_option_enabled'),
           target: 'settings',
           type: 'switch'
         },
         {
           key: 'preferredSyncTime',
-          title: 'Preferred Sync Time',
-          description: 'When should we perform the daily background sync?',
-          label: 'Select Time',
+          title: t.value('apps_option_sync_time'),
+          description: t.value('apps_option_sync_time_desc'),
+          label: t.value('apps_option_select_time'),
           target: 'settings',
           type: 'select',
           options: Array.from({ length: 24 }, (_, i) => ({
@@ -1575,10 +1601,12 @@
         }
       ]
     }
-  }
+  }))
 
   const selectedProviderSettings = computed(() =>
-    selectedProvider.value ? providerSettingsDefinitions[selectedProvider.value] || null : null
+    selectedProvider.value
+      ? providerSettingsDefinitions.value[selectedProvider.value] || null
+      : null
   )
   const selectedProviderKey = computed(() => selectedProviderSettings.value?.provider || '')
   const selectedProviderOptions = computed(() => selectedProviderSettings.value?.options || [])
@@ -1668,12 +1696,22 @@
   const intervalsActions = computed(() => [
     [
       {
-        label: 'Sync Profile',
+        label: t.value('apps_action_sync_profile'),
         icon: 'i-heroicons-user',
         onSelect: () => emit('sync-profile', 'intervals')
       },
+      // Only offered after a sport profile was deleted, which syncs otherwise leave deleted.
+      ...(getProviderSettings('intervals').deletedSportProfileIds?.length
+        ? [
+            {
+              label: t.value('apps_action_restore_profiles'),
+              icon: 'i-heroicons-arrow-uturn-left',
+              onSelect: () => emit('sync-profile', 'intervals', true)
+            }
+          ]
+        : []),
       {
-        label: 'Advanced Sync',
+        label: t.value('apps_action_advanced_sync'),
         icon: 'i-heroicons-arrow-path-rounded-square',
         onSelect: () => {
           advancedSyncProvider.value = 'intervals'
@@ -1681,7 +1719,7 @@
         }
       },
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => {
           intervalsSettingsModalOpen.value = true
@@ -1690,7 +1728,7 @@
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'intervals')
@@ -1701,7 +1739,7 @@
   const wahooActions = computed(() => [
     [
       {
-        label: 'Ingest Workouts',
+        label: t.value('apps_option_ingest_workouts'),
         type: 'checkbox' as const,
         checked: props.wahooIngestWorkouts,
         onUpdateChecked: (checked: boolean) =>
@@ -1710,7 +1748,7 @@
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'wahoo')
@@ -1721,14 +1759,14 @@
   const whoopActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('whoop')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'whoop')
@@ -1739,14 +1777,14 @@
   const ouraActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('oura')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'oura')
@@ -1757,14 +1795,14 @@
   const withingsActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('withings')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'withings')
@@ -1775,14 +1813,14 @@
   const yazioActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('yazio')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'yazio')
@@ -1793,14 +1831,14 @@
   const fitbitActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('fitbit')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'fitbit')
@@ -1811,14 +1849,14 @@
   const hevyActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('hevy')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'hevy')
@@ -1829,7 +1867,7 @@
   const liftosaurActions = computed(() => [
     [
       {
-        label: 'Advanced Sync',
+        label: t.value('apps_action_advanced_sync'),
         icon: 'i-heroicons-arrow-path-rounded-square',
         onSelect: () => {
           advancedSyncProvider.value = 'liftosaur'
@@ -1837,14 +1875,14 @@
         }
       },
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('liftosaur')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'liftosaur')
@@ -1855,14 +1893,14 @@
   const stravaActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('strava')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'strava')
@@ -1873,7 +1911,7 @@
   const rouvyActions = computed(() => [
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'rouvy')
@@ -1884,14 +1922,14 @@
   const polarActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('polar')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'polar')
@@ -1902,14 +1940,14 @@
   const garminActions = computed(() => [
     [
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('garmin')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'garmin')
@@ -1920,21 +1958,21 @@
   const ultrahumanActions = computed(() => [
     [
       {
-        label: 'Advanced Sync',
+        label: t.value('apps_action_advanced_sync'),
         icon: 'i-heroicons-arrow-path-rounded-square',
         onSelect: () => {
           ultrahumanAdvancedSyncModalOpen.value = true
         }
       },
       {
-        label: 'Settings',
+        label: t.value('apps_action_settings'),
         icon: 'i-heroicons-cog-6-tooth',
         onSelect: () => openProviderSettings('ultrahuman')
       }
     ],
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'ultrahuman')
@@ -1945,7 +1983,7 @@
   const telegramActions = computed(() => [
     [
       {
-        label: 'Disconnect',
+        label: t.value('apps_disconnect'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'telegram')

@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import ChatMessageContent from '~/components/chat/ChatMessageContent.vue'
   import ChatWelcomeTips from '~/components/chat/ChatWelcomeTips.vue'
   import {
@@ -31,6 +32,7 @@
     'retry-load'
   ])
   const toast = useToast()
+  const { t } = useTranslate('chat')
   const messageListRef = ref<HTMLElement | null>(null)
   let listActive = true
   const bottomAnchorRef = ref<HTMLElement | null>(null)
@@ -95,25 +97,25 @@
   const ttsPresets = [
     {
       key: 'coach',
-      label: 'Coach voice',
+      label: 'voice_style_coach',
       icon: 'i-heroicons-speaker-wave',
       description: 'Confident, supportive, steady.'
     },
     {
       key: 'calm',
-      label: 'Calm voice',
+      label: 'voice_style_calm',
       icon: 'i-heroicons-heart',
       description: 'Warm, relaxed, reassuring.'
     },
     {
       key: 'direct',
-      label: 'Direct voice',
+      label: 'voice_style_direct',
       icon: 'i-heroicons-bolt',
       description: 'Concise, clear, matter-of-fact.'
     },
     {
       key: 'energetic',
-      label: 'Energetic voice',
+      label: 'voice_style_energetic',
       icon: 'i-heroicons-fire',
       description: 'Upbeat, lively, motivating.'
     }
@@ -259,9 +261,9 @@
   const getTurnStatusLabel = (status?: string) => {
     switch (status) {
       case 'INTERRUPTED':
-        return 'Interrupted'
+        return t.value('msg_status_interrupted')
       case 'FAILED':
-        return 'Failed'
+        return t.value('msg_status_failed')
       default:
         return ''
     }
@@ -288,59 +290,59 @@
   const getMessageTurnId = (message: any) => getMessageMetadata(message).turnId
   const skillIndicators = {
     support: {
-      label: 'Support',
+      label: 'skill_support',
       icon: 'i-heroicons-lifebuoy',
-      tooltip: 'This reply used support tools.'
+      tooltip: 'skill_support_tooltip'
     },
     planning_read: {
-      label: 'Planning',
+      label: 'skill_planning',
       icon: 'i-heroicons-calendar-days',
-      tooltip: 'This reply used planning tools.'
+      tooltip: 'skill_planning_tooltip'
     },
     planning_write: {
-      label: 'Planning',
+      label: 'skill_planning_write',
       icon: 'i-heroicons-calendar-days',
-      tooltip: 'This reply prepared or changed training plan data.'
+      tooltip: 'skill_planning_write_tooltip'
     },
     workout_read: {
-      label: 'Workouts',
+      label: 'skill_workouts',
       icon: 'i-heroicons-bolt',
-      tooltip: 'This reply used workout tools.'
+      tooltip: 'skill_workouts_tooltip'
     },
     workout_update: {
-      label: 'Workout Edit',
+      label: 'skill_workout_update',
       icon: 'i-heroicons-pencil-square',
-      tooltip: 'This reply used workout update tools.'
+      tooltip: 'skill_workout_update_tooltip'
     },
     profile: {
-      label: 'Profile',
+      label: 'skill_profile',
       icon: 'i-heroicons-user-circle',
-      tooltip: 'This reply accessed or updated athlete profile settings.'
+      tooltip: 'skill_profile_tooltip'
     },
     availability: {
-      label: 'Schedule',
+      label: 'skill_availability',
       icon: 'i-heroicons-clock',
-      tooltip: 'This reply accessed or updated training availability.'
+      tooltip: 'skill_availability_tooltip'
     },
     recommendations: {
-      label: 'Coach',
+      label: 'skill_recommendations',
       icon: 'i-heroicons-sparkles',
-      tooltip: 'This reply accessed AI recommendations.'
+      tooltip: 'skill_recommendations_tooltip'
     },
     wellness: {
-      label: 'Wellness',
+      label: 'skill_wellness',
       icon: 'i-heroicons-heart',
-      tooltip: 'This reply used wellness or recovery tools.'
+      tooltip: 'skill_wellness_tooltip'
     },
     analysis: {
-      label: 'Analysis',
+      label: 'skill_analysis',
       icon: 'i-heroicons-chart-bar',
-      tooltip: 'This reply performed training analysis or calculations.'
+      tooltip: 'skill_analysis_tooltip'
     },
     nutrition: {
-      label: 'Nutrition',
+      label: 'skill_nutrition',
       icon: 'i-heroicons-beaker',
-      tooltip: 'This reply used nutrition tools.'
+      tooltip: 'skill_nutrition_tooltip'
     }
   } as const
 
@@ -362,28 +364,31 @@
 
     const sourceLabel =
       selection?.source === 'continuation'
-        ? ' Continued after approval.'
+        ? ` ${t.value('skill_continued')}`
         : selection?.source === 'router'
-          ? ' Routed automatically.'
+          ? ` ${t.value('skill_routed')}`
           : ''
 
     return skillIds.map((skillId: string, index: number) => {
       const indicator = skillIndicators[skillId as keyof typeof skillIndicators] || {
-        label: 'Tools',
+        label: 'skill_tools',
         icon: 'i-heroicons-wrench-screwdriver',
-        tooltip: 'This reply used chat tools.'
+        tooltip: 'skill_tools_tooltip'
       }
 
       // Append tool names and source info only to the first indicator to avoid repetition
       const extraInfo =
         index === 0
           ? sourceLabel +
-            (selectedToolNames.length ? ` Tools: ${selectedToolNames.join(', ')}.` : '')
+            (selectedToolNames.length
+              ? ` ${t.value('skill_tool_names', { names: selectedToolNames.join(', ') })}`
+              : '')
           : ''
 
       return {
         ...indicator,
-        tooltip: indicator.tooltip + extraInfo
+        label: t.value(indicator.label),
+        tooltip: t.value(indicator.tooltip) + extraInfo
       }
     })
   }
@@ -528,8 +533,8 @@
         () => {
           stopPlayback()
           toast.add({
-            title: 'Audio failed',
-            description: 'Could not play the generated speech.',
+            title: t.value('msg_audio_failed'),
+            description: t.value('msg_audio_failed_desc'),
             color: 'error'
           })
         },
@@ -544,8 +549,8 @@
 
       stopPlayback()
       toast.add({
-        title: 'Speech failed',
-        description: error?.data?.message || error?.message || 'Could not generate speech.',
+        title: t.value('msg_speech_failed'),
+        description: error?.data?.message || error?.message || t.value('msg_speech_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -577,8 +582,9 @@
       })
     } catch (error: any) {
       toast.add({
-        title: 'Voice settings failed to save',
-        description: error?.data?.message || error?.message || 'Could not save voice settings.',
+        title: t.value('msg_voice_save_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('msg_voice_save_failed_desc'),
         color: 'error'
       })
     }
@@ -597,7 +603,7 @@
   const getTtsMenuItems = (message: any) => [
     [
       {
-        label: 'Read new messages',
+        label: t.value('msg_read_new'),
         type: 'checkbox' as const,
         checked: autoReadMessages.value,
         disabled: isTtsLoading(message),
@@ -608,7 +614,7 @@
     ],
     [
       {
-        label: 'Voice settings',
+        label: t.value('msg_voice_settings'),
         icon: 'i-heroicons-adjustments-horizontal',
         disabled: isTtsLoading(message),
         onSelect: () => openVoiceSettings()
@@ -767,8 +773,8 @@
 
     await navigator.clipboard.writeText(text)
     toast.add({
-      title: 'Copied',
-      description: 'Message copied to clipboard.',
+      title: t.value('toast_copied'),
+      description: t.value('msg_copied_desc'),
       color: 'success'
     })
   }
@@ -805,10 +811,10 @@
         <div v-for="i in 3" :key="i" class="flex flex-col space-y-4">
           <div class="flex items-start gap-3">
             <USkeleton class="h-8 w-8 rounded-full" />
-            <USkeleton class="h-16 w-1/2 rounded-2xl" />
+            <USkeleton class="h-16 w-1/2 rounded-xl" />
           </div>
           <div class="flex items-start justify-end gap-3">
-            <USkeleton class="h-16 w-1/2 rounded-2xl" />
+            <USkeleton class="h-16 w-1/2 rounded-xl" />
             <USkeleton class="h-8 w-8 rounded-full" />
           </div>
         </div>
@@ -816,10 +822,10 @@
 
       <div v-else-if="loadError" class="text-center py-24 px-4">
         <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mt-4">
-          Could not load chat
+        <h3 class="text-base font-semibold text-highlighted mt-4">
+          {{ t('msg_load_error_title') }}
         </h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+        <p class="text-sm text-muted mt-2">
           {{ loadError }}
         </p>
         <UButton
@@ -832,7 +838,7 @@
             }
           "
         >
-          Retry
+          {{ t('msg_retry') }}
         </UButton>
       </div>
 
@@ -872,12 +878,12 @@
                 autofocus
                 autoresize
                 class="w-[min(42rem,72vw)] max-w-full [&_textarea]:leading-7 [&_textarea]:text-pretty"
-                placeholder="Edit your message..."
+                :placeholder="t('msg_edit_placeholder')"
                 @update:model-value="updateEditingContent($event)"
               />
               <div class="flex items-center justify-end gap-2">
                 <UButton
-                  label="Cancel"
+                  :label="t('action_cancel')"
                   color="neutral"
                   variant="ghost"
                   :disabled="savingEditedMessage"
@@ -888,7 +894,7 @@
                   "
                 />
                 <UButton
-                  label="Update"
+                  :label="t('msg_update')"
                   color="neutral"
                   :loading="savingEditedMessage"
                   @click="
@@ -904,10 +910,10 @@
               :class="
                 message.role === 'user'
                   ? isQueuedUserMessage(message)
-                    ? 'animate-pulse rounded-[1.75rem] rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
+                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
                     : isFailedQueuedUserMessage(message)
-                      ? 'rounded-[1.75rem] rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
-                      : 'rounded-[1.75rem] rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
+                      ? 'rounded-xl rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
+                      : 'rounded-xl rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
                   : ''
               "
             >
@@ -926,7 +932,7 @@
                     v-for="(indicator, idx) in getSkillIndicators(message)"
                     :key="idx"
                     :text="indicator.tooltip"
-                    :popper="{ placement: 'top' }"
+                    :content="{ side: 'top' }"
                   >
                     <UBadge
                       color="neutral"
@@ -945,7 +951,7 @@
                     variant="ghost"
                     size="xs"
                     square
-                    aria-label="Remember this message"
+                    :aria-label="t('msg_remember')"
                     icon="i-heroicons-bookmark"
                     @click="
                       () => {
@@ -958,7 +964,7 @@
                     variant="ghost"
                     size="xs"
                     square
-                    aria-label="Forget this message"
+                    :aria-label="t('msg_forget')"
                     icon="i-heroicons-bookmark-slash"
                     @click="
                       () => {
@@ -974,8 +980,12 @@
                     :loading="isTtsLoading(message)"
                     :aria-label="
                       isTtsPlaying(message)
-                        ? 'Stop reading aloud'
-                        : `Read aloud with ${selectedGeminiVoice.name}, ${selectedVoicePreset.label}, at ${voiceSpeed} speed`
+                        ? t('msg_stop_reading')
+                        : t('msg_read_aloud', {
+                            voice: selectedGeminiVoice.name,
+                            style: t(selectedVoicePreset.label),
+                            speed: t(`voice_speed_${voiceSpeed}`)
+                          })
                     "
                     :icon="isTtsPlaying(message) ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
                     @click="
@@ -993,7 +1003,7 @@
                       variant="ghost"
                       size="xs"
                       square
-                      aria-label="Choose voice style"
+                      :aria-label="t('msg_voice_choose')"
                       icon="i-heroicons-chevron-down"
                       :disabled="isTtsLoading(message)"
                     />
@@ -1013,7 +1023,7 @@
             </div>
             <div
               v-if="canShowTurnStatus(message)"
-              class="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-500"
+              class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted"
             >
               <UBadge
                 :color="getTurnStatusColor(getMessageTurnStatus(message))"
@@ -1030,7 +1040,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                label="Resume"
+                :label="t('msg_resume')"
                 @click="
                   () => {
                     resumeTurn(getMessageTurnId(message))
@@ -1042,7 +1052,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                label="Retry"
+                :label="t('msg_retry')"
                 @click="
                   () => {
                     retryTurn(getMessageTurnId(message))
@@ -1070,7 +1080,7 @@
                   variant="ghost"
                   size="xs"
                   square
-                  aria-label="Copy message"
+                  :aria-label="t('msg_copy')"
                   icon="i-heroicons-clipboard-document"
                   @click="
                     () => {
@@ -1083,7 +1093,7 @@
                   variant="ghost"
                   size="xs"
                   square
-                  aria-label="Remember this message"
+                  :aria-label="t('msg_remember')"
                   icon="i-heroicons-bookmark"
                   @click="
                     () => {
@@ -1096,7 +1106,7 @@
                   variant="ghost"
                   size="xs"
                   square
-                  aria-label="Forget this message"
+                  :aria-label="t('msg_forget')"
                   icon="i-heroicons-bookmark-slash"
                   @click="
                     () => {
@@ -1109,7 +1119,7 @@
                   variant="ghost"
                   size="xs"
                   square
-                  aria-label="Edit message"
+                  :aria-label="t('msg_edit')"
                   icon="i-heroicons-pencil-square"
                   @click="
                     () => {
@@ -1125,9 +1135,7 @@
           v-if="showTypingIndicator"
           class="pointer-events-none flex items-start gap-3 px-4 pb-4 pt-2"
         >
-          <div
-            class="flex items-center gap-2 rounded-[1.2rem] px-4 py-3 text-gray-500 dark:text-gray-400"
-          >
+          <div class="flex items-center gap-2 rounded-xl px-4 py-3 text-muted">
             <span
               class="h-2.5 w-2.5 animate-[bounce_1s_infinite] rounded-full bg-current [animation-delay:-0.3s]"
             />

@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
-    <h3 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight px-1">
-      Workout Recommendations
+    <h3 class="text-base font-semibold text-highlighted px-1">
+      {{ t('recommendations_title') }}
     </h3>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -39,7 +39,7 @@
           </div>
           <div class="flex-1 space-y-2">
             <h4
-              class="font-bold text-sm tracking-tight"
+              class="text-sm font-semibold"
               :class="{
                 'text-red-900 dark:text-red-100': rec.priority === 'high',
                 'text-amber-900 dark:text-amber-100': rec.priority === 'medium',
@@ -66,17 +66,19 @@
                 'border-blue-200/50 dark:border-blue-800/50': rec.priority === 'low'
               }"
             >
-              <span class="text-[10px] font-bold uppercase tracking-widest opacity-60">{{
-                rec.metric
-              }}</span>
+              <span class="text-xs font-semibold opacity-60">{{ metricLabel(rec.metric) }}</span>
               <span
-                class="text-[10px] font-bold uppercase tracking-widest text-right"
+                class="text-xs font-semibold text-right"
                 :class="{
                   'text-red-600 dark:text-red-400': rec.priority === 'high',
                   'text-amber-600 dark:text-amber-400': rec.priority === 'medium',
                   'text-blue-600 dark:text-blue-400': rec.priority === 'low'
                 }"
-                >{{ rec.priority }} Priority</span
+                >{{
+                  ['high', 'medium', 'low'].includes(rec.priority)
+                    ? t(`recommendations_priority_${rec.priority}`)
+                    : rec.priority
+                }}</span
               >
             </div>
           </div>
@@ -87,6 +89,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   defineProps<{
     recommendations: any[]
   }>()

@@ -22,7 +22,7 @@
   provide('isTReady', isTReady)
 
   const config = useRuntimeConfig()
-  const { data, refresh } = useAuth()
+  const { data } = useAuth()
   const { logout } = useAppLogout()
   const user = computed(() => data.value?.user)
   const toast = useToast()
@@ -107,14 +107,17 @@
     stoppingImpersonation.value = true
     try {
       await ($fetch as any)('/api/admin/stop-impersonation', { method: 'POST' })
+      // An athlete chosen while impersonating a coach must not stay chosen for the admin.
+      useCoachingStore().clearActingAs()
       toast.add({
         title: 'Impersonation stopped',
         description: 'Returning to admin account',
         color: 'success'
       })
-      // Refresh session and redirect
-      await refresh()
-      await navigateTo('/admin/users')
+      // The impersonated user's in-memory data must not survive: clear it and load a new
+      // document, like ImpersonationBanner does.
+      resetClientState()
+      window.location.href = '/admin/users'
     } catch (error) {
       console.error('Failed to stop impersonation:', error)
       toast.add({
@@ -148,6 +151,7 @@
         label: navLabel('navigation_dashboard', 'Dashboard'),
         icon: 'i-lucide-layout-dashboard',
         to: '/dashboard',
+        active: route.path === '/dashboard' && !route.query.focus,
         onSelect: () => {
           open.value = false
         }
@@ -159,6 +163,7 @@
           path: '/dashboard',
           query: { focus: 'checkin' }
         },
+        active: route.path === '/dashboard' && route.query.focus === 'checkin',
         onSelect: () => {
           open.value = false
         }
@@ -170,6 +175,7 @@
           path: '/dashboard',
           query: { focus: 'wellness' }
         },
+        active: route.path === '/dashboard' && route.query.focus === 'wellness',
         onSelect: () => {
           open.value = false
         }
@@ -267,12 +273,12 @@
         }
       },
       {
-        label: 'Library',
+        label: navLabel('navigation_library', 'Library'),
         icon: 'i-lucide-library',
         defaultOpen: route.path.includes('library') || route.path.includes('analytics/browse'),
         children: [
           {
-            label: 'Workouts',
+            label: navLabel('navigation_workouts', 'Workouts'),
             icon: 'i-lucide-activity',
             to: '/library/workouts',
             onSelect: () => {
@@ -280,7 +286,7 @@
             }
           },
           {
-            label: 'Exercises',
+            label: navLabel('navigation_library_exercises', 'Exercises'),
             icon: 'i-lucide-dumbbell',
             to: '/library/exercises',
             onSelect: () => {
@@ -288,7 +294,7 @@
             }
           },
           {
-            label: 'Plans',
+            label: navLabel('navigation_library_plans', 'Plans'),
             icon: 'i-lucide-scroll-text',
             to: '/library/plans',
             onSelect: () => {
@@ -296,7 +302,7 @@
             }
           },
           {
-            label: 'Charts',
+            label: navLabel('navigation_charts', 'Charts'),
             icon: 'i-lucide-area-chart',
             to: '/analytics/browse',
             onSelect: () => {
@@ -308,12 +314,12 @@
       ...(showFullCoachingSuite.value
         ? [
             {
-              label: 'Coaching',
+              label: navLabel('navigation_coaching', 'Coaching'),
               icon: 'i-lucide-users',
               defaultOpen: route.path.startsWith('/coaching'),
               children: [
                 {
-                  label: 'Overview',
+                  label: navLabel('navigation_coaching_overview', 'Overview'),
                   icon: 'i-lucide-layout-dashboard',
                   to: '/coaching',
                   exact: true,
@@ -322,7 +328,7 @@
                   }
                 },
                 {
-                  label: 'Calendar',
+                  label: navLabel('navigation_coaching_calendar', 'Calendar'),
                   icon: 'i-lucide-calendar-days',
                   to: '/coaching/calendar',
                   onSelect: () => {
@@ -330,7 +336,7 @@
                   }
                 },
                 {
-                  label: 'Athletes',
+                  label: navLabel('navigation_coaching_athletes', 'Athletes'),
                   icon: 'i-lucide-users-round',
                   to: '/coaching/athletes',
                   onSelect: () => {
@@ -338,7 +344,7 @@
                   }
                 },
                 {
-                  label: 'Analytics',
+                  label: navLabel('navigation_analytics', 'Analytics'),
                   icon: 'i-lucide-bar-chart-3',
                   to: '/analytics',
                   onSelect: () => {
@@ -346,7 +352,7 @@
                   }
                 },
                 {
-                  label: 'My Coaches',
+                  label: navLabel('navigation_my_coaches', 'My Coaches'),
                   icon: 'i-lucide-building-2',
                   to: '/coaching/team',
                   onSelect: () => {
@@ -358,7 +364,7 @@
           ]
         : [
             {
-              label: 'My Coaches',
+              label: navLabel('navigation_my_coaches', 'My Coaches'),
               icon: 'i-lucide-users',
               to: '/coaching/team',
               onSelect: () => {
@@ -534,12 +540,14 @@
           {
             label: label('navigation_morning_checkin', 'Morning Check-in'),
             icon: 'i-lucide-sunrise',
-            to: { path: '/dashboard', query: { focus: 'checkin' } }
+            to: { path: '/dashboard', query: { focus: 'checkin' } },
+            active: route.path === '/dashboard' && route.query.focus === 'checkin'
           },
           {
             label: label('navigation_todays_wellness', "Today's Wellness"),
             icon: 'i-lucide-heart-pulse',
-            to: { path: '/dashboard', query: { focus: 'wellness' } }
+            to: { path: '/dashboard', query: { focus: 'wellness' } },
+            active: route.path === '/dashboard' && route.query.focus === 'wellness'
           }
         ])
       },
@@ -598,12 +606,12 @@
             defaultOpen: route.path.includes('library') || route.path.includes('analytics/browse'),
             children: [
               {
-                label: 'Workouts',
+                label: navLabel('navigation_workouts', 'Workouts'),
                 icon: 'i-lucide-activity',
                 to: '/library/workouts'
               },
               {
-                label: 'Exercises',
+                label: navLabel('navigation_library_exercises', 'Exercises'),
                 icon: 'i-lucide-dumbbell',
                 to: '/library/exercises'
               },
@@ -655,7 +663,7 @@
                       to: '/analytics'
                     },
                     {
-                      label: label('navigation_coaching_team', 'My Coaches'),
+                      label: label('navigation_my_coaches', 'My Coaches'),
                       icon: 'i-lucide-building-2',
                       to: '/coaching/team'
                     }
@@ -664,7 +672,7 @@
               ]
             : [
                 {
-                  label: label('navigation_coaching_team', 'My Coaches'),
+                  label: label('navigation_my_coaches', 'My Coaches'),
                   icon: 'i-lucide-users',
                   to: '/coaching/team'
                 }
@@ -1185,7 +1193,7 @@
       v-model:open="open"
       collapsible
       resizable
-      class="bg-gray-50 dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 print:hidden"
+      class="bg-muted border-r border-default print:hidden"
       :ui="{ footer: 'lg:border-t lg:border-default', body: 'flex min-h-0 flex-col' }"
       :title="navLabel('navigation_sidebar_title', 'Navigation')"
       :description="navLabel('navigation_sidebar_description', 'Browse Coach Watts destinations')"
@@ -1226,6 +1234,7 @@
       <template #default="{ collapsed }">
         <UDashboardSearchButton
           :collapsed="collapsed"
+          :label="navLabel('navigation_search_button', 'Search...')"
           :aria-label="
             isTReady && t('navigation_search_title') !== 'navigation_search_title'
               ? t('navigation_search_title')
@@ -1346,13 +1355,10 @@
           </div>
 
           <div v-if="!collapsed" class="p-4 flex items-center gap-3">
-            <UAvatar v-if="user" :alt="user.email || ''" size="md" />
+            <UAvatar v-if="user" :alt="user.name || user.email || ''" size="md" />
             <div class="flex-1 min-w-0 flex flex-col items-start gap-0.5">
-              <UTooltip
-                :text="impersonatedEmail || user?.email || ''"
-                :popper="{ placement: 'right' }"
-              >
-                <p class="text-sm font-medium truncate text-gray-900 dark:text-white">
+              <UTooltip :text="impersonatedEmail || user?.email || ''" :content="{ side: 'right' }">
+                <p class="text-sm font-medium truncate text-highlighted">
                   {{ user?.name || impersonatedEmail || user?.email }}
                 </p>
               </UTooltip>
@@ -1378,7 +1384,7 @@
                 color="neutral"
                 size="xs"
                 :padded="false"
-                class="p-0 h-auto font-normal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                class="p-0 h-auto font-normal text-muted hover:text-default"
                 @click="
                   () => {
                     void logout('/login')
@@ -1398,7 +1404,7 @@
               color="neutral"
               size="xs"
               :padded="false"
-              class="text-gray-400 dark:text-gray-400 font-normal hover:text-gray-600 dark:hover:text-gray-300 transition-colors text-[10px]"
+              class="text-muted font-normal hover:text-toned transition-colors text-2xs"
             >
               {{ sidebarVersionDisplay }}
             </UButton>
@@ -1406,7 +1412,7 @@
 
           <div v-if="collapsed" class="flex justify-center pb-0">
             <UTooltip :text="buildVersionDisplay" :popper="{ placement: 'right' }">
-              <span class="text-[10px] text-gray-400 dark:text-gray-400 font-mono cursor-default">
+              <span class="text-2xs text-muted font-mono cursor-default">
                 {{ config.public.version }}
               </span>
             </UTooltip>
@@ -1419,6 +1425,7 @@
       :key="tolgee.getLanguage()"
       :groups="groups"
       :title="navLabel('navigation_search_title', 'Search')"
+      :placeholder="navLabel('navigation_search_placeholder', 'Type a command or search...')"
       :description="
         navLabel('navigation_search_description', 'Search pages, workouts, and shortcuts')
       "
@@ -1429,8 +1436,7 @@
     <ClientOnly>
       <AiQuickCapture />
       <DashboardTriggerMonitor v-model="showTriggerMonitor" />
-      <ImpersonationBanner />
-      <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
+      <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>
 </template>

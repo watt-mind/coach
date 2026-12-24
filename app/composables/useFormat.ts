@@ -1,18 +1,22 @@
 import { format, toZonedTime, fromZonedTime } from 'date-fns-tz'
-import { formatDistanceToNow } from 'date-fns'
+import { formatDistanceToNow, type Locale } from 'date-fns'
 import { LBS_TO_KG } from '~/utils/metrics'
 
 /**
  * Format a date in UTC without timezone shifting.
  * Useful for @db.Date columns which are stored as UTC midnight.
  */
-export const formatDateUTC = (date: string | Date, formatStr: string = 'MMM d, yyyy') => {
+export const formatDateUTC = (
+  date: string | Date,
+  formatStr: string = 'MMM d, yyyy',
+  options?: { locale?: Locale }
+) => {
   if (!date) return ''
   try {
     // Explicitly convert to UTC zone first to ensure format respects it
     // regardless of environment fallback behavior
     const utcDate = toZonedTime(new Date(date), 'UTC')
-    return format(utcDate, formatStr, { timeZone: 'UTC' })
+    return format(utcDate, formatStr, { ...options, timeZone: 'UTC' })
   } catch (e) {
     return ''
   }
@@ -76,6 +80,10 @@ export const formatDuration = (seconds: number) => {
   return `${mins}m`
 }
 
+/** Turn a stored activity type such as `VirtualRide` into words: `Virtual Ride`. */
+export const formatActivityType = (type?: string | null) =>
+  (type || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+
 export const useFormat = () => {
   const { data } = useAuth()
 
@@ -93,7 +101,11 @@ export const useFormat = () => {
     return toZonedTime(new Date(date), timezone.value)
   }
 
-  const formatDate = (date: string | Date, formatStr: string | any = 'MMM d, yyyy') => {
+  const formatDate = (
+    date: string | Date,
+    formatStr: string | any = 'MMM d, yyyy',
+    options?: { locale?: Locale }
+  ) => {
     if (!date) return ''
     try {
       // If formatStr is an object (legacy Intl options), ignore it or map it.
@@ -104,7 +116,7 @@ export const useFormat = () => {
         })
       }
 
-      return format(toZoned(date), formatStr)
+      return format(toZoned(date), formatStr, options)
     } catch (e) {
       return ''
     }

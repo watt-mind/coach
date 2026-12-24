@@ -10,7 +10,7 @@
       />
 
       <div
-        class="group flex items-center gap-2 rounded-2xl border px-3 py-2 transition-colors"
+        class="group flex items-center gap-2 rounded-xl border px-3 py-2 transition-colors"
         :class="
           selectedScope === node.id
             ? 'border-primary/40 bg-primary/10 text-highlighted'
@@ -27,6 +27,7 @@
       >
         <UButton
           v-if="node.children.length"
+          :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
           size="xs"
           color="neutral"
           variant="ghost"
@@ -58,21 +59,21 @@
           :items="[
             [
               {
-                label: 'Add Subfolder',
+                label: t('folder_add_subfolder'),
                 icon: 'i-heroicons-folder-plus',
                 onSelect: () => $emit('create-folder', node.id)
               }
             ],
             [
               {
-                label: 'Rename',
+                label: t('folder_rename'),
                 icon: 'i-heroicons-pencil-square',
                 onSelect: () => $emit('rename-folder', node)
               }
             ],
             [
               {
-                label: 'Delete',
+                label: t('folder_delete'),
                 icon: 'i-heroicons-trash',
                 color: 'error',
                 onSelect: () => $emit('delete-folder', node)
@@ -82,6 +83,7 @@
           :content="{ align: 'end' }"
         >
           <UButton
+            :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -123,6 +125,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   defineOptions({
     name: 'WorkoutFolderTreeBranch'
   })

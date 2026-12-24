@@ -3,11 +3,13 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
+import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { checkQuota } from '../server/utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -48,6 +50,7 @@ import {
 import {
   buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
+  buildDurationRetryFeedback,
   buildDraftOutputRules,
   buildLegacyStructureInstructions,
   buildLegacyStructureJsonRules,
@@ -81,6 +84,151 @@ import {
 } from '../shared/structured-workout-contract'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
+const workoutStepProperties = {
+  type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
+  durationSeconds: { type: 'integer', minimum: 1 },
+  distance: { type: 'integer', minimum: 1, description: 'Distance in meters (Swim/Run)' },
+  description: { type: 'string', description: 'Pace or stroke description' },
+  intent: {
+    type: 'string',
+    enum: STEP_INTENTS,
+    description: 'Language-independent interval intent (e.g. endurance, tempo, threshold, vo2).'
+  },
+  primaryTarget: {
+    type: 'string',
+    enum: ['power', 'heartRate', 'pace', 'rpe'],
+    description:
+      'Primary target cue for this step. Use exactly one primary target to avoid conflicting instructions.'
+  },
+  power: {
+    type: 'object',
+    properties: {
+      value: { type: 'number', minimum: 0, description: 'Target % of FTP (e.g. 0.95)' },
+      units: {
+        type: 'string',
+        description: 'Target unit. Prefer "%" by default; can also be "w" or zone labels.'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        },
+        required: ['start', 'end'],
+        description: 'For ramps: start and end % of FTP'
+      }
+    }
+  },
+  heartRate: {
+    type: 'object',
+    properties: {
+      value: {
+        type: 'number',
+        minimum: 0,
+        description: 'Target % of LTHR (e.g. 0.85) or absolute bpm if units=bpm.'
+      },
+      units: {
+        type: 'string',
+        description: 'Target unit. Use "LTHR" by default; can also be "HR" or "bpm".'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        },
+        required: ['start', 'end'],
+        description: 'For ramps: start and end % of LTHR'
+      }
+    }
+  },
+  pace: {
+    type: 'object',
+    description: 'Target % of threshold pace (e.g. 0.95 = 95%)',
+    properties: {
+      value: { type: 'number', minimum: 0 },
+      units: {
+        type: 'string',
+        description: 'Pace target unit. Use "Pace" for percentages, or an absolute unit like "/km".'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        }
+      }
+    }
+  },
+  rpe: {
+    type: 'number',
+    minimum: 1,
+    maximum: 10,
+    description: 'Step RPE target on a 1-10 scale.'
+  },
+  cadence: {
+    type: 'integer',
+    description: 'Target cadence (RPM for Cycling, SPM for Running - single integer)'
+  },
+  cadenceRange: {
+    type: 'object',
+    properties: {
+      start: { type: 'integer', minimum: 1 },
+      end: { type: 'integer', minimum: 1 }
+    },
+    required: ['start', 'end'],
+    description: 'Target cadence range for this step (e.g. 85-95 RPM).'
+  },
+  name: { type: 'string', description: "e.g. '5min @ 95%'" },
+  stroke: {
+    type: 'string',
+    description: 'For swimming: Free, Back, Breast, Fly, IM, Choice, Kick, Pull'
+  },
+  equipment: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'For swimming: Fins, Paddles, Snorkel, Pull Buoy'
+  },
+  sendoffSeconds: {
+    type: 'integer',
+    minimum: 1,
+    description: 'Swim send-off time in seconds (e.g. leave every 90s).'
+  },
+  targetSplit: {
+    type: 'string',
+    description: 'Swim target split (e.g. "1:40/100m").'
+  },
+  cssPercent: {
+    type: 'number',
+    minimum: 0,
+    description: 'Swim pace relative to CSS (e.g. 1.03 = 103% CSS).'
+  },
+  restSeconds: {
+    type: 'integer',
+    minimum: 0,
+    description: 'Explicit rest between swim/run reps or sets in seconds.'
+  },
+  surface: {
+    type: 'string',
+    enum: ['road', 'track', 'trail', 'treadmill', 'mixed'],
+    description: 'Running surface context.'
+  },
+  terrain: {
+    type: 'string',
+    enum: ['flat', 'rolling', 'hilly', 'mixed'],
+    description: 'Running terrain context.'
+  },
+  gradePercent: {
+    type: 'number',
+    description: 'Running grade/incline in percent when relevant.'
+  },
+  environment: {
+    type: 'string',
+    enum: ['indoor', 'outdoor'],
+    description: 'Environment context for execution constraints.'
+  }
+}
+
 const workoutStructureSchema = {
   type: 'object',
   properties: {
@@ -108,7 +256,11 @@ const workoutStructureSchema = {
           steps: {
             type: 'array',
             description: 'Nested steps for repeats/loops',
-            items: { $ref: '#' }
+            items: {
+              type: 'object',
+              properties: workoutStepProperties,
+              required: ['type', 'name']
+            }
           },
           reps: {
             type: 'integer',
@@ -117,150 +269,7 @@ const workoutStructureSchema = {
             description:
               'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
           },
-          type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
-          durationSeconds: { type: 'integer', minimum: 1 },
-          distance: { type: 'integer', minimum: 1, description: 'Distance in meters (Swim/Run)' },
-          description: { type: 'string', description: 'Pace or stroke description' },
-          intent: {
-            type: 'string',
-            enum: STEP_INTENTS,
-            description:
-              'Language-independent interval intent (e.g. endurance, tempo, threshold, vo2).'
-          },
-          primaryTarget: {
-            type: 'string',
-            enum: ['power', 'heartRate', 'pace', 'rpe'],
-            description:
-              'Primary target cue for this step. Use exactly one primary target to avoid conflicting instructions.'
-          },
-          power: {
-            type: 'object',
-            properties: {
-              value: { type: 'number', minimum: 0, description: 'Target % of FTP (e.g. 0.95)' },
-              units: {
-                type: 'string',
-                description: 'Target unit. Prefer "%" by default; can also be "w" or zone labels.'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                },
-                required: ['start', 'end'],
-                description: 'For ramps: start and end % of FTP'
-              }
-            }
-          },
-          heartRate: {
-            type: 'object',
-            properties: {
-              value: {
-                type: 'number',
-                minimum: 0,
-                description: 'Target % of LTHR (e.g. 0.85) or absolute bpm if units=bpm.'
-              },
-              units: {
-                type: 'string',
-                description: 'Target unit. Use "LTHR" by default; can also be "HR" or "bpm".'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                },
-                required: ['start', 'end'],
-                description: 'For ramps: start and end % of LTHR'
-              }
-            }
-          },
-          pace: {
-            type: 'object',
-            description: 'Target % of threshold pace (e.g. 0.95 = 95%)',
-            properties: {
-              value: { type: 'number', minimum: 0 },
-              units: {
-                type: 'string',
-                description:
-                  'Pace target unit. Use "Pace" for percentages, or an absolute unit like "/km".'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                }
-              }
-            }
-          },
-          rpe: {
-            type: 'number',
-            minimum: 1,
-            maximum: 10,
-            description: 'Step RPE target on a 1-10 scale.'
-          },
-          cadence: {
-            type: 'integer',
-            description: 'Target cadence (RPM for Cycling, SPM for Running - single integer)'
-          },
-          cadenceRange: {
-            type: 'object',
-            properties: {
-              start: { type: 'integer', minimum: 1 },
-              end: { type: 'integer', minimum: 1 }
-            },
-            required: ['start', 'end'],
-            description: 'Target cadence range for this step (e.g. 85-95 RPM).'
-          },
-          name: { type: 'string', description: "e.g. '5min @ 95%'" },
-          stroke: {
-            type: 'string',
-            description: 'For swimming: Free, Back, Breast, Fly, IM, Choice, Kick, Pull'
-          },
-          equipment: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'For swimming: Fins, Paddles, Snorkel, Pull Buoy'
-          },
-          sendoffSeconds: {
-            type: 'integer',
-            minimum: 1,
-            description: 'Swim send-off time in seconds (e.g. leave every 90s).'
-          },
-          targetSplit: {
-            type: 'string',
-            description: 'Swim target split (e.g. "1:40/100m").'
-          },
-          cssPercent: {
-            type: 'number',
-            minimum: 0,
-            description: 'Swim pace relative to CSS (e.g. 1.03 = 103% CSS).'
-          },
-          restSeconds: {
-            type: 'integer',
-            minimum: 0,
-            description: 'Explicit rest between swim/run reps or sets in seconds.'
-          },
-          surface: {
-            type: 'string',
-            enum: ['road', 'track', 'trail', 'treadmill', 'mixed'],
-            description: 'Running surface context.'
-          },
-          terrain: {
-            type: 'string',
-            enum: ['flat', 'rolling', 'hilly', 'mixed'],
-            description: 'Running terrain context.'
-          },
-          gradePercent: {
-            type: 'number',
-            description: 'Running grade/incline in percent when relevant.'
-          },
-          environment: {
-            type: 'string',
-            enum: ['indoor', 'outdoor'],
-            description: 'Environment context for execution constraints.'
-          }
+          ...workoutStepProperties
         },
         required: ['type', 'name']
       }
@@ -538,11 +547,7 @@ function hasRepeatBlock(steps: any[]): boolean {
   )
 }
 
-function getCoverageBounds(workout: any, plannedDurationSec: number, preserveStructure?: boolean) {
-  if (preserveStructure) {
-    return { minCoverage: 0.95, maxCoverage: 1.05 }
-  }
-
+function getCoverageBounds(workout: any, plannedDurationSec: number) {
   const workoutType = String(workout?.type || '').toLowerCase()
   if (workoutType.includes('gym') || workoutType.includes('weight')) {
     const absoluteToleranceRatio = plannedDurationSec > 0 ? 600 / plannedDurationSec : 0
@@ -567,9 +572,8 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  preserveStructure?: boolean
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout } = params
 
   const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps)
   if (!repeatRecoveryCheck.valid) {
@@ -581,20 +585,19 @@ function validateStructuredCoverage(params: {
   }
 
   const coverage = actualDurationSec / plannedDurationSec
-  const { minCoverage, maxCoverage } = getCoverageBounds(
-    workout,
-    plannedDurationSec,
-    preserveStructure
-  )
+  const { minCoverage, maxCoverage } = getCoverageBounds(workout, plannedDurationSec)
+  const durationBounds = { plannedDurationSec, actualDurationSec, minCoverage, maxCoverage }
   if (coverage < minCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration coverage too low (${Math.round(coverage * 100)}% < ${Math.round(minCoverage * 100)}%)`
     }
   }
   if (coverage > maxCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration overshoot too high (${Math.round(coverage * 100)}% > ${Math.round(maxCoverage * 100)}%)`
     }
   }
@@ -622,11 +625,13 @@ type AdjustStructuredWorkoutPayload = {
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   quotaCheckedAtEnqueue?: boolean
+  /** When the run was requested, so that a retried attempt finds the usage of the earlier one. */
+  requestedAt?: string
 }
 
 export async function runAdjustStructuredWorkout(
   payload: AdjustStructuredWorkoutPayload,
-  context?: { runId?: string }
+  context?: { runId?: string; attemptNumber?: number }
 ) {
   const { plannedWorkoutId, workoutTemplateId, adjustments } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -679,8 +684,8 @@ export async function runAdjustStructuredWorkout(
               dob: true,
               sex: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
+              distanceUnits: true,
               featureFlags: true
             }
           },
@@ -713,8 +718,8 @@ export async function runAdjustStructuredWorkout(
               dob: true,
               sex: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
+              distanceUnits: true,
               featureFlags: true
             }
           }
@@ -746,7 +751,16 @@ export async function runAdjustStructuredWorkout(
       implementation: generatorMode === 'draft_json_v1' ? 'compact_draft_v1' : 'legacy_json'
     })
 
-    if (!payload.quotaCheckedAtEnqueue) {
+    // A run takes one unit of the allowance, so only its first successful call is counted.
+    let hasCountedCall = await hasRetriedRunUsage({
+      userId: workout.userId,
+      entityId: entityId!,
+      operation: 'adjust_structured_workout',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.attemptNumber
+    })
+
+    if (!payload.quotaCheckedAtEnqueue && !hasCountedCall) {
       try {
         await checkQuota(workout.userId, 'generate_structured_workout')
       } catch (quotaError: any) {
@@ -762,7 +776,9 @@ export async function runAdjustStructuredWorkout(
     }
     logStage('quota-check-passed')
 
-    if (entityType === 'PlannedWorkout' && workout.user.subscriptionTier === 'FREE') {
+    const effectiveTier =
+      entityType === 'PlannedWorkout' ? await resolveEffectiveTierForUser(workout.userId) : null
+    if (effectiveTier === 'FREE') {
       const timezone = await getUserTimezone(workout.userId)
       const today = getUserLocalDate(timezone)
       const fourWeeksFromNow = new Date(today)
@@ -781,7 +797,7 @@ export async function runAdjustStructuredWorkout(
         })
       }
     }
-    logStage('subscription-check-passed', { subscriptionTier: workout.user.subscriptionTier })
+    logStage('subscription-check-passed', { effectiveTier })
 
     // Fetch Sport Specific Settings
     const sportSettings = await sportSettingsRepository.getForActivityType(
@@ -895,6 +911,7 @@ USER PROFILE:
 - Sex: ${workout.user.sex || 'Unknown'}
 - FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
 - LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
+- Distance units: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
 USER ZONES:
 ${zoneDefinitions}
@@ -970,7 +987,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, counted: !hasCountedCall }
           )
           lastAiOutputForRetry = draft
           console.log('[AdjustStructuredWorkout] Compact draft generated', {
@@ -991,10 +1008,11 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, counted: !hasCountedCall }
           )) as any
           lastAiOutputForRetry = structure
         }
+        hasCountedCall = true
         const aiDurationMs = Date.now() - aiStartedAt
         logStage('ai-structure-generated', {
           aiDurationMs,
@@ -1108,17 +1126,19 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = normalizeAndCalculate(structure.steps || [])
+      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
+        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
+        : structure.exercises
       const validationStrengthMetrics =
-        Array.isArray(structure.exercises) && structure.exercises.length > 0
-          ? computeStrengthExerciseMetrics(structure.exercises)
+        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+          ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        workout,
-        preserveStructure: Boolean(workout.structuredWorkout)
+        workout
       })
       console.log('[AdjustStructuredWorkout] Coverage validation result', {
         entityId,
@@ -1145,7 +1165,14 @@ OUTPUT JSON matching the schema.`
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
         generatorMode,
-        extraInstructions: swimCoverageFeedback
+        extraInstructions: [
+          'durationBounds' in coverageValidation && coverageValidation.durationBounds
+            ? buildDurationRetryFeedback(coverageValidation.durationBounds)
+            : null,
+          swimCoverageFeedback
+        ]
+          .filter(Boolean)
+          .join('\n')
       })
       logStage('ai-structure-retry-requested', {
         attempt,
@@ -1587,7 +1614,7 @@ export const adjustStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: AdjustStructuredWorkoutPayload, { ctx }) =>
-    runAdjustStructuredWorkout(payload, { runId: ctx.run.id })
+    runAdjustStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
 })
 
 function getIntensityScore(intensity: string): number {

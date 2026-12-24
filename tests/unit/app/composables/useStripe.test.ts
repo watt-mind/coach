@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useStripe } from '../../../../app/composables/useStripe'
 
@@ -13,6 +13,10 @@ const { toastAdd, mockFetch } = vi.hoisted(() => ({
   mockFetch: vi.fn()
 }))
 
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslate: () => ({ t: { value: (key: string) => key } })
+}))
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useFetch', () => mockFetch)
 
@@ -71,6 +75,22 @@ describe('useStripe', () => {
     )
   })
 
+  it('shows a note instead of an error when the plan comes from the old Stripe account', async () => {
+    mockFetch.mockResolvedValue({
+      data: ref(null),
+      error: ref({ data: { message: 'Conflict', data: { code: 'OLD_STRIPE_ACCOUNT' } } })
+    })
+
+    await useStripe().openCustomerPortal()
+
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    expect(toastAdd).toHaveBeenCalledWith({
+      title: 'billing_old_account_title',
+      description: 'billing_old_account_desc',
+      color: 'info'
+    })
+  })
+
   it('surfaces error.data.message in changePlan toast', async () => {
     mockFetch.mockResolvedValue({
       data: ref(null),
@@ -111,5 +131,49 @@ describe('useStripe', () => {
         color: 'error'
       })
     )
+  })
+
+  describe('changePlan outcomes', () => {
+    const answer = (data: object) =>
+      mockFetch.mockResolvedValue({ data: ref(data), error: ref(null) })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
+    it('opens the invoice page when the payment is not finished', async () => {
+      vi.useFakeTimers()
+      const location = { href: 'https://coachwatts.test/settings/billing' }
+      vi.stubGlobal('location', location)
+      const paymentUrl = 'https://invoice.stripe.com/i/test'
+      answer({ status: 'requires_action', paymentUrl })
+
+      const result = useStripe().changePlan('price_test', 'upgrade')
+      await vi.advanceTimersByTimeAsync(2000)
+
+      expect(await result).toBe(false)
+      expect(location.href).toBe(paymentUrl)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the message of a failed payment', async () => {
+      answer({ status: 'payment_failed', message: 'Declined' })
+
+      expect(await useStripe().changePlan('price_test', 'upgrade')).toBe(false)
+      expect(toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ description: 'Declined', color: 'error' })
+      )
+    })
+
+    it.each([
+      ['upgrade', 'Upgrade Successful'],
+      ['downgrade', 'Plan Changed']
+    ] as const)('confirms a finished %s', async (direction, title) => {
+      answer({ status: 'success' })
+
+      expect(await useStripe().changePlan('price_test', direction)).toBe(true)
+      expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ title, color: 'success' }))
+    })
   })
 })

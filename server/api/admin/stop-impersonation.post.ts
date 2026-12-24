@@ -1,4 +1,5 @@
-import { defineEventHandler, deleteCookie } from 'h3'
+import { defineEventHandler } from 'h3'
+import { clearImpersonationCookies } from '../../utils/impersonation'
 import { getServerSession } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -11,8 +12,7 @@ export default defineEventHandler(async (event) => {
   console.log('[Stop Impersonation] Stopping impersonation')
 
   // Delete impersonation cookies
-  deleteCookie(event, 'auth.impersonated_user_id')
-  deleteCookie(event, 'auth.impersonation_meta')
+  clearImpersonationCookies(event)
 
   console.log('[Stop Impersonation] Impersonation stopped')
 

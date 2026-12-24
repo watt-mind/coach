@@ -58,3 +58,20 @@ export function getProfileForItem(_itemName?: string): AbsorptionProfile {
   // We no longer rely on string keyword matching.
   return ABSORPTION_PROFILES.BALANCED
 }
+
+const LEGACY_ABSORPTION_TYPE_MAP: Record<string, string> = {
+  SIMPLE: 'RAPID',
+  INTERMEDIATE: 'FAST',
+  COMPLEX: 'BALANCED'
+}
+
+/** Maps stored and older spellings to a known type; anything else counts as balanced. */
+export function normalizeAbsorptionType(type?: string | null) {
+  const upper = String(type || '').toUpperCase()
+  const mapped = LEGACY_ABSORPTION_TYPE_MAP[upper] || upper
+  return Object.values(ABSORPTION_PROFILES).find((p) => p.id === mapped)?.id ?? 'BALANCED'
+}
+
+/** Key in the `nutrition` namespace that describes how fast a food is absorbed. */
+export const absorptionNoteKey = (type?: string | null) =>
+  `absorption_note_${normalizeAbsorptionType(type)}`

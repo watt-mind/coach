@@ -7,16 +7,11 @@ import { trackStripeInRevenueCat } from '../../../../../server/utils/revenuecat'
 import { resolveSubscriptionTier } from '../../../../../server/utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../../../../server/utils/stripe-customer'
 import {
-  hasOtherPaidStripeSubscription,
-  keepEarlierStripeAccountPlan,
   previewStripeSubscription,
   recordStripeSubscription,
   toStripeProviderState
 } from '../../../../../server/utils/stripe-subscription-sync'
-import {
-  ensureLegacyStripeSubscription,
-  upsertProviderSubscription
-} from '../../../../../server/utils/provider-subscriptions'
+import { upsertProviderSubscription } from '../../../../../server/utils/provider-subscriptions'
 import type { createSubscriptionDb } from '../../../mocks/subscription-db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -112,6 +107,7 @@ beforeEach(() => {
     customerId: 'cus_coach',
     source: 'existing'
   })
+  vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(subscription('canceled') as any)
   db.seed(user, [stripeRow()])
 })
 
@@ -144,6 +140,22 @@ describe('POST /api/stripe/sync', () => {
     const periodEnd = expected ? at(expected) : null
     expect(db.users[0]!.subscriptionPeriodEnd).toEqual(periodEnd)
     expect(db.rows[0]!.entitlementEnd).toEqual(periodEnd)
+  })
+
+  it('shows a plan canceled in the billing portal, and active again when that is undone', async () => {
+    stripeReports(subscription('active', { cancel_at: itemEnd }))
+    await sync()
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'CANCELED',
+      subscriptionPeriodEnd: at(itemEnd)
+    })
+    expect(db.rows[0]).toMatchObject({ status: 'CANCELED', autoRenew: false })
+
+    stripeReports(subscription('active', { cancel_at: null }))
+    await sync()
+    expect(db.users[0]!.subscriptionStatus).toBe('ACTIVE')
+    expect(db.rows[0]).toMatchObject({ status: 'ACTIVE', autoRenew: true })
   })
 
   it('keeps past_due access until the period ends', async () => {
@@ -258,6 +270,45 @@ describe('POST /api/stripe/sync', () => {
     expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE'])
   })
 
+  it('expires a subscription Stripe reports as ended and keeps another live one', async () => {
+    vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+    db.seed(user, [
+      stripeRow({ externalId: 'sub_ended' }),
+      stripeRow({ externalId: 'sub_other', tier: 'SUPPORTER' })
+    ])
+    stripeReports(
+      subscription('active'),
+      subscription('active', { id: 'sub_other', created: 1770000000 }),
+      subscription('canceled', { id: 'sub_ended' })
+    )
+
+    await sync()
+
+    expect(db.users[0]!.subscriptionTier).toBe('SUPPORTER')
+    expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
+  })
+
+  it('gives the highest tier of two paid subscriptions', async () => {
+    vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
+      item.price.id === 'price_cheap' ? 'SUPPORTER' : 'PRO'
+    )
+    const cheap = subscription('active', {
+      id: 'sub_cheap',
+      created: 1790000000,
+      items: { data: [{ current_period_end: itemEnd, price: { id: 'price_cheap' } }] }
+    })
+    db.seed({ ...user, subscriptionTier: 'SUPPORTER' }, [stripeRow({ status: 'EXPIRED' })])
+    stripeReports(cheap, subscription('active'))
+
+    await sync()
+
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'PRO',
+      stripeSubscriptionId: 'sub_cheap'
+    })
+    expect(db.rows.map((row) => row.status)).toEqual(['ACTIVE', 'ACTIVE'])
+  })
+
   it('accepts a webhook event from the same second as the sync', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: now * 1000 + 900 })
     stripeReports(subscription('active'))
@@ -274,196 +325,6 @@ describe('POST /api/stripe/sync', () => {
     expect(db.users[0]).toMatchObject(none)
   })
 
-  describe('a plan from the earlier Stripe account', () => {
-    const missing = Object.assign(new Error('No such subscription'), { code: 'resource_missing' })
-    const earlier = {
-      ...user,
-      stripeSubscriptionId: 'sub_old',
-      subscriptionPeriodEnd: at(now - DAY)
-    }
-    const oldRow = stripeRow({ externalId: 'sub_old', entitlementEnd: at(now - DAY) })
-    const noCustomer = () =>
-      vi
-        .mocked(ensureStripeCustomerForUser)
-        .mockRejectedValue(Object.assign(new Error('No customer'), { statusCode: 404 }))
-
-    beforeEach(() => {
-      db.seed(earlier, [oldRow])
-      vi.mocked(stripe.subscriptions.retrieve).mockRejectedValue(missing)
-    })
-
-    it.each([
-      ['no customer', null],
-      ['a customer without subscriptions', []],
-      ['only an ended subscription', [subscription('canceled')]],
-      ['a failed new checkout', [subscription('incomplete')]]
-    ])('is kept when Stripe has %s', async (_name, reported) => {
-      if (reported) stripeReports(...reported)
-      else noCustomer()
-
-      await expect(sync()).resolves.toEqual({ status: 'kept_earlier_plan' })
-
-      expect(db.users[0]).toMatchObject({
-        subscriptionTier: 'PRO',
-        subscriptionStatus: 'ACTIVE',
-        stripeSubscriptionId: 'sub_old'
-      })
-      expect(db.rows[0]).toMatchObject({ status: 'ACTIVE', entitlementEnd: null })
-    })
-
-    it('survives a later unpaid subscription and store event', async () => {
-      stripeReports()
-      await sync()
-      await upsertProviderSubscription({
-        userId: user.id,
-        ...storeRow,
-        provider: 'APPLE',
-        tier: 'SUPPORTER',
-        status: 'EXPIRED'
-      })
-
-      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
-    })
-
-    it('survives a store event after the backfill and the release step', async () => {
-      db.seed(earlier)
-      await ensureLegacyStripeSubscription(user.id)
-      await keepEarlierStripeAccountPlan(stripe, user.id, [], at(now))
-      // Production still runs this on the mobile app's requests until the release.
-      await ensureLegacyStripeSubscription(user.id)
-      await upsertProviderSubscription({
-        userId: user.id,
-        ...storeRow,
-        provider: 'APPLE',
-        tier: 'SUPPORTER',
-        status: 'EXPIRED'
-      })
-
-      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
-      await expect(hasOtherPaidStripeSubscription(user.id, 'sub_failed')).resolves.toBe(true)
-    })
-
-    it('is kept next to a cheaper store plan', async () => {
-      db.seed(earlier, [
-        { ...oldRow, rawStatus: 'OLD_STRIPE_ACCOUNT_KEPT', entitlementEnd: null },
-        { ...storeRow, tier: 'SUPPORTER' }
-      ])
-      stripeReports()
-
-      await sync()
-
-      expect(db.rows[0]).toMatchObject({ status: 'ACTIVE', tier: 'PRO' })
-      expect(db.users[0]).toMatchObject({
-        subscriptionTier: 'PRO',
-        stripeSubscriptionId: 'sub_old'
-      })
-    })
-
-    it('does not turn a lapsed store plan into a kept plan', async () => {
-      const lapsed = { ...storeRow, entitlementEnd: at(now - 5) }
-      stripeReports()
-      for (const rows of [
-        [lapsed],
-        [lapsed, { ...oldRow, tier: 'SUPPORTER', status: 'CANCELED' }],
-        // Copied from the store plan by an earlier version.
-        [lapsed, { ...oldRow, productId: 'legacy:pro' }],
-        [
-          { ...lapsed, status: 'EXPIRED' as const },
-          { ...oldRow, productId: 'legacy:pro', entitlementEnd: lapsed.entitlementEnd }
-        ]
-      ]) {
-        db.seed({ ...earlier, subscriptionPeriodEnd: at(now - 5) }, rows)
-        await expect(sync()).resolves.toEqual({ status: 'synced_empty' })
-        expect(db.users[0]).toMatchObject(none)
-      }
-    })
-
-    it.each([
-      ['a copied row', 'sub_old', [{ ...oldRow, productId: 'legacy:pro' }]],
-      ['no row', 'sub_old', []],
-      ['no row and no id', null, []]
-    ])('is kept after an ended store plan of its tier, with %s', async (_name, id, rows) => {
-      const ended = { ...storeRow, status: 'EXPIRED' as const, entitlementEnd: at(now - 90 * DAY) }
-      db.seed({ ...earlier, stripeSubscriptionId: id }, [ended, ...rows])
-      stripeReports()
-
-      await expect(sync()).resolves.toEqual({ status: 'kept_earlier_plan' })
-      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
-    })
-
-    it('does not displace a subscription paid while Stripe was asked', async () => {
-      stripeReports()
-      vi.mocked(stripe.subscriptions.retrieve).mockImplementation((async () => {
-        const later = at(Math.floor(Date.now() / 1000) + 1)
-        db.rows[0]!.status = 'EXPIRED'
-        db.rows.push({
-          ...stripeRow({ externalId: 'sub_new', lastEventAt: later }),
-          userId: user.id
-        })
-        db.users[0]!.stripeSubscriptionId = 'sub_new'
-        throw missing
-      }) as any)
-
-      await sync()
-
-      expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
-      expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE'])
-    })
-
-    it('writes nothing in a dry run', async () => {
-      await expect(
-        keepEarlierStripeAccountPlan(stripe, user.id, [], at(now), { dryRun: true })
-      ).resolves.toBe('PRO')
-      expect(db.users[0]).toMatchObject(earlier)
-      expect(db.rows[0]).toMatchObject(oldRow)
-    })
-
-    it('is replaced by a new paid subscription', async () => {
-      stripeReports(subscription('active'))
-
-      await expect(sync()).resolves.toMatchObject({ status: 'synced' })
-
-      expect(db.users[0]).toMatchObject({ stripeSubscriptionId: 'sub_coach' })
-      expect(db.rows[0]!.status).toBe('EXPIRED')
-    })
-
-    it('ends when Stripe knows the subscription after all', async () => {
-      vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(subscription('canceled') as any)
-      stripeReports()
-
-      await expect(sync()).resolves.toEqual({ status: 'synced_empty' })
-
-      expect(db.users[0]).toMatchObject(none)
-    })
-
-    it('changes nothing when Stripe cannot be reached', async () => {
-      vi.mocked(stripe.subscriptions.retrieve).mockRejectedValue(new Error('timeout'))
-      stripeReports()
-
-      await expect(sync()).rejects.toThrow('timeout')
-
-      expect(db.users[0]).toMatchObject(earlier)
-    })
-
-    it('does not bring back a canceled plan after its end', async () => {
-      db.seed({ ...earlier, subscriptionStatus: 'CANCELED' }, [oldRow])
-      stripeReports()
-
-      await expect(sync()).resolves.toEqual({ status: 'synced_empty' })
-      expect(db.users[0]).toMatchObject(none)
-    })
-
-    it('keeps a paid user without any subscription data', async () => {
-      db.seed({ ...earlier, stripeSubscriptionId: null })
-      noCustomer()
-
-      await sync()
-      await expect(sync()).resolves.toEqual({ status: 'kept_earlier_plan' })
-      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
-      await expect(hasOtherPaidStripeSubscription(user.id, 'sub_failed')).resolves.toBe(true)
-    })
-  })
-
   it('skips contributors', async () => {
     const contributor = { ...user, subscriptionStatus: 'CONTRIBUTOR', subscriptionPeriodEnd: null }
     db.seed(contributor)
@@ -474,27 +335,70 @@ describe('POST /api/stripe/sync', () => {
     expect(stripe.subscriptions.list).not.toHaveBeenCalled()
   })
 
-  it('stores and clears a pending downgrade', async () => {
+  describe('pending change', () => {
     const startsAt = now + 5 * DAY
-    stripeReports(subscription('active'))
-    vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
-      item.price.id === 'price_next' ? 'SUPPORTER' : 'PRO'
-    )
-    vi.mocked(stripe.subscriptionSchedules.list).mockResolvedValueOnce({
-      data: [{ phases: [{ start_date: startsAt, items: [{ price: 'price_next' }] }] }]
-    } as any)
-
-    await sync()
-    expect(db.users[0]).toMatchObject({
-      subscriptionTier: 'PRO',
+    const schedule = (overrides = {}) => ({
+      status: 'active',
+      subscription: 'sub_coach',
+      phases: [
+        { start_date: now - DAY, items: [{ price: 'price_coach' }] },
+        { start_date: startsAt, items: [{ price: 'price_next' }] }
+      ],
+      ...overrides
+    })
+    const stripeSchedules = (...schedules: any[]) =>
+      vi.mocked(stripe.subscriptionSchedules.list).mockResolvedValue({ data: schedules } as any)
+    const pending = {
       pendingSubscriptionTier: 'SUPPORTER',
       pendingSubscriptionPeriodEnd: at(startsAt)
+    }
+    const nothing = { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
+    const released = schedule({
+      status: 'released',
+      subscription: null,
+      released_subscription: 'sub_coach'
     })
 
-    await sync()
-    expect(db.users[0]).toMatchObject({
-      pendingSubscriptionTier: null,
-      pendingSubscriptionPeriodEnd: null
+    beforeEach(() => {
+      vi.mocked(resolveSubscriptionTier).mockImplementation(async (item: any) =>
+        item.price.id === 'price_next' ? 'SUPPORTER' : 'PRO'
+      )
+      stripeReports(subscription('active'))
+    })
+
+    it.each([
+      ['an id', 'sub_coach'],
+      ['an object', { id: 'sub_coach' }]
+    ])('stores a downgrade of a subscription given as %s', async (_name, item) => {
+      stripeSchedules(released, schedule({ subscription: item }))
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', ...pending })
+    })
+
+    it.each([
+      ['no schedule', []],
+      ['a released schedule', [released]],
+      ['a canceled schedule', [schedule({ status: 'canceled' })]],
+      ['a completed schedule', [schedule({ status: 'completed' })]],
+      ['the schedule of another subscription', [schedule({ subscription: 'sub_other' })]]
+    ])('is cleared when Stripe shows %s', async (_name, schedules) => {
+      db.seed({ ...user, ...pending }, [stripeRow()])
+      stripeSchedules(...schedules)
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', ...nothing })
+    })
+
+    it('is cleared when no subscription is left', async () => {
+      db.seed({ ...user, ...pending }, [stripeRow()])
+      stripeReports(subscription('canceled'))
+
+      await sync()
+
+      expect(db.users[0]).toMatchObject(nothing)
     })
   })
 
@@ -556,6 +460,44 @@ describe('subscription sync CLI audit', () => {
     expect(hasMismatch).toBe(true)
 
     await recordStripeSubscription(user.id, next, at(now))
+
+    expect(db.users[0]).toMatchObject(expected)
+    expect(preview().hasMismatch).toBe(false)
+  })
+
+  it('fixes an ended row and accepts a second live subscription', async () => {
+    db.seed(user, [stripeRow({ externalId: 'sub_ended' }), stripeRow({ externalId: 'sub_other' })])
+    const next = state('active', 'SUPPORTER')
+    const ended = ['sub_ended']
+    const preview = () => previewStripeSubscription(db.users[0] as any, db.rows as any, next, ended)
+
+    const { expected, hasMismatch } = preview()
+    expect(hasMismatch).toBe(true)
+
+    await recordStripeSubscription(user.id, next, at(now), ended)
+
+    expect(db.users[0]).toMatchObject(expected)
+    expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE', 'ACTIVE'])
+    expect(preview().hasMismatch).toBe(false)
+  })
+
+  it('restores a second paid subscription with a higher tier', async () => {
+    db.seed({ ...user, subscriptionTier: 'SUPPORTER' }, [
+      stripeRow({ tier: 'SUPPORTER' }),
+      stripeRow({ externalId: 'sub_other', status: 'EXPIRED' })
+    ])
+    const next = state('active', 'SUPPORTER')
+    const other = { ...state('active'), externalId: 'sub_other' }
+    const preview = () =>
+      previewStripeSubscription(db.users[0] as any, db.rows as any, next, [], [other])
+
+    const { expected, hasMismatch } = preview()
+    expect(hasMismatch).toBe(true)
+    expect(expected.subscriptionTier).toBe('PRO')
+
+    await recordStripeSubscription(user.id, next, at(now), [], false, [
+      { state: other, paymentSettled: false }
+    ])
 
     expect(db.users[0]).toMatchObject(expected)
     expect(preview().hasMismatch).toBe(false)

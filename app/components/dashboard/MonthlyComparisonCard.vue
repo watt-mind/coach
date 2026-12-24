@@ -3,7 +3,7 @@
     :ui="{
       root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
       body: 'p-4 sm:p-6',
-      footer: 'p-3 sm:p-4 bg-gray-50/50 dark:bg-gray-800/20'
+      footer: 'p-3 sm:p-4 bg-muted/50'
     }"
     class="flex flex-col overflow-hidden"
   >
@@ -11,12 +11,13 @@
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-arrows-right-left" class="w-5 h-5 text-primary-500" />
-          <h3 class="font-bold text-sm tracking-tight uppercase">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('monthly_comparison_header', 'Monthly Progress') }}
           </h3>
         </div>
         <div class="flex items-center gap-1">
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"
@@ -41,7 +42,7 @@
       class="h-[300px] flex flex-col items-center justify-center text-center p-4"
     >
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mb-2" />
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-muted">
         {{ t('monthly_comparison_error', 'Failed to load comparison data') }}
       </p>
       <UButton color="neutral" variant="ghost" size="sm" class="mt-2" @click="() => refresh()">
@@ -92,31 +93,27 @@
 
     <template v-if="!pending && !error && data && dashboardSettings.showFooter !== false" #footer>
       <div
-        class="flex flex-wrap items-center justify-center sm:justify-between gap-y-2 gap-x-4 text-[10px] sm:text-[11px] font-bold"
+        class="flex flex-wrap items-center justify-center sm:justify-between gap-y-2 gap-x-4 text-2xs font-semibold"
       >
         <div class="flex items-center gap-1.5">
-          <span class="text-gray-500 uppercase tracking-wider">{{ currentMonthName }}:</span>
-          <span class="text-gray-900 dark:text-white"
-            >{{ formatValue(currentTotal) }}{{ unitLabel }}</span
-          >
+          <span class="text-muted">{{ currentMonthName }}:</span>
+          <span class="text-highlighted">{{ formatValue(currentTotal) }}{{ unitLabel }}</span>
         </div>
 
-        <div class="hidden sm:block w-px h-3 bg-gray-200 dark:bg-gray-700" />
+        <div class="hidden sm:block w-px h-3 bg-accented" />
 
         <div class="flex items-center gap-1.5">
-          <span class="text-gray-500 uppercase tracking-wider">{{ lastMonthName }}:</span>
-          <span class="text-gray-900 dark:text-white"
-            >{{ formatValue(lastMonthProgress) }}{{ unitLabel }}</span
-          >
+          <span class="text-muted">{{ lastMonthName }}:</span>
+          <span class="text-highlighted">{{ formatValue(lastMonthProgress) }}{{ unitLabel }}</span>
         </div>
 
-        <div class="hidden sm:block w-px h-3 bg-gray-200 dark:bg-gray-700" />
+        <div class="hidden sm:block w-px h-3 bg-accented" />
 
         <div
           class="flex items-center gap-1"
           :class="percentDiff >= 0 ? 'text-emerald-500' : 'text-amber-500'"
         >
-          <span class="text-gray-500 uppercase tracking-wider hidden sm:inline">Delta:</span>
+          <span class="text-muted hidden sm:inline">{{ t('monthly_comparison_delta') }}:</span>
           <UIcon :name="diffIcon" class="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span>{{ Math.abs(percentDiff).toFixed(1) }}%</span>
         </div>
@@ -159,6 +156,8 @@
   const { t: tc } = useTranslate('common')
   const theme = useTheme()
   const userStore = useUserStore()
+  const { distanceUnit, elevationUnit } = useDistanceUnits()
+  const units = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
 
   const isSettingsModalOpen = ref(false)
 
@@ -238,10 +237,10 @@
   const metricOptions = computed(() => {
     const all = [
       { label: 'TSS', value: 'tss' },
-      { label: 'Duration', value: 'duration' },
-      { label: 'Distance', value: 'distance' },
-      { label: 'Elevation', value: 'elevation' },
-      { label: 'Count', value: 'count' }
+      { label: t.value('monthly_comparison_metric_duration'), value: 'duration' },
+      { label: t.value('monthly_comparison_metric_distance'), value: 'distance' },
+      { label: t.value('monthly_comparison_metric_elevation'), value: 'elevation' },
+      { label: t.value('monthly_comparison_metric_count'), value: 'count' }
     ]
 
     if (isNonDistanceSport.value) {
@@ -250,10 +249,10 @@
     return all
   })
 
-  const viewModeOptions = [
-    { label: 'Cumulative', value: 'cumulative' },
-    { label: 'Daily', value: 'daily' }
-  ]
+  const viewModeOptions = computed(() => [
+    { label: t.value('monthly_comparison_cumulative'), value: 'cumulative' },
+    { label: t.value('monthly_comparison_daily'), value: 'daily' }
+  ])
 
   // Fetch available sports for the selector (non-blocking)
   const { data: sportsData } = (useFetch as any)('/api/workouts/sports', {
@@ -269,7 +268,7 @@
   }
 
   const sportOptions = computed(() => {
-    const options = [{ label: 'All Sports', value: 'all' }]
+    const options = [{ label: t.value('monthly_comparison_all_sports'), value: 'all' }]
     if (sportsData.value && Array.isArray(sportsData.value)) {
       sportsData.value.forEach((sport: string) => {
         options.push({ label: formatSportLabel(sport), value: sport })
@@ -307,20 +306,36 @@
   })
 
   // Computed values for display
-  const currentMonthName = computed(() => data.value?.currentMonth?.name || 'Current')
-  const lastMonthName = computed(() => data.value?.lastMonth?.name || 'Last Month')
+  // The API names the months in English, so format them here.
+  const { getUserLocalDate } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const monthName = (monthsAgo: number) => {
+    const date = getUserLocalDate()
+    date.setUTCMonth(date.getUTCMonth() - monthsAgo, 1)
+    return formatLocalizedDate(date, { month: 'long', timeZone: 'UTC' })
+  }
+  const currentMonthName = computed(() => monthName(0))
+  const lastMonthName = computed(() => monthName(1))
   const todayDay = computed(() => data.value?.todayDay || 1)
+
+  // The API sends distance in kilometers and elevation in meters.
+  const metricValue = (point?: Record<string, number>): number => {
+    const value = point?.[selectedMetric.value] ?? 0
+    if (selectedMetric.value === 'distance') return convertDistance(value * 1000, units.value)
+    if (selectedMetric.value === 'elevation') return convertElevation(value, units.value)
+    return value
+  }
 
   const currentTotal = computed(() => {
     if (!data.value) return 0
     const currentAtToday = data.value.currentMonth.cumulative[todayDay.value]
-    return currentAtToday ? currentAtToday[selectedMetric.value] : 0
+    return metricValue(currentAtToday)
   })
 
   const lastMonthProgress = computed(() => {
     if (!data.value) return 0
     const lastAtToday = data.value.lastMonth.cumulative[todayDay.value]
-    return lastAtToday ? lastAtToday[selectedMetric.value] : 0
+    return metricValue(lastAtToday)
   })
 
   const percentDiff = computed(() => {
@@ -336,8 +351,8 @@
 
   const unitLabel = computed(() => {
     if (selectedMetric.value === 'duration') return 'h'
-    if (selectedMetric.value === 'distance') return 'km'
-    if (selectedMetric.value === 'elevation') return 'm'
+    if (selectedMetric.value === 'distance') return distanceUnit.value
+    if (selectedMetric.value === 'elevation') return elevationUnit.value
     if (selectedMetric.value === 'count') return ''
     return 'pts'
   })
@@ -353,7 +368,6 @@
     if (!data.value) return { labels: [], datasets: [] }
 
     const labels = Array.from({ length: 31 }, (_, i) => (i + 1).toString())
-    const metric = selectedMetric.value
     const isCumulative = viewMode.value === 'cumulative'
     const settings = dashboardSettings.value
 
@@ -363,7 +377,7 @@
       const point = isCumulative
         ? data.value.currentMonth.cumulative[d]
         : data.value.currentMonth.daily[d]
-      return point ? point[metric] : 0
+      return metricValue(point)
     })
 
     const lastData = labels.map((day) => {
@@ -371,7 +385,7 @@
       const point = isCumulative
         ? data.value.lastMonth.cumulative[d]
         : data.value.lastMonth.daily[d]
-      return point ? point[metric] : 0
+      return metricValue(point)
     })
 
     const primaryColor = theme.colors.value.primary
@@ -407,7 +421,7 @@
       })
 
       datasets.push({
-        label: 'Projected',
+        label: t.value('monthly_comparison_projected'),
         data: projectionData,
         borderColor: primaryColor,
         borderWidth: 2,
@@ -445,11 +459,11 @@
         const point = isCumulative
           ? data.value.currentMonth.plannedCumulative[d]
           : data.value.currentMonth.plannedDaily[d]
-        return point ? point[metric] : 0
+        return metricValue(point)
       })
 
       datasets.push({
-        label: 'Planned',
+        label: t.value('monthly_comparison_planned'),
         data: plannedData,
         borderColor: theme.colors.value.info,
         borderWidth: 2,
@@ -462,10 +476,13 @@
     }
 
     // 4. Goal Line Logic
-    const targetValue = settings.targets?.[metric]
+    // Targets are stored like the API values: distance in kilometers, elevation in meters.
+    const targetValue = metricValue(settings.targets)
     if (targetValue && isCumulative) {
       datasets.push({
-        label: `Goal (${targetValue}${unitLabel.value})`,
+        label: t.value('monthly_comparison_goal', {
+          value: `${formatValue(targetValue)}${unitLabel.value}`
+        }),
         data: labels.map(() => targetValue),
         borderColor: theme.isDark.value ? '#fbbf24' : '#d97706', // amber
         borderWidth: 1,
@@ -507,7 +524,7 @@
         padding: 12,
         usePointStyle: true,
         callbacks: {
-          title: (context: any) => `Day ${context[0].label}`,
+          title: (context: any) => t.value('monthly_comparison_day', { day: context[0].label }),
           label: (context: any) => {
             const val = context.parsed.y
             if (val === null) return ''

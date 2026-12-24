@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const plan = await trainingPlanRepository.getById(planId, userId, {
     include: {
       goal: {
-        include: { events: true }
+        include: { events: { where: { userId: userId } } }
       },
       blocks: {
         orderBy: { order: 'asc' },

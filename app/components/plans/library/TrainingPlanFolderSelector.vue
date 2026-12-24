@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3">
     <div class="flex items-center justify-between gap-2">
-      <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ title }}
       </div>
       <UButton
@@ -16,13 +16,13 @@
           }
         "
       >
-        New Folder
+        {{ t('library_new_folder') }}
       </UButton>
     </div>
 
     <div class="space-y-1">
       <button
-        class="flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors"
+        class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'all'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
@@ -35,12 +35,12 @@
         "
       >
         <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4 shrink-0 text-primary" />
-        <span class="flex-1 text-sm font-medium">Show all</span>
+        <span class="flex-1 text-sm font-medium">{{ t('library_show_all') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.total }}</UBadge>
       </button>
 
       <button
-        class="flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors"
+        class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'unfiled'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
@@ -56,7 +56,7 @@
         @drop.prevent="emitPlanDrop(null)"
       >
         <UIcon name="i-heroicons-inbox-stack" class="h-4 w-4 shrink-0 text-primary" />
-        <span class="flex-1 text-sm font-medium">Unfiled</span>
+        <span class="flex-1 text-sm font-medium">{{ t('library_unfiled') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.unfiled }}</UBadge>
       </button>
     </div>
@@ -82,7 +82,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderTreeBranch from '~/components/plans/library/TrainingPlanFolderTreeBranch.vue'
+
+  const { t } = useTranslate('plans')
 
   const props = defineProps<{
     title?: string

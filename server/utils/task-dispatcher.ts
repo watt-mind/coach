@@ -4,6 +4,7 @@ import type { Job, JobsOptions } from 'bullmq'
 import { mainTaskQueue } from './queue'
 import { executeRegisteredTask, getCurrentTaskExecution, hasTaskHandler } from './task-registry'
 import { isRunFresh, safeTriggerTask } from './trigger-check'
+import { getRetryDelayMs, isAbortTaskError } from './task-retry'
 import taskManifest from './task-manifest.json' with { type: 'json' }
 
 export type TaskQueueDriver = 'trigger' | 'redis' | 'inline'
@@ -68,6 +69,25 @@ const taskDefinitionById = new Map(
 
 function getTaskDefinition(taskIdentifier: string): TaskDefinition | undefined {
   return taskDefinitionById.get(taskIdentifier)
+}
+
+/**
+ * BullMQ's own exponential backoff cannot express a task's retry settings, so tasks that have
+ * them use a custom strategy, which the worker resolves through this function.
+ */
+export function getRedisBackoff(definition?: TaskDefinition): { type: string; delay?: number } {
+  return definition?.retry
+    ? { type: 'task' }
+    : { type: 'exponential', delay: DEFAULT_REDIS_BACKOFF_MS }
+}
+
+export function redisBackoffStrategy(
+  attemptsMade: number,
+  _type?: string,
+  _error?: Error,
+  job?: { name?: string }
+): number {
+  return getRetryDelayMs(getTaskDefinition(job?.name || '')?.retry || {}, attemptsMade)
 }
 
 /** Resolves the configured backend used for newly dispatched tasks. */
@@ -176,6 +196,10 @@ function redisJobTags(job: Job): string[] {
 
 async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
   const state = await job.getState()
+  if (!job.finishedOn && (state === 'completed' || state === 'failed')) {
+    // It finished after we read it, so our copy has no result yet.
+    job = (await mainTaskQueue.getJob(String(job.id))) ?? job
+  }
   const startedAtMs = job.processedOn || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),
@@ -232,7 +256,7 @@ export async function dispatchTask(
           : { jobId: redisId }),
       attempts:
         options?.retry?.maxAttempts || definition?.retry?.maxAttempts || DEFAULT_REDIS_ATTEMPTS,
-      backoff: { type: 'exponential', delay: DEFAULT_REDIS_BACKOFF_MS }
+      backoff: getRedisBackoff(definition)
     }
 
     if (options?.delay !== undefined) {
@@ -355,7 +379,13 @@ export async function dispatchTaskAndWait<T = unknown>(
         })
         return { ok: true, output: output as T }
       } catch (error) {
-        if (attemptNumber === maxAttempts) return { ok: false, error }
+        if (
+          attemptNumber === maxAttempts ||
+          parentExecution?.signal?.aborted ||
+          isAbortTaskError(error)
+        ) {
+          return { ok: false, error }
+        }
         const factor = definition?.retry?.factor || 2
         const minimum = definition?.retry?.minTimeoutInMs || DEFAULT_REDIS_BACKOFF_MS
         const maximum = definition?.retry?.maxTimeoutInMs || 60_000
@@ -428,17 +458,7 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
       uniqueJobs.filter((job) => redisJobTags(job).includes(`user:${userId}`)).map(redisJobToRun)
     )
 
-    // During the migration some tasks intentionally remain Trigger-only. If
-    // Trigger is configured, include those runs so the active-run UI does not
-    // lose them merely because Redis is the default for new supported tasks.
-    const triggerRuns = process.env.TRIGGER_SECRET_KEY
-      ? await listTriggerRunsForUser(userId, limit).catch((error) => {
-          console.warn('[TaskDispatcher] Failed to list legacy Trigger runs:', error)
-          return []
-        })
-      : []
-
-    return [...redisRuns, ...triggerRuns]
+    return redisRuns
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
       .slice(0, limit)
   }
@@ -500,7 +520,7 @@ async function listRecentTriggerRuns(limit: number): Promise<TaskRunRecord[]> {
   }))
 }
 
-/** Lists recent runs across the active driver and any configured legacy Trigger backend. */
+/** Lists recent runs of the active driver. */
 export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
   const driver = getTaskDriver()
   if (driver === 'trigger') return listRecentTriggerRuns(limit)
@@ -518,11 +538,8 @@ export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
             )
           ).map(redisJobToRun)
         )
-  const legacyRuns = process.env.TRIGGER_SECRET_KEY
-    ? await listRecentTriggerRuns(limit).catch(() => [])
-    : []
 
-  return [...localRuns, ...legacyRuns]
+  return localRuns
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
     .slice(0, limit)
 }

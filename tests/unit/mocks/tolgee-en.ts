@@ -1,0 +1,18 @@
+import { FormatIcu } from '@tolgee/format-icu'
+import { Tolgee } from '@tolgee/web'
+import { computed } from 'vue'
+import chat from '../../../app/i18n/en/chat.json'
+
+/** `useTranslate` backed by the English texts, for components mounted without the plugin. */
+const tolgee = Tolgee()
+  .use(FormatIcu())
+  .init({ language: 'en', staticData: { 'en:chat': chat } })
+void tolgee.run()
+
+export const useTolgee = () => computed(() => tolgee)
+
+export const useTranslate = (ns: string) => {
+  const translate = (key: string, params?: Record<string, any>) =>
+    String(tolgee.t({ key, ns, params }))
+  return { t: Object.assign(translate, { value: translate }), isLoading: computed(() => false) }
+}

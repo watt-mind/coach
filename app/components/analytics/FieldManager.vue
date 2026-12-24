@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('analytics')
   const toast = useToast()
   const isCreateModalOpen = ref(false)
   const loading = ref(false)
@@ -25,16 +28,16 @@
     unit: ''
   })
 
-  const entityOptions = [
-    { label: 'Wellness (Daily)', value: 'WELLNESS' },
-    { label: 'Workout (Activity)', value: 'WORKOUT' }
-  ]
+  const entityOptions = computed(() => [
+    { label: t.value('fields_entity_wellness'), value: 'WELLNESS' },
+    { label: t.value('fields_entity_workout'), value: 'WORKOUT' }
+  ])
 
-  const typeOptions = [
-    { label: 'Number', value: 'NUMBER' },
-    { label: 'True/False (Boolean)', value: 'BOOLEAN' },
-    { label: 'Text (String)', value: 'STRING' }
-  ]
+  const typeOptions = computed(() => [
+    { label: t.value('fields_type_number'), value: 'NUMBER' },
+    { label: t.value('fields_type_boolean'), value: 'BOOLEAN' },
+    { label: t.value('fields_type_string'), value: 'STRING' }
+  ])
 
   async function createField() {
     if (!newField.value.fieldKey || !newField.value.label) return
@@ -45,7 +48,7 @@
         method: 'POST',
         body: newField.value
       })
-      toast.add({ title: 'Metric defined successfully!', color: 'success' })
+      toast.add({ title: t.value('fields_toast_defined'), color: 'success' })
       isCreateModalOpen.value = false
       newField.value = {
         entityType: 'WELLNESS',
@@ -57,7 +60,7 @@
       await refresh()
     } catch (e: any) {
       toast.add({
-        title: 'Failed to define metric',
+        title: t.value('fields_toast_define_failed'),
         description: e.data?.statusMessage,
         color: 'error'
       })
@@ -67,22 +70,17 @@
   }
 
   async function deleteField(id: string) {
-    if (
-      !confirm(
-        'Are you sure you want to remove this metric definition? Data already stored in this field will be preserved but no longer chartable via this key.'
-      )
-    )
-      return
+    if (!confirm(t.value('fields_confirm_remove'))) return
 
     deleting.value = id
     try {
       await $fetch<any, string & {}>(`/api/analytics/fields/definitions/${id}`, {
         method: 'DELETE'
       })
-      toast.add({ title: 'Metric definition removed', color: 'neutral' })
+      toast.add({ title: t.value('fields_toast_removed'), color: 'neutral' })
       await refresh()
     } catch (e) {
-      toast.add({ title: 'Failed to remove metric', color: 'error' })
+      toast.add({ title: t.value('fields_toast_remove_failed'), color: 'error' })
     } finally {
       deleting.value = null
     }
@@ -92,14 +90,16 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-black uppercase tracking-widest text-neutral-500">Custom Metrics</h3>
+      <h3 class="text-base font-semibold text-highlighted">
+        {{ t('fields_title') }}
+      </h3>
       <UButton
         color="neutral"
         variant="outline"
         icon="i-lucide-plus"
         size="xs"
-        label="Define New Metric"
-        class="font-bold"
+        :label="t('fields_define_new')"
+        class="font-semibold"
         @click="
           () => {
             isCreateModalOpen = true
@@ -110,32 +110,35 @@
 
     <div
       v-if="!fields?.length"
-      class="p-8 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-xl"
+      class="p-8 text-center border-2 border-dashed border-default rounded-xl"
     >
-      <p class="text-xs text-neutral-400 italic">No custom metrics defined yet.</p>
+      <p class="text-xs text-muted">{{ t('fields_empty') }}</p>
     </div>
 
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div
         v-for="field in fields"
         :key="field.id"
-        class="p-3 bg-white dark:bg-neutral-800 border border-gray-100 dark:border-gray-800 rounded-xl flex items-center justify-between group"
+        class="p-3 bg-default border border-default rounded-xl flex items-center justify-between group"
       >
         <div>
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-gray-900 dark:text-white">{{ field.label }}</span>
+            <span class="text-xs font-semibold text-highlighted">{{ field.label }}</span>
             <UBadge
               size="xs"
               color="neutral"
               variant="subtle"
-              class="text-[8px] font-black uppercase tracking-tighter"
+              class="text-2xs font-semibold capitalize"
             >
               {{ field.entityType }}
             </UBadge>
           </div>
-          <p class="text-[9px] text-neutral-400 font-mono mt-0.5">key: {{ field.fieldKey }}</p>
+          <p class="text-2xs text-muted font-mono mt-0.5">
+            {{ t('fields_key', { key: field.fieldKey }) }}
+          </p>
         </div>
         <UButton
+          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="error"
           variant="ghost"
           icon="i-lucide-trash"
@@ -154,23 +157,24 @@
     <!-- Create Modal -->
     <UModal
       v-model:open="isCreateModalOpen"
-      title="Define Custom Metric"
-      description="Track arbitrary data points that aren't part of the standard system metrics."
+      :title="t('fields_modal_title')"
+      :description="t('fields_modal_description')"
     >
       <template #body>
         <div class="space-y-4">
-          <UFormField label="Scope" help="Where will you log this data?">
+          <UFormField :label="t('fields_scope')" :help="t('fields_scope_help')">
             <USelect v-model="newField.entityType" :items="entityOptions" class="w-full" />
           </UFormField>
 
-          <UFormField label="Metric Label" help="The display name (e.g., Sleep Quality).">
-            <UInput v-model="newField.label" placeholder="e.g., Morning Soreness" class="w-full" />
+          <UFormField :label="t('fields_label')" :help="t('fields_label_help')">
+            <UInput
+              v-model="newField.label"
+              :placeholder="t('fields_label_placeholder')"
+              class="w-full"
+            />
           </UFormField>
 
-          <UFormField
-            label="Field Key"
-            help="Technical ID used in data storage. Only lowercase, numbers, and underscores."
-          >
+          <UFormField :label="t('fields_field_key')" :help="t('fields_field_key_help')">
             <UInput
               v-model="newField.fieldKey"
               placeholder="e.g., morning_soreness"
@@ -179,18 +183,18 @@
           </UFormField>
 
           <div class="grid grid-cols-2 gap-4">
-            <UFormField label="Data Type" help="Only numeric metrics are chartable right now.">
+            <UFormField :label="t('fields_data_type')" :help="t('fields_data_type_help')">
               <USelect v-model="newField.dataType" :items="typeOptions" class="w-full" />
             </UFormField>
-            <UFormField label="Unit" help="e.g., kg, ms, /10">
-              <UInput v-model="newField.unit" placeholder="Optional" class="w-full" />
+            <UFormField :label="t('fields_unit')" :help="t('fields_unit_help')">
+              <UInput v-model="newField.unit" :placeholder="t('optional')" class="w-full" />
             </UFormField>
           </div>
         </div>
       </template>
       <template #footer>
         <UButton
-          label="Cancel"
+          :label="t('cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -200,7 +204,7 @@
           "
         />
         <UButton
-          label="Create Metric"
+          :label="t('fields_create')"
           color="primary"
           variant="solid"
           :loading="loading"

@@ -1,6 +1,6 @@
 <template>
   <div
-    class="group flex items-center gap-3 py-3 px-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer transition-colors border-b border-gray-50 dark:border-gray-800/50 last:border-0"
+    class="group flex items-center gap-3 py-3 px-2 -mx-2 rounded-lg hover:bg-muted/50 cursor-pointer transition-colors border-b border-default last:border-0"
     @click="
       () => {
         void $emit('click')
@@ -19,27 +19,22 @@
     <div class="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
       <div class="flex items-start justify-between">
         <div class="min-w-0 pr-2">
-          <span class="text-sm font-bold text-gray-900 dark:text-white truncate block">
+          <span class="text-sm font-semibold text-highlighted truncate block">
             {{ item.title }}
           </span>
         </div>
         <div class="shrink-0 text-right">
-          <span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+          <span class="block text-xs font-medium text-muted">
             {{ dateLabel }}
           </span>
-          <span
-            v-if="sourceLabel"
-            class="mt-0.5 block text-[10px] font-medium text-gray-400 dark:text-gray-500"
-          >
+          <span v-if="sourceLabel" class="mt-0.5 block text-2xs font-medium text-muted">
             {{ sourceLabel }}
           </span>
         </div>
       </div>
 
       <!-- Inline Metrics -->
-      <div
-        class="flex items-center gap-2.5 text-xs text-gray-500 dark:text-gray-400 truncate leading-none mt-1"
-      >
+      <div class="flex items-center gap-2.5 text-xs text-muted truncate leading-none mt-1">
         <template v-for="(detail, i) in compactDetails" :key="i">
           <div class="flex items-center gap-1">
             <UIcon
@@ -48,14 +43,10 @@
               class="w-3 h-3 opacity-80"
               :class="getIconColorClass(item)"
             />
-            <span
-              v-if="detail.shortLabel"
-              class="text-[10px] uppercase font-bold text-gray-400 dark:text-gray-500 tracking-tight"
-              >{{ detail.shortLabel }}</span
-            >
-            <span class="text-xs font-medium text-gray-600 dark:text-gray-300">{{
-              detail.value
+            <span v-if="detail.shortLabel" class="text-xs font-medium text-muted">{{
+              detail.shortLabel
             }}</span>
+            <span class="text-xs font-medium text-toned">{{ detail.value }}</span>
           </div>
         </template>
       </div>
@@ -64,7 +55,7 @@
     <!-- Chevron -->
     <UIcon
       name="i-heroicons-chevron-right"
-      class="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-primary-500 transition-colors shrink-0"
+      class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors shrink-0"
     />
   </div>
 </template>
@@ -126,7 +117,7 @@
       case 'nutrition':
         return 'bg-emerald-50 dark:bg-emerald-900/10'
       default:
-        return 'bg-gray-50 dark:bg-gray-800'
+        return 'bg-muted'
     }
   }
 
@@ -139,7 +130,7 @@
       case 'nutrition':
         return 'text-emerald-500'
       default:
-        return 'text-gray-500'
+        return 'text-muted'
     }
   }
 </script>

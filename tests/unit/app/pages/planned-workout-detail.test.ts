@@ -7,6 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import PlannedWorkoutDetailPage from '../../../../app/pages/workouts/planned/[id]/index.vue'
 
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (await import('../../../../app/i18n/en/planned-workout.json'))
+    .default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 // Reactive stand-in for the global Trigger.dev runs list. Each test seeds this
 // before mounting so we can simulate the page mounting (e.g. after a reload)
 // while a structure generation/adjustment run is already in flight.
@@ -184,5 +195,17 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     expect(wrapper.text()).not.toContain('Structure generation running')
     expect(wrapper.text()).toContain('Build Structure')
+  })
+
+  it('ejects a workout from its plan through the unlink route', async () => {
+    const wrapper = await mountPage()
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValue({ success: true })
+
+    await (wrapper as any).setupState.ejectWorkout()
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/workouts/planned/${WORKOUT_ID}/unlink`, {
+      method: 'POST'
+    })
   })
 })

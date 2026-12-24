@@ -1,5 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
@@ -13,6 +13,13 @@ import {
   formatActualIntervalsForPrompt,
   getActualIntervalsSourceForAnalysis
 } from '../server/utils/workout-analysis-facts'
+import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -31,7 +38,9 @@ interface AdherenceAnalysis {
   recommendations: string[]
 }
 
-const adherenceSchema = {
+// Gemini is sent `description` but not `maxLength`, so the descriptions are what keeps the model
+// from running on inside one field (CW-569). Far longer text is shortened after the call.
+export const adherenceSchema = {
   type: 'object',
   properties: {
     overallScore: { type: 'integer', description: '0-100 score of overall adherence' },
@@ -45,11 +54,31 @@ const adherenceSchema = {
       items: {
         type: 'object',
         properties: {
-          metric: { type: 'string' },
-          planned: { type: 'string' },
-          actual: { type: 'string' },
-          deviation: { type: 'string', description: "e.g. '+15%'" },
-          impact: { type: 'string', description: 'Impact on training goal' }
+          metric: {
+            type: 'string',
+            maxLength: 60,
+            description: "Short metric name, e.g. 'Duration' (max 60 characters)"
+          },
+          planned: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short planned value, e.g. '36m' or '330W' (max 40 characters)"
+          },
+          actual: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short measured value, e.g. '41m' or '312W' (max 40 characters)"
+          },
+          deviation: {
+            type: 'string',
+            maxLength: 40,
+            description: "One short difference, e.g. '+15%' (max 40 characters)"
+          },
+          impact: {
+            type: 'string',
+            maxLength: 300,
+            description: 'Impact on training goal, one sentence (max 300 characters)'
+          }
         }
       }
     },
@@ -61,7 +90,8 @@ const adherenceSchema = {
   required: ['overallScore', 'summary', 'deviations']
 }
 
-const PLAN_ADHERENCE_AI_TIMEOUT_MS = 60_000
+// One budget for all in-process attempts of the call, inside the task's 300s limit (CW-613).
+const PLAN_ADHERENCE_AI_TIMEOUT_MS = 180_000
 
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
@@ -154,7 +184,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       6. If actual intervals come from stream-detected fallback, treat them as the best available execution evidence rather than assuming the workout was unstructured.
       7. Cadence adherence is a first-class scoring dimension when cadence is prescribed. Score cadence directly using the detected cadence facts and actual interval cadence values, not the whole-workout average cadence alone.
       8. For steady cadence targets, treat +/- 5 rpm as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
-      9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed.
+      9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed and Cadence Assessable is Yes. Otherwise leave cadence out of the score and weight the other three proportionally; if it was prescribed, say it could not be assessed rather than that it was missed.
       10. "impact" should describe how the deviation affects the training stimulus (e.g. "Reduced aerobic benefit", "Excessive fatigue risk").
       
       OUTPUT JSON matching the schema.`
@@ -162,9 +192,10 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
 
 export const analyzePlanAdherenceTask = task({
   id: 'analyze-plan-adherence',
+  retry: BACKGROUND_AI_RETRY,
   queue: userReportsQueue,
   maxDuration: 300,
-  run: async (payload: { workoutId: string; plannedWorkoutId: string }) => {
+  run: async (payload: { workoutId: string; plannedWorkoutId: string }, context) => {
     const { workoutId, plannedWorkoutId } = payload
 
     // Fetch data
@@ -180,7 +211,7 @@ export const analyzePlanAdherenceTask = task({
       })
     ])
 
-    if (!workoutRecord || !plan) throw new Error('Workout or Plan not found')
+    if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
 
     const workout = await attachStreamToWorkout(workoutRecord)
 
@@ -190,18 +221,35 @@ export const analyzePlanAdherenceTask = task({
       workout.type || ''
     )
 
-    // Create/Update initial adherence record
-    await prisma.planAdherence.upsert({
-      where: { workoutId },
-      create: {
-        workoutId,
-        plannedWorkoutId,
-        analysisStatus: 'PROCESSING'
-      },
-      update: {
-        analysisStatus: 'PROCESSING'
+    const owned = isRetryAttempt(context)
+      ? await prisma.planAdherence.updateMany({
+          where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
+          data: { analysisStatus: 'PROCESSING' }
+        })
+      : { count: 0 }
+    if (owned.count === 0) {
+      // Without a record, the earlier attempt failed before it created one.
+      if (
+        isRetryAttempt(context) &&
+        (await prisma.planAdherence.findUnique({ where: { workoutId }, select: { id: true } }))
+      ) {
+        logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
       }
-    })
+
+      // Create/Update initial adherence record
+      await prisma.planAdherence.upsert({
+        where: { workoutId },
+        create: {
+          workoutId,
+          plannedWorkoutId,
+          analysisStatus: 'PROCESSING'
+        },
+        update: {
+          analysisStatus: 'PROCESSING'
+        }
+      })
+    }
 
     try {
       try {
@@ -240,8 +288,8 @@ export const analyzePlanAdherenceTask = task({
       )
 
       // Save results
-      await prisma.planAdherence.update({
-        where: { workoutId },
+      const saved = await prisma.planAdherence.updateMany({
+        where: { workoutId, analysisStatus: { in: ANALYSIS_RESULT_STATUSES } },
         data: {
           overallScore: analysis.overallScore,
           intensityScore: analysis.intensityScore,
@@ -256,6 +304,10 @@ export const analyzePlanAdherenceTask = task({
           modelVersion: 'gemini-2.0-flash'
         }
       })
+      if (saved.count === 0) {
+        logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
+      }
 
       try {
         const emailResult = await queueWorkoutInsightEmail({
@@ -276,11 +328,12 @@ export const analyzePlanAdherenceTask = task({
     } catch (error: any) {
       logger.error('Plan adherence analysis failed', { error })
 
-      await prisma.planAdherence.update({
-        where: { workoutId },
+      const analysisStatus = getFailedAttemptStatus(error, context)
+      await prisma.planAdherence.updateMany({
+        where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
         data: {
-          analysisStatus: 'FAILED',
-          summary: 'Analysis failed: ' + error.message
+          analysisStatus,
+          ...(analysisStatus === 'FAILED' ? { summary: 'Analysis failed: ' + error.message } : {})
         }
       })
 

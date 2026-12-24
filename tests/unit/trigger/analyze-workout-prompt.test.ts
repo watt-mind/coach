@@ -24,7 +24,7 @@ vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateStatus: vi.fn(),
-    update: vi.fn()
+    updateAnalysis: vi.fn()
   }
 }))
 
@@ -259,7 +259,7 @@ describe('analyzeWorkoutTask (data-fetching path)', () => {
     } as any)
 
     await expect(
-      analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'MANUAL' })
+      (analyzeWorkoutTask as any).run({ workoutId: 'workout-1', source: 'MANUAL' })
     ).rejects.toThrow('stop after prompt build')
 
     expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
@@ -279,7 +279,7 @@ describe('analyzeWorkoutTask (data-fetching path)', () => {
     } as any)
 
     await expect(
-      analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'MANUAL' })
+      (analyzeWorkoutTask as any).run({ workoutId: 'workout-1', source: 'MANUAL' })
     ).rejects.toThrow('stop after prompt build')
 
     const [prompt] = generateStructuredAnalysis.mock.calls[0]

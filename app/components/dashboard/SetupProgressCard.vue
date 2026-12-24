@@ -25,7 +25,7 @@
             name="i-heroicons-sparkles"
             class="w-5 h-5 text-primary-500 shrink-0 mt-0.5"
           />
-          <h2 class="font-bold text-gray-900 dark:text-white leading-snug flex-1 min-w-0">
+          <h2 class="text-lg font-semibold text-highlighted flex-1 min-w-0">
             {{ headline }}
           </h2>
           <UButton
@@ -35,12 +35,12 @@
             size="sm"
             icon="i-heroicons-x-mark"
             class="shrink-0 -mt-1 -mr-1 sm:hidden"
-            aria-label="Dismiss setup progress"
+            :aria-label="t('setup_progress_dismiss')"
             @click="emit('dismiss')"
           />
         </div>
-        <p class="text-sm text-gray-600 dark:text-gray-300">{{ description }}</p>
-        <p v-if="status.workoutCount > 0 || status.wellnessCount > 0" class="text-xs text-gray-500">
+        <p class="text-sm text-toned">{{ description }}</p>
+        <p v-if="status.workoutCount > 0 || status.wellnessCount > 0" class="text-xs text-muted">
           {{
             t('setup_progress_data_summary', {
               workouts: status.workoutCount,
@@ -92,7 +92,7 @@
           size="sm"
           icon="i-heroicons-x-mark"
           class="hidden sm:inline-flex"
-          aria-label="Dismiss setup progress"
+          :aria-label="t('setup_progress_dismiss')"
           @click="emit('dismiss')"
         />
       </div>

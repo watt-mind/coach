@@ -1,28 +1,24 @@
 <template>
   <div class="space-y-6">
     <!-- Header with Scaling & Metric Selection -->
-    <div
-      class="bg-gray-50 dark:bg-gray-950 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-    >
+    <div class="bg-muted p-4 rounded-xl border border-default">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
         <div class="flex flex-col">
-          <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-            >Duration Scaling</span
-          >
-          <span class="text-sm font-bold text-primary">{{ formatDuration(totalDuration) }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('steps_scaling') }}</span>
+          <span class="text-sm font-semibold text-primary">{{
+            formatDuration(totalDuration)
+          }}</span>
         </div>
 
         <!-- Metric Toggle -->
         <div class="flex items-center gap-2">
-          <span class="text-[9px] font-black uppercase tracking-widest text-gray-400"
-            >Editing:</span
-          >
+          <span class="text-xs font-medium text-muted">{{ t('steps_editing') }}</span>
           <USelect
             :model-value="activeMetric"
             :items="[
-              { label: 'Power (% FTP)', value: 'power' },
-              { label: 'Heart Rate (% LTHR)', value: 'hr' },
-              { label: 'Pace (% Threshold)', value: 'pace' }
+              { label: t('steps_metric_power_ftp'), value: 'power' },
+              { label: t('steps_metric_hr_lthr'), value: 'hr' },
+              { label: t('steps_metric_pace_threshold'), value: 'pace' }
             ]"
             size="xs"
             class="w-36"
@@ -33,14 +29,14 @@
             variant="ghost"
             size="xs"
             icon="i-heroicons-arrow-path"
-            class="font-bold uppercase tracking-widest text-[9px]"
+            class="font-semibold text-xs"
             @click="
               () => {
                 void resetSteps()
               }
             "
           >
-            Reset
+            {{ t('steps_reset') }}
           </UButton>
         </div>
       </div>
@@ -53,9 +49,9 @@
         class="w-full"
         @update:model-value="applyScaling"
       />
-      <div class="flex justify-between text-[9px] text-gray-400 mt-1 uppercase font-bold px-1">
+      <div class="flex justify-between text-xs text-muted mt-1 font-medium px-1">
         <span>-50%</span>
-        <span>Original ({{ Math.round(durationFactor * 100) }}%)</span>
+        <span>{{ t('steps_original', { percent: Math.round(durationFactor * 100) }) }}</span>
         <span>+100%</span>
       </div>
     </div>
@@ -63,20 +59,22 @@
     <!-- Steps Editor List -->
     <div class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h4 class="text-xs font-black uppercase tracking-widest text-gray-500">Steps Structure</h4>
+        <h4 class="text-sm font-semibold text-highlighted">
+          {{ t('steps_structure') }}
+        </h4>
         <UButton
           color="primary"
           variant="soft"
           size="xs"
           icon="i-heroicons-plus"
-          class="font-bold uppercase tracking-widest text-[9px]"
+          class="font-semibold text-xs"
           @click="
             () => {
               void addStep()
             }
           "
         >
-          Add Root Step
+          {{ t('steps_add_root') }}
         </UButton>
       </div>
 
@@ -87,7 +85,7 @@
         :description="targetPolicyChangeNotice"
         class="mb-3"
       />
-      <UModal v-model:open="showMetricConfirm" title="Change primary target metric?">
+      <UModal v-model:open="showMetricConfirm" :title="t('steps_change_metric_title')">
         <template #body>
           <p class="text-sm whitespace-pre-wrap">{{ metricChangeReport }}</p>
         </template>
@@ -103,7 +101,7 @@
                 }
               "
             >
-              Cancel
+              {{ t('detail_cancel') }}
             </UButton>
             <UButton
               color="primary"
@@ -113,7 +111,7 @@
                   void confirmMetricChange()
                 }
               "
-              >Apply change</UButton
+              >{{ t('steps_apply_change') }}</UButton
             >
           </div>
         </template>
@@ -144,24 +142,24 @@
     </div>
 
     <!-- Footer Actions -->
-    <div class="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+    <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
         variant="ghost"
         size="sm"
-        class="font-bold uppercase tracking-widest text-[10px]"
+        class="font-semibold text-xs"
         @click="
           () => {
             void $emit('cancel')
           }
         "
       >
-        Cancel
+        {{ t('detail_cancel') }}
       </UButton>
       <UButton
         color="primary"
         size="sm"
-        class="font-black uppercase tracking-widest text-[10px] px-6"
+        class="font-semibold text-xs px-6"
         :loading="saving"
         @click="
           () => {
@@ -169,15 +167,19 @@
           }
         "
       >
-        Save Structure
+        {{ t('detail_save_structure') }}
       </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import draggable from 'vuedraggable'
   import WorkoutStepRow from './WorkoutStepRow.vue'
+
+  const { t } = useTranslate('planned-workout')
 
   const props = defineProps<{
     steps: any[]
@@ -234,12 +236,13 @@
     countTargets(preview)
 
     const summary = [
-      `Primary target will change from ${fromMetric.toUpperCase()} to ${toMetric.toUpperCase()}.`,
-      `${converted} step target(s) will use the new primary metric.`,
-      `${retained} secondary target(s) will be retained.`,
-      unresolved > 0
-        ? `${unresolved} target(s) will remain unresolved because canonical pace requires a threshold snapshot.`
-        : null
+      t.value('steps_report_change', {
+        from: t.value(`steps_metric_upper_${fromMetric}`),
+        to: t.value(`steps_metric_upper_${toMetric}`)
+      }),
+      t.value('steps_report_converted', { count: converted }),
+      t.value('steps_report_retained', { count: retained }),
+      unresolved > 0 ? t.value('steps_report_unresolved', { count: unresolved }) : null
     ]
       .filter(Boolean)
       .join(' ')
@@ -286,7 +289,10 @@
     originalSteps.value = migrateStepsToMetric(originalSteps.value, newMetric)
     if (durationFactor.value !== 1) applyScaling()
     if (previousMetric !== newMetric && !notice) {
-      targetPolicyChangeNotice.value = `Primary target changed from ${previousMetric.toUpperCase()} to ${newMetric.toUpperCase()}. Secondary targets are retained; pace edits use canonical m/s when a threshold snapshot is available.`
+      targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
+        from: t.value(`steps_metric_upper_${previousMetric}`),
+        to: t.value(`steps_metric_upper_${newMetric}`)
+      })
     }
   }
 
@@ -308,7 +314,7 @@
   const editedSteps = ref<any[]>([])
 
   function generateUid() {
-    return Math.random().toString(36).substring(7)
+    return crypto.getRandomValues(new Uint32Array(2)).join('-')
   }
 
   function resolveIntensityPct(target: any, metric: 'power' | 'hr' | 'pace'): number {
@@ -373,12 +379,17 @@
     return step?.type === 'Warmup' || step?.type === 'Cooldown'
   }
 
+  // Minutes shown in the duration input; fractions keep short intervals visible.
+  function toDurationMin(seconds: number) {
+    return Math.round((seconds / 60) * 100) / 100
+  }
+
   function initializeSteps(sourceSteps: any[]) {
     return sourceSteps.map((step) => {
       const s = JSON.parse(JSON.stringify(step)) // Deep copy
       if (!s.uid) s.uid = generateUid()
       const dur = s.durationSeconds || s.duration || 0
-      s._durationMin = Math.round(dur / 60)
+      s._durationMin = toDurationMin(dur)
 
       const target = getTargetForMetric(s, activeMetric.value)
 
@@ -527,7 +538,7 @@
       if (s.durationSeconds) news.durationSeconds = Math.round(s.durationSeconds * factor)
       if (s.duration) news.duration = Math.round(s.duration * factor)
       if (s.distance) news.distance = Math.round(s.distance * factor)
-      news._durationMin = Math.round((news.durationSeconds || news.duration || 0) / 60)
+      news._durationMin = toDurationMin(news.durationSeconds || news.duration || 0)
 
       // Initialize internal intensity fields based on selected metric
       const target = getTargetForMetric(s, activeMetric.value)

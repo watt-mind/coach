@@ -17,22 +17,17 @@
                 'bg-red-500': fuelState === 3
               }"
             />
-            <UIcon v-else name="i-heroicons-beaker" class="w-4 h-4 text-gray-400" />
+            <UIcon v-else name="i-heroicons-beaker" class="w-4 h-4 text-dimmed" />
             <div class="flex flex-col">
-              <h3
-                class="font-bold text-gray-900 dark:text-white text-[11px] sm:text-sm tracking-tight uppercase"
-              >
-                Fueling & Hydration
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('nutrition_fueling_title') }}
               </h3>
-              <span
-                v-if="nutrition"
-                class="text-[9px] sm:text-xs text-gray-500 font-medium uppercase tracking-tight"
-              >
+              <span v-if="nutrition" class="text-xs text-muted font-medium">
                 {{ stateLabel }}
               </span>
-              <span v-else class="text-[9px] sm:text-xs text-gray-500 font-medium italic"
-                >No Plan Yet</span
-              >
+              <span v-else class="text-2xs sm:text-xs text-muted font-medium">{{
+                t('nutrition_fueling_no_plan_yet')
+              }}</span>
             </div>
           </template>
         </div>
@@ -45,8 +40,8 @@
             size="xs"
             icon="i-heroicons-arrow-right"
             trailing
-            title="Open Journal"
-            aria-label="Open Journal"
+            :title="t('nutrition_fueling_open_journal')"
+            :aria-label="t('nutrition_fueling_open_journal')"
           />
           <UButton
             v-if="!loading"
@@ -55,8 +50,8 @@
             color="neutral"
             size="xs"
             icon="i-heroicons-sparkles"
-            title="Regenerate Plan"
-            aria-label="Regenerate Plan"
+            :title="t('nutrition_fueling_regenerate')"
+            :aria-label="t('nutrition_fueling_regenerate')"
             @click="
               () => {
                 void handleGenerate()
@@ -70,7 +65,7 @@
             color="neutral"
             size="xs"
             icon="i-heroicons-cog-6-tooth"
-            title="Nutrition Settings"
+            :title="t('nutrition_fueling_settings')"
           />
           <UBadge v-if="strategy" color="neutral" variant="subtle" size="xs">
             {{ strategy }}
@@ -108,9 +103,9 @@
       v-else-if="!nutrition"
       class="p-6 text-center flex flex-col items-center justify-center h-full min-h-[200px] space-y-3"
     >
-      <UIcon name="i-heroicons-calendar-slash" class="w-10 h-10 text-gray-300 dark:text-gray-600" />
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        No fueling plan for today yet. Add a workout to unlock periodized guidance.
+      <UIcon name="i-heroicons-calendar-slash" class="w-10 h-10 text-dimmed" />
+      <p class="text-xs text-muted">
+        {{ t('nutrition_fueling_empty_unlock') }}
       </p>
       <div class="flex gap-2">
         <UButton
@@ -125,9 +120,11 @@
             }
           "
         >
-          Generate Plan
+          {{ t('nutrition_fueling_generate_button') }}
         </UButton>
-        <UButton to="/plan" variant="soft" color="neutral" size="xs">Set Goal</UButton>
+        <UButton to="/plan" variant="soft" color="neutral" size="xs">{{
+          t('nutrition_fueling_set_goal_button')
+        }}</UButton>
       </div>
     </div>
 
@@ -146,15 +143,17 @@
               }
             "
           >
-            <div class="flex justify-between text-xs font-bold uppercase tracking-wider">
-              <span class="text-gray-500 flex items-center gap-1">
-                Glycogen "Fuel Tank"
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-muted flex items-center gap-1">
+                {{ t('nutrition_fueling_glycogen_tank') }}
                 <UTooltip
                   v-if="isChainCalibrating"
                   :text="chainCalibrationTooltip"
-                  :popper="{ placement: 'top' }"
+                  :content="{ side: 'top' }"
                 >
-                  <UBadge color="warning" variant="soft" size="xs">Calibrating</UBadge>
+                  <UBadge color="warning" variant="soft" size="xs">{{
+                    t('nutrition_fueling_calibrating')
+                  }}</UBadge>
                 </UTooltip>
                 <UIcon
                   name="i-heroicons-information-circle"
@@ -164,7 +163,7 @@
               <span :class="tankColorClass">{{ tankPercentage }}%</span>
             </div>
             <div
-              class="h-6 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden border border-gray-200 dark:border-gray-700 ring-primary-500/0 group-hover:ring-2 transition-all duration-300"
+              class="h-6 w-full bg-elevated rounded-full overflow-hidden border border-default ring-primary-500/0 group-hover:ring-2 transition-all duration-300"
             >
               <div
                 class="h-full transition-all duration-1000 relative"
@@ -177,35 +176,33 @@
                 />
               </div>
             </div>
-            <p class="text-xs text-gray-500 italic flex justify-between items-center">
+            <p class="text-xs text-muted flex justify-between items-center">
               {{ tankAdvice }}
               <span
-                class="text-[9px] font-black uppercase text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                >Show Breakdown</span
+                class="text-xs font-semibold text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                >{{ t('nutrition_fueling_show_breakdown') }}</span
               >
             </p>
-            <p v-if="isChainCalibrating" class="text-[10px] text-amber-600 dark:text-amber-400">
-              Fuel chain is still calibrating ({{ chainAnchoredDays }}/7 linked days).
+            <p v-if="isChainCalibrating" class="text-2xs text-amber-600 dark:text-amber-400">
+              {{
+                t('nutrition_fueling_calibration_note', { current: chainAnchoredDays, total: 7 })
+              }}
             </p>
           </div>
 
           <!-- Live Energy Visualization -->
-          <div class="pt-6 border-t border-gray-100 dark:border-gray-800">
-            <div
-              class="bg-white dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
-            >
+          <div class="pt-6 border-t border-default">
+            <div class="bg-default rounded-xl border border-default p-4">
               <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-1.5">
-                  <h4
-                    class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1.5"
-                  >
+                  <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
                     <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-primary-500" />
-                    Live Energy Availability
+                    {{ t('nutrition_fueling_live_energy') }}
                   </h4>
                   <span
                     v-if="currentLevel < 25"
-                    class="text-[9px] font-black uppercase text-red-500 animate-pulse ml-2"
-                    >Low Fuel Warning</span
+                    class="text-xs font-semibold text-red-500 animate-pulse ml-2"
+                    >{{ t('nutrition_fueling_low_fuel_warning') }}</span
                   >
                 </div>
                 <UTabs
@@ -213,7 +210,7 @@
                   :items="[
                     { label: '%', value: '0' },
                     { label: 'kcal', value: '1' },
-                    { label: 'carbs', value: '2' }
+                    { label: t('nutrition_fueling_tab_carbs'), value: '2' }
                   ]"
                   size="xs"
                   class="w-32"
@@ -227,30 +224,32 @@
 
               <!-- Legend/Status -->
               <div
-                class="flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-gray-400 px-1 mt-4"
+                class="flex items-center justify-between text-xs font-medium text-muted px-1 mt-4"
               >
                 <div class="flex gap-3">
                   <span class="flex items-center gap-1"
-                    ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span> Actual</span
+                    ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span>
+                    {{ t('nutrition_fueling_actual') }}</span
                   >
                   <span class="flex items-center gap-1"
                     ><span
                       class="w-1.5 h-1.5 rounded-full border border-primary-500 border-dashed"
                     ></span>
-                    Predicted</span
+                    {{ t('nutrition_fueling_predicted') }}</span
                   >
                   <span v-if="ghostPoints.length > 0" class="flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span> Ghost
-                    (Rec)
+                    <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span>
+                    {{ t('nutrition_fueling_ghost') }}
                   </span>
                 </div>
                 <div class="flex gap-3">
                   <span class="flex items-center gap-1">
                     <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-green-500" />
-                    Meal
+                    {{ t('nutrition_fueling_meal') }}
                   </span>
                   <span class="flex items-center gap-1">
-                    <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" /> Workout
+                    <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" />
+                    {{ t('nutrition_fueling_workout') }}
                   </span>
                 </div>
               </div>
@@ -264,28 +263,26 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-purple-500" />
-              <h4
-                class="text-xs font-black uppercase text-purple-600 dark:text-purple-400 tracking-wider"
-              >
-                AI Nutrition Advice
+              <h4 class="text-sm font-semibold text-purple-600 dark:text-purple-400">
+                {{ t('nutrition_fueling_advice_header') }}
               </h4>
             </div>
             <div class="space-y-1">
-              <p class="text-sm font-bold text-gray-900 dark:text-white">
+              <p class="text-sm font-semibold text-highlighted">
                 {{ mealRecommendation.item }}
               </p>
               <div class="flex items-center gap-3">
                 <UBadge color="primary" variant="subtle" size="xs">
-                  {{ mealRecommendation.carbs }}g Carbs
+                  {{ mealRecommendation.carbs }}{{ t('nutrition_fueling_carbs_unit') }}
                 </UBadge>
                 <UBadge color="neutral" variant="subtle" size="xs">
                   {{ mealRecommendation.absorptionType }}
                 </UBadge>
-                <span class="text-[10px] text-gray-500 font-medium uppercase tracking-tight">
-                  Timing: {{ mealRecommendation.timing }}
+                <span class="text-xs text-muted font-medium">
+                  {{ t('nutrition_fueling_timing', { timing: mealRecommendation.timing }) }}
                 </span>
               </div>
-              <p class="text-xs text-gray-500 italic mt-2 leading-relaxed">
+              <p class="text-xs text-muted mt-2 leading-relaxed">
                 {{ mealRecommendationReasoning }}
               </p>
             </div>
@@ -293,10 +290,10 @@
 
           <!-- Daily Totals -->
           <div
-            class="pt-6 border-t border-gray-100 dark:border-gray-800 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center"
+            class="pt-6 border-t border-default grid grid-cols-2 sm:grid-cols-3 gap-3 text-center"
           >
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Calories')
@@ -305,17 +302,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-flame" class="w-3.5 h-3.5 text-orange-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">Calories</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ t('nutrition_fueling_calories') }}
+                </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.calories || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.caloriesGoal || 0) }}</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Carbs')
@@ -324,17 +323,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-bread" class="w-3.5 h-3.5 text-yellow-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">Carbs</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ t('nutrition_fueling_carbs') }}
+                </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.carbs || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.carbsGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Protein')
@@ -343,17 +344,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-egg" class="w-3.5 h-3.5 text-blue-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">Protein</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ t('nutrition_fueling_protein') }}
+                </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.protein || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.proteinGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Fat')
@@ -362,17 +365,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-droplet" class="w-3.5 h-3.5 text-green-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">Fat</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ t('nutrition_fueling_fat') }}
+                </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.fat || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.fatGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   isHydrationExplainOpen = true
@@ -381,11 +386,13 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-droplet" class="w-3.5 h-3.5 text-blue-400" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">Hydration</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ t('nutrition_fueling_hydration') }}
+                </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ ((nutrition.waterMl || 0) / 1000).toFixed(1)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{
                     ((nutrition.fuelingPlan?.dailyTotals?.fluid || 2000) / 1000).toFixed(1)
                   }}L</span
@@ -394,7 +401,7 @@
             </div>
           </div>
 
-          <div class="pt-6 border-t border-gray-100 dark:border-gray-800">
+          <div class="pt-6 border-t border-default">
             <DashboardHydrationQuickCard
               :nutrition="nutrition"
               :settings="settings"
@@ -404,7 +411,7 @@
               embedded-plain
               :show-header="false"
               :show-journal-button="false"
-              title="Hydration"
+              :title="t('nutrition_fueling_hydration')"
               @refresh="emit('refresh')"
             />
           </div>
@@ -412,11 +419,9 @@
 
         <!-- Right Side: Timeline -->
         <div class="flex h-full flex-col">
-          <div
-            class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2"
-          >
+          <div class="text-xs font-medium text-muted mb-4 flex items-center gap-2">
             <UIcon name="i-heroicons-clock" class="w-4 h-4" />
-            Fueling Timeline
+            {{ t('nutrition_fueling_timeline_header') }}
           </div>
           <div
             class="flex-1 space-y-3 min-h-[30rem] md:min-h-[42rem] overflow-y-auto pl-4 pr-2 pt-4 pb-8 custom-scrollbar"
@@ -505,6 +510,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mapNutritionToTimeline } from '~/utils/nutrition-timeline'
   import { ABSORPTION_PROFILES, type AbsorptionType } from '~/utils/nutrition-absorption'
 
@@ -520,6 +526,7 @@
     refresh: []
   }>()
 
+  const { t } = useTranslate('dashboard')
   const userStore = useUserStore()
   const recommendationStore = useRecommendationStore()
   const { formatDateUTC } = useFormat()
@@ -738,7 +745,7 @@
 
     return {
       percentage: 85,
-      advice: 'Loading...',
+      advice: t.value('nutrition_fueling_loading'),
       state: 1,
       breakdown: {
         midnightBaseline: 80,
@@ -755,7 +762,16 @@
   const chainCalibrationTooltip = computed(() => {
     const anchored = chainAnchoredDays.value
     const confidence = props.nutrition?.chainCalibration?.confidence || 'CALIBRATING'
-    return `This tank is based on chain reconstruction (${anchored}/7 linked days from recent logs/chain state, ${confidence.toLowerCase()} confidence). It stabilizes as more consecutive days are linked.`
+    const confidenceLabels: Record<string, string> = {
+      high: t.value('nutrition_fueling_confidence_high'),
+      medium: t.value('nutrition_fueling_confidence_medium'),
+      low: t.value('nutrition_fueling_confidence_low'),
+      calibrating: t.value('nutrition_fueling_confidence_calibrating')
+    }
+    return t.value('nutrition_fueling_tank_calibration_tooltip', {
+      anchored,
+      confidence: confidenceLabels[confidence.toLowerCase()] || confidence.toLowerCase()
+    })
   })
 
   const nextPlannedWindow = computed(() => {
@@ -779,20 +795,35 @@
     if (tank < 35 && nextWindow) {
       const startTs = new Date(nextWindow.startTime).getTime()
       const minsToStart = Math.round((startTs - Date.now()) / 60000)
-      const windowLabel = String(nextWindow.type || 'fueling')
-        .replaceAll('_', ' ')
-        .toLowerCase()
+      const windowLabels: Record<string, string> = {
+        PRE_WORKOUT: t.value('nutrition_fueling_window_pre'),
+        INTRA_WORKOUT: t.value('nutrition_fueling_window_intra'),
+        POST_WORKOUT: t.value('nutrition_fueling_window_post'),
+        TRANSITION: t.value('nutrition_fueling_window_transition'),
+        DAILY_BASE: t.value('nutrition_fueling_window_base')
+      }
+      const windowLabel =
+        windowLabels[nextWindow.type] ||
+        String(nextWindow.type || 'fueling')
+          .replaceAll('_', ' ')
+          .toLowerCase()
       const targetCarbs = Math.round(nextWindow.targetCarbs || 0)
       const immediateCarbs = Math.max(20, Math.min(45, Math.round(targetCarbs * 0.4)))
-      const timingText = minsToStart <= 0 ? 'is active now' : `starts in ~${minsToStart} min`
-      return `Fuel is low. Your next ${windowLabel} window ${timingText} (target ${targetCarbs}g carbs). Take ~${immediateCarbs}g fast carbs now, then complete the remaining target in that window.`
+      const values = {
+        window: windowLabel,
+        target: targetCarbs,
+        grams: immediateCarbs
+      }
+      return minsToStart <= 0
+        ? t.value('nutrition_fueling_tip_window_active', values)
+        : t.value('nutrition_fueling_tip_window_upcoming', { ...values, minutes: minsToStart })
     }
     return undefined
   })
 
   const modalProjectionNote = computed(() => {
     if (!nextPlannedWindow.value) return undefined
-    return 'Planned/synthetic windows are projections. They affect the future line, but become real replenishment as time passes and intake is logged.'
+    return t.value('nutrition_fueling_projection_note')
   })
 
   const mealRecommendationReasoning = computed(() => {
@@ -807,7 +838,7 @@
 
     if (replaced !== raw) return replaced
 
-    return `${raw} (Live tank now: ${liveTank}%).`
+    return t.value('nutrition_fueling_live_tank', { text: raw, percent: liveTank })
   })
 
   const tankColorClass = computed(() => {
@@ -831,14 +862,15 @@
   }
 
   function formatTitle(window: any) {
-    if (window.type === 'TRANSITION') return 'Transition Fueling'
-    if (window.type === 'DAILY_BASE') return 'Daily Base'
-    if (window.type === 'WORKOUT_EVENT') return window.workout?.title || 'Workout'
+    if (window.type === 'TRANSITION') return t.value('nutrition_fueling_window_transition')
+    if (window.type === 'DAILY_BASE') return t.value('nutrition_fueling_window_base')
+    if (window.type === 'WORKOUT_EVENT')
+      return window.workout?.title || t.value('nutrition_fueling_workout')
 
     const typeMap: Record<string, string> = {
-      PRE_WORKOUT: 'Pre-Workout',
-      INTRA_WORKOUT: 'Intra-Workout Fueling',
-      POST_WORKOUT: 'Post-Workout Recovery'
+      PRE_WORKOUT: t.value('nutrition_fueling_window_pre'),
+      INTRA_WORKOUT: t.value('nutrition_fueling_window_intra'),
+      POST_WORKOUT: t.value('nutrition_fueling_window_post')
     }
 
     const typeStr = typeMap[window.type] || window.type
@@ -854,13 +886,13 @@
 
       if (response.success) {
         toast.add({
-          title: 'Generation Started',
+          title: t.value('nutrition_fueling_generation_started'),
           description: response.message,
           color: 'success'
         })
       } else {
         toast.add({
-          title: 'No Workout Found',
+          title: t.value('nutrition_fueling_no_workout'),
           description: response.message,
           color: 'warning'
         })
@@ -868,7 +900,7 @@
       emit('refresh')
     } catch (e: any) {
       toast.add({
-        title: 'Failed to start generation',
+        title: t.value('nutrition_fueling_generation_failed'),
         description: e.data?.message || e.message,
         color: 'error'
       })
@@ -899,14 +931,14 @@
   })
 
   const stateLabel = computed(() => {
-    if (!plan.value) return 'No Plan'
+    if (!plan.value) return t.value('nutrition_fueling_no_plan')
     switch (fuelState.value) {
       case 3:
-        return 'Performance (High Demand)'
+        return t.value('nutrition_fueling_state_performance')
       case 2:
-        return 'Steady (Moderate Demand)'
+        return t.value('nutrition_fueling_state_steady')
       default:
-        return 'Eco (Recovery/Light)'
+        return t.value('nutrition_fueling_state_eco')
     }
   })
 

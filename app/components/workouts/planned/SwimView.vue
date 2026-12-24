@@ -3,12 +3,12 @@
     :class="[
       'p-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border border-default/80 rounded-3xl shadow-sm'
-        : 'bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800'
+        ? 'bg-default/95 border border-default/80 rounded-xl shadow-sm'
+        : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">Swim Session</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('view_swim_session') }}</h3>
       <div class="flex gap-2">
         <UButton
           size="sm"
@@ -21,7 +21,7 @@
             }
           "
         >
-          View
+          {{ t('view_view') }}
         </UButton>
         <UButton
           size="sm"
@@ -34,7 +34,7 @@
             }
           "
         >
-          Adjust
+          {{ t('view_adjust') }}
         </UButton>
         <UButton
           size="sm"
@@ -48,7 +48,7 @@
             }
           "
         >
-          Edit
+          {{ t('view_edit') }}
         </UButton>
         <UButton
           size="sm"
@@ -62,7 +62,7 @@
             }
           "
         >
-          Regenerate
+          {{ t('detail_regenerate') }}
         </UButton>
       </div>
     </div>
@@ -72,8 +72,8 @@
         <UTabs
           v-model="activeTab"
           :items="[
-            { label: 'Steps', value: 'view', icon: 'i-heroicons-list-bullet' },
-            { label: 'Edit', value: 'edit', icon: 'i-heroicons-pencil-square' }
+            { label: t('view_tab_steps'), value: 'view', icon: 'i-heroicons-list-bullet' },
+            { label: t('view_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
           ]"
           size="xs"
           :ui="{ list: 'w-auto' }"
@@ -84,10 +84,10 @@
         <div
           v-for="(step, index) in workout.structuredWorkout.steps"
           :key="index"
-          class="flex items-center p-3 bg-gray-50 dark:bg-gray-950 rounded-lg"
+          class="flex items-center p-3 bg-muted rounded-lg"
         >
           <div
-            class="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-900 text-cyan-600 dark:text-cyan-300 flex items-center justify-center font-bold text-sm mr-4"
+            class="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-900 text-cyan-600 dark:text-cyan-300 flex items-center justify-center font-semibold text-sm mr-4"
           >
             {{ Number(index) + 1 }}
           </div>
@@ -99,7 +99,7 @@
                 formatDuration(step.durationSeconds || step.duration)
               }}</span>
               <span class="mx-2">•</span>
-              <span>{{ step.description || 'Steady' }}</span>
+              <span>{{ step.description || t('view_steady') }}</span>
             </div>
           </div>
         </div>
@@ -111,13 +111,17 @@
           @cancel="activeTab = 'view'"
         />
       </div>
-      <div v-else class="text-center py-8 text-muted">No structured swim steps available.</div>
+      <div v-else class="text-center py-8 text-muted">{{ t('view_no_swim_steps') }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
+
+  const { t } = useTranslate('planned-workout')
   const props = defineProps<{
     workout: any
     generating?: boolean

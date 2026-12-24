@@ -1,53 +1,54 @@
 {
   "badge": {
     "best_value": "性价比最高",
-    "current_plan": "当前计划",
+    "current_plan": "当前套餐",
     "most_popular": "最受欢迎",
-    "smart_start": "智能启动"
+    "smart_start": "明智之选"
   },
   "billing": {
-    "annual": "年度的",
-    "billed_annually": "按年计费，每月费用为 xx0xx 美元",
+    "annual": "按年",
+    "billed_annually": "按年计费，折合 {price}/月",
     "billed_monthly": "按月计费",
     "monthly": "月度",
     "per_month": "/ 月",
     "per_year": "/ 年",
-    "save_pct": "节省 {pct}%"
+    "save_pct": "节省 {pct}%",
+    "price_per_mo": "{price}/月"
   },
   "btn": {
-    "choose_supporter": "选择支持者",
-    "current_plan": "当前计划",
+    "choose_supporter": "选择 Supporter",
+    "current_plan": "当前套餐",
     "downgrade_free": "降级至免费版",
-    "get_pro": "获取专业版",
-    "get_supporter": "获取支持者",
-    "sign_up": "报名",
-    "start_free": "Start Free",
-    "stay_free": "免费入住",
-    "switch_pro": "切换到专业版",
-    "switch_supporter": "转为支持者",
+    "get_pro": "升级到 Pro",
+    "get_supporter": "订阅 Supporter",
+    "sign_up": "注册",
+    "start_free": "免费开始",
+    "stay_free": "继续使用免费版",
+    "switch_pro": "切换到 Pro",
+    "switch_supporter": "切换到 Supporter",
     "unavailable": "暂时不可用",
-    "upgrade_pro": "升级到专业版"
+    "upgrade_pro": "升级到 Pro"
   },
   "cancel_anytime": "随时取消。立即降级为免费版。",
-  "description": "从简单的追踪训练到专业的AI教练指导，应有尽有。免费开始，随着技能提升逐步升级。",
-  "guarantee": "所有套餐均提供14天退款保证。免费套餐无需信用卡。",
+  "description": "免费开始，享受 14 天全功能试用。需要更多功能时再升级。",
+  "guarantee": "付费套餐提供 14 天退款保证。免费开始无需信用卡。",
   "headline": "为每位运动员制定的计划",
   "label": "定价",
   "modal": {
-    "cancel": "Cancel",
+    "cancel": "取消",
     "confirm_change": "确认更改",
-    "description": "查看您的订阅计划变更",
+    "description": "查看你的订阅计划变更",
     "keep_plan": "维持我目前的计划",
-    "stripe_note": "Stripe 会自动计算您未使用时间的积分，并将其应用于您未来的账单。",
+    "stripe_note": "Stripe 会自动计算你未使用时间对应的抵扣额，并用于抵扣后续账单。",
     "switch_to": "切换到 {name}？",
     "title": "确认降级",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "您即将降级。部分功能（例如深度人工智能分析）将在变更完成后受到限制。",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "upgrade_confirm": "确认并支付",
+    "upgrade_title": "确认升级",
+    "upgrade_warning": "现在将按比例收取当前计费周期剩余时间的差价，之后每次续订收取 {price}。",
+    "warning": "你即将降级。变更处理完成后，部分功能（例如深度 AI 分析）将受到限制。",
+    "interval_confirm": "确认更改",
+    "interval_title": "确认更改计费方式",
+    "interval_warning": "你将切换为{interval}计费，价格为 {price}。按比例计算的差价将计入下一张账单，不会立即扣款。"
   },
   "plan": {
     "free": {
@@ -55,36 +56,43 @@
       "feature_1": "无限数据历史记录",
       "feature_2": "手动同步模式",
       "feature_3": "按需分析",
-      "feature_4": "快速人工智能分析",
-      "name": "自由的"
+      "feature_4": "快速 AI 分析",
+      "name": "免费版"
     },
     "pro": {
-      "description": "您的全方位数字孪生和教练。",
+      "description": "你的全方位数字孪生和教练。",
       "feature_1": "适应性比赛策略和周期性计划",
-      "feature_2": "深思熟虑的人工智能教练，结合情景分析",
-      "feature_3": "主动预警，以应对准备不足和风险超标问题",
-      "feature_4": "具备长期预测能力的高级趋势情报",
+      "feature_2": "深度思考型 AI 教练，支持情景分析",
+      "feature_3": "针对准备度和过度训练风险的主动提醒",
+      "feature_4": "高级趋势分析与长期预测",
       "feature_5": "快速通道优先处理和响应",
-      "name": "专业版"
+      "name": "Pro"
     },
     "supporter": {
       "description": "为自主训练运动员提供自动化分析。",
-      "feature_1": "自动同步锻炼和健康指标",
-      "feature_2": "新活动后的持续人工智能分析",
+      "feature_1": "自动同步训练和健康指标",
+      "feature_2": "新活动后自动进行 AI 分析",
       "feature_3": "高峰时段优先处理",
       "feature_4": "可靠的趋势追踪和每周总结",
-      "name": "支持者"
+      "name": "Supporter"
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+    "billing_details": "账单详情",
+    "close": "关闭",
+    "compare_plans": "比较所有套餐",
+    "default_title": "升级套餐",
+    "eyebrow": "精英级表现方案",
+    "maintenance_body": "我们正在对订阅系统进行维护，请稍后再来查看。",
+    "maintenance_title": "订阅暂时不可用",
+    "maybe_later": "以后再说",
+    "reassurance": "即刻解锁。可随时取消或降级。"
+  },
+  "plan_card_popular": "热门",
+  "plan_card_current": "当前",
+  "plan_card_unavailable": "暂不可用",
+  "plan_card_current_plan": "当前套餐",
+  "plan_card_upgrade": "升级",
+  "page_meta_title": "价格",
+  "page_meta_description": "为你的耐力训练选择合适的套餐，从免费记录到专业 AI 指导。"
 }

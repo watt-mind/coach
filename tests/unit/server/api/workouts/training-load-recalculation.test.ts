@@ -36,6 +36,7 @@ vi.mock('../../../../../server/utils/db', () => {
   }
   const client: any = {
     fitFile: { deleteMany: vi.fn() },
+    personalBest: { findMany: vi.fn(async () => []) },
     workout: {
       findFirst: vi.fn(byId),
       findUnique: vi.fn(byId),
@@ -47,7 +48,9 @@ vi.mock('../../../../../server/utils/db', () => {
       })),
       updateMany: vi.fn(),
       delete: vi.fn(async ({ where }) => {
+        const row = db.workouts.find((w) => w.id === where.id)
         db.workouts = db.workouts.filter((w) => w.id !== where.id)
+        return row
       })
     }
   }

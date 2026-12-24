@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <!-- Step 1: Select Type -->
     <div v-if="step === 1" class="space-y-4">
-      <h3 class="text-lg font-semibold">What is your main goal?</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_main_goal') }}</h3>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <button
           v-for="type in goalTypes"
@@ -11,7 +11,7 @@
           :class="
             selectedType === type.id
               ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-gray-200 dark:border-gray-800'
+              : 'border-default'
           "
           @click="
             () => {
@@ -33,6 +33,7 @@
       <div class="flex items-center justify-between mb-6">
         <div class="flex items-center gap-3">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -42,7 +43,9 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Configure {{ selectedTypeLabel }} Goal</h3>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wizard_configure_goal', { type: selectedTypeLabel }) }}
+          </h3>
         </div>
         <UButton
           v-if="aiSuggestionAvailable"
@@ -57,7 +60,7 @@
             }
           "
         >
-          AI Suggest
+          {{ t('wizard_ai_suggest') }}
         </UButton>
       </div>
 
@@ -65,11 +68,11 @@
         <div>
           <label class="flex items-center gap-2 text-sm font-medium mb-2">
             <UIcon name="i-heroicons-tag" class="w-4 h-4 text-muted" />
-            Goal Title
+            {{ t('wizard_goal_title') }}
           </label>
           <UInput
             v-model="form.title"
-            :placeholder="`e.g. Lose 3${userStore.weightUnitLabel} in 8 weeks`"
+            :placeholder="t('wizard_title_placeholder', { unit: userStore.weightUnitLabel })"
             size="lg"
             autofocus
           />
@@ -79,7 +82,7 @@
         <template v-if="selectedType === 'BODY_COMPOSITION'">
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-sm font-medium mb-2 block">Start Weight</label>
+              <label class="text-sm font-medium mb-2 block">{{ t('wizard_start_weight') }}</label>
               <UInputNumber
                 v-model="form.startValue"
                 placeholder="99.0"
@@ -89,11 +92,11 @@
                 :format-options="{ minimumFractionDigits: 1, maximumFractionDigits: 1 }"
               />
               <p class="text-xs text-muted mt-1">
-                Current weight in {{ userStore.weightUnitLabel }}
+                {{ t('wizard_current_weight_in', { unit: userStore.weightUnitLabel }) }}
               </p>
             </div>
             <div>
-              <label class="text-sm font-medium mb-2 block">Target Weight</label>
+              <label class="text-sm font-medium mb-2 block">{{ t('wizard_target_weight') }}</label>
               <UInputNumber
                 v-model="form.targetValue"
                 placeholder="96.0"
@@ -102,16 +105,18 @@
                 :step="0.1"
                 :format-options="{ minimumFractionDigits: 1, maximumFractionDigits: 1 }"
               />
-              <p class="text-xs text-muted mt-1">Goal weight in {{ userStore.weightUnitLabel }}</p>
+              <p class="text-xs text-muted mt-1">
+                {{ t('wizard_goal_weight_in', { unit: userStore.weightUnitLabel }) }}
+              </p>
             </div>
           </div>
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
               <UIcon name="i-heroicons-calendar" class="w-4 h-4 text-muted" />
-              Target Date
+              {{ t('wizard_target_date') }}
             </label>
             <UInput v-model="form.targetDate" type="date" size="lg" />
-            <p class="text-xs text-muted mt-1">When do you want to achieve this?</p>
+            <p class="text-xs text-muted mt-1">{{ t('wizard_target_date_hint') }}</p>
           </div>
         </template>
 
@@ -120,32 +125,23 @@
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
               <UIcon name="i-heroicons-calendar" class="w-4 h-4 text-muted" />
-              Event Date
+              {{ t('wizard_event_date') }}
             </label>
             <UInput v-model="form.eventDate" type="date" size="lg" />
-            <p class="text-xs text-muted mt-1">The big day</p>
+            <p class="text-xs text-muted mt-1">{{ t('wizard_event_date_hint') }}</p>
           </div>
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
               <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-muted" />
-              Event Type
+              {{ t('wizard_event_type') }}
             </label>
             <USelect
               v-model="form.eventType"
-              :items="[
-                'Race',
-                'Gran Fondo',
-                'Time Trial',
-                'Triathlon',
-                'Running Race',
-                'Social Ride',
-                'Cyclotour',
-                'Other'
-              ]"
+              :items="eventTypeItems"
               size="lg"
               :ui="{ content: 'min-w-[200px]' }"
             />
-            <p class="text-xs text-muted mt-1">What kind of challenge is it?</p>
+            <p class="text-xs text-muted mt-1">{{ t('wizard_event_type_hint') }}</p>
           </div>
         </template>
 
@@ -154,29 +150,23 @@
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
               <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-muted" />
-              Metric
+              {{ t('wizard_metric') }}
             </label>
             <USelect
               v-model="form.metric"
-              :items="[
-                'FTP (Watts)',
-                'VO2 Max',
-                '5k Pace (min/km)',
-                '10k Pace (min/km)',
-                'Max Heart Rate'
-              ]"
+              :items="metricItems"
               size="lg"
               :ui="{ content: 'min-w-[250px]' }"
             />
-            <p class="text-xs text-muted mt-1">What do you want to improve?</p>
+            <p class="text-xs text-muted mt-1">{{ t('wizard_metric_hint') }}</p>
           </div>
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-sm font-medium mb-2 block">Current Value</label>
+              <label class="text-sm font-medium mb-2 block">{{ t('wizard_current_value') }}</label>
               <UInputNumber v-model="form.startValue" placeholder="250" size="lg" :min="0" />
             </div>
             <div>
-              <label class="text-sm font-medium mb-2 block">Target Value</label>
+              <label class="text-sm font-medium mb-2 block">{{ t('wizard_target_value') }}</label>
               <UInputNumber v-model="form.targetValue" placeholder="260" size="lg" :min="0" />
             </div>
           </div>
@@ -185,7 +175,7 @@
         <!-- Consistency Fields -->
         <template v-if="selectedType === 'CONSISTENCY'">
           <div>
-            <label class="text-sm font-medium mb-2 block">Weekly Target</label>
+            <label class="text-sm font-medium mb-2 block">{{ t('wizard_weekly_target') }}</label>
             <div class="flex gap-3">
               <UInputNumber
                 v-model="form.targetValue"
@@ -196,18 +186,18 @@
               />
               <USelect
                 v-model="form.metric"
-                :items="['Hours', 'Workouts', 'TSS']"
+                :items="unitItems"
                 size="lg"
                 class="w-40"
                 :ui="{ content: 'min-w-[150px]' }"
               />
             </div>
-            <p class="text-xs text-muted mt-1">Commitment per week</p>
+            <p class="text-xs text-muted mt-1">{{ t('wizard_weekly_hint') }}</p>
           </div>
         </template>
 
         <div>
-          <label class="text-sm font-medium mb-3 block">Priority</label>
+          <label class="text-sm font-medium mb-3 block">{{ t('wizard_priority') }}</label>
           <div class="flex flex-col gap-2">
             <button
               type="button"
@@ -215,7 +205,7 @@
               :class="
                 form.priority === 'HIGH'
                   ? 'border-error bg-error/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-error/50'
+                  : 'border-default hover:border-error/50'
               "
               @click="
                 () => {
@@ -223,8 +213,8 @@
                 }
               "
             >
-              <span class="text-error font-semibold">High</span>
-              <span class="text-sm text-muted">Primary focus</span>
+              <span class="text-error font-semibold">{{ t('wizard_priority_high') }}</span>
+              <span class="text-sm text-muted">{{ t('wizard_priority_high_hint') }}</span>
             </button>
             <button
               type="button"
@@ -232,7 +222,7 @@
               :class="
                 form.priority === 'MEDIUM'
                   ? 'border-warning bg-warning/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-warning/50'
+                  : 'border-default hover:border-warning/50'
               "
               @click="
                 () => {
@@ -240,8 +230,8 @@
                 }
               "
             >
-              <span class="text-warning font-semibold">Medium</span>
-              <span class="text-sm text-muted">Important</span>
+              <span class="text-warning font-semibold">{{ t('wizard_priority_medium') }}</span>
+              <span class="text-sm text-muted">{{ t('wizard_priority_medium_hint') }}</span>
             </button>
             <button
               type="button"
@@ -249,7 +239,7 @@
               :class="
                 form.priority === 'LOW'
                   ? 'border-success bg-success/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-success/50'
+                  : 'border-default hover:border-success/50'
               "
               @click="
                 () => {
@@ -257,21 +247,21 @@
                 }
               "
             >
-              <span class="text-success font-semibold">Low</span>
-              <span class="text-sm text-muted">Nice to have</span>
+              <span class="text-success font-semibold">{{ t('wizard_priority_low') }}</span>
+              <span class="text-sm text-muted">{{ t('wizard_priority_low_hint') }}</span>
             </button>
           </div>
         </div>
 
         <div>
-          <label class="text-sm font-medium mb-2 block">Description</label>
+          <label class="text-sm font-medium mb-2 block">{{ t('wizard_description') }}</label>
           <UTextarea
             v-model="form.description"
             :rows="3"
-            placeholder="Based on your recent activity, a moderate deficit is sustainable..."
+            :placeholder="t('wizard_description_placeholder')"
             size="lg"
           />
-          <p class="text-xs text-muted mt-1">Optional notes or motivation</p>
+          <p class="text-xs text-muted mt-1">{{ t('wizard_description_hint') }}</p>
         </div>
 
         <div class="pt-6 flex justify-end">
@@ -287,7 +277,7 @@
               }
             "
           >
-            {{ isEditMode ? 'Update Goal' : 'Create Goal' }}
+            {{ isEditMode ? t('wizard_update') : t('wizard_create') }}
           </UButton>
         </div>
       </div>
@@ -296,6 +286,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { eventTypeLabel } from '~/utils/event-labels'
   import { LBS_TO_KG } from '~/utils/metrics'
 
   const props = defineProps<{
@@ -305,6 +297,33 @@
   const emit = defineEmits(['close', 'created', 'updated'])
   const { formatDate, getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
   const userStore = useUserStore()
+  const { t } = useTranslate('goals')
+  const { t: tEvents } = useTranslate('events')
+
+  const eventTypeItems = computed(() =>
+    [
+      'Race',
+      'Gran Fondo',
+      'Time Trial',
+      'Triathlon',
+      'Running Race',
+      'Social Ride',
+      'Cyclotour',
+      'Other'
+    ].map((value) => ({ label: eventTypeLabel(tEvents.value, value), value }))
+  )
+  const metricItems = computed(() => [
+    { label: t.value('metric_ftp'), value: 'FTP (Watts)' },
+    { label: t.value('metric_vo2max'), value: 'VO2 Max' },
+    { label: t.value('metric_pace_5k'), value: '5k Pace (min/km)' },
+    { label: t.value('metric_pace_10k'), value: '10k Pace (min/km)' },
+    { label: t.value('metric_max_hr'), value: 'Max Heart Rate' }
+  ])
+  const unitItems = computed(() => [
+    { label: t.value('metric_hours'), value: 'Hours' },
+    { label: t.value('metric_workouts'), value: 'Workouts' },
+    { label: 'TSS', value: 'TSS' }
+  ])
 
   const isEditMode = computed(() => !!props.goal)
   const step = ref(1)
@@ -318,7 +337,7 @@
   })
 
   const selectedTypeLabel = computed(() => {
-    return goalTypes.find((t) => t.id === selectedType.value)?.label || ''
+    return goalTypes.value.find((type) => type.id === selectedType.value)?.label || ''
   })
 
   const form = reactive<{
@@ -378,36 +397,36 @@
     }
   })
 
-  const goalTypes = [
+  const goalTypes = computed(() => [
     {
       id: 'BODY_COMPOSITION',
-      label: 'Body Composition',
-      description: 'Lose weight, gain muscle, or maintain.',
+      label: t.value('type_body_composition'),
+      description: t.value('type_body_composition_desc'),
       icon: 'i-heroicons-scale',
       color: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
     },
     {
       id: 'EVENT',
-      label: 'Event Preparation',
-      description: 'Prepare for a specific race or event.',
+      label: t.value('type_event'),
+      description: t.value('type_event_desc'),
       icon: 'i-heroicons-calendar',
       color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400'
     },
     {
       id: 'PERFORMANCE',
-      label: 'Performance',
-      description: 'Improve FTP, VO2 Max, or pace.',
+      label: t.value('type_performance'),
+      description: t.value('type_performance_desc'),
       icon: 'i-heroicons-bolt',
       color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
     },
     {
       id: 'CONSISTENCY',
-      label: 'Consistency',
-      description: 'Build habits like weekly hours or frequency.',
+      label: t.value('type_consistency'),
+      description: t.value('type_consistency_desc'),
       icon: 'i-heroicons-arrow-path',
       color: 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'
     }
-  ]
+  ])
 
   function selectType(id: string) {
     selectedType.value = id
@@ -416,16 +435,16 @@
     // Set defaults based on type
     if (id === 'BODY_COMPOSITION') {
       form.metric = 'weight_kg'
-      form.title = `Lose 5${userStore.weightUnitLabel}`
+      form.title = t.value('wizard_default_weight_title', { unit: userStore.weightUnitLabel })
     } else if (id === 'EVENT') {
       form.metric = 'event_date'
-      form.title = 'Complete Marathon'
+      form.title = t.value('wizard_default_event_title')
     } else if (id === 'PERFORMANCE') {
       form.metric = 'FTP (Watts)'
-      form.title = 'Increase FTP'
+      form.title = t.value('wizard_default_ftp_title')
     } else if (id === 'CONSISTENCY') {
       form.metric = 'Hours'
-      form.title = 'Train 10h per week'
+      form.title = t.value('wizard_default_consistency_title')
     }
   }
 
@@ -434,20 +453,20 @@
     // Mock AI suggestion for now
     setTimeout(() => {
       if (selectedType.value === 'BODY_COMPOSITION') {
-        form.title = `Lose 3${userStore.weightUnitLabel} in 8 weeks`
+        form.title = t.value('wizard_suggestion_weight_title', { unit: userStore.weightUnitLabel })
         form.startValue = 99
         form.targetValue = 96
         // Set date 8 weeks from now relative to user local day
         const d = getUserLocalDate()
         d.setDate(d.getDate() + 56)
         form.targetDate = d.toISOString().split('T')[0]
-        form.description = 'Based on your recent activity, a moderate deficit is sustainable.'
+        form.description = t.value('wizard_suggestion_weight_desc')
       } else if (selectedType.value === 'PERFORMANCE') {
-        form.title = 'Improve FTP to 260W'
+        form.title = t.value('wizard_suggestion_ftp_title')
         form.metric = 'FTP (Watts)'
         form.startValue = 250
         form.targetValue = 260
-        form.description = 'Your recent intervals suggest you have headroom for a 4% increase.'
+        form.description = t.value('wizard_suggestion_ftp_desc')
       }
       generatingSuggestion.value = false
     }, 1000)

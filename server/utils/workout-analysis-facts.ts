@@ -1,12 +1,12 @@
 import { calculateFatigueSensitivity, calculateStabilityMetrics } from './performance-metrics'
-import { calculateRollingNormalizedPower } from './power-metrics'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
-  normalizePlannedStepType,
   resolveHrWorkThreshold,
+  resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
-  PLANNED_WORK_INTENSITY_FACTOR,
+  smoothData,
+  toInclusiveProviderEndIndex,
   type Interval
 } from './interval-detection'
 import { parseLegacyLoadPreference, type MetricTarget } from './workout-target-policy'
@@ -17,6 +17,10 @@ import {
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
 import { formatPromptPace } from './ai-prompt-format'
+import {
+  listExecutablePlannedSteps,
+  plannedStepDurationSeconds
+} from '../../shared/planned-step-traversal'
 
 type FactConfidence = 'low' | 'medium' | 'high'
 type FactSeverity = 'low' | 'moderate' | 'high' | 'unknown'
@@ -172,8 +176,14 @@ export interface WorkoutAnalysisFactsV2 {
     completionPct: number | null
     durationVsPlanPct: number | null
     workIntervalHitRate: number | null
+    /**
+     * Whether the hit rate covers enough intervals, all compared on trustworthy telemetry, to
+     * overrule a score (CW-1183).
+     */
+    workIntervalHitRateReliable?: boolean
     recoveryHitRate: number | null
     cadenceHitRate: number | null
+    cadencePrescribed: boolean
     cadenceAssessable: boolean
     targetOvershootPct: number | null
     targetUndershootPct: number | null
@@ -358,6 +368,8 @@ export function toCanonicalCadence(
  * workout row.
  */
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
+/** Smoothing window for finding intervals in a power stream. */
+const POWER_SMOOTHING_SAMPLES = 30
 
 /** `spm` for running-family workouts, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
@@ -1577,7 +1589,7 @@ export function deriveMetricUsabilitySignals(
   workoutType?: string | null
 ): MetricUsabilitySignals | undefined {
   if (!facts?.guardrails) return undefined
-  const { telemetry, archetype, analysisMode } = facts.guardrails
+  const { telemetry, archetype } = facts.guardrails
   return {
     hrUsable: telemetry.hrUsable,
     hrArtifactSeverity: telemetry.hrArtifactSeverity,
@@ -1588,7 +1600,7 @@ export function deriveMetricUsabilitySignals(
     // question, answered below, so the prompt never claims a ride's perfectly
     // good speed telemetry is unusable.
     paceUsable: telemetry.paceUsable,
-    paceMayLead: mayPaceLeadTheAnalysis(analysisMode, getWorkoutFamily(workoutType)),
+    paceMayLead: mayPaceLeadTheAnalysis(getWorkoutFamily(workoutType)),
     factsPrimaryMetric: archetype?.primaryMetric ?? null
   }
 }
@@ -1602,17 +1614,12 @@ export function deriveMetricUsabilitySignals(
  * bike. It says nothing about swimming, rowing, skiing or walking, where pace is
  * the effort metric and `PACE_*` is a first-class, user-selectable preference.
  *
- * So the gate is the ride family, with one widening: `analysisMode === 'pace'` is
- * honoured wherever it appears. Note that `analysisMode` alone is far too narrow
- * to use as the test -- `getAnalysisMode` only ever returns `'pace'` for runs and
- * for power-carrying ski, so swim, row, walk and most ski sessions resolve to
- * `'mixed'` and would have been silently demoted off pace onto HR.
+ * So the gate is the ride family. `analysisMode` cannot serve as the test:
+ * `getAnalysisMode` only returns `'pace'` for runs and power-carrying ski, so
+ * swim, row, walk and most ski sessions resolve to `'mixed'`.
  */
-function mayPaceLeadTheAnalysis(
-  analysisMode: AnalysisMode,
-  family: ReturnType<typeof getWorkoutFamily>
-): boolean {
-  return analysisMode === 'pace' || family !== 'ride'
+function mayPaceLeadTheAnalysis(family: ReturnType<typeof getWorkoutFamily>): boolean {
+  return family !== 'ride'
 }
 
 const METRIC_KEY_TO_TARGET: Record<string, MetricTarget> = {
@@ -1759,6 +1766,40 @@ function resolvePlannedStepMetric(
   return null
 }
 
+function getPlannedStepIntensity(
+  step: any,
+  metric: FlattenedPlannedStep['metric'],
+  refs: AnalysisRefs
+): number | null {
+  if (metric === 'power') return toIntensityFactorFromTarget(step.power, 'power', refs)
+  if (metric === 'pace') return toIntensityFactorFromTarget(step.pace, 'pace', refs)
+  if (metric === 'heartRate') {
+    return toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
+  }
+  if (metric === 'rpe' && typeof step.rpe === 'number') return clamp(step.rpe / 10, 0.3, 1.5)
+  return null
+}
+
+/**
+ * Types of the executable steps of a plan. Adherence and detection both use this, always
+ * with the step's own primary metric, so that they cannot disagree about a step.
+ */
+function classifyPlannedSteps(steps: any[], refs: AnalysisRefs) {
+  return resolvePlannedStepTypes(
+    steps.map((step) => {
+      const metric = resolvePlannedStepMetric(step)
+      return {
+        type: step.type,
+        name: step.name,
+        intensityFactor: getPlannedStepIntensity(step, metric, refs),
+        durationSeconds: plannedStepDurationSeconds(step),
+        metric,
+        ramp: Boolean(step.ramp)
+      }
+    })
+  )
+}
+
 function flattenPlannedSteps(
   steps: any[],
   refs: AnalysisRefs,
@@ -1766,107 +1807,68 @@ function flattenPlannedSteps(
   demotedMetrics?: PlannedStepMetric[] | null
 ): FlattenedPlannedStep[] {
   const flattened: FlattenedPlannedStep[] = []
+  const executableSteps = listExecutablePlannedSteps(steps).map(({ step }) => step)
+  const types = classifyPlannedSteps(executableSteps, refs)
 
-  const visit = (nodes: any[]) => {
-    for (const step of nodes || []) {
-      if (!step || typeof step !== 'object') continue
-      const reps = Math.max(1, Math.trunc(Number(step.reps || 1)) || 1)
-      if (Array.isArray(step.steps) && step.steps.length > 0) {
-        for (let rep = 0; rep < reps; rep++) visit(step.steps)
-        continue
-      }
+  for (const [index, step] of executableSteps.entries()) {
+    const durationSeconds = plannedStepDurationSeconds(step)
+    if (durationSeconds <= 0) continue
 
-      const durationSeconds =
-        Number(
-          step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0
-        ) || 0
-      if (durationSeconds <= 0) continue
+    const stepType = String(step.type || 'Interval')
+    const normalizedType = stepType.toLowerCase()
+    const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
+    const targetValue =
+      metric === 'power'
+        ? getTargetValue(step.power)
+        : metric === 'pace'
+          ? getTargetValue(step.pace)
+          : metric === 'heartRate'
+            ? getTargetValue(step.heartRate || step.hr)
+            : metric === 'rpe'
+              ? Number(step.rpe)
+              : null
+    const intensityFactor = getPlannedStepIntensity(step, metric, refs)
 
-      const stepType = String(step.type || 'Interval')
-      const stepName = String(step.name || '').toLowerCase()
-      const normalizedType = stepType.toLowerCase()
-      const recoveryTokens = [
-        'rest',
-        'recovery',
-        'cooldown',
-        'warmup',
-        'recuperación',
-        'enfriamiento'
-      ]
-      const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
-      const targetValue =
+    flattened.push({
+      type: stepType,
+      durationSeconds,
+      metric,
+      targetValue,
+      targetUnits:
         metric === 'power'
-          ? getTargetValue(step.power)
+          ? String(step.power?.units || '')
+              .trim()
+              .toLowerCase() || null
           : metric === 'pace'
-            ? getTargetValue(step.pace)
-            : metric === 'heartRate'
-              ? getTargetValue(step.heartRate || step.hr)
-              : metric === 'rpe'
-                ? Number(step.rpe)
-                : null
-      let intensityFactor: number | null = null
-      if (metric === 'power')
-        intensityFactor = toIntensityFactorFromTarget(step.power, 'power', refs)
-      else if (metric === 'pace')
-        intensityFactor = toIntensityFactorFromTarget(step.pace, 'pace', refs)
-      else if (metric === 'heartRate')
-        intensityFactor = toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-      else if (metric === 'rpe' && typeof step.rpe === 'number')
-        intensityFactor = clamp(step.rpe / 10, 0.3, 1.5)
-
-      // Same rule as the shared `normalizePlannedStepType` (which was lifted
-      // from here): a recovery label only sticks when the step's own numeric
-      // target does not contradict it. Kept inline because this path needs the
-      // work/recovery split rather than the four detection types, but the
-      // threshold is the shared constant so the two cannot drift apart.
-      const hasRecoveryLabel = recoveryTokens.some(
-        (token) => normalizedType.includes(token) || stepName.includes(token)
-      )
-      const isWarmOrCool = normalizedType.includes('warm') || normalizedType.includes('cool')
-      const isRecovery =
-        isWarmOrCool ||
-        (hasRecoveryLabel &&
-          (intensityFactor === null ||
-            !Number.isFinite(intensityFactor) ||
-            intensityFactor < PLANNED_WORK_INTENSITY_FACTOR))
-
-      flattened.push({
-        type: stepType,
-        durationSeconds,
-        metric,
-        targetValue,
-        targetUnits:
-          metric === 'power'
-            ? String(step.power?.units || '')
+            ? String(step.pace?.units || '')
                 .trim()
                 .toLowerCase() || null
-            : metric === 'pace'
-              ? String(step.pace?.units || '')
+            : metric === 'heartRate'
+              ? String((step.heartRate || step.hr)?.units || '')
                   .trim()
                   .toLowerCase() || null
-              : metric === 'heartRate'
-                ? String((step.heartRate || step.hr)?.units || '')
-                    .trim()
-                    .toLowerCase() || null
-                : null,
-        intensityFactor,
-        cadence:
-          typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
-        ramp: Boolean(
-          step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
-        ),
-        classification: isRecovery ? 'recovery' : 'work'
-      })
-    }
+              : null,
+      intensityFactor,
+      cadence:
+        typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
+      ramp: Boolean(
+        step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
+      ),
+      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery'
+    })
   }
 
-  visit(steps)
   return flattened
 }
 
 function getRawIntervals(workout: any): any[] {
   const raw = workout?.rawJson as any
-  if (Array.isArray(raw?.icu_intervals)) return raw.icu_intervals
+  if (Array.isArray(raw?.icu_intervals)) {
+    return raw.icu_intervals.map((interval: any) => ({
+      ...interval,
+      end_index: toInclusiveProviderEndIndex(interval?.start_index, interval?.end_index)
+    }))
+  }
   if (Array.isArray(raw?.intervals)) return raw.intervals
   return []
 }
@@ -2011,7 +2013,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
  *
  * This is also the ONLY place in the detection pipeline that classifies a step:
  * it is the last layer that can resolve an intensity factor, so it runs the
- * shared `normalizePlannedStepType` with the name AND that intensity factor and
+ * shared `resolvePlannedStepTypes` with the name AND that intensity factor and
  * emits a resolved type. `flattenPlannedStepsForDetection` downstream then
  * takes that type as the answer instead of re-deriving it from the free-text
  * name, which is what used to undo the promotion (CW-414).
@@ -2042,58 +2044,29 @@ function toDetectionPlannedSteps(
     ramp?: boolean
   }> = []
 
-  const visit = (nodes: any[]) => {
-    for (const step of nodes || []) {
-      if (!step || typeof step !== 'object') continue
-      if (Array.isArray(step.steps) && step.steps.length > 0) {
-        const reps = Math.max(1, Math.trunc(Number(step.reps || 1)) || 1)
-        for (let index = 0; index < reps; index++) visit(step.steps)
-        continue
-      }
+  const executableSteps = listExecutablePlannedSteps(steps).map(({ step }) => step)
+  // One rule for both sides of the analysis: the RECOVERY -> WORK promotion of CW-402, the
+  // name demotion of CW-414 and the easy steps between harder ones of CW-1182.
+  const types = classifyPlannedSteps(executableSteps, refs)
 
-      const metric = resolvePlannedStepMetric(step)
-      const intensity =
-        metric === 'power'
-          ? toIntensityFactorFromTarget(step.power, 'power', refs)
-          : metric === 'pace'
-            ? toIntensityFactorFromTarget(step.pace, 'pace', refs)
-            : metric === 'heartRate'
-              ? toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-              : metric === 'rpe' && typeof step.rpe === 'number'
-                ? clamp(step.rpe / 10, 0.3, 1.5)
-                : null
-      // One call, one rule: the recovery label (from the type or the name) is
-      // honoured unless this step's own numeric target says otherwise. The
-      // RECOVERY -> WORK promotion of CW-402 is the intensity veto inside
-      // `normalizePlannedStepType`; the name demotion the adherence path has
-      // always applied now happens here too, gated by the same intensity, so
-      // both sides of the analysis classify a step identically (CW-414).
-      const type = normalizePlannedStepType({
-        type: step.type,
-        name: step.name,
-        intensityFactor: intensity
-      })
-
-      planned.push({
-        name: step.name,
-        durationSeconds:
-          Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
-        duration:
-          Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
-        type,
-        power: step.power,
-        heartRate: step.heartRate || step.hr,
-        pace: step.pace,
-        cadence:
-          typeof step.cadence === 'number' && Number.isFinite(step.cadence)
-            ? step.cadence
-            : undefined,
-        ramp: Boolean(step.ramp)
-      })
-    }
+  for (const [index, step] of executableSteps.entries()) {
+    planned.push({
+      name: step.name,
+      durationSeconds:
+        Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
+      duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
+      type: types[index],
+      power: step.power,
+      heartRate: step.heartRate || step.hr,
+      pace: step.pace,
+      cadence:
+        typeof step.cadence === 'number' && Number.isFinite(step.cadence)
+          ? step.cadence
+          : undefined,
+      ramp: Boolean(step.ramp)
+    })
   }
 
-  visit(steps)
   return planned
 }
 
@@ -2222,9 +2195,10 @@ export type DetectedIntervalCandidate = {
  * Family resolution goes through `getWorkoutFamily`, so `VirtualRun`, `TrailRun`
  * and `Treadmill` are runs here exactly as they are everywhere else.
  *
- * Power is smoothed with rolling normalized power rather than the engine's default
- * centred SMA — that is what the chart endpoint has always used for power
- * segmentation, and it is the domain-correct smoothing for the metric.
+ * Power is smoothed over 30 seconds, more than the engine's default, because it is
+ * the noisiest metric. The window has to be centred: the rolling normalized power
+ * used here before averages the PREVIOUS 30 seconds, so each rep was found 7-20
+ * seconds late and its average included the recovery after it (CW-587).
  */
 export function buildDetectedIntervalCandidate(
   workout: any,
@@ -2293,7 +2267,7 @@ export function buildDetectedIntervalCandidate(
         'power',
         Number(refs.ftp || workout?.ftp || 0) || undefined,
         plannedSteps,
-        calculateRollingNormalizedPower(power),
+        smoothData(power, POWER_SMOOTHING_SAMPLES),
         cadence
       )
     }
@@ -4125,6 +4099,9 @@ function deriveSignalApplicability(params: {
   }
 }
 
+/** With fewer planned intervals than this one of them decides the whole hit rate. */
+const MIN_RELIABLE_WORK_STEPS = 3
+
 function deriveAdherence(params: {
   workout: any
   plannedWorkout: any
@@ -4132,8 +4109,11 @@ function deriveAdherence(params: {
   refs: AnalysisRefs
   metricOrder?: PlannedStepMetric[] | null
   demotedMetrics?: PlannedStepMetric[] | null
+  /** False when the power is estimated or of unknown origin. */
+  powerIsMeasured?: boolean
 }): WorkoutAnalysisFactsV2['adherence'] {
-  const { workout, plannedWorkout, family, refs, metricOrder, demotedMetrics } = params
+  const { workout, plannedWorkout, family, refs, metricOrder, demotedMetrics, powerIsMeasured } =
+    params
   if (!plannedWorkout) {
     return {
       planLinked: false,
@@ -4144,6 +4124,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: false,
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4186,6 +4167,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: false,
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4207,6 +4189,7 @@ function deriveAdherence(params: {
       workIntervalHitRate: null,
       recoveryHitRate: null,
       cadenceHitRate: null,
+      cadencePrescribed: plannedSteps.some((step) => step.cadence !== null),
       cadenceAssessable: false,
       targetOvershootPct: null,
       targetUndershootPct: null,
@@ -4333,6 +4316,16 @@ function deriveAdherence(params: {
   // turns out to be unmeasurable (see `isUnmeasurableRpeStep` /
   // `isUnmeasurableCadenceStep`).
   let scorableWorkSteps = plannedWork.length
+  // Counted as misses above, although they show missing or doubtful data, not a missed interval
+  let doubtfulWorkSteps = 0
+  const isTrustedMetric = (metric: FlattenedPlannedStep['metric']) => {
+    if (metric === null || demotedMetrics?.includes(metric)) return false
+    // Without the athlete's own threshold a relative target has nothing to be compared with
+    if (metric === 'power') return Boolean(powerIsMeasured) && refs.ftp > 0
+    if (metric === 'heartRate') return refs.lthr > 0 || refs.maxHr > 0
+    if (metric === 'pace') return refs.thresholdPace > 0
+    return true
+  }
   let scorableRecoverySteps = plannedRecovery.length
   let scorableCadenceSteps = cadencePlanned.length
   const overshoots: number[] = []
@@ -4344,6 +4337,9 @@ function deriveAdherence(params: {
     if (isUnmeasurableRpeStep(planned, actual, result)) {
       scorableWorkSteps--
       continue
+    }
+    if ((actual !== null && !result.comparable) || !isTrustedMetric(planned.metric)) {
+      doubtfulWorkSteps++
     }
     if (result.hit) workHits++
     if (result.deltaPct !== null && result.deltaPct > 0) overshoots.push(result.deltaPct)
@@ -4416,10 +4412,13 @@ function deriveAdherence(params: {
     completionPct,
     durationVsPlanPct,
     workIntervalHitRate,
+    workIntervalHitRateReliable:
+      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS && doubtfulWorkSteps === 0,
     recoveryHitRate,
     cadenceHitRate,
     // Assessable means cadence was prescribed AND at least one prescribed step
     // could actually be measured — not merely that cadence was planned (CW-419).
+    cadencePrescribed: cadencePlanned.length > 0,
     cadenceAssessable: scorableCadenceSteps > 0,
     targetOvershootPct,
     targetUndershootPct,
@@ -4558,12 +4557,12 @@ function buildPromptDecisionsV2(facts: WorkoutAnalysisFactsV2): Record<string, P
   )
   set(
     'adherence.cadenceAssessable',
-    true,
-    // Always surfaced, including when false: a cadence-targeted plan ridden
+    facts.adherence.cadencePrescribed,
+    // Surfaced whenever cadence was prescribed, including when false: a cadence-targeted plan ridden
     // without a cadence sensor now yields `cadenceHitRate: null`, and the
     // narrative must be able to say "cadence was not assessable" instead of
     // silently dropping cadence or implying zero compliance (CW-419).
-    'The model must know whether cadence prescriptions could be assessed at all; false means cadence was not prescribed or not measured, never that the athlete ignored it.'
+    'The model must know whether cadence prescriptions could be assessed at all; false means prescribed cadence was not measured, never that the athlete ignored it.'
   )
   set(
     'adherence.targetOvershootPct',
@@ -4860,7 +4859,7 @@ export function buildWorkoutAnalysisFactsV2({
     power: powerAbsoluteUsable || powerRelativeUsable,
     // Same CW-437 gate the prompt side applies, through the same helper, so
     // adherence and the prompt cannot disagree about whether pace may lead.
-    pace: hasPace && mayPaceLeadTheAnalysis(analysisMode, family)
+    pace: hasPace && mayPaceLeadTheAnalysis(family)
   }
   const adherence = deriveAdherence({
     workout,
@@ -4884,7 +4883,8 @@ export function buildWorkoutAnalysisFactsV2({
           : metric === 'pace'
             ? metricUsability.pace
             : metricUsability.power)
-    )
+    ),
+    powerIsMeasured: powerAbsoluteUsable
   })
   // One comparable-rep resolution, shared by every rep-scoped signal, so the
   // durability and sport-specific blocks cannot disagree about which segments

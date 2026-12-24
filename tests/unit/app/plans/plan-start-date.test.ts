@@ -8,7 +8,8 @@ import PlanList from '../../../../app/pages/plans/index.vue'
 import PlanOverview from '../../../../app/pages/library/plans/[id]/overview.vue'
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 mockNuxtImport('navigateTo', () => vi.fn())

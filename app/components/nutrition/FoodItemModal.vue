@@ -1,19 +1,20 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="isEditing ? 'Edit Food Entry' : 'Add Food Entry'"
+    :title="isEditing ? t('food_edit_title') : t('food_add_title')"
     :ui="{
       content: 'z-[9999]',
       overlay: 'z-[9998]'
     }"
-    description="Correct or update nutritional information for this item."
+    :description="t('food_modal_desc')"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
-        <h3 class="text-lg font-black uppercase tracking-tight">
-          {{ isEditing ? 'Edit Food Entry' : 'Add Food Entry' }}
+        <h3 class="text-base font-semibold text-highlighted">
+          {{ isEditing ? t('food_edit_title') : t('food_add_title') }}
         </h3>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
@@ -28,17 +29,13 @@
 
     <template #body>
       <UForm :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
-        <UFormField label="Meal Type" name="mealType">
+        <UFormField :label="t('field_meal_type')" name="mealType">
           <USelect v-model="state.mealType" :items="mealTypes" class="w-full" />
         </UFormField>
 
         <div class="flex items-end gap-2">
-          <UFormField label="Food Name" name="name" class="flex-1">
-            <UInput
-              v-model="state.name"
-              placeholder="e.g. Oatmeal with blueberries"
-              class="w-full"
-            />
+          <UFormField :label="t('field_food_name')" name="name" class="flex-1">
+            <UInput v-model="state.name" :placeholder="t('food_name_placeholder')" class="w-full" />
           </UFormField>
           <UButton
             color="neutral"
@@ -51,44 +48,44 @@
               }
             "
           >
-            Search DB
+            {{ t('search_db') }}
           </UButton>
         </div>
 
-        <UFormField label="Absorption Type" name="absorptionType">
+        <UFormField :label="t('field_absorption')" name="absorptionType">
           <USelect
             v-model="state.absorptionType"
             :items="absorptionTypes"
             class="w-full"
-            placeholder="Select absorption rate"
+            :placeholder="t('absorption_placeholder')"
           />
         </UFormField>
 
         <div class="grid grid-cols-2 gap-4">
-          <UFormField label="Amount" name="amount">
+          <UFormField :label="t('field_amount')" name="amount">
             <UInput v-model="state.amount" type="number" step="0.1" class="w-full" />
           </UFormField>
-          <UFormField label="Unit" name="unit">
-            <UInput v-model="state.unit" placeholder="g, ml, cup, etc." class="w-full" />
+          <UFormField :label="t('field_unit')" name="unit">
+            <UInput v-model="state.unit" :placeholder="t('unit_placeholder')" class="w-full" />
           </UFormField>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <UFormField label="Calories" name="calories">
+          <UFormField :label="t('history_table_calories')" name="calories">
             <UInput v-model="state.calories" type="number" class="w-full" />
           </UFormField>
-          <UFormField label="Carbs (g)" name="carbs">
+          <UFormField :label="t('field_carbs_g')" name="carbs">
             <UInput v-model="state.carbs" type="number" class="w-full" />
           </UFormField>
-          <UFormField label="Protein (g)" name="protein">
+          <UFormField :label="t('field_protein_g')" name="protein">
             <UInput v-model="state.protein" type="number" class="w-full" />
           </UFormField>
-          <UFormField label="Fat (g)" name="fat">
+          <UFormField :label="t('field_fat_g')" name="fat">
             <UInput v-model="state.fat" type="number" class="w-full" />
           </UFormField>
         </div>
 
-        <UFormField label="Time (optional)" name="logged_at">
+        <UFormField :label="t('field_time')" name="logged_at">
           <UInput v-model="state.logged_at" type="time" class="w-full" />
         </UFormField>
       </UForm>
@@ -107,7 +104,7 @@
             }
           "
         >
-          Delete
+          {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
         </UButton>
         <div class="flex gap-2 ml-auto">
           <UButton
@@ -119,7 +116,7 @@
               }
             "
           >
-            Cancel
+            {{ $t({ key: 'library_cancel', ns: 'common' }) }}
           </UButton>
           <UButton
             color="primary"
@@ -130,7 +127,7 @@
               }
             "
           >
-            {{ isEditing ? 'Save Changes' : 'Add Item' }}
+            {{ isEditing ? t('save_changes') : t('add_item') }}
           </UButton>
         </div>
       </div>
@@ -144,9 +141,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
-  import { ABSORPTION_PROFILES } from '~/utils/nutrition-absorption'
+  import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
   import type { FoodItemPayload } from './FoodSearchModal.vue'
+
+  const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
     nutritionId?: string
@@ -174,37 +174,34 @@
   const isEditing = computed(() => props.mode === 'edit')
   const toast = useToast()
 
-  const LEGACY_ABSORPTION_TYPE_MAP: Record<string, string> = {
-    SIMPLE: 'RAPID',
-    INTERMEDIATE: 'FAST',
-    COMPLEX: 'BALANCED'
-  }
+  const mealTypes = computed(() => [
+    { label: t.value('meal_breakfast'), value: 'breakfast' },
+    { label: t.value('meal_lunch'), value: 'lunch' },
+    { label: t.value('meal_dinner'), value: 'dinner' },
+    { label: t.value('meal_snacks'), value: 'snacks' }
+  ])
 
-  const mealTypes = [
-    { label: 'Breakfast', value: 'breakfast' },
-    { label: 'Lunch', value: 'lunch' },
-    { label: 'Dinner', value: 'dinner' },
-    { label: 'Snacks', value: 'snacks' }
-  ]
+  const absorptionTypes = computed(() =>
+    Object.values(ABSORPTION_PROFILES).map((p) => ({
+      label: t.value(`absorption_${p.id}`),
+      value: p.id
+    }))
+  )
 
-  const absorptionTypes = Object.values(ABSORPTION_PROFILES).map((p) => ({
-    label: p.label,
-    value: p.id
-  }))
-  const validAbsorptionTypes = new Set(absorptionTypes.map((type) => type.value))
-
-  const schema = z.object({
-    name: z.string().min(1, 'Name is required'),
-    mealType: z.string(),
-    calories: z.coerce.number().min(0),
-    carbs: z.coerce.number().min(0),
-    protein: z.coerce.number().min(0),
-    fat: z.coerce.number().min(0),
-    amount: z.coerce.number().optional(),
-    unit: z.string().optional(),
-    logged_at: z.string().optional(),
-    absorptionType: z.string()
-  })
+  const schema = computed(() =>
+    z.object({
+      name: z.string().min(1, t.value('name_required')),
+      mealType: z.string(),
+      calories: z.coerce.number().min(0),
+      carbs: z.coerce.number().min(0),
+      protein: z.coerce.number().min(0),
+      fat: z.coerce.number().min(0),
+      amount: z.coerce.number().optional(),
+      unit: z.string().optional(),
+      logged_at: z.string().optional(),
+      absorptionType: z.string()
+    })
+  )
 
   const state = ref<any>({
     name: '',
@@ -220,14 +217,6 @@
   })
 
   const currentItemId = ref<string | null>(null)
-
-  function normalizeAbsorptionType(absorptionType?: string) {
-    if (!absorptionType) return 'BALANCED'
-    const normalized = String(absorptionType).toUpperCase()
-    const mapped = LEGACY_ABSORPTION_TYPE_MAP[normalized] || normalized
-    // @ts-expect-error - validAbsorptionTypes handles validation
-    return validAbsorptionTypes.has(mapped) ? mapped : 'BALANCED'
-  }
 
   watch(isOpen, (newValue) => {
     if (newValue) {
@@ -307,9 +296,9 @@
         emit('updated')
       }
       toast.add({
-        title: 'Save Failed',
+        title: t.value('save_failed'),
         description:
-          (e as any)?.data?.message || (e as any)?.message || 'Could not save this food entry.',
+          (e as any)?.data?.message || (e as any)?.message || t.value('save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -318,7 +307,7 @@
   }
 
   async function onDelete() {
-    if (!confirm('Are you sure you want to delete this item?')) return
+    if (!confirm(t.value('delete_item_confirm'))) return
     const original = props.initialData || {}
     loading.value = true
     try {
@@ -338,9 +327,9 @@
     } catch (e) {
       console.error('Delete error:', e)
       toast.add({
-        title: 'Delete Failed',
+        title: t.value('delete_failed'),
         description:
-          (e as any)?.data?.message || (e as any)?.message || 'Could not delete this food entry.',
+          (e as any)?.data?.message || (e as any)?.message || t.value('delete_failed_desc'),
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog

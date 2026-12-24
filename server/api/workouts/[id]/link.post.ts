@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
@@ -130,9 +131,12 @@ export default defineEventHandler(async (event) => {
         await tx.workout.update({
           where: { id: workoutId },
           data: {
-            plannedWorkoutId: plannedWorkoutId
+            plannedWorkoutId: plannedWorkoutId,
+            autoLinkDisabledAt: null
           }
         })
+
+        await allowAutoLinkForCopies(tx, userId, currentWorkout)
 
         // Update planned workout status
         await tx.plannedWorkout.update({

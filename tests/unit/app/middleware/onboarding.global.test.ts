@@ -131,6 +131,15 @@ describe('onboarding.global middleware', () => {
     })
   })
 
+  it('lets a user who has not accepted terms reach the app sign-in confirmation', async () => {
+    authMockRef.current = buildAuthMock({ user: { termsAcceptedAt: null, deactivatedAt: null } })
+
+    const to = makeRoute('/auth/handoff')
+    await onboardingMiddleware(to, to)
+
+    expect(navigateToMock).not.toHaveBeenCalled()
+  })
+
   it('leaves existing onboarding-redirect behavior unchanged: lets an active user who has accepted terms through without redirect', async () => {
     const auth = buildAuthMock({
       status: 'authenticated',

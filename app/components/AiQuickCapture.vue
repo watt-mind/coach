@@ -5,7 +5,7 @@
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-40 duration-700 delay-300',
+        : 'w-52 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
         ? 'bottom-0 w-full max-w-full px-0'
         : 'bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
@@ -24,17 +24,17 @@
     >
       <div
         v-if="isExpanded"
-        class="w-full mb-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
-        :class="[isMobile ? 'mb-0 rounded-t-2xl border-b-0' : 'rounded-2xl']"
+        class="w-full mb-4 bg-default border border-default shadow-sm overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
+        :class="[isMobile ? 'mb-0 rounded-t-2xl border-b-0' : 'rounded-xl']"
         :style="{ maxHeight: chatMaxHeight }"
       >
         <!-- Header -->
         <div
-          class="px-4 py-2 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50/50 dark:bg-gray-950/50 shrink-0"
+          class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted/50 shrink-0"
         >
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-primary-500" />
-            <span class="text-xs font-black uppercase tracking-widest text-gray-500">{{
+            <span class="text-xs font-medium text-muted">{{
               t('quick_capture_preview_header')
             }}</span>
           </div>
@@ -46,9 +46,10 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              class="font-bold"
+              class="font-semibold"
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
               color="neutral"
               variant="ghost"
@@ -79,10 +80,10 @@
             >
               <div
                 :class="[
-                  'max-w-[85%] rounded-2xl px-4 py-2 text-sm',
+                  'max-w-[85%] rounded-xl px-4 py-2 text-sm',
                   message.role === 'user'
                     ? 'bg-primary-500 text-white font-medium shadow-sm'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700'
+                    : 'bg-elevated text-highlighted border border-default'
                 ]"
               >
                 <ChatMessageContent
@@ -97,7 +98,7 @@
 
             <div
               v-if="chatStatus === 'streaming'"
-              class="flex items-center gap-2 text-xs text-gray-400 font-medium px-2 italic"
+              class="flex items-center gap-2 text-xs text-muted font-medium px-2"
             >
               <UIcon name="i-heroicons-ellipsis-horizontal" class="w-4 h-4 animate-pulse" />
               {{ t('quick_capture_thinking') }}
@@ -109,10 +110,10 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-white/90 dark:bg-gray-950/95 backdrop-blur-xl border border-gray-200 dark:border-gray-800 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
+      class="w-full bg-default/95 backdrop-blur-xl border border-default p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
       :class="[
-        shouldBeWide ? '' : 'cursor-pointer hover:bg-white dark:hover:bg-gray-900',
-        isMobile && (isExpanded || isFocused) ? 'rounded-none border-x-0 border-b-0' : 'rounded-2xl'
+        shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
+        isMobile && (isExpanded || isFocused) ? 'rounded-none border-x-0 border-b-0' : 'rounded-xl'
       ]"
     >
       <!-- Expanded Input View -->
@@ -148,9 +149,7 @@
             <UIcon
               name="i-heroicons-sparkles"
               class="w-5 h-5 transition-colors"
-              :class="[
-                shouldBeWide ? 'animate-pulse text-primary-500' : 'text-gray-400 dark:text-gray-500'
-              ]"
+              :class="[shouldBeWide ? 'animate-pulse text-primary-500' : 'text-dimmed']"
               @click="
                 () => {
                   void toggleExpand()
@@ -162,17 +161,22 @@
             <div class="flex items-center gap-2 mr-1">
               <kbd
                 v-if="!input && !isExpanded"
-                class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-800 text-[10px] font-medium text-gray-400"
+                class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-default text-2xs font-medium text-muted"
               >
                 {{ t('quick_capture_ask_coach') }}
               </kbd>
               <UButton
                 v-else
+                :aria-label="
+                  isExpanded
+                    ? $t({ key: 'a11y_send', ns: 'common' })
+                    : $t({ key: 'a11y_open', ns: 'common' })
+                "
                 :icon="isExpanded ? 'i-heroicons-paper-airplane' : 'i-heroicons-arrow-up-right'"
                 color="primary"
                 variant="solid"
                 size="sm"
-                class="rounded-xl px-2.5 sm:px-4 font-bold"
+                class="rounded-xl px-2.5 sm:px-4 font-semibold"
                 :loading="chatStatus === 'streaming'"
                 @click="
                   () => {
@@ -195,7 +199,7 @@
         "
       >
         <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-        <span class="text-xs font-black uppercase tracking-widest text-gray-500 truncate">{{
+        <span class="text-xs font-medium text-muted truncate">{{
           t('quick_capture_ask_coach')
         }}</span>
       </div>

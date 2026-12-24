@@ -9,7 +9,10 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.mock('../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: vi.fn() } }
+  prisma: {
+    user: { findUnique: vi.fn() },
+    providerSubscription: { findFirst: vi.fn(async () => null) }
+  }
 }))
 
 vi.mock('../../../../../server/utils/stripe', () => ({
@@ -43,5 +46,19 @@ describe('GET /api/stripe/subscription period end', () => {
     await expect(handler({} as any)).resolves.toMatchObject({
       currentPeriodEnd: expected ? new Date(expected * 1000).toISOString() : null
     })
+  })
+
+  it.each([
+    [itemEnd, true],
+    [null, false]
+  ])('reports a cancellation by date (%s)', async (cancelAt, expected) => {
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+      cancel_at_period_end: false,
+      cancel_at: cancelAt,
+      items: { data: [{ current_period_end: itemEnd, price: { id: 'price_coach' } }] }
+    } as any)
+    const handler = (await import('../../../../../server/api/stripe/subscription.get')).default
+
+    await expect(handler({} as any)).resolves.toMatchObject({ cancelAtPeriodEnd: expected })
   })
 })

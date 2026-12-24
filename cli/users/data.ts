@@ -67,7 +67,7 @@ dataCommand
       console.log(chalk.yellow(`Collecting data universe... this may take a moment.`))
 
       const collector = new UserUniverseCollector(prisma, user.id)
-      const bundle = await collector.bundle()
+      const bundle: Record<string, any> = await collector.bundle()
 
       const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })

@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
+
+const mocks = vi.hoisted(() => ({
+  generateStructuredAnalysis: vi.fn(),
+  templateUpdate: vi.fn(),
+  findTemplate: vi.fn()
+}))
+
+vi.mock('../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: mocks.generateStructuredAnalysis,
+  buildConciseWorkoutSummary: () => '',
+  buildWorkoutSummary: () => ''
+}))
+
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    workoutTemplate: { findUnique: mocks.findTemplate, update: mocks.templateUpdate },
+    strengthExerciseLibraryItem: { findMany: vi.fn(async () => []) }
+  }
+}))
+
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({ ftp: 300 })) }
+}))
+
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn(async () => []) }
+}))
+
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+
+vi.mock('../../../server/utils/structure-generation-run-lifecycle', () => ({
+  startStructureGenerationTask: vi.fn(async () => ({ stale: false })),
+  finishStructureGenerationTask: vi.fn(),
+  failStructureGenerationTaskFromPayload: vi.fn()
+}))
+
+const step = (type: string, durationSeconds: number) => ({
+  type,
+  name: type,
+  durationSeconds,
+  power: { value: 0.6, units: '%' }
+})
+
+/** An endurance ride adding up to 600 + main + 300 seconds. */
+const ride = (mainSec: number) => ({
+  coachInstructions: 'Stay smooth.',
+  steps: [step('Warmup', 600), step('Active', mainSec), step('Cooldown', 300)]
+})
+
+const template = (overrides: Record<string, unknown>) =>
+  mocks.findTemplate.mockResolvedValue({
+    id: 'template-1',
+    userId: 'user-1',
+    type: 'Ride',
+    title: 'Endurance ride',
+    durationSec: 3600,
+    structuredWorkout: ride(2700),
+    user: { ftp: 300 },
+    ...overrides
+  })
+
+const run = () =>
+  runAdjustStructuredWorkout({
+    workoutTemplateId: 'template-1',
+    adjustments: {},
+    generatorOverride: 'legacy_json',
+    quotaCheckedAtEnqueue: true
+  })
+
+const returns = (structure: unknown) =>
+  mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
+
+describe('adjust structured workout duration coverage', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    template({})
+  })
+
+  it('accepts 107% of the target for a workout that already has a structure', async () => {
+    returns(ride(2952))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(mocks.generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects 122% and tells the retry the measured and allowed durations', async () => {
+    returns(ride(3492))
+
+    await expect(run()).rejects.toThrow('duration overshoot too high (122% > 110%)')
+    expect(mocks.generateStructuredAnalysis.mock.calls[1]![0]).toContain(
+      'planned 3600s, previous draft measured 4392s, accepted 3060s to 3960s'
+    )
+  })
+
+  it('measures strength time from the block steps, not the flat exercise list', async () => {
+    template({ type: 'WeightTraining', title: 'Strength', durationSec: 1800 })
+    returns({
+      coachInstructions: 'Lift well.',
+      // A flat list that would measure far past the target on its own.
+      exercises: [{ name: 'Back Squat', sets: 20, reps: '5', rest: '300s', weight: '60 kg' }],
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Squat',
+          steps: [
+            {
+              name: 'Back Squat',
+              prescriptionMode: 'reps',
+              loadMode: 'weight_kg',
+              defaultRest: '150s',
+              setRows: Array.from({ length: 8 }, (_, index) => ({
+                index: index + 1,
+                value: '8',
+                loadValue: '60',
+                restOverride: '150s'
+              }))
+            }
+          ]
+        }
+      ]
+    })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+  })
+})

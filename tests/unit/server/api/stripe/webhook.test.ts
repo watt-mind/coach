@@ -44,7 +44,8 @@ vi.mock('../../../../../server/utils/stripe', () => ({
       constructEvent: vi.fn()
     },
     subscriptions: {
-      retrieve: vi.fn()
+      retrieve: vi.fn(),
+      list: vi.fn()
     }
   }
 }))
@@ -115,7 +116,7 @@ describe('POST /api/stripe/webhook error sanitization', () => {
     })
 
     // But it must still be logged server-side for debugging.
-    const loggedSensitive = consoleErrorSpy.mock.calls.some((call) =>
+    const loggedSensitive = consoleErrorSpy.mock.calls.some((call: unknown[]) =>
       call.some((arg) =>
         arg instanceof Error
           ? arg.message.includes(sensitiveMessage)
@@ -151,7 +152,7 @@ describe('POST /api/stripe/webhook error sanitization', () => {
       expect(err.message).not.toContain(sensitiveMessage)
     })
 
-    const loggedSensitive = consoleErrorSpy.mock.calls.some((call) =>
+    const loggedSensitive = consoleErrorSpy.mock.calls.some((call: unknown[]) =>
       call.some((arg) =>
         arg instanceof Error
           ? arg.message.includes(sensitiveMessage)
@@ -199,6 +200,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.mocked(resolveSubscriptionTier).mockRejectedValue(new Error('Unrelated product'))
+    vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: [] } as any)
     db.seed({ id: 'user_unrelated', stripeCustomerId: 'cus_someone_else' })
   })
 
@@ -297,7 +299,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     )
     expect(upsertProviderSubscription).toHaveBeenCalledWith(
       expect.objectContaining({ userId: user.id, externalId: subscription.id, tier: 'PRO' }),
-      { supersede: true }
+      expect.objectContaining({ supersede: true })
     )
     expect(db.users[0]).toMatchObject({
       subscriptionTier: 'PRO',
@@ -420,11 +422,11 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect([db.users[0], db.rows[0]]).toEqual(before)
     })
 
-    it('keeps a scheduled cancellation paid until the item period ends', async () => {
-      await deliver('customer.subscription.updated', {
-        ...withPeriods(itemEnd),
-        cancel_at_period_end: true
-      })
+    it.each([
+      ['by flag', { cancel_at_period_end: true }],
+      ['by date', { cancel_at_period_end: false, cancel_at: itemEnd }]
+    ])('keeps a cancellation %s paid until the item period ends', async (_name, fields) => {
+      await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), ...fields })
 
       expect(db.users[0]!.subscriptionStatus).toBe('CANCELED')
       expect(accessAt(itemEnd - 1)).toBe('PRO')
@@ -563,6 +565,153 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       })
     })
 
+    describe('stored id when an older subscription is deleted', () => {
+      const deleteOld = () => deliver('customer.subscription.deleted', subscription)
+      const newRow = (overrides = {}) => stripeRow({ externalId: 'sub_new', ...overrides })
+
+      it.each([
+        ['is waiting for its renewal event', { entitlementEnd: at(now - 60) }],
+        ['is waiting for its first payment', { status: 'PAST_DUE', entitlementEnd: null }],
+        ['was refunded', { status: 'REVOKED', rawStatus: 'STRIPE_PAYMENT_REFUNDED' }]
+      ])('keeps the id of a newer one that %s', async (_name, overrides) => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [stripeRow(), newRow(overrides)])
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('keeps an id stored while the deletion was handled', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow()])
+        const upsert = vi.mocked(upsertProviderSubscription).getMockImplementation()!
+        vi.mocked(upsertProviderSubscription).mockImplementationOnce(async (...args) => {
+          const result = await upsert(...args)
+          db.rows.push({ ...newRow(), userId: user.id })
+          db.users[0]!.stripeSubscriptionId = 'sub_new'
+          return result
+        })
+
+        await deleteOld()
+
+        expect(db.users[0]!.stripeSubscriptionId).toBe('sub_new')
+      })
+
+      it('clears the id of a newer one that ended before', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_new' }, [
+          stripeRow(),
+          newRow({ status: 'EXPIRED' })
+        ])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      })
+
+      it('moves the id to the subscription that still pays', async () => {
+        db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow(), newRow()])
+
+        await deleteOld()
+
+        expect(db.users[0]).toMatchObject({
+          subscriptionTier: 'SUPPORTER',
+          stripeSubscriptionId: 'sub_new'
+        })
+        expect(dispatchTask).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('when the last stored plan ends', () => {
+      const other = (overrides = {}) => ({
+        ...withPeriods(itemEnd),
+        id: 'sub_other',
+        ...overrides
+      })
+      const stripeShows = (...items: unknown[]) =>
+        vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: items } as any)
+      const endings: [string, string][] = [
+        ['customer.subscription.deleted', 'canceled'],
+        ['customer.subscription.updated', 'unpaid']
+      ]
+      const end = ([type, status]: [string, string]) =>
+        deliver(type, { ...withPeriods(itemEnd), status })
+      const paying = { ...user, stripeSubscriptionId: 'sub_coach' }
+
+      beforeEach(() => {
+        vi.mocked(resolveSubscriptionTier).mockResolvedValue('SUPPORTER')
+      })
+
+      it.each(endings)('keeps a plan that Stripe still shows as paid, %s', async (...ending) => {
+        for (const rows of [
+          [stripeRow({ tier: 'PRO' }), stripeRow({ externalId: 'sub_other', status: 'EXPIRED' })],
+          [stripeRow({ tier: 'PRO' })]
+        ]) {
+          db.seed(paying, rows)
+          stripeShows(withPeriods(itemEnd), other())
+
+          await end(ending)
+
+          expect(db.users[0]).toMatchObject({
+            subscriptionTier: 'SUPPORTER',
+            subscriptionStatus: 'ACTIVE',
+            subscriptionPeriodEnd: at(itemEnd),
+            stripeSubscriptionId: 'sub_other'
+          })
+          expect(dispatchTask).not.toHaveBeenCalled()
+        }
+      })
+
+      it.each(endings)('ends access when Stripe shows no paid plan, %s', async (...ending) => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        stripeShows(other({ status: 'unpaid' }), other({ status: 'incomplete' }))
+
+        await end(ending)
+
+        expect(db.users[0]).toMatchObject(none)
+      })
+
+      it('changes nothing until Stripe can be read', async () => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        const before = structuredClone([db.users[0], db.rows[0]])
+        vi.mocked(stripe.subscriptions.list).mockRejectedValue(new Error('Stripe unavailable'))
+        await expect(end(endings[0]!)).rejects.toMatchObject({ statusCode: 500 })
+
+        stripeShows(other())
+        vi.mocked(resolveSubscriptionTier).mockRejectedValue(
+          Object.assign(new Error('Stripe unavailable'), { type: 'StripeConnectionError' })
+        )
+        await expect(end(endings[0]!)).rejects.toMatchObject({ statusCode: 500 })
+
+        expect([db.users[0], db.rows[0]]).toEqual(before)
+      })
+
+      it('ends access when the Stripe customer was deleted', async () => {
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        vi.mocked(stripe.subscriptions.list).mockRejectedValue(
+          Object.assign(new Error('No such customer'), { code: 'resource_missing' })
+        )
+
+        await end(endings[0]!)
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      })
+
+      it('counts an unknown product only when it is stored as a plan of ours', async () => {
+        vi.mocked(resolveSubscriptionTier).mockRejectedValue(new Error('Unknown product'))
+        stripeShows(other())
+
+        db.seed(paying, [stripeRow({ tier: 'PRO' })])
+        await end(endings[0]!)
+        expect(db.users[0]).toMatchObject(none)
+
+        db.seed(paying, [
+          stripeRow({ tier: 'SUPPORTER' }),
+          stripeRow({ externalId: 'sub_other', tier: 'PRO', status: 'EXPIRED' })
+        ])
+        await end(endings[0]!)
+        expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO' })
+      })
+    })
+
     it('does not count a RevenueCat copy of the deleted subscription as another plan', async () => {
       db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [
         stripeRow({ tier: 'PRO' }),
@@ -627,6 +776,99 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         expect.objectContaining({ eventKey: 'SUBSCRIPTION_STARTED_PRO' })
       )
       expect(trackStripeInRevenueCat).toHaveBeenCalledWith(user.id, 'sub_coach')
+    })
+
+    describe('email keys', () => {
+      const emails = () => vi.mocked(dispatchTask).mock.calls.map(([, payload]) => payload as any)
+      const invoice = (overrides = {}) => ({
+        id: 'in_1',
+        customer: customerId,
+        billing_reason: 'subscription_cycle',
+        attempt_count: 1,
+        amount_due: 999,
+        amount_paid: 999,
+        currency: 'usd',
+        ...overrides
+      })
+
+      it.each([
+        [
+          'PaymentSucceeded',
+          'invoice.payment_succeeded',
+          invoice(),
+          'INVOICE_PAYMENT_SUCCEEDED_in_1',
+          'stripe-payment-succeeded:in_1'
+        ],
+        [
+          'PaymentFailed',
+          'invoice.payment_failed',
+          invoice(),
+          'INVOICE_PAYMENT_FAILED_in_1',
+          'stripe-payment-failed:in_1:1'
+        ],
+        [
+          'SubscriptionStarted',
+          'customer.subscription.created',
+          withPeriods(itemEnd),
+          'SUBSCRIPTION_STARTED_PRO',
+          'stripe-subscription-started:sub_coach'
+        ],
+        [
+          'SubscriptionCanceled',
+          'customer.subscription.deleted',
+          subscription,
+          'SUBSCRIPTION_CANCELED_user_coach',
+          'stripe-subscription-canceled:sub_coach'
+        ]
+      ])('are the same when a %s event is replayed', async (template, type, object, event, key) => {
+        for (let delivery = 0; delivery < 2; delivery++) {
+          // Both deliveries read the user before either has stored anything.
+          db.seed({ ...user, subscriptionStartedAt: null })
+          await deliver(type, object)
+        }
+
+        expect(emails()).toHaveLength(2)
+        for (const email of emails()) {
+          expect(email).toMatchObject({
+            templateKey: template,
+            eventKey: event,
+            audience: 'TRANSACTIONAL',
+            idempotencyKey: key
+          })
+        }
+      })
+
+      it('are shared by the checkout and created events of one subscription', async () => {
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
+        for (const [type, object] of [
+          ['checkout.session.completed', { customer: customerId, subscription: 'sub_coach' }],
+          ['customer.subscription.created', withPeriods(itemEnd)]
+        ] as const) {
+          db.seed({ ...user, subscriptionStartedAt: null })
+          await deliver(type, object)
+        }
+
+        expect(emails()).toHaveLength(2)
+        expect(new Set(emails().map((email) => email.idempotencyKey)).size).toBe(1)
+      })
+
+      it('differ between attempts and invoices', async () => {
+        await deliver('invoice.payment_failed', invoice())
+        await deliver('invoice.payment_failed', invoice({ attempt_count: 2 }))
+        await deliver('invoice.payment_failed', invoice({ id: 'in_2' }))
+        await deliver('invoice.payment_succeeded', invoice())
+        await deliver('invoice.payment_succeeded', invoice({ id: 'in_2' }))
+
+        expect(new Set(emails().map((email) => email.idempotencyKey)).size).toBe(5)
+      })
+
+      it('do not change that a failed dispatch is ignored', async () => {
+        vi.mocked(dispatchTask).mockRejectedValue(new Error('Queue unavailable'))
+
+        await expect(deliver('invoice.payment_failed', invoice())).resolves.toEqual({
+          received: true
+        })
+      })
     })
   })
 })

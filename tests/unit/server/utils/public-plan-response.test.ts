@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildFeaturedPublicPlanPreview } from '../../../../server/utils/public-plan-response'
+import {
+  buildFeaturedPublicPlanPreview,
+  buildPublicPlanDetail,
+  getPublicAuthorSummary
+} from '../../../../server/utils/public-plan-response'
 
 function makePlan(accessState: 'FREE' | 'RESTRICTED', sampleWeekIds: string[] = []) {
   return {
@@ -46,5 +50,65 @@ describe('buildFeaturedPublicPlanPreview', () => {
 
   it('falls back to the first, middle and last week of a free plan', () => {
     expect(weekIds(makePlan('FREE')).shown).toEqual(['week-1', 'week-3', 'week-5'])
+  })
+})
+
+describe('buildPublicPlanDetail', () => {
+  it('returns only the public fields of a workout', () => {
+    const shown = {
+      id: 'w',
+      title: 'Tempo',
+      type: 'Run',
+      dayIndex: 1,
+      durationSec: 3600,
+      tss: 50,
+      date: '2026-01-06',
+      structuredWorkout: { steps: [] }
+    }
+    const plan: any = makePlan('FREE')
+    plan.blocks[0].weeks = [
+      {
+        id: 'week-1',
+        weekNumber: 1,
+        tssTarget: 300,
+        workouts: [
+          {
+            ...shown,
+            userId: 'owner',
+            rawJson: {},
+            syncError: 'x',
+            lastGenerationContext: {},
+            shareToken: 'token',
+            future: 'x'
+          }
+        ]
+      }
+    ]
+    const [block] = JSON.parse(JSON.stringify(buildPublicPlanDetail(plan, 'full'))).blocks
+    expect(block.weeks).toEqual([
+      { id: 'week-1', weekNumber: 1, tssTarget: 300, workouts: [shown] }
+    ])
+  })
+})
+
+describe('getPublicAuthorSummary', () => {
+  it.each([
+    ['Public', true, 'coach-a'],
+    ['Private', true, null],
+    ['Public', false, null]
+  ])('links to the coach page only when visitors can open it (%s, %s)', (visibility, on, slug) => {
+    const author = {
+      id: 'u',
+      name: 'Coach A',
+      visibility,
+      coachProfileEnabled: on,
+      coachProfileSlug: 'coach-a',
+      publicBio: 'bio'
+    }
+    expect(getPublicAuthorSummary(author)).toMatchObject({
+      slug,
+      displayName: 'Coach A',
+      bio: slug && 'bio'
+    })
   })
 })

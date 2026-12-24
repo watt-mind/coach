@@ -1,7 +1,8 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import { dailyBaseWindowKey } from '../../../shared/window-keys'
+import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
 import { prisma } from '../db'
+import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
@@ -29,6 +30,7 @@ import {
   getProfileForItem,
   getDateKey
 } from '../nutrition-domain'
+import { DEFAULT_WORKOUT_START_HOUR } from '../nutrition-domain/workout'
 import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
@@ -120,8 +122,9 @@ export const metabolicService = {
     return `${window?.type}#1`
   },
 
-  matchPlanMealToWindow(planMeal: any, window: any, timezone: string) {
+  matchPlanMealToWindow(planMeal: any, window: any, timezone: string, dayWindows: any[] = []) {
     if (!planMeal || !window) return false
+    if (!mealMatchesWindowSession(planMeal, window, dayWindows)) return false
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
@@ -270,7 +273,11 @@ export const metabolicService = {
     date: Date,
     startingGlycogen: number,
     startingFluid: number,
-    policy: { includePlannedWorkouts: boolean; synthesizeMealsIfUnlogged: boolean },
+    policy: {
+      includePlannedWorkouts: boolean
+      synthesizeMealsIfUnlogged: boolean
+      expectOpenMeals?: boolean
+    },
     currentTime: Date = new Date()
   ): Promise<{
     points: any[]
@@ -309,7 +316,7 @@ export const metabolicService = {
         ? synthesizeRefills(
             date,
             dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 250, ...settings },
+            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
             timezone
           )
         : []
@@ -327,7 +334,8 @@ export const metabolicService = {
         startingGlycogenPercentage: startingGlycogen,
         startingFluidDeficit: startingFluid,
         crossDayMeals: simulationMeals,
-        now: currentTime
+        now: currentTime,
+        expectOpenMeals: policy.expectOpenMeals
       }
     )
 
@@ -393,7 +401,7 @@ export const metabolicService = {
         // Same reasoning as the projection in getWaveRange: a day without a saved plan still has a
         // real target, and defaulting to the lowest fuel state's minimum understates it.
         carbsGoal: estimateDailyCarbTargetGrams(
-          { weight: weightKg, ftp: user?.ftp || 250, ...settings } as any,
+          { weight: weightKg, ftp: user?.ftp || 0, ...settings } as any,
           dayWorkouts as any,
           { date }
         )
@@ -555,7 +563,7 @@ export const metabolicService = {
       const lockedMeal = plan?.meals.find(
         (pm) =>
           this.isActivePlanMeal(pm) &&
-          this.matchPlanMealToWindow(pm, w, timezone) &&
+          this.matchPlanMealToWindow(pm, w, timezone, windows) &&
           pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
       )
 
@@ -782,6 +790,27 @@ export const metabolicService = {
       startingGlycogen: lastPoint.level,
       startingFluid: Math.max(0, lastPoint.fluidDeficit)
     }
+  },
+
+  /**
+   * Glycogen to expect on the morning of `date`, asked the evening before. Unlike
+   * `getMetabolicStateForDate`, it assumes that the athlete still eats this evening's meals.
+   */
+  async getExpectedStartingGlycogen(userId: string, date: Date, now: Date = new Date()) {
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+
+    const state = await this.getMetabolicStateForDate(userId, dayBefore, 1)
+    const { points } = await this.simulateDayCore(
+      userId,
+      dayBefore,
+      state.startingGlycogen,
+      state.startingFluid,
+      { includePlannedWorkouts: true, synthesizeMealsIfUnlogged: true, expectOpenMeals: true },
+      now
+    )
+
+    return points[points.length - 1]?.level ?? state.startingGlycogen
   },
 
   /**
@@ -1144,7 +1173,7 @@ export const metabolicService = {
         ? synthesizeRefills(
             date,
             dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 250, ...settings },
+            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
             timezone
           )
         : []
@@ -1155,7 +1184,7 @@ export const metabolicService = {
       const projectedCarbsGoal = estimateDailyCarbTargetGrams(
         {
           weight: weightKg,
-          ftp: user?.ftp || 250,
+          ftp: user?.ftp || 0,
           ...settings
         } as any,
         dayWorkouts as any,
@@ -1223,7 +1252,7 @@ export const metabolicService = {
   buildFuelingProfile(settings: any, weightKg: number, ftp: number) {
     return {
       weight: weightKg,
-      ftp: ftp || 250,
+      ftp: ftp || 0,
       currentCarbMax: settings.currentCarbMax,
       sodiumTarget: settings.sodiumTarget,
       sweatRate: settings.sweatRate ?? undefined,
@@ -1274,6 +1303,8 @@ export const metabolicService = {
         source: completed.source || 'completed',
         date: completed.date,
         startTime: completed.date,
+        // Windows keep naming the planned session once it is completed.
+        plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
         intensity: completed.intensity || 0.6,
         calories: completed.calories,
@@ -1469,7 +1500,7 @@ export const metabolicService = {
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 250)
+    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
     // Check for symptom-based overrides
     const override = await remediationService.getActiveFuelingOverride(userId, date)
@@ -1571,7 +1602,7 @@ export const metabolicService = {
       select: { weight: true, weightSourceMode: true, ftp: true }
     })
     const weightKg = await resolveWeightKg(userId, user)
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 250)
+    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
     // --- 2. Workouts + existing nutrition for the FULL range, fetched ONCE ---
     const [plannedWorkouts, completedWorkouts, existingNutritionRows] = await Promise.all([
@@ -1753,7 +1784,7 @@ export const metabolicService = {
         const lockedMeal = planRecord?.meals.find(
           (pm) =>
             this.isActivePlanMeal(pm) &&
-            this.matchPlanMealToWindow(pm, w, timezone) &&
+            this.matchPlanMealToWindow(pm, w, timezone, windows) &&
             pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
         )
         return {
@@ -1992,15 +2023,17 @@ export const metabolicService = {
     const timezone = await getUserTimezone(userId)
     const localNow = formatUserTime(new Date(), timezone)
 
-    // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
-    // The nightly run is on the previous evening west of UTC: a session that has passed is no alert.
+    // `startTime` is the athlete's local "HH:mm". A session without one (weekly plan) is simulated
+    // at the default mid-morning hour, so it counts as a morning session.
+    const defaultStartTime = `${DEFAULT_WORKOUT_START_HOUR}:00`
+    // Today's session that has passed is no alert.
+    const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
     const morningHardWorkout = planned.find(
       (workout) =>
         !workout.completed &&
         workout.completionStatus !== 'SKIPPED' &&
-        !!workout.startTime &&
-        Number(workout.startTime.split(':')[0]) < 10 &&
-        workout.startTime.padStart(5, '0') > localNow &&
+        (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
+        (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
         (workout.workIntensity ?? 0) >= 0.85 &&
         (workout.durationSec ?? 0) >= 45 * 60
     )
@@ -2008,20 +2041,26 @@ export const metabolicService = {
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
+    const day = isToday ? 'today' : 'tomorrow'
+    const at = morningHardWorkout.startTime ? ` at ${morningHardWorkout.startTime}` : ''
 
-    // One alert per athlete and day. The lock makes overlapping finalize runs take turns, so the
-    // check and the insert cannot interleave.
-    await prisma.$transaction(async (tx) => {
+    // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
+    // runs take turns, so the check and the insert cannot interleave.
+    // The log entry and the notification are saved together, so a failed run can be repeated.
+    const notification = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fueling-alert:${userId}:${dateKey}`}))`
 
       const alreadyLogged = await tx.auditLog.findFirst({
         where: {
           userId,
           action: 'CRITICAL_FUELING_ALERT',
-          metadata: { path: ['date'], equals: dateKey }
+          OR: [
+            { metadata: { path: ['date'], equals: dateKey } },
+            { metadata: { path: ['workoutId'], equals: morningHardWorkout.id } }
+          ]
         }
       })
-      if (alreadyLogged) return
+      if (alreadyLogged) return null
 
       await tx.auditLog.create({
         data: {
@@ -2037,7 +2076,18 @@ export const metabolicService = {
           }
         }
       })
+      return insertUserNotification(
+        userId,
+        {
+          title: 'Low fuel before a hard session',
+          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day}${at}. Eat carbohydrates before you start.`,
+          icon: 'i-heroicons-bolt',
+          link: '/nutrition'
+        },
+        tx
+      )
     })
+    if (notification) await pushUserNotification(notification)
   },
 
   /**

@@ -4,7 +4,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary" />
-          <h2 class="text-xl font-semibold">{{ t('usage_history_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_history_header') }}</h2>
         </div>
         <UButton
           size="sm"
@@ -31,22 +31,6 @@
           :placeholder="t('usage_filter_placeholder')"
           icon="i-heroicons-magnifying-glass"
         />
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          class="ml-auto"
-          :loading="refreshing"
-          @click="
-            () => {
-              void refresh()
-            }
-          "
-        >
-          <UIcon name="i-heroicons-arrow-path" />
-          {{ t('usage_refresh') }}
-        </UButton>
       </div>
 
       <!-- Table -->
@@ -118,6 +102,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
   const { formatDateTime } = useFormat()
 
   const UBadge = resolveComponent('UBadge')
@@ -201,7 +186,7 @@
           'div',
           { class: 'space-y-1' },
           [
-            h('div', { class: 'font-medium' }, formatOperation(item.operation)),
+            h('div', { class: 'font-medium' }, operationName(item.operation)),
             item.entityType ? h('div', { class: 'text-xs text-muted' }, item.entityType) : null
           ].filter(Boolean)
         )
@@ -342,12 +327,5 @@
       return (num / 1000).toFixed(1) + 'K'
     }
     return num.toString()
-  }
-
-  function formatOperation(op: string): string {
-    return op
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
   }
 </script>

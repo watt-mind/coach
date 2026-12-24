@@ -5,13 +5,15 @@ import { attachStreamToWorkout } from '../../../utils/repositories/workoutStream
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { calculateRollingNormalizedPower } from '../../../utils/power-metrics'
 import {
+  type Interval,
   findPeakEfforts,
   calculateHeartRateRecovery,
   calculateAerobicDecoupling,
   calculateCoastingStats,
   detectSurgesAndFades,
   calculateRecoveryRateTrend,
-  resolveProviderIntervalTypes
+  resolveProviderIntervalTypes,
+  toInclusiveProviderEndIndex
 } from '../../../utils/interval-detection'
 import {
   calculateWPrimeBalance,
@@ -234,11 +236,13 @@ export default defineEventHandler(async (event) => {
     )
     return intervals.map((i: any, index: number) => ({
       start_index: i.start_index,
-      end_index: i.end_index,
+      end_index: raw?.icu_intervals
+        ? toInclusiveProviderEndIndex(i.start_index, i.end_index)
+        : i.end_index,
       start_time: i.start_time,
       end_time: i.end_time,
       duration: i.duration || i.end_time - i.start_time,
-      type: resolvedTypes[index] ?? i.type,
+      type: (resolvedTypes[index] ?? i.type) as Interval['type'],
       avg_power: i.average_watts,
       max_power: i.max_watts,
       avg_heartrate: i.average_heartrate,
@@ -504,6 +508,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     hasData: true,
+    workoutType: workout.type,
     detectionMetric,
     timeLength: time.length,
     sampleRate,

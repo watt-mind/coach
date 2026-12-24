@@ -1,21 +1,22 @@
 {
   "community": {
     "btn": "Unisciti al nostro Discord",
-    "desc": "Unisciti al nostro server Discord per fare domande, condividere feedback e connetterti con altri utenti. Questo è il modo più veloce per ricevere aiuto.",
-    "title": "Supporto della comunità"
+    "desc": "Unisciti al nostro server Discord per fare domande, condividere feedback e conoscere altri utenti. È il modo più rapido per ricevere aiuto.",
+    "title": "Supporto della community"
   },
   "email": {
     "btn": "Contatta il supporto",
-    "desc": "Hai un problema specifico o hai bisogno di assistenza privata? Inviaci un'e-mail e ti risponderemo il prima possibile.",
+    "desc": "Hai un problema specifico o ti serve assistenza privata? Inviaci un'email e ti risponderemo il prima possibile.",
     "title": "Supporto via email"
   },
   "form": {
     "email": "Email",
+    "email_placeholder": "tua@email.com",
     "message": "Messaggio",
     "message_placeholder": "Descrivi il tuo problema o feedback...",
     "name": "Nome",
     "name_placeholder": "Il tuo nome",
-    "sending_as": "Inviando come",
+    "sending_as": "Invio come",
     "subject": "Oggetto",
     "subject_placeholder": "Di cosa si tratta?",
     "submit": "Invia messaggio",
@@ -28,10 +29,13 @@
   },
   "subtitle": "Siamo qui per aiutarti. Scegli il canale più adatto a te.",
   "title": "Supporto",
+  "meta_title": "Supporto | Coach Watts",
+  "meta_description": "Ricevi assistenza per Coach Watts. Unisciti alla nostra community Discord o contatta il team di supporto.",
   "toast": {
     "error": "Impossibile inviare il messaggio",
     "missing_content": "Oggetto e messaggio sono obbligatori",
     "missing_fields": "Nome ed email sono obbligatori",
-    "success": "Messaggio inviato con successo!"
+    "success": "Messaggio inviato con successo!",
+    "unknown_error": "Errore sconosciuto"
   }
 }

@@ -122,22 +122,6 @@
     await fetchPreferences()
   })
 
-  // Watch for global unsubscribe to disable everything else
-  watch(
-    () => state.globalUnsubscribe,
-    (newVal) => {
-      if (newVal) {
-        state.workoutAnalysis = false
-        state.thresholdUpdates = false
-        state.planUpdates = false
-        state.productUpdates = false
-        state.retentionNudges = false
-        state.dailyCoach = false
-        state.marketing = false
-      }
-    }
-  )
-
   function onValidationError(event: FormErrorEvent) {
     const firstError = event.errors[0]?.message
     toast.add({
@@ -170,11 +154,11 @@
         description: t.value('comm_toast_updated_desc'),
         color: 'success'
       })
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save preferences', error)
       toast.add({
         title: t.value('comm_toast_failed_title'),
-        description: t.value('comm_toast_failed_desc'),
+        description: error.data?.message || t.value('comm_toast_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -203,11 +187,11 @@
       icon="i-heroicons-exclamation-triangle"
       color="error"
       variant="soft"
-      title="Couldn't load your communication preferences"
-      description="We weren't able to load your saved preferences, so the toggles below may not reflect your real settings. Saving is disabled until they're loaded successfully to avoid overwriting your saved preferences."
+      :title="t('comm_load_failed_title')"
+      :description="t('comm_load_failed_desc')"
       :actions="[
         {
-          label: 'Retry',
+          label: t('comm_retry'),
           color: 'error',
           variant: 'solid',
           icon: 'i-heroicons-arrow-path',
@@ -225,7 +209,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-no-symbol" class="w-5 h-5 text-error-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
               </h3>
             </div>
@@ -246,7 +230,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
               </h3>
             </div>
@@ -266,7 +250,7 @@
 
               <div
                 v-if="state.dailyCoach && !state.globalUnsubscribe"
-                class="ml-7 space-y-4 p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
+                class="ml-7 space-y-4 p-4 bg-muted/50 rounded-xl border border-default"
               >
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UFormField
@@ -319,7 +303,9 @@
               <template #label>
                 <div class="flex items-center gap-2">
                   <span>{{ t('comm_label_plan_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">Coming Soon</UBadge>
+                  <UBadge color="neutral" variant="subtle" size="xs">{{
+                    t('comm_coming_soon')
+                  }}</UBadge>
                 </div>
               </template>
               <UCheckbox
@@ -344,7 +330,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
             </div>
@@ -355,7 +341,9 @@
               <template #label>
                 <div class="flex items-center gap-2">
                   <span>{{ t('comm_label_product_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">Coming Soon</UBadge>
+                  <UBadge color="neutral" variant="subtle" size="xs">{{
+                    t('comm_coming_soon')
+                  }}</UBadge>
                 </div>
               </template>
               <UCheckbox
@@ -379,8 +367,8 @@
         <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-gray-400" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-dimmed" />
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
               </h3>
             </div>

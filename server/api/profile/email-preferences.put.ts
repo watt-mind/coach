@@ -40,23 +40,20 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Admin impersonation and coach "act as" put another person's id on the session.
+  if (session.user.isImpersonating || session.user.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Only the account owner can change email preferences'
+    })
+  }
+
   const body = await readValidatedBody(event, (b) => updateSchema.parse(b))
 
   const userId = session.user.id
-  // Admin impersonation and coach "act as" put another person's id on the session.
-  const isOwnAccount = !session.user.isImpersonating && !session.user.isCoaching
   const where = { userId_channel: { userId, channel: 'EMAIL' as const } }
 
   return prisma.$transaction(async (tx) => {
-    // The settings page sends globalUnsubscribe with every save, so only a change from
-    // true to false counts as consent to resubscribe.
-    const previous = await tx.emailPreference.findUnique({
-      where,
-      select: { globalUnsubscribe: true }
-    })
-    const isResubscribing =
-      isOwnAccount && previous?.globalUnsubscribe === true && body.globalUnsubscribe === false
-
     const preferences = await tx.emailPreference.upsert({
       where,
       update: {
@@ -70,7 +67,9 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    if (isResubscribing) {
+    // The settings page sends globalUnsubscribe only when the person changes it, so false
+    // is consent to resubscribe.
+    if (body.globalUnsubscribe === false) {
       const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } })
 
       if (user) {

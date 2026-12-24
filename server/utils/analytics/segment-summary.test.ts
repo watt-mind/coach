@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateSegmentMetricsFromStreams } from './segment-summary'
+import { calculateSegmentMetricsFromStreams, findRangeIndices } from './segment-summary'
 
 describe('calculateSegmentMetricsFromStreams', () => {
   it('calculates power and elevation metrics for a selected segment', () => {
@@ -46,5 +46,31 @@ describe('calculateSegmentMetricsFromStreams', () => {
     )
 
     expect(metrics.averageHr).toBe(150)
+  })
+})
+
+describe('findRangeIndices', () => {
+  const stream = [0, 10, 20, 50]
+
+  it.each([
+    ['wholly after', 60, 70],
+    ['wholly before', -20, -10],
+    ['in a gap between samples', 30, 40],
+    ['reversed', 20, 10]
+  ])('finds nothing for a range %s', (_name, start, end) => {
+    expect(findRangeIndices(stream, start, end)).toBeNull()
+  })
+
+  it('finds nothing in an empty stream', () => {
+    expect(findRangeIndices([], 0, 10)).toBeNull()
+  })
+
+  it.each([
+    [0, 50, 0, 3],
+    [10, 20, 1, 2],
+    [-5, 15, 0, 1],
+    [15, 90, 2, 3]
+  ])('resolves %i-%i to samples %i-%i', (start, end, startIdx, endIdx) => {
+    expect(findRangeIndices(stream, start, end)).toEqual({ startIdx, endIdx })
   })
 })

@@ -71,7 +71,7 @@ describe.each(['server', 'client'])('Sentry %s config', (side) => {
               ]
             }
           : {})
-      })
+      } as Parameters<typeof client.captureEvent>[0])
     }
     await client.flush(2000)
     expect(envelopes).toHaveLength(2)

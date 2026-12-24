@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="activities">
     <template #header>
-      <UDashboardNavbar :title="t('activities_title')">
+      <UDashboardNavbar :title="t('meta_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :aria-label="t('header_upload')"
             >
               <span class="hidden md:inline">{{ t('header_upload') }}</span>
@@ -38,7 +38,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :loading="status === 'pending' || integrationStore.syncingData"
               :aria-label="t('header_refresh')"
               @click="
@@ -56,7 +56,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
@@ -96,13 +96,13 @@
 
         <!-- Secondary Controls -->
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-gray-50/30 dark:bg-gray-900/30"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-muted/30"
         >
-          <div class="flex items-center gap-4 flex-wrap">
+          <div class="flex min-w-0 items-center gap-4 flex-wrap">
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"
-              class="hidden md:flex items-center gap-4 text-[9px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400 shrink-0"
+              class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
             >
               <div class="flex items-center gap-1.5">
                 <div class="w-2 h-2 rounded-full bg-green-500" />
@@ -120,9 +120,7 @@
                 <div class="w-2 h-2 rounded-full bg-red-500" />
                 <span>{{ tl('missed') }}</span>
               </div>
-              <div
-                class="flex items-center gap-1.5 border-l border-gray-300 dark:border-gray-700 pl-4 ml-1"
-              >
+              <div class="flex items-center gap-1.5 border-l border-accented pl-4 ml-1">
                 <div class="w-2 h-2 rounded-full bg-yellow-500" />
                 <span>{{ tl('goal') }}</span>
               </div>
@@ -136,12 +134,21 @@
               </div>
               <div
                 v-if="nutritionEnabled"
-                class="flex items-center gap-3 border-l border-gray-300 dark:border-gray-700 pl-4 ml-1"
+                class="flex items-center gap-3 border-l border-accented pl-4 ml-1"
               >
                 <div class="flex items-center gap-1">
-                  <div class="w-1.5 h-1.5 rounded-full bg-blue-500" title="State 1: Eco" />
-                  <div class="w-1.5 h-1.5 rounded-full bg-orange-500" title="State 2: Steady" />
-                  <div class="w-1.5 h-1.5 rounded-full bg-red-500" title="State 3: Performance" />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-blue-500"
+                    :title="t('page_fuel_state_eco')"
+                  />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                    :title="t('page_fuel_state_steady')"
+                  />
+                  <div
+                    class="w-1.5 h-1.5 rounded-full bg-red-500"
+                    :title="t('page_fuel_state_performance')"
+                  />
                 </div>
                 <span>{{ tl('fuel_states') }}</span>
               </div>
@@ -149,7 +156,9 @@
           </div>
 
           <!-- List View Controls -->
-          <div class="flex items-center gap-3 justify-between md:justify-end overflow-x-auto">
+          <div
+            class="flex flex-wrap items-center gap-2 justify-between sm:gap-3 md:justify-end lg:shrink-0"
+          >
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
@@ -157,7 +166,7 @@
               :placeholder="t('controls_filter_placeholder')"
               size="sm"
               class="w-48"
-              :ui="{ base: 'font-bold uppercase tracking-widest text-[10px]' }"
+              :ui="{ base: 'font-semibold text-xs' }"
             />
 
             <UDropdownMenu
@@ -172,8 +181,8 @@
                 variant="outline"
                 trailing-icon="i-heroicons-chevron-down"
                 size="sm"
-                class="font-black uppercase tracking-widest text-[10px]"
-                aria-label="Toggle columns"
+                class="font-semibold text-xs"
+                :aria-label="t('page_toggle_columns')"
                 :disabled="columnMenuItems.length === 0"
               />
             </UDropdownMenu>
@@ -184,7 +193,7 @@
               :color="isWorkoutDrawerVisible ? 'primary' : 'neutral'"
               variant="ghost"
               size="sm"
-              class="size-11 min-h-11 min-w-11"
+              class="h-11 min-h-11 min-w-11 shrink-0 justify-center"
               :aria-label="t('controls_workout_library')"
               @click="
                 () => {
@@ -192,7 +201,7 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Library</span>
+              <span class="hidden sm:inline">{{ t('page_library') }}</span>
             </UButton>
 
             <UButton
@@ -212,7 +221,7 @@
 
             <!-- View Switcher -->
             <div
-              class="flex items-center bg-gray-100 dark:bg-gray-800 rounded-xl p-1 shadow-inner border border-gray-200/50 dark:border-gray-700/50"
+              class="flex items-center bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
             >
               <UButton
                 icon="i-heroicons-calendar"
@@ -244,7 +253,7 @@
 
             <!-- Month Navigation -->
             <div
-              class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1 shadow-inner border border-gray-200/50 dark:border-gray-700/50"
+              class="flex items-center gap-1 bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
             >
               <UButton
                 v-if="!isCurrentMonth"
@@ -252,7 +261,7 @@
                 size="sm"
                 variant="ghost"
                 color="neutral"
-                class="font-black uppercase tracking-widest text-[10px] hidden sm:flex"
+                class="font-semibold text-xs hidden sm:flex"
                 @click="
                   () => {
                     void goToToday()
@@ -272,7 +281,7 @@
                 "
               />
               <span
-                class="px-3 text-[10px] font-black uppercase tracking-widest min-w-[80px] sm:min-w-[120px] text-center"
+                class="px-3 text-xs font-semibold min-w-[80px] sm:min-w-[120px] text-center whitespace-nowrap"
               >
                 {{ currentMonthLabel }}
               </span>
@@ -310,30 +319,26 @@
               <!-- Loading Overlay -->
               <div
                 v-if="status === 'pending'"
-                class="absolute inset-0 z-50 flex items-center justify-center bg-white/50 dark:bg-gray-900/50 backdrop-blur-[1px]"
+                class="absolute inset-0 z-50 flex items-center justify-center bg-default/50 backdrop-blur-[1px]"
               >
                 <div class="flex flex-col items-center gap-2">
                   <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
-                  <span class="text-xs font-bold uppercase tracking-widest text-gray-500"
-                    >{{ t('header_refresh') }}...</span
-                  >
+                  <span class="text-xs font-medium text-muted">{{ t('header_refresh') }}...</span>
                 </div>
               </div>
 
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-gray-200 dark:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden min-w-[1000px]"
+                class="hidden lg:grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
               >
                 <!-- Header Row -->
-                <div
-                  class="bg-gray-50 dark:bg-gray-800 p-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700"
-                >
+                <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
                   {{ t('controls_week') }}
                 </div>
                 <div
                   v-for="day in weekDays"
                   :key="day"
-                  class="bg-gray-50 dark:bg-gray-800 p-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 text-center"
+                  class="bg-muted p-2 text-xs font-medium capitalize text-muted border-b border-default text-center"
                 >
                   {{ day }}
                 </div>
@@ -345,7 +350,7 @@
                 >
                   <!-- Week Summary Cell -->
                   <div
-                    class="bg-gray-50 dark:bg-gray-800/50 p-2 flex flex-col justify-between border-r border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                    class="bg-muted/50 p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-elevated transition-colors"
                     @click="
                       () => {
                         void openWeekZoneDetail(week)
@@ -353,79 +358,76 @@
                     "
                   >
                     <div
-                      class="text-xs font-bold"
+                      class="text-xs font-semibold"
                       :class="
                         week[0] && isCurrentWeek(week[0].date)
                           ? 'text-green-600 dark:text-green-400'
-                          : 'text-gray-400'
+                          : 'text-muted'
                       "
                     >
                       W{{ week[0] ? getWeekNumber(week[0].date) : '' }}
                     </div>
-                    <div class="mt-2 text-[10px] space-y-0.5">
+                    <div class="mt-2 text-2xs space-y-0.5">
                       <!-- Header -->
                       <div
-                        class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 font-bold text-gray-400 text-right mb-1"
+                        class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
                       >
                         <span />
-                        <span>Plan</span>
-                        <span>Act</span>
+                        <span>{{ t('page_summary_plan') }}</span>
+                        <span>{{ t('page_summary_actual') }}</span>
                       </div>
 
                       <!-- Time -->
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
-                        <span class="text-gray-500">Time:</span>
-                        <span class="font-bold text-gray-400 text-right">{{
+                        <span class="text-muted">{{ t('page_summary_time') }}</span>
+                        <span class="font-semibold text-muted text-right">{{
                           formatDuration(summary.duration + summary.plannedDuration)
                         }}</span>
-                        <span class="font-bold text-right">{{
+                        <span class="font-semibold text-right">{{
                           formatDuration(summary.duration)
                         }}</span>
                       </div>
 
                       <!-- Distance -->
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
-                        <span class="text-gray-500">Dist:</span>
-                        <span class="font-bold text-gray-400 text-right">{{
-                          formatDistance(summary.distance + summary.plannedDistance)
+                        <span class="text-muted">{{ t('page_summary_distance') }}</span>
+                        <span class="font-semibold text-muted text-right">{{
+                          formatWeekDistance(summary.distance + summary.plannedDistance)
                         }}</span>
-                        <span class="font-bold text-right">{{
-                          formatDistance(summary.distance)
+                        <span class="font-semibold text-right">{{
+                          formatWeekDistance(summary.distance)
                         }}</span>
                       </div>
 
                       <!-- TSS -->
                       <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
-                        <span class="text-gray-500">TSS:</span>
-                        <span class="font-bold text-gray-400 text-right">{{
+                        <span class="text-muted">TSS:</span>
+                        <span class="font-semibold text-muted text-right">{{
                           Math.round(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-bold text-green-600 dark:text-green-400 text-right">{{
+                        <span class="font-semibold text-green-600 dark:text-green-400 text-right">{{
                           Math.round(summary.tss)
                         }}</span>
                       </div>
 
                       <!-- Training Stress Trends -->
-                      <div
-                        v-if="summary.ctl !== null"
-                        class="pt-1 mt-1 border-t border-gray-200 dark:border-gray-700"
-                      >
-                        <div class="flex items-center justify-between text-[10px]">
-                          <span class="text-gray-500">Fitness:</span>
-                          <span class="font-bold text-blue-600">{{
+                      <div v-if="summary.ctl !== null" class="pt-1 mt-1 border-t border-default">
+                        <div class="flex items-center justify-between text-2xs">
+                          <span class="text-muted">{{ t('page_summary_fitness') }}</span>
+                          <span class="font-semibold text-blue-600">{{
                             Math.round(summary.ctl!)
                           }}</span>
                         </div>
-                        <div class="flex items-center justify-between text-[10px]">
-                          <span class="text-gray-500">Form:</span>
+                        <div class="flex items-center justify-between text-2xs">
+                          <span class="text-muted">{{ t('page_summary_form') }}</span>
                           <UTooltip :text="getFormStatusTooltip(summary.tsb)">
-                            <span class="font-bold" :class="getTSBColor(summary.tsb!)">
+                            <span class="font-semibold" :class="getTSBColor(summary.tsb!)">
                               {{ Math.round(summary.tsb!) }}
                             </span>
                           </UTooltip>
                         </div>
                         <div
-                          class="text-[8px] text-center mt-0.5 font-medium uppercase tracking-tighter"
+                          class="text-2xs text-center mt-0.5 font-medium capitalize"
                           :class="getTSBColor(summary.tsb!)"
                         >
                           {{ getFormStatusText(summary.tsb) }}
@@ -460,7 +462,7 @@
                   <!-- Metabolic Horizon Wave -->
                   <div
                     v-if="calendarSettings.showMetabolicWave"
-                    class="col-span-8 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700"
+                    class="col-span-8 bg-muted border-t border-default"
                   >
                     <CalendarMetabolicWave
                       :week="week"
@@ -486,26 +488,28 @@
                   class="space-y-2"
                 >
                   <div
-                    class="flex items-center justify-between bg-gray-100 dark:bg-gray-800 p-2 rounded-lg sticky top-0 z-10"
+                    class="flex items-center justify-between bg-elevated p-2 rounded-lg sticky top-0 z-10"
                   >
                     <span
-                      class="text-xs font-bold uppercase"
+                      class="text-xs font-semibold"
                       :class="
                         week[0] && isCurrentWeek(week[0].date)
                           ? 'text-green-600 dark:text-green-400'
                           : ''
                       "
                     >
-                      Week {{ week[0] ? getWeekNumber(week[0].date) : '' }}</span
+                      {{
+                        t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
+                      }}</span
                     >
-                    <div class="flex items-center gap-3 text-[10px]">
+                    <div class="flex items-center gap-3 text-2xs">
                       <span>{{
                         formatDuration(
                           getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
                         )
                       }}</span>
-                      <span>{{ formatDistance(getWeekSummary(week).distance) }}</span>
-                      <span class="text-green-600 font-bold"
+                      <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
+                      <span class="text-green-600 font-semibold"
                         >{{
                           Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
@@ -532,15 +536,13 @@
                       }"
                     >
                       <div class="w-12 text-center shrink-0 pt-1">
-                        <div class="text-[10px] uppercase text-gray-500">
-                          {{ formatDateUTC(day.date, 'EEE') }}
+                        <div class="text-xs text-muted">
+                          {{ formatLocalizedDate(day.date, { weekday: 'short', timeZone: 'UTC' }) }}
                         </div>
                         <div
-                          class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-bold mt-0.5"
+                          class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                           :class="[
-                            isTodayDate(day.date)
-                              ? 'bg-primary-500 text-white'
-                              : 'text-gray-700 dark:text-gray-300',
+                            isTodayDate(day.date) ? 'bg-primary-500 text-white' : 'text-default',
                             day.isOtherMonth ? 'opacity-30' : ''
                           ]"
                         >
@@ -556,7 +558,7 @@
                         >
                           <div
                             v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
-                            class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-[10px] font-bold text-blue-600 dark:text-blue-400 cursor-pointer"
+                            class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer"
                             @click="
                               () => {
                                 void openWellnessModal(day.date)
@@ -571,7 +573,7 @@
                               nutritionEnabled &&
                               day.activities.find((a) => a.nutrition)?.nutrition?.calories
                             "
-                            class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-[10px] font-bold text-amber-600 dark:text-amber-400 cursor-pointer"
+                            class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-2xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
                             @click="
                               () => {
                                 void openNutrition(day.date)
@@ -593,7 +595,7 @@
                             (a) => a.id && a.type !== 'wellness'
                           )"
                           :key="activity.id"
-                          class="p-2 rounded-lg border dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm flex items-center justify-between gap-3"
+                          class="py-1 pl-2 pr-1 min-h-14 rounded-lg border dark:border-gray-800 bg-default shadow-sm flex items-center justify-between gap-2"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
                           }"
@@ -610,16 +612,14 @@
                               :class="{
                                 'text-green-500': activity.source === 'completed',
                                 'text-amber-500': activity.source === 'planned',
-                                'text-gray-400': activity.source === 'note'
+                                'text-dimmed': activity.source === 'note'
                               }"
                             />
                             <div class="min-w-0 flex-1">
-                              <div class="text-xs font-bold truncate">{{ activity.title }}</div>
+                              <div class="text-xs font-semibold truncate">{{ activity.title }}</div>
 
                               <div class="mt-1 space-y-2">
-                                <div
-                                  class="text-[10px] text-gray-500 flex flex-wrap items-center gap-1"
-                                >
+                                <div class="text-2xs text-muted flex flex-wrap items-center gap-1">
                                   <template
                                     v-for="(item, i) in [
                                       activity.tss || activity.plannedTss
@@ -649,52 +649,49 @@
                                     <span v-if="item" :class="item.class">{{ item.label }}</span>
                                   </template>
                                 </div>
-
-                                <div class="flex items-center justify-end gap-2">
-                                  <UButton
-                                    v-if="activity.id"
-                                    :icon="
-                                      isWorkoutInComparison(activity.id)
-                                        ? 'i-lucide-check'
-                                        : 'i-lucide-git-compare-arrows'
-                                    "
-                                    color="neutral"
-                                    :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
-                                    size="sm"
-                                    class="size-11 min-h-11 min-w-11"
-                                    :aria-label="
-                                      isWorkoutInComparison(activity.id)
-                                        ? t('controls_remove_comparison')
-                                        : t('controls_add_comparison')
-                                    "
-                                    @click.stop="toggleWorkoutComparison(activity)"
-                                  />
-                                  <MiniWorkoutChart
-                                    v-if="hasActivityChartPreview(activity)"
-                                    :workout="activity"
-                                    :sport-settings="getActivityZones(activity)"
-                                    :preference="getActivityChartPreference(activity)"
-                                    class="hidden sm:block w-12 h-8 opacity-75"
-                                  />
-                                  <UButton
-                                    v-if="isMobileDraggableActivity(activity)"
-                                    icon="i-heroicons-bars-3"
-                                    color="neutral"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="size-11 min-h-11 min-w-11 touch-none"
-                                    :aria-label="t('controls_drag_reschedule')"
-                                    @click.stop.prevent
-                                    @touchstart.stop.prevent="
-                                      onMobileActivityDragStart($event, activity)
-                                    "
-                                    @touchmove.stop.prevent="onMobileActivityDragMove($event)"
-                                    @touchend.stop.prevent="onMobileActivityDragEnd"
-                                    @touchcancel.stop.prevent="onMobileActivityDragCancel"
-                                  />
-                                </div>
                               </div>
                             </div>
+                          </div>
+                          <div class="flex shrink-0 items-center">
+                            <UButton
+                              v-if="canCompare(activity)"
+                              :icon="
+                                isWorkoutInComparison(activity.id)
+                                  ? 'i-lucide-check'
+                                  : 'i-lucide-git-compare-arrows'
+                              "
+                              color="neutral"
+                              :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
+                              size="sm"
+                              class="size-11 min-h-11 min-w-11"
+                              :aria-label="
+                                isWorkoutInComparison(activity.id)
+                                  ? t('controls_remove_comparison')
+                                  : t('controls_add_comparison')
+                              "
+                              @click.stop="toggleWorkoutComparison(activity)"
+                            />
+                            <MiniWorkoutChart
+                              v-if="hasActivityChartPreview(activity)"
+                              :workout="activity"
+                              :sport-settings="getActivityZones(activity)"
+                              :preference="getActivityChartPreference(activity)"
+                              class="hidden sm:block w-12 h-8 opacity-75"
+                            />
+                            <UButton
+                              v-if="isMobileDraggableActivity(activity)"
+                              icon="i-heroicons-bars-3"
+                              color="neutral"
+                              variant="ghost"
+                              size="sm"
+                              class="size-11 min-h-11 min-w-11 touch-none"
+                              :aria-label="t('controls_drag_reschedule')"
+                              @click.stop.prevent
+                              @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
+                              @touchmove.stop.prevent="onMobileActivityDragMove($event)"
+                              @touchend.stop.prevent="onMobileActivityDragEnd"
+                              @touchcancel.stop.prevent="onMobileActivityDragCancel"
+                            />
                           </div>
                         </div>
 
@@ -703,9 +700,9 @@
                             mobileDraggingActivity &&
                             day.activities.filter((a) => a.id && a.type !== 'wellness').length === 0
                           "
-                          class="p-2 rounded-lg border border-dashed border-primary-300/70 text-[11px] text-primary-600 dark:text-primary-400"
+                          class="p-2 rounded-lg border border-dashed border-primary-300/70 text-2xs text-primary-600 dark:text-primary-400"
                         >
-                          Drop workout here
+                          {{ t('page_drop_workout') }}
                         </div>
                       </div>
                     </div>
@@ -717,7 +714,7 @@
             <!-- List View -->
             <div
               v-else
-              class="bg-[oklch(14%_0.018_155)] rounded-xl border border-white/8 shadow overflow-x-auto h-full flex flex-col"
+              class="bg-white dark:bg-[oklch(14%_0.018_155)] rounded-xl border border-default shadow overflow-x-auto h-full flex flex-col"
             >
               <UTable
                 ref="table"
@@ -726,13 +723,13 @@
                 :columns="availableColumns"
                 :loading="status === 'pending'"
                 class="flex-1 w-full"
-                empty="No activities found for this month"
+                :empty="t('page_empty_month')"
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
-                  th: 'text-left text-xs font-bold uppercase tracking-widest text-gray-400 sticky top-0 bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-white/8',
-                  td: 'text-sm text-gray-100 cursor-pointer px-4 py-3',
-                  tbody: 'divide-y divide-white/8'
+                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-gray-50 dark:bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-default',
+                  td: 'text-sm text-highlighted cursor-pointer px-4 py-3',
+                  tbody: 'divide-y divide-default'
                 }"
                 @select="(_, row) => openActivity(row.original)"
               >
@@ -760,7 +757,7 @@
                       :preference="getActivityChartPreference(row.original)"
                     />
                   </div>
-                  <span v-else class="text-gray-400 text-xs">-</span>
+                  <span v-else class="text-muted text-xs">-</span>
                 </template>
 
                 <template #title-cell="{ row }">
@@ -769,7 +766,8 @@
                       {{ row.original.title }}
                     </div>
                     <UButton
-                      v-if="row.original.id"
+                      v-if="canCompare(row.original)"
+                      :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                       :icon="
                         isWorkoutInComparison(row.original.id)
                           ? 'i-lucide-check'
@@ -791,7 +789,7 @@
                       )
                     }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #distance-cell="{ row }">
@@ -801,7 +799,7 @@
                   >
                     {{ formatDistance(row.original.distance || row.original.plannedDistance || 0) }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #averageHr-cell="{ row }">
@@ -812,123 +810,123 @@
                     <UIcon name="i-heroicons-heart" class="w-3.5 h-3.5" />
                     <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #intensity-cell="{ row }">
                   <span v-if="row.original.intensity != null">
                     {{ (row.original.intensity * 100).toFixed(0) }}%
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #tss-cell="{ row }">
                   <span v-if="row.original.tss || row.original.plannedTss">
                     {{ Math.round(row.original.tss || row.original.plannedTss || 0) }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #rpe-cell="{ row }">
                   <span v-if="row.original.rpe"> {{ row.original.rpe }}/10 </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #trainingLoad-cell="{ row }">
                   <span v-if="row.original.trainingLoad">
                     {{ Math.round(row.original.trainingLoad) }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #trimp-cell="{ row }">
                   <span v-if="row.original.trimp">
                     {{ Math.round(row.original.trimp) }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #sessionRpe-cell="{ row }">
                   <span v-if="row.original.sessionRpe">
                     {{ row.original.sessionRpe }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #feel-cell="{ row }">
                   <span v-if="row.original.feel"> {{ row.original.feel }}/5 </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
                 <template #averageWatts-cell="{ row }">
                   <span v-if="row.original.averageWatts" class="font-medium">
                     {{ Math.round(row.original.averageWatts) }}W
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #normalizedPower-cell="{ row }">
                   <span v-if="row.original.normalizedPower" class="font-medium">
                     {{ Math.round(row.original.normalizedPower) }}W
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #weightedAvgWatts-cell="{ row }">
                   <span v-if="row.original.weightedAvgWatts" class="font-medium">
                     {{ Math.round(row.original.weightedAvgWatts) }}W
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #kilojoules-cell="{ row }">
                   <span v-if="row.original.kilojoules">
                     {{ Math.round(row.original.kilojoules) }} kJ
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #calories-cell="{ row }">
                   <span v-if="row.original.calories">
                     {{ Math.round(row.original.calories) }} kcal
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #elapsedTime-cell="{ row }">
                   <span v-if="row.original.elapsedTime">
                     {{ formatDurationCompact(row.original.elapsedTime) }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #deviceName-cell="{ row }">
                   <span v-if="row.original.deviceName" class="text-xs">
                     {{ row.original.deviceName }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #commute-cell="{ row }">
                   <UBadge v-if="row.original.commute" color="info" variant="subtle" size="xs">
-                    Commute
+                    {{ t('page_commute') }}
                   </UBadge>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #isPrivate-cell="{ row }">
                   <UIcon
                     v-if="row.original.isPrivate"
                     name="i-heroicons-lock-closed"
-                    class="text-gray-500"
+                    class="text-muted"
                   />
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #gearId-cell="{ row }">
                   <span v-if="row.original.gearId" class="text-xs">
                     {{ row.original.gearId }}
                   </span>
-                  <span v-else class="text-gray-400">-</span>
+                  <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #source-cell="{ row }">
@@ -937,7 +935,11 @@
                     variant="subtle"
                     size="xs"
                   >
-                    {{ row.original.source === 'completed' ? 'Completed' : 'Planned' }}
+                    {{
+                      row.original.source === 'completed'
+                        ? t('page_source_completed')
+                        : t('page_source_planned')
+                    }}
                   </UBadge>
                 </template>
 
@@ -1007,19 +1009,16 @@
 
   <UModal
     v-model:open="showMergeModal"
-    title="Merge Workouts?"
-    description="This action cannot be undone."
+    :title="t('page_merge_title')"
+    :description="t('page_merge_description')"
     :prevent-close="isMerging"
   >
     <template #body>
-      <p class="text-gray-700 dark:text-gray-300">
-        Do you want to merge <strong>{{ mergeSource?.title }}</strong> into
-        <strong>{{ mergeTarget?.title }}</strong
-        >?
+      <p class="text-default">
+        {{ t('page_merge_confirm', { source: mergeSource?.title, target: mergeTarget?.title }) }}
       </p>
-      <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-        The dragged workout will be marked as a duplicate, and the target workout will be kept as
-        the primary version.
+      <p class="mt-2 text-sm text-muted">
+        {{ t('page_merge_note') }}
       </p>
     </template>
 
@@ -1034,7 +1033,7 @@
               showMergeModal = false
             }
           "
-          >Cancel</UButton
+          >{{ t('page_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -1044,7 +1043,7 @@
               void confirmMerge()
             }
           "
-          >Merge</UButton
+          >{{ t('page_merge_submit') }}</UButton
         >
       </div>
     </template>
@@ -1052,15 +1051,15 @@
 
   <UModal
     v-model:open="showLinkModal"
-    title="Link Workouts?"
-    description="This will mark the planned workout as completed by this activity."
+    :title="t('page_link_title')"
+    :description="t('page_link_description')"
     :prevent-close="isLinking"
   >
     <template #body>
-      <p class="text-gray-700 dark:text-gray-300">
-        Do you want to link the planned workout <strong>{{ linkPlanned?.title }}</strong> to the
-        completed activity <strong>{{ linkCompleted?.title }}</strong
-        >?
+      <p class="text-default">
+        {{
+          t('page_link_confirm', { planned: linkPlanned?.title, completed: linkCompleted?.title })
+        }}
       </p>
     </template>
 
@@ -1075,7 +1074,7 @@
               showLinkModal = false
             }
           "
-          >Cancel</UButton
+          >{{ t('page_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -1085,7 +1084,7 @@
               void confirmLink()
             }
           "
-          >Link</UButton
+          >{{ t('page_link_submit') }}</UButton
         >
       </div>
     </template>
@@ -1094,8 +1093,8 @@
   <UModal
     v-if="showMatcherModal"
     v-model:open="showMatcherModal"
-    title="Link Workouts"
-    description="Manually match completed activities with planned workouts."
+    :title="t('page_matcher_title')"
+    :description="t('page_matcher_description')"
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
@@ -1135,14 +1134,14 @@
 
   <UModal
     v-model:open="showTemplateCalendarPicker"
-    title="Schedule Workout"
-    description="Choose the day you want to place this library item on your calendar."
+    :title="t('page_schedule_title')"
+    :description="t('page_schedule_description')"
   >
     <template #body>
       <div class="space-y-4 p-4">
         <div v-if="calendarPickerTemplate" class="rounded-xl border border-default/80 px-3 py-2.5">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-            Library Item
+          <div class="text-xs font-medium text-muted">
+            {{ t('page_library_item') }}
           </div>
           <div class="mt-1 text-sm font-semibold text-highlighted">
             {{ calendarPickerTemplate.title }}
@@ -1166,7 +1165,7 @@
             }
           "
         >
-          Cancel
+          {{ t('page_cancel') }}
         </UButton>
         <UButton
           color="primary"
@@ -1177,7 +1176,7 @@
             }
           "
         >
-          Add to day
+          {{ t('page_add_to_day') }}
         </UButton>
       </div>
     </template>
@@ -1218,6 +1217,7 @@
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     middleware: 'auth',
@@ -1261,6 +1261,11 @@
 
   function isWorkoutInComparison(workoutId: string) {
     return comparisonStore.isSelected(workoutId)
+  }
+
+  // Notes, personal bests and planned sessions have no recorded data to compare.
+  function canCompare(activity: any) {
+    return Boolean(activity?.id) && activity.source === 'completed'
   }
 
   function toggleWorkoutComparison(activity: any) {
@@ -1479,6 +1484,8 @@
   })
 
   // Metabolic Wave Fetch (Consolidated to fix N+1)
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: metabolicWaveResponse,
     status: metabolicWaveStatus,
@@ -1487,7 +1494,7 @@
     'metabolic-wave',
     async () => {
       if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
-      return ($fetch as any)('/api/nutrition/metabolic-wave', {
+      return requestFetch('/api/nutrition/metabolic-wave', {
         query: calendarRange.value
       })
     },
@@ -1782,7 +1789,9 @@
     return map
   })
 
-  const currentMonthLabel = computed(() => formatDateUTC(currentDate.value, 'MMMM yyyy'))
+  const currentMonthLabel = computed(() =>
+    formatLocalizedDate(currentDate.value, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  )
 
   const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
@@ -1888,28 +1897,35 @@
 
   function getFormStatusText(tsb: number | null): string {
     if (tsb === null) return ''
-    if (tsb > 25) return 'No Fitness'
-    if (tsb > 5) return 'Peak Form'
-    if (tsb > -10) return 'Maintenance'
-    if (tsb > -25) return 'Building'
-    if (tsb > -40) return 'Caution'
-    return 'Overreaching'
+    if (tsb > 25) return t.value('page_form_no_fitness')
+    if (tsb > 5) return t.value('page_form_peak')
+    if (tsb > -10) return t.value('page_form_maintenance')
+    if (tsb > -25) return t.value('page_form_building')
+    if (tsb > -40) return t.value('page_form_caution')
+    return t.value('page_form_overreaching')
   }
 
   function getFormStatusTooltip(tsb: number | null): string {
     if (tsb === null) return ''
-    if (tsb > 25) return 'Resting too long - fitness declining'
-    if (tsb > 5) return 'Fresh and ready to race - peak performance zone'
-    if (tsb > -10) return 'Neutral zone - maintaining fitness'
-    if (tsb > -25) return 'Optimal training zone - building fitness'
-    if (tsb > -40) return 'High fatigue - injury risk increasing'
-    return 'Severe fatigue - rest needed immediately'
+    if (tsb > 25) return t.value('page_form_no_fitness_tooltip')
+    if (tsb > 5) return t.value('page_form_peak_tooltip')
+    if (tsb > -10) return t.value('page_form_maintenance_tooltip')
+    if (tsb > -25) return t.value('page_form_building_tooltip')
+    if (tsb > -40) return t.value('page_form_caution_tooltip')
+    return t.value('page_form_overreaching_tooltip')
   }
 
   function formatDuration(seconds: number): string {
     if (!seconds) return '0.0h'
     const hours = seconds / 3600
     return `${hours.toFixed(1)}h`
+  }
+
+  // The week column is narrow: "109 km", not "108.78 km". Short weeks keep a decimal: "2.5 km".
+  function formatWeekDistance(meters: number): string {
+    const [value, unit] = formatDistance(meters).split(' ')
+    const distance = Number(value)
+    return `${distance < 10 ? Number(distance.toFixed(1)) : Math.round(distance)} ${unit}`
   }
 
   function formatDistance(meters: number): string {
@@ -2006,8 +2022,8 @@
     } catch (error) {
       console.error('Error fetching calendar note:', error)
       toast.add({
-        title: 'Failed to load calendar note',
-        description: 'Please try again.',
+        title: t.value('page_toast_note_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2023,8 +2039,8 @@
     } catch (error) {
       console.error('Error fetching planned workout:', error)
       toast.add({
-        title: 'Failed to load planned workout',
-        description: 'Please try again.',
+        title: t.value('page_toast_planned_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2038,8 +2054,8 @@
     } catch (error) {
       console.error('Error fetching workout:', error)
       toast.add({
-        title: 'Failed to load workout',
-        description: 'Please try again.',
+        title: t.value('page_toast_workout_failed'),
+        description: t.value('page_toast_try_again'),
         color: 'error'
       })
     }
@@ -2124,16 +2140,16 @@
 
       const toast = useToast()
       toast.add({
-        title: 'Workouts linked',
-        description: 'The workout has been successfully linked to the planned activity.',
+        title: t.value('page_toast_linked_title'),
+        description: t.value('page_toast_linked_description'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Link failed:', error)
       const toast = useToast()
       toast.add({
-        title: 'Link failed',
-        description: error.data?.message || 'Could not link workouts.',
+        title: t.value('page_toast_link_failed_title'),
+        description: error.data?.message || t.value('page_toast_link_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2163,16 +2179,16 @@
 
       const toast = useToast()
       toast.add({
-        title: 'Workouts merged',
-        description: 'The workouts have been successfully merged.',
+        title: t.value('page_toast_merged_title'),
+        description: t.value('page_toast_merged_description'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Merge failed:', error)
       const toast = useToast()
       toast.add({
-        title: 'Merge failed',
-        description: error.data?.message || 'Could not merge workouts.',
+        title: t.value('page_toast_merge_failed_title'),
+        description: error.data?.message || t.value('page_toast_merge_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2201,15 +2217,15 @@
       await refresh()
 
       toast.add({
-        title: 'Workout Rescheduled',
-        description: `Workout moved to ${formatDateUTC(date, 'MMM do')}.`,
+        title: t.value('page_toast_rescheduled_title'),
+        description: t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Reschedule failed:', error)
       toast.add({
-        title: 'Reschedule Failed',
-        description: error.data?.message || 'Could not move workout.',
+        title: t.value('page_toast_reschedule_failed_title'),
+        description: error.data?.message || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
     }
@@ -2253,18 +2269,18 @@
       }
 
       toast.add({
-        title: 'Saved to Library',
+        title: t.value('page_toast_saved_title'),
         description:
           activity.source === 'planned'
-            ? 'Planned workout captured as a reusable blueprint.'
-            : 'Workout captured in your library.',
+            ? t.value('page_toast_saved_planned')
+            : t.value('page_toast_saved_workout'),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Save to library failed:', error)
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Failed to save to library',
+        title: t.value('page_toast_save_failed_title'),
+        description: error.data?.message || t.value('page_toast_save_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2298,7 +2314,8 @@
           durationSec: template.durationSec,
           tss: template.tss,
           workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout
+          structuredWorkout: template.structuredWorkout,
+          libraryTemplateId: template.id
         }
       })
 
@@ -2317,15 +2334,18 @@
       }
 
       toast.add({
-        title: 'Workout Scheduled',
-        description: `"${template.title}" added to ${formatDateUTC(date, 'MMM do')}.`,
+        title: t.value('page_toast_scheduled_title'),
+        description: t.value('page_toast_scheduled_description', {
+          title: template.title,
+          date: formatDayMonth(date)
+        }),
         color: 'success'
       })
     } catch (error: any) {
       console.error('Schedule template failed:', error)
       toast.add({
-        title: 'Scheduling Failed',
-        description: error.data?.message || 'Could not schedule workout from library.',
+        title: t.value('page_toast_schedule_failed_title'),
+        description: error.data?.message || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
     }
@@ -2407,8 +2427,13 @@
       targets.push({
         label:
           index === 0
-            ? `Add to ${formatDateUTC(nextDate, 'MMM d')}`
-            : formatDateUTC(nextDate, 'EEE, MMM d'),
+            ? t.value('page_add_to_date', { date: formatDayMonth(nextDate) })
+            : formatLocalizedDate(nextDate, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                timeZone: 'UTC'
+              }),
         date: dateKey
       })
     }
@@ -2421,7 +2446,7 @@
       const plannedDay = formatDateUTC(plannedDate, 'yyyy-MM-dd')
       if (!seenDates.has(plannedDay)) {
         targets.unshift({
-          label: `Add to workout day (${formatDateUTC(plannedDate, 'MMM d')})`,
+          label: t.value('page_add_to_workout_day', { date: formatDayMonth(plannedDate) }),
           date: plannedDay
         })
       }
@@ -2630,14 +2655,34 @@
     return result
   })
 
+  function formatDayMonth(date: string | Date) {
+    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  }
+
+  function formatListDay(date: string | Date) {
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
+
   function formatDateForList(dateStr: string) {
-    return formatDateTime(dateStr, 'MMM dd, yyyy h:mm a')
+    return formatLocalizedDate(dateStr, {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (activity.source === 'goal') return formatDateUTC(activity.date, 'MMM dd, yyyy')
+    if (activity.source === 'goal') return formatListDay(activity.date)
     if (activity.source === 'planned') {
-      const dateLabel = formatDateUTC(activity.date, 'MMM dd, yyyy')
+      const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
       return timeLabel ? `${dateLabel} ${timeLabel}` : dateLabel
     }

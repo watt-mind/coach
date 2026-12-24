@@ -1,15 +1,15 @@
 {
   "badge": "透明智能",
-  "badge_link": "欣赏建筑",
+  "badge_link": "查看系统架构",
   "card_fitness": "体能评分",
   "card_insight": "每日洞察",
-  "card_live": "居住",
+  "card_live": "实时",
   "card_recovery": "恢复",
-  "cta_primary": "免费领取您的数字孪生模型",
-  "cta_secondary": "看看它是如何运作的。",
-  "description": "这款人工智能耐力教练每天都会根据你的训练、恢复和营养需求进行调整。我们会将你的训练和营养记录转化为清晰的运动表现决策。",
-  "headline_1": "释放你的真正潜能。",
-  "headline_2": "停止猜测，开始赢得胜利。",
-  "hero_title": "更科学地训练",
-  "tagline": "按功率训练，按生理需求供能。"
+  "cta_primary": "免费领取你的数字孪生",
+  "cta_secondary": "了解工作原理",
+  "description": "这位 AI 耐力教练每天调整你的训练、恢复和补给。免费开始——含 14 天全功能试用。",
+  "headline_1": "按瓦数训练，按身体补给。",
+  "preview_aria": "产品预览：展示实时教练洞察、体能和恢复状况",
+  "preview_insight": "恢复偏低（34%），正在将间歇调整为 2 区……",
+  "preview_recovery_low": "偏低"
 }

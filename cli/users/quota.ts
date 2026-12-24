@@ -58,7 +58,7 @@ const quotaCommand = new Command('quota')
       }
 
       console.log(chalk.bold('\nQuota Status:'))
-      const quotas = await getQuotaSummaryForUser(prisma, user)
+      const quotas = (await getQuotaSummaryForUser(prisma, user)).filter((q) => q !== null)
 
       if (quotas.length === 0) {
         console.log(chalk.yellow('No active quotas found for this user.'))

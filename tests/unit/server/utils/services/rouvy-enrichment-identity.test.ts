@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ingestRouvyFitFile } from '../../../../../server/utils/services/rouvyService'
+import { ingestRouvyTask } from '../../../../../trigger/ingest-rouvy'
+
+const { rows, streams, prismaMock } = vi.hoisted(() => {
+  const rows: any[] = []
+  const matches = (row: any, where: any) =>
+    Object.entries(where).every(([key, expected]: [string, any]) => {
+      if (typeof expected === 'string') return row[key] === expected
+      if (key !== 'externalId') return true
+      return row[key].startsWith(expected.startsWith) && row[key].endsWith(expected.endsWith)
+    })
+  return {
+    rows,
+    streams: new Map<string, unknown>(),
+    prismaMock: {
+      integration: { findUnique: vi.fn(async () => ({ id: 'integration-1' })) },
+      fitFile: { upsert: vi.fn() },
+      workout: {
+        findFirst: vi.fn(async ({ where }: any) =>
+          // The high-priority-source guard filters on a list of sources.
+          typeof where.source === 'string'
+            ? (rows.find((row) => matches(row, where)) ?? null)
+            : null
+        ),
+        update: vi.fn(async ({ where, data }: any) =>
+          Object.assign(
+            rows.find((row) => row.id === where.id),
+            data
+          )
+        )
+      }
+    }
+  }
+})
+
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  task: (definition: unknown) => definition,
+  queue: (definition: unknown) => definition,
+  logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}))
+vi.mock('../../../../../trigger/init', () => ({}))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: prismaMock }))
+vi.mock('../../../../../server/utils/integration-sync-status', () => ({
+  writeSyncStatus: vi.fn(async () => true),
+  integrationDisconnectedResult: vi.fn()
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn()
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    upsert: vi.fn(async (userId: string, source: string, externalId: string, data: any) => {
+      const existing = rows.find(
+        (row) => row.userId === userId && row.source === source && row.externalId === externalId
+      )
+      if (existing) return { record: Object.assign(existing, data), isNew: false }
+      const record = { ...data, id: `workout-${rows.length + 1}`, userId, source, externalId }
+      rows.push(record)
+      return { record, isNew: true }
+    }),
+    update: vi.fn(async (id: string, data: any) =>
+      Object.assign(
+        rows.find((row) => row.id === id),
+        data
+      )
+    )
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: {
+    upsert: vi.fn(async (id: string, data: unknown) => streams.set(id, data))
+  }
+}))
+vi.mock('../../../../../server/utils/rouvy', () => ({
+  fetchRouvyActivities: vi.fn(async () => [
+    { activityId: '789', startDateUTC: '2026-03-10T08:00:00Z', movingTimeSeconds: 3600 }
+  ]),
+  normalizeRouvyActivity: vi.fn((_activity: unknown, userId: string) => ({
+    userId,
+    source: 'rouvy',
+    externalId: 'rouvy_789'
+  })),
+  fetchRouvyActivityFitFile: vi.fn(async () => Buffer.from('fit'))
+}))
+vi.mock('../../../../../server/utils/fit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/fit')>()),
+  parseFitFile: vi.fn(async () => ({
+    sessions: [{ sport: 'cycling', start_time: '2026-03-10T08:00:00Z', total_timer_time: 3600 }],
+    records: []
+  })),
+  extractFitStreams: vi.fn(() => ({})),
+  extractFitExtrasMeta: vi.fn(() => ({}))
+}))
+
+const sync = () =>
+  (ingestRouvyTask as any).run({
+    userId: 'user-1',
+    startDate: '2026-03-01',
+    endDate: '2026-03-11'
+  })
+const enrich = () =>
+  ingestRouvyFitFile({ userId: 'user-1', workoutId: rows[0].id, activityId: '789' })
+
+describe('ROUVY FIT enrichment identity', () => {
+  beforeEach(() => {
+    rows.length = 0
+    streams.clear()
+  })
+
+  it('keeps one workout across sync, enrichment and resync', async () => {
+    await sync()
+    await enrich()
+    await sync()
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ source: 'rouvy', externalId: 'rouvy_789', durationSec: 3600 })
+    expect(streams.has(rows[0].id)).toBe(true)
+  })
+
+  it('matches a workout whose externalId was already overwritten', async () => {
+    rows.push({
+      id: 'workout-old',
+      userId: 'user-1',
+      source: 'rouvy',
+      externalId: 'fit_1773129600000_rouvy_789_fit'
+    })
+
+    await sync()
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0].externalId).toBe('rouvy_789')
+  })
+})

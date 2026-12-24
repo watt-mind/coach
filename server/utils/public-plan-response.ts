@@ -1,5 +1,6 @@
 import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
-import { resolveCoachPublicProfile } from './public-presence'
+import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
+import { sanitizeSharedPlanWorkout } from './share-response'
 
 function sortWeeks(weeks: any[]) {
   return [...(weeks || [])].sort((a, b) => a.weekNumber - b.weekNumber)
@@ -32,20 +33,24 @@ export function getPlanLengthWeeks(plan: any) {
 
 export function getPublicAuthorSummary(user: any) {
   const coachProfile = resolveCoachPublicProfile(user || {})
+  // Profile details and the link to the coach page are only given while visitors can open it.
+  const hasPublicPage = Boolean(user?.coachProfileEnabled) && canViewPublicPage(user)
   return {
-    slug: coachProfile.settings.slug || user.publicAuthorSlug || null,
+    slug: (hasPublicPage && (coachProfile.settings.slug || user.publicAuthorSlug)) || null,
     displayName:
       coachProfile.settings.displayName ||
       user.publicDisplayName ||
       user.name ||
-      'Coach Wattz Author',
-    bio: coachProfile.settings.bio || user.publicBio || null,
-    location: coachProfile.settings.location || user.publicLocation || null,
-    websiteUrl: coachProfile.settings.websiteUrl || user.publicWebsiteUrl || null,
+      'Coach Watts Author',
+    bio: (hasPublicPage && (coachProfile.settings.bio || user.publicBio)) || null,
+    location: (hasPublicPage && (coachProfile.settings.location || user.publicLocation)) || null,
+    websiteUrl:
+      (hasPublicPage && (coachProfile.settings.websiteUrl || user.publicWebsiteUrl)) || null,
     coachingBrand: coachProfile.settings.coachingBrand || user.publicCoachingBrand || null,
-    socialLinks:
-      coachProfile.settings.socialLinks ||
-      (Array.isArray(user.publicSocialLinks) ? user.publicSocialLinks : []),
+    socialLinks: hasPublicPage
+      ? coachProfile.settings.socialLinks ||
+        (Array.isArray(user.publicSocialLinks) ? user.publicSocialLinks : [])
+      : [],
     image: user.image || null
   }
 }
@@ -90,7 +95,9 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
         .filter((week) => fullAccess || !restrictedPublic || sampleWeekIdSet.has(week.id))
         .map((week) => ({
           ...week,
-          workouts: sortWorkouts(week.workouts || [])
+          workouts: sortWorkouts(week.workouts || []).map((workout) =>
+            sanitizeSharedPlanWorkout({ ...workout, shareToken: undefined })
+          )
         }))
     }))
     .filter((block) => block.weeks.length > 0 || fullAccess)

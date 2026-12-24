@@ -5,16 +5,17 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
-const { repo, getUserTimezone } = vi.hoisted(() => ({
+const { repo, tx, getUserTimezone, clearPlan } = vi.hoisted(() => ({
+  tx: { $queryRaw: vi.fn() },
   repo: {
     getById: vi.fn(),
     list: vi.fn(),
-    cleanupWorkouts: vi.fn(),
     archiveAllExcept: vi.fn(),
     create: vi.fn(),
     update: vi.fn()
   },
-  getUserTimezone: vi.fn()
+  getUserTimezone: vi.fn(),
+  clearPlan: vi.fn(async () => ({ deletedWorkouts: 0, queuedRemovals: 0 }))
 }))
 
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
@@ -32,8 +33,17 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  clearFuturePlanWorkouts: clearPlan,
+  processQueuedRemovals: vi.fn()
+}))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    $transaction: (fn: any) => fn(tx),
+    user: { findUnique: async () => null }
+  }
+}))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone
@@ -64,7 +74,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
   beforeEach(() => {
     vi.clearAllMocks()
     repo.getById.mockResolvedValue(template)
-    repo.list.mockResolvedValue([{ id: 'old-plan', isTemplate: false }])
+    repo.list.mockResolvedValue([{ id: 'new-plan' }, { id: 'old-plan', isTemplate: false }])
     repo.create.mockResolvedValue({ id: 'new-plan' })
     getUserTimezone.mockResolvedValue('Europe/Budapest')
   })
@@ -73,6 +83,11 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
     ['2026-01-01', '2026-01-01'],
     ['2026-07-01', '2026-07-01'],
     ['2026-01-01T12:00:00.000Z', '2026-01-01'],
+    // Stored calendar day
+    ['2026-01-01T00:00:00.000Z', '2026-01-01'],
+    // Midnight in Budapest, in winter and in summer
+    ['2026-12-27T23:00:00.000Z', '2026-12-28'],
+    ['2026-06-30T22:00:00.000Z', '2026-07-01'],
     ['2026-01-01T00:30:00+02:00', '2025-12-31'],
     ['2025-12-31T23:30:00-02:00', '2026-01-01']
   ])('persists %s as %s', async (input, expected) => {
@@ -82,7 +97,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
 
     expect(plan.startDate).toEqual(day)
     expect(plan.blocks.create[0].weeks.create[0].workouts.create[0].date).toEqual(day)
-    expect(repo.cleanupWorkouts).toHaveBeenCalledWith('user-1', 'old-plan', day)
+    expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', day)
   })
 
   it('falls back to the user-local today when startDate is omitted', async () => {
@@ -111,7 +126,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
       statusCode: 400
     })
 
-    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
+    expect(clearPlan).not.toHaveBeenCalled()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
     expect(repo.create).not.toHaveBeenCalled()
     expect(repo.update).not.toHaveBeenCalled()

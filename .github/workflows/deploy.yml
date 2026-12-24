@@ -12,6 +12,10 @@ on:
         type: choice
         default: release
         options: [release, rollback, status, prepare, finish]
+      no_cache:
+        description: Build the image without the cache and replace it (action release only)
+        type: boolean
+        default: false
 
 concurrency:
   # Never build two images for the same branch at once — they race on the `latest`
@@ -94,11 +98,17 @@ jobs:
           sbom: false
           build-args: |
             COMMIT_SHA=${{ github.sha }}
-            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
             SENTRY_ORG=watt-mind
             SENTRY_PROJECT=coach-watts-web
+          # A secret mount, not a build-arg: build-args end up in the image history
+          # and in the registry cache.
+          secrets: |
+            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Manual recovery from a bad layer in the cache. `cache-to` still runs, so
+          # the next push starts from the fresh layers. Empty, so false, on a push.
+          no-cache: ${{ inputs.no_cache || false }}
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
           # zstd: gzip-compressing the mode=max cache took ~3 min ("preparing
           # build cache for export 179.8s") on every deploy. ignore-error: a
@@ -292,6 +302,34 @@ jobs:
               exit 1
               ;;
           esac
+
+  github-release:
+    name: GitHub release
+    needs: [release]
+    # `needs` must succeed, so only a version that serves visitors gets one. A failure
+    # here says nothing about the deployment, so it does not turn the run red.
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.action == 'release')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Publish the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/deploy/github-release.ts "${GITHUB_SHA}"
 
   notify:
     name: Notify

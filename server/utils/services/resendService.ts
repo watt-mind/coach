@@ -24,6 +24,21 @@ function mapStatus(type: string): EmailDeliveryStatus | null {
   }
 }
 
+const BEFORE_SENT: EmailDeliveryStatus[] = ['QUEUED', 'SENDING', 'FAILED']
+
+/**
+ * The statuses each event may replace. Resend does not deliver events in order, so an event
+ * only moves a delivery forward, and success never replaces a bounce or complaint.
+ */
+const REPLACEABLE_STATUSES: Partial<Record<EmailDeliveryStatus, EmailDeliveryStatus[]>> = {
+  SENT: BEFORE_SENT,
+  DELIVERED: [...BEFORE_SENT, 'SENT'],
+  OPENED: [...BEFORE_SENT, 'SENT', 'DELIVERED'],
+  CLICKED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED'],
+  BOUNCED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED', 'CLICKED'],
+  COMPLAINED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED', 'CLICKED', 'BOUNCED']
+}
+
 export const ResendService = {
   /**
    * Process a Resend webhook event from the background worker.
@@ -55,8 +70,11 @@ export const ResendService = {
       throw new DeliveryNotYetRecordedError(emailId)
     }
 
-    const updateData: any = { status }
+    const updateData: any = {}
     const timestamp = new Date(createdAt)
+
+    // Deliveries of deleted accounts no longer store the address, but the event names it.
+    const recipient: string | undefined = delivery.toEmail || [data.to].flat()[0]
 
     // Helper to update user status
     const updateUserStatus = async (email: string, eventStatus: string, error?: string) => {
@@ -88,51 +106,59 @@ export const ResendService = {
         break
       case 'BOUNCED':
         updateData.bouncedAt = timestamp
+        if (!recipient) break
         // Also add to suppression list
         await prisma.emailSuppression.upsert({
           where: {
             email_reason_active: {
-              email: delivery.toEmail,
+              email: recipient,
               reason: 'BOUNCE',
               active: true
             }
           },
           update: { updatedAt: new Date() },
           create: {
-            email: delivery.toEmail,
+            email: recipient,
             reason: 'BOUNCE',
             source: 'webhook'
           }
         })
         // Mark user profile
-        await updateUserStatus(delivery.toEmail, 'BOUNCED', errorMessage)
+        await updateUserStatus(recipient, 'BOUNCED', errorMessage)
         break
       case 'COMPLAINED':
         updateData.complainedAt = timestamp
+        if (!recipient) break
         // Also add to suppression list
         await prisma.emailSuppression.upsert({
           where: {
             email_reason_active: {
-              email: delivery.toEmail,
+              email: recipient,
               reason: 'COMPLAINT',
               active: true
             }
           },
           update: { updatedAt: new Date() },
           create: {
-            email: delivery.toEmail,
+            email: recipient,
             reason: 'COMPLAINT',
             source: 'webhook'
           }
         })
         // Mark user profile
-        await updateUserStatus(delivery.toEmail, 'COMPLAINT', errorMessage)
+        await updateUserStatus(recipient, 'COMPLAINT', errorMessage)
         break
     }
 
+    // The time of the event is kept even when the delivery is already further along.
     await prisma.emailDelivery.update({
       where: { id: delivery.id },
       data: updateData
+    })
+    // One conditional write, so that events processed at the same time cannot overtake it.
+    await prisma.emailDelivery.updateMany({
+      where: { id: delivery.id, status: { in: REPLACEABLE_STATUSES[status] } },
+      data: { status }
     })
 
     return { handled: true, message: `Updated email delivery ${delivery.id} to status ${status}` }

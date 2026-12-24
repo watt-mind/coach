@@ -24,6 +24,12 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Team invite codes are not available while acting as an athlete'
+    })
+  }
   const teamId = getRouterParam(event, 'id')
 
   if (!teamId) {
@@ -37,7 +43,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const invites = await teamRepository.getTeamInvites(teamId)
-  const isAdmin = await teamRepository.checkTeamAccess(teamId, user.id, ['OWNER', 'ADMIN'])
+  const isOwner = await teamRepository.checkTeamAccess(teamId, user.id, ['OWNER'])
+  if (isOwner) return invites
 
-  return isAdmin ? invites : invites.filter((invite: any) => invite.role === 'ATHLETE')
+  // Only the owner appoints admins, so only the owner gets the codes that do.
+  const isAdmin = await teamRepository.checkTeamAccess(teamId, user.id, ['ADMIN'])
+
+  return invites.filter((invite: any) =>
+    isAdmin ? invite.role !== 'ADMIN' : invite.role === 'ATHLETE'
+  )
 })

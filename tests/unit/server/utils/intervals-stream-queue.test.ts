@@ -1,13 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { streamsQueue } from '../../../../server/utils/queue'
-import {
-  enqueueIntervalsStreamSync,
-  intervalsStreamJobId
-} from '../../../../server/utils/intervals-stream-queue'
+import { enqueueIntervalsStreamSync } from '../../../../server/utils/intervals-stream-queue'
 
 vi.mock('../../../../server/utils/queue', () => ({
   streamsQueue: {
-    getJob: vi.fn(),
     add: vi.fn()
   }
 }))
@@ -17,19 +13,14 @@ describe('intervals stream queue', () => {
     vi.clearAllMocks()
   })
 
-  it('builds a stable dedupe job id per activity', () => {
-    expect(intervalsStreamJobId('i123')).toBe('intervals-stream-i123')
-  })
-
-  it('enqueues stream sync jobs with dedupe job id', async () => {
-    vi.mocked(streamsQueue.getJob).mockResolvedValue(null)
-
+  it('lets BullMQ run one more job for an update during a running job', async () => {
     await enqueueIntervalsStreamSync({
       userId: 'user-1',
       workoutId: 'workout-1',
       activityId: 'i123'
     })
 
+    // No job id: BullMQ would ignore the job while a finished one with that id is kept
     expect(streamsQueue.add).toHaveBeenCalledWith(
       'intervals-stream-sync',
       {
@@ -38,21 +29,7 @@ describe('intervals stream queue', () => {
         workoutId: 'workout-1',
         activityId: 'i123'
       },
-      { jobId: 'intervals-stream-i123' }
+      { deduplication: { id: 'intervals-stream-i123', keepLastIfActive: true } }
     )
-  })
-
-  it('skips enqueue when an identical job is already queued', async () => {
-    vi.mocked(streamsQueue.getJob).mockResolvedValue({
-      getState: vi.fn().mockResolvedValue('waiting')
-    } as any)
-
-    await enqueueIntervalsStreamSync({
-      userId: 'user-1',
-      workoutId: 'workout-1',
-      activityId: 'i123'
-    })
-
-    expect(streamsQueue.add).not.toHaveBeenCalled()
   })
 })

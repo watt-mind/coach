@@ -13,6 +13,7 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
+        description: "Number of days back, clamped to 1-3650, or 'YTD'.",
         schema: { type: ['integer', 'string'], default: 30 }
       }
     ],
@@ -38,7 +39,8 @@ export default defineEventHandler(async (event) => {
   if (query.days === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else {
-    const days = parseInt(query.days as string) || 30
+    const requested = parseInt(query.days as string, 10)
+    const days = Number.isNaN(requested) ? 30 : Math.min(Math.max(requested, 1), 3650)
     startDate.setUTCDate(startDate.getUTCDate() - days)
   }
   startDate.setUTCHours(0, 0, 0, 0)

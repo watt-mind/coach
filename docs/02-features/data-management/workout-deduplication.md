@@ -41,6 +41,7 @@ completenessScore Int?                     // Score used to rank versions
    - Matching workout types
    - Similar titles
    - Same activity category (ride/run/etc)
+4. **Not separate recordings**: Two workouts of the same source with different ids that do not overlap in time are never grouped. A copy from another provider joins only the one it matches best.
 
 **Completeness Scoring:**
 The system calculates a score for each workout based on data richness:
@@ -112,11 +113,7 @@ GET /api/workouts?includeDuplicates=true
 ### Trigger Task
 
 ```typescript
-import { tasks } from '@trigger.dev/sdk/v3'
-
-await tasks.trigger('deduplicate-workouts', {
-  userId: user.id
-})
+await dispatchTask('deduplicate-workouts', { userId: user.id }, { concurrencyKey: user.id })
 ```
 
 ## Query Filtering

@@ -1,4 +1,5 @@
 import { publishTaskRunStartedEvent } from './task-run-events'
+import { isQuotaExceededError } from './quotas/engine'
 import { dispatchTask } from './task-dispatcher'
 import { structureGenerationRunTags, type StructureRunSource } from './trigger-run-tags'
 import type { WorkoutTargetingOverride } from '../../trigger/utils/workout-targeting'
@@ -29,6 +30,7 @@ async function markEnqueueRunFailed(runId: string | null, error: unknown) {
   }
 }
 
+/** Throws the quota error when `quotaCheckedAtEnqueue` is set and no allowance is left. */
 export async function enqueuePlannedWorkoutStructureGeneration(options: {
   userId: string
   plannedWorkoutId: string
@@ -57,7 +59,8 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
         targetingOverride,
         generatorOverride,
         quotaCheckedAtEnqueue
-      }
+      },
+      reserveQuota: quotaCheckedAtEnqueue
     })
     generationRunId = generation.runId
     const tags = structureGenerationRunTags({
@@ -73,7 +76,8 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
         generatorOverride,
         generationRevision: generation.generationRevision,
         generationRunId: generation.runId,
-        quotaCheckedAtEnqueue
+        quotaCheckedAtEnqueue,
+        requestedAt: new Date().toISOString()
       },
       {
         tags,
@@ -100,12 +104,14 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
       generationRevision: generation.generationRevision
     }
   } catch (error) {
+    if (isQuotaExceededError(error)) throw error
     await markEnqueueRunFailed(generationRunId, error)
     console.error('Failed to trigger structured workout generation:', error)
     return { status: 'failed', error: formatTriggerError(error) }
   }
 }
 
+/** Throws the quota error when `quotaCheckedAtEnqueue` is set and no allowance is left. */
 export async function enqueuePlannedWorkoutStructureAdjustment(options: {
   userId: string
   plannedWorkoutId: string
@@ -134,7 +140,8 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
         adjustments,
         targetingOverride,
         quotaCheckedAtEnqueue
-      }
+      },
+      reserveQuota: quotaCheckedAtEnqueue
     })
     generationRunId = generation.runId
     const tags = structureGenerationRunTags({
@@ -150,7 +157,8 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
         targetingOverride,
         generationRevision: generation.generationRevision,
         generationRunId: generation.runId,
-        quotaCheckedAtEnqueue
+        quotaCheckedAtEnqueue,
+        requestedAt: new Date().toISOString()
       },
       {
         tags,
@@ -176,6 +184,7 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
       generationRevision: generation.generationRevision
     }
   } catch (error) {
+    if (isQuotaExceededError(error)) throw error
     await markEnqueueRunFailed(generationRunId, error)
     console.error('Failed to trigger structured workout adjustment:', error)
     return { status: 'failed', error: formatTriggerError(error) }

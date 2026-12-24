@@ -3,12 +3,12 @@
     :class="[
       'p-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border border-default/80 rounded-3xl shadow-sm'
-        : 'bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800'
+        ? 'bg-default/95 border border-default/80 rounded-xl shadow-sm'
+        : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
-      <h3 class="text-lg font-semibold">Power Profile</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h3>
       <div class="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
         <UButton
           size="sm"
@@ -22,8 +22,8 @@
             }
           "
         >
-          <span class="hidden sm:inline">Add Messages</span>
-          <span class="inline sm:hidden">Messages</span>
+          <span class="hidden sm:inline">{{ t('view_add_messages') }}</span>
+          <span class="inline sm:hidden">{{ t('view_messages') }}</span>
         </UButton>
         <UButton
           size="sm"
@@ -36,7 +36,7 @@
             }
           "
         >
-          View
+          {{ t('view_view') }}
         </UButton>
         <UButton
           size="sm"
@@ -49,7 +49,7 @@
             }
           "
         >
-          Adjust
+          {{ t('view_adjust') }}
         </UButton>
         <UButton
           size="sm"
@@ -63,7 +63,7 @@
             }
           "
         >
-          Edit
+          {{ t('view_edit') }}
         </UButton>
         <UButton
           size="sm"
@@ -77,8 +77,8 @@
             }
           "
         >
-          <span class="hidden sm:inline">Regenerate</span>
-          <span class="inline sm:hidden">Redo</span>
+          <span class="hidden sm:inline">{{ t('detail_regenerate') }}</span>
+          <span class="inline sm:hidden">{{ t('view_redo') }}</span>
         </UButton>
       </div>
     </div>
@@ -94,7 +94,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+
+  const { t } = useTranslate('planned-workout')
 
   const props = defineProps<{
     workout: any

@@ -35,7 +35,7 @@ function extractKeysFromFile(source: string): Map<string, Set<string>> {
 
   for (const m of source.matchAll(bindingPattern)) {
     const varName = m[1] ?? 't' // renamed alias or default 't'
-    const ns = m[2]
+    const ns = m[2]!
 
     // Escape for regex, then match varName('key') and varName.value('key')
     const escaped = varName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -46,7 +46,8 @@ function extractKeysFromFile(source: string): Map<string, Set<string>> {
 
     for (const call of source.matchAll(callPattern)) {
       // Skip string prefixes used in dynamic key construction e.g. t('scenario.' + id + '.name')
-      if (!call[1].endsWith('.')) keys.add(call[1])
+      const key = call[1]!
+      if (!key.endsWith('.')) keys.add(key)
     }
   }
 
@@ -119,9 +120,7 @@ const listMissingCommand = new Command('list-missing')
 
     console.log(
       chalk.bold(`${totalMissing} key(s) missing from local JSON.\n`) +
-        chalk.gray(
-          'Add them to the en/*.json file, then run `cw:cli translations push-values --namespace <ns>`.'
-        )
+        chalk.gray('Add them to the en/*.json file and to the same file of every other language.')
     )
   })
 

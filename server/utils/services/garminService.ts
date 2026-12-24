@@ -1,5 +1,9 @@
+import { Prisma } from '@prisma/client'
+import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
+import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -15,15 +19,20 @@ import {
   fetchGarminHRV,
   fetchGarminSleeps,
   fetchGarminUserMetrics,
+  fetchGarminUserPermissions,
+  GarminAuthorizationRejectedError,
   buildGarminTimeSlices,
   isGarminDownloadTokenError,
+  reconcileGarminScopes,
   refreshGarminIntegrationPermissions,
   requestGarminBackfill,
+  serializeGarminScopes,
   type GarminBackfillType
 } from '../garmin'
 import {
   parseFitFile,
   normalizeFitSession,
+  splitFitSessions,
   reconstructSessionFromRecords,
   extractFitStreams,
   extractFitExtrasMeta,
@@ -33,13 +42,9 @@ import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-dedupli
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
 import { bodyMeasurementService } from './bodyMeasurementService'
-import { normalizeReadinessScore, normalizeStressScoreForStorage } from '../wellness'
+import { normalizeStressScoreForStorage } from '../wellness'
 import { parseCalendarDate } from '../date'
 import crypto from 'crypto'
-
-// `processWebhookEvent` only ever runs inside the BullMQ webhook worker, so it
-// shares the worker's verbosity knob rather than introducing a second one.
-const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
 
 function normalizeDeviceName(name: unknown): string | null {
   if (typeof name !== 'string') return null
@@ -116,54 +121,7 @@ function extractGarminNumericMetric(
   return null
 }
 
-const GARMIN_EXTERNAL_USER_ID_CONSTRAINT = 'Integration_provider_externalUserId_key'
-
-/**
- * Detects whether a Prisma error is a P2002 unique-constraint violation on
- * the Integration(provider, externalUserId) index added in CW-99 to close a
- * race where two concurrent Garmin OAuth callbacks could both pass the
- * application-level "is this externalUserId already linked?" check and then
- * both write an Integration row for the same externalUserId.
- *
- * The shape of `PrismaClientKnownRequestError.meta` differs by query engine
- * and driver adapter version:
- * - Classic engine: `error.meta.target` is the field list directly, e.g.
- *   `["provider", "externalUserId"]`.
- * - Driver adapter engine (this app uses `@prisma/adapter-pg`, see
- *   server/utils/db.ts): `meta.target` does not exist. Prisma instead
- *   constructs the error as `new PrismaClientKnownRequestError(message, code,
- *   { driverAdapterError: originalError })`, so the constraint details are
- *   nested at `meta.driverAdapterError.cause.constraint` (same finding used
- *   in emailDeliveryService.ts's isEmailDeliveryIdempotencyKeyConflict):
- *   - @prisma/adapter-pg >= 7.10.0 reports the violated index by name,
- *     `constraint: { index: 'Integration_provider_externalUserId_key' }`,
- *     whenever Postgres supplies the constraint name (it always does for
- *     23505). Verified against @prisma/adapter-pg 7.10.1 `dist/index.js`.
- *   - @prisma/adapter-pg 7.8.x reported the column list parsed from the
- *     error detail, `constraint: { fields: [...] }`.
- *
- * One extra wrinkle with the 7.8.x field list, verified against a live
- * Postgres 16 + @prisma/adapter-pg 7.8.0 instance: for a *multi-column*
- * unique index, the field list is derived from Postgres's own rendering of
- * the index definition, which quotes camelCase identifiers but not lowercase
- * ones. A real violation of this exact constraint reported
- * `constraint.fields: ["provider", "\"externalUserId\""]` - note the second
- * entry carries literal embedded double-quote characters that a naive
- * `.includes('externalUserId')` check would silently fail to match. We strip
- * surrounding quotes from every field (and from the index name) before
- * comparing to stay correct regardless of which shape/quoting shows up.
- */
-export function isGarminExternalUserIdConflict(error: any): boolean {
-  if (!error || error.code !== 'P2002') return false
-  const constraint = error?.meta?.driverAdapterError?.cause?.constraint
-  if (typeof constraint?.index === 'string') {
-    return constraint.index.replace(/^"+|"+$/g, '') === GARMIN_EXTERNAL_USER_ID_CONSTRAINT
-  }
-  const rawFields: unknown = error?.meta?.target ?? constraint?.fields
-  if (!Array.isArray(rawFields)) return false
-  const fields = rawFields.map((f) => (typeof f === 'string' ? f.replace(/^"+|"+$/g, '') : f))
-  return fields.includes('provider') && fields.includes('externalUserId')
-}
+export { isExternalAccountConflict as isGarminExternalUserIdConflict } from '../integration-conflict'
 
 /**
  * Garmin Push list keys per Health API (preferred first), plus legacy aliases we
@@ -228,7 +186,8 @@ export function extractGarminReadinessScore(record: Record<string, unknown> | nu
 
   if (readiness === null) return null
 
-  return normalizeReadinessScore(clampPercentage(readiness))
+  // Garmin always reports a percentage, so 10 means 10/100 and not 10/10.
+  return Math.max(1, Math.round(clampPercentage(readiness) / 10))
 }
 
 /**
@@ -382,13 +341,75 @@ export interface GarminBackfillResult {
   failed: GarminBackfillTypeFailure[]
 }
 
+/** The Garmin connections that the records of an admin event are about. */
+async function findIntegrationsOfRecords(records: any[]) {
+  const externalUserIds = Array.from(
+    new Set(
+      records
+        .map((record) => (typeof record?.userId === 'string' ? record.userId.trim() : ''))
+        .filter(Boolean)
+    )
+  )
+  if (externalUserIds.length === 0) return []
+
+  return prisma.integration.findMany({
+    where: { provider: 'garmin', externalUserId: { in: externalUserIds } }
+  })
+}
+
+/** The records that belong to one of the given Garmin users. */
+function recordsOf(records: any[], externalUserIds: string[]) {
+  const ids = new Set(externalUserIds)
+  return records.filter(
+    (record) => typeof record?.userId === 'string' && ids.has(record.userId.trim())
+  )
+}
+
+export interface GarminAdminEvents {
+  deregistrations: any[]
+  userPermissionsChange: any[]
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Throws when Garmin gives no clear answer. */
+async function deleteRejectedIntegration(integration: Integration) {
+  let current: Integration | null = integration
+  // A token stored during the check, by a refresh or a reconnect, has to be checked as well.
+  for (let attempt = 0; current && attempt < 3; attempt++) {
+    try {
+      await fetchGarminUserPermissions(current)
+      return 'ignored'
+    } catch (error) {
+      if (!(error instanceof GarminAuthorizationRejectedError)) throw error
+    }
+    const { count } = await prisma.integration.deleteMany({
+      where: { id: current.id, accessToken: current.accessToken }
+    })
+    if (count > 0) return 'deleted'
+    current = await prisma.integration.findUnique({ where: { id: current.id } })
+  }
+  if (!current) return 'deleted'
+  throw new Error('the connection kept changing')
+}
+
+/** Whether Garmin describes the activity as a multisport activity or as a part of one. */
+function isMultisportSummary(summary: any): boolean {
+  return Boolean(summary?.parentSummaryId) || summary?.isParent === true
+}
+
 export const GarminService = {
   /**
    * Process a single webhook payload (Push API).
    */
   async processWebhookEvent(
     payload: any,
-    context?: { query?: Record<string, any> | null; headers?: Record<string, any> | null }
+    context?: {
+      query?: Record<string, any> | null
+      headers?: Record<string, any> | null
+      /** Receives the admin events Garmin gave no clear answer about, to try again later. */
+      retryAdminEvents?: (events: GarminAdminEvents) => Promise<void>
+    }
   ) {
     console.log('[GarminService] Processing webhook payload:', Object.keys(payload))
     const pullToken = this.extractPullToken(payload, context)
@@ -423,21 +444,32 @@ export const GarminService = {
       userMetrics.length > 0 ||
       moveIQ.length > 0
 
-    let deregisteredCount = 0
-    let permissionUpdatedCount = 0
-
-    if (deregistrations.length > 0) {
-      deregisteredCount = await this.processDeregistrations(deregistrations)
+    const { deleted, ignored, ...deregistration } =
+      await this.processDeregistrations(deregistrations)
+    const { updated, ...permissionChange } =
+      await this.processUserPermissionChanges(userPermissionsChange)
+    const failures = [...deregistration.failures, ...permissionChange.failures]
+    // Handed over before the summaries, so a failing summary does not lose the retry.
+    if (failures.length > 0) {
+      await context?.retryAdminEvents?.({
+        deregistrations: recordsOf(deregistrations, deregistration.unconfirmed),
+        userPermissionsChange: recordsOf(userPermissionsChange, permissionChange.unconfirmed)
+      })
     }
-    if (userPermissionsChange.length > 0) {
-      permissionUpdatedCount = await this.processUserPermissionChanges(userPermissionsChange)
-    }
+    // Thrown only after the summaries of the same payload are stored.
+    const adminError =
+      failures.length > 0 ? new Error(`Garmin admin events: ${failures.join('; ')}`) : null
 
     if (!hasSummaryData) {
+      if (adminError) throw adminError
       if (deregistrations.length > 0 || userPermissionsChange.length > 0) {
         return {
-          handled: true,
-          message: `Processed Garmin admin events: ${deregisteredCount} deregistrations, ${permissionUpdatedCount} permission updates`
+          handled: ignored === 0 || deleted + updated > 0,
+          message:
+            `Processed Garmin admin events: ${deleted} deregistrations, ${updated} permission updates` +
+            (ignored > 0
+              ? `, ${ignored} deregistrations ignored because Garmin still accepts the connection`
+              : '')
         }
       }
       return { handled: false, message: 'No recognized Garmin summary/admin event in payload' }
@@ -464,7 +496,8 @@ export const GarminService = {
       where: { externalUserId, provider: 'garmin' }
     })
 
-    if (integrations.length === 0) {
+    const [integration] = integrations
+    if (!integration) {
       return { handled: false, message: `No integration found for Garmin ID: ${externalUserId}` }
     }
 
@@ -477,21 +510,6 @@ export const GarminService = {
       throw new Error(
         `Duplicate Garmin externalUserId mapping for ${externalUserId}: ${mappedUserIds.join(', ')}`
       )
-    }
-
-    const integration = integrations[0]
-    if (!integration) {
-      // Routine: the athlete deleted their account or unlinked Garmin and Garmin is
-      // still delivering events. Not a failure — keep it out of the default log stream.
-      if (verboseWorkerLogs) {
-        console.debug(
-          '[GarminService] Skipping orphaned event, no integration for externalUserId',
-          {
-            externalUserId
-          }
-        )
-      }
-      return
     }
 
     const userId = integration.userId
@@ -517,6 +535,8 @@ export const GarminService = {
         await this.processUserMetrics(userId, userMetrics)
       }
 
+      if (adminError) throw adminError
+
       return {
         handled: true,
         message: `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`
@@ -527,45 +547,50 @@ export const GarminService = {
     }
   },
 
+  /**
+   * Garmin does not sign its events, so a deregistration is applied only when Garmin rejects the
+   * stored token. Without a clear answer the connection is kept.
+   */
   async processDeregistrations(records: any[]) {
-    const userIds = Array.from(
-      new Set(
-        records
-          .map((record) => (typeof record?.userId === 'string' ? record.userId.trim() : ''))
-          .filter(Boolean)
-      )
-    )
+    const result = {
+      deleted: 0,
+      ignored: 0,
+      failures: [] as string[],
+      unconfirmed: [] as string[]
+    }
 
-    if (userIds.length === 0) return 0
-
-    const result = await prisma.integration.deleteMany({
-      where: {
-        provider: 'garmin',
-        externalUserId: { in: userIds }
+    for (const integration of await findIntegrationsOfRecords(records)) {
+      try {
+        result[await deleteRejectedIntegration(integration)]++
+      } catch (error) {
+        result.failures.push(`deregistration not confirmed: ${errorText(error)}`)
+        if (integration.externalUserId) result.unconfirmed.push(integration.externalUserId)
       }
-    })
+    }
 
-    return result.count
+    return result
   },
 
+  /** The event is only a signal: the permissions that are stored come from Garmin. */
   async processUserPermissionChanges(records: any[]) {
-    let updatedCount = 0
+    const result = { updated: 0, failures: [] as string[], unconfirmed: [] as string[] }
 
-    for (const record of records) {
-      const userId = typeof record?.userId === 'string' ? record.userId.trim() : ''
-      if (!userId) continue
+    for (const integration of await findIntegrationsOfRecords(records)) {
+      let permissions: string[]
+      try {
+        permissions = await fetchGarminUserPermissions(integration)
+      } catch (error) {
+        result.failures.push(`permissions not confirmed: ${errorText(error)}`)
+        if (integration.externalUserId) result.unconfirmed.push(integration.externalUserId)
+        continue
+      }
 
-      const permissions = Array.isArray(record?.permissions)
-        ? record.permissions.filter((permission: unknown) => typeof permission === 'string')
-        : []
-      const scope = permissions.length > 0 ? permissions.join(' ') : null
       const permissionsRemoved = permissions.length === 0
-
-      const where = { provider: 'garmin', externalUserId: userId }
-      const result = await prisma.integration.updateMany({
+      const where = { id: integration.id }
+      const { count } = await prisma.integration.updateMany({
         where,
         data: {
-          scope,
+          scope: serializeGarminScopes(reconcileGarminScopes(integration.scope, permissions)),
           ...(permissionsRemoved
             ? { errorMessage: 'Garmin permissions were removed by the user in Garmin Connect.' }
             : {})
@@ -579,10 +604,10 @@ export const GarminService = {
         })
       }
 
-      updatedCount += result.count
+      result.updated += count
     }
 
-    return updatedCount
+    return result
   },
 
   /**
@@ -608,7 +633,7 @@ export const GarminService = {
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60
 
     // Request backfill for core + thin wellness extras (bodyComps / userMetrics).
-    // Other Health types stay out of scope — see docs/issues/309.
+    // Other Health types stay out of scope.
     const types: GarminBackfillType[] = [
       'activities',
       'dailies',
@@ -834,6 +859,7 @@ export const GarminService = {
     integration: any,
     pullToken?: string | null
   ) {
+    const storedIds: string[] = []
     for (const record of data) {
       const startDate = new Date(record.startTimeInSeconds * 1000)
       const externalId = record.summaryId
@@ -879,6 +905,14 @@ export const GarminService = {
         rawJson: record
       }
 
+      const earlier = isMultisportSummary(record)
+        ? await prisma.workout.findFirst({
+            where: { userId, source: 'garmin', externalId },
+            select: { rawJson: true }
+          })
+        : null
+      const wasMultisport = !earlier || isMultisportSummary(earlier.rawJson)
+
       const upserted = await workoutRepository.upsert(
         userId,
         'garmin',
@@ -886,6 +920,22 @@ export const GarminService = {
         workoutData,
         workoutData
       )
+
+      if (earlier) {
+        try {
+          // A part that still holds several sessions is one whose earlier split failed.
+          if (
+            !wasMultisport ||
+            (record.parentSummaryId && (await this.holdsSeveralSessions(upserted.record.id)))
+          ) {
+            await this.reingestMultisportFile(userId, upserted.record.id, externalId)
+          }
+        } catch (e) {
+          console.error(`[GarminService] Failed to split the stored file of ${externalId}`, e)
+        }
+      }
+
+      if (upserted.record) storedIds.push(upserted.record.id)
 
       // Try to fetch streams (FIT file) if not already present
       if (upserted.record) {
@@ -928,12 +978,15 @@ export const GarminService = {
       }
     }
 
+    if (data.some(isMultisportSummary)) await this.splitWholeFiles(userId)
+    for (const id of storedIds) await this.updateTrainingLoad(userId, id)
     if (data.length > 0) {
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
   },
 
   async processActivityFiles(userId: string, data: any[], integration: any) {
+    let hasMultisportFile = false
     for (const record of data) {
       const callbackUrl =
         typeof record?.callbackURL === 'string' && record.callbackURL.trim()
@@ -961,6 +1014,24 @@ export const GarminService = {
           const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
           const primaryExternalId = candidateExternalIds[0] || 'unknown'
           const fitData = await parseFitFile(buffer)
+
+          // The summary may have been stored during the download. It knows more than the file.
+          workout = await prisma.workout.findFirst({
+            where: { userId, source: 'garmin', externalId: { in: candidateExternalIds } },
+            orderBy: { date: 'desc' }
+          })
+          if (workout) {
+            await this.ingestFitArtifactsForWorkout(
+              userId,
+              workout.id,
+              workout.externalId,
+              buffer,
+              fitData
+            )
+            hasMultisportFile ||= isMultisportSummary(workout.rawJson)
+            continue
+          }
+
           let session = fitData.sessions[0]
           if (!session && fitData.records && fitData.records.length > 0) {
             session = reconstructSessionFromRecords(fitData.records)
@@ -1032,6 +1103,7 @@ export const GarminService = {
       try {
         const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
         await this.ingestFitArtifactsForWorkout(userId, workout.id, workout.externalId, buffer)
+        hasMultisportFile ||= isMultisportSummary(workout.rawJson)
       } catch (e) {
         if (isGarminDownloadTokenError(e)) {
           await this.handleExpiredActivityFileDownloadToken({
@@ -1053,6 +1125,12 @@ export const GarminService = {
           )
         }
       }
+    }
+
+    if (hasMultisportFile) {
+      // Not left to deduplication, which is not started again while it runs.
+      await this.splitWholeFiles(userId)
+      await triggerWorkoutDeduplicationIfEnabled(userId)
     }
   },
 
@@ -1102,12 +1180,142 @@ export const GarminService = {
     return null
   },
 
+  /**
+   * Garmin sends a triathlon as one activity plus one per sport. When the file of such a part holds
+   * all sessions, only the one that starts with the workout belongs to it. Without a match nothing
+   * does, because the values of another sport would be wrong. Null for every other file.
+   */
+  async selectMultisportPart(workoutId: string, fitData: FitData) {
+    if ((fitData.sessions?.length ?? 0) < 2) return null
+
+    const workout = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { date: true, rawJson: true }
+    })
+    const summary = workout?.rawJson as Record<string, any> | null | undefined
+    if (!workout || !isMultisportSummary(summary)) return null
+    // The first session of a whole triathlon says nothing about the rest.
+    if (!summary?.parentSummaryId) return { data: fitData, session: null }
+
+    return this.selectSession(fitData, workout.date)
+  },
+
+  /** The session that starts with the workout, or an empty selection if there is none. */
+  selectSession(fitData: FitData, date: Date): { data: FitData; session: any } {
+    const nothing = {
+      data: { ...fitData, sessions: [], laps: [], events: [], records: [] },
+      session: null
+    }
+    // With a single session the file doesn't tell the sports apart.
+    if ((fitData.sessions?.length ?? 0) < 2) return nothing
+
+    const gapOf = (session: any) =>
+      Math.abs(new Date(session.start_time).getTime() - date.getTime())
+    const closest = fitData.sessions.reduce((a: any, b: any) => (gapOf(b) < gapOf(a) ? b : a))
+    if (!(gapOf(closest) <= 60_000)) return nothing
+
+    const part = splitFitSessions(fitData).find(({ session }) => session === closest)
+    return part ? { data: part.fitData, session: part.session } : nothing
+  },
+
+  /**
+   * Garmin sends the file of a triathlon with the whole only. Give each part that has no streams
+   * its own session of that file, so that nothing is lost when the whole gets hidden.
+   */
+  async splitWholeFiles(userId: string): Promise<void> {
+    const parts = await prisma.workout.findMany({
+      where: {
+        userId,
+        source: 'garmin',
+        rawJson: { path: ['parentSummaryId'], not: Prisma.AnyNull }
+      },
+      select: { id: true, externalId: true, date: true, rawJson: true }
+    })
+    if (parts.length === 0) return
+
+    // A part that was split before has metadata, even if no session belonged to it.
+    const metas = await workoutStreamRepository.findExtrasMetaByWorkoutIds(parts.map((p) => p.id))
+    const openParts = new Map<string, typeof parts>()
+    for (const part of parts) {
+      if (metas.has(part.id) || (await workoutStreamRepository.existsByWorkoutId(part.id))) continue
+      const parentId = String((part.rawJson as Record<string, any>).parentSummaryId)
+      openParts.set(parentId, [...(openParts.get(parentId) ?? []), part])
+    }
+    if (openParts.size === 0) return
+
+    const files = await prisma.fitFile.findMany({
+      where: {
+        workout: { userId, source: 'garmin', externalId: { in: [...openParts.keys()] } }
+      },
+      select: { id: true, workout: { select: { externalId: true } } }
+    })
+    // One at a time, because the files are large.
+    for (const { id, workout } of files) {
+      try {
+        const file = await prisma.fitFile.findUnique({ where: { id }, select: { fileData: true } })
+        if (!file || !workout) continue
+        const fitData = await parseFitFile(Buffer.from(file.fileData))
+        try {
+          for (const part of openParts.get(workout.externalId) ?? []) {
+            try {
+              await this.storeFitData(
+                userId,
+                part.id,
+                part.externalId,
+                fitData,
+                this.selectSession(fitData, part.date)
+              )
+            } catch (e) {
+              console.error(`[GarminService] Failed to store the session of part ${part.id}`, e)
+            }
+          }
+        } finally {
+          releaseFitData(fitData)
+        }
+      } catch (e) {
+        console.error(`[GarminService] Failed to split the multisport file ${id}`, e)
+      }
+    }
+  },
+
+  /**
+   * A file that arrived before the summary was stored as if it were one activity. Now that Garmin
+   * says what the workout is, store the file again and undo links that were based on the old values.
+   */
+  async reingestMultisportFile(userId: string, workoutId: string, externalId: string) {
+    const file = await prisma.fitFile.findUnique({
+      where: { workoutId },
+      select: { fileData: true }
+    })
+    if (!file) return
+
+    await prisma.workout.update({
+      where: { id: workoutId },
+      data: { isDuplicate: false, duplicateOf: null }
+    })
+    await this.ingestFitArtifactsForWorkout(
+      userId,
+      workoutId,
+      externalId,
+      Buffer.from(file.fileData),
+      undefined,
+      true
+    )
+  },
+
+  async holdsSeveralSessions(workoutId: string): Promise<boolean> {
+    const metas = await workoutStreamRepository.findExtrasMetaByWorkoutIds([workoutId])
+    const meta = metas.get(workoutId) as { counts?: { sessions?: number } } | undefined
+    return (meta?.counts?.sessions ?? 0) > 1
+  },
+
   async ingestFitArtifactsForWorkout(
     userId: string,
     workoutId: string,
     externalId: string,
     buffer: Buffer,
-    preParsed?: FitData
+    preParsed?: FitData,
+    replacesOtherSession = false
   ) {
     const hash = crypto.createHash('sha256').update(buffer).digest('hex')
 
@@ -1129,26 +1337,95 @@ export const GarminService = {
 
     const fitData = preParsed ?? (await parseFitFile(buffer))
     try {
-      const streams = extractFitStreams(fitData.records)
-      const extrasMeta = extractFitExtrasMeta(fitData)
-      const fitDeviceName = inferDeviceNameFromFitData(fitData)
-
-      if (fitDeviceName) {
-        await prisma.workout.update({
-          where: { id: workoutId },
-          data: { deviceName: fitDeviceName }
-        })
-      }
-
-      await workoutStreamRepository.upsert(workoutId, {
-        ...streams,
-        extrasMeta
-      })
+      await this.storeFitData(
+        userId,
+        workoutId,
+        externalId,
+        fitData,
+        await this.selectMultisportPart(workoutId, fitData),
+        replacesOtherSession
+      )
     } finally {
       releaseFitData(fitData)
     }
 
     await this.clearActivityFileIngestionStatus(workoutId)
+  },
+
+  /** Stores the streams and power of a parsed file, or of the selected session of it. */
+  async storeFitData(
+    userId: string,
+    workoutId: string,
+    externalId: string,
+    fitData: FitData,
+    multisport: { data: FitData; session: any } | null,
+    replacesOtherSession = false
+  ) {
+    const data = multisport?.data ?? fitData
+    const streams = extractFitStreams(data.records)
+    const extrasMeta = extractFitExtrasMeta(data)
+    const fitDeviceName = inferDeviceNameFromFitData(fitData)
+
+    // Activity summaries carry no power, so take it from the FIT session when it has any.
+    const session = multisport
+      ? multisport.session
+      : (data.sessions?.[0] ?? reconstructSessionFromRecords(data.records))
+    const fitMetrics = session
+      ? normalizeFitSession(session, userId, `garmin_${externalId}.fit`)
+      : null
+
+    const workoutUpdate = {
+      // The file came before the summary, so these may be of another session.
+      ...(replacesOtherSession &&
+        multisport && {
+          averageWatts: null,
+          maxWatts: null,
+          normalizedPower: null,
+          tss: fitMetrics?.tss ?? null,
+          hrLoad: null
+        }),
+      ...(fitDeviceName && { deviceName: fitDeviceName }),
+      ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
+      ...(fitMetrics?.maxWatts && { maxWatts: fitMetrics.maxWatts }),
+      ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
+    }
+    if (Object.keys(workoutUpdate).length > 0) {
+      await prisma.workout.update({ where: { id: workoutId }, data: workoutUpdate })
+    }
+
+    await workoutStreamRepository.upsert(workoutId, {
+      ...streams,
+      extrasMeta,
+      ...(replacesOtherSession && { powerZoneTimes: Prisma.DbNull })
+    })
+    await this.updateTrainingLoad(userId, workoutId, fitMetrics?.tss)
+  },
+
+  /**
+   * Garmin sends no training load, so calculate it. The summary only allows an estimate, which the
+   * streams of the file replace. Any other value, such as one from another provider, stays.
+   */
+  async updateTrainingLoad(userId: string, workoutId: string, deviceTss?: number | null) {
+    try {
+      const workout = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { tss: true, tssEstimate: true }
+      })
+      if (!workout) return
+
+      const isEstimate = isEstimatedTSS(workout)
+      if (!workout.tss || isEstimate) {
+        if (deviceTss && deviceTss > 0) {
+          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+        } else {
+          // Forced for an estimate, so that a corrected summary updates it too.
+          await normalizeTSS(workoutId, userId, isEstimate)
+        }
+      }
+      await calculateWorkoutStress(workoutId, userId)
+    } catch (e) {
+      console.error(`[GarminService] Failed to update the training load of ${workoutId}`, e)
+    }
   },
 
   /**

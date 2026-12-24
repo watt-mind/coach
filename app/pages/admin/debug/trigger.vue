@@ -49,7 +49,9 @@
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Trigger.dev Debug" />
+      <UDashboardNavbar title="Trigger.dev Debug"
+        ><template #leading><UDashboardSidebarCollapse /></template
+      ></UDashboardNavbar>
     </template>
 
     <template #body>

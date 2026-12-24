@@ -70,7 +70,7 @@ const mockNuxtApp = {
   runWithContext: (fn: any) => fn()
 }
 
-const origUseNuxtApp = globalThis.useNuxtApp
+const origUseNuxtApp = (globalThis as any).useNuxtApp
 vi.stubGlobal('useNuxtApp', (...args: any[]) => {
   let app: any
   if (typeof origUseNuxtApp === 'function') {
@@ -114,11 +114,11 @@ vi.stubGlobal('useRuntimeConfig', () => {
   return mockConfig
 })
 
-if (typeof globalThis.useRuntimeConfig !== 'function') {
+if (typeof (globalThis as any).useRuntimeConfig !== 'function') {
   vi.stubGlobal('useRuntimeConfig', () => mockConfig)
 }
 
-if (typeof globalThis.useAppConfig !== 'function') {
+if (typeof (globalThis as any).useAppConfig !== 'function') {
   vi.stubGlobal('useAppConfig', () => appConfig)
 }
 
@@ -141,3 +141,13 @@ vi.mock('nitropack/runtime', async (importOriginal) => {
     useRuntimeConfig: () => mockConfig
   }
 })
+
+// Templates call the `$t` that the Tolgee plugin registers globally, e.g. for the shared
+// `a11y_*` button labels. Component tests don't install that plugin, so return the key.
+if (typeof document !== 'undefined') {
+  const { config } = await import('@vue/test-utils')
+  config.global.mocks = {
+    ...config.global.mocks,
+    $t: (key: string | { key: string }) => (typeof key === 'string' ? key : key.key)
+  }
+}

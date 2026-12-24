@@ -1,5 +1,5 @@
 import { defineEventHandler, getQuery } from 'h3'
-import { getEffectiveUserId } from '../../../utils/coaching'
+import { requireAuth } from '../../../utils/auth-guard'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 
 function parseDateOnlyUtcStart(value: string) {
@@ -21,7 +21,7 @@ function parseDateOnlyUtcEnd(value: string) {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await getEffectiveUserId(event)
+  const { id: userId } = await requireAuth(event, ['workout:read'])
   const query = getQuery(event)
 
   if (!query.start || !query.end) {

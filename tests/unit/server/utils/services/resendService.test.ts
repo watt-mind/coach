@@ -8,7 +8,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     emailDelivery: {
       findUnique: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      updateMany: vi.fn()
     },
     emailSuppression: {
       upsert: vi.fn()
@@ -46,10 +47,11 @@ describe('ResendService', () => {
       expect(result.handled).toBe(true)
       expect(prisma.emailDelivery.update).toHaveBeenCalledWith({
         where: { id: mockDelivery.id },
-        data: expect.objectContaining({
-          status: 'SENT',
-          sentAt: new Date(mockCreatedAt)
-        })
+        data: { sentAt: new Date(mockCreatedAt) }
+      })
+      expect(prisma.emailDelivery.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: mockDelivery.id }),
+        data: { status: 'SENT' }
       })
     })
 
@@ -65,10 +67,11 @@ describe('ResendService', () => {
       expect(result.handled).toBe(true)
       expect(prisma.emailDelivery.update).toHaveBeenCalledWith({
         where: { id: mockDelivery.id },
-        data: expect.objectContaining({
-          status: 'DELIVERED',
-          deliveredAt: new Date(mockCreatedAt)
-        })
+        data: { deliveredAt: new Date(mockCreatedAt) }
+      })
+      expect(prisma.emailDelivery.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: mockDelivery.id }),
+        data: { status: 'DELIVERED' }
       })
     })
 
@@ -84,10 +87,11 @@ describe('ResendService', () => {
       expect(result.handled).toBe(true)
       expect(prisma.emailDelivery.update).toHaveBeenCalledWith({
         where: { id: mockDelivery.id },
-        data: expect.objectContaining({
-          status: 'BOUNCED',
-          bouncedAt: new Date(mockCreatedAt)
-        })
+        data: { bouncedAt: new Date(mockCreatedAt) }
+      })
+      expect(prisma.emailDelivery.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: mockDelivery.id }),
+        data: { status: 'BOUNCED' }
       })
 
       expect(prisma.emailSuppression.upsert).toHaveBeenCalledWith({
@@ -113,6 +117,29 @@ describe('ResendService', () => {
       })
     })
 
+    it.each([
+      ['email.bounced', 'BOUNCE'],
+      ['email.complained', 'COMPLAINT']
+    ])('takes the address of a deleted account from %s', async (type, reason) => {
+      const deleted = { ...mockDelivery, toEmail: '' }
+      vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(deleted as any)
+
+      await ResendService.processWebhookEvent(type, { email_id: mockEmailId }, mockCreatedAt)
+      expect(prisma.emailSuppression.upsert).not.toHaveBeenCalled()
+
+      const data = { email_id: mockEmailId, to: ['gone@example.com'] }
+      await ResendService.processWebhookEvent(type, data, mockCreatedAt)
+      expect(prisma.emailSuppression.upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          create: { email: 'gone@example.com', reason, source: 'webhook' }
+        })
+      )
+      expect(prisma.emailDelivery.update).toHaveBeenLastCalledWith({
+        where: { id: mockDelivery.id },
+        data: expect.not.objectContaining({ toEmail: expect.anything() })
+      })
+    })
+
     it('should throw an error if delivery record is not found (for BullMQ retry)', async () => {
       vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(null)
 
@@ -135,6 +162,55 @@ describe('ResendService', () => {
       )
       expect(result.handled).toBe(false)
       expect(result.message).toContain('Unhandled type')
+    })
+  })
+
+  describe('events out of order', () => {
+    // A row that applies the writes the way the database would.
+    let row: Record<string, any>
+
+    beforeEach(() => {
+      row = { id: 'delivery-1', toEmail: 'athlete@example.com', status: 'SENDING' }
+      vi.mocked(prisma.emailDelivery.findUnique).mockImplementation((async () => ({
+        ...row
+      })) as any)
+      vi.mocked(prisma.emailDelivery.update).mockImplementation((async ({ data }: any) =>
+        Object.assign(row, data)) as any)
+      vi.mocked(prisma.emailDelivery.updateMany).mockImplementation((async ({
+        where,
+        data
+      }: any) => {
+        if (!where.status.in.includes(row.status)) return { count: 0 }
+        Object.assign(row, data)
+        return { count: 1 }
+      }) as any)
+    })
+
+    const send = (type: string) =>
+      ResendService.processWebhookEvent(
+        `email.${type}`,
+        { email_id: 'msg-1' },
+        '2026-02-21T12:00:00Z'
+      )
+
+    it.each([
+      [['clicked', 'delivered'], 'CLICKED'],
+      [['opened', 'sent'], 'OPENED'],
+      [['sent', 'delivered', 'opened', 'clicked', 'clicked', 'opened'], 'CLICKED'],
+      [['bounced', 'delivered'], 'BOUNCED'],
+      [['complained', 'clicked', 'bounced'], 'COMPLAINED'],
+      [['clicked', 'complained'], 'COMPLAINED']
+    ])('%j ends as %s and keeps every event time', async (events, expected) => {
+      for (const event of events) await send(event)
+
+      expect(row.status).toBe(expected)
+      for (const event of events) expect(row[`${event}At`]).toBeInstanceOf(Date)
+    })
+
+    it('does not let a concurrent earlier event overwrite a later one', async () => {
+      await Promise.all([send('clicked'), send('delivered')])
+
+      expect(row.status).toBe('CLICKED')
     })
   })
 })

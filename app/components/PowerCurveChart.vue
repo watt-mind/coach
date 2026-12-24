@@ -5,22 +5,18 @@
         <div class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping" />
         <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
       </div>
-      <p
-        class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-500 animate-pulse"
-      >
-        Auditing Power Profile...
+      <p class="text-xs font-medium text-muted animate-pulse">
+        {{ t('chart_auditing_power') }}
       </p>
     </div>
 
     <div
       v-else-if="!powerData || !chartData.datasets.length"
-      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-2xl border border-dashed border-white/10"
+      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-xl border border-dashed border-white/10"
     >
-      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-zinc-600 opacity-40" />
-      <p
-        class="font-mono text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em] leading-relaxed text-center"
-      >
-        Power Telemetry Unavailable
+      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-toned opacity-40" />
+      <p class="text-xs text-muted font-medium leading-relaxed text-center">
+        {{ t('chart_power_unavailable') }}
       </p>
     </div>
 
@@ -41,8 +37,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import {
     Chart as ChartJS,
@@ -56,6 +53,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(
     CategoryScale,
@@ -261,7 +260,7 @@
         labels,
         datasets: [
           {
-            label: 'Current Period',
+            label: t.value('chart_current_period'),
             data: mapData(powerData.value.current),
             durations,
             freshnessStates: durations.map(
@@ -283,7 +282,7 @@
             }
           },
           {
-            label: 'All Time Best',
+            label: t.value('chart_all_time_best'),
             data: mapData(powerData.value.allTime),
             borderColor: theme.isDark.value
               ? 'rgba(148, 163, 184, 0.5)'
@@ -311,7 +310,7 @@
         labels,
         datasets: [
           {
-            label: 'Max Power (W)',
+            label: t.value('chart_max_power'),
             data: powers,
             borderColor: theme.colors.value.get('blue', 500),
             backgroundColor: 'transparent',
@@ -344,15 +343,7 @@
           font: { size: 10, weight: 'bold' as const },
           usePointStyle: true,
           boxWidth: 6,
-          padding: 20,
-          generateLabels: (chart: any) => {
-            const generate = Legend.defaults?.labels?.generateLabels
-            const original = generate ? generate(chart) : []
-            return original.map((label: any) => ({
-              ...label,
-              text: label.text.toUpperCase()
-            }))
-          }
+          padding: 20
         }
       },
       datalabels: {

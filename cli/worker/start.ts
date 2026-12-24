@@ -1,12 +1,12 @@
-import type { Job, Queue } from 'bullmq'
-import { Worker } from 'bullmq'
+import type { Job, JobsOptions, Queue } from 'bullmq'
+import { DelayedError, UnrecoverableError, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 import chalk from 'chalk'
 import http from 'http'
 import v8 from 'node:v8'
 import { WORKER_MAX_OLD_SPACE_SIZE_MB } from './ensure-heap'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
-import { GarminService } from '../../server/utils/services/garminService'
+import { GarminService, type GarminAdminEvents } from '../../server/utils/services/garminService'
 import { WhoopService } from '../../server/utils/services/whoopService'
 import { OuraService } from '../../server/utils/services/ouraService'
 import { processStravaWebhookEvent } from '../../server/utils/services/stravaService'
@@ -24,8 +24,16 @@ import {
 import { getRedisRetryDelay, isRedisConnectionError } from '../../server/utils/redis-connection'
 import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
-import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
+import {
+  dispatchTask,
+  formatTaskRunId,
+  getRedisBackoff,
+  getTaskDriver,
+  redisBackoffStrategy
+} from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
+import { isAbortTaskError } from '../../server/utils/task-retry'
+import { getGeminiErrorTags } from '../../server/utils/gemini-error-tag'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
@@ -88,7 +96,7 @@ export async function registerScheduledTasks(
           },
           opts: {
             attempts: definition.retry?.maxAttempts || 3,
-            backoff: { type: 'exponential', delay: 1000 }
+            backoff: getRedisBackoff(definition)
           }
         }
       )
@@ -106,7 +114,7 @@ export type ClaimedWebhookLog = {
   payload: unknown
   headers: unknown
   query: unknown
-  error: string | null
+  secretStatus: string | null
 }
 
 type WebhookClaimClient = {
@@ -137,7 +145,7 @@ export async function claimPendingWebhookLogs(
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING "id", "provider", "eventType", "payload", "headers", "query", "error"
+    RETURNING "id", "provider", "eventType", "payload", "headers", "query", "secretStatus"
   `)
   return rows ?? []
 }
@@ -227,9 +235,9 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
     headers: log.headers,
     query: log.query,
     logId: log.id,
-    // Oauth specific fields if any were stored in error or similar
+    // Oauth specific fields
     appName: log.eventType?.startsWith('oauth:') ? log.eventType.split(':')[1] : 'unknown',
-    secretMatched: log.error === 'SECRET_MATCHED'
+    secretMatched: log.secretStatus === 'SECRET_MATCHED'
   }
 
   if (provider === 'intervals-bulk' || provider === 'intervals') {
@@ -253,6 +261,45 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
 }
 
 /**
+ * Strava events are confirmed through its API before they are applied. When Strava gives
+ * no answer the job fails, so it is retried after 5, 10, 20 and 40 minutes.
+ */
+export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
+}
+
+/**
+ * Garmin admin events that Garmin could not confirm are checked again after 5, 10, 20 and
+ * 40 minutes.
+ */
+export const GARMIN_ADMIN_RETRY_JOB_OPTIONS: JobsOptions = {
+  delay: 5 * 60 * 1000,
+  attempts: 4,
+  backoff: { type: 'exponential', delay: 10 * 60 * 1000 }
+}
+
+/**
+ * Queue the retry of unconfirmed Garmin admin events. It gets the events only, so the summaries
+ * of the same push are not imported again.
+ */
+export async function queueGarminAdminRetry(
+  queue: Pick<Queue, 'add'>,
+  events: GarminAdminEvents,
+  logId?: string
+): Promise<void> {
+  try {
+    await queue.add(
+      'garmin-webhook',
+      { provider: 'garmin', payload: events, logId, adminRetry: true },
+      GARMIN_ADMIN_RETRY_JOB_OPTIONS
+    )
+  } catch (error) {
+    console.error(chalk.red('[GarminJob] Failed to queue the admin event retry:'), error)
+  }
+}
+
+/**
  * Enqueue an already-claimed batch of webhook logs.
  *
  * The claim flips the whole batch to QUEUED up front, so this function owns the
@@ -273,7 +320,11 @@ export async function drainClaimedWebhookLogs(
     const { queueJobName, jobData } = buildWebhookJob(log)
 
     try {
-      await queue.add(queueJobName, jobData)
+      if (log.provider === 'strava') {
+        await queue.add(queueJobName, jobData, STRAVA_WEBHOOK_JOB_OPTIONS)
+      } else {
+        await queue.add(queueJobName, jobData)
+      }
     } catch (addErr) {
       for (const stranded of claimedLogs.slice(i)) {
         try {
@@ -290,6 +341,53 @@ export async function drainClaimedWebhookLogs(
   }
 }
 
+/** Resolve the athlete of a Polar webhook and start a sync for them. */
+export async function processPolarWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+  const { type, payload, logId } = job.data
+
+  console.log(
+    chalk.cyan(`[PolarJob ${job.id}]`) + ` Processing Polar event ${type} (LogID: ${logId})`
+  )
+
+  try {
+    // Polar sends a PING when the webhook is created. It has no user and nothing to sync.
+    if (type === 'PING' || payload?.event === 'PING') {
+      if (logId) await updateWebhookStatus(logId, 'PROCESSED', 'Ping received')
+      return { handled: true, message: 'Ping received' }
+    }
+
+    const externalUserId = payload?.user_id
+    const integration = externalUserId
+      ? await prisma.integration.findFirst({
+          where: { provider: 'polar', externalUserId: externalUserId.toString() }
+        })
+      : null
+
+    if (!integration) {
+      const message = externalUserId ? 'User not found' : 'Missing user_id'
+      console.warn(`[PolarJob ${job.id}] No user found for polar payload`)
+      if (logId) await updateWebhookStatus(logId, 'IGNORED', message)
+      return { handled: false, message }
+    }
+
+    // The task syncs everything Polar has for the athlete, so the event details are not needed.
+    const { userId } = integration
+    await dispatchTask(
+      'ingest-polar',
+      { userId },
+      { concurrencyKey: userId, tags: [`user:${userId}`] }
+    )
+
+    console.log(chalk.green(`[PolarJob ${job.id}] Triggered sync for user ${userId}`))
+    if (logId) await updateWebhookStatus(logId, 'PROCESSED', 'Triggered sync')
+    return { handled: true }
+  } catch (error: any) {
+    console.error(chalk.red(`[PolarJob ${job.id}] Failed:`), error)
+    if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
+    throw error
+  }
+}
+
 export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   const message = err?.message || 'Unknown error'
   if (message === 'job stalled more than allowable limit') return
@@ -298,10 +396,188 @@ export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
   if (err && process.env.SENTRY_DSN) {
     Sentry.captureException(err, {
-      tags: { worker: 'mainTaskWorker', taskId: job?.name },
+      tags: { worker: 'mainTaskWorker', taskId: job?.name, ...getGeminiErrorTags(err) },
       extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
     })
   }
+}
+
+/** Aborts the signal once a task has run for `maxDurationSec`. Waiting for a slot does not count. */
+async function runWithDeadline<T>(
+  taskId: string,
+  maxDurationSec: number,
+  work: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const abortController = new AbortController()
+  const timer =
+    maxDurationSec > 0
+      ? setTimeout(
+          () =>
+            abortController.abort(
+              new DOMException(
+                `Task ${taskId} exceeded its time limit of ${maxDurationSec}s`,
+                'TimeoutError'
+              )
+            ),
+          maxDurationSec * 1000
+        )
+      : undefined
+  try {
+    return await work(abortController.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** How long a job of a full queue waits in Redis before it asks for a slot again. */
+export const FULL_QUEUE_DELAY_MS = 10_000
+
+/**
+ * Runs at most `limit` pieces of work at a time for each key, within this process. Work that finds
+ * no free slot waits for one, or is handed to `onFull` when that is given.
+ */
+export function createKeyedLimiter() {
+  const states = new Map<string, { active: number; waiters: Array<() => void> }>()
+  return async <T>(
+    key: string | undefined,
+    limit: number,
+    work: () => Promise<T>,
+    onFull?: () => Promise<never>
+  ) => {
+    if (!key) return work()
+
+    const state = states.get(key) || { active: 0, waiters: [] }
+    states.set(key, state)
+    // A finishing run hands its slot straight to the next waiter, so `active` does not move
+    // and a run arriving in between cannot take the same slot.
+    if (state.active >= limit) {
+      if (onFull) return onFull()
+      await new Promise<void>((resolve) => state.waiters.push(resolve))
+    } else {
+      state.active++
+    }
+    try {
+      return await work()
+    } finally {
+      const next = state.waiters.shift()
+      if (next) next()
+      else if (--state.active === 0) states.delete(key)
+    }
+  }
+}
+
+export async function processMainTaskJob(
+  job: Job,
+  runWithConcurrencyKey: <T>(
+    key: string | undefined,
+    limit: number,
+    work: () => Promise<T>,
+    onFull?: () => Promise<never>
+  ) => Promise<T>,
+  token?: string
+) {
+  const taskId = job.name
+  const scheduled = job.data?.schedule
+  const payload = scheduled
+    ? {
+        scheduleId: scheduled.scheduleId,
+        type: 'DECLARATIVE',
+        timestamp: new Date(job.timestamp),
+        timezone: scheduled.timezone || 'UTC',
+        upcoming: []
+      }
+    : job.data?.payload
+  const options = job.data?.options || {}
+  const tags = Array.isArray(options.tags) ? options.tags : []
+  const userTag = tags.find((tag: unknown) => typeof tag === 'string' && tag.startsWith('user:'))
+  const userId = typeof userTag === 'string' ? userTag.slice('user:'.length) : null
+  const runId = formatTaskRunId('redis', String(job.id))
+  console.log(
+    chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
+  )
+  const publishRunning = async () => {
+    if (!userId) return
+    await publishTaskRunUpdateEvent(userId, taskId, runId, {
+      status: 'EXECUTING',
+      startedAt: new Date().toISOString(),
+      tags
+    }).catch((error) => console.warn('[TaskWorker] Failed to publish running event:', error))
+  }
+
+  try {
+    const queueScope = options.queueName
+      ? `${options.queueName}:${options.concurrencyKey || 'global'}`
+      : options.concurrencyKey
+    const concurrencyLimit = Math.max(1, Number(options.concurrencyLimit) || 5)
+    // A limit shared by all users can keep a job waiting for long. It goes back to Redis then,
+    // without using up an attempt, so that this worker slot can take other work.
+    const deferJob =
+      token && options.queueName && !options.concurrencyKey
+        ? async (): Promise<never> => {
+            await job.moveToDelayed(Date.now() + FULL_QUEUE_DELAY_MS, token)
+            throw new DelayedError()
+          }
+        : undefined
+    const result = await runWithConcurrencyKey(
+      queueScope,
+      concurrencyLimit,
+      async () => {
+        await publishRunning()
+        return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
+          executeRegisteredTask(taskId, payload, {
+            runId,
+            signal,
+            attemptNumber: job.attemptsMade + 1,
+            maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+          })
+        )
+      },
+      deferJob
+    )
+    const finishedAt = new Date().toISOString()
+    console.log(chalk.green(`[TaskJob ${job.id}] Completed task ${chalk.bold(taskId)}`))
+    if (userId) {
+      await publishTaskRunUpdateEvent(userId, taskId, runId, {
+        status: 'COMPLETED',
+        startedAt: job.processedOn
+          ? new Date(job.processedOn).toISOString()
+          : new Date(job.timestamp).toISOString(),
+        finishedAt,
+        output: result,
+        tags
+      }).catch((error) => console.warn('[TaskWorker] Failed to publish completion event:', error))
+    }
+    return result
+  } catch (error) {
+    if (error instanceof DelayedError) throw error
+    const configuredAttempts = typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+    const isAbort = isAbortTaskError(error)
+    const isFinalAttempt = isAbort || job.attemptsMade + 1 >= configuredAttempts
+    if (userId) {
+      await publishTaskRunUpdateEvent(userId, taskId, runId, {
+        status: isFinalAttempt ? 'FAILED' : 'REATTEMPTING',
+        startedAt: job.processedOn
+          ? new Date(job.processedOn).toISOString()
+          : new Date(job.timestamp).toISOString(),
+        ...(isFinalAttempt ? { finishedAt: new Date().toISOString() } : {}),
+        error: { message: error instanceof Error ? error.message : String(error) },
+        tags
+      }).catch((publishError) =>
+        console.warn('[TaskWorker] Failed to publish failure event:', publishError)
+      )
+    }
+    // BullMQ only skips the remaining attempts for its own error type.
+    throw isAbort ? new UnrecoverableError((error as Error).message) : error
+  }
+}
+
+/** Logged with the queue stats, so the lines before a crash show whether memory was growing. */
+export function formatMemoryUsage(
+  usage: Pick<NodeJS.MemoryUsage, 'rss' | 'heapUsed' | 'external'>,
+  heapLimit: number
+): string {
+  const mb = (bytes: number) => Math.round(bytes / (1024 * 1024))
+  return `heap ${mb(usage.heapUsed)}/${mb(heapLimit)}MB external ${mb(usage.external)}MB rss ${mb(usage.rss)}MB`
 }
 
 export const startCommand = new Command('start')
@@ -354,28 +630,7 @@ export const startCommand = new Command('start')
     const concurrency = parseInt(process.env.CW_WORKER_QUEUE_WEBHOOK_CONCURRENCY || '5')
     const streamConcurrency = parseInt(process.env.CW_WORKER_QUEUE_STREAM_CONCURRENCY || '2')
     let restartRequested = false
-    const taskConcurrencyByKey = new Map<string, { active: number; waiters: Array<() => void> }>()
-    const runWithConcurrencyKey = async <T>(
-      key: string | undefined,
-      limit: number,
-      work: () => Promise<T>
-    ) => {
-      if (!key) return work()
-
-      const state = taskConcurrencyByKey.get(key) || { active: 0, waiters: [] }
-      taskConcurrencyByKey.set(key, state)
-      if (state.active >= limit) {
-        await new Promise<void>((resolve) => state.waiters.push(resolve))
-      }
-      state.active++
-      try {
-        return await work()
-      } finally {
-        state.active--
-        state.waiters.shift()?.()
-        if (state.active === 0 && state.waiters.length === 0) taskConcurrencyByKey.delete(key)
-      }
-    }
+    const runWithConcurrencyKey = createKeyedLimiter()
 
     const requestRestart = (reason: string, error?: unknown) => {
       if (restartRequested) return
@@ -753,44 +1008,7 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'polar') {
-          const { type, payload, headers, userId, logId } = job.data
-
-          console.log(
-            chalk.cyan(`[PolarJob ${job.id}]`) + ` Processing Polar event ${type} (LogID: ${logId})`
-          )
-
-          try {
-            // Trigger ingest-polar task for the user
-            // Polar webhook payload might contain specific data URLs, but we usually sync everything
-            // Or we could be smarter. The payload has `url`?
-            // "Webhook payload contains event type ... and possible url related to event."
-            // But our ingestPolarTask calls syncUser which lists everything.
-            // That's safer but maybe heavier.
-            // For now, triggering full sync is fine.
-
-            // Wait, we need to pass userId. It's in the job data.
-            await dispatchTask(
-              'ingest-polar',
-              {
-                userId
-              },
-              {
-                concurrencyKey: userId,
-                tags: [`user:${userId}`]
-              }
-            )
-
-            console.log(chalk.green(`[PolarJob ${job.id}] Triggered sync for user ${userId}`))
-
-            if (logId) {
-              await updateWebhookStatus(logId, 'PROCESSED', 'Triggered sync')
-            }
-            return { handled: true }
-          } catch (error: any) {
-            console.error(chalk.red(`[PolarJob ${job.id}] Failed:`), error)
-            if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
-            throw error
-          }
+          return await processPolarWebhookJob(job)
         }
 
         if (provider === 'strava') {
@@ -881,11 +1099,12 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'garmin') {
-          const { payload, headers, query } = job.data
+          const { payload, headers, query, adminRetry } = job.data
           let { logId } = job.data
 
-          // Log if not already logged (e.g. from async endpoint)
-          if (!logId) {
+          // Log if not already logged (e.g. from async endpoint). A retry must not add a
+          // PENDING row, which the poller would process again.
+          if (!logId && !adminRetry) {
             const log = await logWebhookRequest({
               provider: 'garmin',
               eventType: 'PUSH',
@@ -902,7 +1121,14 @@ export const startCommand = new Command('start')
           )
 
           try {
-            const result = await GarminService.processWebhookEvent(payload, { query, headers })
+            const result = await GarminService.processWebhookEvent(payload, {
+              query,
+              headers,
+              // A retry is repeated by its own job attempts.
+              retryAdminEvents: adminRetry
+                ? undefined
+                : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
+            })
 
             console.log(chalk.green(`[GarminJob ${job.id}] Completed: ${result.message}`))
             if (logId) {
@@ -1104,92 +1330,12 @@ export const startCommand = new Command('start')
     const taskConcurrency = parseInt(process.env.CW_WORKER_QUEUE_TASK_CONCURRENCY || '3')
     const mainTaskWorker = new Worker(
       'mainTaskQueue',
-      async (job: Job) => {
-        const taskId = job.name
-        const scheduled = job.data?.schedule
-        const payload = scheduled
-          ? {
-              scheduleId: scheduled.scheduleId,
-              type: 'DECLARATIVE',
-              timestamp: new Date(job.timestamp),
-              timezone: scheduled.timezone || 'UTC',
-              upcoming: []
-            }
-          : job.data?.payload
-        const options = job.data?.options || {}
-        const tags = Array.isArray(options.tags) ? options.tags : []
-        const userTag = tags.find(
-          (tag: unknown) => typeof tag === 'string' && tag.startsWith('user:')
-        )
-        const userId = typeof userTag === 'string' ? userTag.slice('user:'.length) : null
-        const runId = formatTaskRunId('redis', String(job.id))
-        console.log(
-          chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
-        )
-        if (userId) {
-          await publishTaskRunUpdateEvent(userId, taskId, runId, {
-            status: 'EXECUTING',
-            startedAt: new Date().toISOString(),
-            tags
-          }).catch((error) => console.warn('[TaskWorker] Failed to publish running event:', error))
-        }
-
-        try {
-          const queueScope = options.queueName
-            ? `${options.queueName}:${options.concurrencyKey || 'global'}`
-            : options.concurrencyKey
-          const concurrencyLimit = Math.max(1, Number(options.concurrencyLimit) || 5)
-          const abortController = new AbortController()
-          const maxDurationMs = Number(options.maxDuration) * 1000
-          const durationTimer = Number.isFinite(maxDurationMs)
-            ? setTimeout(() => abortController.abort(), maxDurationMs)
-            : undefined
-          const result = await runWithConcurrencyKey(queueScope, concurrencyLimit, () =>
-            executeRegisteredTask(taskId, payload, {
-              runId,
-              signal: abortController.signal,
-              attemptNumber: job.attemptsMade + 1,
-              maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-            })
-          ).finally(() => {
-            if (durationTimer) clearTimeout(durationTimer)
-          })
-          const finishedAt = new Date().toISOString()
-          console.log(chalk.green(`[TaskJob ${job.id}] Completed task ${chalk.bold(taskId)}`))
-          if (userId) {
-            await publishTaskRunUpdateEvent(userId, taskId, runId, {
-              status: 'COMPLETED',
-              startedAt: job.processedOn
-                ? new Date(job.processedOn).toISOString()
-                : new Date(job.timestamp).toISOString(),
-              finishedAt,
-              output: result,
-              tags
-            }).catch((error) =>
-              console.warn('[TaskWorker] Failed to publish completion event:', error)
-            )
-          }
-          return result
-        } catch (error) {
-          const configuredAttempts = typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-          const isFinalAttempt = job.attemptsMade + 1 >= configuredAttempts
-          if (userId) {
-            await publishTaskRunUpdateEvent(userId, taskId, runId, {
-              status: isFinalAttempt ? 'FAILED' : 'REATTEMPTING',
-              startedAt: job.processedOn
-                ? new Date(job.processedOn).toISOString()
-                : new Date(job.timestamp).toISOString(),
-              ...(isFinalAttempt ? { finishedAt: new Date().toISOString() } : {}),
-              error: { message: error instanceof Error ? error.message : String(error) },
-              tags
-            }).catch((publishError) =>
-              console.warn('[TaskWorker] Failed to publish failure event:', publishError)
-            )
-          }
-          throw error
-        }
-      },
-      { connection, concurrency: taskConcurrency }
+      (job: Job, token?: string) => processMainTaskJob(job, runWithConcurrencyKey, token),
+      {
+        connection,
+        concurrency: taskConcurrency,
+        settings: { backoffStrategy: redisBackoffStrategy }
+      }
     )
 
     mainTaskWorker.on('ready', () => {
@@ -1242,7 +1388,10 @@ export const startCommand = new Command('start')
             `W:${streamCounts.waiting} A:${streamCounts.active} C:${streamCounts.completed} F:${streamCounts.failed}` +
             chalk.gray(' | ') +
             chalk.bold('Tasks: ') +
-            `W:${mainTaskCounts.waiting} A:${mainTaskCounts.active} C:${mainTaskCounts.completed} F:${mainTaskCounts.failed}`
+            `W:${mainTaskCounts.waiting} A:${mainTaskCounts.active} C:${mainTaskCounts.completed} F:${mainTaskCounts.failed}` +
+            chalk.gray(' | ') +
+            chalk.bold('Memory: ') +
+            formatMemoryUsage(process.memoryUsage(), v8.getHeapStatistics().heap_size_limit)
         )
       } catch (err) {
         console.error(chalk.red('Failed to fetch queue stats:'), err)
@@ -1260,7 +1409,11 @@ export const startCommand = new Command('start')
     ])
 
     // Graceful shutdown
+    let shuttingDown = false
     const shutdown = async (signal: string) => {
+      // Ctrl+C reaches the worker twice: from the terminal and from its parent process.
+      if (shuttingDown) return
+      shuttingDown = true
       console.log(
         chalk.yellow(`
       Received ${signal}. Shutting down workers...

@@ -11,12 +11,13 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
+              :aria-label="t('history_nav_strategy')"
               to="/nutrition"
               icon="i-lucide-activity"
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
             >
               <span class="hidden sm:inline">{{ t('history_nav_strategy') }}</span>
             </UButton>
@@ -26,7 +27,7 @@
               variant="solid"
               icon="i-heroicons-sparkles"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -42,7 +43,7 @@
               variant="outline"
               size="sm"
               icon="i-heroicons-cpu-chip"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllNutrition()
@@ -61,89 +62,50 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('history_page_title') }}
           </h1>
-          <p class="text-sm text-muted mt-1">
+          <p class="mt-1 text-sm text-muted">
             {{ t('history_subtitle') }}
           </p>
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-0 sm:gap-4">
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400"
-              >
-                {{ t('history_stat_total_days') }}
-              </span>
-              <UIcon name="i-heroicons-calendar" class="size-3.5 text-blue-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-blue-600 dark:text-blue-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ totalNutrition }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400"
-              >
-                {{ t('history_stat_analyzed') }}
-              </span>
-              <UIcon name="i-heroicons-sparkles" class="size-3.5 text-emerald-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ analyzedNutrition }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400"
-              >
-                {{ t('history_stat_avg_score') }}
-              </span>
-              <UIcon name="i-heroicons-star" class="size-3.5 text-amber-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-amber-600 dark:text-amber-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ avgScore !== null ? avgScore.toFixed(1) : '-' }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-purple-50 dark:bg-purple-900/20 border-purple-100 dark:border-purple-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-400"
-              >
-                {{ t('history_stat_avg_calories') }}
-              </span>
-              <UIcon name="i-heroicons-fire" class="size-3.5 text-purple-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-purple-600 dark:text-purple-400">
-              <USkeleton v-if="loading" class="h-8 w-20" />
-              <template v-else>{{ avgCalories ? Math.round(avgCalories) : '-' }}</template>
-            </div>
-          </button>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 sm:gap-4 sm:px-0">
+          <UiStatCard
+            :label="t('history_stat_total_days')"
+            :value="totalNutrition"
+            icon="i-heroicons-calendar"
+            icon-class="text-blue-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_analyzed')"
+            :value="analyzedNutrition"
+            icon="i-heroicons-sparkles"
+            icon-class="text-emerald-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_avg_score')"
+            :value="avgScore !== null ? avgScore.toFixed(1) : '-'"
+            icon="i-heroicons-star"
+            icon-class="text-amber-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_avg_calories')"
+            :value="avgCalories ? Math.round(avgCalories) : '-'"
+            icon="i-heroicons-fire"
+            icon-class="text-purple-500"
+            :loading="loading"
+          />
         </div>
 
         <!-- Nutrition Quality Scores -->
         <div class="space-y-6">
-          <div class="flex items-center justify-between px-4 sm:px-0">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('history_quality_header') }}
             </h2>
             <USelect
@@ -204,85 +166,77 @@
             <!-- Score Cards -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-0 md:gap-4">
               <ScoreCard
-                title="Overall"
+                :title="t('score_overall')"
                 :score="nutritionTrendsData.summary?.avgOverall"
                 icon="i-heroicons-star"
                 color="yellow"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
-                    openNutritionModal(
-                      'Overall Nutrition Quality',
-                      nutritionTrendsData.summary?.avgOverall,
-                      'yellow'
-                    )
+                    openNutritionModal('overall', nutritionTrendsData.summary?.avgOverall, 'yellow')
                 "
               />
               <ScoreCard
-                title="Macro Balance"
+                :title="t('score_macro_balance')"
                 :score="nutritionTrendsData.summary?.avgMacroBalance"
                 icon="i-heroicons-scale"
                 color="blue"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Macronutrient Balance',
+                      'macroBalance',
                       nutritionTrendsData.summary?.avgMacroBalance,
                       'blue'
                     )
                 "
               />
               <ScoreCard
-                title="Quality"
+                :title="t('score_quality')"
                 :score="nutritionTrendsData.summary?.avgQuality"
                 icon="i-heroicons-sparkles"
                 color="green"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
-                    openNutritionModal(
-                      'Food Quality',
-                      nutritionTrendsData.summary?.avgQuality,
-                      'green'
-                    )
+                    openNutritionModal('quality', nutritionTrendsData.summary?.avgQuality, 'green')
                 "
               />
               <ScoreCard
-                title="Adherence"
+                :title="t('score_adherence')"
                 :score="nutritionTrendsData.summary?.avgAdherence"
                 icon="i-heroicons-check-badge"
                 color="purple"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Goal Adherence',
+                      'adherence',
                       nutritionTrendsData.summary?.avgAdherence,
                       'purple'
                     )
                 "
               />
               <ScoreCard
-                title="Hydration"
+                :title="t('score_hydration')"
                 :score="nutritionTrendsData.summary?.avgHydration"
                 icon="i-heroicons-beaker"
                 color="cyan"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Hydration Status',
+                      'hydration',
                       nutritionTrendsData.summary?.avgHydration,
                       'cyan'
                     )
@@ -306,10 +260,8 @@
                         name="i-heroicons-presentation-chart-line"
                         class="size-4 text-primary-500"
                       />
-                      <h3
-                        class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                      >
-                        Fueling Trajectory
+                      <h3 class="text-base font-semibold text-highlighted">
+                        {{ t('fueling_trajectory') }}
                       </h3>
                     </div>
                   </template>
@@ -330,10 +282,8 @@
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-heroicons-swatch" class="size-4 text-blue-500" />
-                      <h3
-                        class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                      >
-                        Metabolic Balance
+                      <h3 class="text-base font-semibold text-highlighted">
+                        {{ t('metabolic_balance') }}
                       </h3>
                     </div>
                   </template>
@@ -377,10 +327,8 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-fire" class="size-4 text-orange-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
-                  Calorie Tracking
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('calorie_tracking') }}
                 </h3>
               </div>
             </template>
@@ -399,10 +347,8 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-scale" class="size-4 text-blue-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
-                  Macro Distribution
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('macro_distribution') }}
                 </h3>
               </div>
             </template>
@@ -421,10 +367,8 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-sparkles" class="size-4 text-purple-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
-                  Nutrition Scores
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('nutrition_scores') }}
                 </h3>
               </div>
             </template>
@@ -443,10 +387,8 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-beaker" class="size-4 text-cyan-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
-                  Hydration Tracking
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('hydration_tracking') }}
                 </h3>
               </div>
             </template>
@@ -462,11 +404,11 @@
             root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
             body: 'p-3'
           }"
-          class="bg-gray-50/50 dark:bg-gray-900/40 border-dashed border-gray-200 dark:border-gray-800"
+          class="bg-muted/50 border-dashed border-default"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="flex items-center gap-3">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0">
+              <span class="text-xs font-medium text-muted shrink-0">
                 {{ t('history_filter_analysis') }}
               </span>
               <USelect
@@ -481,7 +423,7 @@
             </div>
 
             <div class="flex items-center gap-3">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0">
+              <span class="text-xs font-medium text-muted shrink-0">
                 {{ t('history_filter_calories') }}
               </span>
               <USelect
@@ -498,108 +440,84 @@
         </UCard>
 
         <!-- Nutrition Table -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-lg shadow overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead
-                class="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800"
-              >
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted border-b border-default">
                 <tr>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_date') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_calories') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_protein') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_carbs') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_fat') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_water') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_score') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_analysis') }}
                   </th>
                 </tr>
               </thead>
-              <tbody
-                v-if="loading"
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody v-if="loading" class="bg-default divide-y divide-default">
                 <tr v-for="i in 10" :key="i">
                   <td v-for="j in 8" :key="j" class="px-6 py-4">
                     <USkeleton class="h-4 w-full" />
                   </td>
                 </tr>
               </tbody>
-              <tbody v-else-if="filteredNutrition.length === 0" class="bg-white dark:bg-gray-800">
+              <tbody v-else-if="filteredNutrition.length === 0" class="bg-default">
                 <tr>
-                  <td colspan="8" class="p-8 text-center text-gray-600 dark:text-gray-400">
+                  <td colspan="8" class="p-8 text-center text-toned">
                     {{ t('history_empty') }}
                   </td>
                 </tr>
               </tbody>
-              <tbody
-                v-else
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody v-else class="bg-default divide-y divide-default">
                 <tr
                   v-for="nutrition in paginatedNutrition"
                   :key="nutrition.id"
-                  class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                  class="cursor-pointer hover:bg-muted transition-colors"
                   @click="
                     () => {
                       void navigateToNutrition(nutrition.id)
                     }
                   "
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(nutrition.date) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
                       {{ nutrition.calories }}
-                      <span v-if="nutrition.caloriesGoal" class="text-xs text-gray-500">
+                      <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
                         / {{ nutrition.caloriesGoal }} kcal
                       </span>
                     </span>
-                    <span v-else class="text-gray-400">-</span>
+                    <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
@@ -609,7 +527,7 @@
                     >
                       {{ (nutrition as any).overallScore }}/10
                     </span>
-                    <span v-else class="text-gray-400">-</span>
+                    <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
                     <span :class="getAnalysisStatusBadgeClass((nutrition as any).aiAnalysisStatus)">
@@ -624,16 +542,17 @@
           <!-- Pagination -->
           <div
             v-if="filteredNutrition.length > itemsPerPage"
-            class="px-6 py-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-950/30"
+            class="px-6 py-4 border-t border-default bg-muted/30"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
-              <div
-                class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
-              >
-                Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-                  Math.min(currentPage * itemsPerPage, filteredNutrition.length)
+              <div class="text-xs font-medium text-muted text-center sm:text-left">
+                {{
+                  t('showing_entries', {
+                    from: (currentPage - 1) * itemsPerPage + 1,
+                    to: Math.min(currentPage * itemsPerPage, filteredNutrition.length),
+                    total: filteredNutrition.length
+                  })
                 }}
-                of {{ filteredNutrition.length }} entries
               </div>
               <UPagination
                 v-model:page="currentPage"
@@ -656,16 +575,14 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-sparkles" class="size-4 text-primary-500" />
-              <h3 class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                AI Nutrition Recommendations
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('ai_recs_title') }}
               </h3>
             </div>
           </template>
 
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-6 italic"
-          >
-            Based on your last {{ selectedPeriod }} days of nutrition data
+          <p class="text-xs font-medium text-muted mb-6">
+            {{ t('based_on_days', { days: selectedPeriod }) }}
           </p>
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -685,7 +602,7 @@
               <div class="flex items-start gap-3">
                 <div class="flex-shrink-0">
                   <span
-                    class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold"
+                    class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
                     :class="{
                       'bg-red-500 text-white': rec.priority === 'high',
                       'bg-yellow-500 text-white': rec.priority === 'medium',
@@ -697,7 +614,7 @@
                 </div>
                 <div class="flex-1">
                   <h4
-                    class="font-semibold text-sm mb-2"
+                    class="text-sm font-semibold mb-2"
                     :class="{
                       'text-red-900 dark:text-red-100': rec.priority === 'high',
                       'text-yellow-900 dark:text-yellow-100': rec.priority === 'medium',
@@ -716,8 +633,8 @@
                   >
                     {{ rec.description }}
                   </p>
-                  <div class="mt-2 text-xs text-gray-500 dark:text-gray-400 font-bold uppercase">
-                    From: {{ rec.metric }}
+                  <div class="mt-2 text-xs text-muted font-medium">
+                    {{ t('rec_from', { metric: metricLabel(rec.metric) }) }}
                   </div>
                 </div>
               </div>
@@ -766,6 +683,7 @@
   })
 
   const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
 
   useHead({
@@ -985,7 +903,7 @@
         const month = parts[1]
         const day = parts[2]
         if (year !== undefined && month !== undefined && day !== undefined) {
-          return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+          return formatLocalizedDate(new Date(year, month - 1, day), {
             year: 'numeric',
             month: 'short',
             day: 'numeric'
@@ -993,7 +911,7 @@
         }
       }
     }
-    return new Date(date).toLocaleDateString('en-US', {
+    return formatLocalizedDate(date, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -1027,12 +945,12 @@
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
-    if (status === 'COMPLETED') return '✓ Complete'
-    if (status === 'PROCESSING') return '⟳ Processing'
-    if (status === 'PENDING') return '⋯ Pending'
-    if (status === 'FAILED') return '✗ Failed'
-    if (status === 'SKIPPED_EMPTY') return '− Empty'
-    return '− Not Started'
+    if (status === 'COMPLETED') return t.value('analysis_complete_label')
+    if (status === 'PROCESSING') return t.value('analysis_processing_label')
+    if (status === 'PENDING') return t.value('analysis_pending_label')
+    if (status === 'FAILED') return t.value('analysis_failed_label')
+    if (status === 'SKIPPED_EMPTY') return t.value('analysis_empty_label')
+    return t.value('analysis_not_started_label')
   }
 
   function navigateToNutrition(id: string) {
@@ -1091,8 +1009,7 @@
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
-          operation: 'nutrition_analysis',
-          featureTitle: t.value('history_analysis_failed_title')
+          operation: 'nutrition_analysis'
         })
         return
       }
@@ -1106,33 +1023,21 @@
     }
   }
 
-  // Map display titles to metric names
-  function getMetricName(title: string): string {
-    const mapping: Record<string, string> = {
-      'Overall Nutrition Quality': 'overall',
-      'Macronutrient Balance': 'macroBalance',
-      'Food Quality': 'quality',
-      'Goal Adherence': 'adherence',
-      'Hydration Status': 'hydration'
-    }
-    return mapping[title] || 'overall'
-  }
-
   // Handle nutrition aggregate score click - fetch from database or trigger generation
-  async function openNutritionModal(title: string, score: number | null, color?: string) {
+  async function openNutritionModal(metric: string, score: number | null, color?: string) {
     if (!score || !nutritionTrendsData.value) return
 
     modalData.value = {
-      title,
+      title: t.value(`title_${metric}`),
       score,
-      explanation: 'Loading insights...',
+      explanation: t.value('loading_insights'),
       analysisData: undefined,
       color: color as any
     }
     showModal.value = true
     loadingExplanation.value = true
+    let isGenerating = false
 
-    const metric = getMetricName(title)
     const cacheKey = `${selectedPeriod.value}-${metric}`
 
     // Check memory cache first
@@ -1160,8 +1065,8 @@
         modalData.value.explanation = null
       } else if (response.generating) {
         // Explanation is being generated - show message
-        modalData.value.explanation =
-          'Generating insights for the first time. Please try again in a moment.'
+        isGenerating = true
+        modalData.value.explanation = t.value('generating_first')
 
         // Auto-retry after 3 seconds
         setTimeout(async () => {
@@ -1182,14 +1087,13 @@
         }, 3000)
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation =
-          response.message || 'No insights available. Click "Insights" to create them.'
+        modalData.value.explanation = response.message || t.value('no_insights')
       }
     } catch (error) {
       console.error('Error fetching nutrition explanation:', error)
-      modalData.value.explanation = 'Failed to load explanation. Please try again.'
+      modalData.value.explanation = t.value('explanation_failed')
     } finally {
-      if (!modalData.value.explanation?.includes('Generating')) {
+      if (!isGenerating) {
         loadingExplanation.value = false
       }
     }
@@ -1206,7 +1110,7 @@
       labels: last30Days.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Calories Consumed',
+          label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
           borderColor: colorMode.value === 'dark' ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)',
           backgroundColor:
@@ -1215,7 +1119,7 @@
           tension: 0.4
         },
         {
-          label: 'Calorie Goal',
+          label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
           borderColor: colorMode.value === 'dark' ? 'rgb(251, 146, 60)' : 'rgb(249, 115, 22)',
           backgroundColor:
@@ -1232,7 +1136,11 @@
     const withMacros = allNutrition.value.filter((n) => n.protein && n.carbs && n.fat)
     if (withMacros.length === 0) {
       return {
-        labels: ['Protein', 'Carbs', 'Fat'],
+        labels: [
+          t.value('history_table_protein'),
+          t.value('history_table_carbs'),
+          t.value('history_table_fat')
+        ],
         datasets: [
           {
             data: [0, 0, 0],
@@ -1247,7 +1155,11 @@
     const avgFat = withMacros.reduce((sum, n) => sum + n.fat, 0) / withMacros.length
 
     return {
-      labels: ['Protein', 'Carbs', 'Fat'],
+      labels: [
+        t.value('history_table_protein'),
+        t.value('history_table_carbs'),
+        t.value('history_table_fat')
+      ],
       datasets: [
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
@@ -1277,7 +1189,7 @@
       labels: withScores.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Nutrition Score',
+          label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
           borderColor: colorMode.value === 'dark' ? 'rgb(168, 85, 247)' : 'rgb(147, 51, 234)',
           backgroundColor:
@@ -1299,7 +1211,7 @@
       labels: withWater.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Water (Liters)',
+          label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
           backgroundColor:
             colorMode.value === 'dark' ? 'rgba(56, 189, 248, 0.8)' : 'rgba(14, 165, 233, 0.8)',
@@ -1428,16 +1340,20 @@
   // Fetch all recommendations from stored explanations
   const allRecommendations = ref<any[]>([])
 
+  function metricLabel(metric: string) {
+    const keys: Record<string, string> = {
+      overall: 'metric_overall',
+      macroBalance: 'score_macro_balance',
+      quality: 'title_quality',
+      adherence: 'title_adherence',
+      hydration: 'score_hydration'
+    }
+    return t.value(keys[metric]!)
+  }
+
   async function fetchAllRecommendations() {
     const recommendations: any[] = []
     const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
-    const metricNames: Record<string, string> = {
-      overall: 'Overall Quality',
-      macroBalance: 'Macro Balance',
-      quality: 'Food Quality',
-      adherence: 'Goal Adherence',
-      hydration: 'Hydration'
-    }
 
     for (const metric of metrics) {
       try {
@@ -1454,7 +1370,7 @@
           response.analysis.recommendations.forEach((rec: any) => {
             recommendations.push({
               ...rec,
-              metric: metricNames[metric]
+              metric
             })
           })
         }

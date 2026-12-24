@@ -1,7 +1,7 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="template?.title || 'Workout Preview'"
+    :title="template?.title || t('preview_modal_title')"
     :ui="{ content: 'sm:max-w-4xl md:max-w-[1200px] lg:max-w-[1400px]' }"
   >
     <template #body>
@@ -28,7 +28,7 @@
               isOpen = false
             }
           "
-          >Close</UButton
+          >{{ t('preview_modal_close') }}</UButton
         >
         <UButton
           v-if="template"
@@ -41,7 +41,7 @@
             }
           "
         >
-          View Full Page
+          {{ t('preview_modal_full_page') }}
         </UButton>
       </div>
     </template>
@@ -49,7 +49,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WorkoutTemplatePreview from '~/components/workouts/WorkoutTemplatePreview.vue'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     templateId: string | null

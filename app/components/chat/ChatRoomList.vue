@@ -64,7 +64,7 @@
   }
 
   async function createPublicChat(room: any) {
-    sharedRoomName.value = room.roomName || 'Chat'
+    sharedRoomName.value = room.roomName || t.value('controls_chat')
     isShareModalOpen.value = true
     generatingShareLink.value = true
     shareLink.value = ''
@@ -91,7 +91,11 @@
     }
   }
 
-  function copyToClipboard(text: string, title = 'Copied', description = 'Copied to clipboard.') {
+  function copyToClipboard(
+    text: string,
+    title = t.value('toast_copied'),
+    description = t.value('toast_copied_clipboard')
+  ) {
     navigator.clipboard.writeText(text)
     toast.add({
       title,
@@ -122,8 +126,8 @@
     } catch (error) {
       console.error('Failed to summarize room:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to trigger summarization.',
+        title: t.value('common_error_title'),
+        description: t.value('toast_summarize_failed'),
         color: 'error'
       })
     }
@@ -152,8 +156,8 @@
     } catch (error) {
       console.error('Failed to trigger AI renaming:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to trigger AI renaming.',
+        title: t.value('common_error_title'),
+        description: t.value('toast_ai_rename_failed'),
         color: 'error'
       })
     }
@@ -268,16 +272,11 @@
           <div class="min-w-0 flex-1">
             <p
               class="truncate text-sm font-medium"
-              :class="
-                currentRoomId === room.roomId ? 'text-primary' : 'text-gray-900 dark:text-white'
-              "
+              :class="currentRoomId === room.roomId ? 'text-primary' : 'text-highlighted'"
             >
               {{ room.roomName }}
             </p>
-            <p
-              v-if="getRoomPreview(room)"
-              class="truncate text-xs text-gray-500 dark:text-gray-400"
-            >
+            <p v-if="getRoomPreview(room)" class="truncate text-xs text-muted">
               {{ getRoomPreview(room) }}
             </p>
           </div>
@@ -288,6 +287,7 @@
           :content="{ align: 'end' }"
         >
           <UButton
+            :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
             icon="i-heroicons-ellipsis-vertical"
             color="neutral"
             variant="ghost"
@@ -309,11 +309,15 @@
           }
         "
       >
-        {{ showAllRooms ? 'Show fewer' : `Show more (${rooms.length - ROOM_PREVIEW_LIMIT})` }}
+        {{
+          showAllRooms
+            ? t('list_show_fewer')
+            : t('list_show_more', { count: rooms.length - ROOM_PREVIEW_LIMIT })
+        }}
       </UButton>
     </div>
 
-    <div v-else class="px-4 py-8 text-left text-sm text-gray-500">
+    <div v-else class="px-4 py-8 text-left text-sm text-muted">
       {{ t('sidebar_empty_history') }}
     </div>
 
@@ -388,7 +392,7 @@
               {{ t('modal_share_copy') }}
             </UButton>
           </div>
-          <p class="text-xs text-gray-500">
+          <p class="text-xs text-muted">
             {{ t('modal_share_note') }}
           </p>
         </div>
@@ -431,7 +435,7 @@
       :description="t('modal_delete_desc')"
     >
       <template #body>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-muted">
           {{ t('modal_delete_confirm_text') }}
         </p>
       </template>

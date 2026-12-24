@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "@ai-sdk/google": "^4.0.29",
-    "@ai-sdk/vue": "^4.0.18",
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/vue": "^4.0.208",
     "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",
@@ -39,7 +39,7 @@
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^14.3.0",
-    "ai": "^7.0.172",
+    "ai": "catalog:",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",
     "bullmq": "^6.9.0",
@@ -56,6 +56,8 @@
     "dotenv": "^18.0.10",
     "fit-file-parser": "^7.1.0",
     "geoip-lite": "^2.0.3",
+    "glob": "^15.0.9",
+    "h3": "1.15.11",
     "ioredis": "^6.2.0",
     "jimp": "2.3.1",
     "leaflet": "^1.9.4",
@@ -101,9 +103,9 @@
     "@nuxt/test-utils": "^4.5.0",
     "@playwright/test": "^1.66.1",
     "@release-it/conventional-changelog": "^12.0.2",
+    "@tailwindcss/typography": "^0.5.20",
     "@tiptap/core": "^3.27.3",
     "@tiptap/pm": "^3.27.3",
-    "@tolgee/cli": "^2.21.1",
     "@trigger.dev/build": "4.9.10",
     "@types/bcrypt": "^6.0.0",
     "@types/geoip-lite": "^1.4.4",
@@ -117,8 +119,6 @@
     "esbuild-plugin-copy": "^2.1.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
-    "glob": "^15.0.9",
-    "h3": "1.15.11",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
@@ -141,7 +141,6 @@
   "private": true,
   "scripts": {
     "backfill:provider-subscriptions": "tsx scripts/backfill-provider-subscriptions.ts",
-    "backfill-scores": "tsx scripts/backfill-scores.ts",
     "test": "vitest",
     "test:unit": "vitest run",
     "test:mcp": "vitest run --config vitest.mcp.config.ts",
@@ -184,9 +183,13 @@
     "typecheck:fast": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit",
     "typecheck:app": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -p .nuxt/tsconfig.app.json --noEmit",
     "typecheck:server": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p .nuxt/tsconfig.server.json --noEmit",
+    "typecheck:jobs": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p tsconfig.jobs.json --noEmit",
+    "typecheck:code": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit .nuxt/tsconfig.app.json .nuxt/tsconfig.server.json .nuxt/tsconfig.shared.json .nuxt/tsconfig.node.json tsconfig.jobs.json",
+    "typecheck:tests": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -p tsconfig.tests.json --noEmit",
     "typecheck:watch": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --watch",
     "typecheck:diagnostics": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --extendedDiagnostics",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "postinstall": "prisma generate",
     "preview": "nuxt preview",
     "prisma:generate": "prisma generate",
@@ -208,35 +211,16 @@
     "db:deploy": "prisma migrate deploy",
     "db:dump": "scripts/dump-db.sh",
     "db:dump:prod": "scripts/dump-db.sh DATABASE_URL_PROD",
-    "prepare": "husky || true",
-    "i18n:pull": "node -e \"require('dotenv').config(); require('child_process').spawn('tolgee', ['pull', '--api-url', process.env.TOLGEE_API_URL], { stdio: 'inherit', shell: true })\"",
-    "i18n:push": "node -e \"require('dotenv').config(); require('child_process').spawn('tolgee', ['push', '--api-url', process.env.TOLGEE_API_URL], { stdio: 'inherit', shell: true })\""
+    "prepare": "husky || true"
   },
   "type": "module",
-  "version": "0.5.25",
-  "onlyBuiltDependencies": [
-    "@parcel/watcher",
-    "@prisma/client",
-    "@prisma/engines",
-    "@sentry/cli",
-    "bcrypt",
-    "esbuild",
-    "msgpackr-extract",
-    "prisma",
-    "unrs-resolver"
-  ],
-  "overrides": {
-    "ai": "$ai",
-    "@vercel/nft": "^0.27.4",
-    "@vueuse/core": "^14.3.0",
-    "@vueuse/shared": "^14.3.0"
-  },
+  "version": "0.5.28",
   "lint-staged": {
     "*.{js,jsx,mjs,ts,tsx,vue}": [
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,md,css,html,yml,yaml}": [
+    "*.{cjs,json,md,css,html,yml,yaml}": [
       "prettier --write"
     ]
   },

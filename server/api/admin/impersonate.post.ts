@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { defineEventHandler, createError, readBody, setCookie } from 'h3'
+import {
+  createImpersonationCookie,
+  IMPERSONATED_USER_COOKIE,
+  IMPERSONATION_META_COOKIE
+} from '../../utils/impersonation'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 
@@ -43,10 +48,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const impersonationCookie = createImpersonationCookie(event, userId)
+  if (!impersonationCookie) {
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Unauthorized'
+    })
+  }
+
   console.log('[Impersonate] Admin', user.email, 'impersonating', userToImpersonate.email)
 
-  // Set impersonation cookie - this is what the session utility checks for
-  setCookie(event, 'auth.impersonated_user_id', userId, {
+  // Set impersonation cookie - this is what the session utility checks for.
+  // It only applies to the sign-in session that started the impersonation.
+  setCookie(event, IMPERSONATED_USER_COOKIE, impersonationCookie, {
     httpOnly: true,
     path: '/',
     maxAge: 3600 // 1 hour
@@ -55,7 +69,7 @@ export default defineEventHandler(async (event) => {
   // Set metadata cookie for frontend (NOT httpOnly so frontend can read it)
   setCookie(
     event,
-    'auth.impersonation_meta',
+    IMPERSONATION_META_COOKIE,
     JSON.stringify({
       adminId: user.id,
       adminEmail: user.email,

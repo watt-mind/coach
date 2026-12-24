@@ -1,20 +1,22 @@
 <template>
   <UDashboardPanel id="workout-map-detail">
     <template #header>
-      <UDashboardNavbar :title="workout ? `Map Analysis: ${workout.title}` : 'Map Analysis'">
+      <UDashboardNavbar
+        :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
+      >
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
-            aria-label="Back to Workout"
+            :aria-label="t('intervals_back')"
             @click="
               () => {
                 void goBack()
               }
             "
           >
-            <span class="hidden sm:inline">Back to Workout</span>
+            <span class="hidden sm:inline">{{ t('intervals_back') }}</span>
           </UButton>
         </template>
         <template #right>
@@ -31,13 +33,13 @@
                 }
               "
             >
-              Download GPX
+              {{ t('map_download_gpx') }}
             </UButton>
             <div class="hidden sm:flex flex-col items-end">
-              <span class="text-[10px] font-black uppercase text-gray-500">{{
+              <span class="text-xs font-medium text-muted">{{
                 formatDateWeekday(workout.date)
               }}</span>
-              <span class="text-xs font-bold">{{ formatDatePrimary(workout.date) }}</span>
+              <span class="text-xs font-semibold">{{ formatDatePrimary(workout.date) }}</span>
             </div>
             <UiDataAttribution :provider="workout.source" :device-name="workout.deviceName" />
           </div>
@@ -67,12 +69,12 @@
           class="hidden px-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-0"
         >
           <div class="flex min-w-0 items-center gap-2">
-            <span class="shrink-0 text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Layout
+            <span class="shrink-0 text-xs font-medium text-muted">
+              {{ t('map_layout') }}
             </span>
             <div class="min-w-0 flex-1 overflow-x-auto pb-1">
               <div
-                class="inline-flex min-w-max items-center rounded-xl border border-gray-200/80 bg-gray-100/80 p-1 shadow-sm dark:border-gray-800 dark:bg-gray-950/80"
+                class="inline-flex min-w-max items-center rounded-xl border border-default bg-elevated/80 p-1 shadow-sm"
               >
                 <UButton
                   size="xs"
@@ -86,7 +88,7 @@
                     }
                   "
                 >
-                  Default
+                  {{ t('map_default') }}
                 </UButton>
                 <UButton
                   size="xs"
@@ -100,18 +102,14 @@
                     }
                   "
                 >
-                  Charts Wide
+                  {{ t('map_charts_wide') }}
                 </UButton>
               </div>
             </div>
           </div>
-          <p
-            class="max-w-full text-[10px] font-bold uppercase tracking-widest text-gray-400 sm:text-right"
-          >
+          <p class="max-w-full text-xs font-medium text-muted sm:text-right">
             {{
-              layoutMode === 'chart-focus'
-                ? 'Charts left, map stacked under splits'
-                : 'Map-first layout'
+              layoutMode === 'chart-focus' ? t('map_layout_chart_focus') : t('map_layout_map_first')
             }}
           </p>
         </div>
@@ -133,23 +131,25 @@
           </div>
 
           <div :class="splitsCardClass">
-            <div
-              class="border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/50"
-            >
+            <div class="border-b border-default bg-muted/50">
               <div class="px-3 pt-3 flex items-center justify-between">
-                <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  Segment Analysis
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('map_segment_analysis') }}
                 </h3>
               </div>
               <div class="overflow-x-auto px-2 pb-1">
                 <UTabs
                   v-model="segmentTab"
                   :items="[
-                    { label: 'Laps', value: 'laps', icon: 'i-heroicons-flag' },
-                    { label: 'Intervals', value: 'intervals', icon: 'i-heroicons-bolt' },
-                    { label: 'Peaks', value: 'peaks', icon: 'i-heroicons-chart-bar-square' },
-                    { label: 'Climbs', value: 'climbs', icon: 'i-heroicons-arrow-trending-up' },
-                    { label: 'Zones', value: 'zones', icon: 'i-heroicons-heart' }
+                    { label: t('map_laps'), value: 'laps', icon: 'i-heroicons-flag' },
+                    { label: t('map_intervals'), value: 'intervals', icon: 'i-heroicons-bolt' },
+                    { label: t('map_peaks'), value: 'peaks', icon: 'i-heroicons-chart-bar-square' },
+                    {
+                      label: t('map_climbs'),
+                      value: 'climbs',
+                      icon: 'i-heroicons-arrow-trending-up'
+                    },
+                    { label: t('map_zones'), value: 'zones', icon: 'i-heroicons-heart' }
                   ]"
                   variant="link"
                   class="min-w-max"
@@ -159,42 +159,35 @@
 
             <div class="flex-1 overflow-y-auto">
               <!-- LAPS TABLE -->
-              <table
-                v-if="segmentTab === 'laps'"
-                class="min-w-full divide-y divide-gray-100 dark:divide-gray-800"
-              >
-                <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
+              <table v-if="segmentTab === 'laps'" class="min-w-full divide-y divide-default">
+                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Lap
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_lap') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Pace
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_pace') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Dist
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_dist') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="split in lapSplits"
                     :key="split.lap"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted/50 transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(split)"
                     @mouseleave="onSplitLeave"
                   >
-                    <td class="px-4 py-2.5 text-xs font-black text-gray-900 dark:text-white">
+                    <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
                       {{ split.lap }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ split.pace }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatDistance(split.distance) }}
                     </td>
                   </tr>
@@ -204,45 +197,43 @@
               <!-- INTERVALS TABLE -->
               <table
                 v-else-if="segmentTab === 'intervals'"
-                class="min-w-full divide-y divide-gray-100 dark:divide-gray-800"
+                class="min-w-full divide-y divide-default"
               >
-                <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Type
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_type') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Avg
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_avg') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_time') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="(interval, idx) in detectedIntervals"
                     :key="idx"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted/50 transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(interval)"
                     @mouseleave="onSplitLeave"
                   >
-                    <td class="px-4 py-2.5 text-xs font-black">
+                    <td class="px-4 py-2.5 text-xs font-semibold">
                       <span
                         :class="
                           interval.type === 'WORK'
                             ? 'text-primary-600'
                             : interval.type === 'STEADY'
                               ? 'text-cyan-700 dark:text-cyan-400'
-                              : 'text-gray-400'
+                              : 'text-muted'
                         "
                       >
                         {{ interval.type }}
                       </span>
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{
                         interval.avg_power
                           ? Math.round(interval.avg_power) + 'W'
@@ -251,47 +242,39 @@
                             : '-'
                       }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatTime(interval.duration) }}
                     </td>
                   </tr>
                   <tr v-if="detectedIntervals.length === 0">
-                    <td
-                      colspan="3"
-                      class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-                    >
-                      No intervals detected
+                    <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      {{ t('map_no_intervals') }}
                     </td>
                   </tr>
                 </tbody>
               </table>
 
               <!-- PEAKS TABLE -->
-              <table
-                v-else-if="segmentTab === 'peaks'"
-                class="min-w-full divide-y divide-gray-100 dark:divide-gray-800"
-              >
-                <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
+              <table v-else-if="segmentTab === 'peaks'" class="min-w-full divide-y divide-default">
+                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Window
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_window') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Power
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_power') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_time') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="peak in peakPowerWindows"
                     :key="peak.duration"
                     :class="[
-                      'hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer',
+                      'hover:bg-muted/50 transition-colors cursor-pointer',
                       selectedSegmentSource?.type === 'peak' &&
                       selectedSegmentSource.duration === peak.duration
                         ? 'bg-primary-50/80 dark:bg-primary-950/30'
@@ -303,129 +286,96 @@
                       }
                     "
                   >
-                    <td class="px-4 py-2.5 text-xs font-black text-gray-900 dark:text-white">
+                    <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
                       {{ peak.durationLabel }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ peak.power }}W
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatTime(peak.startTime) }}-{{ formatTime(peak.endTime) }}
                     </td>
                   </tr>
                   <tr v-if="!peakPowerLoading && peakPowerWindows.length === 0">
-                    <td
-                      colspan="3"
-                      class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-                    >
-                      No peak power data available
+                    <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      {{ t('map_no_peaks') }}
                     </td>
                   </tr>
                   <tr v-if="peakPowerLoading">
-                    <td
-                      colspan="3"
-                      class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-                    >
-                      Loading power peaks
+                    <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      {{ t('map_loading_peaks') }}
                     </td>
                   </tr>
                 </tbody>
               </table>
 
               <!-- CLIMBS TABLE -->
-              <table
-                v-else-if="segmentTab === 'climbs'"
-                class="min-w-full divide-y divide-gray-100 dark:divide-gray-800"
-              >
-                <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
+              <table v-else-if="segmentTab === 'climbs'" class="min-w-full divide-y divide-default">
+                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Gain
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_gain') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Grade
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_grade') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Dist
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_dist') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="(climb, idx) in detectedClimbs"
                     :key="idx"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted/50 transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(climb)"
                     @mouseleave="onSplitLeave"
                   >
-                    <td class="px-4 py-2.5 text-xs font-black text-gray-900 dark:text-white">
+                    <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
                       +{{ formatElevation(climb.ascent) }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ climb.avg_grade }}%
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatDistance(climb.distance) }}
                     </td>
                   </tr>
                   <tr v-if="detectedClimbs.length === 0">
-                    <td
-                      colspan="3"
-                      class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-                    >
-                      No significant climbs detected
+                    <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      {{ t('map_no_climbs') }}
                     </td>
                   </tr>
                 </tbody>
               </table>
 
               <!-- ZONES TABLE -->
-              <table
-                v-else-if="segmentTab === 'zones'"
-                class="min-w-full divide-y divide-gray-100 dark:divide-gray-800"
-              >
-                <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
+              <table v-else-if="segmentTab === 'zones'" class="min-w-full divide-y divide-default">
+                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Zone
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('map_zone') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      BPM
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">bpm</th>
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">
+                      {{ t('detail_time') }}
                     </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
-                    </th>
-                    <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      %
-                    </th>
+                    <th class="px-4 py-2 text-left text-xs font-medium text-muted">%</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-default">
                   <tr v-for="zone in hrZones" :key="zone.index" class="transition-colors">
-                    <td class="px-4 py-2.5 text-xs font-black text-gray-900 dark:text-white">
+                    <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
                       {{ zone.name }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatZoneRange(zone) }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatTime(zone.time) }}
                     </td>
-                    <td
-                      class="px-4 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                    >
+                    <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{
                         Math.round(
                           (zone.time /
@@ -436,11 +386,8 @@
                     </td>
                   </tr>
                   <tr v-if="hrZones.length === 0">
-                    <td
-                      colspan="4"
-                      class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-                    >
-                      No zone data available
+                    <td colspan="4" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      {{ t('map_no_zones') }}
                     </td>
                   </tr>
                 </tbody>
@@ -450,11 +397,11 @@
 
           <div :class="chartsCardClass">
             <div
-              class="flex flex-col gap-3 border-b border-gray-100 bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-800/50 lg:flex-row lg:items-center lg:justify-between"
+              class="flex flex-col gap-3 border-b border-default bg-muted/50 p-3 lg:flex-row lg:items-center lg:justify-between"
             >
               <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  Stream Analysis
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('map_stream_analysis') }}
                 </h3>
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <UButton
@@ -469,7 +416,7 @@
                       }
                     "
                   >
-                    Reset Zoom
+                    {{ t('map_reset_zoom') }}
                   </UButton>
                   <UButton
                     v-if="selectedSegmentRange"
@@ -483,13 +430,13 @@
                       }
                     "
                   >
-                    Clear Selection
+                    {{ t('map_clear_selection') }}
                   </UButton>
                   <client-only>
                     <USelectMenu
                       v-model="selectedStreamValues"
                       multiple
-                      placeholder="Add streams..."
+                      :placeholder="t('map_add_streams')"
                       :items="availableStreamOptions"
                       value-key="value"
                       label-key="label"
@@ -505,28 +452,25 @@
               </div>
               <div
                 v-if="hoverIndex !== null && workout?.streams?.time"
-                class="max-w-full text-[10px] font-black uppercase text-primary-500"
+                class="max-w-full text-xs font-semibold text-primary-500"
               >
                 T: {{ formatTime(workout.streams.time[hoverIndex]) }} |
                 <span v-if="workout.streams.heartrate"
                   >{{ workout.streams.heartrate[hoverIndex] }} bpm</span
                 >
                 <span v-if="workout.streams.altitude">
-                  | {{ Math.round(workout.streams.altitude[hoverIndex]) }}m</span
+                  | {{ formatElevation(workout.streams.altitude[hoverIndex]) }}</span
                 >
               </div>
             </div>
 
-            <div
-              v-if="selectedSegmentRange"
-              class="border-b border-gray-100 bg-white px-3 py-3 dark:border-gray-800 dark:bg-gray-900"
-            >
+            <div v-if="selectedSegmentRange" class="border-b border-default bg-default px-3 py-3">
               <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="min-w-0">
-                  <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                    Selected Segment
+                  <p class="text-xs font-medium text-muted">
+                    {{ t('map_selected_segment') }}
                   </p>
-                  <p class="truncate text-sm font-black text-gray-900 dark:text-white">
+                  <p class="truncate text-sm font-semibold text-highlighted">
                     {{ selectedSegmentLabel }}
                   </p>
                 </div>
@@ -536,27 +480,21 @@
                   <div
                     v-for="metric in selectedSegmentMetricItems"
                     :key="metric.label"
-                    class="min-w-0 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950"
+                    class="min-w-0 rounded-lg border border-default bg-muted px-3 py-2"
                   >
-                    <p class="text-[9px] font-black uppercase tracking-widest text-gray-400">
+                    <p class="text-xs font-medium text-muted">
                       {{ metric.label }}
                     </p>
-                    <p class="text-sm font-black tabular-nums text-gray-900 dark:text-white">
+                    <p class="text-sm font-semibold tabular-nums text-highlighted">
                       {{ metric.value }}
                     </p>
                   </div>
                 </div>
               </div>
-              <p
-                v-if="selectedSegmentLoading"
-                class="mt-2 text-[10px] font-bold uppercase tracking-widest text-primary-500"
-              >
-                Calculating segment metrics...
+              <p v-if="selectedSegmentLoading" class="mt-2 text-xs font-semibold text-primary-500">
+                {{ t('map_calculating') }}
               </p>
-              <p
-                v-else-if="selectedSegmentError"
-                class="mt-2 text-[10px] font-bold uppercase tracking-widest text-red-500"
-              >
+              <p v-else-if="selectedSegmentError" class="mt-2 text-xs font-semibold text-red-500">
                 {{ selectedSegmentError }}
               </p>
             </div>
@@ -571,21 +509,21 @@
             >
               <div
                 v-if="selectedStreamObjects.length === 0"
-                class="flex flex-col items-center justify-center h-full text-gray-400 space-y-2 py-12"
+                class="flex flex-col items-center justify-center h-full text-muted space-y-2 py-12"
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
-                <p class="text-xs font-bold uppercase tracking-widest">
-                  Select streams to analyze data points
+                <p class="text-xs font-semibold">
+                  {{ t('map_select_streams') }}
                 </p>
               </div>
 
               <div
                 v-else-if="layoutMode === 'default' && !zoomedStreams?.time?.length"
-                class="flex flex-col items-center justify-center min-h-[280px] flex-1 text-gray-400 space-y-2 py-12"
+                class="flex flex-col items-center justify-center min-h-[280px] flex-1 text-muted space-y-2 py-12"
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
-                <p class="text-xs font-bold uppercase tracking-widest">
-                  Stream timing data unavailable for this workout
+                <p class="text-xs font-semibold">
+                  {{ t('map_no_timing') }}
                 </p>
               </div>
 
@@ -599,7 +537,7 @@
                     :datasets="
                       selectedStreams.map((key) => ({
                         label: getStreamMetadata(key).label,
-                        data: zoomedStreams[key],
+                        data: displayStreams[key],
                         color: getStreamMetadata(key).color,
                         unit: getStreamMetadata(key).unit
                       }))
@@ -629,17 +567,18 @@
               >
                 <template #item="{ element: streamObject, index: idx }">
                   <div
-                    class="relative group border-b border-gray-100 dark:border-gray-800 last:border-0 pb-1 pt-1 first:pt-0"
+                    class="relative group border-b border-default last:border-0 pb-1 pt-1 first:pt-0"
                   >
                     <div
                       class="absolute top-1 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
                     >
                       <div
-                        class="drag-handle cursor-grab active:cursor-grabbing p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                        class="drag-handle cursor-grab active:cursor-grabbing p-1 text-muted hover:text-toned"
                       >
                         <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
                       </div>
                       <UButton
+                        :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                         icon="i-heroicons-x-mark"
                         size="xs"
                         color="neutral"
@@ -658,7 +597,7 @@
                         class="w-2 h-2 rounded-full"
                         :style="{ backgroundColor: getStreamMetadata(streamObject.value).color }"
                       />
-                      <span class="text-[9px] font-black uppercase tracking-widest text-gray-400">
+                      <span class="text-xs font-medium text-muted">
                         {{ getStreamMetadata(streamObject.value).label }}
                       </span>
                     </div>
@@ -666,7 +605,7 @@
                       <client-only>
                         <StreamChart
                           :label="getStreamMetadata(streamObject.value).label"
-                          :data-points="zoomedStreams[streamObject.value]"
+                          :data-points="displayStreams[streamObject.value]"
                           :labels="zoomedStreams.time"
                           :color="getStreamMetadata(streamObject.value).color"
                           :y-axis-label="getStreamMetadata(streamObject.value).unit"
@@ -696,6 +635,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import {
@@ -703,10 +643,14 @@
     formatElevation as formatElev,
     formatPace as formatPaceShared
   } from '~/utils/metrics'
+  import { localizeStream } from '~/utils/display-units'
 
   import { ref, computed, watch, toRaw, nextTick } from 'vue'
   import draggable from 'vuedraggable'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
+
+  const { t } = useTranslate('workout')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
   const router = useRouter()
@@ -716,6 +660,14 @@
   const loading = ref(true)
   const error = ref<string | null>(null)
   const workout = ref<any>(null)
+
+  useHead({
+    title: () =>
+      workout.value
+        ? t.value('map_head_title', { title: workout.value.title })
+        : t.value('map_head_fallback')
+  })
+
   const lapSplits = ref<any[]>([])
   const detectedIntervals = ref<any[]>([])
   const detectedClimbs = ref<any[]>([])
@@ -797,11 +749,21 @@
     return filtered
   })
 
+  /** The plotted streams, with heights and distances in the athlete's units. */
+  const displayStreams = computed<Record<string, any>>(() =>
+    Object.fromEntries(
+      Object.entries(zoomedStreams.value || {}).map(([key, data]) => [
+        key,
+        localizeStream(key, data, '', userStore.profile?.distanceUnits).data
+      ])
+    )
+  )
+
   const activeHighlightRange = computed(() => hoverSplitRange.value || selectedSegmentRange.value)
 
   const selectedSegmentLabel = computed(() => {
     const summary = selectedSegmentSummary.value
-    const sourceLabel = selectedSegmentSource.value?.label || 'Custom selection'
+    const sourceLabel = selectedSegmentSource.value?.label || t.value('map_custom_selection')
     if (!summary) return sourceLabel
     return `${sourceLabel} | ${formatTime(summary.startTime || 0)}-${formatTime(summary.endTime || 0)}`
   })
@@ -810,21 +772,21 @@
     const summary = selectedSegmentSummary.value
     if (!summary) {
       return [
-        { label: 'Duration', value: '-' },
+        { label: t.value('map_duration'), value: '-' },
         { label: 'NP', value: '-' },
-        { label: 'Avg Power', value: '-' },
-        { label: 'Gradient', value: '-' },
-        { label: 'Elev Gain', value: '-' },
+        { label: t.value('map_avg_power'), value: '-' },
+        { label: t.value('map_gradient'), value: '-' },
+        { label: t.value('map_elev_gain'), value: '-' },
         { label: 'VAM', value: '-' }
       ]
     }
 
     return [
-      { label: 'Duration', value: formatTime(summary.durationSec || 0) },
+      { label: t.value('map_duration'), value: formatTime(summary.durationSec || 0) },
       { label: 'NP', value: formatNullableWatts(summary.normalizedPower) },
-      { label: 'Avg Power', value: formatNullableWatts(summary.averageWatts) },
-      { label: 'Gradient', value: formatNullablePercent(summary.gradientPercent) },
-      { label: 'Elev Gain', value: formatElevation(summary.elevationGain || 0) },
+      { label: t.value('map_avg_power'), value: formatNullableWatts(summary.averageWatts) },
+      { label: t.value('map_gradient'), value: formatNullablePercent(summary.gradientPercent) },
+      { label: t.value('map_elev_gain'), value: formatElevation(summary.elevationGain || 0) },
       { label: 'VAM', value: summary.vam ? `${summary.vam} m/h` : '-' }
     ]
   })
@@ -942,19 +904,21 @@
 
   function getStreamMetadataMap() {
     return {
-      heartrate: { label: 'Heart Rate', color: '#ef4444', unit: ' bpm' },
-      altitude: { label: 'Altitude', color: '#10b981', unit: 'm' },
-      watts: { label: 'Power', color: '#8b5cf6', unit: 'W' },
-      velocity: { label: 'Pace', color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: 'Cadence', color: '#f59e0b', unit: ' rpm' },
-      temp: { label: 'Temperature', color: '#06b6d4', unit: '°C' },
-      grade: { label: 'Grade', color: '#14b8a6', unit: '%' },
-      distance: { label: 'Distance', color: '#6366f1', unit: 'm' }
+      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: ' bpm' },
+      altitude: { label: t.value('detail_altitude'), color: '#10b981', unit: 'm' },
+      watts: { label: t.value('detail_power'), color: '#8b5cf6', unit: 'W' },
+      velocity: { label: t.value('map_pace'), color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
+      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: ' rpm' },
+      temp: { label: t.value('map_temperature'), color: '#06b6d4', unit: '°C' },
+      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
+      distance: { label: t.value('metrics_distance'), color: '#6366f1', unit: 'm' }
     } as Record<string, { label: string; color: string; unit: string }>
   }
 
   function getStreamMetadata(key: string) {
-    return getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const metadata = getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
+    return { ...metadata, unit }
   }
 
   const availableStreamOptions = computed(() => {
@@ -1138,7 +1102,7 @@
 
   watch([workoutError, streamsError], ([wErr, sErr]) => {
     if (wErr || sErr) {
-      error.value = wErr?.message || sErr?.message || 'Failed to load data'
+      error.value = wErr?.message || sErr?.message || t.value('map_load_failed')
       loading.value = false
     }
   })
@@ -1170,6 +1134,8 @@
   }
 
   async function fetchPeakPowerWindows() {
+    // The signed-in cookie is not forwarded here on the server, so load in the browser.
+    if (import.meta.server) return
     if (peakPowerLoading.value || peakPowerWindows.value.length > 0) return
 
     const streams = workout.value?.streams
@@ -1209,7 +1175,8 @@
     } catch (e: any) {
       console.error('Failed to calculate segment metrics:', e)
       selectedSegmentSummary.value = null
-      selectedSegmentError.value = e?.data?.message || e?.message || 'Segment metrics unavailable'
+      selectedSegmentError.value =
+        e?.data?.message || e?.message || t.value('map_segment_unavailable')
     } finally {
       selectedSegmentLoading.value = false
     }
@@ -1226,7 +1193,7 @@
     selectedSegmentSource.value = {
       type: 'peak',
       duration: peak.duration,
-      label: `${peak.durationLabel} peak (${peak.power}W)`
+      label: t.value('map_peak_label', { duration: peak.durationLabel, power: peak.power })
     }
     selectTimeRange(peak.startTime, peak.endTime)
   }
@@ -1241,7 +1208,7 @@
 
     if (typeof startTime !== 'number' || typeof endTime !== 'number') return
 
-    selectedSegmentSource.value = { type: 'custom', label: 'Custom selection' }
+    selectedSegmentSource.value = { type: 'custom', label: t.value('map_custom_selection') }
     selectedSegmentRange.value = [Math.min(startIndex, endIndex), Math.max(startIndex, endIndex)]
     loadSelectedSegmentSummary(startTime, endTime)
   }
@@ -1505,8 +1472,8 @@
     } catch (e) {
       console.error('Failed to download GPX:', e)
       toast.add({
-        title: 'GPX download failed',
-        description: 'Please try again.',
+        title: t.value('map_gpx_failed'),
+        description: t.value('map_try_again'),
         color: 'error'
       })
     } finally {
@@ -1516,11 +1483,11 @@
 
   // Formatters
   function formatDateWeekday(date: string) {
-    return new Date(date).toLocaleDateString('en-US', { weekday: 'long' })
+    return formatLocalizedDate(date, { weekday: 'long' })
   }
 
   function formatDatePrimary(date: string) {
-    return new Date(date).toLocaleDateString('en-US', {
+    return formatLocalizedDate(date, {
       month: 'short',
       day: 'numeric',
       year: 'numeric'

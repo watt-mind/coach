@@ -25,16 +25,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/yazio_square.webp"
-                  alt="Yazio Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Yazio' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Yazio') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Yazio') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Track your nutrition and fueling for optimized performance.') }}
                 </p>
@@ -54,41 +56,47 @@
             </div>
 
             <div class="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-lg">
-              <h3 class="font-medium text-blue-900 dark:text-blue-200 mb-2">What we'll access:</h3>
+              <h3 class="text-base font-semibold text-blue-900 dark:text-blue-200 mb-2">
+                {{ p('access_title', `What we'll access:`) }}
+              </h3>
               <ul class="text-sm text-blue-700 dark:text-blue-300 space-y-1">
-                <li>• Daily calorie and macro tracking</li>
-                <li>• Meal breakdowns (breakfast, lunch, dinner, snacks)</li>
-                <li>• Water intake</li>
-                <li>• Nutrition goals vs actual</li>
+                <li>• {{ p('access_macros', 'Daily calorie and macro tracking') }}</li>
+                <li>
+                  • {{ p('access_meals', 'Meal breakdowns (breakfast, lunch, dinner, snacks)') }}
+                </li>
+                <li>• {{ p('access_water', 'Water intake') }}</li>
+                <li>• {{ p('access_goals', 'Nutrition goals vs actual') }}</li>
               </ul>
             </div>
 
             <form class="space-y-4" @submit.prevent="handleConnect">
-              <UFormField label="Yazio Username" required>
+              <UFormField :label="p('username', 'Yazio Username')" required>
                 <UInput
                   id="yazio-username"
                   v-model="username"
-                  placeholder="Enter your email or username"
+                  class="w-full"
+                  :placeholder="p('username_placeholder', 'Enter your email or username')"
                   size="lg"
                   autocomplete="username"
                 />
               </UFormField>
 
-              <UFormField label="Yazio Password" required>
+              <UFormField :label="p('password', 'Yazio Password')" required>
                 <UInput
                   id="yazio-password"
                   v-model="password"
+                  class="w-full"
                   type="password"
-                  placeholder="Enter your password"
+                  :placeholder="p('password_placeholder', 'Enter your password')"
                   size="lg"
                   autocomplete="current-password"
                 />
               </UFormField>
             </form>
 
-            <div class="text-xs text-gray-500 text-center">
-              <p>Your credentials are encrypted and stored securely.</p>
-              <p>We never share your data with third parties.</p>
+            <div class="text-xs text-muted text-center">
+              <p>{{ p('encrypted', 'Your credentials are encrypted and stored securely.') }}</p>
+              <p>{{ p('no_share', 'We never share your data with third parties.') }}</p>
             </div>
           </div>
 
@@ -126,7 +134,7 @@
 
 <script setup lang="ts">
   const router = useRouter()
-  const { p, back, cancel } = useConnectI18n('yazio')
+  const { p, tr, back, cancel } = useConnectI18n('yazio')
 
   useHead({
     title: () => p('title', 'Connect Yazio'),

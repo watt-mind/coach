@@ -74,6 +74,8 @@ export default defineEventHandler(async (event) => {
       folder: { select: { name: true } },
       team: { select: { name: true } },
       _count: { select: { blocks: true } },
+      // The plan cards add these up to show the length in weeks.
+      blocks: { select: { durationWeeks: true, _count: { select: { weeks: true } } } },
       favorites: {
         where: { userId },
         select: { id: true }
@@ -84,6 +86,16 @@ export default defineEventHandler(async (event) => {
 
   const annotated = templates.map((template: any) => ({
     ...template,
+    ...(ownerIds.includes(template.userId) || teamIds.includes(template.teamId)
+      ? {}
+      : {
+          goalId: null,
+          coachNotes: null,
+          athleteNotes: null,
+          customInstructions: null,
+          folderId: null,
+          folder: null
+        }),
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),

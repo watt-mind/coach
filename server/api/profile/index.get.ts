@@ -67,6 +67,7 @@ export default defineEventHandler(async (event) => {
         heightUnits: true,
         distanceUnits: true,
         temperatureUnits: true,
+        defaultWorkoutStartTime: true,
         restingHr: true,
         form: true,
         visibility: true,
@@ -95,7 +96,8 @@ export default defineEventHandler(async (event) => {
           select: {
             provider: true,
             providerAccountId: true,
-            createdAt: true
+            createdAt: true,
+            confirmationRequiredAt: true
           }
         },
         integrations: {
@@ -158,6 +160,7 @@ export default defineEventHandler(async (event) => {
         heightUnits: user.heightUnits || 'cm',
         distanceUnits: user.distanceUnits || 'Kilometers',
         temperatureUnits: user.temperatureUnits || 'Celsius',
+        defaultWorkoutStartTime: user.defaultWorkoutStartTime,
         restingHr: defaultProfile?.restingHr || user.restingHr,
         maxHr: defaultProfile?.maxHr || user.maxHr,
         lthr: defaultProfile?.lthr || user.lthr,
@@ -185,7 +188,11 @@ export default defineEventHandler(async (event) => {
         athletePublicPage: user.athletePublicPage,
         nutritionTrackingEnabled: user.nutritionTrackingEnabled,
         aiContext: user.aiContext,
-        accounts: user.accounts,
+        accounts: user.accounts.map(({ confirmationRequiredAt, ...account }) => ({
+          ...account,
+          // Refused at sign-in until the user connects it again from settings.
+          confirmationRequired: Boolean(confirmationRequiredAt)
+        })),
         integrations: user.integrations,
         sportSettings: sportSettings,
         personalBests: user.personalBests

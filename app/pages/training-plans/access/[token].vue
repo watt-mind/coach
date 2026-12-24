@@ -6,9 +6,9 @@
     </div>
 
     <div v-else-if="!plan" class="rounded-3xl border border-default/70 p-12 text-center">
-      <h1 class="text-2xl font-bold text-highlighted">Private link unavailable</h1>
+      <h1 class="text-2xl font-bold text-highlighted">{{ t('pp_access_unavailable') }}</h1>
       <p class="mt-2 text-sm text-muted">
-        This private plan link may have expired or been removed.
+        {{ t('pp_access_unavailable_desc') }}
       </p>
     </div>
 
@@ -17,7 +17,7 @@
         <div class="flex items-center justify-between gap-4">
           <div>
             <p class="text-xs font-black uppercase tracking-[0.22em] text-primary">
-              Private full-access link
+              {{ t('pp_access_eyebrow') }}
             </p>
             <h1 class="mt-3 text-4xl font-black tracking-tight text-highlighted">
               {{ plan.name }}
@@ -26,7 +26,7 @@
               {{ plan.publicDescription || plan.description }}
             </p>
           </div>
-          <UBadge color="success" variant="soft">Full access</UBadge>
+          <UBadge color="success" variant="soft">{{ t('pp_access_full') }}</UBadge>
         </div>
       </div>
 
@@ -41,7 +41,9 @@
               <h2 class="text-xl font-bold text-highlighted">{{ block.name }}</h2>
               <p class="text-sm text-muted">{{ block.type }}</p>
             </div>
-            <UBadge color="neutral" variant="soft">{{ block.weeks.length }} weeks</UBadge>
+            <UBadge color="neutral" variant="soft">{{
+              t('pp_weeks_count', { count: block.weeks.length })
+            }}</UBadge>
           </div>
 
           <div class="mt-4 grid gap-4 lg:grid-cols-2">
@@ -50,7 +52,9 @@
               :key="week.id"
               class="rounded-2xl border border-default/60 bg-muted/10 p-4"
             >
-              <div class="font-semibold text-highlighted">Week {{ week.weekNumber }}</div>
+              <div class="font-semibold text-highlighted">
+                {{ t('pp_week_number', { number: week.weekNumber }) }}
+              </div>
               <p v-if="week.focus" class="mt-2 text-sm text-muted">{{ week.focus }}</p>
 
               <div class="mt-4 space-y-2">
@@ -64,7 +68,7 @@
                     <div class="text-xs text-muted">{{ dayLabel(workout.dayIndex) }}</div>
                   </div>
                   <div class="mt-1 text-xs text-muted">
-                    {{ workout.type || 'Workout' }}
+                    {{ workout.type || t('pp_workout') }}
                     <span v-if="workout.durationSec">
                       • {{ formatDuration(workout.durationSec) }}</span
                     >
@@ -81,6 +85,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('public-coach')
   definePageMeta({
     layout: 'public'
   })
@@ -92,13 +99,26 @@
   const plan = computed(() => (data.value as any)?.plan)
 
   useSeoMeta({
-    title: () => (plan.value ? `${plan.value.name} | Private Plan Link` : 'Private Plan Link'),
-    description: () => 'Private full-access training plan link.',
+    title: () =>
+      plan.value
+        ? `${plan.value.name} | ${t.value('pp_access_seo_title')}`
+        : t.value('pp_access_seo_title'),
+    description: () => t.value('pp_access_seo_desc'),
     robots: 'noindex, nofollow'
   })
 
   function dayLabel(dayIndex: number) {
-    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][dayIndex] || 'Day'
+    return (
+      [
+        t.value('pp_mon'),
+        t.value('pp_tue'),
+        t.value('pp_wed'),
+        t.value('pp_thu'),
+        t.value('pp_fri'),
+        t.value('pp_sat'),
+        t.value('pp_sun')
+      ][dayIndex] || t.value('pp_day')
+    )
   }
 
   function formatDuration(durationSec: number) {

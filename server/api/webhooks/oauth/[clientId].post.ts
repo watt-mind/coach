@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { logWebhookRequest } from '../../../utils/webhook-logger'
+import { logWebhookRequest, oauthWebhookEventType } from '../../../utils/webhook-logger'
 import { prisma } from '../../../utils/db'
+import { secretsMatch } from '../../../utils/secret-compare'
 
 defineRouteMeta({
   openAPI: {
@@ -18,6 +19,7 @@ defineRouteMeta({
     ],
     responses: {
       200: { description: 'OK' },
+      401: { description: 'Invalid or missing webhook secret' },
       404: { description: 'Application Not Found' }
     }
   }
@@ -41,43 +43,52 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 2. Check secret (optional for now, but we capture the result)
+  // 2. Check secret (required when the application has one)
   // Secret can be in header X-Webhook-Secret or in query param 'secret'
   const providedSecret = (headers['x-webhook-secret'] as string) || (query.secret as string)
-  const secretMatched = app.webhookSecret && providedSecret === app.webhookSecret
+  const secretMatched = app.webhookSecret && secretsMatch(providedSecret, app.webhookSecret)
 
   // 3. Log the request - set status to PENDING for the worker poller to pick up.
   //
   // Both worker-facing fields MUST be written in this single `create`. The
   // poller (`claimPendingWebhookLogs` in cli/worker/start.ts) atomically flips
   // PENDING -> QUEUED, and `buildWebhookJob` derives the job's `appName` from
-  // `eventType` and `secretMatched` from `error`. A row created with placeholder
+  // `eventType` and `secretMatched` from `secretStatus`. A row created with placeholder
   // values and corrected by a follow-up `update` can be claimed in between, and
   // because the claim is atomic the wrong values are permanent - nothing
   // re-reads the row afterwards. See CW-503.
-  //
-  // NOTE: `error` doubles as the secret-verification result here rather than
-  // carrying an actual error. That overloading is pre-existing and intentional
-  // for now (the worker reads `log.error === 'SECRET_MATCHED'`); giving the
-  // WebhookLog schema a dedicated column is tracked in CW-564.
   const secretStatus = secretMatched
     ? 'SECRET_MATCHED'
     : providedSecret
       ? 'SECRET_MISMATCH'
       : 'NO_SECRET_PROVIDED'
 
+  if (app.webhookSecret && !secretMatched) {
+    // Record the attempt without its payload, headers or query, which can hold the sent secret.
+    await logWebhookRequest({
+      provider: `oauth-generic`,
+      eventType: oauthWebhookEventType(app),
+      status: 'FAILED',
+      error: 'Invalid or missing webhook secret',
+      secretStatus
+    })
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Invalid or missing webhook secret'
+    })
+  }
+
   await logWebhookRequest({
     provider: `oauth-generic`,
     // Metadata for the generic worker - must be final at creation time.
-    eventType: `oauth:${app.name}`,
+    eventType: oauthWebhookEventType(app),
     payload: body,
     headers,
     query,
     status: 'PENDING',
-    error: secretStatus
+    secretStatus
   })
 
-  // Always return 200 OK as per requirement to be developer-friendly
   return {
     status: 'success',
     message: 'Data captured',

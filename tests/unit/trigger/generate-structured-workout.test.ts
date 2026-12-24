@@ -13,8 +13,15 @@ import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workou
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   generateStructuredAnalysis: vi.fn(),
+  findUsage: vi.fn(),
+  releaseUsage: vi.fn(),
+  countReleased: vi.fn(async () => 0),
   templateUpdate: vi.fn(),
-  sportSettings: vi.fn()
+  sportSettings: vi.fn(),
+  findPlanned: vi.fn(),
+  updatePlanned: vi.fn(),
+  sync: vi.fn(),
+  removeEvents: vi.fn()
 }))
 
 vi.mock('../../../server/utils/gemini', () => ({
@@ -25,6 +32,12 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    llmUsage: {
+      findFirst: mocks.findUsage,
+      updateMany: mocks.releaseUsage,
+      count: mocks.countReleased
+    },
+    workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',
@@ -40,7 +53,12 @@ vi.mock('../../../server/utils/db', () => ({
     user: { findUnique: mocks.findUser },
     report: { findFirst: vi.fn(async () => null) },
     goal: { findMany: vi.fn(async () => []) },
-    plannedWorkout: { create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })) }
+    integration: { findFirst: vi.fn(async () => ({ settings: {} })) },
+    plannedWorkout: {
+      create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })),
+      findUnique: mocks.findPlanned,
+      updateMany: mocks.updatePlanned
+    }
   }
 }))
 
@@ -54,8 +72,15 @@ vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
 
 vi.mock('../../../server/utils/intervals-sync', () => ({
   autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(),
-  syncPlannedWorkoutToIntervals: vi.fn()
+  removeReplacedPlannedWorkoutsFromIntervals: mocks.removeEvents,
+  syncPlannedWorkoutToIntervals: mocks.sync
 }))
+
+vi.mock('../../../server/utils/canonical-planned-workout-write', () => ({
+  writeCanonicalPlannedWorkoutStructure: vi.fn(async () => ({ stale: false }))
+}))
+
+vi.mock('../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: mocks.sportSettings }
@@ -381,6 +406,140 @@ const prompts = () => mocks.generateStructuredAnalysis.mock.calls.map((call) => 
 const saved = () => mocks.templateUpdate.mock.calls[0]![0].data
 const savedMain = () => saved().structuredWorkout.steps[1]
 
+describe('generate structured workout allowance on a retried run', () => {
+  const requestedAt = '2026-02-15T06:00:00.000Z'
+  const attempt = async (attemptNumber: number) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.templateUpdate.mockImplementation(async ({ data }) => data)
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    await runGenerateStructuredWorkout(
+      {
+        workoutTemplateId: 'template-1',
+        generatorOverride: 'legacy_json',
+        quotaCheckedAtEnqueue: true,
+        requestedAt
+      },
+      { attemptNumber }
+    )
+    return mocks.generateStructuredAnalysis.mock.calls[0]![3].counted
+  }
+
+  it('counts only one successful call over all attempts', async () => {
+    mocks.findUsage.mockResolvedValue({ id: 'usage-1' })
+    expect(await attempt(1)).toBe(true)
+    expect(await attempt(2)).toBe(false)
+    expect(mocks.findUsage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          entityId: 'template-1',
+          operation: 'generate_structured_workout',
+          counted: true,
+          createdAt: { gte: new Date(requestedAt) }
+        })
+      })
+    )
+  })
+
+  it('counts a retry when no earlier call succeeded', async () => {
+    mocks.findUsage.mockResolvedValue(null)
+    expect(await attempt(2)).toBe(true)
+  })
+})
+
+describe('generated workouts that fail validation', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.releaseUsage.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: null, powerZones })
+  })
+
+  const returns = (structure: unknown) =>
+    mocks.generateStructuredAnalysis.mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        await tracking.onUsageLogged(tracking.counted ? 'counted' : 'retry')
+        return structuredClone(structure)
+      }
+    )
+
+  it('adds the missing recovery when the retry still lacks it', async () => {
+    returns(ride({ reps: 3, name: 'Set', steps: [active({ durationSeconds: 300 })] }))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()).toHaveLength(2)
+    expect(prompts()[1]).toContain('lacks recovery')
+    expect(savedMain().steps).toHaveLength(2)
+    expect(savedMain().steps[1]).toMatchObject({ type: 'Rest' })
+    expect(mocks.releaseUsage).not.toHaveBeenCalled()
+  })
+
+  it('gives back only what the failed run itself took', async () => {
+    returns(ride(active({ durationSeconds: 60 })))
+
+    await expect(run()).rejects.toThrow('duration coverage too low')
+
+    expect(mocks.releaseUsage).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'counted', counted: true },
+      data: { counted: false, errorType: 'run_failed' }
+    })
+  })
+
+  it('stops giving it back after ten failed runs in a day', async () => {
+    mocks.countReleased.mockResolvedValueOnce(10)
+    returns(ride(active({ durationSeconds: 60 })))
+
+    await expect(run()).rejects.toThrow('duration coverage too low')
+
+    expect(mocks.releaseUsage).not.toHaveBeenCalled()
+  })
+})
+
+describe('publishing a generated structure to Intervals.icu', () => {
+  const planned = {
+    id: 'planned-1',
+    userId: 'user-1',
+    externalId: 'ai-gen-1',
+    syncStatus: 'LOCAL_ONLY',
+    type: 'Ride',
+    title: 'Endurance ride',
+    date: new Date('2026-03-16T00:00:00Z'),
+    durationSec: 1800,
+    structuredWorkout: null,
+    user: { ftp: null }
+  }
+
+  it.each([
+    ['takes the event back when the workout was deleted meanwhile', true],
+    ['keeps the event when the workout only changed meanwhile', false]
+  ])('%s', async (_name, isDeleted) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    mocks.removeEvents.mockReset()
+    mocks.findPlanned.mockResolvedValue(planned)
+    mocks.updatePlanned.mockResolvedValue({ count: 0 })
+    mocks.sync.mockImplementation(async () => {
+      if (isDeleted) mocks.findPlanned.mockResolvedValue(null)
+      return { success: true, synced: true, result: { id: 777 } }
+    })
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(mocks.sync).toHaveBeenCalled()
+    expect(mocks.removeEvents.mock.calls).toEqual(
+      isDeleted ? [['user-1', [{ id: 'planned-1', externalId: '777' }]]] : []
+    )
+  })
+})
+
 describe('generate structured workout FTP handling', () => {
   beforeEach(() => {
     mocks.generateStructuredAnalysis.mockReset()
@@ -421,6 +580,9 @@ describe('generate structured workout FTP handling', () => {
 
     expect(prompts()).toHaveLength(2)
     expect(prompts()[1]).toContain('FTP is unknown')
+    // The corrective retry belongs to the same run, which takes one unit of the allowance.
+    const counted = mocks.generateStructuredAnalysis.mock.calls.map((call) => call[3].counted)
+    expect(counted).toEqual([true, false])
     // The export needs a power value, so the effort is stored as a share of FTP.
     expect(savedMain().power).toMatchObject({ value: 0.6, units: '%' })
     expect(savedMain()).toMatchObject({ rpe: 6, primaryTarget: 'rpe' })
@@ -488,6 +650,43 @@ describe('generate structured workout FTP handling', () => {
     expect(prompts()[0]).toContain('140-190 W')
     expect(prompts()[0]).not.toContain('FTP is unknown')
     expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
+  })
+})
+
+describe('generate structured workout corrective retry', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: 300, powerZones })
+  })
+
+  const main = (durationSeconds: number) =>
+    active({ durationSeconds, power: { value: 0.7, units: '%' } })
+
+  it.each([
+    ['short', 100, 1000],
+    ['long', 1500, 2400]
+  ])('states the measured and accepted durations for a too %s draft', async (_n, sec, total) => {
+    mocks.generateStructuredAnalysis
+      .mockResolvedValueOnce(ride(main(sec)))
+      .mockResolvedValueOnce(ride(main(900)))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()[1]).toContain(
+      `planned 1800s, previous draft measured ${total}s, accepted 1440s to 1980s`
+    )
+  })
+
+  it('adds no duration line for another rejection reason', async () => {
+    mocks.generateStructuredAnalysis
+      .mockResolvedValueOnce(ride({ type: 'Active', name: 'Set', reps: 3, steps: [main(300)] }))
+      .mockResolvedValueOnce(ride(main(900)))
+
+    await run()
+
+    expect(prompts()[1]).toContain('FAILURE:')
+    expect(prompts()[1]).not.toContain('DURATION:')
   })
 })
 

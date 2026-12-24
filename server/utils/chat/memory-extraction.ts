@@ -1,30 +1,43 @@
 import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { prisma } from '../db'
+import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
 import { buildMemoryCandidate, type MemoryCandidate } from '../services/userMemoryService'
 
 const MEMORY_EXTRACTION_MODEL_ID = 'gemini-flash-lite-latest'
 
+// No upper bounds here: one overlong value would reject the whole extraction. Trimmed below.
 const memoryCandidateSchema = z.object({
-  content: z.string().min(1).max(400),
+  content: z.string().min(1),
   scope: z.enum(['GLOBAL', 'ROOM']).default('GLOBAL'),
   category: z.enum(['PREFERENCE', 'GOAL', 'CONSTRAINT', 'PROFILE', 'COMMUNICATION', 'TEMPORARY']),
   confidence: z.number().min(0).max(1).default(0.5),
   sensitive: z.boolean().default(false),
-  rationale: z.string().max(200).optional()
+  rationale: z.string().optional(),
+  restatesId: z
+    .string()
+    .optional()
+    .describe('Id of the existing memory that already states this same prohibition')
 })
 
 const memoryExtractionSchema = z.object({
   shouldExtract: z.boolean().default(false),
-  candidates: z.array(memoryCandidateSchema).max(6).default([])
+  candidates: z.array(memoryCandidateSchema).default([])
 })
 
-function formatExistingMemoryList(memories: Array<{ scope: string; content: string }>) {
+type ExistingMemory = { id?: string; scope: 'GLOBAL' | 'ROOM'; content: string }
+
+function formatExistingMemoryList(memories: ExistingMemory[]) {
   if (!memories.length) return '(none)'
-  return memories.map((memory) => `- [${memory.scope}] ${memory.content}`).join('\n')
+  return memories
+    .map((memory) => {
+      const id = memory.id ? ` (id: ${memory.id})` : ''
+      return `- [${memory.scope}]${id} ${memory.content}`
+    })
+    .join('\n')
 }
 
 function formatConversation(messages: Array<{ role: string; content: string }>) {
@@ -38,7 +51,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
   roomId?: string | null
   turnId?: string | null
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>
-  existingMemories?: Array<{ scope: 'GLOBAL' | 'ROOM'; content: string }>
+  existingMemories?: ExistingMemory[]
   modelId?: string
   operation?: string
   entityType?: string
@@ -58,9 +71,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
     }
   }
 
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const google = createGeminiProvider()
 
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
 
@@ -79,6 +90,10 @@ Do not save:
 - assistant speculation
 - facts already present in the existing memory list unless the new turn clearly updates them
 - verbose paraphrases; write concise canonical memory statements
+
+When the user repeats, in other words or another language, something they already told you never
+to do, return it with "restatesId" set to that memory's id. Set it only when both forbid the same
+thing about the same subject. If either one covers anything the other does not, leave it empty.
 
 Choose scope carefully:
 - GLOBAL: applies across chats
@@ -102,18 +117,26 @@ ${formatConversation(normalizedMessages)}`
 
     const candidates = (object.candidates || [])
       .filter((candidate) => candidate.confidence >= 0.75)
+      .slice(0, 6)
       .map((candidate) =>
         buildMemoryCandidate({
-          content: candidate.content,
+          content: shortenText(candidate.content, 400 * LLM_TEXT_LIMIT_HEADROOM),
           scope: candidate.scope as UserMemoryScope,
           roomId: candidate.scope === 'ROOM' ? input.roomId || null : null,
           category: candidate.category as UserMemoryCategory,
           confidence: candidate.confidence,
           sensitive: candidate.sensitive,
           source: 'AUTO',
+          restatesMemoryId: input.existingMemories?.some(
+            (memory) => memory.id === candidate.restatesId
+          )
+            ? candidate.restatesId
+            : null,
           metadata: {
             extraction: 'llm',
-            rationale: candidate.rationale || null
+            rationale: candidate.rationale
+              ? shortenText(candidate.rationale, 200 * LLM_TEXT_LIMIT_HEADROOM)
+              : null
           }
         })
       )

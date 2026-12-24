@@ -1,11 +1,9 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between px-4 sm:px-1 pt-4 sm:pt-0">
-      <h3
-        class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight flex items-center gap-2"
-      >
+      <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary-500" />
-        Upcoming Plan
+        {{ t('upcoming_plan') }}
       </h3>
       <UButton
         size="xs"
@@ -18,20 +16,20 @@
           }
         "
       >
-        <span class="hidden sm:inline">Export to Grocery List</span>
-        <span class="sm:hidden">Export</span>
+        <span class="hidden sm:inline">{{ t('export_grocery') }}</span>
+        <span class="sm:hidden">{{ t('export_short') }}</span>
       </UButton>
     </div>
 
-    <div v-if="!windows.length" class="py-12 text-center text-gray-500">
+    <div v-if="!windows.length" class="py-12 text-center text-muted">
       <UIcon name="i-lucide-calendar-x" class="size-8 mx-auto mb-2 opacity-20" />
-      <p class="text-sm italic">No upcoming targets found for the selected period.</p>
+      <p class="text-sm">{{ t('upcoming_empty') }}</p>
     </div>
 
     <div v-for="day in groupedDays" :key="day.dateKey" class="space-y-2">
       <div class="px-4 sm:px-1">
         <span
-          class="inline-flex w-fit rounded-full bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+          class="inline-flex w-fit rounded-full bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 px-2 py-0.5 text-xs font-semibold"
         >
           {{ formatDay(day.dateKey) }}
         </span>
@@ -42,43 +40,54 @@
           v-for="window in day.windows"
           :id="`window-mobile-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
           :key="`mobile-${window.dateKey}-${window.type}-${window.startTime}`"
-          class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/50 p-3 space-y-2"
+          class="rounded-xl border border-default bg-default p-3 space-y-2"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 space-y-1">
               <div class="flex items-center gap-1.5">
-                <span class="text-xs font-bold text-gray-700 dark:text-gray-300">
+                <span class="text-xs font-semibold text-default">
                   {{ formatTime(window.startTime) }}
                 </span>
-                <span class="text-[10px] text-gray-400">•</span>
-                <span
-                  class="text-xs font-black uppercase tracking-tight"
-                  :class="getTypeColor(window.type)"
-                >
+                <span class="text-2xs text-muted">•</span>
+                <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
                   {{ window.label }}
                 </span>
               </div>
-              <div class="flex items-center gap-3 text-[10px] font-bold uppercase">
+              <div class="flex items-center gap-3 text-xs font-semibold">
                 <span class="text-primary-600 dark:text-primary-400">
-                  {{ window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs }}g carbs
+                  {{
+                    t('grams_carbs', {
+                      grams: window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
+                    })
+                  }}
                 </span>
-                <span class="text-gray-600 dark:text-gray-300">
-                  {{ window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein }}g
-                  prot
+                <span class="text-toned">
+                  {{
+                    t('grams_prot', {
+                      grams: window.isLocked
+                        ? window.lockedMeal.totals.protein
+                        : window.targetProtein
+                    })
+                  }}
                 </span>
               </div>
-              <p v-if="window.workoutTitle" class="text-[10px] font-medium text-gray-500 truncate">
+              <p v-if="window.workoutTitle" class="text-2xs font-medium text-muted truncate">
                 ⚓ {{ window.workoutTitle }}
               </p>
               <p
                 v-else-if="window.lockedMeal"
-                class="text-[10px] font-bold text-success-600 dark:text-success-400 truncate"
+                class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate"
               >
                 🍴 {{ window.lockedMeal.title }}
               </p>
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
             <UButton
+              :aria-label="
+                window.isLocked
+                  ? $t({ key: 'a11y_edit', ns: 'common' })
+                  : $t({ key: 'a11y_suggest', ns: 'common' })
+              "
               size="xs"
               color="neutral"
               variant="ghost"
@@ -93,89 +102,76 @@
 
           <p
             v-if="window.isLocked && hasLockedAdvice(window)"
-            class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed"
+            class="text-xs text-toned leading-relaxed"
           >
             {{ formatLockedAdvice(window) }}
           </p>
-          <p v-else class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+          <p v-else class="text-xs text-toned leading-relaxed">
             {{ window.advice }}
           </p>
         </div>
 
-        <div
-          class="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/40 p-3"
-        >
-          <div class="text-[10px] font-black uppercase tracking-wide text-gray-600">
-            Daily Total
+        <div class="rounded-xl border border-default bg-muted/80 p-3">
+          <div class="text-xs font-medium text-muted">
+            {{ t('daily_total') }}
           </div>
           <div class="mt-1 flex items-center gap-2">
-            <span class="text-xs font-black text-primary-700 dark:text-primary-300"
-              >{{ day.totalCarbs }}g carbs</span
-            >
-            <span class="text-[10px] text-gray-400">•</span>
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-300"
-              >{{ day.totalProtein }}g protein</span
-            >
+            <span class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{
+              t('grams_carbs', { grams: day.totalCarbs })
+            }}</span>
+            <span class="text-2xs text-muted">•</span>
+            <span class="text-xs font-semibold text-default">{{
+              t('grams_protein', { grams: day.totalProtein })
+            }}</span>
           </div>
-          <div class="mt-1 text-[10px] text-gray-500">
-            {{ day.windows.length }} windows • {{ day.plannedCarbs }}g planned •
-            {{ Math.max(0, day.totalCarbs - day.plannedCarbs) }}g remaining
+          <div class="mt-1 text-2xs text-muted">
+            {{ t('n_windows', { count: day.windows.length }) }} •
+            {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
+            {{ t('grams_remaining', { grams: Math.max(0, day.totalCarbs - day.plannedCarbs) }) }}
           </div>
         </div>
       </div>
 
       <div
-        class="hidden sm:block overflow-x-auto border-y sm:border border-gray-200 dark:border-gray-800 sm:rounded-xl bg-white dark:bg-gray-900/50"
+        class="hidden sm:block overflow-x-auto border-y sm:border border-default sm:rounded-xl bg-default"
       >
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-          <thead class="bg-gray-50 dark:bg-gray-800/50">
+        <table class="min-w-full divide-y divide-default">
+          <thead class="bg-muted/50">
             <tr>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
-              >
-                Time
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                {{ t('col_time') }}
+              </th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                {{ t('col_window') }}
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
+                class="px-4 py-3 text-left text-xs font-medium text-muted text-center"
               >
-                Window
+                {{ t('col_target') }}
               </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest text-center"
-              >
-                Target
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
-              >
-                AI Coach Advice
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                {{ t('col_advice') }}
               </th>
               <th scope="col" class="px-4 py-3 text-right"></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+          <tbody class="divide-y divide-default">
             <tr
               v-for="window in day.windows"
               :id="`window-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
               :key="`${window.dateKey}-${window.type}-${window.startTime}`"
-              class="group hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+              class="group hover:bg-muted/30 transition-colors"
             >
               <td class="px-4 py-4 whitespace-nowrap">
-                <span class="text-xs font-bold text-gray-900 dark:text-white">{{
+                <span class="text-xs font-semibold text-highlighted">{{
                   formatTime(window.startTime)
                 }}</span>
               </td>
               <td class="px-4 py-4">
                 <div class="flex flex-col gap-1">
                   <div class="flex items-center gap-1.5">
-                    <span
-                      class="text-xs font-black uppercase tracking-tight"
-                      :class="getTypeColor(window.type)"
-                    >
+                    <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
                       {{ window.label }}
                     </span>
                     <UBadge
@@ -183,28 +179,28 @@
                       size="xs"
                       color="success"
                       variant="subtle"
-                      class="text-[8px] px-1 py-0 uppercase"
+                      class="text-2xs px-1 py-0"
                       icon="i-lucide-lock"
-                      >Locked</UBadge
+                      >{{ t('badge_locked') }}</UBadge
                     >
                     <UBadge
                       v-else-if="window.isSynthetic"
                       size="xs"
                       color="neutral"
                       variant="subtle"
-                      class="text-[8px] px-1 py-0 uppercase"
-                      >Target</UBadge
+                      class="text-2xs px-1 py-0"
+                      >{{ t('col_target') }}</UBadge
                     >
                   </div>
                   <span
                     v-if="window.workoutTitle"
-                    class="text-[10px] font-medium text-gray-500 truncate max-w-[120px]"
+                    class="text-2xs font-medium text-muted truncate max-w-[120px]"
                   >
                     ⚓ {{ window.workoutTitle }}
                   </span>
                   <span
                     v-else-if="window.lockedMeal"
-                    class="text-[10px] font-bold text-success-600 dark:text-success-400 truncate max-w-[120px]"
+                    class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate max-w-[120px]"
                   >
                     🍴 {{ window.lockedMeal.title }}
                   </span>
@@ -215,7 +211,7 @@
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
                   <div class="flex flex-col items-end">
                     <span
-                      class="text-xs font-black"
+                      class="text-xs font-semibold"
                       :class="
                         window.isLocked
                           ? 'text-success-600 dark:text-success-400'
@@ -225,32 +221,39 @@
                         window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
                       }}g</span
                     >
-                    <span class="text-[8px] text-gray-400 uppercase font-bold">Carbs</span>
+                    <span class="text-2xs text-muted font-medium">{{
+                      t('history_table_carbs')
+                    }}</span>
                   </div>
-                  <div class="mx-auto h-4 w-px bg-gray-200 dark:bg-gray-700" />
+                  <div class="mx-auto h-4 w-px bg-accented" />
                   <div class="flex flex-col items-start">
-                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300"
+                    <span class="text-xs font-semibold text-default"
                       >{{
                         window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein
                       }}g</span
                     >
-                    <span class="text-[8px] text-gray-400 uppercase font-bold">Prot</span>
+                    <span class="text-2xs text-muted font-medium">{{ t('word_prot') }}</span>
                   </div>
                 </div>
               </td>
               <td class="px-4 py-4">
                 <p
                   v-if="window.isLocked && hasLockedAdvice(window)"
-                  class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed max-w-xs font-medium"
+                  class="text-xs text-toned leading-relaxed max-w-xs font-medium"
                 >
                   {{ formatLockedAdvice(window) }}
                 </p>
-                <p v-else class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed max-w-xs">
+                <p v-else class="text-xs text-toned leading-relaxed max-w-xs">
                   {{ window.advice }}
                 </p>
               </td>
               <td class="px-4 py-4 text-right">
                 <UButton
+                  :aria-label="
+                    window.isLocked
+                      ? $t({ key: 'a11y_edit', ns: 'common' })
+                      : $t({ key: 'a11y_suggest', ns: 'common' })
+                  "
                   size="xs"
                   color="neutral"
                   variant="ghost"
@@ -263,30 +266,32 @@
                 />
               </td>
             </tr>
-            <tr class="bg-gray-50/80 dark:bg-gray-800/40">
-              <td
-                class="px-4 py-3 text-[10px] font-black uppercase tracking-wide text-gray-600"
-                colspan="2"
-              >
-                Daily Total
+            <tr class="bg-muted/80">
+              <td class="px-4 py-3 text-xs font-medium text-muted" colspan="2">
+                {{ t('daily_total') }}
               </td>
               <td class="px-4 py-3">
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
-                  <span class="text-right text-xs font-black text-primary-700 dark:text-primary-300"
-                    >{{ day.totalCarbs }}g carbs</span
+                  <span
+                    class="text-right text-xs font-semibold text-primary-700 dark:text-primary-300"
+                    >{{ t('grams_carbs', { grams: day.totalCarbs }) }}</span
                   >
-                  <span class="text-center text-[10px] text-gray-400">•</span>
-                  <span class="text-left text-xs font-bold text-gray-700 dark:text-gray-300"
-                    >{{ day.totalProtein }}g protein</span
-                  >
+                  <span class="text-center text-2xs text-muted">•</span>
+                  <span class="text-left text-xs font-semibold text-default">{{
+                    t('grams_protein', { grams: day.totalProtein })
+                  }}</span>
                 </div>
               </td>
-              <td class="px-4 py-3 text-[10px] text-gray-500">
+              <td class="px-4 py-3 text-2xs text-muted">
                 <div class="flex flex-col gap-0.5">
-                  <span>{{ day.windows.length }} windows</span>
-                  <span class="text-[9px] uppercase tracking-wider">
-                    {{ day.plannedCarbs }}g planned •
-                    {{ Math.max(0, day.totalCarbs - day.plannedCarbs) }}g remaining
+                  <span>{{ t('n_windows', { count: day.windows.length }) }}</span>
+                  <span class="text-xs">
+                    {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
+                    {{
+                      t('grams_remaining', {
+                        grams: Math.max(0, day.totalCarbs - day.plannedCarbs)
+                      })
+                    }}
                   </span>
                 </div>
               </td>
@@ -300,8 +305,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { format, parseISO } from 'date-fns'
   import { resolveWindowKey } from '#shared/window-keys'
+
+  const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     windows: any[]
@@ -361,7 +371,11 @@
   }
 
   function formatDay(dateStr: string) {
-    return format(parseISO(dateStr), 'EEE, MMM d')
+    return formatLocalizedDate(parseISO(dateStr), {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    })
   }
 
   function getTypeColor(type: string) {
@@ -375,7 +389,7 @@
       case 'TRANSITION':
         return 'text-purple-500'
       default:
-        return 'text-gray-500'
+        return 'text-muted'
     }
   }
 
@@ -390,8 +404,8 @@
     const absorptionType = String(window.lockedMeal?.absorptionType || '').trim()
     const prepMinutes = Number(window.lockedMeal?.prepMinutes || 0)
 
-    if (absorptionType) parts.push(`${absorptionType} absorption`)
-    if (prepMinutes > 0) parts.push(`${prepMinutes}m prep`)
+    if (absorptionType) parts.push(t.value(absorptionNoteKey(absorptionType)))
+    if (prepMinutes > 0) parts.push(t.value('prep_minutes', { minutes: prepMinutes }))
 
     return parts.join(' • ')
   }

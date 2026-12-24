@@ -2,13 +2,19 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
+import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
-import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
+import {
+  removeReplacedPlannedWorkoutsFromIntervals,
+  syncPlannedWorkoutToIntervals
+} from '../server/utils/intervals-sync'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
-import { checkQuota } from '../server/utils/quotas/engine'
+import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
   estimateStepDistanceMeters,
@@ -80,6 +86,7 @@ import {
   buildStructureAiCallOptions,
   buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
+  buildDurationRetryFeedback,
   buildStructureGoalContextBlock,
   isStrengthWorkoutType,
   looksLikeIntervalWorkout
@@ -665,15 +672,18 @@ function validateStructuredCoverage(params: {
     plannedDurationSec,
     preserveStructure
   )
+  const durationBounds = { plannedDurationSec, actualDurationSec, minCoverage, maxCoverage }
   if (coverage < minCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration coverage too low (${Math.round(coverage * 100)}% < ${Math.round(minCoverage * 100)}%)`
     }
   }
   if (coverage > maxCoverage) {
     return {
       valid: false,
+      durationBounds,
       reason: `duration overshoot too high (${Math.round(coverage * 100)}% > ${Math.round(maxCoverage * 100)}%)`
     }
   }
@@ -751,11 +761,13 @@ type GenerateStructuredWorkoutPayload = {
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   quotaCheckedAtEnqueue?: boolean
+  /** When the run was requested, so that a retried attempt finds the usage of the earlier one. */
+  requestedAt?: string
 }
 
 export async function runGenerateStructuredWorkout(
   payload: GenerateStructuredWorkoutPayload,
-  context?: { runId?: string }
+  context?: { runId?: string; attemptNumber?: number }
 ) {
   const { plannedWorkoutId, workoutTemplateId } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -787,6 +799,10 @@ export async function runGenerateStructuredWorkout(
     return result
   }
 
+  // Set while the run holds no saved result, so that a failure gives its allowance back.
+  let unsavedRunOwner: string | null = null
+  let countedUsageId: string | null = null
+
   try {
     let workout: any = null
     if (plannedWorkoutId) {
@@ -800,11 +816,11 @@ export async function runGenerateStructuredWorkout(
               aiPersona: true,
               name: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               aiContext: true,
               language: true,
               weightUnits: true,
+              distanceUnits: true,
               featureFlags: true
             }
           },
@@ -834,11 +850,11 @@ export async function runGenerateStructuredWorkout(
               aiPersona: true,
               name: true,
               maxHr: true,
-              subscriptionTier: true,
               isAdmin: true,
               aiContext: true,
               language: true,
               weightUnits: true,
+              distanceUnits: true,
               featureFlags: true
             }
           }
@@ -881,8 +897,17 @@ export async function runGenerateStructuredWorkout(
       })
     }
 
+    // A run takes one unit of the allowance, so only its first successful call is counted.
+    let hasCountedCall = await hasRetriedRunUsage({
+      userId: workout.userId,
+      entityId: entityId!,
+      operation: 'generate_structured_workout',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.attemptNumber
+    })
+
     // Check Quota (skip when already validated at enqueue time)
-    if (!payload.quotaCheckedAtEnqueue) {
+    if (!payload.quotaCheckedAtEnqueue && !hasCountedCall) {
       try {
         await checkQuota(workout.userId, 'generate_structured_workout')
       } catch (quotaError: any) {
@@ -897,6 +922,7 @@ export async function runGenerateStructuredWorkout(
       }
     }
     logStage('quota-check-passed')
+    unsavedRunOwner = workout.userId
 
     // Fetch Sport Specific Settings
     const sportSettings = await sportSettingsRepository.getForActivityType(
@@ -968,7 +994,9 @@ export async function runGenerateStructuredWorkout(
 
     // Subscription Limit Check
     // Free users cannot generate structured workouts more than 4 weeks (28 days) in the future
-    if (entityType === 'PlannedWorkout' && workout.user.subscriptionTier === 'FREE') {
+    const effectiveTier =
+      entityType === 'PlannedWorkout' ? await resolveEffectiveTierForUser(workout.userId) : null
+    if (effectiveTier === 'FREE') {
       const today = getUserLocalDate(timezone)
       const fourWeeksFromNow = new Date(today)
       fourWeeksFromNow.setUTCDate(today.getUTCDate() + 28)
@@ -988,7 +1016,7 @@ export async function runGenerateStructuredWorkout(
         })
       }
     }
-    logStage('subscription-check-passed', { subscriptionTier: workout.user.subscriptionTier })
+    logStage('subscription-check-passed', { effectiveTier })
 
     const warmupTime = sportSettings?.warmupTime ?? 10
     const cooldownTime = sportSettings?.cooldownTime ?? 10
@@ -1054,6 +1082,7 @@ USER FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
 USER LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 TYPE: ${workout.type}
 PREFERRED LANGUAGE: ${language} (all text fields must use this language)
+DISTANCE UNITS: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
 ${goalContextBlock}
 ${aiContextBlock}
@@ -1138,12 +1167,19 @@ OUTPUT JSON matching the schema.`
         })
         const attemptPrompt =
           !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+        const counted: boolean = !hasCountedCall
+        const usageTracking = {
+          counted,
+          onUsageLogged: (usageId: string) => {
+            if (counted) countedUsageId = usageId
+          }
+        }
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = draft
           console.log(
@@ -1158,10 +1194,11 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            aiOptions
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = structure
         }
+        hasCountedCall = true
         const aiDurationMs = Date.now() - aiStartedAt
         logStage('ai-structure-generated', {
           aiDurationMs,
@@ -1272,6 +1309,15 @@ OUTPUT JSON matching the schema.`
         continue
       }
 
+      // With no retry left, a missing recovery is added here instead of failing the generation.
+      if (attempt >= 2 && !isStrength && !hasValidRepeatBlockRecovery(structure.steps).valid) {
+        const addedSeconds = repairMissingRecovery(structure.steps, {
+          plannedDurationSec: Number(workout.durationSec || 0),
+          workoutType: workout.type
+        })
+        logStage('recovery-repaired', { addedSeconds })
+      }
+
       structure = normalizeStructuredWorkoutForPersistence(structure, {
         refs: {
           ftp,
@@ -1322,7 +1368,14 @@ OUTPUT JSON matching the schema.`
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
         generatorMode,
-        extraInstructions: swimCoverageFeedback
+        extraInstructions: [
+          'durationBounds' in coverageValidation && coverageValidation.durationBounds
+            ? buildDurationRetryFeedback(coverageValidation.durationBounds)
+            : null,
+          swimCoverageFeedback
+        ]
+          .filter(Boolean)
+          .join('\n')
       })
       logStage('ai-structure-retry-requested', {
         attempt,
@@ -1677,6 +1730,7 @@ OUTPUT JSON matching the schema.`
       if (write.stale) {
         return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
       }
+      unsavedRunOwner = null
       const updatedWorkout = await (prisma as any).plannedWorkout.findUnique({
         where: { id: entityId }
       })
@@ -1761,6 +1815,15 @@ OUTPUT JSON matching the schema.`
                   plannedWorkoutId: entityId
                 }
               )
+              const remaining = await prisma.plannedWorkout.findUnique({
+                where: { id: updatedWorkout.id },
+                select: { id: true }
+              })
+              if (!remaining && syncResult.result?.id) {
+                await removeReplacedPlannedWorkoutsFromIntervals(workout.userId, [
+                  { id: updatedWorkout.id, externalId: String(syncResult.result.id) }
+                ])
+              }
             } else {
               const syncedWorkout = await (prisma as any).plannedWorkout.findUnique({
                 where: { id: entityId }
@@ -1889,6 +1952,7 @@ OUTPUT JSON matching the schema.`
         where: { id: entityId },
         data: templateData
       })
+      unsavedRunOwner = null
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,
         updatedTss: updatedTemplate.tss,
@@ -1899,6 +1963,13 @@ OUTPUT JSON matching the schema.`
     logStage('completed')
     return finalizeAndReturn({ success: true, entityId, entityType })
   } catch (error) {
+    if (unsavedRunOwner && countedUsageId) {
+      await releaseRunUsage({
+        userId: unsavedRunOwner,
+        operation: 'generate_structured_workout',
+        usageId: countedUsageId
+      })
+    }
     await failStructureGenerationTaskFromPayload(payload, error)
     throw error
   }
@@ -1913,5 +1984,5 @@ export const generateStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: GenerateStructuredWorkoutPayload, { ctx }) =>
-    runGenerateStructuredWorkout(payload, { runId: ctx.run.id })
+    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
 })

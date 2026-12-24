@@ -46,7 +46,20 @@ Apple’s web flow posts the authorization code back (`response_mode=form_post`)
 
 ## Account linking
 
-Apple uses `allowDangerousEmailAccountLinking: true` (same as Google). Stable identity is Apple `sub` on the `Account` row. Returning sign-ins may omit email; a synthetic `…@apple.coachwatts.com` email is only used when Apple does not return one (first-login Hide My Email still provides a relay address).
+Stable identity is Apple `sub` on the `Account` row. Returning sign-ins may omit email; a synthetic `…@apple.coachwatts.com` email is only used when Apple does not return one (first-login Hide My Email still provides a relay address).
+
+All four providers set `allowDangerousEmailAccountLinking: true`, and the `signIn` callback decides whether a provider account may be linked (`server/utils/auth-account-linking.ts`). An account that is already linked signs in as usual. For a provider account without an `Account` row, the first rule that matches applies:
+
+1. The browser has a valid session: the provider is linked to the signed-in user.
+2. No user has the email: a new account is created.
+3. The user with that email is deactivated: sign-in ends with the deactivated message.
+4. That user already connected the same provider account in settings (`Integration` row), and `User.signInMethodsResetAt` is empty: it is linked.
+5. The provider confirms the email: it is linked. Google needs `email_verified` to be true, Apple is accepted unless `email_verified` is explicitly false. Strava and Intervals.icu give no confirmation.
+6. Otherwise nothing is linked, and `/login?error=OAuthAccountNotLinked` asks the person to use their earlier method and connect the provider in settings.
+
+`User.emailOwnershipConfirmed` records whether a provider confirmed the account's email (null for accounts from before this was recorded). When rule 5 links a provider to an account whose email was known to be unconfirmed, the account's sessions, app tokens and API keys end, and its earlier sign-in methods get `Account.confirmationRequiredAt`: they are refused until the person, signed in with the new method, connects them again in settings. Access that others have to the account's data ends as well: its coaches, its team memberships as an athlete, its athlete group memberships, pending coaching invites and requests, and all share links. Athletes the user coaches, staff roles in teams, developer apps and the public profile stay. The reset also sets `User.signInMethodsResetAt`, which stays: from then on an `Integration` row keeps syncing data but does not link a sign-in (rule 4), also after a disconnect removed the `Account` row. The user gets one notification naming what to renew. Accounts with an unknown state keep all their methods.
+
+Disconnecting Intervals.icu in settings keeps its `Account` row when it is the user's only sign-in method.
 
 ## App Review
 

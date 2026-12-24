@@ -1,31 +1,31 @@
 <template>
   <UDashboardPanel id="my-plans">
     <template #header>
-      <UDashboardNavbar title="My Plans" />
+      <UDashboardNavbar :title="t('page_my_plans')" />
     </template>
 
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Plans
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            {{ t('index_plans') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
-            Strategy Repository & Training History
+          <p class="mt-1 text-sm text-muted">
+            {{ t('index_subtitle') }}
           </p>
         </div>
 
         <!-- Templates Section -->
         <div>
-          <h3 class="text-lg font-semibold mb-4 flex items-center gap-2 px-4 sm:px-0">
+          <h3
+            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-4 sm:px-0"
+          >
             <UIcon name="i-heroicons-bookmark" class="w-5 h-5 text-primary" />
-            Templates
+            {{ t('index_templates') }}
           </h3>
-          <div v-if="templates.length === 0" class="text-muted text-sm italic px-4 sm:px-0">
-            No templates saved yet. Save a plan as a template to reuse it later.
+          <div v-if="templates.length === 0" class="text-muted text-sm px-4 sm:px-0">
+            {{ t('index_no_templates') }}
           </div>
           <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4">
             <UCard
@@ -42,42 +42,33 @@
               <template #header>
                 <div class="flex justify-between items-start gap-2">
                   <div class="flex-1 min-w-0">
-                    <div class="font-bold truncate">{{ plan.name || 'Untitled Template' }}</div>
-                    <div
-                      v-if="plan.goal?.title"
-                      class="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate"
-                    >
+                    <div class="font-semibold truncate">
+                      {{ plan.name || t('index_untitled_template') }}
+                    </div>
+                    <div v-if="plan.goal?.title" class="text-xs text-muted mt-1 truncate">
                       {{ plan.goal.title }}
                     </div>
                   </div>
                   <UBadge color="neutral" variant="soft" size="xs" class="shrink-0">{{
-                    plan.strategy
+                    strategyLabel(plan.strategy)
                   }}</UBadge>
                 </div>
               </template>
 
               <div class="space-y-3">
                 <p class="text-sm text-muted line-clamp-2 min-h-[2.5rem]">
-                  {{ plan.description || 'No description provided.' }}
+                  {{ plan.description || t('index_no_description') }}
                 </p>
 
                 <!-- Plan Stats -->
-                <div
-                  class="flex flex-wrap gap-3 text-xs text-gray-600 dark:text-gray-400 pt-2 border-t border-gray-200 dark:border-gray-700"
-                >
+                <div class="flex flex-wrap gap-3 text-xs text-toned pt-2 border-t border-default">
                   <div v-if="plan._count?.blocks" class="flex items-center gap-1">
                     <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
-                    <span
-                      >{{ plan._count.blocks }}
-                      {{ plan._count.blocks === 1 ? 'Block' : 'Blocks' }}</span
-                    >
+                    <span>{{ t('overview_blocks', { count: plan._count.blocks }) }}</span>
                   </div>
                   <div v-if="getTotalWeeks(plan)" class="flex items-center gap-1">
                     <UIcon name="i-heroicons-calendar-days" class="w-3.5 h-3.5" />
-                    <span
-                      >{{ getTotalWeeks(plan) }}
-                      {{ getTotalWeeks(plan) === 1 ? 'Week' : 'Weeks' }}</span
-                    >
+                    <span>{{ t('wizard_block_weeks', { count: getTotalWeeks(plan) }) }}</span>
                   </div>
                   <div class="flex items-center gap-1">
                     <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
@@ -89,6 +80,7 @@
               <template #footer>
                 <div class="flex justify-end gap-2">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                     size="xs"
                     color="error"
                     variant="ghost"
@@ -104,7 +96,7 @@
                     :loading="loadingId === plan.id"
                     @click.stop="useTemplate(plan)"
                   >
-                    Use
+                    {{ t('index_use') }}
                   </UButton>
                 </div>
               </template>
@@ -117,19 +109,18 @@
         <!-- Past Plans Section -->
         <div>
           <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
-            <h3 class="text-lg font-semibold flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-gray-500" />
-              Plan History
+            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-muted" />
+              {{ t('index_history') }}
             </h3>
-            <div
-              v-if="history.length > 3 && !showAllHistory"
-              class="text-sm text-gray-500 dark:text-gray-400"
-            >
-              Showing {{ Math.min(3, history.length) }} of {{ history.length }}
+            <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
+              {{
+                t('index_showing', { shown: Math.min(3, history.length), total: history.length })
+              }}
             </div>
           </div>
-          <div v-if="history.length === 0" class="text-muted text-sm italic px-4 sm:px-0">
-            No plan history found.
+          <div v-if="history.length === 0" class="text-muted text-sm px-4 sm:px-0">
+            {{ t('index_no_history') }}
           </div>
           <div v-else class="space-y-0 sm:space-y-3">
             <UCard
@@ -145,13 +136,14 @@
             >
               <div class="flex items-center justify-between p-3 sm:p-4">
                 <div>
-                  <div class="font-semibold">{{ plan.goal?.title || 'Unnamed Plan' }}</div>
+                  <div class="font-semibold">{{ plan.goal?.title || t('index_unnamed_plan') }}</div>
                   <div class="text-xs text-muted mt-1">
-                    Created {{ new Date(plan.createdAt).toLocaleDateString() }} •
-                    <span :class="getStatusColor(plan.status)">{{ plan.status }}</span>
+                    {{ t('index_created', { date: formatDate(plan.createdAt) }) }}
+                    •
+                    <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-gray-400" />
+                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
               </div>
             </UCard>
 
@@ -168,10 +160,11 @@
                   }
                 "
               >
-                Show All ({{ history.length }})
+                {{ t('index_show_all', { count: history.length }) }}
               </UButton>
               <div v-else class="flex items-center gap-2">
                 <UButton
+                  :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                   :disabled="currentHistoryPage === 1"
                   color="neutral"
                   variant="ghost"
@@ -183,10 +176,11 @@
                     }
                   "
                 />
-                <span class="text-sm text-gray-600 dark:text-gray-400">
-                  Page {{ currentHistoryPage }} of {{ totalHistoryPages }}
+                <span class="text-sm text-toned">
+                  {{ t('index_page_of', { page: currentHistoryPage, total: totalHistoryPages }) }}
                 </span>
                 <UButton
+                  :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                   :disabled="currentHistoryPage === totalHistoryPages"
                   color="neutral"
                   variant="ghost"
@@ -209,18 +203,18 @@
   <!-- Use Template Modal -->
   <UModal
     v-model:open="isModalOpen"
-    title="Use Template"
-    description="When do you want to start this training plan?"
+    :title="t('index_use_template')"
+    :description="t('index_use_template_description')"
   >
     <template #body>
-      <UFormField label="Start Date">
+      <UFormField :label="t('wizard_start_date')">
         <UInput v-model="startDate" type="date" />
       </UFormField>
     </template>
 
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('dashboard_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -230,7 +224,7 @@
         "
       />
       <UButton
-        label="Start Plan"
+        :label="t('index_start_plan')"
         color="primary"
         :loading="activating"
         @click="
@@ -252,7 +246,7 @@
       <div class="flex justify-between items-center w-full">
         <UButton
           v-if="selectedPlanDetail?.isTemplate"
-          label="Use Template"
+          :label="t('index_use_template')"
           color="primary"
           icon="i-heroicons-play"
           @click="
@@ -262,7 +256,7 @@
           "
         />
         <UButton
-          label="Close"
+          :label="t('page_close')"
           color="neutral"
           variant="ghost"
           @click="
@@ -278,8 +272,8 @@
   <!-- Delete Template Confirmation Modal -->
   <UModal
     v-model:open="isDeleteModalOpen"
-    title="Delete Template"
-    description="Are you sure you want to permanently delete this template?"
+    :title="t('index_delete_template')"
+    :description="t('index_delete_description')"
   >
     <template #footer>
       <div class="flex justify-end gap-2 w-full">
@@ -292,7 +286,7 @@
             }
           "
         >
-          Cancel
+          {{ t('dashboard_cancel') }}
         </UButton>
         <UButton
           color="error"
@@ -303,7 +297,7 @@
             }
           "
         >
-          Delete
+          {{ t('index_delete') }}
         </UButton>
       </div>
     </template>
@@ -311,27 +305,26 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const {
-    formatDate: baseFormatDate,
-    formatDateUTC,
-    formatShortDate,
-    getUserLocalDate
-  } = useFormat()
+  const { t } = useTranslate('plans')
+
+  const { getUserLocalDate, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'My Plans'
-  })
+  useHead(computed(() => ({ title: t.value('page_my_plans') })))
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data: plans, refresh } = (await useAsyncData<any[]>('user-plans', () =>
-    ($fetch as any)('/api/plans')
+    requestFetch('/api/plans')
   )) as any
   const toast = useToast()
 
@@ -395,8 +388,8 @@
       selectedPlanDetail.value = data
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || error.message || 'Failed to load plan details',
+        title: t.value('page_error'),
+        description: error.data?.message || error.message || t.value('index_load_failed'),
         color: 'error'
       })
       isPlanDetailOpen.value = false
@@ -432,16 +425,16 @@
       })
 
       toast.add({
-        title: 'Success',
-        description: 'Template deleted successfully.',
+        title: t.value('index_success'),
+        description: t.value('index_template_deleted'),
         color: 'success'
       })
 
       await refresh()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || error.message || 'Failed to delete template',
+        title: t.value('page_error'),
+        description: error.data?.message || error.message || t.value('index_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -464,8 +457,8 @@
       })) as { planId?: string }
 
       toast.add({
-        title: 'Success',
-        description: 'Training plan activated successfully.',
+        title: t.value('index_success'),
+        description: t.value('index_activated'),
         color: 'success'
       })
 
@@ -476,8 +469,8 @@
       navigateTo('/plan')
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || error.message || 'Failed to start plan',
+        title: t.value('page_error'),
+        description: error.data?.message || error.message || t.value('index_start_failed'),
         color: 'error'
       })
     } finally {
@@ -492,6 +485,18 @@
     }, 0)
   }
 
+  function statusLabel(status: string) {
+    return ['COMPLETED', 'ABANDONED', 'ARCHIVED', 'ACTIVE', 'DRAFT'].includes(status)
+      ? t.value(`index_status_${status.toLowerCase()}`)
+      : status
+  }
+
+  function strategyLabel(value: string) {
+    return ['LINEAR', 'POLARIZED', 'BLOCK', 'UNDULATING', 'REVERSE', 'MAINTENANCE'].includes(value)
+      ? t.value(`wizard_strategy_${value.toLowerCase()}`)
+      : value
+  }
+
   function getStatusColor(status: string) {
     switch (status) {
       case 'COMPLETED':
@@ -499,14 +504,19 @@
       case 'ABANDONED':
         return 'text-red-500'
       case 'ARCHIVED':
-        return 'text-gray-500'
+        return 'text-muted'
       default:
-        return 'text-gray-500'
+        return 'text-muted'
     }
   }
 
   function formatDate(d: string | Date) {
     if (!d) return ''
-    return baseFormatDate(d)
+    return formatLocalizedDate(d, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 </script>

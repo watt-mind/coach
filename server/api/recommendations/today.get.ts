@@ -19,7 +19,7 @@ defineRouteMeta({
               properties: {
                 id: { type: 'string' },
                 date: { type: 'string', format: 'date-time' },
-                recommendation: { type: 'string' },
+                recommendation: { type: 'string', nullable: true },
                 confidence: { type: 'number' },
                 reasoning: { type: 'string' },
                 status: { type: 'string' },
@@ -65,6 +65,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...recommendation,
+    // Older rows of analyses that failed still hold advice.
+    recommendation: recommendation.status === 'COMPLETED' ? recommendation.recommendation : null,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

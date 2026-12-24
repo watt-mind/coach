@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import type { AnalyticsOverlayOption, AnalyticsOverlayType } from '~/utils/analytics-presets'
   import type { WellnessOverlayEvent } from '~/utils/wellness-events'
@@ -58,6 +60,10 @@
     unsupportedReason?: string
   }
 
+  const { t } = useTranslate('analytics')
+  const { presetText } = usePresetText()
+  const { seriesText } = useSeriesText()
+  const { t: tc } = useTranslate('common')
   const props = defineProps<{
     config: any
   }>()
@@ -161,15 +167,36 @@
       ? metricUnits[props.config.metrics[1].field] || ''
       : ''
 
+    const isScatter = visualType.value === 'scatter' && !props.config.analysis?.alignment
+
     return {
-      x: props.config.units?.x || '',
-      y: props.config.units?.y || primaryMetricUnit || '',
-      y1: props.config.units?.y1 || secondaryMetricUnit || ''
+      x: chartUnitForField(
+        props.config.units?.x || '',
+        isScatter ? props.config.metrics?.[0]?.field : undefined
+      ),
+      y: chartUnitForField(
+        props.config.units?.y || primaryMetricUnit || '',
+        datasetField(isScatter ? 1 : 0)
+      ),
+      y1: chartUnitForField(props.config.units?.y1 || secondaryMetricUnit || '', datasetField(1))
     }
   })
 
+  /** The recorded field behind a series, for units that depend on it. */
+  function datasetField(index: number): string | undefined {
+    const analysis = props.config.analysis
+    return (
+      analysis?.fields?.[index] ??
+      props.config.metrics?.[index]?.field ??
+      analysis?.field ??
+      props.config.comparison?.field
+    )
+  }
+
   function resolveDatasetUnit(index: number) {
-    if (props.config.units?.datasets?.[index]) return props.config.units.datasets[index]
+    if (props.config.units?.datasets?.[index]) {
+      return chartUnitForField(props.config.units.datasets[index], datasetField(index))
+    }
 
     const metricField = props.config.metrics?.[index]?.field
     if (metricField) return metricUnits[metricField] || ''
@@ -266,7 +293,7 @@
           borderWidth: 1.5,
           label: {
             display: true,
-            content: annotation.label,
+            content: seriesText(annotation.label),
             color: '#cbd5e1',
             backgroundColor: 'rgba(15, 23, 42, 0.85)',
             position: 'end'
@@ -286,7 +313,7 @@
         borderWidth: 1.5,
         label: {
           display: true,
-          content: overlay.label,
+          content: presetText(overlay.label),
           color: '#cbd5e1',
           backgroundColor: 'rgba(15, 23, 42, 0.85)',
           position: 'end'
@@ -371,7 +398,7 @@
       extraDatasets.push(
         normalizeDataset(
           {
-            label: `${primaryDatasets[0].label} Range Upper`,
+            label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
             color: 'rgba(148, 163, 184, 0)',
             backgroundColor: theme.isDark.value
@@ -390,7 +417,7 @@
         ),
         normalizeDataset(
           {
-            label: 'Baseline Band',
+            label: t.value('chart_baseline_band'),
             data: band.lower,
             color: 'rgba(148, 163, 184, 0)',
             backgroundColor: theme.isDark.value
@@ -421,7 +448,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: `${dataset.label} · ${overlay.label}`,
+              label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
               color: chartColors[(overlayIndex + datasetIndex + 4) % chartColors.length],
               type: 'line',
@@ -441,7 +468,7 @@
           normalizeDataset(
             {
               ...dataset,
-              label: `${dataset.label} · Prior`,
+              label: t.value('chart_prior', { series: seriesText(dataset.label) }),
               type: 'line',
               pointRadius: 0,
               color: '#94a3b8',
@@ -471,7 +498,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: 'Squad Average',
+              label: t.value('chart_squad_average'),
               data: average,
               type: 'line',
               pointRadius: 0,
@@ -495,7 +522,7 @@
       extraDatasets.push(
         normalizeDataset(
           {
-            label: 'Difference (A-B)',
+            label: t.value('chart_difference'),
             data: delta,
             type: 'bar',
             backgroundColor: 'rgba(148, 163, 184, 0.4)',
@@ -525,7 +552,7 @@
           extraDatasets.push(
             normalizeDataset(
               {
-                label: `${dataset.label} Trendline`,
+                label: t.value('chart_trendline', { series: dataset.label }),
                 data: regression,
                 type: 'line',
                 pointRadius: 0,
@@ -553,7 +580,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: `${dataset.label} Trend`,
+              label: t.value('chart_trend', { series: dataset.label }),
               data: labelsFromRegression(response.labels || [], regression),
               type: 'line',
               pointRadius: 0,
@@ -689,9 +716,11 @@
         return
       }
 
-      const labels = response?.labels || []
+      const labels = (response?.labels || []).map((label: any) =>
+        typeof label === 'string' ? seriesText(label) : label
+      )
       const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) =>
-        normalizeDataset(ds, index, labels.length)
+        normalizeDataset({ ...ds, label: seriesText(ds.label) }, index, labels.length)
       )
 
       const enhanced = enhanceDatasets(response, datasets, previousResponse)
@@ -721,7 +750,7 @@
           message: e?.data?.statusMessage || e?.message || e
         })
       }
-      error.value = e.data?.statusMessage || e.message || 'Failed to load chart data'
+      error.value = e.data?.statusMessage || e.message || t.value('chart_load_failed')
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
@@ -731,6 +760,14 @@
   }
 
   watch(() => props.config, fetchData, { deep: true })
+  // Series labels are built when the data arrives, so a new language needs a new build
+  watch(
+    () => t.value('chart_squad_average'),
+    () => {
+      lastFetchedConfig.value = null
+      void fetchData()
+    }
+  )
   onMounted(fetchData)
 </script>
 
@@ -738,7 +775,7 @@
   <div class="base-widget relative h-full w-full min-h-[250px]">
     <div
       v-if="loading"
-      class="absolute inset-0 z-[10] flex items-center justify-center rounded-2xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
+      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
       :class="chartData ? 'opacity-100' : 'opacity-100 bg-default/40'"
     >
       <UIcon name="i-heroicons-arrow-path" class="h-8 w-8 animate-spin text-primary" />
@@ -746,7 +783,7 @@
 
     <div v-if="error" class="flex h-full flex-col items-center justify-center p-4 text-center">
       <UIcon name="i-heroicons-exclamation-triangle" class="mb-2 h-8 w-8 text-error-500" />
-      <p class="text-sm font-bold text-error-600 dark:text-error-400">{{ error }}</p>
+      <p class="text-sm font-semibold text-error-600 dark:text-error-400">{{ error }}</p>
       <UButton
         color="neutral"
         variant="link"
@@ -756,7 +793,7 @@
             void fetchData()
           }
         "
-        >Retry</UButton
+        >{{ tc('retry') }}</UButton
       >
     </div>
 

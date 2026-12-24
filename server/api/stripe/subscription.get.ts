@@ -1,7 +1,12 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { hasKeptOldStripePlan, isUnknownToStripe } from '../../utils/old-stripe-plan'
+import { findKeptOldStripeRow } from '../../utils/provider-subscriptions'
+import {
+  getSubscriptionPeriodEnd,
+  isSubscriptionEnding
+} from '../../utils/stripe-subscription-period'
 
 export type CurrentSubscriptionInfo = {
   priceId: string | null
@@ -12,6 +17,8 @@ export type CurrentSubscriptionInfo = {
   cancelAtPeriodEnd: boolean
   currentPeriodEnd: string | null
   status: string | null
+  /** The plan is kept from the old Stripe account, so there is nothing to bill or manage. */
+  oldStripeAccount: boolean
 }
 
 const EMPTY: CurrentSubscriptionInfo = {
@@ -21,7 +28,8 @@ const EMPTY: CurrentSubscriptionInfo = {
   currency: null,
   cancelAtPeriodEnd: false,
   currentPeriodEnd: null,
-  status: null
+  status: null,
+  oldStripeAccount: false
 }
 
 /**
@@ -43,6 +51,8 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
     select: { stripeSubscriptionId: true }
   })
 
+  if (await findKeptOldStripeRow(session.user.id)) return { ...EMPTY, oldStripeAccount: true }
+
   if (!user?.stripeSubscriptionId) return EMPTY
 
   try {
@@ -61,11 +71,15 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
       interval,
       amount: price.unit_amount == null ? null : price.unit_amount / 100,
       currency: price.currency ?? null,
-      cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+      cancelAtPeriodEnd: isSubscriptionEnding(subscription),
       currentPeriodEnd: periodEnd?.toISOString() ?? null,
-      status: subscription.status ?? null
+      status: subscription.status ?? null,
+      oldStripeAccount: false
     }
   } catch (error) {
+    if (isUnknownToStripe(error)) {
+      return { ...EMPTY, oldStripeAccount: await hasKeptOldStripePlan(session.user.id) }
+    }
     // A stale subscription id must not break the billing page.
     console.error('[stripe] Failed to load current subscription', error)
     return EMPTY

@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { wellnessRepository } from '../repositories/wellnessRepository'
-import { formatUserDate } from '../date'
+import { formatDateUTC } from '../date'
 
 export interface WellnessEventOverlay {
   id: string
@@ -267,14 +267,15 @@ export async function getWellnessEventOverlaysForUser(
 
 export function formatWellnessEventsForPrompt(
   events: WellnessEventOverlay[],
-  timezone: string,
+  _timezone: string,
   heading = 'WELLNESS EVENTS'
 ) {
   if (events.length === 0) return ''
 
   const lines = events.map((event) => {
-    const start = formatUserDate(event.startDate, timezone, 'yyyy-MM-dd')
-    const end = formatUserDate(event.endDate, timezone, 'yyyy-MM-dd')
+    // Overlay dates are calendar days stored at UTC midnight: no timezone shift.
+    const start = formatDateUTC(event.startDate)
+    const end = formatDateUTC(event.endDate)
     const range = start === end ? start : `${start} to ${end}`
     const description = event.description ? ` | Context: ${event.description}` : ''
     return `- ${range}: ${event.label}${description}`

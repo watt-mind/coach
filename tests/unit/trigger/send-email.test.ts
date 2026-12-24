@@ -94,8 +94,8 @@ describe('sendEmailTask', () => {
 
     const result = await EmailDeliveryService.runSendEmail(mockPayload)
 
-    expect(result.success).toBe(true)
-    expect(result.deliveryId).toBe('delivery-1')
+    expect(result!.success).toBe(true)
+    expect(result!.deliveryId).toBe('delivery-1')
     expect(prisma.emailDelivery.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -112,6 +112,19 @@ describe('sendEmailTask', () => {
         })
       })
     )
+  })
+
+  it('returns SUPPRESSED when dispatch rejects consent changed after creation', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailDelivery.create).mockResolvedValue({ id: 'delivery-1' } as any)
+    vi.spyOn(EmailDeliveryService, 'dispatch').mockResolvedValue({
+      id: 'delivery-1',
+      status: 'SUPPRESSED'
+    } as any)
+    const result = await EmailDeliveryService.runSendEmail(mockPayload)
+    expect(result!.status).toBe('SUPPRESSED')
   })
 
   it('should skip as a true duplicate when the colliding delivery already sent successfully (driver-adapter error shape)', async () => {
@@ -153,9 +166,9 @@ describe('sendEmailTask', () => {
       idempotencyKey: 'welcome-user-123'
     })
 
-    expect(result.skipped).toBe(true)
-    expect(result.reason).toBe('Duplicate')
-    expect(result.deliveryId).toBe('delivery-already-sent')
+    expect(result!.skipped).toBe(true)
+    expect(result!.reason).toBe('Duplicate')
+    expect(result!.deliveryId).toBe('delivery-already-sent')
     // A delivery that already succeeded must never be dispatched again.
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
@@ -201,9 +214,9 @@ describe('sendEmailTask', () => {
       idempotencyKey: 'welcome-user-123'
     })
 
-    expect(result.skipped).toBe(true)
-    expect(result.reason).toBe('Duplicate')
-    expect(result.deliveryId).toBe('delivery-already-sent')
+    expect(result!.skipped).toBe(true)
+    expect(result!.reason).toBe('Duplicate')
+    expect(result!.deliveryId).toBe('delivery-already-sent')
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
 
@@ -271,6 +284,28 @@ describe('sendEmailTask', () => {
 
     expect(EmailDeliveryService.dispatch).toHaveBeenCalledWith('delivery-failed')
     expect(result).toEqual({ success: true, deliveryId: 'delivery-failed', status: 'SENT' })
+  })
+
+  it('should not resend a duplicate whose interrupted send is too old (CW-1021)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailSuppression.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.emailDelivery.create).mockRejectedValue({
+      code: 'P2002',
+      meta: { target: ['idempotencyKey'] }
+    })
+    vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue({
+      id: 'delivery-expired',
+      status: 'FAILED',
+      errorCode: 'STALE_SENDING_EXPIRED'
+    } as any)
+    const dispatchSpy = vi.spyOn(EmailDeliveryService, 'dispatch')
+    dispatchSpy.mockClear()
+
+    const result = await EmailDeliveryService.runSendEmail(mockPayload, { runId: 'run_1' })
+
+    expect(result).toMatchObject({ success: false, skipped: true, reason: 'STALE_SENDING_EXPIRED' })
+    expect(dispatchSpy).not.toHaveBeenCalled()
   })
 
   it('should default the idempotency key to the Trigger.dev run id when the caller does not supply one', async () => {
@@ -398,8 +433,8 @@ describe('sendEmailTask', () => {
 
     const result = await EmailDeliveryService.runSendEmail(mockPayload)
 
-    expect(result.success).toBe(true)
-    expect(result.deliveryId).toBe('delivery-welcome')
+    expect(result!.success).toBe(true)
+    expect(result!.deliveryId).toBe('delivery-welcome')
     expect(prisma.emailDelivery.create).toHaveBeenCalled()
   })
 

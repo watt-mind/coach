@@ -1,9 +1,15 @@
+import type { H3Event } from 'h3'
+import { withActingAdmin } from './audit'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { prisma } from './db'
 
 export type OnboardingRestartMode = 'auto' | 'full'
 
-export async function restartOnboarding(userId: string, mode: OnboardingRestartMode = 'auto') {
+export async function restartOnboarding(
+  userId: string,
+  mode: OnboardingRestartMode = 'auto',
+  event?: H3Event
+) {
   await prisma.auditLog.deleteMany({
     where: {
       userId,
@@ -14,10 +20,7 @@ export async function restartOnboarding(userId: string, mode: OnboardingRestartM
   await auditLogRepository.log({
     userId,
     action: 'ONBOARDING_RESTARTED',
-    metadata: {
-      mode,
-      source: 'restart_url'
-    }
+    metadata: withActingAdmin({ mode, source: 'restart_url' }, event)
   })
 
   return { success: true as const, mode }

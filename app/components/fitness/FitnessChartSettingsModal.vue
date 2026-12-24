@@ -1,12 +1,16 @@
 <template>
-  <UModal v-model:open="isOpen" :title="`${title} Settings`">
+  <UModal v-model:open="isOpen" :title="t('chart_modal_title', { name: title })">
     <template #body>
       <div class="space-y-6">
         <!-- Common Settings -->
         <div class="space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">Visuals</h4>
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('chart_modal_visuals') }}
+          </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">Chart Type</div>
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('chart_modal_chart_type') }}
+            </div>
             <USelect
               v-model="settings.type"
               :items="chartTypeOptions"
@@ -18,26 +22,34 @@
           </div>
 
           <div v-if="settings.type === 'line'" class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">Smoothing</div>
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('chart_modal_smoothing') }}
+            </div>
             <USwitch v-model="settings.smooth" />
           </div>
 
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">Show Points</div>
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('chart_modal_show_points') }}
+            </div>
             <USwitch v-model="settings.showPoints" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Show Data Labels</div>
-              <div class="text-xs text-muted">Show values on top of bars/points.</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_show_labels') }}
+              </div>
+              <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
             </div>
             <USwitch v-model="settings.showLabels" />
           </div>
 
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Fill Opacity</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_fill_opacity') }}
+              </div>
               <span class="text-xs text-muted"
                 >{{ Math.round((settings.opacity || 0) * 100) }}%</span
               >
@@ -59,15 +71,19 @@
         </div>
 
         <!-- Scaling Settings -->
-        <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">Scaling</h4>
+        <div class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('chart_modal_scaling') }}
+          </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">Y-Axis Scaling</div>
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('chart_modal_y_scaling') }}
+            </div>
             <USelect
               v-model="settings.yScale"
               :items="[
-                { label: 'Dynamic (Zoom)', value: 'dynamic' },
-                { label: 'Fixed (Custom Min)', value: 'fixed' }
+                { label: t('chart_modal_scale_dynamic'), value: 'dynamic' },
+                { label: t('chart_modal_scale_fixed'), value: 'fixed' }
               ]"
               size="sm"
               class="w-32"
@@ -78,8 +94,10 @@
 
           <div v-if="settings.yScale === 'fixed'" class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Axis Minimum</div>
-              <span class="text-xs font-bold text-primary-500"
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_axis_min') }}
+              </div>
+              <span class="text-xs font-semibold text-primary-500"
                 >{{ settings.yMin || 0 }}{{ unitLabel }}</span
               >
             </div>
@@ -96,12 +114,16 @@
         <!-- Target Line -->
         <div
           v-if="['weight', 'bp', 'hrv', 'restingHr'].includes(metricKey)"
-          class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4"
+          class="border-t border-default pt-6 space-y-4"
         >
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">Goals & Targets</h4>
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('chart_modal_goals') }}
+          </h4>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Show Target Line</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_show_target') }}
+              </div>
               <USwitch v-model="settings.showTarget" />
             </div>
             <div v-if="settings.showTarget" class="space-y-2">
@@ -112,26 +134,33 @@
                   size="sm"
                   :placeholder="
                     metricKey === 'weight' && displayedWeightGoal
-                      ? `Goal: ${displayedWeightGoal}${userStore.weightUnitLabel || 'kg'}`
-                      : 'Target value...'
+                      ? t('chart_modal_goal_placeholder', {
+                          goal: `${displayedWeightGoal}${userStore.weightUnitLabel || 'kg'}`
+                        })
+                      : t('chart_modal_target_placeholder')
                   "
                   class="w-full"
                 />
               </div>
               <p
                 v-if="metricKey === 'weight' && displayedWeightGoal && !settings.targetValue"
-                class="text-[10px] text-primary-500 font-bold uppercase tracking-wider italic"
+                class="text-xs text-primary-500 font-semibold"
               >
-                Automatically using your weight goal: {{ displayedWeightGoal
-                }}{{ userStore.weightUnitLabel || 'kg' }}
+                {{
+                  t('chart_modal_using_goal', {
+                    goal: `${displayedWeightGoal}${userStore.weightUnitLabel || 'kg'}`
+                  })
+                }}
               </p>
             </div>
           </div>
         </div>
 
         <!-- Analysis Overlays -->
-        <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">Analysis Overlays</h4>
+        <div class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('chart_modal_overlays') }}
+          </h4>
 
           <div
             v-if="
@@ -140,10 +169,10 @@
             class="flex items-center justify-between"
           >
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
-                Show Wellness Events
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_wellness_events') }}
               </div>
-              <div class="text-xs text-muted">Overlay synced wellness periods as shaded bands.</div>
+              <div class="text-xs text-muted">{{ t('chart_modal_wellness_events_help') }}</div>
             </div>
             <USwitch v-model="settings.showWellnessEvents" />
           </div>
@@ -151,8 +180,8 @@
           <!-- Wellness Event Filters -->
           <div v-if="settings.showWellnessEvents" class="pl-4 space-y-3">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-medium text-gray-700 dark:text-gray-300">
-                Include Daily Check-ins
+              <div class="text-xs font-medium text-default">
+                {{ t('chart_modal_daily_checkins') }}
               </div>
               <USwitch v-model="settings.showDailyCheckins" size="xs" />
             </div>
@@ -160,36 +189,40 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
-                7d Rolling Average
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_avg_7d') }}
               </div>
-              <div class="text-xs text-muted">Show short-term trend.</div>
+              <div class="text-xs text-muted">{{ t('chart_modal_avg_7d_help') }}</div>
             </div>
             <USwitch v-model="settings.show7dAvg" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">30d Baseline</div>
-              <div class="text-xs text-muted">Show long-term average.</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_baseline_30d') }}
+              </div>
+              <div class="text-xs text-muted">{{ t('chart_modal_baseline_30d_help') }}</div>
             </div>
             <USwitch v-model="settings.show30dAvg" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
-                Normal Range (Std Dev)
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_std_dev') }}
               </div>
-              <div class="text-xs text-muted">Show 30d baseline with 1σ deviation band.</div>
+              <div class="text-xs text-muted">{{ t('chart_modal_std_dev_help') }}</div>
             </div>
             <USwitch v-model="settings.showStdDev" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Median Line</div>
-              <div class="text-xs text-muted">Identify the middle point of your data.</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_median') }}
+              </div>
+              <div class="text-xs text-muted">{{ t('chart_modal_median_help') }}</div>
             </div>
             <USwitch v-model="settings.showMedian" />
           </div>
@@ -207,7 +240,7 @@
             }
           "
         >
-          Done
+          {{ t('settings_done') }}
         </UButton>
       </div>
     </template>
@@ -215,6 +248,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
   import { LBS_TO_KG } from '~/utils/metrics'
 
@@ -224,6 +258,7 @@
     weightGoal?: any
   }>()
 
+  const { t } = useTranslate('fitness')
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
 
@@ -322,8 +357,8 @@
     { deep: true }
   )
 
-  const chartTypeOptions = [
-    { label: 'Line Chart', value: 'line' },
-    { label: 'Bar Chart', value: 'bar' }
-  ]
+  const chartTypeOptions = computed(() => [
+    { label: t.value('chart_modal_line'), value: 'line' },
+    { label: t.value('chart_modal_bar'), value: 'bar' }
+  ])
 </script>

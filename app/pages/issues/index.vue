@@ -41,6 +41,8 @@
   }
 
   // Fetching
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const {
     data: reportsData,
     pending,
@@ -48,7 +50,7 @@
   } = (await useAsyncData<IssuesResponse>(
     'user-issues',
     () =>
-      ($fetch as any)('/api/issues', {
+      requestFetch('/api/issues', {
         query: {
           page: page.value,
           limit: limit.value,
@@ -134,7 +136,7 @@
             variant="solid"
             icon="i-heroicons-plus"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 showReportModal = true
@@ -152,12 +154,10 @@
       <div class="p-0 sm:p-6 space-y-6 pb-24">
         <!-- Branding Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ tr('issues_description', 'Bug Tracking & Resolution Integrity') }}
           </p>
         </div>
@@ -166,14 +166,14 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                <UIcon name="i-heroicons-ticket" class="size-5 text-gray-500" />
+              <div class="p-2 bg-elevated rounded-lg">
+                <UIcon name="i-heroicons-ticket" class="size-5 text-muted" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                <p class="text-xs font-medium text-muted">
                   {{ tr('issues_total_label', 'Total Issues') }}
                 </p>
-                <p class="text-xl font-black">{{ stats.total }}</p>
+                <p class="text-xl font-bold">{{ stats.total }}</p>
               </div>
             </div>
           </UCard>
@@ -183,10 +183,10 @@
                 <UIcon name="i-heroicons-clock" class="size-5 text-warning-500" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                <p class="text-xs font-medium text-muted">
                   {{ tr('issues_active_label', 'Active Issues') }}
                 </p>
-                <p class="text-xl font-black">{{ stats.active }}</p>
+                <p class="text-xl font-bold">{{ stats.active }}</p>
               </div>
             </div>
           </UCard>
@@ -196,10 +196,10 @@
                 <UIcon name="i-heroicons-check-circle" class="size-5 text-success-500" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                <p class="text-xs font-medium text-muted">
                   {{ tr('issues_resolved_label', 'Resolved') }}
                 </p>
-                <p class="text-xl font-black text-success-600 dark:text-success-400">
+                <p class="text-xl font-bold text-success-600 dark:text-success-400">
                   {{ stats.resolved }}
                 </p>
               </div>
@@ -255,16 +255,16 @@
 
         <div
           v-else-if="!filteredReports.length"
-          class="py-24 text-center bg-white dark:bg-gray-900 rounded-none sm:rounded-2xl border-y sm:border border-dashed border-gray-200 dark:border-gray-700"
+          class="py-24 text-center bg-default rounded-none sm:rounded-xl border-y sm:border border-dashed border-default"
         >
           <UIcon
             name="i-heroicons-ticket"
             class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-4"
           />
-          <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+          <h2 class="text-lg font-semibold text-highlighted">
             {{ tr('issues_empty_title', 'No issues found') }}
           </h2>
-          <p class="text-gray-500 mt-2">
+          <p class="text-muted mt-2">
             {{ tr('issues_empty_desc', 'Adjust your filters or report a new issue.') }}
           </p>
         </div>
@@ -290,25 +290,22 @@
                 <div class="flex items-center justify-between mb-2">
                   <div class="flex items-center gap-2">
                     <UBadge :color="getStatusColor(report.status)" variant="subtle" size="xs">
-                      {{ report.status.replace('_', ' ') }}
+                      {{ enumLabel(report.status) }}
                     </UBadge>
                     <UBadge
                       :color="getPriorityColor(report.priority || 'MEDIUM')"
                       variant="outline"
                       size="xs"
                     >
-                      {{ report.priority || 'MEDIUM' }}
+                      {{ enumLabel(report.priority || 'MEDIUM') }}
                     </UBadge>
                   </div>
-                  <p class="text-[10px] text-gray-400 italic">
+                  <p class="text-2xs text-muted">
                     {{ formatRelativeTime(report.createdAt) }}
                   </p>
                 </div>
-                <p class="text-[10px] font-mono text-gray-500 dark:text-gray-400 mb-1 break-all">
-                  ID: {{ report.id }}
-                </p>
                 <h3
-                  class="text-base font-bold text-gray-900 dark:text-white group-hover:text-primary-500 transition-colors line-clamp-2"
+                  class="text-base font-semibold text-highlighted group-hover:text-primary-500 transition-colors line-clamp-2"
                   :title="report.title"
                 >
                   {{ report.title }}
@@ -316,16 +313,14 @@
               </template>
 
               <div class="flex-1">
-                <p class="text-xs text-gray-600 dark:text-gray-300 line-clamp-3 mb-4">
+                <p class="text-xs text-toned line-clamp-3 mb-4">
                   {{ report.description }}
                 </p>
               </div>
 
-              <div class="mt-auto pt-4 border-t border-gray-100 dark:border-gray-800 space-y-3">
+              <div class="mt-auto pt-4 border-t border-default space-y-3">
                 <div class="flex items-center justify-between">
-                  <div
-                    class="flex items-center gap-4 text-[10px] font-black uppercase tracking-widest text-gray-400"
-                  >
+                  <div class="flex items-center gap-4 text-xs font-medium text-muted">
                     <span class="flex items-center gap-1.5">
                       <UIcon name="i-heroicons-calendar" class="size-3.5" />
                       {{ formatDate(report.createdAt, 'MMM d, yyyy') }}
@@ -352,12 +347,12 @@
                             : tr('issues_user_badge', 'User')
                         }}
                       </UBadge>
-                      <p class="text-[10px] text-gray-400 mt-0.5 italic">
+                      <p class="text-2xs text-muted mt-0.5">
                         {{ formatRelativeTime(report.comments[0].createdAt) }}
                       </p>
                     </template>
                     <template v-else>
-                      <span class="text-[10px] text-gray-400 italic block mt-1">
+                      <span class="text-2xs text-muted block mt-1">
                         {{ tr('issues_no_replies', 'No replies') }}
                       </span>
                     </template>

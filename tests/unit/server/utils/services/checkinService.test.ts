@@ -6,14 +6,17 @@ import {
 } from '../../../../../server/utils/services/checkin-service'
 import { dailyCheckinRepository } from '../../../../../server/utils/repositories/dailyCheckinRepository'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
+import { prisma } from '../../../../../server/utils/db'
 import * as dispatcher from '../../../../../server/utils/task-dispatcher'
 
 vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () => ({
   dailyCheckinRepository: {
     getByDate: vi.fn(),
     getHistory: vi.fn().mockResolvedValue([]),
+    findById: vi.fn(),
     create: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    updateIfStatus: vi.fn().mockResolvedValue(true)
   }
 }))
 
@@ -69,6 +72,18 @@ describe('Daily Check-in Service', () => {
     )
   })
 
+  it('starts and generates no automatic check-in after the AI permission was withdrawn', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiConsentGranted: false } as any)
+
+    await expect(triggerDailyCheckinIfNeeded('u123')).resolves.toMatchObject({ triggered: false })
+    expect(dispatcher.dispatchTask).not.toHaveBeenCalled()
+
+    await expect(
+      runGenerateDailyCheckin({ userId: 'u123', source: 'auto' } as any)
+    ).resolves.toMatchObject({ skipped: true })
+    expect(dailyCheckinRepository.create).not.toHaveBeenCalled()
+  })
+
   it('formats past check-in history context properly', async () => {
     vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValueOnce([
       {
@@ -102,7 +117,6 @@ vi.mock('../../../../../server/utils/db', () => ({
     event: { findMany: vi.fn().mockResolvedValue([]) },
     calendarNote: { findMany: vi.fn().mockResolvedValue([]) },
     athleteJourneyEvent: { findMany: vi.fn().mockResolvedValue([]) },
-    dailyCheckin: { findUnique: vi.fn().mockResolvedValue({ id: 'checkin' }) },
     workoutStreamV2: { findMany: vi.fn().mockResolvedValue([]) },
     workoutStream: { findMany: vi.fn().mockResolvedValue([]) }
   }
@@ -154,7 +168,7 @@ describe('check-in stream context', () => {
     )
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
-    vi.mocked(prisma.dailyCheckin.findUnique).mockResolvedValue({ id: 'checkin' } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',

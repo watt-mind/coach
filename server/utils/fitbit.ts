@@ -105,6 +105,7 @@ export interface FitbitSleepLogResponse {
     startTime?: string
     timeInBed?: number
     type?: 'classic' | 'stages'
+    score?: number | { overall?: number }
     levels?: {
       summary?: {
         deep?: { minutes?: number }

@@ -4,7 +4,26 @@ import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { isLifetimeSubscriber } from '../../utils/lifetime-subscription'
+import { isUnknownToStripe, OLD_STRIPE_ACCOUNT_CODE } from '../../utils/old-stripe-plan'
+import { findKeptOldStripeRow } from '../../utils/provider-subscriptions'
 import { requireStripeRedirectUrl } from '../../utils/stripe-redirect-url'
+
+function unknownCustomerError() {
+  return createError({
+    statusCode: 409,
+    message:
+      'Billing profile not found in the current Stripe account. Please choose a plan again to start a fresh checkout.'
+  })
+}
+
+function oldAccountError() {
+  return createError({
+    statusCode: 409,
+    message:
+      'Your plan comes from our earlier billing system and stays active, so there is nothing to manage here.',
+    data: { code: OLD_STRIPE_ACCOUNT_CODE }
+  })
+}
 
 const portalSessionSchema = z.object({
   returnUrl: z.string().optional()
@@ -57,10 +76,13 @@ export default defineEventHandler(async (event) => {
   }
 
   let customerId: string
+  let source: string
 
   try {
-    ;({ customerId } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
+    ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
+    if (error?.data?.oldStripePlan === 'kept') throw oldAccountError()
+    if (error?.data?.oldStripePlan) throw unknownCustomerError()
     if (error?.statusCode === 404) {
       throw createError({
         statusCode: 400,
@@ -70,6 +92,9 @@ export default defineEventHandler(async (event) => {
 
     throw error
   }
+
+  // Opening a checkout links a new customer, which has nothing to manage until that is paid.
+  if (source === 'existing' && (await findKeptOldStripeRow(userId))) throw oldAccountError()
 
   let config: any
   try {
@@ -87,15 +112,9 @@ export default defineEventHandler(async (event) => {
       return_url
     })
   } catch (error: any) {
-    if (error?.type !== 'StripeInvalidRequestError' && error?.code !== 'resource_missing') {
-      throw error
-    }
-
-    throw createError({
-      statusCode: 409,
-      message:
-        'Billing profile not found in the current Stripe account. Please choose a plan again to start a fresh checkout.'
-    })
+    if (!isUnknownToStripe(error)) throw error
+    // The customer was found just above. The next visit decides what its absence means.
+    throw unknownCustomerError()
   }
 
   return {

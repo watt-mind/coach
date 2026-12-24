@@ -4,6 +4,17 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { describe, expect, it, vi } from 'vitest'
 import StrengthExercisesEditor from '../../../app/components/workouts/planned/StrengthExercisesEditor.vue'
 
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (await import('../../../app/i18n/en/planned-workout.json'))
+    .default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 const patched: any[] = []
 vi.stubGlobal('$fetch', async (url: string, options: any = {}) => {
   if (options.method === 'PATCH') {

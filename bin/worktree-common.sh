@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Shared configuration and helpers for the coach-wattz worktree scripts.
-# Not executable on its own — sourced by worktree-{up,down,warm}.sh.
+# Not executable on its own — sourced by the worktree-*.sh scripts.
 #
 # Ported from bj29's bin/worktree-common.sh (the reference implementation for
 # the W-1…W-12 requirements in ~/Develop/hdkiller/docs/guides/project-conventions.md §3E).
 # Repo-specific parts: pnpm + Nuxt instead of npm + wasp, a single dev-server
 # port per ticket, and databases living on the *existing* shared watts-postgres
 # container rather than a container these scripts own.
+#
+# The scripts that source this file read the settings below.
+# shellcheck disable=SC2034
 
 set -euo pipefail
 
@@ -21,6 +24,8 @@ DB_PORT="${CW_DB_PORT:-5439}"
 DB_USER="${CW_DB_USER:-watts}"
 DB_PASS="${CW_DB_PASS:-password}"
 DB_MAIN="${CW_DB_MAIN:-watts}"
+# Ticket databases are cloned from the template. Postgres refuses to clone (or
+# rename) a database with open connections, so never leave a session on it.
 DB_TEMPLATE="${CW_DB_TEMPLATE:-watts_wt_template}"
 DB_QUERY="connection_limit=20&pool_timeout=10&connect_timeout=10"
 
@@ -94,15 +99,23 @@ require_docker() {
   docker info >/dev/null 2>&1 || die "docker daemon is not running — start Docker Desktop"
 }
 
-port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif command -v ss >/dev/null 2>&1; then
+    ss -ltn | awk -v port="$1" '$4 ~ ":" port "$" { found = 1 } END { exit !found }'
+  else
+    die "cannot check whether port $1 is free — install lsof or ss"
+  fi
+}
 
 # Idempotent: start the repo's shared Postgres if it isn't already up.
 ensure_db_container() {
   require_docker
-  if docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+  if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$")" ]; then
     return 0
   fi
-  if docker ps -a --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+  if [ -n "$(docker ps -aq --filter "name=^${DB_CONTAINER}\$")" ]; then
     info "starting existing container $DB_CONTAINER"
     docker start "$DB_CONTAINER" >/dev/null
   else
@@ -124,7 +137,7 @@ ensure_db_container() {
 }
 
 psql_run() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -tAc "$1"
 }
 db_exists() { [[ "$(psql_run "SELECT 1 FROM pg_database WHERE datname='$1'")" == "1" ]]; }
 
@@ -143,6 +156,45 @@ create_db() {
     psql_run "CREATE DATABASE \"$db\"" >/dev/null
   fi
 }
+
+rename_db() {
+  local from="$1" to="$2"
+  assert_safe_db "$from"
+  assert_safe_db "$to"
+  psql_run "ALTER DATABASE \"$from\" RENAME TO \"$to\"" >/dev/null
+}
+
+# ---------------------------------------------------------------------- locks ---
+# A mkdir lock in the shared git directory, so it covers every worktree of this
+# repository (macOS has no flock). The caller removes it with release_lock.
+lock_path() {
+  printf '%s/%s.lock' "$(git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir)" "$1"
+}
+
+take_lock() {
+  local dir="$1" timeout="${CW_LOCK_TIMEOUT:-$2}" waited=0
+  until mkdir "$dir" 2>/dev/null; do
+    [[ "$waited" -lt "$timeout" ]] \
+      || die "timed out after ${timeout}s waiting for another worktree script — if none is running, remove the stale lock: rmdir '$dir'"
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+# The work is done by now, so a lock that is already gone is reported but doesn't
+# fail the script.
+release_lock() {
+  rmdir "$1" 2>/dev/null || warn "the lock $1 was already gone"
+}
+
+# Run a command while holding the lock for writes to the shared .git: parallel
+# fetches and branch setup otherwise fail on each other's ref and config locks.
+with_git_lock() (
+  GIT_LOCK="$(lock_path worktree-git)"
+  take_lock "$GIT_LOCK" 120
+  trap 'release_lock "$GIT_LOCK"' EXIT
+  "$@"
+)
 
 # ------------------------------------------------------ migration bookkeeping ---
 # The committed migration set is the source of truth (W-7). A database is only
@@ -166,7 +218,7 @@ disk_migrations() {
 
 # Migration names Prisma considers successfully applied in a database.
 applied_migrations() {
-  docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
+  docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc \
     "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL" \
     2>/dev/null | sed '/^$/d' | LC_ALL=C sort
 }
@@ -305,4 +357,23 @@ clone_dir() {
     warn "clonefile unavailable (non-APFS?) — falling back to a real copy"
     cp -R "$src" "$dst"
   }
+}
+
+# ------------------------------------------------------------- resource limit ---
+cpu_count() { getconf _NPROCESSORS_ONLN; }
+
+available_memory_mb() {
+  if [[ -r /proc/meminfo ]]; then
+    awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo
+  else
+    # macOS has no such figure; count half of the memory as available.
+    echo "$(($(sysctl -n hw.memsize) / 1024 / 1024 / 2))"
+  fi
+}
+
+# Half of the CPUs, and 2 GB of available memory for each worker (CW-774).
+test_workers() {
+  local by_cpu=$(($1 / 2)) by_memory=$(($2 / 2048)) workers
+  workers=$((by_cpu < by_memory ? by_cpu : by_memory))
+  echo "$((workers > 1 ? workers : 1))"
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod/v3'
 import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../../utils/gemini-provider'
 import { requireAuth } from '../../utils/auth-guard'
 
 import { resolveModelId } from '../../utils/ai-config'
@@ -14,9 +14,7 @@ function toStringArray(value: unknown): string[] {
     .filter(Boolean)
 }
 
-const google = createGoogle({
-  apiKey: process.env.GEMINI_API_KEY
-})
+const google = createGeminiProvider()
 
 /**
  * Roughly 8 MB of image once base64 is decoded. The payload is forwarded to a paid vision model, so

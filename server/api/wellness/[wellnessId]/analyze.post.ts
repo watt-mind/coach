@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
+import { isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
@@ -49,11 +50,22 @@ export default defineEventHandler(async (event) => {
 
   const wellnessId = wellness.id
 
-  // Update status to PROCESSING
-  await prisma.wellness.update({
-    where: { id: wellnessId },
+  if (isAnalysisProcessing(wellness.aiAnalysisStatus, wellness.updatedAt)) {
+    return { status: 'PROCESSING' }
+  }
+
+  // Of two requests at the same time, only one starts a run.
+  const claimed = await prisma.wellness.updateMany({
+    where: {
+      id: wellnessId,
+      aiAnalysisStatus: wellness.aiAnalysisStatus,
+      ...(wellness.aiAnalysisStatus === 'PROCESSING' && { updatedAt: wellness.updatedAt })
+    },
     data: { aiAnalysisStatus: 'PROCESSING' }
   })
+  if (claimed.count === 0) {
+    return { status: 'PROCESSING' }
+  }
 
   try {
     // Trigger the background task
@@ -65,8 +77,8 @@ export default defineEventHandler(async (event) => {
       },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`],
-        id: wellnessId
+        // No fixed job id: a finished job kept under it would swallow this request.
+        tags: [`user:${userId}`]
       }
     )
 

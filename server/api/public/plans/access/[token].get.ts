@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
           publicWebsiteUrl: true,
           publicSocialLinks: true,
           publicCoachingBrand: true,
+          visibility: true,
           coachProfileEnabled: true,
           coachProfileSlug: true,
           coachPublicPage: true
@@ -56,6 +57,7 @@ export default defineEventHandler(async (event) => {
           publicWebsiteUrl: true,
           publicSocialLinks: true,
           publicCoachingBrand: true,
+          visibility: true,
           coachProfileEnabled: true,
           coachProfileSlug: true,
           coachPublicPage: true

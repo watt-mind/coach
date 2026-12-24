@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
@@ -8,8 +9,6 @@ import type {
   SerializedFuelingWindow
 } from '../server/utils/nutrition-domain'
 
-/** Fallback FTP (watts) used when the athlete has not set one, matching metabolicService's default. */
-const DEFAULT_FTP_WATTS = 250
 /** Fallback intensity factor (0-1) used when a planned workout has no recorded IF. */
 const DEFAULT_INTENSITY_FACTOR = 0.65
 
@@ -106,9 +105,9 @@ export const adjustFuelingPostWorkoutTask = task({
     const { workoutId, userId } = payload
 
     // 1. Fetch Workout
-    const workout = await workoutRepository.getById(workoutId, userId, {
+    const workout = (await workoutRepository.getById(workoutId, userId, {
       include: { plannedWorkout: true }
-    })
+    })) as Prisma.WorkoutGetPayload<{ include: { plannedWorkout: true } }> | null
 
     if (!workout) {
       console.log(`Workout ${workoutId} not found. Skipping.`)
@@ -129,7 +128,11 @@ export const adjustFuelingPostWorkoutTask = task({
       where: { id: userId },
       select: { ftp: true }
     })
-    const ftp = user?.ftp || DEFAULT_FTP_WATTS
+    const ftp = user?.ftp
+    if (!ftp) {
+      console.log(`No FTP set, so the planned energy is unknown. Skipping delta check.`)
+      return
+    }
     const intensityFactor = planned.workIntensity ?? DEFAULT_INTENSITY_FACTOR
     const plannedKj = calculatePlannedEnergyKj(ftp, intensityFactor, planned.durationSec || 0)
 
@@ -164,14 +167,14 @@ export const adjustFuelingPostWorkoutTask = task({
       endedAt: new Date(workout.date.getTime() + (workout.durationSec || 0) * 1000)
     })
 
-    if (postWindowIndex === -1) {
+    const currentWindow = plan.windows[postWindowIndex]
+    if (!currentWindow) {
       // Add a post-workout window if missing?
       console.log('No POST_WORKOUT window found to boost.')
       return
     }
 
     // Boost Recovery: +30g Carbs and +10g Protein
-    const currentWindow = plan.windows[postWindowIndex]
     const newWindow = buildBoostedRecoveryWindow(currentWindow)
 
     plan.windows[postWindowIndex] = newWindow

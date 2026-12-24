@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 
 defineRouteMeta({
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -38,14 +41,10 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?rouvy_error=' + encodeURIComponent(error))
   }
 
-  const storedState = getCookie(event, 'rouvy_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  if (!finishOAuthConnection(event, 'rouvy', session.user.id, state)) {
     console.error('ROUVY OAuth state mismatch')
-    deleteCookie(event, 'rouvy_oauth_state')
     return sendRedirect(event, '/settings?rouvy_error=invalid_state')
   }
-
-  deleteCookie(event, 'rouvy_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?rouvy_error=no_code')

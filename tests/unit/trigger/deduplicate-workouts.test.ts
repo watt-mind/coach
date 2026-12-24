@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { deduplicateWorkoutsTask } from '../../../trigger/deduplicate-workouts'
-const mocks = vi.hoisted(() => ({ groups: vi.fn(), merge: vi.fn() }))
+const mocks = vi.hoisted(() => ({ groups: vi.fn(), merge: vi.fn(), split: vi.fn() }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userBackgroundQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -19,6 +19,9 @@ vi.mock('../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../server/utils/workout-analysis-enqueue', () => ({
   enqueueAutomaticWorkoutAnalysesForUser: vi.fn()
+}))
+vi.mock('../../../server/utils/services/garminService', () => ({
+  GarminService: { splitWholeFiles: mocks.split }
 }))
 vi.mock('../../../server/utils/services/deduplicationService', () => ({
   deduplicationService: {
@@ -44,6 +47,16 @@ it.each([true, false])('returns zero for empty groups (dryRun=%s)', async (dryRu
     workoutsDeleted: 0,
     workoutsKept: 0
   })
+})
+it('splits Garmin files before looking for duplicates, but not in a dry run (CW-1178)', async () => {
+  await run({ dryRun: true })
+  expect(mocks.split).not.toHaveBeenCalled()
+  mocks.groups.mockClear().mockReturnValue([])
+  await run()
+  expect(mocks.split).toHaveBeenCalledWith('user')
+  expect(mocks.split.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.groups.mock.invocationCallOrder[0]!
+  )
 })
 it('reports zero for a dry scan without merging', async () => {
   expect(await run({ dryRun: true })).toMatchObject({ groupsSkipped: 0 })

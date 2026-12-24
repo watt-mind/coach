@@ -29,10 +29,10 @@
     <template #body>
       <div class="space-y-4 p-0 sm:p-6">
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black uppercase tracking-tight text-gray-900 dark:text-white">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('recovery_page_title', 'Recovery History') }}
           </h1>
-          <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.24em] text-gray-400">
+          <p class="mt-1 text-sm text-muted">
             {{
               tr(
                 'recovery_subtitle',
@@ -80,20 +80,16 @@
           <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
 
           <div class="px-4 sm:px-0">
-            <div class="space-y-3 border-y border-gray-200 py-4 dark:border-gray-800 sm:hidden">
+            <div class="space-y-3 border-y border-default py-4 sm:hidden">
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label
-                    class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-500"
-                  >
+                  <label class="mb-1 block text-xs font-medium text-muted">
                     {{ tr('recovery_filter_source', 'Source') }}
                   </label>
                   <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
                 </div>
                 <div>
-                  <label
-                    class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-500"
-                  >
+                  <label class="mb-1 block text-xs font-medium text-muted">
                     {{ tr('recovery_filter_type', 'Type') }}
                   </label>
                   <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
@@ -117,17 +113,13 @@
             <UCard class="hidden sm:block" :ui="{ root: 'rounded-lg shadow', body: 'p-4' }">
               <div class="grid gap-4 md:grid-cols-3">
                 <div>
-                  <label
-                    class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-500"
-                  >
+                  <label class="mb-1 block text-xs font-medium text-muted">
                     {{ tr('recovery_filter_source', 'Source') }}
                   </label>
                   <USelect v-model="sourceFilter" :items="sourceOptions" />
                 </div>
                 <div>
-                  <label
-                    class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-500"
-                  >
+                  <label class="mb-1 block text-xs font-medium text-muted">
                     {{ tr('recovery_filter_type', 'Type') }}
                   </label>
                   <USelect v-model="kindFilter" :items="kindOptions" />

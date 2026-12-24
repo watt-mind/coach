@@ -23,12 +23,10 @@
         <!-- 1. Header & Utility Bar -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
           <div>
-            <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ tr('index_title', 'Strategic Overview') }}
             </h1>
-            <p
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-            >
+            <p class="mt-1 text-sm text-muted">
               {{ tr('index_subtitle', 'Performance Roster & Compliance Control') }}
             </p>
           </div>
@@ -41,7 +39,7 @@
               icon="i-lucide-user-plus"
               :label="tr('index_add_athlete', 'Add Athlete')"
               size="sm"
-              class="font-bold whitespace-nowrap"
+              class="font-semibold whitespace-nowrap"
               to="/coaching/athletes"
             />
             <UButton
@@ -50,7 +48,7 @@
               icon="i-lucide-library"
               :label="tr('index_workouts', 'Workouts')"
               size="sm"
-              class="font-bold whitespace-nowrap"
+              class="font-semibold whitespace-nowrap"
               to="/library/workouts"
             />
             <UButton
@@ -59,7 +57,7 @@
               icon="i-lucide-dumbbell"
               :label="tr('index_exercises', 'Exercises')"
               size="sm"
-              class="font-bold whitespace-nowrap"
+              class="font-semibold whitespace-nowrap"
               to="/library/exercises"
             />
             <UButton
@@ -68,7 +66,7 @@
               icon="i-lucide-scroll-text"
               :label="tr('index_plans', 'Plans')"
               size="sm"
-              class="font-bold whitespace-nowrap"
+              class="font-semibold whitespace-nowrap"
               to="/library/plans"
             />
           </div>
@@ -78,23 +76,23 @@
 
         <!-- Loading State -->
         <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-8 px-0">
-          <USkeleton class="lg:col-span-2 h-[400px] rounded-none sm:rounded-2xl" />
-          <USkeleton class="h-[400px] rounded-none sm:rounded-2xl" />
+          <USkeleton class="lg:col-span-2 h-[400px] rounded-none sm:rounded-xl" />
+          <USkeleton class="h-[400px] rounded-none sm:rounded-xl" />
         </div>
 
         <!-- Empty State -->
         <div
           v-else-if="overviewData.athletes.length === 0"
-          class="py-24 text-center border-y sm:border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-none sm:rounded-2xl px-4"
+          class="py-24 text-center border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-xl px-4"
         >
-          <div class="bg-neutral-100 dark:bg-neutral-800 p-6 rounded-full inline-block mb-4">
-            <UIcon name="i-heroicons-users" class="w-12 h-12 text-neutral-400" />
+          <div class="bg-elevated p-6 rounded-full inline-block mb-4">
+            <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed" />
           </div>
           <template v-if="pendingRequestCount > 0">
-            <h3 class="text-xl font-bold">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ tr('index_empty_pending_title', 'Pending coaching requests') }}
             </h3>
-            <p class="text-neutral-500 max-w-sm mx-auto mb-6">
+            <p class="text-muted max-w-sm mx-auto mb-6">
               {{
                 tr(
                   'index_empty_pending_desc',
@@ -110,10 +108,10 @@
             />
           </template>
           <template v-else>
-            <h3 class="text-xl font-bold">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ tr('index_empty_title', 'Connect Your First Athlete') }}
             </h3>
-            <p class="text-neutral-500 max-w-sm mx-auto mb-6">
+            <p class="text-muted max-w-sm mx-auto mb-6">
               {{
                 tr(
                   'index_empty_desc',
@@ -150,7 +148,7 @@
           <!-- 3. Full Roster Grid (Original Element) -->
           <div class="space-y-4">
             <div class="flex items-center justify-between px-4 sm:px-0">
-              <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('index_roster_title', 'Your Roster') }}
               </h2>
               <UButton
@@ -179,7 +177,7 @@
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="md" />
                   <div class="flex-1 min-w-0">
                     <p
-                      class="font-bold text-sm truncate group-hover:text-primary-600 transition-colors"
+                      class="font-semibold text-sm truncate group-hover:text-primary-600 transition-colors"
                     >
                       {{ athlete.name }}
                     </p>
@@ -192,7 +190,7 @@
                       />
                     </div>
                   </div>
-                  <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-gray-400" />
+                  <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-dimmed" />
                 </div>
               </UCard>
             </div>
@@ -204,9 +202,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileStatCardUi } from '~/utils/mobile-surface-ui'
 
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
 
   definePageMeta({
     middleware: 'auth'
@@ -279,7 +279,7 @@
       }
     } catch (e) {
       console.error(e)
-      toast.add({ title: 'Failed to load coaching overview', color: 'error' })
+      toast.add({ title: t.value('index_toast_load_failed'), color: 'error' })
     } finally {
       loading.value = false
     }
@@ -290,7 +290,7 @@
     if (status === 'partially_completed') return 'bg-yellow-500'
     if (status === 'missed') return 'bg-orange-500'
     if (status === 'planned') return 'bg-blue-500'
-    return 'bg-neutral-200 dark:bg-neutral-800'
+    return 'bg-accented'
   }
 
   onMounted(fetchData)

@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
-import { createPlannedWorkoutForUser } from '../../utils/planned-workout-service'
+import { countScheduledLibrarySession } from '../../utils/library-usage'
+import {
+  assertPlannedDuration,
+  createPlannedWorkoutForUser
+} from '../../utils/planned-workout-service'
 
 defineRouteMeta({
   openAPI: {
@@ -19,11 +23,15 @@ defineRouteMeta({
               description: { type: 'string' },
               type: { type: 'string', default: 'Ride' },
               category: { type: 'string' },
-              durationSec: { type: 'integer' },
+              durationSec: { type: 'integer', minimum: 0, maximum: 86400 },
               tss: { type: 'number' },
               workIntensity: { type: 'number' },
               structuredWorkout: { type: 'object' },
-              fuelingStrategy: { type: 'string', enum: ['STANDARD', 'TRAIN_LOW', 'HIGH_CARB'] }
+              fuelingStrategy: { type: 'string', enum: ['STANDARD', 'TRAIN_LOW', 'HIGH_CARB'] },
+              libraryTemplateId: {
+                type: 'string',
+                description: 'The library session this workout was made from, to count its use'
+              }
             }
           }
         }
@@ -55,10 +63,14 @@ export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['workout:write'])
   const userId = authUser.id
   const body = await readBody(event)
+  assertPlannedDuration(body)
 
   try {
-    return await createPlannedWorkoutForUser(userId, body)
+    const result = await createPlannedWorkoutForUser(userId, body)
+    await countScheduledLibrarySession(event, authUser, body.libraryTemplateId)
+    return result
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error creating planned workout:', error)
     throw createError({
       statusCode: 500,

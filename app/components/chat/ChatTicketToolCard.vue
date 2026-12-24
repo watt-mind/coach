@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import ChatTicketPreview from '~/components/chat/ChatTicketPreview.vue'
 
   const props = defineProps<{
@@ -8,11 +9,9 @@
     status?: 'loading' | 'success' | 'error'
   }>()
 
-  const formatToolName = (name: string) =>
-    name
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
+  const { t } = useTranslate('chat')
+
+  const { formatToolName } = useToolName()
 
   const hasError = computed(() => {
     if (isCancelled.value) return false
@@ -46,20 +45,21 @@
 
   const listSummary = computed(() => {
     if (typeof props.response?.count === 'number')
-      return `${props.response.count} ticket(s) matched.`
-    if (typeof props.response?.total === 'number') return `${props.response.total} ticket(s) total.`
+      return t.value('ticket_list_matched', { count: props.response.count })
+    if (typeof props.response?.total === 'number')
+      return t.value('ticket_list_total', { count: props.response.total })
     return ''
   })
 
   const summaryText = computed(() => {
-    if (props.status === 'loading') return 'Preparing ticket action...'
-    if (isCancelled.value) return props.response?.error || 'Action cancelled for refinement'
-    if (hasError.value) return props.response?.error || 'Ticket action failed'
+    if (props.status === 'loading') return t.value('ticket_preparing')
+    if (isCancelled.value) return props.response?.error || t.value('ticket_cancelled_refine')
+    if (hasError.value) return props.response?.error || t.value('ticket_failed')
     if (typeof props.response?.message === 'string' && props.response.message.trim()) {
       return props.response.message
     }
-    if (props.response?.success) return 'Ticket action prepared successfully.'
-    return 'Ticket action ready.'
+    if (props.response?.success) return t.value('ticket_prepared')
+    return t.value('ticket_action_ready')
   })
 </script>
 
@@ -95,7 +95,7 @@
                 ? 'text-red-800 dark:text-red-300'
                 : isCancelled
                   ? 'text-amber-800 dark:text-amber-300'
-                  : 'text-gray-900 dark:text-gray-100'
+                  : 'text-highlighted'
             "
           >
             {{ formatToolName(toolName) }}
@@ -115,7 +115,7 @@
           variant="soft"
           size="sm"
         >
-          {{ isCancelled ? 'cancelled' : status }}
+          {{ t(`tool_status_${isCancelled ? 'cancelled' : status}`) }}
         </UBadge>
       </div>
 
@@ -125,7 +125,7 @@
         :args="args"
         :response="response"
       />
-      <p v-else-if="listSummary" class="text-xs text-gray-700 dark:text-gray-300">
+      <p v-else-if="listSummary" class="text-xs text-default">
         {{ listSummary }}
       </p>
 
@@ -136,7 +136,7 @@
             ? 'text-red-700 dark:text-red-300'
             : isCancelled
               ? 'text-amber-700 dark:text-amber-300'
-              : 'text-gray-600 dark:text-gray-300'
+              : 'text-toned'
         "
       >
         {{ summaryText }}

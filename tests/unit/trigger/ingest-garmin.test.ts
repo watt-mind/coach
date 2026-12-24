@@ -49,7 +49,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     integrationFindUnique.mockResolvedValue({ lastSyncAt: recentSync })
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    const result = await ingestGarminTask.run({ userId: 'user-1' })
+    const result = await (ingestGarminTask as any).run({ userId: 'user-1' })
 
     expect(runIngestGarmin).not.toHaveBeenCalled()
     expect(result).toMatchObject({ success: true, skipped: true, reason: 'cooldown' })
@@ -61,7 +61,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     runIngestGarmin.mockResolvedValue({ success: true, counts: {} })
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    await ingestGarminTask.run({ userId: 'user-1' })
+    await (ingestGarminTask as any).run({ userId: 'user-1' })
 
     expect(runIngestGarmin).toHaveBeenCalledTimes(1)
   })
@@ -71,7 +71,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     runIngestGarmin.mockResolvedValue({ success: true, counts: {} })
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    await ingestGarminTask.run({ userId: 'user-1' })
+    await (ingestGarminTask as any).run({ userId: 'user-1' })
 
     expect(runIngestGarmin).toHaveBeenCalledTimes(1)
   })
@@ -83,7 +83,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     const farPastDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString() // 30 days ago
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    await ingestGarminTask.run({ userId: 'user-1', startDate: farPastDate })
+    await (ingestGarminTask as any).run({ userId: 'user-1', startDate: farPastDate })
 
     expect(runIngestGarmin).toHaveBeenCalledTimes(1)
     const callArg = runIngestGarmin.mock.calls[0][0]
@@ -103,7 +103,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     const farPastTimestamp = nowSeconds - 30 * 24 * 60 * 60 // 30 days ago
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    await ingestGarminTask.run({ userId: 'user-1', startTimestamp: farPastTimestamp })
+    await (ingestGarminTask as any).run({ userId: 'user-1', startTimestamp: farPastTimestamp })
 
     expect(runIngestGarmin).toHaveBeenCalledTimes(1)
     const callArg = runIngestGarmin.mock.calls[0][0]
@@ -119,7 +119,7 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     const recentStart = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString() // 12 hours ago
 
     const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
-    await ingestGarminTask.run({ userId: 'user-1', startDate: recentStart })
+    await (ingestGarminTask as any).run({ userId: 'user-1', startDate: recentStart })
 
     const callArg = runIngestGarmin.mock.calls[0][0]
     expect(callArg.startDate).toBe(recentStart)

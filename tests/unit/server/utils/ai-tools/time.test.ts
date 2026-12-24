@@ -24,7 +24,7 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
 
   it('returns the New York local clock, not the UTC clock', async () => {
     const tools = timeTools(userId, 'America/New_York')
-    const result = await tools.get_current_time.execute({}, {
+    const result: any = await tools.get_current_time.execute({}, {
       toolCallId: '1',
       messages: []
     } as any)
@@ -45,7 +45,7 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
 
   it('returns a different local clock for a different configured timezone', async () => {
     const tools = timeTools(userId, 'Asia/Tokyo')
-    const result = await tools.get_current_time.execute({}, {
+    const result: any = await tools.get_current_time.execute({}, {
       toolCallId: '1',
       messages: []
     } as any)

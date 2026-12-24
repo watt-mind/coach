@@ -1,6 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { userIngestionQueue } from './queues'
+import { withingsIngestionQueue } from './queues'
 import {
   fetchWithingsMeasures,
   fetchWithingsActivities,
@@ -38,7 +38,7 @@ import type { IngestionResult } from './types'
 
 export const ingestWithingsTask = task({
   id: 'ingest-withings',
-  queue: userIngestionQueue,
+  queue: withingsIngestionQueue,
   maxDuration: 900, // 15 minutes
   run: async (payload: {
     userId: string
@@ -183,7 +183,6 @@ export const ingestWithingsTask = task({
             id: record.id,
             date: record.date,
             weight: wellness.weight,
-            bodyFat: wellness.bodyFat,
             rawJson: wellness.rawJson
           },
           'withings'
@@ -527,7 +526,6 @@ export const ingestWithingsTask = task({
               },
               {
                 delay: deferral.delayMs,
-                concurrencyKey: userId,
                 tags: [`user:${userId}`]
               }
             )

@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
+
+const { db, createTurn, enqueueTurn, assertQuotaAllowed } = vi.hoisted(() => ({
+  db: {
+    chatTurn: { findUnique: vi.fn() },
+    chatMessage: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    chatRoom: { update: vi.fn() },
+    chatTurnToolExecution: { findMany: vi.fn() }
+  },
+  createTurn: vi.fn(),
+  enqueueTurn: vi.fn(),
+  assertQuotaAllowed: vi.fn()
+}))
+
+vi.mock('../../../../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('../../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed }))
+vi.mock('../../../../../../server/utils/services/chatService', () => ({
+  chatService: { validateRoomAccess: vi.fn() }
+}))
+vi.mock('../../../../../../server/utils/services/chatTurnService', () => ({
+  chatTurnService: {
+    getRequestSnapshot: () => ({}),
+    buildStableRequestMessages: vi.fn(async () => []),
+    createTurn,
+    enqueueTurn
+  }
+}))
+
+const handler = (await import('../../../../../../server/api/chat/turns/[id]/retry.post'))
+  .default as any
+const event = { params: { id: 'turn-1' } }
+
+let executions: { lineageId: string; toolName: string; status: string }[]
+
+describe('POST /api/chat/turns/:id/retry', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    executions = []
+    db.chatTurn.findUnique.mockResolvedValue({
+      id: 'turn-1',
+      userId: 'user-1',
+      roomId: 'room-1',
+      lineageId: 'lineage-1',
+      userMessageId: 'message-1'
+    })
+    db.chatMessage.findUnique.mockResolvedValue({ id: 'message-1', roomId: 'room-1' })
+    db.chatMessage.create.mockResolvedValue({ id: 'message-2' })
+    createTurn.mockResolvedValue({ id: 'turn-2' })
+    db.chatTurnToolExecution.findMany.mockImplementation(async ({ where }: any) =>
+      executions.filter((e) => e.lineageId === where.lineageId && e.status === where.status)
+    )
+  })
+
+  it('does not run a change again when it may already be saved', async () => {
+    executions = [{ lineageId: 'lineage-1', toolName: 'log_hydration_intake', status: 'STARTED' }]
+
+    await expect(handler(event)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('may already be saved')
+    })
+
+    expect(assertQuotaAllowed).not.toHaveBeenCalled()
+    expect(db.chatMessage.create).not.toHaveBeenCalled()
+    expect(enqueueTurn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an unfinished read', 'lineage-1', 'get_recent_workouts', 'STARTED'],
+    ['a finished change', 'lineage-1', 'log_hydration_intake', 'COMPLETED'],
+    ['a failed change', 'lineage-1', 'log_hydration_intake', 'FAILED'],
+    ['an unfinished change of another message', 'lineage-2', 'log_hydration_intake', 'STARTED']
+  ])('retries after %s', async (_label, lineageId, toolName, status) => {
+    executions = [{ lineageId, toolName, status }]
+
+    await expect(handler(event)).resolves.toMatchObject({ success: true, turnId: 'turn-2' })
+    expect(enqueueTurn).toHaveBeenCalledTimes(1)
+  })
+})

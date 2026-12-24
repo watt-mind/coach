@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5 text-primary" />
-        <h3 class="font-semibold text-lg">Workout Cues & Motivation</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('messages_title') }}</h3>
       </div>
     </template>
 
@@ -15,7 +15,7 @@
               <div class="flex items-center gap-2 mb-1">
                 <span
                   v-if="item.step"
-                  class="text-xs font-bold uppercase tracking-wider"
+                  class="text-xs font-semibold"
                   :style="{ color: item.stepColor }"
                 >
                   {{ item.step.name }}
@@ -25,7 +25,7 @@
                     size="xs"
                     variant="soft"
                     color="neutral"
-                    class="text-[8px] px-1 py-0 uppercase"
+                    class="text-2xs px-1 py-0 capitalize"
                   >
                     {{ item.step.type }}
                   </UBadge>
@@ -33,21 +33,19 @@
                     size="xs"
                     variant="soft"
                     :color="getZoneColor(item.zone)"
-                    class="text-[8px] px-1 py-0 uppercase"
+                    class="text-2xs px-1 py-0 capitalize"
                   >
                     {{ item.zone }}
                   </UBadge>
                 </div>
               </div>
 
-              <p class="text-sm text-gray-800 dark:text-gray-200 leading-relaxed italic">
-                "{{ item.description }}"
-              </p>
+              <p class="text-sm text-highlighted leading-relaxed">"{{ item.description }}"</p>
             </div>
 
             <div class="text-right shrink-0">
               <span
-                class="text-[10px] font-mono font-bold bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded text-gray-600 dark:text-gray-400"
+                class="text-2xs tabular-nums font-semibold bg-elevated px-1.5 py-0.5 rounded text-toned"
               >
                 {{ item.title }}
               </span>
@@ -60,6 +58,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     workout: any // structuredWorkout JSON
   }>()

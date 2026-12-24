@@ -2,7 +2,7 @@
   <div
     :class="[
       mapHeight,
-      'w-full rounded-none sm:rounded-xl overflow-hidden border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800 z-0 bg-gray-100 dark:bg-gray-900 flex items-center justify-center shadow-none sm:shadow group'
+      'w-full rounded-none sm:rounded-xl overflow-hidden border-x-0 sm:border-x border-y border-default z-0 bg-elevated flex items-center justify-center shadow-none sm:shadow group'
     ]"
   >
     <client-only>
@@ -11,13 +11,12 @@
         <div
           class="absolute bottom-4 right-4 z-[1000] flex flex-col gap-2 opacity-100 transition-opacity sm:bottom-auto sm:top-4 sm:opacity-0 sm:group-hover:opacity-100"
         >
-          <div
-            class="rounded-2xl border border-white/10 bg-black/55 p-2 shadow-2xl backdrop-blur-xl"
-          >
+          <div class="rounded-xl border border-white/10 bg-black/55 p-2 shadow-sm backdrop-blur-xl">
             <UFieldGroup size="xs" variant="solid">
               <UButton
                 v-for="mode in availableModes"
                 :key="mode.id"
+                :aria-label="mode.label"
                 :color="selectedMode === mode.id ? 'primary' : 'neutral'"
                 :variant="selectedMode === mode.id ? 'soft' : 'ghost'"
                 :icon="mode.icon"
@@ -33,6 +32,7 @@
 
             <UButton
               v-if="lapSplits.length > 0"
+              :aria-label="t('map_splits')"
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"
@@ -44,7 +44,7 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Splits</span>
+              <span class="hidden sm:inline">{{ t('map_splits') }}</span>
             </UButton>
           </div>
         </div>
@@ -117,17 +117,17 @@
               <LTooltip>
                 <div class="p-2 space-y-1 min-w-[120px]">
                   <div class="flex items-center justify-between border-b border-gray-100 pb-1 mb-1">
-                    <span class="text-[10px] font-black uppercase text-gray-400"
-                      >Split {{ split.label }}</span
-                    >
+                    <span class="text-xs font-medium text-gray-500">{{
+                      t('map_split', { label: split.label })
+                    }}</span>
                   </div>
                   <div class="flex items-center justify-between gap-4">
-                    <span class="text-[10px] font-bold text-gray-500 uppercase">Pace</span>
-                    <span class="text-sm font-black text-gray-900">{{ split.pace }}</span>
+                    <span class="text-xs font-medium text-gray-500">{{ t('map_pace') }}</span>
+                    <span class="text-sm font-semibold text-gray-900">{{ split.pace }}</span>
                   </div>
                   <div class="flex items-center justify-between gap-4">
-                    <span class="text-[10px] font-bold text-gray-500 uppercase">Time</span>
-                    <span class="text-xs font-bold text-gray-700">{{
+                    <span class="text-xs font-medium text-gray-500">{{ t('map_time') }}</span>
+                    <span class="text-xs font-semibold text-gray-700">{{
                       formatTime(split.time)
                     }}</span>
                   </div>
@@ -184,20 +184,23 @@
           />
         </div>
       </div>
-      <div v-else-if="loading" class="flex flex-col items-center gap-2 text-gray-500">
+      <div v-else-if="loading" class="flex flex-col items-center gap-2 text-muted">
         <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
-        <span class="text-sm">Loading map...</span>
+        <span class="text-sm">{{ t('map_loading') }}</span>
       </div>
-      <div v-else class="flex flex-col items-center gap-2 px-4 text-center text-gray-500">
+      <div v-else class="flex flex-col items-center gap-2 px-4 text-center text-muted">
         <UIcon name="i-heroicons-map" class="h-8 w-8" />
-        <span class="text-sm">No route data available for this workout.</span>
+        <span class="text-sm">{{ t('map_no_route') }}</span>
       </div>
     </client-only>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
+
+  const { t } = useTranslate('workout')
 
   const props = withDefaults(
     defineProps<{
@@ -248,14 +251,24 @@
   const lapSplits = ref<any[]>([])
 
   const availableModes = computed(() => {
-    const modes = [{ id: 'route', label: 'Route', icon: 'i-heroicons-map' }] as any[]
+    const modes = [
+      { id: 'route', label: t.value('map_mode_route'), icon: 'i-heroicons-map' }
+    ] as any[]
 
     if (props.streams?.altitude)
-      modes.push({ id: 'altitude', label: 'Elevation', icon: 'i-heroicons-arrow-trending-up' })
+      modes.push({
+        id: 'altitude',
+        label: t.value('map_mode_elevation'),
+        icon: 'i-heroicons-arrow-trending-up'
+      })
     if (props.streams?.heartrate)
-      modes.push({ id: 'heartrate', label: 'Heart Rate', icon: 'i-heroicons-heart' })
+      modes.push({
+        id: 'heartrate',
+        label: t.value('map_mode_heart_rate'),
+        icon: 'i-heroicons-heart'
+      })
     if (props.streams?.velocity || props.streams?.velocity_smooth)
-      modes.push({ id: 'velocity', label: 'Pace', icon: 'i-heroicons-bolt' })
+      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-heroicons-bolt' })
 
     return modes
   })

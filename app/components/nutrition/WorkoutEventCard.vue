@@ -2,7 +2,7 @@
   <div class="workout-event-card">
     <!-- Workout Block -->
     <div
-      class="bg-white dark:bg-gray-900 rounded-xl p-4 sm:p-5 border border-gray-200 dark:border-gray-800 shadow-xl dark:shadow-2xl relative overflow-hidden group transition-colors"
+      class="bg-default rounded-xl p-4 sm:p-5 border border-default shadow-sm relative overflow-hidden group transition-colors"
     >
       <!-- Animated background effect -->
       <div
@@ -22,7 +22,7 @@
         <div class="space-y-1 flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h3
-              class="text-base font-black text-gray-900 dark:text-white uppercase tracking-tight hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
+              class="text-base font-semibold text-highlighted hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
             >
               {{ workout.title }}
             </h3>
@@ -31,15 +31,13 @@
               variant="soft"
               color="primary"
               size="xs"
-              class="font-black uppercase tracking-tighter"
+              class="font-semibold"
             >
               {{ strategyLabel }}
             </UBadge>
           </div>
 
-          <div
-            class="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-          >
+          <div class="flex items-center gap-3 text-xs font-medium text-muted">
             <div class="flex items-center gap-1">
               <UIcon name="i-tabler-clock" class="w-3.5 h-3.5" />
               <span>{{
@@ -84,31 +82,25 @@
           <div class="flex items-center gap-2">
             <div
               v-if="startTime"
-              class="px-3 py-1.5 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 text-center min-w-[70px]"
+              class="px-3 py-1.5 bg-muted rounded-lg border border-default text-center min-w-[70px]"
             >
-              <div
-                class="text-[8px] font-black text-gray-400 dark:text-gray-500 uppercase leading-none mb-1"
-              >
-                Start
+              <div class="text-2xs font-medium text-muted leading-none mb-1">
+                {{ t('start_label') }}
               </div>
-              <div
-                class="text-[10px] font-bold text-gray-900 dark:text-white uppercase leading-none"
-              >
+              <div class="text-xs font-semibold text-highlighted leading-none">
                 {{ formatTime(startTime) }}
               </div>
             </div>
 
             <div
-              class="px-3 py-1.5 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 text-center min-w-[70px]"
+              class="px-3 py-1.5 bg-muted rounded-lg border border-default text-center min-w-[70px]"
             >
-              <div
-                class="text-[8px] font-black text-gray-400 dark:text-gray-500 uppercase leading-none mb-1"
-              >
-                Status
+              <div class="text-2xs font-medium text-muted leading-none mb-1">
+                {{ t('status_label') }}
               </div>
               <div
                 :class="[
-                  'text-[10px] font-bold uppercase leading-none',
+                  'text-xs font-semibold leading-none',
                   isCompleted(workout)
                     ? 'text-green-600 dark:text-green-400'
                     : 'text-primary-600 dark:text-primary-400'
@@ -125,10 +117,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
+
+  const { t } = useTranslate('nutrition')
 
   const userStore = useUserStore()
 
@@ -188,9 +183,9 @@
   }
 
   const strategyLabel = computed(() => {
-    if (props.fuelState === 3) return 'Gut Training: Active'
-    if (props.fuelState === 2) return 'Steady Fueling'
-    if (props.fuelState === 1) return 'Low Intensity'
+    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.fuelState === 2) return t.value('steady_fueling')
+    if (props.fuelState === 1) return t.value('low_intensity')
     return null
   })
 
@@ -218,9 +213,10 @@
       workout.status === 'completed_plan' ||
       workout.completionStatus === 'COMPLETED'
     )
-      return 'Completed'
-    if (workout.status === 'missed' || workout.completionStatus === 'SKIPPED') return 'Skipped'
-    return 'Planned'
+      return t.value('status_completed')
+    if (workout.status === 'missed' || workout.completionStatus === 'SKIPPED')
+      return t.value('status_skipped')
+    return t.value('status_planned')
   }
 
   function isCompleted(workout: any) {

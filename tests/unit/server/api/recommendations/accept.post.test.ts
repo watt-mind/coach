@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -23,6 +24,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
     activityRecommendation: {
       findUnique: vi.fn(),
       update: vi.fn()
@@ -33,7 +35,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       create: vi.fn(),
       update: vi.fn(),
       findUnique: vi.fn()
-    }
+    },
+    workoutStructureGenerationRun: { updateMany: vi.fn() }
   }
 }))
 
@@ -134,9 +137,17 @@ describe('POST /api/recommendations/[id]/accept', () => {
         title: 'Rest Day',
         type: 'Rest',
         durationSec: 0,
-        tss: 0
+        tss: 0,
+        structuredWorkout: Prisma.JsonNull,
+        structureHash: null,
+        generationRevision: { increment: 1 }
       })
     })
+    expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ plannedWorkoutId: 'planned-1' })
+      })
+    )
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
@@ -383,6 +394,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(prisma.plannedWorkout.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'user-1',
+        startTime: null,
         externalId: 'recommendation-rec-1',
         date: new Date('2026-03-12T00:00:00Z'),
         title: 'Rest Day',

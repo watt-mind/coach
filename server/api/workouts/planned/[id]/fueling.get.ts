@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
 
   const profile = {
     weight: effectiveWeight.value || 75,
-    ftp: dbUser?.ftp || 250,
+    ftp: dbUser?.ftp || 0,
     currentCarbMax: settings.currentCarbMax,
     sodiumTarget: settings.sodiumTarget,
     sweatRate: settings.sweatRate ?? undefined,

@@ -4,6 +4,8 @@ import { prisma } from '../../utils/db'
 import { isUniqueConstraintError } from '../../utils/invite-code'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import {
+  ensureLegacyStripeSubscription,
+  findRecordedTier,
   normalizeRevenueCatStatus,
   pickStripeSubscriptionId,
   providerFromRevenueCatStore,
@@ -20,6 +22,7 @@ type RevenueCatEvent = {
   app_user_id?: string
   original_app_user_id?: string
   aliases?: string[]
+  transferred_from?: string[]
   transferred_to?: string[]
   store?: string
   environment?: string
@@ -46,6 +49,19 @@ function eventStatus(event: RevenueCatEvent): ProviderSubscriptionStatus {
 
 async function rejectWebhook(action: string, metadata: Record<string, unknown>) {
   await auditLogRepository.log({ action, resourceType: 'SUBSCRIPTION', metadata })
+}
+
+/**
+ * Local accounts of a transfer, destinations first: when a later account fails, access has
+ * already moved, so nobody is left without it until the retry.
+ */
+async function findTransferAccounts(event: RevenueCatEvent) {
+  const ids = [
+    ...new Set([...(event.transferred_to ?? []), ...(event.transferred_from ?? [])].filter(Boolean))
+  ]
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } })
+  const known = new Set(users.map((user) => user.id))
+  return ids.filter((id) => known.has(id))
 }
 
 async function claimLifecycleEvent(input: {
@@ -132,19 +148,27 @@ export default defineEventHandler(async (h3Event) => {
       select: { id: true, stripeSubscriptionId: true }
     })
 
-    if (user && ['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(event.type)) {
-      await reconcileRevenueCatSubscriber(user.id)
-      await prisma.subscriptionLifecycleEvent.update({
-        where: { id: claim.id },
-        data: { userId: user.id, provider: provider ?? undefined }
-      })
-      await auditLogRepository.log({
-        userId: user.id,
-        action: `REVENUECAT_WEBHOOK_${event.type}`,
-        resourceType: 'SUBSCRIPTION',
-        metadata: { eventId: event.id, reconciled: true }
-      })
-      return { received: true, reconciled: true }
+    if (['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(event.type)) {
+      const accountIds = event.type === 'TRANSFER' ? await findTransferAccounts(event) : []
+      if (accountIds.length === 0 && user) accountIds.push(user.id)
+
+      if (accountIds.length > 0) {
+        // RevenueCat decides what each account still holds.
+        for (const accountId of accountIds) await reconcileRevenueCatSubscriber(accountId)
+        await prisma.subscriptionLifecycleEvent.update({
+          where: { id: claim.id },
+          data: { userId: accountIds[0], provider: provider ?? undefined }
+        })
+        for (const accountId of accountIds) {
+          await auditLogRepository.log({
+            userId: accountId,
+            action: `REVENUECAT_WEBHOOK_${event.type}`,
+            resourceType: 'SUBSCRIPTION',
+            metadata: { eventId: event.id, reconciled: true }
+          })
+        }
+        return { received: true, reconciled: true }
+      }
     }
 
     if (!provider || !user || !event.product_id) {
@@ -154,6 +178,17 @@ export default defineEventHandler(async (h3Event) => {
       })
       throw createError({ statusCode: 422, message: 'RevenueCat event could not be mapped' })
     }
+
+    const externalId = providerSubscriptionExternalId({
+      userId: user.id,
+      provider,
+      productId: event.product_id,
+      stripeSubscriptionId: user.stripeSubscriptionId,
+      originalTransactionId: event.original_transaction_id,
+      transactionId: event.transaction_id
+    })
+    const stripeId = pickStripeSubscriptionId(event.original_transaction_id, event.transaction_id)
+    const status = eventStatus(event)
 
     let tier
     try {
@@ -167,17 +202,17 @@ export default defineEventHandler(async (h3Event) => {
         productId: event.product_id,
         environment
       })
-      throw error
+      // Only a refund of a plan we already recorded can be applied without the mapping.
+      tier =
+        status === 'REVOKED'
+          ? await findRecordedTier(user.id, provider, provider === 'STRIPE' ? stripeId : externalId)
+          : null
+      if (!tier) throw error
     }
 
-    const externalId = providerSubscriptionExternalId({
-      userId: user.id,
-      provider,
-      productId: event.product_id,
-      stripeSubscriptionId: user.stripeSubscriptionId,
-      originalTransactionId: event.original_transaction_id,
-      transactionId: event.transaction_id
-    })
+    // A store row recomputes the plan, which would drop a Stripe plan that has no row yet.
+    if (provider !== 'STRIPE') await ensureLegacyStripeSubscription(user.id)
+
     const result = await recordRevenueCatSubscription(
       {
         userId: user.id,
@@ -185,7 +220,7 @@ export default defineEventHandler(async (h3Event) => {
         externalId,
         productId: event.product_id,
         tier,
-        status: eventStatus(event),
+        status,
         rawStatus: event.type,
         entitlementEnd: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
         autoRenew: !['CANCELLATION', 'EXPIRATION', 'SUBSCRIPTION_PAUSED'].includes(event.type),
@@ -197,7 +232,7 @@ export default defineEventHandler(async (h3Event) => {
           originalTransactionId: event.original_transaction_id ?? null
         }
       },
-      pickStripeSubscriptionId(event.original_transaction_id, event.transaction_id)
+      stripeId
     )
     await prisma.subscriptionLifecycleEvent.update({
       where: { id: claim.id },

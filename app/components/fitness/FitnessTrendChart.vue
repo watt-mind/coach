@@ -5,10 +5,11 @@
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ title }}
         </h3>
         <UButton
+          :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
           icon="i-heroicons-cog-6-tooth"
           color="neutral"
           variant="ghost"

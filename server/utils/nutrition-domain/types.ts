@@ -81,7 +81,7 @@ export interface MetabolicContext {
 
 export interface FuelingProfile {
   weight: number // kg
-  ftp: number // watts
+  ftp: number // watts, 0 when unknown
   currentCarbMax: number // g/hr
   sodiumTarget?: number // mg/L
   sweatRate?: number // L/hr

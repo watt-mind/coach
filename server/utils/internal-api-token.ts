@@ -16,8 +16,8 @@ import { timingSafeEqual } from 'node:crypto'
  * diagnosis while a log scrape gets nothing to attack. (An earlier revision
  * logged a truncated hash "fingerprint" for cross-service comparison; CodeQL
  * correctly pointed out that it taints every log sink the resulting error
- * reaches, so it is gone. Comparing the two services' tokens is instead handled
- * by CW-635, which exposes status on an authenticated health endpoint.)
+ * reaches, so it is gone. When the two services disagree, the `token_mismatch`
+ * reason of the rejected call says so.)
  */
 
 const DEV_FALLBACK_TOKEN = 'dev-internal-token'
@@ -261,37 +261,13 @@ export function assertInternalApiTokenConfigured(
 }
 
 /**
- * Best-effort boot check.
+ * Whether a starting process should run `assertInternalApiTokenConfigured`.
  *
- * This module is imported by both the internal API route handlers (web) and by
- * `emailDeliveryService` (worker), so the check runs at the earliest point each
- * side touches internal-API auth. Skipped under test so the suite is not spammed.
- *
- * NOTE: for the web service this fires on first module load rather than on
- * process start; wiring `assertInternalApiTokenConfigured` into a nitro startup
- * plugin and/or `/api/health` would make it a true boot check, but those files
- * are outside CW-290's owned paths. Tracked as CW-635.
+ * Called by the web startup plugin (`server/plugins/internal-api-token.ts`) and
+ * the worker entrypoint (`cli/worker/cli.ts`). Silent under test, and wherever
+ * `INTERNAL_API_BOOT_CHECK=false` is set.
  */
-function runBootCheck() {
-  if (process.env.VITEST || process.env.NODE_ENV === 'test') return
-  if (process.env.INTERNAL_API_BOOT_CHECK === 'false') return
-
-  // Only ever label the service from an explicit env var. An earlier revision
-  // inferred it from TRIGGER_API_URL/TRIGGER_SECRET_KEY, which is inverted in
-  // practice: `getTaskDriver()` in server/utils/task-dispatcher.ts reads
-  // TRIGGER_SECRET_KEY on the *web* service to pick its dispatch backend, so web
-  // would announce itself as `worker`, while the BullMQ worker (gated on
-  // REDIS_URL / CW_WORKER_HEALTH_PORT) may not set it at all and would announce
-  // itself as `web`. The banner exists to tell an operator *which* service to
-  // fix, and a confidently wrong label is worse than no label. Set
-  // INTERNAL_API_SERVICE_NAME per Dokploy service to get a real name (CW-633).
-  const service = process.env.INTERNAL_API_SERVICE_NAME || 'unknown'
-
-  try {
-    assertInternalApiTokenConfigured({ service })
-  } catch {
-    // A diagnostic must never be the reason a process fails to start.
-  }
+export function isInternalApiBootCheckEnabled(): boolean {
+  if (process.env.VITEST || process.env.NODE_ENV === 'test') return false
+  return process.env.INTERNAL_API_BOOT_CHECK !== 'false'
 }
-
-runBootCheck()

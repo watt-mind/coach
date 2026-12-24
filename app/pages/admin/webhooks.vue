@@ -95,6 +95,7 @@
             class="mr-2"
           />
           <UButton
+            aria-label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="ghost"
@@ -157,6 +158,7 @@
 
             <template #actions-cell="{ row }">
               <UButton
+                aria-label="View"
                 color="neutral"
                 variant="ghost"
                 icon="i-heroicons-eye"
@@ -213,6 +215,14 @@
                   ? format(new Date(selectedLog.processedAt), 'MMM d, yyyy HH:mm:ss')
                   : 'N/A'
               }}
+            </div>
+            <div v-if="selectedLog.secretStatus">
+              <span class="font-bold">Secret:</span>
+              {{ selectedLog.secretStatus }}
+            </div>
+            <div v-if="selectedLog.message">
+              <span class="font-bold">Message:</span>
+              {{ selectedLog.message }}
             </div>
             <div v-if="selectedLog.error">
               <span class="font-bold text-red-500">Error:</span>

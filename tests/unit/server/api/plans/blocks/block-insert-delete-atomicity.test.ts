@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
+import {
+  markMovedPlannedWorkouts,
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so a shift run
@@ -26,7 +32,10 @@ const { state, tx, globalClient } = vi.hoisted(() => {
       findMany: async () => [{ id: 'week-3' }],
       create: async () => log('createWeek')
     },
-    plannedWorkout: { deleteMany: async () => log('deleteWorkouts') }
+    plannedWorkout: {
+      deleteMany: async () => log('deleteWorkouts'),
+      findMany: async () => [{ id: 'workout-1', date: new Date('2999-01-01') }]
+    }
   })
   const write = (name: string) => {
     if (state.failOn === name) throw new Error(`${name} failed`)
@@ -46,6 +55,19 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async (client: any) => {
+    await client.plannedWorkout.deleteMany()
+    return 2
+  })
+}))
 
 const insert = async () => {
   const { default: handler } =
@@ -63,6 +85,8 @@ const remove = async () => {
 }
 
 beforeEach(() => {
+  vi.mocked(markMovedPlannedWorkouts).mockClear()
+  vi.mocked(queueMovedPlannedWorkouts).mockClear()
   Object.assign(state, { writes: [], committed: [], failOn: '' })
   let open = false
   vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => {
@@ -115,9 +139,30 @@ describe.each([
     expect(state.committed).toEqual(writes)
   })
 
+  it('marks the shifted workouts in the transaction and queues them after the commit', async () => {
+    vi.mocked(queueMovedPlannedWorkouts).mockImplementationOnce(async () => {
+      expect(state.committed).toEqual(writes)
+    })
+    await run()
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'user-a', {
+      id: { in: ['workout-1'] }
+    })
+    expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
+  })
+
   it.each(failures)('commits nothing when the %s write fails', async (failOn) => {
     state.failOn = failOn
     await expect(run()).rejects.toThrow(`${failOn} failed`)
     expect(state.committed).toEqual([])
+    expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
   })
+})
+
+it('removes the generated workouts of a deleted block and starts their removals after the commit', async () => {
+  vi.mocked(processQueuedRemovals).mockImplementationOnce(async () => {
+    expect(state.committed).toContain('deleteBlock')
+  })
+  await remove()
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-1'])
+  expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
 })

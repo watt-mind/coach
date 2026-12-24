@@ -45,7 +45,9 @@
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Network Ping Debug" />
+      <UDashboardNavbar title="Network Ping Debug"
+        ><template #leading><UDashboardSidebarCollapse /></template
+      ></UDashboardNavbar>
     </template>
 
     <template #body>

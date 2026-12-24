@@ -129,7 +129,7 @@ describe('Timezone Integrity across Utilities', () => {
 
   describe('workoutTools (AI SDK)', () => {
     it('get_workout_details should return correct date for planned workout without double-shift', async () => {
-      const tools = workoutTools(userId, timezone)
+      const tools = workoutTools(userId, timezone, {} as any)
       const plannedDate = new Date('2026-02-10T00:00:00Z')
 
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
@@ -141,9 +141,9 @@ describe('Timezone Integrity across Utilities', () => {
         trainingWeek: null
       } as any)
 
-      const result = await tools.get_workout_details.execute(
+      const result: any = await tools.get_workout_details.execute(
         { workout_id: 'pw1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       // Should be 2026-02-10, NOT 2026-02-09
@@ -154,7 +154,7 @@ describe('Timezone Integrity across Utilities', () => {
   describe('planningTools (AI SDK)', () => {
     it('get_planned_workouts should use correct date range and formatting', async () => {
       const { planningTools } = await import('../../../../server/utils/ai-tools/planning')
-      const tools = planningTools(userId, timezone)
+      const tools = planningTools(userId, timezone, {} as any)
 
       const mockWorkouts = [
         {

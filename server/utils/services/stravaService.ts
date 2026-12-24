@@ -1,10 +1,13 @@
 import { prisma } from '../db'
 import { deduplicationService } from './deduplicationService'
+import { pbDetectionService } from './pbDetectionService'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
 import {
+  checkStravaActivity,
+  checkStravaAuthorization,
   fetchStravaActivities,
   fetchStravaActivityDetails,
   normalizeStravaActivity
@@ -12,7 +15,10 @@ import {
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
-import { linkWorkoutToMatchingPlannedWorkout } from '../planned-workout-linking'
+import {
+  linkWorkoutToMatchingPlannedWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
 
 function buildStravaStreamRepairTrigger(userId: string, workoutId: string, activityId: number) {
   return dispatchTask(
@@ -282,7 +288,38 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       )
       return { handled: true, message: `Triggered ingestion for activity ${object_id}` }
     } else if (aspect_type === 'delete') {
+      const known = await prisma.workout.findUnique({
+        where: {
+          userId_source_externalId: {
+            userId,
+            source: 'strava',
+            externalId: object_id.toString()
+          }
+        },
+        select: { id: true }
+      })
+      if (!known) {
+        return { handled: true, message: `Workout ${object_id} not found in DB` }
+      }
+
+      const integration = await prisma.integration.findFirst({
+        where: { userId, provider: 'strava' }
+      })
+      if (!integration) {
+        return { handled: false, message: 'Strava integration not found' }
+      }
+
+      // Delete only what Strava no longer returns. Without authorization we cannot check,
+      // and Strava requires the deletion.
+      if ((await checkStravaActivity(integration, object_id)) === 'found') {
+        return {
+          handled: true,
+          message: `Ignored delete: Strava still has activity ${object_id}`
+        }
+      }
+
       let recalculateFrom: Date | null = null
+      let pbTypes: string[] = []
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -335,9 +372,15 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           }
         }
 
-        await tx.workout.delete({ where: { id: workout.id, userId } })
+        pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
+        const { plannedWorkoutId } = await tx.workout.delete({
+          where: { id: workout.id, userId }
+        })
+        await resetPlanWithoutActivities(tx, plannedWorkoutId)
         return { handled: true, message: `Deleted workout ${workout.id}` }
       })
+
+      await pbDetectionService.rebuildPBs(userId, pbTypes)
 
       if (recalculateFrom) {
         try {
@@ -358,6 +401,17 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       })
 
       if (integration) {
+        const state = await checkStravaAuthorization(integration)
+        if (state === 'found') {
+          return {
+            handled: true,
+            message: 'Ignored deauthorization: Strava still accepts the authorization'
+          }
+        }
+        if (state === 'missing') {
+          throw new Error('Strava could not confirm the deauthorization')
+        }
+
         await prisma.integration.update({
           where: { id: integration.id },
           data: {

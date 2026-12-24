@@ -28,6 +28,8 @@ import backfillThresholdsCommand from './thresholds'
 import backfillBodyMeasurementsCommand from './body-measurements'
 import backfillWorkoutTagsCommand from './workout-tags'
 import backfillWellnessSpO2Command from './wellness-spo2'
+import backfillHiddenDuplicatesCommand from './hidden-duplicates'
+import backfillMissingLoadsCommand from './missing-loads'
 
 const backfill = new Command('backfill')
 
@@ -62,5 +64,7 @@ backfill
   .addCommand(backfillBodyMeasurementsCommand)
   .addCommand(backfillWorkoutTagsCommand)
   .addCommand(backfillWellnessSpO2Command)
+  .addCommand(backfillHiddenDuplicatesCommand)
+  .addCommand(backfillMissingLoadsCommand)
 
 export default backfill

@@ -18,7 +18,7 @@
       stroke-linejoin="round"
       :preserveAspectRatio="mode === 'background' ? 'xMidYMid slice' : 'xMidYMid meet'"
     >
-      <path :d="pathData" class="text-gray-400 dark:text-gray-600" />
+      <path :d="pathData" class="text-muted" />
     </svg>
   </div>
 </template>

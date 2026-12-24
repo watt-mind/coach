@@ -110,21 +110,50 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // An unlink of either copy applies to both, unless the merged activity has a plan
+      const autoLinkDisabledAt =
+        primaryWorkout.plannedWorkoutId || secondaryWorkout.plannedWorkoutId
+          ? null
+          : (primaryWorkout.autoLinkDisabledAt ?? secondaryWorkout.autoLinkDisabledAt)
+
       // Mark secondary as duplicate
       await tx.workout.update({
         where: { id: secondaryWorkoutId },
         data: {
           isDuplicate: true,
-          duplicateOf: primaryWorkoutId
+          duplicateOf: primaryWorkoutId,
+          autoLinkDisabledAt
         }
       })
+
+      // Merging by hand lifts an earlier separation of these activities and their copies
+      const ids = [primaryWorkout, secondaryWorkout].flatMap((w) =>
+        w.duplicateOf ? [w.id, w.duplicateOf] : [w.id]
+      )
+      const copies = await tx.workout.findMany({
+        where: {
+          userId: primaryWorkout.userId,
+          OR: [{ id: { in: ids } }, { duplicateOf: { in: ids } }]
+        },
+        select: { id: true, separatedFromIds: true }
+      })
+      const copyIds = new Set(copies.map((w) => w.id))
+      for (const copy of copies) {
+        const separatedFromIds = copy.separatedFromIds.filter((id) => !copyIds.has(id))
+        if (separatedFromIds.length === copy.separatedFromIds.length) continue
+        await tx.workout.update({
+          where: { id: copy.id },
+          data: { separatedFromIds: { set: separatedFromIds } }
+        })
+      }
 
       // Ensure primary is NOT a duplicate (in case it was previously)
       await tx.workout.update({
         where: { id: primaryWorkoutId },
         data: {
           isDuplicate: false,
-          duplicateOf: null
+          duplicateOf: null,
+          autoLinkDisabledAt
         }
       })
     })

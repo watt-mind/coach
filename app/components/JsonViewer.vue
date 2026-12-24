@@ -3,7 +3,7 @@
     <UCard :ui="{ body: 'p-0' }">
       <template #header>
         <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ title }}
           </h3>
           <div class="flex items-center gap-2">
@@ -20,6 +20,7 @@
             />
             <UButton
               v-if="collapsible"
+              :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
               :icon="
@@ -32,6 +33,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_download', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-arrow-down-tray-20-solid"

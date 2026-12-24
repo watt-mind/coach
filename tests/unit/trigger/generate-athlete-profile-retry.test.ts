@@ -5,6 +5,8 @@ import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-pro
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   reportUpdate: vi.fn(),
+  reportDelete: vi.fn(),
+  findUser: vi.fn(async (): Promise<any> => ({ id: 'user-1' })),
   userUpdate: vi.fn()
 }))
 
@@ -18,12 +20,13 @@ vi.mock('../../../server/utils/db', () => {
   const report = {
     ...empty,
     findUnique: vi.fn(async () => ({ id: 'report-1' })),
-    update: mocks.reportUpdate
+    update: mocks.reportUpdate,
+    deleteMany: mocks.reportDelete
   }
   return {
     prisma: {
       report,
-      user: { findUnique: vi.fn(async () => ({ id: 'user-1' })), update: mocks.userUpdate },
+      user: { findUnique: mocks.findUser, update: mocks.userUpdate },
       plannedWorkout: empty,
       activityRecommendation: empty,
       goal: empty,
@@ -66,12 +69,12 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
 }))
 vi.mock('../../../trigger/recommend-today-activity', () => ({ recommendTodayActivityTask: {} }))
 
-const unusable = () =>
+const unusable = (finishReason: 'length' | 'content-filter' = 'length') =>
   new NoObjectGeneratedError({
     message: 'No object generated: could not parse the response.',
     response: {} as any,
     usage: {} as any,
-    finishReason: 'length'
+    finishReason
   })
 
 const run = () => runGenerateAthleteProfile({ userId: 'user-1', reportId: 'report-1' })
@@ -90,6 +93,8 @@ describe('athlete profile generation retry (CW-1052)', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(mocks.generate).toHaveBeenCalledTimes(2)
+    // Both attempts together stay inside the task's 600s limit.
+    expect(mocks.generate.mock.calls.map((call) => call[3].timeoutMs)).toEqual([270_000, 270_000])
     expect(statuses()).toEqual(['PROCESSING', 'COMPLETED'])
   })
 
@@ -102,6 +107,14 @@ describe('athlete profile generation retry (CW-1052)', () => {
     expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
   })
 
+  it('does not pay for a second attempt when the prompt was blocked', async () => {
+    mocks.generate.mockRejectedValue(unusable('content-filter'))
+
+    await expect(run()).rejects.toThrow()
+
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+  })
+
   it('does not retry other errors', async () => {
     mocks.generate.mockRejectedValue(new Error('upstream unavailable'))
 
@@ -109,5 +122,22 @@ describe('athlete profile generation retry (CW-1052)', () => {
 
     expect(mocks.generate).toHaveBeenCalledTimes(1)
     expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+})
+
+describe('automatic athlete profile after the AI permission was withdrawn', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('asks the AI nothing and removes the empty report', async () => {
+    mocks.findUser.mockResolvedValueOnce({ aiConsentGranted: false })
+
+    await expect(
+      runGenerateAthleteProfile({ userId: 'user-1', reportId: 'report-1', source: 'AUTOMATIC' })
+    ).resolves.toMatchObject({ skipped: true })
+
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.reportDelete).toHaveBeenCalledWith({
+      where: { id: 'report-1', userId: 'user-1', status: { in: ['QUEUED', 'PROCESSING'] } }
+    })
   })
 })

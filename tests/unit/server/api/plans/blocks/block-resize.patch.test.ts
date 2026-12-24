@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
+import {
+  markMovedPlannedWorkouts,
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so any write
@@ -18,7 +24,10 @@ const { state, tx } = vi.hoisted(() => {
       findMany: async () => [{ id: 'week-3' }],
       deleteMany: async () => write('deleteWeeks')
     },
-    plannedWorkout: { deleteMany: async () => write('deleteWorkouts') }
+    plannedWorkout: {
+      deleteMany: async () => write('deleteWorkouts'),
+      findMany: async () => [{ id: 'workout-1', date: new Date('2999-01-01') }]
+    }
   }
   return { state, tx }
 })
@@ -31,6 +40,19 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async (client: any) => {
+    await client.plannedWorkout.deleteMany()
+    return 2
+  })
+}))
 
 const resize = async () => {
   const { default: handler } =
@@ -76,6 +98,27 @@ describe('PATCH block resize', () => {
       'PlannedWorkout',
       'meta'
     ])
+  })
+
+  it('marks the shifted workouts in the transaction and queues them after the commit', async () => {
+    vi.mocked(queueMovedPlannedWorkouts).mockClear()
+    vi.mocked(queueMovedPlannedWorkouts).mockImplementationOnce(async () => {
+      expect(state.committed).toContain('meta')
+    })
+    await resize()
+    expect(markMovedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-a', {
+      id: { in: ['workout-1'] }
+    })
+    expect(queueMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith('user-a', ['workout-1'])
+  })
+
+  it('removes the generated workouts of the dropped week and starts their removals after the commit', async () => {
+    vi.mocked(processQueuedRemovals).mockImplementationOnce(async () => {
+      expect(state.committed).toContain('meta')
+    })
+    await resize()
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-2'])
+    expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
   })
 
   it.each(['TrainingWeek', 'PlannedWorkout', 'meta'])(

@@ -1,11 +1,11 @@
 <template>
   <UDashboardPanel id="ai-log-detail">
     <template #header>
-      <UDashboardNavbar title="AI Usage Detail">
+      <UDashboardNavbar :title="t('ai_logs_detail_title')">
         <template #leading>
-          <UButton icon="i-heroicons-arrow-left" color="neutral" variant="ghost" to="/ai/logs">
-            Back to Logs
-          </UButton>
+          <UButton icon="i-heroicons-arrow-left" color="neutral" variant="ghost" to="/ai/logs">{{
+            t('ai_logs_back')
+          }}</UButton>
         </template>
       </UDashboardNavbar>
     </template>
@@ -30,7 +30,9 @@
                     class="w-6 h-6"
                   />
                   <div>
-                    <h1 class="text-2xl font-bold">{{ formatOperation(data.operation) }}</h1>
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                      {{ formatOperation(data.operation) }}
+                    </h1>
                     <p class="text-sm text-muted">{{ formatDate(data.createdAt) }}</p>
                   </div>
                 </div>
@@ -42,7 +44,7 @@
                     hide-usage-link
                   />
                   <UBadge :color="data.success ? 'success' : 'error'" variant="subtle">
-                    {{ data.success ? 'Success' : 'Failed' }}
+                    {{ data.success ? t('ai_logs_success') : t('ai_logs_failed') }}
                   </UBadge>
                 </div>
               </div>
@@ -50,7 +52,7 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <div class="text-sm text-muted mb-1">Model</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_model') }}</div>
                 <div class="font-semibold">{{ data.model }}</div>
                 <UBadge
                   v-if="data.modelType"
@@ -64,22 +66,27 @@
               </div>
 
               <div>
-                <div class="text-sm text-muted mb-1">Total Tokens</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_total_tokens') }}</div>
                 <div class="font-semibold">{{ formatNumber(data.totalTokens) }}</div>
                 <div class="text-xs text-muted mt-1">
-                  {{ data.promptTokens ?? 0 }} in / {{ data.completionTokens ?? 0 }} out
+                  {{
+                    t('ai_logs_token_split', {
+                      input: data.promptTokens ?? 0,
+                      output: data.completionTokens ?? 0
+                    })
+                  }}
                 </div>
               </div>
 
               <div>
-                <div class="text-sm text-muted mb-1">Cost</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_cost') }}</div>
                 <div class="font-semibold font-mono">
                   ${{ (data.estimatedCost ?? 0).toFixed(4) }}
                 </div>
               </div>
 
               <div>
-                <div class="text-sm text-muted mb-1">Duration</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_duration') }}</div>
                 <div class="font-semibold">{{ ((data.durationMs ?? 0) / 1000).toFixed(2) }}s</div>
                 <div v-if="data.retryCount > 0" class="text-xs text-muted mt-1">
                   {{ data.retryCount }} {{ data.retryCount === 1 ? 'retry' : 'retries' }}
@@ -88,10 +95,10 @@
             </div>
 
             <div v-if="data.entityType" class="mt-4 pt-4 border-t">
-              <div class="text-sm text-muted mb-1">Related Entity</div>
+              <div class="text-sm text-muted mb-1">{{ t('ai_logs_related_entity') }}</div>
               <div class="font-medium">{{ data.entityType }}</div>
               <div v-if="data.entityId" class="text-xs text-muted font-mono">
-                ID: {{ data.entityId }}
+                {{ t('ai_logs_entity_id', { id: data.entityId }) }}
               </div>
             </div>
           </UCard>
@@ -101,20 +108,22 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-red-500" />
-                <h2 class="text-xl font-semibold">Error Details</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('ai_logs_error_details') }}
+                </h2>
               </div>
             </template>
 
             <div class="space-y-4">
               <div v-if="data.errorType">
-                <div class="text-sm text-muted mb-1">Error Type</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_error_type') }}</div>
                 <UBadge color="error" variant="subtle">
                   {{ data.errorType }}
                 </UBadge>
               </div>
 
               <div v-if="data.errorMessage">
-                <div class="text-sm text-muted mb-1">Error Message</div>
+                <div class="text-sm text-muted mb-1">{{ t('ai_logs_error_message') }}</div>
                 <div
                   class="p-4 bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded-lg"
                 >
@@ -129,7 +138,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-chat-bubble-left" class="w-5 h-5 text-blue-500" />
-                <h2 class="text-xl font-semibold">Prompt</h2>
+                <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_prompt') }}</h2>
               </div>
             </template>
 
@@ -141,8 +150,7 @@
               }}</pre>
             </div>
             <div v-if="!data.promptFull && data.promptPreview" class="mt-2 text-xs text-muted">
-              Note: Only preview available (first 500 characters). Full prompts are stored for newer
-              records.
+              {{ t('ai_logs_prompt_preview') }}
             </div>
           </UCard>
 
@@ -151,7 +159,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5 text-green-500" />
-                <h2 class="text-xl font-semibold">Response</h2>
+                <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_response') }}</h2>
               </div>
             </template>
 
@@ -163,8 +171,7 @@
               }}</pre>
             </div>
             <div v-if="!data.responseFull && data.responsePreview" class="mt-2 text-xs text-muted">
-              Note: Only preview available (first 500 characters). Full responses are stored for
-              newer records.
+              {{ t('ai_logs_response_preview') }}
             </div>
           </UCard>
         </template>
@@ -176,17 +183,18 @@
               name="i-heroicons-exclamation-circle"
               class="w-12 h-12 mx-auto text-red-500 mb-4"
             />
-            <h2 class="text-xl font-semibold mb-2">Record Not Found</h2>
-            <p class="text-muted mb-4">The requested usage record could not be found.</p>
+            <h2 class="text-lg font-semibold text-highlighted mb-2">
+              {{ t('ai_logs_not_found_title') }}
+            </h2>
+            <p class="text-muted mb-4">{{ t('ai_logs_not_found_desc') }}</p>
             <UButton
               @click="
                 () => {
                   void $router.back()
                 }
               "
+              >{{ t('ai_logs_go_back') }}</UButton
             >
-              Go Back
-            </UButton>
           </div>
         </UCard>
       </div>
@@ -195,6 +203,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const route = useRoute()
   const loading = ref(true)
 
@@ -276,11 +288,15 @@
 
   useHead(() => {
     return {
-      title: data.value ? `AI Usage: ${formatOperation(data.value.operation)}` : 'AI Usage Details',
+      title: data.value
+        ? t.value('ai_logs_page_title_operation', {
+            operation: formatOperation(data.value.operation)
+          })
+        : t.value('ai_logs_page_title'),
       meta: [
         {
           name: 'description',
-          content: 'Detailed breakdown of AI operation, token usage, and costs.'
+          content: t.value('ai_logs_page_description')
         }
       ]
     }

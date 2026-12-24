@@ -12,18 +12,24 @@
         v-else-if="!author"
         class="rounded-[2rem] border border-default/70 bg-default/80 p-12 text-center"
       >
-        <h1 class="text-2xl font-black tracking-tight text-highlighted">Coach not found</h1>
-        <p class="mt-3 text-sm text-muted">This public coach page is unavailable.</p>
-        <UButton to="/training-plans" color="primary" class="mt-6">Browse all plans</UButton>
+        <h1 class="text-2xl font-black tracking-tight text-highlighted">
+          {{ t('public_coach_not_found') }}
+        </h1>
+        <p class="mt-3 text-sm text-muted">{{ t('public_coach_unavailable') }}</p>
+        <UButton to="/training-plans" color="primary" class="mt-6">{{
+          t('public_browse_all_plans')
+        }}</UButton>
       </div>
 
       <div v-else class="space-y-8">
         <div class="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted">
-          <NuxtLink to="/" class="transition-colors hover:text-primary">Home</NuxtLink>
+          <NuxtLink to="/" class="transition-colors hover:text-primary">{{
+            t('public_home')
+          }}</NuxtLink>
           <span>/</span>
-          <NuxtLink to="/training-plans" class="transition-colors hover:text-primary"
-            >Training Plans</NuxtLink
-          >
+          <NuxtLink to="/training-plans" class="transition-colors hover:text-primary">{{
+            t('public_training_plans')
+          }}</NuxtLink>
           <span>/</span>
           <span class="text-highlighted">{{ author.displayName }}</span>
         </div>
@@ -34,7 +40,7 @@
           <div class="grid gap-0 lg:grid-cols-[minmax(0,1.5fr)_360px]">
             <div class="p-6 sm:p-8 lg:p-10">
               <p class="text-xs font-black uppercase tracking-[0.24em] text-primary">
-                Public coach profile
+                {{ t('public_coach_profile') }}
               </p>
               <div class="mt-6 flex flex-col gap-8 md:flex-row md:items-start">
                 <UAvatar
@@ -100,13 +106,13 @@
               <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
                 <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                    Published plans
+                    {{ t('public_published_plans') }}
                   </div>
                   <div class="mt-2 text-3xl font-black text-highlighted">{{ plans.length }}</div>
                 </div>
                 <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                    Featured plans
+                    {{ t('public_featured_plans') }}
                   </div>
                   <div class="mt-2 text-3xl font-black text-highlighted">
                     {{ featuredPlanCount }}
@@ -114,7 +120,7 @@
                 </div>
                 <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
                   <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-                    Sports covered
+                    {{ t('public_sports_covered') }}
                   </div>
                   <div class="mt-2 text-3xl font-black text-highlighted">
                     {{ uniqueSportCount }}
@@ -131,14 +137,14 @@
           >
             <div>
               <p class="text-xs font-black uppercase tracking-[0.24em] text-primary">
-                Training plans
+                {{ t('public_training_plans_heading') }}
               </p>
               <h2 class="mt-2 text-3xl font-black tracking-tight text-highlighted">
-                Authored by {{ author.displayName }}
+                {{ t('public_authored_by', { name: author.displayName }) }}
               </h2>
             </div>
             <div class="text-sm font-bold text-muted tabular-nums">
-              {{ plans.length }} public plans
+              {{ t('public_plan_count', { count: plans.length }) }}
             </div>
           </div>
 
@@ -148,11 +154,11 @@
           >
             <UIcon name="i-heroicons-face-frown" class="mx-auto h-12 w-12 text-muted" />
             <p class="mt-4 text-sm text-muted">
-              This coach has no public plans listed at the moment.
+              {{ t('public_coach_no_plans') }}
             </p>
-            <UButton to="/training-plans" color="primary" variant="soft" class="mt-6"
-              >Explore other plans</UButton
-            >
+            <UButton to="/training-plans" color="primary" variant="soft" class="mt-6">{{
+              t('public_explore_other_plans')
+            }}</UButton>
           </div>
 
           <div v-else class="space-y-6">
@@ -165,7 +171,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PublicPlanCard from '~/components/plans/PublicPlanCard.vue'
+
+  const { t } = useTranslate('plans')
 
   const route = useRoute()
   const runtimeConfig = useRuntimeConfig()
@@ -187,9 +196,10 @@
 
   useSeoMeta({
     title: () =>
-      author.value ? `${author.value.displayName} | Coach Wattz` : 'Coach | Coach Wattz',
-    description: () =>
-      author.value?.bio || 'Browse published training plans from this Coach Wattz coach.'
+      author.value
+        ? `${author.value.displayName} | Coach Watts`
+        : `${t.value('public_coach_title')} | Coach Watts`,
+    description: () => author.value?.bio || t.value('public_coach_meta_description')
   })
 
   useHead({

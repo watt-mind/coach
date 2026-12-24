@@ -9,17 +9,17 @@
           class="w-8 h-8 text-primary-600 dark:text-primary-400"
         />
       </div>
-      <h1 class="text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+      <h1 class="text-2xl font-bold tracking-tight text-highlighted">
         {{ heroTitle }}
       </h1>
-      <p class="max-w-2xl mx-auto text-lg text-gray-600 dark:text-gray-300">
+      <p class="max-w-2xl mx-auto text-sm text-muted">
         {{ heroDescription }}
       </p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
       <div class="lg:col-span-2 space-y-6">
-        <UCard v-if="showImportPanel" class="border-2 border-primary-500/20 shadow-lg">
+        <UCard v-if="showImportPanel" class="border-2 border-primary-500/20 shadow-sm">
           <div class="space-y-4">
             <div class="flex items-start gap-3">
               <UIcon
@@ -38,10 +38,10 @@
                 class="w-6 h-6 text-green-500 shrink-0 mt-1"
               />
               <div>
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ importPanelTitle }}
                 </h3>
-                <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                <p class="text-sm text-toned mt-1">
                   {{ importPanelDescription }}
                 </p>
               </div>
@@ -66,7 +66,7 @@
         <template v-else>
           <UCard
             v-if="showPrimaryProviderCard"
-            class="border-2 border-primary-500/20 shadow-lg relative overflow-hidden"
+            class="border-2 border-primary-500/20 shadow-sm relative overflow-hidden"
           >
             <div class="relative z-10 space-y-6">
               <div class="flex items-start gap-4">
@@ -80,10 +80,10 @@
                   />
                 </div>
                 <div>
-                  <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ primaryProviderTitle }}
                   </h3>
-                  <p class="text-gray-600 dark:text-gray-400 mt-1">
+                  <p class="text-toned mt-1">
                     {{ primaryProviderDescription }}
                   </p>
                 </div>
@@ -93,7 +93,7 @@
                 <UButton
                   size="lg"
                   color="primary"
-                  class="font-bold px-8"
+                  class="font-semibold px-8"
                   icon="i-heroicons-link"
                   @click="connectPrimaryProvider"
                 >
@@ -103,7 +103,7 @@
                   v-if="status.primaryProvider === 'intervals'"
                   href="https://intervals.icu"
                   target="_blank"
-                  class="text-sm font-medium text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 underline decoration-dotted"
+                  class="text-sm font-medium text-muted hover:text-default underline decoration-dotted"
                 >
                   {{ t('what_is_intervals') }}
                 </a>
@@ -112,14 +112,14 @@
           </UCard>
 
           <div>
-            <p class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
+            <p class="text-sm font-semibold text-muted mb-3">
               {{ t('more_ways_to_connect') }}
             </p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <UCard v-for="provider in secondaryProviders" :key="provider.id" class="h-full">
                 <div class="flex items-center gap-3 mb-3">
                   <div
-                    class="w-8 h-8 bg-white rounded-md flex items-center justify-center overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+                    class="w-8 h-8 bg-white rounded-md flex items-center justify-center overflow-hidden ring-1 ring-default"
                   >
                     <img
                       v-if="provider.logo"
@@ -127,13 +127,13 @@
                       :alt="provider.label"
                       class="w-5 h-5 object-contain"
                     />
-                    <span v-else class="text-[10px] font-semibold text-emerald-700">
+                    <span v-else class="text-2xs font-semibold text-emerald-700">
                       {{ provider.label }}
                     </span>
                   </div>
-                  <h4 class="font-bold text-gray-900 dark:text-white">{{ provider.label }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted">{{ provider.label }}</h4>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mb-2 min-h-10">
+                <p class="text-xs text-muted mb-2 min-h-10">
                   {{ t(provider.descriptionKey) }}
                 </p>
                 <p
@@ -158,11 +158,11 @@
           </div>
         </template>
 
-        <UCard class="bg-gray-50 dark:bg-gray-900/40">
+        <UCard class="bg-muted/40">
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 class="font-bold text-gray-900 dark:text-white">{{ t('fallback_title') }}</h3>
-              <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{{ t('fallback_desc') }}</p>
+              <h3 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h3>
+              <p class="text-sm text-toned mt-1">{{ t('fallback_desc') }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <UButton
@@ -182,9 +182,9 @@
       </div>
 
       <div class="lg:col-span-1">
-        <UCard class="bg-gray-50 dark:bg-gray-800/50 sticky top-4">
+        <UCard class="bg-muted/50 sticky top-4">
           <template #header>
-            <h3 class="font-bold text-sm uppercase tracking-wider text-gray-500">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('getting_started_header') }}
             </h3>
           </template>
@@ -368,23 +368,29 @@
     void connect()
   }
 
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+
+  function connectIntervals() {
+    connectFromSetupHub('intervals', () =>
+      intervalsOauthEnabled
+        ? signIn('intervals', { callbackUrl: window.location.href, link: true })
+        : navigateTo('/connect-intervals')
+    )
+  }
+
   function connectPrimaryProvider() {
     const provider = props.status.primaryProvider ?? 'intervals'
     if (provider === 'strava') {
       connectFromSetupHub('strava', () => navigateTo('/connect-strava'))
       return
     }
-    connectFromSetupHub('intervals', () =>
-      signIn('intervals', { callbackUrl: window.location.href, link: true })
-    )
+    connectIntervals()
   }
 
   function connectSecondaryProvider(provider: SecondaryProvider) {
     if (provider.disabled) return
     if (provider.oauth === 'intervals') {
-      connectFromSetupHub('intervals', () =>
-        signIn('intervals', { callbackUrl: window.location.href, link: true })
-      )
+      connectIntervals()
       return
     }
     if (provider.path) {

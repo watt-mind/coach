@@ -6,7 +6,7 @@ import chalk from 'chalk'
 
 /**
  * Finds all namespaces referenced in Vue files via useTranslate('ns')
- * and checks whether each is registered in tolgee.ts staticData.
+ * and checks whether each is registered in tolgee.ts.
  */
 function checkPluginRegistration(): { missing: string[]; registered: string[] } {
   const pluginPath = resolve('app/plugins/tolgee.ts')
@@ -17,7 +17,7 @@ function checkPluginRegistration(): { missing: string[]; registered: string[] } 
     encoding: 'utf8'
   })
   const nsMatches = [...vueOutput.matchAll(/useTranslate\(['"]([^'"]+)['"]\)/g)]
-  const usedNamespaces = [...new Set(nsMatches.map((m) => m[1]))]
+  const usedNamespaces = [...new Set(nsMatches.map((m) => m[1]!))]
 
   const missing: string[] = []
   const registered: string[] = []
@@ -35,11 +35,8 @@ function checkPluginRegistration(): { missing: string[]; registered: string[] } 
 }
 
 const checkCommand = new Command('check')
-  .description('Check extraction warnings and verify all namespaces are registered in tolgee.ts')
-  .option('--patterns <patterns...>', 'File glob patterns to check', ['app/**/*.vue'])
-  .action(async (options) => {
-    const patterns = options.patterns as string[]
-
+  .description('Verify that all namespaces are registered in app/plugins/tolgee.ts')
+  .action(() => {
     console.log(chalk.bold('\n📦 Namespace Registration Check'))
     console.log(chalk.gray('Scanning useTranslate() calls vs app/plugins/tolgee.ts...\n'))
 
@@ -49,7 +46,7 @@ const checkCommand = new Command('check')
       console.log(chalk.green(`  ✓ ${ns}`))
     }
     for (const ns of missing) {
-      console.log(chalk.red(`  ✗ ${ns}  ← not registered in tolgee.ts staticData`))
+      console.log(chalk.red(`  ✗ ${ns}  ← not registered in tolgee.ts`))
     }
 
     if (missing.length > 0) {
@@ -58,24 +55,9 @@ const checkCommand = new Command('check')
           `\n⚠️  ${missing.length} namespace(s) missing from plugin. Page will show raw keys.`
         )
       )
+      process.exitCode = 1
     } else {
       console.log(chalk.green('\n✓ All namespaces are registered.'))
-    }
-
-    console.log(chalk.bold('\n🔍 Extraction Check'))
-    console.log(chalk.gray(`Running tolgee extract check on: ${patterns.join(', ')}\n`))
-
-    try {
-      execFileSync('npx', ['tolgee', 'extract', 'check', '--patterns', ...patterns], {
-        stdio: 'inherit'
-      })
-      console.log(chalk.green('\n✓ No extraction warnings.'))
-    } catch {
-      // tolgee extract check exits non-zero on warnings — output already printed
-      console.log(
-        chalk.yellow('\n⚠️  Extraction warnings found. Keys above may not be pushed correctly.')
-      )
-      process.exit(1)
     }
   })
 

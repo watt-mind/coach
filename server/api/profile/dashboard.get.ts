@@ -485,6 +485,8 @@ export default defineEventHandler(async (event) => {
         weightUnits: user.weightUnits,
         height: user.height,
         heightUnits: user.heightUnits,
+        distanceUnits: user.distanceUnits,
+        temperatureUnits: user.temperatureUnits,
         ftp: effectiveFtp,
         restingHr: effectiveRestingHr,
         maxHr: effectiveMaxHr,

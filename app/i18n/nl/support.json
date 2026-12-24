@@ -7,10 +7,11 @@
   "email": {
     "btn": "Neem contact op met support",
     "desc": "Heb je een specifiek probleem of persoonlijke hulp nodig? Stuur ons een e-mail en we nemen zo snel mogelijk contact met je op.",
-    "title": "E-mail support"
+    "title": "E-mailsupport"
   },
   "form": {
     "email": "E-mail",
+    "email_placeholder": "jouw@email.com",
     "message": "Bericht",
     "message_placeholder": "Beschrijf je probleem of feedback...",
     "name": "Naam",
@@ -28,10 +29,13 @@
   },
   "subtitle": "We zijn er om te helpen. Kies het kanaal dat het best bij je past.",
   "title": "Support",
+  "meta_title": "Support | Coach Watts",
+  "meta_description": "Krijg hulp bij Coach Watts. Word lid van onze Discord-community of neem contact op met ons supportteam.",
   "toast": {
     "error": "Bericht verzenden mislukt",
     "missing_content": "Onderwerp en bericht zijn verplicht",
     "missing_fields": "Naam en e-mail zijn verplicht",
-    "success": "Bericht succesvol verzonden!"
+    "success": "Bericht verzonden!",
+    "unknown_error": "Onbekende fout"
   }
 }

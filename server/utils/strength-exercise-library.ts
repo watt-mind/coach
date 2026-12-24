@@ -155,12 +155,15 @@ export function normalizeYouTubeUrl(value: unknown): string | null {
   return videoId ? `https://www.youtube.com/watch?v=${videoId}` : null
 }
 
+/** Most sets one exercise can hold, far above any real prescription. */
+export const MAX_STRENGTH_SETS = 100
+
 export function normalizeStrengthSetRows(
   setRows: unknown,
   desiredCount?: number,
   template?: { value?: string; loadValue?: string; restOverride?: string }
 ) {
-  const rows = Array.isArray(setRows) ? setRows : []
+  const rows = Array.isArray(setRows) ? setRows.slice(0, MAX_STRENGTH_SETS) : []
   const normalized = rows.map((row: any, index: number) => ({
     id: typeof row?.id === 'string' && row.id.trim() ? row.id.trim() : createId('set', index),
     index: index + 1,
@@ -169,7 +172,10 @@ export function normalizeStrengthSetRows(
     restOverride: normalizeOptionalString(row?.restOverride) || ''
   }))
 
-  const targetCount = Math.max(desiredCount || normalized.length || 1, 1)
+  const targetCount = Math.min(
+    Math.max(desiredCount || normalized.length || 1, 1),
+    MAX_STRENGTH_SETS
+  )
   while (normalized.length < targetCount) {
     normalized.push({
       id: createId('set', normalized.length),
@@ -460,8 +466,11 @@ export function normalizeStructuredStrengthExercises(exercises: unknown) {
 }
 
 function normalizeLegacyExerciseToStep(input: any, index: number) {
-  const legacySets = normalizePositiveInt(input?.sets) || 1
-  const prescriptionMode = inferLegacyPrescriptionMode(input)
+  // Sent set rows decide the count; `sets` only expands a summary-only exercise.
+  const legacySets = input?.setRows?.length ? undefined : normalizePositiveInt(input?.sets) || 1
+  const prescriptionMode = normalizePrescriptionMode(
+    input?.prescriptionMode || inferLegacyPrescriptionMode(input)
+  )
   const starterValue = inferLegacyValue(input, prescriptionMode)
   const starterLoad = normalizeOptionalString(input?.weight) || ''
 
@@ -469,8 +478,8 @@ function normalizeLegacyExerciseToStep(input: any, index: number) {
     id: input?.id || input?._id || createId('step', index),
     name: String(input?.name || '').trim(),
     prescriptionMode,
-    loadMode: inferLoadMode(input?.weight),
-    defaultRest: normalizeOptionalString(input?.rest),
+    loadMode: normalizeLoadMode(input?.loadMode || inferLoadMode(input?.weight)),
+    defaultRest: normalizeOptionalString(input?.defaultRest || input?.rest),
     showRestColumn: false,
     setRows: normalizeStrengthSetRows(input?.setRows, legacySets, {
       value: starterValue,

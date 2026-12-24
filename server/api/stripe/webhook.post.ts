@@ -5,13 +5,46 @@ import { stripe } from '../../utils/stripe'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
-import { upsertProviderSubscription } from '../../utils/provider-subscriptions'
+import {
+  releaseStripeSubscriptionId,
+  STRIPE_REFUNDED_STATUS,
+  upsertProviderSubscription
+} from '../../utils/provider-subscriptions'
+import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
+import {
+  applyChargeRefund,
+  applyRefundHold,
+  keepOtherPaidStripeSubscription
+} from '../../utils/stripe-refunds'
 import {
   hasOtherPaidStripeSubscription,
+  stripeSyncTime,
   toStripeProviderState
 } from '../../utils/stripe-subscription-sync'
+
+async function hasOtherPaidPlan(
+  user: { id: string; subscriptionStatus: string },
+  customerId: string,
+  subscriptionId: string
+) {
+  // Lifetime access does not depend on Stripe, and E2E runs have no Stripe account to ask.
+  if (user.subscriptionStatus === 'CONTRIBUTOR' || process.env.E2E_MODE === 'true') {
+    return hasOtherPaidStripeSubscription(user.id, subscriptionId)
+  }
+  const hasOtherPaid = await keepOtherPaidStripeSubscription(
+    stripe,
+    user.id,
+    customerId,
+    subscriptionId,
+    useRuntimeConfig()
+  )
+  return (
+    hasOtherPaid ||
+    Boolean(await keepOldStripePlan(stripe, user.id, { knownIds: [subscriptionId] }))
+  )
+}
 
 /**
  * Handle subscription created or updated
@@ -19,9 +52,9 @@ import {
 async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: Date) {
   const config = useRuntimeConfig()
   // A late event can predate a renewal; storing its ended period would remove paid access.
-  const periodEnd = getSubscriptionPeriodEnd(snapshot)
+  const accessEnd = getSubscriptionEntitlementEnd(snapshot)
   const isOutdated =
-    ['active', 'trialing'].includes(snapshot.status) && periodEnd && periodEnd <= new Date()
+    ['active', 'trialing'].includes(snapshot.status) && accessEnd && accessEnd <= new Date()
   const subscription = isOutdated ? await stripe.subscriptions.retrieve(snapshot.id) : snapshot
   const customerId = subscription.customer as string
   const subscriptionId = subscription.id
@@ -33,7 +66,10 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
   }
   const tier = await resolveSubscriptionTier(firstItem, config, stripe)
 
-  const state = toStripeProviderState(subscription, tier)
+  const { state, paymentSettled } = await applyRefundHold(
+    stripe,
+    toStripeProviderState(subscription, tier)
+  )
   console.log(
     `Resolved tier '${tier}' for price '${firstItem.price.id}' product '${state.productId}'`
   )
@@ -44,7 +80,7 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
   for (const user of matchingUsers) {
     const hasOtherPaid =
       !isProviderSubscriptionEntitled(state) &&
-      (await hasOtherPaidStripeSubscription(user.id, subscriptionId))
+      (await hasOtherPaidPlan(user, customerId, subscriptionId))
 
     const result = await upsertProviderSubscription(
       {
@@ -53,13 +89,16 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
         ...(hasOtherPaid ? { status: 'EXPIRED' as const } : {}),
         lastEventAt: eventAt
       },
-      { supersede: !hasOtherPaid }
+      { supersede: !hasOtherPaid, paymentSettled }
     )
     if (result.stale) {
       console.log(`Skipping stale Stripe subscription event for user ${user.id}`)
       continue
     }
     if (hasOtherPaid) {
+      if (user.subscriptionStatus !== 'CONTRIBUTOR') {
+        await releaseStripeSubscriptionId(user.id, subscriptionId)
+      }
       console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
@@ -87,6 +126,7 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
           userId: user.id,
           templateKey: 'SubscriptionStarted',
           eventKey: `SUBSCRIPTION_STARTED_${tier}`,
+          idempotencyKey: `stripe-subscription-started:${subscriptionId}`,
           audience: 'TRANSACTIONAL',
           subject: `Welcome to Coach Watts ${tier}!`,
           props: {
@@ -114,7 +154,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
   const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
 
   for (const user of users) {
-    const hasOtherPaid = await hasOtherPaidStripeSubscription(user.id, subscription.id)
+    const hasOtherPaid = await hasOtherPaidPlan(user, customerId, subscription.id)
 
     // The user's tier can come from an Apple or Google plan.
     const recorded = await prisma.providerSubscription.findUnique({
@@ -138,23 +178,21 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
       console.log(`Skipping stale Stripe deletion event for user ${user.id}`)
       continue
     }
+    if (user.subscriptionStatus === 'CONTRIBUTOR') continue
+
+    await releaseStripeSubscriptionId(user.id, subscription.id)
+
     if (hasOtherPaid) {
       console.log(`Keeping the other paid Stripe subscription of user ${user.id}`)
       continue
     }
-
-    if (user.subscriptionStatus === 'CONTRIBUTOR') continue
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { stripeSubscriptionId: null }
-    })
 
     try {
       await dispatchTask('send-email', {
         userId: user.id,
         templateKey: 'SubscriptionCanceled',
         eventKey: `SUBSCRIPTION_CANCELED_${user.id}`,
+        idempotencyKey: `stripe-subscription-canceled:${subscription.id}`,
         audience: 'TRANSACTIONAL',
         subject: 'Your Coach Watts subscription has been canceled',
         props: {
@@ -168,6 +206,21 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
   }
 
   console.log(`Subscription deleted for customer ${customerId}`)
+}
+
+/**
+ * A payment can bring a refunded subscription back without changing the subscription itself.
+ */
+async function recheckRefundedSubscriptions(userId: string) {
+  const refunded = await prisma.providerSubscription.findMany({
+    where: { userId, provider: 'STRIPE', rawStatus: STRIPE_REFUNDED_STATUS }
+  })
+  for (const row of refunded) {
+    // This read is newer than the stored state, also when the clocks differ a little.
+    const readAt = new Date(Math.max(stripeSyncTime().getTime(), row.lastEventAt?.getTime() ?? 0))
+    const subscription = await stripe.subscriptions.retrieve(row.externalId)
+    if (subscription.status !== 'canceled') await handleSubscriptionChange(subscription, readAt)
+  }
 }
 
 /**
@@ -287,6 +340,10 @@ export default defineEventHandler(async (event) => {
         await handleSubscriptionDeleted(stripeEvent.data.object as Stripe.Subscription, eventAt)
         break
 
+      case 'charge.refunded':
+        await applyChargeRefund(stripe, userId, stripeEvent.data.object as Stripe.Charge, config)
+        break
+
       case 'invoice.payment_failed': {
         const failedInvoice = stripeEvent.data.object as Stripe.Invoice
         console.log(`Payment failed for customer ${failedInvoice.customer}`)
@@ -303,6 +360,7 @@ export default defineEventHandler(async (event) => {
                 userId: user.id,
                 templateKey: 'PaymentFailed',
                 eventKey: `INVOICE_PAYMENT_FAILED_${failedInvoice.id}`,
+                idempotencyKey: `stripe-payment-failed:${failedInvoice.id}:${failedInvoice.attempt_count}`,
                 audience: 'TRANSACTIONAL',
                 subject: 'Action Required: Payment failed for your Coach Watts subscription',
                 props: {
@@ -322,6 +380,7 @@ export default defineEventHandler(async (event) => {
       case 'invoice.payment_succeeded': {
         const successInvoice = stripeEvent.data.object as Stripe.Invoice
         console.log(`Payment succeeded for customer ${successInvoice.customer}`)
+        await recheckRefundedSubscriptions(userId)
         if (successInvoice.billing_reason === 'subscription_cycle' && successInvoice.customer) {
           const user = await prisma.user.findUnique({
             where: { stripeCustomerId: successInvoice.customer as string }
@@ -335,6 +394,7 @@ export default defineEventHandler(async (event) => {
                 userId: user.id,
                 templateKey: 'PaymentSucceeded',
                 eventKey: `INVOICE_PAYMENT_SUCCEEDED_${successInvoice.id}`,
+                idempotencyKey: `stripe-payment-succeeded:${successInvoice.id}`,
                 audience: 'TRANSACTIONAL',
                 subject: 'Receipt for your Coach Watts subscription payment',
                 props: {

@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { subscribeWithingsWebhooks } from '../../../utils/withings-notifications'
 
 defineRouteMeta({
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -38,16 +41,11 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?withings_error=' + encodeURIComponent(error))
   }
 
-  // Verify state parameter for CSRF protection
-  const storedState = getCookie(event, 'withings_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  // Only the account that started this connection can finish it
+  if (!finishOAuthConnection(event, 'withings', session.user.id, state)) {
     console.error('Withings OAuth state mismatch')
-    deleteCookie(event, 'withings_oauth_state')
     return sendRedirect(event, '/settings?withings_error=invalid_state')
   }
-
-  // Clear the state cookie after validation
-  deleteCookie(event, 'withings_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?withings_error=no_code')

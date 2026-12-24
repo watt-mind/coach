@@ -1,4 +1,6 @@
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -21,6 +23,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const config = useRuntimeConfig()
 
@@ -42,18 +45,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Generate a random state parameter for CSRF protection
-  const state =
-    Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
-
-  // Store state in a secure cookie
-  setCookie(event, 'strava_oauth_state', state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 600, // 10 minutes
-    path: '/'
-  })
+  // The callback only connects the account that started here
+  const state = startOAuthConnection(event, 'strava', session.user.id)
 
   // Build Strava OAuth authorization URL
   const authUrl = new URL('https://www.strava.com/oauth/authorize')

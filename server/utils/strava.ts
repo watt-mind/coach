@@ -1,6 +1,10 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
-import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import {
+  IntegrationAuthError,
+  IntegrationProviderError,
+  isIntegrationAuthError
+} from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -86,6 +90,49 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
   })
 
   return updatedIntegration
+}
+
+/** Tells a rejected token apart from rejected app credentials, which leave the grant in place. */
+function isStravaTokenRejection(status: number, body: string): boolean {
+  if (status === 401) return !/"resource"\s*:\s*"Application"|invalid_client/i.test(body)
+  return status === 400 && /invalid_token|invalid_grant|(Access|Refresh)Token/i.test(body)
+}
+
+/**
+ * Asks Strava to revoke the authorization behind these tokens. Never throws; returns whether the
+ * authorization is gone, which is also true when Strava no longer accepts the token.
+ */
+export async function revokeStravaAuthorization(
+  integration: Pick<Integration, 'id' | 'accessToken' | 'refreshToken'>
+): Promise<boolean> {
+  const clientId = process.env.STRAVA_CLIENT_ID
+  const clientSecret = process.env.STRAVA_CLIENT_SECRET
+  const token = integration.refreshToken || integration.accessToken
+
+  if (!clientId || !clientSecret || !token) {
+    console.error('Strava revoke skipped, missing credentials for integration:', integration.id)
+    return false
+  }
+
+  try {
+    const response = await fetch('https://www.strava.com/oauth/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok || isStravaTokenRejection(response.status, await response.text())) return true
+    console.error(`Strava revoke failed (${response.status}) for integration:`, integration.id)
+  } catch (error) {
+    console.error(
+      `Strava revoke failed (${error instanceof Error ? error.name : 'unknown'}) for integration:`,
+      integration.id
+    )
+  }
+  return false
 }
 
 /**
@@ -302,6 +349,69 @@ export async function fetchStravaAthlete(
   }
 
   return await response.json()
+}
+
+const STRAVA_CHECK_TIMEOUT_MS = 15_000
+
+/** What Strava says about a resource: `unauthorized` means the athlete's access is gone. */
+export type StravaResourceState = 'found' | 'missing' | 'unauthorized'
+
+/** The access token another job stored, waiting briefly because it may still be saving it. */
+async function findTokenRefreshedElsewhere(integration: Integration): Promise<string | null> {
+  for (const waitMs of [0, 2000]) {
+    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs))
+    const current = await prisma.integration.findUnique({ where: { id: integration.id } })
+    if (current && current.refreshToken !== integration.refreshToken) return current.accessToken
+  }
+  return null
+}
+
+/**
+ * Ask Strava for a resource and report only its state.
+ *
+ * Throws when Strava gives no clear answer (timeout, rate limit, server error), so that
+ * callers retry instead of deciding without one.
+ */
+async function checkStravaResource(
+  integration: Integration,
+  path: string
+): Promise<StravaResourceState> {
+  let accessToken: string
+  try {
+    accessToken = (await ensureValidToken(integration)).accessToken
+  } catch (error) {
+    if (!isIntegrationAuthError(error)) throw error
+    // The refresh is also rejected when a concurrent job has just used the same refresh token.
+    const refreshed = await findTokenRefreshedElsewhere(integration)
+    if (!refreshed) return 'unauthorized'
+    accessToken = refreshed
+  }
+
+  const response = await fetch(`https://www.strava.com/api/v3${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(STRAVA_CHECK_TIMEOUT_MS)
+  })
+  await response.body?.cancel().catch(() => {})
+
+  if (response.ok) return 'found'
+  if (response.status === 401) return 'unauthorized'
+  if (response.status === 404) return 'missing'
+  throw new IntegrationProviderError({
+    provider: 'strava',
+    integrationId: integration.id,
+    statusCode: response.status,
+    message: `Strava could not confirm the event (Status ${response.status})`
+  })
+}
+
+/** Whether Strava still has an activity of this athlete. */
+export function checkStravaActivity(integration: Integration, activityId: number | string) {
+  return checkStravaResource(integration, `/activities/${encodeURIComponent(activityId)}`)
+}
+
+/** Whether Strava still accepts this athlete's authorization. */
+export function checkStravaAuthorization(integration: Integration) {
+  return checkStravaResource(integration, '/athlete')
 }
 
 /**

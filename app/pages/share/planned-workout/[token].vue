@@ -4,7 +4,7 @@
     <div v-if="pending" class="flex items-center justify-center py-12">
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading shared workout...</p>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('workout_loading') }}</p>
       </div>
     </div>
 
@@ -15,11 +15,13 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">
-          {{ error.message || 'This shared workout link is invalid or expired.' }}
+          {{ error.message || t('planned_invalid_link') }}
         </p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -32,9 +34,14 @@
         <div class="flex items-start justify-between mb-4">
           <div class="flex-1">
             <div class="flex items-center gap-3 mb-2">
-              <UAvatar v-if="user?.image" :src="user.image" :alt="user.name || 'User'" size="xs" />
+              <UAvatar
+                v-if="user?.image"
+                :src="user.image"
+                :alt="user.name || t('common_user')"
+                size="xs"
+              />
               <span class="text-sm text-gray-500 dark:text-gray-400">
-                {{ user?.name || 'Coach Wattz User' }} shared a planned workout
+                {{ t('planned_shared_by', { name: user?.name || t('common_default_user') }) }}
               </span>
             </div>
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
@@ -42,15 +49,15 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-calendar w-4 h-4" />
+                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                 {{ formatDate(workout.date) }}
               </div>
               <div v-if="workout.type" class="flex items-center gap-1">
-                <span class="i-heroicons-tag w-4 h-4" />
+                <UIcon name="i-heroicons-tag" class="w-4 h-4" />
                 {{ workout.type }}
               </div>
               <div class="flex items-center gap-1">
-                <span class="i-heroicons-clock w-4 h-4" />
+                <UIcon name="i-heroicons-clock" class="w-4 h-4" />
                 {{ formatDuration(workout.durationSec) }}
               </div>
             </div>
@@ -59,7 +66,7 @@
             <span
               class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
             >
-              Planned
+              {{ t('planned_badge') }}
             </span>
           </div>
         </div>
@@ -69,7 +76,9 @@
           <div
             class="rounded-lg p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800"
           >
-            <div class="text-xs text-blue-600 dark:text-blue-400 mb-1">Planned Duration</div>
+            <div class="text-xs text-blue-600 dark:text-blue-400 mb-1">
+              {{ t('planned_duration') }}
+            </div>
             <div class="text-xl font-bold text-blue-900 dark:text-blue-100">
               {{ formatDuration(workout.durationSec) }}
             </div>
@@ -78,7 +87,9 @@
             v-if="workout.tss"
             class="rounded-lg p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800"
           >
-            <div class="text-xs text-amber-600 dark:text-amber-400 mb-1">Training Stress</div>
+            <div class="text-xs text-amber-600 dark:text-amber-400 mb-1">
+              {{ t('planned_training_stress') }}
+            </div>
             <div class="text-xl font-bold text-amber-900 dark:text-amber-100">
               {{ Math.round(workout.tss) }}
             </div>
@@ -87,7 +98,9 @@
             v-if="workout.workIntensity"
             class="rounded-lg p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800"
           >
-            <div class="text-xs text-green-600 dark:text-green-400 mb-1">Intensity</div>
+            <div class="text-xs text-green-600 dark:text-green-400 mb-1">
+              {{ t('planned_intensity') }}
+            </div>
             <div class="text-xl font-bold text-green-900 dark:text-green-100">
               {{ Math.round((workout.workIntensity || 0) * 100) }}%
             </div>
@@ -108,8 +121,7 @@
           class="mt-4 p-4 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800"
         >
           <p class="text-sm text-amber-800 dark:text-amber-200">
-            This is a preview link. Detailed workout structure and coach instructions are not
-            included.
+            {{ t('planned_preview_note') }}
           </p>
         </div>
 
@@ -118,27 +130,33 @@
           v-if="workout.trainingWeek"
           class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700"
         >
-          <div class="text-xs text-gray-500 dark:text-gray-400 mb-2">Training Context</div>
+          <div class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            {{ t('planned_context') }}
+          </div>
           <div class="flex flex-wrap gap-2 text-sm">
             <UBadge
               v-if="workout.trainingWeek.block?.plan?.goal?.title"
               color="neutral"
               variant="soft"
             >
-              Goal: {{ workout.trainingWeek.block.plan.goal.title }}
+              {{ t('plan_goal', { goal: workout.trainingWeek.block.plan.goal.title }) }}
             </UBadge>
             <UBadge v-if="workout.trainingWeek.block?.name" color="neutral" variant="soft">
               {{ workout.trainingWeek.block.name }}
             </UBadge>
             <UBadge v-if="workout.trainingWeek.weekNumber" color="neutral" variant="soft">
-              Week {{ workout.trainingWeek.weekNumber }}
+              {{ t('plan_week_number', { number: workout.trainingWeek.weekNumber }) }}
             </UBadge>
             <UBadge
               v-if="workout.trainingWeek.focus || workout.trainingWeek.block?.primaryFocus"
               color="neutral"
               variant="soft"
             >
-              Focus: {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
+              {{
+                t('plan_focus', {
+                  focus: workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus
+                })
+              }}
             </UBadge>
           </div>
         </div>
@@ -157,7 +175,9 @@
             />
           </div>
           <div>
-            <h3 class="font-semibold text-lg text-blue-900 dark:text-blue-100">Coach's Advice</h3>
+            <h3 class="font-semibold text-lg text-blue-900 dark:text-blue-100">
+              {{ t('planned_coach_advice') }}
+            </h3>
             <p class="text-blue-800 dark:text-blue-200 mt-2 italic">
               "{{ workout.structuredWorkout.coachInstructions }}"
             </p>
@@ -171,7 +191,9 @@
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6"
       >
         <div class="flex justify-between items-center mb-4">
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Power Profile</h3>
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+            {{ t('planned_power_profile') }}
+          </h3>
         </div>
         <!-- Keep the workout context so the chart can use its persisted settings snapshot. -->
         <WorkoutChart :workout="workout" />
@@ -183,7 +205,7 @@
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6"
       >
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-          Timeline & Instructions
+          {{ t('planned_timeline') }}
         </h3>
         <WorkoutMessagesTimeline :workout="workout.structuredWorkout" />
       </div>
@@ -192,10 +214,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
 
-  const { formatDateUTC } = useFormat()
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     layout: 'share'
@@ -214,18 +238,21 @@
   // Meta tags for social sharing
   const pageTitle = computed(() =>
     workout.value
-      ? `${workout.value.title} - Shared Workout | Coach Wattz`
-      : 'Shared Workout | Coach Wattz'
+      ? `${t.value('planned_meta_title', { title: workout.value.title })} | Coach Watts`
+      : `${t.value('workout_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (workout.value) {
       const dateStr = formatDate(workout.value.date)
-      return `Check out this planned ${workout.value.type || ''} workout: ${workout.value.title} (${dateStr}).`.substring(
-        0,
-        160
-      )
+      return t
+        .value('planned_meta_description', {
+          type: workout.value.type || '',
+          title: workout.value.title,
+          date: dateStr
+        })
+        .substring(0, 160)
     }
-    return 'View shared workout details on Coach Wattz.'
+    return t.value('planned_meta_description_fallback')
   })
 
   useHead({
@@ -242,7 +269,13 @@
 
   function formatDate(d: string | Date) {
     if (!d) return ''
-    return formatDateUTC(d, 'EEEE, MMMM d, yyyy')
+    return formatLocalizedDate(d, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 
   function formatDuration(seconds: number) {

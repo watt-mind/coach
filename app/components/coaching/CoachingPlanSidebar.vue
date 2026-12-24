@@ -7,11 +7,12 @@
           <UInput
             v-model="searchQuery"
             icon="i-heroicons-magnifying-glass"
-            placeholder="Search templates..."
+            :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
           />
           <UButton
+            :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
             size="sm"
             color="neutral"
             variant="ghost"
@@ -53,28 +54,28 @@
               }
             "
           >
-            <span class="text-[10px] font-bold uppercase">{{ selectedTab }}</span>
+            <span class="text-xs font-semibold">{{ tabLabels[selectedTab] }}</span>
           </UButton>
         </div>
       </div>
 
       <div class="flex-1 overflow-y-auto px-1 pb-4 space-y-2 no-scrollbar">
         <div v-if="loading" class="space-y-2 px-2">
-          <USkeleton v-for="i in 5" :key="i" class="h-20 w-full rounded-2xl" />
+          <USkeleton v-for="i in 5" :key="i" class="h-20 w-full rounded-xl" />
         </div>
 
         <div
           v-else-if="filteredTemplates.length === 0"
-          class="rounded-2xl border border-dashed border-default/80 py-8 text-center text-sm text-muted mx-2"
+          class="rounded-xl border border-dashed border-default/80 py-8 text-center text-sm text-muted mx-2"
         >
-          No templates found.
+          {{ t('sidebar_no_templates') }}
         </div>
 
         <button
           v-for="plan in filteredTemplates"
           v-else
           :key="plan.id"
-          class="w-full text-left p-3 rounded-2xl border border-default/70 bg-default transition hover:border-primary/50 group"
+          class="w-full text-left p-3 rounded-xl border border-default/70 bg-default transition hover:border-primary/50 group"
           @click="
             () => {
               void selectPlan(plan.id)
@@ -82,8 +83,8 @@
           "
         >
           <div class="flex items-center justify-between gap-2">
-            <div class="font-bold text-highlighted group-hover:text-primary truncate">
-              {{ plan.name || 'Untitled Plan' }}
+            <div class="font-semibold text-highlighted group-hover:text-primary truncate">
+              {{ plan.name || t('sidebar_untitled_plan') }}
             </div>
             <UIcon
               v-if="plan.isFavorite"
@@ -91,22 +92,22 @@
               class="w-3.5 h-3.5 text-warning shrink-0"
             />
           </div>
-          <div v-if="plan.goal?.title" class="text-[10px] text-muted uppercase tracking-wider mt-1">
+          <div v-if="plan.goal?.title" class="text-xs text-muted mt-1">
             {{ plan.goal.title }}
           </div>
-          <div class="mt-2 flex items-center justify-between text-[10px] text-muted">
+          <div class="mt-2 flex items-center justify-between text-2xs text-muted">
             <div class="flex items-center gap-3">
               <span class="flex items-center gap-1">
                 <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
-                {{ plan._count?.blocks || 0 }} blocks
+                {{ t('sidebar_block_count', { count: plan._count?.blocks || 0 }) }}
               </span>
               <span v-if="plan.primarySport" class="flex items-center gap-1">
                 <UIcon name="i-heroicons-tag" class="w-3.5 h-3.5" />
                 {{ plan.primarySport }}
               </span>
             </div>
-            <UBadge v-if="plan.ownerScope" variant="subtle" size="xs" class="font-bold">
-              {{ plan.ownerScope === 'coach' ? 'COACH' : 'MY' }}
+            <UBadge v-if="plan.ownerScope" variant="subtle" size="xs" class="font-semibold">
+              {{ plan.ownerScope === 'coach' ? t('sidebar_badge_coach') : t('sidebar_badge_my') }}
             </UBadge>
           </div>
         </button>
@@ -128,7 +129,7 @@
             }
           "
         >
-          Back to templates
+          {{ t('sidebar_back') }}
         </UButton>
         <UButton
           size="xs"
@@ -136,7 +137,7 @@
           variant="ghost"
           icon="i-heroicons-arrow-top-right-on-square"
           class="rounded-xl"
-          title="Open in Library"
+          :title="t('sidebar_open_library')"
           @click="
             () => {
               void openInLibrary()
@@ -147,15 +148,15 @@
 
       <div v-if="loadingPlan" class="px-3 py-4 space-y-3">
         <USkeleton class="h-6 w-3/4 rounded" />
-        <USkeleton v-for="i in 3" :key="i" class="h-32 w-full rounded-2xl" />
+        <USkeleton v-for="i in 3" :key="i" class="h-32 w-full rounded-xl" />
       </div>
 
       <div v-else-if="detailedPlan" class="flex-1 overflow-y-auto px-1 pb-4 no-scrollbar">
         <div class="mb-4 px-2">
-          <h3 class="text-sm font-black text-highlighted uppercase tracking-widest">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ detailedPlan.name }}
           </h3>
-          <p v-if="detailedPlan.description" class="text-[11px] text-muted mt-1 leading-relaxed">
+          <p v-if="detailedPlan.description" class="text-2xs text-muted mt-1 leading-relaxed">
             {{ detailedPlan.description }}
           </p>
         </div>
@@ -164,7 +165,7 @@
           <div
             v-for="(block, bIdx) in detailedPlan.blocks as any[]"
             :key="block.id"
-            class="rounded-2xl border border-default/70 bg-muted/5 overflow-hidden"
+            class="rounded-xl border border-default/70 bg-muted/5 overflow-hidden"
           >
             <!-- Block Header -->
             <div
@@ -184,10 +185,8 @@
                   "
                   class="h-3.5 w-3.5 shrink-0 text-muted"
                 />
-                <span
-                  class="text-[11px] font-black uppercase tracking-wider text-highlighted truncate"
-                >
-                  Block {{ (bIdx as number) + 1 }}: {{ block.name }}
+                <span class="text-xs font-semibold text-highlighted truncate">
+                  {{ t('sidebar_block_title', { number: (bIdx as number) + 1, name: block.name }) }}
                 </span>
               </div>
               <UBadge size="xs" color="neutral" variant="soft" class="rounded-lg">{{
@@ -216,11 +215,13 @@
                       "
                       class="h-3 w-3 shrink-0 text-muted"
                     />
-                    <span class="text-[10px] font-bold text-highlighted">
-                      Week {{ week.weekNumber }}
+                    <span class="text-2xs font-semibold text-highlighted">
+                      {{ t('sidebar_week', { number: week.weekNumber }) }}
                     </span>
                   </div>
-                  <span class="text-[10px] text-muted italic">{{ week.focus || 'General' }}</span>
+                  <span class="text-2xs text-muted">{{
+                    week.focus || t('sidebar_focus_general')
+                  }}</span>
                 </div>
 
                 <!-- Workouts in Week -->
@@ -238,7 +239,7 @@
                     <div class="flex items-center justify-between gap-2">
                       <div class="min-w-0 flex-1">
                         <div
-                          class="truncate text-[11px] font-bold text-highlighted group-hover:text-primary"
+                          class="truncate text-2xs font-semibold text-highlighted group-hover:text-primary"
                         >
                           {{ workout.title }}
                         </div>
@@ -247,8 +248,11 @@
                             :name="getWorkoutIcon(workout.type)"
                             class="h-3 w-3 text-primary/70"
                           />
-                          <span class="text-[9px] text-muted uppercase tracking-tight">
-                            Day {{ ((workout.dayIndex as number) || 0) + 1 }} •
+                          <span class="text-xs text-muted">
+                            {{
+                              t('sidebar_day', { number: ((workout.dayIndex as number) || 0) + 1 })
+                            }}
+                            •
                             {{ Math.round((workout.durationSec || 0) / 60) }}m
                           </span>
                         </div>
@@ -259,6 +263,7 @@
                         :content="{ align: 'end' }"
                       >
                         <UButton
+                          :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                           size="xs"
                           color="primary"
                           variant="ghost"
@@ -269,11 +274,8 @@
                       </UDropdownMenu>
                     </div>
                   </div>
-                  <div
-                    v-if="!week.workouts?.length"
-                    class="text-[10px] text-muted italic py-1 text-center"
-                  >
-                    No workouts scheduled
+                  <div v-if="!week.workouts?.length" class="text-2xs text-muted py-1 text-center">
+                    {{ t('sidebar_no_workouts') }}
                   </div>
                 </div>
               </div>
@@ -287,8 +289,8 @@
     <LibraryScopeModal
       v-model:open="showScopeModal"
       mode="plan"
-      title="Training Plans"
-      description="Choose library source and folder scope."
+      :title="t('sidebar_scope_title')"
+      :description="t('sidebar_scope_desc')"
       :source="libraryScope"
       :source-options="librarySourceOptions"
       :is-coaching-mode="isCoachingMode"
@@ -304,6 +306,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
@@ -324,6 +327,15 @@
     'update:libraryScope': [value: 'athlete' | 'coach' | 'all']
     refresh: []
   }>()
+
+  const { t } = useTranslate('coaching')
+
+  const tabLabels = computed(() => ({
+    all: t.value('sidebar_tab_all'),
+    favorites: t.value('sidebar_tab_favorites'),
+    team: t.value('nav_team'),
+    public: t.value('sidebar_tab_public')
+  }))
 
   const searchQuery = ref('')
   const selectedPlanId = ref<string | null>(null)

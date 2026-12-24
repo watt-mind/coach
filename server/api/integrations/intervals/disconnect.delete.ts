@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -9,6 +10,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   // Find the user
   const user = await prisma.user.findUnique({
@@ -30,25 +32,19 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // Delete the account (fix for reconnection issue)
-  await prisma.account.deleteMany({
-    where: {
-      userId: user.id,
-      provider: 'intervals'
-    }
+  // Also remove the sign-in link, unless it is the only way this user can sign in:
+  // a new Intervals.icu sign-in no longer links to an existing user by email alone.
+  const otherSignInMethods = await prisma.account.count({
+    where: { userId: user.id, provider: { not: 'intervals' } }
   })
-
-  // Also remove the linked account if it exists (for OAuth login/linking)
-  // But be careful not to delete the user's primary login if they have one?
-  // The Account table stores the OAuth link.
-  // If we disconnect the "App", we should remove the Integration record.
-  // The Account record is for "Sign In". Removing it might prevent them from signing in again?
-  // Usually "Disconnect" in settings implies removing the data sync connection (Integration).
-  // If they signed in with it, they might still want to sign in?
-  // But if they disconnect, they probably want to revoke access.
-
-  // Let's just delete the Integration record for now, which stops the sync.
-  // The Account record allows them to "Log in with Intervals" which is fine.
+  if (otherSignInMethods > 0) {
+    await prisma.account.deleteMany({
+      where: {
+        userId: user.id,
+        provider: 'intervals'
+      }
+    })
+  }
 
   return {
     success: true

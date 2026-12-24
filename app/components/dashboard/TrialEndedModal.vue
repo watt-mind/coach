@@ -8,25 +8,22 @@
   >
     <template #body>
       <div class="space-y-4">
-        <p class="text-sm text-gray-600 dark:text-gray-300">
+        <p class="text-sm text-toned">
           {{ t('trial_ended_body') }}
         </p>
 
-        <div
-          v-if="summary?.usage?.length"
-          class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/40 p-4"
-        >
-          <p class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2">
+        <div v-if="summary?.usage?.length" class="rounded-lg border border-default bg-muted/40 p-4">
+          <p class="text-xs font-medium text-muted mb-2">
             {{ t('trial_ended_usage_header') }}
           </p>
-          <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+          <ul class="space-y-1 text-sm text-default">
             <li v-for="item in displayUsage" :key="item.label">
               {{ item.label }} — {{ item.count }}
             </li>
           </ul>
         </div>
 
-        <ul class="text-sm text-gray-600 dark:text-gray-300 space-y-2 list-disc pl-5">
+        <ul class="text-sm text-toned space-y-2 list-disc pl-5">
           <li>{{ t('trial_ended_change_checkins') }}</li>
           <li>{{ t('trial_ended_change_analysis') }}</li>
           <li>{{ t('trial_ended_change_chat') }}</li>

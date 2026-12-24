@@ -7,9 +7,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
-          Intensity Distribution
-        </h2>
+        <h2 class="text-lg font-semibold text-highlighted">Intensity Distribution</h2>
         <div class="flex gap-2">
           <USelectMenu
             v-model="scope"
@@ -30,6 +28,7 @@
             variant="outline"
           />
           <UButton
+            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
             variant="ghost"

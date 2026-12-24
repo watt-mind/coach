@@ -352,6 +352,20 @@ export function buildStructureAiCallOptions(params: {
   }
 }
 
+/** Tells a corrective retry what the rejected draft added up to and what is accepted. */
+export function buildDurationRetryFeedback(params: {
+  plannedDurationSec: number
+  actualDurationSec: number
+  minCoverage: number
+  maxCoverage: number
+}): string {
+  const planned = Math.round(params.plannedDurationSec)
+  // The epsilon absorbs float noise such as 1800 * 1.1 = 1980.0000000000002.
+  const min = Math.ceil(params.plannedDurationSec * params.minCoverage - 1e-6)
+  const max = Math.floor(params.plannedDurationSec * params.maxCoverage + 1e-6)
+  return `DURATION: planned ${planned}s, previous draft measured ${Math.round(params.actualDurationSec)}s, accepted ${min}s to ${max}s.`
+}
+
 export function buildCorrectiveStructureRetryPrompt(params: {
   workout: { title?: string | null; type?: string | null; durationSec?: number | null }
   reason: string

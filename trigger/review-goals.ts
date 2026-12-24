@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -304,7 +305,8 @@ export const reviewGoalsTask = task({
               eventDate: true,
               priority: true,
               createdAt: true,
-              aiContext: true
+              aiContext: true,
+              events: multiDayGoalEvents(userId)
             }
           }),
           workoutRepository.getForUser(userId, {
@@ -422,7 +424,7 @@ export const reviewGoalsTask = task({
 
           return `
 Goal ID: ${g.id}
-Title: ${g.title}
+Title: ${g.title}${describeMultiDayGoalEvents(g, '\n')}
 Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}
@@ -523,17 +525,15 @@ Be honest and constructive. The athlete wants real coaching advice, not cheerlea
       logger.log(`Generating goal review with Gemini (${aiSettings.aiModelPreference})`)
 
       // Generate structured review
-      const reviewJson = await generateStructuredAnalysis(
-        prompt,
-        goalReviewSchema,
-        aiSettings.aiModelPreference,
-        {
-          userId,
-          operation: 'goal_review',
-          entityType: 'GoalReview',
-          entityId: userId
-        }
-      )
+      const reviewJson = await generateStructuredAnalysis<{
+        goal_reviews?: unknown[]
+        goal_conflicts?: unknown[]
+      }>(prompt, goalReviewSchema, aiSettings.aiModelPreference, {
+        userId,
+        operation: 'goal_review',
+        entityType: 'GoalReview',
+        entityId: userId
+      })
 
       logger.log('Goal review generated successfully', {
         goalsReviewed: reviewJson.goal_reviews?.length || 0,

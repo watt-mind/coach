@@ -19,6 +19,46 @@ import { getActivePromotionalGrant } from './partner-campaigns'
 
 export { pickStripeSubscriptionId, providerSubscriptionExternalId }
 
+/** `rawStatus` of a Stripe row whose current payment was refunded in full. */
+export const STRIPE_REFUNDED_STATUS = 'STRIPE_PAYMENT_REFUNDED'
+
+/** `rawStatus` of a Stripe row that is kept without data, see `old-stripe-plan.ts`. */
+export const OLD_STRIPE_ACCOUNT_STATUS = 'OLD_STRIPE_ACCOUNT_KEPT'
+
+export function isKeptOldStripeRow(
+  row: Pick<ProviderSubscription, 'provider' | 'status' | 'rawStatus'>
+) {
+  return (
+    row.provider === 'STRIPE' &&
+    row.status === 'ACTIVE' &&
+    row.rawStatus === OLD_STRIPE_ACCOUNT_STATUS
+  )
+}
+
+/**
+ * Whether a plan stored without its source is one from an app store. A store plan that has ended
+ * says nothing about another plan of its tier, unless the end date shows they are the same.
+ */
+export function isStorePlan(
+  rows: Pick<ProviderSubscription, 'provider' | 'tier' | 'status' | 'entitlementEnd'>[],
+  tier: ProviderSubscription['tier'],
+  end: Date | null
+) {
+  return rows.some(
+    (row) =>
+      row.provider !== 'STRIPE' &&
+      row.tier === tier &&
+      (!['EXPIRED', 'REVOKED'].includes(row.status) ||
+        (end !== null && row.entitlementEnd?.getTime() === end.getTime()))
+  )
+}
+
+export function findKeptOldStripeRow(userId: string) {
+  return prisma.providerSubscription.findFirst({
+    where: { userId, provider: 'STRIPE', status: 'ACTIVE', rawStatus: OLD_STRIPE_ACCOUNT_STATUS }
+  })
+}
+
 export const PRODUCT_MAPPING_DOC = 'docs/06-plans/subscription-operations.md'
 
 function csv(value: unknown): string[] {
@@ -102,46 +142,117 @@ export function canonicalSubscriptionFields(
   }
 }
 
-export async function recomputeCanonicalSubscription(userId: string) {
-  const [user, subscriptions] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionStatus: true } }),
-    prisma.providerSubscription.findMany({ where: { userId } })
-  ])
+/**
+ * Run provider row changes and the recompute of one user at a time. The lock does not block
+ * inserts of rows that reference the user, so audit entries can be written from elsewhere.
+ * No network calls inside.
+ */
+export function withUserLock<T>(userId: string, run: (tx: Prisma.TransactionClient) => Promise<T>) {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+      return run(tx)
+    },
+    { maxWait: 5_000, timeout: 10_000 }
+  )
+}
+
+/** Requires the user lock. */
+export async function writeCanonicalSubscription(tx: Prisma.TransactionClient, userId: string) {
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { subscriptionStatus: true }
+  })
+  const subscriptions = await tx.providerSubscription.findMany({ where: { userId } })
   const projection = projectProviderSubscriptions(subscriptions)
   if (user.subscriptionStatus !== 'CONTRIBUTOR') {
-    await prisma.user.update({
+    await tx.user.update({
       where: { id: userId },
       data: canonicalSubscriptionFields(projection)
-    })
-  }
-  if (projection.hasCollision) {
-    await auditLogRepository.log({
-      userId,
-      action: 'SUBSCRIPTION_PROVIDER_COLLISION',
-      resourceType: 'SUBSCRIPTION',
-      metadata: { providers: projection.valid.map((item) => item.provider), tier: projection.tier }
     })
   }
   return projection
 }
 
-async function resolveStripeExternalId(userId: string, externalId: string): Promise<string> {
+/**
+ * After the Stripe subscription `endedId` ended: keep the user's id when it names another one that
+ * is not known to be over, otherwise point it at one that still pays, or clear it.
+ */
+export async function releaseStripeSubscriptionId(userId: string, endedId: string) {
+  await withUserLock(userId, async (tx) => {
+    const { stripeSubscriptionId: currentId } = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { stripeSubscriptionId: true }
+    })
+    const others = await tx.providerSubscription.findMany({
+      where: { userId, provider: 'STRIPE', externalId: { not: endedId, startsWith: 'sub_' } },
+      orderBy: { createdAt: 'desc' }
+    })
+    if (currentId && currentId !== endedId) {
+      const current = others.find((row) => row.externalId === currentId)
+      const isOver =
+        current &&
+        ['EXPIRED', 'REVOKED'].includes(current.status) &&
+        // Refunded, but still renewing in Stripe.
+        current.rawStatus !== STRIPE_REFUNDED_STATUS
+      if (!isOver) return
+    }
+    const paid = others.find((row) => isProviderSubscriptionEntitled(row))
+    await tx.user.update({
+      where: { id: userId },
+      data: { stripeSubscriptionId: paid?.externalId ?? null }
+    })
+  })
+}
+
+async function logProviderCollision(
+  userId: string,
+  projection: ReturnType<typeof projectProviderSubscriptions>
+) {
+  if (!projection.hasCollision) return
+  await auditLogRepository.log({
+    userId,
+    action: 'SUBSCRIPTION_PROVIDER_COLLISION',
+    resourceType: 'SUBSCRIPTION',
+    metadata: { providers: projection.valid.map((item) => item.provider), tier: projection.tier }
+  })
+}
+
+export async function recomputeCanonicalSubscription(userId: string) {
+  const projection = await withUserLock(userId, (tx) => writeCanonicalSubscription(tx, userId))
+  await logProviderCollision(userId, projection)
+  return projection
+}
+
+async function resolveStripeExternalId(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  externalId: string
+): Promise<string> {
   const preferred = pickStripeSubscriptionId(externalId)
   if (preferred) return preferred
-  const user = await prisma.user.findUnique({
+  const user = await tx.user.findUnique({
     where: { id: userId },
     select: { stripeSubscriptionId: true }
   })
   return pickStripeSubscriptionId(user?.stripeSubscriptionId) ?? externalId
 }
 
-/** Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row. */
-export async function expireSupersededStripeProviderRows(userId: string, keepExternalId: string) {
-  const result = await prisma.providerSubscription.updateMany({
+/**
+ * Collapse RevenueCat composite STRIPE rows onto the canonical Stripe subscription id row.
+ * Other `sub_` rows are real subscriptions, which only their own Stripe state may close.
+ */
+export async function expireSupersededStripeProviderRows(
+  userId: string,
+  keepExternalId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const result = await client.providerSubscription.updateMany({
     where: {
       userId,
       provider: 'STRIPE',
       externalId: { not: keepExternalId },
+      NOT: { externalId: { startsWith: 'sub_' } },
       status: { notIn: ['EXPIRED', 'REVOKED'] }
     },
     data: {
@@ -170,36 +281,77 @@ type ProviderSubscriptionInput = {
   metadata?: Prisma.InputJsonValue
 }
 
-/** `supersede: false` leaves the user's other Stripe rows alone. */
+/**
+ * `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. A refunded Stripe
+ * row stays revoked unless `paymentSettled` says that Stripe shows a payment for it again.
+ */
 export async function upsertProviderSubscription(
   input: ProviderSubscriptionInput,
-  { supersede = true } = {}
+  { supersede = true, paymentSettled = false } = {}
 ): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
-  const externalId =
-    input.provider === 'STRIPE'
-      ? await resolveStripeExternalId(input.userId, input.externalId)
-      : input.externalId
-  const payload = { ...input, externalId }
-  const existing = await prisma.providerSubscription.findUnique({
-    where: { provider_externalId: { provider: payload.provider, externalId } }
-  })
-  if (existing?.lastEventAt && payload.lastEventAt && existing.lastEventAt > payload.lastEventAt) {
-    // A late event for an ended subscription must not displace the one that replaced it.
-    if (payload.provider === 'STRIPE' && supersede && isProviderSubscriptionEntitled(existing)) {
-      await expireSupersededStripeProviderRows(payload.userId, externalId)
+  const { projection, ...result } = await withUserLock(input.userId, async (tx) => {
+    const externalId =
+      input.provider === 'STRIPE'
+        ? await resolveStripeExternalId(tx, input.userId, input.externalId)
+        : input.externalId
+    const existing = await tx.providerSubscription.findUnique({
+      where: { provider_externalId: { provider: input.provider, externalId } }
+    })
+    const isRefundHeld =
+      input.provider === 'STRIPE' &&
+      existing?.rawStatus === STRIPE_REFUNDED_STATUS &&
+      !paymentSettled
+    const payload: ProviderSubscriptionInput = {
+      ...input,
+      externalId,
+      ...(isRefundHeld ? { status: 'REVOKED', rawStatus: STRIPE_REFUNDED_STATUS } : {})
     }
-    return { subscription: existing, stale: true }
-  }
-  const subscription = await prisma.providerSubscription.upsert({
-    where: { provider_externalId: { provider: payload.provider, externalId } },
-    create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
-    update: payload
+    if (
+      existing?.lastEventAt &&
+      payload.lastEventAt &&
+      existing.lastEventAt > payload.lastEventAt
+    ) {
+      return { subscription: existing, stale: true, projection: null }
+    }
+    const subscription = await tx.providerSubscription.upsert({
+      where: { provider_externalId: { provider: payload.provider, externalId } },
+      create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
+      update: payload
+    })
+    if (payload.provider === 'STRIPE' && supersede) {
+      await expireSupersededStripeProviderRows(payload.userId, externalId, tx)
+    }
+    if (payload.provider === 'STRIPE' && isProviderSubscriptionEntitled(subscription)) {
+      // Another plan is paid now, so the one kept from the old Stripe account is over.
+      await tx.providerSubscription.updateMany({
+        where: {
+          userId: payload.userId,
+          provider: 'STRIPE',
+          externalId: { not: externalId },
+          rawStatus: OLD_STRIPE_ACCOUNT_STATUS
+        },
+        data: { status: 'EXPIRED', rawStatus: 'REPLACED_OLD_STRIPE_ACCOUNT', autoRenew: false }
+      })
+    }
+    const projection = await writeCanonicalSubscription(tx, payload.userId)
+    return { subscription, stale: false, projection }
   })
-  if (payload.provider === 'STRIPE' && supersede) {
-    await expireSupersededStripeProviderRows(payload.userId, externalId)
-  }
-  await recomputeCanonicalSubscription(payload.userId)
-  return { subscription, stale: false }
+  if (projection) await logProviderCollision(input.userId, projection)
+  return result
+}
+
+/** Tier of a store or Stripe plan already recorded for this user, to end it without its mapping. */
+export async function findRecordedTier(
+  userId: string,
+  provider: SubscriptionProvider,
+  externalId: string | null
+): Promise<SubscriptionTier | null> {
+  if (!externalId) return null
+  const row = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider, externalId } },
+    select: { userId: true, tier: true }
+  })
+  return row?.userId === userId ? row.tier : null
 }
 
 /**
@@ -279,7 +431,9 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
-      providerSubscriptions: { select: { tier: true, entitlementEnd: true } }
+      providerSubscriptions: {
+        select: { provider: true, tier: true, status: true, entitlementEnd: true }
+      }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -312,6 +466,25 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         }
       ],
       skipDuplicates: true
+    })
+  }
+  const end = user.subscriptionPeriodEnd
+  const isFromStore = isStorePlan(user.providerSubscriptions, user.subscriptionTier, end)
+  if (user.subscriptionStatus === 'ACTIVE' && !isFromStore && end && end < new Date()) {
+    // An active user has access whatever the stored end date. A row copied from that plan must
+    // say the same, or the next recompute ends a plan that Stripe never reported as over.
+    await prisma.providerSubscription.updateMany({
+      where: {
+        userId,
+        provider: 'STRIPE',
+        externalId: user.stripeSubscriptionId,
+        productId: { startsWith: 'legacy:' },
+        status: 'ACTIVE',
+        lastEventAt: null,
+        tier: user.subscriptionTier,
+        entitlementEnd: end
+      },
+      data: { entitlementEnd: null }
     })
   }
 

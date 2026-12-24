@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   alignPlannedToActualIntervals,
+  buildDetectedIntervalCandidate,
   buildIntervalGroupSummaries,
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2,
@@ -1940,7 +1941,7 @@ describe('rep-scoped durability and stability signals', () => {
       laps.push({
         type: 'WORK',
         start_index: start,
-        end_index: cursor - 1,
+        end_index: cursor,
         moving_time: block.seconds,
         average_watts: block.watts,
         average_cadence: block.cadence,
@@ -2062,7 +2063,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 95,
               intensity: 1.25,
               start_index: 0,
-              end_index: 59
+              end_index: 60
             },
             {
               type: 'REST',
@@ -2071,7 +2072,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 78,
               intensity: 0.43,
               start_index: 60,
-              end_index: 359
+              end_index: 360
             },
             {
               type: 'WORK',
@@ -2080,7 +2081,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 90,
               intensity: 0.93,
               start_index: 360,
-              end_index: 659
+              end_index: 660
             },
             {
               type: 'REST',
@@ -2089,7 +2090,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 78,
               intensity: 0.43,
               start_index: 660,
-              end_index: 959
+              end_index: 960
             },
             {
               type: 'WORK',
@@ -2098,7 +2099,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 86,
               intensity: 0.73,
               start_index: 960,
-              end_index: 1859
+              end_index: 1860
             },
             {
               type: 'WORK',
@@ -2107,7 +2108,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 70,
               intensity: 0.4,
               start_index: 1860,
-              end_index: 2159
+              end_index: 2160
             }
           ]
         },
@@ -2211,7 +2212,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 95,
               intensity: 1.25,
               start_index: 0,
-              end_index: 59
+              end_index: 60
             },
             {
               type: 'REST',
@@ -2220,7 +2221,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 78,
               intensity: 0.43,
               start_index: 60,
-              end_index: 359
+              end_index: 360
             },
             {
               type: 'WORK',
@@ -2229,7 +2230,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 90,
               intensity: 0.93,
               start_index: 360,
-              end_index: 659
+              end_index: 660
             },
             {
               type: 'REST',
@@ -2238,7 +2239,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 78,
               intensity: 0.43,
               start_index: 660,
-              end_index: 959
+              end_index: 960
             },
             {
               type: 'WORK',
@@ -2247,7 +2248,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 86,
               intensity: 0.73,
               start_index: 960,
-              end_index: 1859
+              end_index: 1860
             },
             {
               type: 'WORK',
@@ -2256,7 +2257,7 @@ describe('rep-scoped durability and stability signals', () => {
               average_cadence: 70,
               intensity: 0.4,
               start_index: 1860,
-              end_index: 2159
+              end_index: 2160
             }
           ]
         },
@@ -3807,5 +3808,196 @@ describe('adherence metric demotion (CW-397)', () => {
       expect(facts.guardrails.analysisMode).not.toBe('pace')
       expect(deriveMetricUsabilitySignals(facts, type)?.paceMayLead).toBe(true)
     }
+  })
+})
+
+describe('power interval edges (CW-587)', () => {
+  type Block = [type: string, seconds: number, watts: number]
+  const FTP = 270
+  const PLAN: Block[] = [
+    ['Warmup', 600, 130],
+    ['Active', 180, 353],
+    ['Rest', 180, 120],
+    ['Active', 180, 353],
+    ['Rest', 180, 120],
+    ['Active', 180, 353],
+    ['Cooldown', 600, 110]
+  ]
+  const refs = {
+    ftp: FTP,
+    lthr: 0,
+    maxHr: 0,
+    thresholdPace: 0,
+    hrZones: [],
+    powerZones: [],
+    paceZones: []
+  }
+  const structuredWorkout = {
+    steps: PLAN.map(([type, durationSeconds, watts]) => ({
+      type,
+      name: type,
+      durationSeconds,
+      power: { value: watts / FTP }
+    }))
+  }
+
+  const detect = (blocks: Block[], planned: boolean) => {
+    const watts = blocks.flatMap(([, seconds, power]) =>
+      // Deterministic +-10% noise
+      Array.from({ length: seconds }, (_, i) => Math.round(power * (1 + (((i * 7) % 11) - 5) / 50)))
+    )
+    const time = watts.map((_, index) => index)
+    return buildDetectedIntervalCandidate(
+      { type: 'VirtualRide', ftp: FTP, streams: { time, watts } },
+      planned ? { structuredWorkout } : undefined,
+      refs
+    ).intervals
+  }
+  const trueRanges = (blocks: Block[]) => {
+    let start = 0
+    return blocks.map(([, seconds]) => {
+      start += seconds
+      return [start - seconds, start - 1]
+    })
+  }
+
+  const RIDES: Array<[string, Block[]]> = [
+    ['ridden as planned', PLAN],
+    ['with 2 more minutes of warmup', [['Warmup', 720, 130], ...PLAN.slice(1)]],
+    ['with 5 more minutes of cooldown', [...PLAN.slice(0, 6), ['Cooldown', 900, 110]]],
+    ['with most of the cooldown left out', [...PLAN.slice(0, 6), ['Cooldown', 120, 110]]]
+  ]
+
+  // Tolerance: 2 samples
+  for (const [name, blocks] of RIDES) {
+    it.each([false, true])(`finds the steps of a 3x3 min session ${name} (plan: %s)`, (planned) => {
+      const intervals = detect(blocks, planned)
+      const expected = trueRanges(blocks)
+
+      expect(intervals).toHaveLength(expected.length)
+      intervals.forEach((interval, index) => {
+        expect(Math.abs(interval.start_index - expected[index]![0]!)).toBeLessThanOrEqual(2)
+        expect(Math.abs(interval.end_index - expected[index]![1]!)).toBeLessThanOrEqual(2)
+      })
+      const reps = intervals.filter((interval) => interval.type === 'WORK')
+      expect(reps).toHaveLength(3)
+      // The recovery used to be averaged in: 328 W for these 353 W reps
+      reps.forEach((rep) => expect(Math.abs(rep.avg_power! - 353)).toBeLessThan(5))
+    })
+  }
+
+  // Noise that lasts several samples used to pull good edges to the wrong place
+  it.each<[name: string, repeats: number, set: Block[]]>([
+    [
+      'over-unders',
+      8,
+      [
+        ['Active', 60, 250],
+        ['Active', 60, 290]
+      ]
+    ],
+    [
+      '3x3 min',
+      3,
+      [
+        ['Active', 180, 353],
+        ['Rest', 180, 120]
+      ]
+    ],
+    [
+      '30/30 s',
+      12,
+      [
+        ['Active', 30, 340],
+        ['Rest', 30, 130]
+      ]
+    ],
+    [
+      'long steady steps',
+      1,
+      [
+        ['Active', 1200, 210],
+        ['Active', 1200, 235]
+      ]
+    ]
+  ])('keeps the edges of %s ridden as planned on a noisy ride', (_name, repeats, set) => {
+    const main = Array.from({ length: repeats }, () => set).flat()
+    // The change from a last rest to the cooldown is too small to find
+    if (main.at(-1)![0] === 'Rest') main.pop()
+    const blocks: Block[] = [['Warmup', 600, 130], ...main, ['Cooldown', 600, 110]]
+    let off = 0
+    let total = 0
+    for (let seed = 1; seed <= 30; seed++) {
+      let state = seed * 7919
+      const random = () => (state = (state * 48271) % 2147483647) / 2147483647
+      const gaussian = () => Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random())
+      let noise = gaussian()
+      const watts = blocks.flatMap(([, seconds, power]) =>
+        Array.from({ length: seconds }, () => {
+          noise = 0.8 * noise + 0.6 * gaussian()
+          return Math.max(0, Math.round(power * (1 + 0.2 * noise)))
+        })
+      )
+      const steps = blocks.map(([type, durationSeconds, power]) => ({
+        type,
+        durationSeconds,
+        power: { value: power / FTP }
+      }))
+      const { intervals } = buildDetectedIntervalCandidate(
+        { type: 'Ride', ftp: FTP, streams: { time: watts.map((_, index) => index), watts } },
+        { structuredWorkout: { steps } },
+        refs
+      )
+      trueRanges(blocks)
+        .slice(1)
+        .forEach(([start], index) => {
+          total++
+          if (Math.abs((intervals[index + 1]?.start_index ?? -99) - start!) > 2) off++
+        })
+    }
+    expect(off / total).toBeLessThan(0.03)
+  })
+
+  it('leaves out planned steps that a stopped ride never reached', () => {
+    const intervals = detect(PLAN.slice(0, 4), true)
+
+    expect(intervals.map((interval) => interval.type)).toEqual([
+      'WARMUP',
+      'WORK',
+      'RECOVERY',
+      'WORK'
+    ])
+  })
+
+  it('still stretches the plan when every step was longer', () => {
+    const longer = PLAN.map(([type, seconds, watts]): Block => [type, seconds * 1.2, watts])
+    const intervals = detect(longer, true)
+
+    expect(intervals.map((interval) => [interval.start_index, interval.end_index])).toEqual(
+      trueRanges(longer)
+    )
+  })
+
+  it('reads the exclusive end index of Intervals.icu laps', () => {
+    const lap = (type: string, start: number, end: number, watts: number) => ({
+      type,
+      start_index: start,
+      end_index: end,
+      moving_time: end - start,
+      average_watts: watts
+    })
+    const actual = getActualIntervalsForAnalysis(
+      {
+        type: 'Ride',
+        rawJson: { icu_intervals: [lap('WORK', 0, 60, 300), lap('RECOVERY', 60, 120, 100)] }
+      },
+      null,
+      refs
+    )
+
+    expect(actual.map((interval) => [interval.startIndex, interval.endIndex])).toEqual([
+      [0, 59],
+      [60, 119]
+    ])
   })
 })

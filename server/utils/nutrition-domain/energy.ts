@@ -93,15 +93,16 @@ export function estimateWorkoutCalories(
   const intensity = Number(workout.intensity) > 0 ? Number(workout.intensity) : 0.65
   const model = getEnergyModel(workout.type)
 
-  if (model === 'CYCLING') {
+  // Without an FTP there is no power to estimate from, so a ride is costed from METs too.
+  if (model === 'CYCLING' && profile.ftp > 0) {
     // Mechanical work in kJ. At roughly 25% gross efficiency and 4.184 kJ per kcal the two
     // conversions very nearly cancel, so kJ is used directly as kcal - the convention the rest of
     // the app already assumes for cycling.
-    const avgPower = (profile.ftp || 250) * intensity
+    const avgPower = profile.ftp * intensity
     return Math.round(avgPower * durationHours * 3.6)
   }
 
-  const met = MET_MODELS[model]
+  const met = MET_MODELS[model === 'CYCLING' ? 'DEFAULT' : model]
   const weight = profile.weight > 0 ? profile.weight : 75
   return Math.round((met.base + met.slope * intensity) * weight * durationHours)
 }

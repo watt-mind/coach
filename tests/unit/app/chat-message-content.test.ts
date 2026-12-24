@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import ChatMessageContent from '../../../app/components/chat/ChatMessageContent.vue'
+
+vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 
 describe('ChatMessageContent', () => {
   it('skips whitespace-only text parts instead of showing the unknown-part fallback', () => {

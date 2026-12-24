@@ -1,3 +1,4 @@
+import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { TeamRole } from '@prisma/client'
@@ -33,6 +34,26 @@ function sanitizeTeamMemberEmail(
     }
   }
 }
+
+/**
+ * Adds a user as an ATHLETE, or reactivates an inactive membership as ATHLETE.
+ * An active member keeps their current role.
+ */
+async function joinAsAthlete(teamId: string, userId: string) {
+  await (prisma as any).teamMember.updateMany({
+    where: { teamId, userId, status: { not: 'ACTIVE' } },
+    data: { status: 'ACTIVE', role: 'ATHLETE' }
+  })
+
+  return await (prisma as any).teamMember.upsert({
+    where: { teamId_userId: { teamId, userId } },
+    update: {},
+    create: { teamId, userId, role: 'ATHLETE' }
+  })
+}
+
+// Lowest to highest
+const TEAM_ROLES_BY_RANK: TeamRole[] = ['ATHLETE', 'COACH', 'ADMIN', 'OWNER']
 
 export const teamRepository = {
   // --- Team Management ---
@@ -121,6 +142,7 @@ export const teamRepository = {
 
     return {
       ...team,
+      groups: await this.withCurrentGroupMembers(team.groups),
       members: team.members.map((member: any) =>
         sanitizeTeamMemberEmail(member, options.viewerId!, options.isStaff ?? false)
       )
@@ -135,8 +157,12 @@ export const teamRepository = {
   },
 
   async deleteTeam(teamId: string) {
-    return await (prisma as any).team.delete({
-      where: { id: teamId }
+    return await prisma.$transaction(async (tx) => {
+      // Holds off groups being added to the team until it is gone.
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR UPDATE`
+      // The relation would only unset teamId, leaving each group private to its creator.
+      await (tx as any).athleteGroup.deleteMany({ where: { teamId } })
+      return await (tx as any).team.delete({ where: { id: teamId } })
     })
   },
 
@@ -170,8 +196,61 @@ export const teamRepository = {
   },
 
   async removeTeamMember(teamId: string, userId: string) {
-    return await (prisma as any).teamMember.delete({
-      where: { teamId_userId: { teamId, userId } }
+    const [, member] = await prisma.$transaction([
+      prisma.athleteGroupMember.deleteMany({ where: { athleteId: userId, group: { teamId } } }),
+      prisma.teamMember.delete({ where: { teamId_userId: { teamId, userId } } })
+    ])
+    return member
+  },
+
+  /**
+   * Which of these athletes may still be shown in a group of the team: its members, and athletes
+   * coached by its staff. A group row can outlive both.
+   */
+  async filterTeamGroupAthletes(teamId: string, athleteIds: string[]) {
+    if (athleteIds.length === 0) return []
+    const [members, relationships] = await Promise.all([
+      prisma.teamMember.findMany({
+        where: { teamId, userId: { in: athleteIds }, status: 'ACTIVE' },
+        select: { userId: true }
+      }),
+      prisma.coachingRelationship.findMany({
+        where: {
+          athleteId: { in: athleteIds },
+          status: 'ACTIVE',
+          coach: {
+            teamMemberships: {
+              some: { teamId, status: 'ACTIVE', role: { in: ['OWNER', 'ADMIN', 'COACH'] } }
+            }
+          }
+        },
+        select: { athleteId: true }
+      })
+    ])
+    const allowed = new Set([
+      ...members.map((member) => member.userId),
+      ...relationships.map((relationship) => relationship.athleteId)
+    ])
+    return athleteIds.filter((id) => allowed.has(id))
+  },
+
+  /** Member lists and counts of groups, without athletes who left their team. */
+  async withCurrentGroupMembers(groups: any[]) {
+    const allowedByTeam = new Map<string, Set<string>>()
+    for (const teamId of new Set(groups.map((group) => group.teamId).filter(Boolean))) {
+      const athleteIds = groups
+        .filter((group) => group.teamId === teamId)
+        .flatMap((group) => group.members.map((member: any) => member.athleteId))
+      allowedByTeam.set(
+        teamId,
+        new Set(await this.filterTeamGroupAthletes(teamId, [...new Set<string>(athleteIds)]))
+      )
+    }
+    return groups.map((group) => {
+      const allowed = allowedByTeam.get(group.teamId)
+      if (!allowed) return group
+      const members = group.members.filter((member: any) => allowed.has(member.athleteId))
+      return { ...group, members, _count: { ...group._count, members: members.length } }
     })
   },
 
@@ -188,11 +267,7 @@ export const teamRepository = {
     if (!isCoaching) throw new Error('You must be coaching this athlete to add them directly')
 
     // 3. Add to team
-    return await (prisma as any).teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: athleteId } },
-      update: { status: 'ACTIVE', role: 'ATHLETE' },
-      create: { teamId, userId: athleteId, role: 'ATHLETE' }
-    })
+    return await joinAsAthlete(teamId, athleteId)
   },
 
   /**
@@ -208,11 +283,7 @@ export const teamRepository = {
     const relationship = await coachingRepository.connectAthleteWithCode(coachId, code)
 
     // 3. Add to team
-    return await (prisma as any).teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: relationship.athleteId } },
-      update: { status: 'ACTIVE', role: 'ATHLETE' },
-      create: { teamId, userId: relationship.athleteId, role: 'ATHLETE' }
-    })
+    return await joinAsAthlete(teamId, relationship.athleteId)
   },
 
   async checkTeamAccess(teamId: string, userId: string, roles?: TeamRole[]) {
@@ -262,7 +333,7 @@ export const teamRepository = {
             },
             events: {
               where: {
-                date: { gte: new Date() },
+                ...notEndedEventWhere(startOfUtcToday()),
                 priority: 'A'
               },
               orderBy: { date: 'asc' },
@@ -277,11 +348,11 @@ export const teamRepository = {
 
     return await Promise.all(
       memberships.map(async (m: any) => {
-        const shouldMask = options.maskSensitiveData && m.user.teamVisibility === 'COACHES_ONLY'
+        // The raw user relation contains private metrics; return only membership metadata.
+        const { user, ...membership } = m
+        const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
 
         if (shouldMask) {
-          // The raw user relation contains private metrics; retain only membership metadata.
-          const { user, ...membership } = m
           return {
             ...membership,
             canViewDetails: false,
@@ -296,17 +367,17 @@ export const teamRepository = {
         }
 
         const hasDirectCoaching = viewingCoachId
-          ? await coachingRepository.checkRelationship(viewingCoachId, m.user.id)
+          ? await coachingRepository.checkRelationship(viewingCoachId, user.id)
           : false
 
         if (hasDirectCoaching && viewingCoachId) {
           const athlete = await coachingRepository.getEnrichedAthleteForCoach(
             viewingCoachId,
-            m.user.id
+            user.id
           )
 
           return {
-            ...m,
+            ...membership,
             canViewDetails: true,
             athlete: athlete
               ? {
@@ -314,10 +385,10 @@ export const teamRepository = {
                   canViewDetails: true
                 }
               : {
-                  id: m.user.id,
-                  name: m.user.name,
-                  email: m.user.email,
-                  image: m.user.image,
+                  id: user.id,
+                  name: user.name,
+                  email: user.email,
+                  image: user.image,
                   canViewDetails: true,
                   stats: {
                     adherence7d: null,
@@ -329,13 +400,13 @@ export const teamRepository = {
         }
 
         return {
-          ...m,
+          ...membership,
           canViewDetails: false,
           athlete: {
-            id: m.user.id,
-            name: m.user.name,
-            email: m.user.email,
-            image: m.user.image,
+            id: user.id,
+            name: user.name,
+            ...(options.maskSensitiveData ? {} : { email: user.email }),
+            image: user.image,
             canViewDetails: false,
             stats: {
               adherence7d: null,
@@ -352,7 +423,8 @@ export const teamRepository = {
 
   async createTeamInvite(
     teamId: string,
-    data: { email?: string; role: TeamRole; groupId?: string }
+    data: { email?: string; role: TeamRole; groupId?: string },
+    invitedById: string
   ) {
     if (data.groupId) {
       if (data.role !== 'ATHLETE') {
@@ -377,6 +449,7 @@ export const teamRepository = {
             email: data.email?.toLowerCase(),
             role: data.role,
             groupId: data.groupId,
+            invitedById,
             code: generateInviteCode(),
             expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
             status: 'PENDING'
@@ -447,9 +520,23 @@ export const teamRepository = {
         throw new Error('Invalid or expired invite code')
       }
 
+      // An invite may raise an active member's role but never lowers it. The condition is part
+      // of the write, so a concurrent role change can't be overwritten with a lower role.
+      await (tx as any).teamMember.updateMany({
+        where: {
+          teamId: invite.teamId,
+          userId,
+          OR: [
+            { status: { not: 'ACTIVE' } },
+            { role: { in: TEAM_ROLES_BY_RANK.slice(0, TEAM_ROLES_BY_RANK.indexOf(invite.role)) } }
+          ]
+        },
+        data: { role: invite.role, status: 'ACTIVE' }
+      })
+
       const membership = await (tx as any).teamMember.upsert({
         where: { teamId_userId: { teamId: invite.teamId, userId } },
-        update: { role: invite.role, status: 'ACTIVE' },
+        update: {},
         create: { teamId: invite.teamId, userId, role: invite.role }
       })
 
@@ -483,7 +570,7 @@ export const teamRepository = {
   },
 
   async getGroupsForCoach(coachId: string, teamId?: string) {
-    return await (prisma as any).athleteGroup.findMany({
+    const groups = await (prisma as any).athleteGroup.findMany({
       where: {
         coachId,
         ...(teamId ? { teamId } : {})
@@ -493,10 +580,11 @@ export const teamRepository = {
         _count: { select: { members: true } }
       }
     })
+    return await this.withCurrentGroupMembers(groups)
   },
 
   async getTeamGroups(teamId: string) {
-    return await (prisma as any).athleteGroup.findMany({
+    const groups = await (prisma as any).athleteGroup.findMany({
       where: { teamId },
       include: {
         coach: { select: { id: true, name: true } },
@@ -504,6 +592,7 @@ export const teamRepository = {
         _count: { select: { members: true } }
       }
     })
+    return await this.withCurrentGroupMembers(groups)
   },
 
   async getGroupDetails(groupId: string) {

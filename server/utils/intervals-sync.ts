@@ -108,7 +108,8 @@ export async function syncPlannedWorkoutToIntervals(
 
           result = await createIntervalsPlannedWorkout(integration, workoutData)
           if (workoutData.id && result?.id) {
-            await prisma.plannedWorkout.update({
+            // A workout deleted meanwhile is handled below.
+            await prisma.plannedWorkout.updateMany({
               where: { id: workoutData.id },
               data: {
                 externalId: String(result.id),
@@ -134,12 +135,27 @@ export async function syncPlannedWorkoutToIntervals(
     }
 
     if ((operation === 'CREATE' || operation === 'UPDATE') && workoutData.id && result?.id) {
-      await plannedWorkoutPublishRepository.upsert(workoutData.id, 'intervals', {
-        externalId: String(result.id),
-        status: 'SYNCED',
-        error: null,
-        lastSyncedAt: new Date()
-      })
+      try {
+        await plannedWorkoutPublishRepository.upsert(workoutData.id, 'intervals', {
+          externalId: String(result.id),
+          status: 'SYNCED',
+          error: null,
+          lastSyncedAt: new Date()
+        })
+      } catch (error: any) {
+        // P2003: the workout was deleted meanwhile. A retry would publish it once more.
+        if (error?.code !== 'P2003') throw error
+        await syncPlannedWorkoutToIntervals(
+          'DELETE',
+          { id: workoutData.id, externalId: String(result.id) },
+          userId
+        )
+        return {
+          success: true,
+          synced: false,
+          message: 'The workout was deleted. Removed it from Intervals.icu.'
+        }
+      }
     }
 
     return {
@@ -194,6 +210,11 @@ type PlannedWorkoutForAutoUpload = {
 export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
   workout: PlannedWorkoutForAutoUpload
 ): Promise<{ attempted: boolean; synced: boolean; error?: string }> {
+  // A rest day has nothing to publish
+  if (workout.type === 'Rest') {
+    return { attempted: false, synced: false }
+  }
+
   const integration = await prisma.integration.findFirst({
     where: {
       userId: workout.userId,
@@ -226,25 +247,36 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
       title: workout.title,
       description: workout.description || '',
       type: workout.type || 'Ride',
-      durationSec: workout.durationSec || 3600,
+      // Only a missing duration gets the default: an explicit zero stays zero
+      durationSec: workout.durationSec ?? 3600,
       tss: workout.tss ?? undefined,
       managedBy: workout.managedBy || undefined
     },
     workout.userId
   )
 
-  await prisma.plannedWorkout.update({
-    where: { id: workout.id },
-    data: {
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
-      syncError: syncResult.error || null,
-      ...(syncResult.synced &&
-        syncResult.result?.id && {
-          externalId: String(syncResult.result.id)
-        })
+  try {
+    await prisma.plannedWorkout.update({
+      where: { id: workout.id },
+      data: {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? new Date() : undefined,
+        syncError: syncResult.error || null,
+        ...(syncResult.synced &&
+          syncResult.result?.id && {
+            externalId: String(syncResult.result.id)
+          })
+      }
+    })
+  } catch (error: any) {
+    if (error?.code !== 'P2025') throw error
+    // The workout was replaced while it was being published: take the event back.
+    if (syncResult.synced && syncResult.result?.id) {
+      await removeReplacedPlannedWorkoutsFromIntervals(workout.userId, [
+        { id: workout.id, externalId: String(syncResult.result.id) }
+      ])
     }
-  })
+  }
 
   return {
     attempted: true,
@@ -394,6 +426,33 @@ export async function queueSyncOperation(data: {
   }
 }
 
+/** Stores the ID of an event the queue has just created, or takes the event back. */
+async function saveQueuedWorkoutEventId(integration: any, workoutId: string, externalId: string) {
+  try {
+    await prisma.plannedWorkout.update({
+      where: { id: workoutId },
+      data: { externalId, syncError: null }
+    })
+  } catch (error) {
+    // Nothing local points at the new event, and the retry creates another one if needed.
+    try {
+      await deleteIntervalsPlannedWorkout(integration, externalId)
+    } catch (cleanupError) {
+      console.error(`Failed to take back Intervals.icu event ${externalId}:`, cleanupError)
+      if (!isIntervalsMissingEventError(cleanupError)) {
+        await queueSyncOperation({
+          userId: integration.userId,
+          entityType: 'planned_workout',
+          entityId: workoutId,
+          operation: 'DELETE',
+          payload: { id: workoutId, externalId }
+        }).catch(() => {}) // Logged there; the first error is the one to report.
+      }
+    }
+    throw error
+  }
+}
+
 /**
  * Process a single sync queue item
  */
@@ -407,17 +466,19 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
   try {
     const queuedStructureRevision =
       typeof queueItem.structureRevision === 'number' ? queueItem.structureRevision : null
-    // Never replay an old structured-workout payload after a newer local edit.
-    if (
-      queueItem.entityType === 'planned_workout' &&
-      queueItem.operation !== 'DELETE' &&
-      queuedStructureRevision !== null
-    ) {
+    let currentDate: Date | undefined
+    if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
       const current = await prisma.plannedWorkout.findUnique({
         where: { id: queueItem.entityId },
-        select: { structureRevision: true }
+        select: { structureRevision: true, date: true }
       })
-      if (!current || current.structureRevision !== queuedStructureRevision) {
+      currentDate = current?.date
+      // Never publish a deleted workout, or replay an old structured-workout payload after a
+      // newer local edit.
+      if (
+        !current ||
+        (queuedStructureRevision !== null && current.structureRevision !== queuedStructureRevision)
+      ) {
         const superseded = await prisma.syncQueue.updateMany({
           where: claimWhere,
           data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
@@ -448,21 +509,17 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
     }
 
     // Attempt sync
-    const payload = hydrateQueuedSyncPayload(queueItem.payload)
+    let payload = hydrateQueuedSyncPayload(queueItem.payload)
 
     if (queueItem.entityType === 'planned_workout') {
+      // The workout may have been moved since the operation was queued.
+      if (currentDate) payload.date = currentDate
       switch (queueItem.operation) {
         case 'CREATE': {
           const created = await createIntervalsPlannedWorkout(integration, payload)
           if (created?.id) {
             payload.externalId = String(created.id)
-            await prisma.plannedWorkout.update({
-              where: { id: queueItem.entityId },
-              data: {
-                externalId: String(created.id),
-                syncError: null
-              }
-            })
+            await saveQueuedWorkoutEventId(integration, queueItem.entityId, payload.externalId)
           }
           break
         }
@@ -478,13 +535,7 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
               const recreated = await createIntervalsPlannedWorkout(integration, payload)
               if (recreated?.id) {
                 payload.externalId = String(recreated.id)
-                await prisma.plannedWorkout.update({
-                  where: { id: queueItem.entityId },
-                  data: {
-                    externalId: String(recreated.id),
-                    syncError: null
-                  }
-                })
+                await saveQueuedWorkoutEventId(integration, queueItem.entityId, payload.externalId)
               }
             }
           }
@@ -500,10 +551,40 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
           break
       }
     } else if (queueItem.entityType === 'racing_event') {
+      if (queueItem.operation !== 'DELETE') {
+        // The event may have been edited or deleted since the operation was queued.
+        payload = await prisma.event.findUnique({ where: { id: queueItem.entityId } })
+        if (!payload) {
+          const superseded = await prisma.syncQueue.updateMany({
+            where: claimWhere,
+            data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+          })
+          return superseded.count > 0
+        }
+      }
       switch (queueItem.operation) {
-        case 'CREATE':
-          await createIntervalsEvent(integration, payload)
+        case 'CREATE': {
+          const created = await createIntervalsEvent(integration, payload)
+          const externalId = String(created?.id ?? '')
+          if (!isIntervalsEventId(externalId)) {
+            throw new Error('Intervals.icu returned no event ID')
+          }
+          try {
+            await prisma.event.update({
+              where: { id: queueItem.entityId },
+              data: { externalId, source: 'intervals' }
+            })
+          } catch (error) {
+            // Nothing local points at the new event, and the retry creates another one.
+            try {
+              await deleteIntervalsEvent(integration, externalId)
+            } catch (cleanupError) {
+              console.error(`Failed to take back Intervals.icu event ${externalId}:`, cleanupError)
+            }
+            throw error
+          }
           break
+        }
         case 'UPDATE':
           if (isIntervalsEventId(payload.externalId)) {
             await updateIntervalsEvent(integration, payload.externalId, payload)

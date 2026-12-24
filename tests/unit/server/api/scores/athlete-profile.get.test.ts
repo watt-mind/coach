@@ -33,7 +33,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     report: {
-      findMany: vi.fn()
+      findMany: vi.fn(),
+      findFirst: vi.fn()
     }
   }
 }))
@@ -45,15 +46,12 @@ vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamsToWorkouts: vi.fn(async (workouts) =>
-    workouts.map((workout: any) => ({
-      ...workout,
-      streams: {
-        time: [0, 1180],
-        distance: [0, 5000]
-      }
-    }))
-  )
+  workoutStreamRepository: {
+    findSeriesByWorkoutIds: vi.fn(
+      async (ids: string[]) =>
+        new Map(ids.map((id) => [id, { time: [0, 1180], watts: null, distance: [0, 5000] }]))
+    )
+  }
 }))
 
 const getHandler = async () => {
@@ -170,5 +168,22 @@ describe('GET /api/scores/athlete-profile', () => {
       data: { personalBestsBackfilledAt: expect.any(Date) }
     })
     expect(result.personalBests).toEqual(refreshedPersonalBests)
+  })
+
+  it.each([
+    ['FAILED', true],
+    ['COMPLETED', false]
+  ])('after a %s latest profile run reports lastUpdateFailed %s', async (status, failed) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: new Date(),
+      personalBests: []
+    } as any)
+    vi.mocked(prisma.report.findFirst).mockResolvedValue({ status } as any)
+
+    const handler = await getHandler()
+    const result = await handler({} as any)
+
+    expect(result.scores.lastUpdateFailed).toBe(failed)
   })
 })

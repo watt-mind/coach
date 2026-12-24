@@ -22,13 +22,20 @@ defineRouteMeta({
           }
         }
       },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:read'])
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Invite codes are not available while acting as an athlete'
+    })
+  }
   const invite = await coachingRepository.getActiveInvite(user.id)
 
   return invite || { status: 'NONE' }

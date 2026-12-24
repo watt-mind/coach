@@ -4,9 +4,11 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="w-5 h-5 text-gray-900 dark:text-white" />
+            <UIcon name="i-heroicons-cpu-chip" class="w-5 h-5 text-highlighted" />
             <div class="flex items-center gap-1.5">
-              <h3 class="font-semibold text-sm">{{ t('trigger_monitor_header') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('trigger_monitor_header') }}
+              </h3>
               <UTooltip
                 :text="
                   isConnected ? t('trigger_monitor_connected') : t('trigger_monitor_disconnected')
@@ -26,6 +28,7 @@
           </div>
           <div class="flex items-center gap-1">
             <UButton
+              :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -38,6 +41,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -53,15 +57,15 @@
       </template>
 
       <div class="max-h-96 overflow-y-auto flex flex-col">
-        <div v-if="displayedRuns.length === 0" class="p-4 text-center text-gray-500 text-sm">
+        <div v-if="displayedRuns.length === 0" class="p-4 text-center text-muted text-sm">
           {{ t('trigger_monitor_empty') }}
         </div>
 
-        <div v-else class="divide-y divide-gray-100 dark:divide-gray-800">
+        <div v-else class="divide-y divide-default">
           <div
             v-for="run in displayedRuns"
             :key="run.id"
-            class="p-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors group relative"
+            class="p-3 hover:bg-muted/50 transition-colors group relative"
           >
             <div class="flex items-start justify-between mb-1">
               <div class="flex items-center gap-2 min-w-0">
@@ -80,7 +84,7 @@
                   name="i-heroicons-x-circle"
                   class="w-4 h-4 text-red-500 shrink-0"
                 />
-                <UIcon v-else name="i-heroicons-clock" class="w-4 h-4 text-gray-400 shrink-0" />
+                <UIcon v-else name="i-heroicons-clock" class="w-4 h-4 text-dimmed shrink-0" />
                 <span class="font-medium text-sm truncate" :title="run.taskIdentifier">
                   {{ formatTaskName(run.taskIdentifier) }}
                 </span>
@@ -107,6 +111,7 @@
               >
                 <UTooltip :text="t('trigger_monitor_stop_task')">
                   <UButton
+                    :aria-label="t('trigger_monitor_stop_task')"
                     color="error"
                     variant="soft"
                     size="xs"
@@ -122,7 +127,7 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-between text-xs text-gray-500 mt-1">
+            <div class="flex items-center justify-between text-xs text-muted mt-1">
               <span class="font-mono">{{ run.id.slice(-8) }}</span>
               <div class="flex items-center gap-2">
                 <span>{{ formatDuration(run) }}</span>
@@ -140,10 +145,7 @@
           </div>
         </div>
 
-        <div
-          v-if="hasMoreHistory"
-          class="p-2 text-center border-t border-gray-100 dark:border-gray-800"
-        >
+        <div v-if="hasMoreHistory" class="p-2 text-center border-t border-default">
           <UButton
             variant="ghost"
             size="xs"

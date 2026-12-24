@@ -16,7 +16,7 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { shouldHideAssistantBubble } from '~/utils/chat-message-state'
+  import { areMessageListsEquivalent, shouldHideAssistantBubble } from '~/utils/chat-message-state'
   import {
     CHAT_OUTGOING_QUEUE_STORAGE_KEY,
     clearChatOutgoingQueue,
@@ -35,12 +35,11 @@
   })
 
   useHead({
-    title: 'AI Chat Coach',
+    title: computed(() => t.value('page_meta_title')),
     meta: [
       {
         name: 'description',
-        content:
-          'Chat with your AI endurance coach to analyze your training, ask questions, and get personalized advice.'
+        content: computed(() => t.value('page_meta_description'))
       }
     ]
   })
@@ -157,11 +156,11 @@
 
   const { refresh: refreshRuns } = useUserRuns()
   const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
-  const { formatRelativeTime } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
 
   async function handleChatQuotaExceeded() {
     const quota = await getOperationQuota('chat')
-    const resetLabel = quota?.resetsAt ? formatRelativeTime(quota.resetsAt) : 'soon'
+    const resetLabel = quota?.resetsAt ? formatRelative(quota.resetsAt) : t.value('quota_soon')
 
     if (pendingComposerDraft.value) {
       input.value = pendingComposerDraft.value
@@ -176,7 +175,7 @@
         id: `quota-notice-${roomId}`,
         roomId,
         role: 'assistant',
-        content: `Free chat limit reached. Resets ${resetLabel}.`,
+        content: t.value('quota_notice', { time: resetLabel }),
         metadata: { systemNotice: 'quota_exceeded' },
         createdAt: new Date()
       })
@@ -184,11 +183,10 @@
 
     await showQuotaPaywall({
       operation: 'chat',
-      title: 'Unlock More Coach Messages',
-      featureTitle: 'AI Coach Chat',
+      title: t.value('quota_paywall_title'),
+      featureTitle: t.value('quota_paywall_feature'),
       reason: 'quota_exceeded',
-      quota,
-      quotaResetLabel: quota?.resetsAt ? `Resets ${resetLabel}` : undefined
+      quota
     })
   }
   const userStore = useUserStore()
@@ -555,9 +553,8 @@
       failed: (error) => {
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
         toast.add({
-          title: 'Message failed to send',
-          description:
-            error?.message || 'Could not send the queued message. It will retry when ready.',
+          title: t.value('toast_send_failed'),
+          description: error?.message || t.value('toast_send_queued_failed'),
           color: 'error'
         })
       },
@@ -615,31 +612,6 @@
       }
     ]
   })
-  const areMessageListsEquivalent = (left: any[], right: any[]) => {
-    if (left.length !== right.length) return false
-
-    for (let index = 0; index < left.length; index += 1) {
-      const leftMessage = left[index]
-      const rightMessage = right[index]
-
-      if (
-        leftMessage?.id !== rightMessage?.id ||
-        leftMessage?.role !== rightMessage?.role ||
-        leftMessage?.content !== rightMessage?.content ||
-        String(leftMessage?.createdAt || '') !== String(rightMessage?.createdAt || '')
-      ) {
-        return false
-      }
-
-      if (
-        JSON.stringify(leftMessage?.metadata || {}) !== JSON.stringify(rightMessage?.metadata || {})
-      ) {
-        return false
-      }
-    }
-
-    return true
-  }
   const transformStoredMessage = (msg: any) => {
     let parts: any[] = msg.parts || [{ type: 'text', text: msg.content }]
 
@@ -967,8 +939,8 @@
           if (outgoingMessage.roomId === currentRoomId.value) awaitingTurnStart.value = false
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
           toast.add({
-            title: 'Message failed to send',
-            description: error?.message || 'Could not send the message. It will retry when ready.',
+            title: t.value('toast_send_failed'),
+            description: error?.message || t.value('toast_send_failed_desc'),
             color: 'error'
           })
         }
@@ -1021,8 +993,8 @@
         (message) => message.id !== approvalToolMsg.id
       ) as any
       toast.add({
-        title: 'Tool approval failed',
-        description: error?.message || 'Could not submit your approval. Please try again.',
+        title: t.value('toast_approval_failed'),
+        description: error?.message || t.value('toast_approval_failed_desc'),
         color: 'error'
       })
       throw error
@@ -1067,8 +1039,8 @@
     const content = editingContent.value.trim()
     if (!content) {
       toast.add({
-        title: 'Message required',
-        description: 'Edited message cannot be empty.',
+        title: t.value('toast_message_required'),
+        description: t.value('toast_message_empty'),
         color: 'error'
       })
       return
@@ -1095,14 +1067,14 @@
       }
 
       toast.add({
-        title: 'Message updated',
-        description: 'Your message has been updated and regenerated.',
+        title: t.value('toast_message_updated'),
+        description: t.value('toast_message_updated_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Edit failed',
-        description: error?.data?.message || 'Could not update this message.',
+        title: t.value('toast_edit_failed'),
+        description: error?.data?.message || t.value('toast_edit_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1234,8 +1206,8 @@
         }
         if (data.type === 'chat_memory_event' && data.roomId === currentRoomId.value) {
           toast.add({
-            title: 'Memory updated',
-            description: data.notice || 'Chat memory changed.',
+            title: t.value('toast_memory_updated'),
+            description: data.notice || t.value('toast_memory_changed'),
             color: 'success'
           })
           if (isMemoryPanelOpen.value) {
@@ -1253,9 +1225,8 @@
             if (!slowTurnNoticeIds.has(data.turnId)) {
               slowTurnNoticeIds.add(data.turnId)
               toast.add({
-                title: 'Response delayed',
-                description:
-                  'This turn is taking longer than usual. You can keep waiting or retry if it fails.',
+                title: t.value('toast_response_delayed'),
+                description: t.value('toast_response_delayed_desc'),
                 color: 'warning'
               })
             }
@@ -1402,8 +1373,7 @@
       }
     } catch (err: any) {
       console.error('Failed to load rooms:', err)
-      roomsLoadError.value =
-        err?.data?.message || err?.message || 'Failed to load chat rooms. Please try again.'
+      roomsLoadError.value = err?.data?.message || err?.message || t.value('error_load_rooms')
     } finally {
       loadingRooms.value = false
     }
@@ -1457,8 +1427,7 @@
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value =
-        err?.data?.message || err?.message || 'Failed to load messages. Please try again.'
+      messagesLoadError.value = err?.data?.message || err?.message || t.value('error_load_messages')
     } finally {
       loadMessagesInFlight[roomId] = false
       if (!silent) {
@@ -1489,8 +1458,8 @@
         await selectRoom(roomFromQuery)
       } else {
         useToast().add({
-          title: 'Chat not found',
-          description: 'The requested chat could not be found.',
+          title: t.value('toast_chat_not_found'),
+          description: t.value('toast_chat_not_found_desc'),
           color: 'error'
         })
         await createNewChat()
@@ -1617,14 +1586,14 @@
       }
 
       useToast().add({
-        title: 'Chat room deleted',
+        title: t.value('toast_room_deleted'),
         color: 'success'
       })
     } catch (err: any) {
       console.error('Failed to delete room:', err)
       useToast().add({
-        title: 'Error',
-        description: 'Failed to delete chat room',
+        title: t.value('common_error_title'),
+        description: t.value('toast_room_delete_failed'),
         color: 'error'
       })
     }
@@ -1641,14 +1610,14 @@
       await loadRooms(false)
 
       useToast().add({
-        title: 'Chat room renamed',
+        title: t.value('toast_room_renamed'),
         color: 'success'
       })
     } catch (err: any) {
       console.error('Failed to rename room:', err)
       useToast().add({
-        title: 'Error',
-        description: 'Failed to rename chat room',
+        title: t.value('common_error_title'),
+        description: t.value('toast_room_rename_failed'),
         color: 'error'
       })
     }
@@ -1670,17 +1639,17 @@
   const chatOverflowItems = computed(() => [
     [
       {
-        label: 'Tasks',
+        label: t.value('menu_tasks'),
         icon: 'i-heroicons-cpu-chip',
         onSelect: () => toggleTriggerMonitor()
       },
       {
-        label: 'Notifications',
+        label: t.value('menu_notifications'),
         icon: 'i-heroicons-bell',
         to: '/notifications'
       },
       {
-        label: 'Memory',
+        label: t.value('memory_label'),
         icon: 'i-heroicons-bookmark',
         disabled: !currentRoomId.value,
         onSelect: () => {
@@ -1727,18 +1696,18 @@
     aiMemoryEnabled: false
   })
 
-  const memoryCategories = [
-    { label: 'Preference', value: 'PREFERENCE' },
-    { label: 'Goal', value: 'GOAL' },
-    { label: 'Constraint', value: 'CONSTRAINT' },
-    { label: 'Profile', value: 'PROFILE' },
-    { label: 'Communication', value: 'COMMUNICATION' },
-    { label: 'Temporary', value: 'TEMPORARY' }
-  ]
-  const memoryScopeItems = [
-    { label: 'Across chats', value: 'GLOBAL' },
-    { label: 'This chat', value: 'ROOM' }
-  ]
+  const memoryCategories = computed(() => [
+    { label: t.value('memory_category_preference'), value: 'PREFERENCE' },
+    { label: t.value('memory_category_goal'), value: 'GOAL' },
+    { label: t.value('memory_category_constraint'), value: 'CONSTRAINT' },
+    { label: t.value('memory_category_profile'), value: 'PROFILE' },
+    { label: t.value('memory_category_communication'), value: 'COMMUNICATION' },
+    { label: t.value('memory_category_temporary'), value: 'TEMPORARY' }
+  ])
+  const memoryScopeItems = computed(() => [
+    { label: t.value('memory_across_chats'), value: 'GLOBAL' },
+    { label: t.value('memory_this_chat'), value: 'ROOM' }
+  ])
 
   const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
     'CHAT_ROOM',
@@ -1818,37 +1787,37 @@
   const formatMemoryCategory = (category?: string | null) => {
     switch (category) {
       case 'PREFERENCE':
-        return 'Preference'
+        return t.value('memory_category_preference')
       case 'GOAL':
-        return 'Goal'
+        return t.value('memory_category_goal')
       case 'CONSTRAINT':
-        return 'Constraint'
+        return t.value('memory_category_constraint')
       case 'PROFILE':
-        return 'Profile'
+        return t.value('memory_category_profile')
       case 'COMMUNICATION':
-        return 'Communication'
+        return t.value('memory_category_communication')
       case 'TEMPORARY':
-        return 'Temporary'
+        return t.value('memory_category_temporary')
       default:
-        return category || 'Memory'
+        return category || t.value('memory_label')
     }
   }
 
   const formatMemorySource = (source?: string | null) => {
     switch (source) {
       case 'MANUAL_UI':
-        return 'Added manually'
+        return t.value('memory_source_manual')
       case 'USER_EXPLICIT':
-        return 'Saved from chat'
+        return t.value('memory_source_chat')
       case 'AUTO':
-        return 'Auto-saved'
+        return t.value('memory_source_auto')
       default:
-        return source || 'Unknown source'
+        return source || t.value('memory_source_unknown')
     }
   }
 
   const formatMemoryScope = (scope?: string | null) => {
-    return scope === 'ROOM' ? 'This chat' : 'Across chats'
+    return scope === 'ROOM' ? t.value('memory_this_chat') : t.value('memory_across_chats')
   }
 
   const memoryRequest = createLatestRequest(() => currentRoomId.value)
@@ -1883,8 +1852,8 @@
       if (!isCurrent()) return
       console.error('[Chat] Failed to load memory state:', error)
       toast.add({
-        title: 'Memory unavailable',
-        description: 'Could not load memory right now.',
+        title: t.value('memory_unavailable'),
+        description: t.value('memory_unavailable_desc'),
         color: 'error'
       })
     } finally {
@@ -1909,14 +1878,14 @@
       })
       aiMemorySettings.value.aiMemoryEnabled = value
       toast.add({
-        title: value ? 'Memory enabled' : 'Memory disabled',
+        title: value ? t.value('memory_enabled') : t.value('memory_disabled'),
         color: 'success'
       })
     } catch (error: any) {
       aiMemorySettings.value.aiMemoryEnabled = !value
       toast.add({
-        title: 'Memory setting failed',
-        description: error?.data?.message || 'Could not update memory settings.',
+        title: t.value('memory_setting_failed'),
+        description: error?.data?.message || t.value('memory_setting_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1945,13 +1914,13 @@
       await loadMemoryState()
       selectedMemoryId.value = null
       toast.add({
-        title: 'Memory saved',
+        title: t.value('memory_saved'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: error?.data?.message || 'Could not save this memory.',
+        title: t.value('memory_save_failed_title'),
+        description: error?.data?.message || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -1993,13 +1962,13 @@
       await loadMemoryState()
       if (stillEditing) selectedMemoryId.value = editingMemoryId
       toast.add({
-        title: 'Memory updated',
+        title: t.value('toast_memory_updated'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Update failed',
-        description: error?.data?.message || 'Could not update this memory.',
+        title: t.value('memory_update_failed'),
+        description: error?.data?.message || t.value('memory_update_failed_desc'),
         color: 'error'
       })
     }
@@ -2015,13 +1984,13 @@
         selectedMemoryId.value = currentVisibleMemories.value[0]?.id || null
       }
       toast.add({
-        title: 'Memory deleted',
+        title: t.value('memory_deleted'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Delete failed',
-        description: error?.data?.message || 'Could not delete this memory.',
+        title: t.value('memory_delete_failed'),
+        description: error?.data?.message || t.value('memory_delete_failed_desc'),
         color: 'error'
       })
     }
@@ -2038,8 +2007,8 @@
       await loadMemoryState()
     } catch (error: any) {
       toast.add({
-        title: 'Pin failed',
-        description: error?.data?.message || 'Could not update pinned state.',
+        title: t.value('memory_pin_failed'),
+        description: error?.data?.message || t.value('memory_pin_failed_desc'),
         color: 'error'
       })
     }
@@ -2057,8 +2026,8 @@
       await loadMemoryState()
     } catch (error: any) {
       toast.add({
-        title: 'Move failed',
-        description: error?.data?.message || 'Could not move this memory.',
+        title: t.value('memory_move_failed'),
+        description: error?.data?.message || t.value('memory_move_failed_desc'),
         color: 'error'
       })
     }
@@ -2082,13 +2051,13 @@
         await loadMemoryState()
       }
       toast.add({
-        title: scope === 'ROOM' ? 'Saved to this chat memory' : 'Saved across chats',
+        title: scope === 'ROOM' ? t.value('memory_saved_room') : t.value('memory_saved_global'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Memory save failed',
-        description: error?.data?.message || 'Could not save this memory.',
+        title: t.value('memory_save_failed'),
+        description: error?.data?.message || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -2111,27 +2080,27 @@
       }
       if (response?.status === 'ambiguous') {
         toast.add({
-          title: 'Multiple memories matched',
-          description: 'Open Memory to choose the exact item to remove.',
+          title: t.value('memory_multiple_matched'),
+          description: t.value('memory_multiple_matched_desc'),
           color: 'warning'
         })
         return
       }
       if (response?.status === 'not_found') {
         toast.add({
-          title: 'No saved memory matched',
+          title: t.value('memory_none_matched'),
           color: 'neutral'
         })
         return
       }
       toast.add({
-        title: 'Memory removed',
+        title: t.value('memory_removed'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Forget failed',
-        description: error?.data?.message || 'Could not remove that memory.',
+        title: t.value('memory_forget_failed'),
+        description: error?.data?.message || t.value('memory_forget_failed_desc'),
         color: 'error'
       })
     }
@@ -2225,13 +2194,13 @@
       }
       restartTurnPolling({ forceForMs: 15000 })
       toast.add({
-        title: 'Response resumed',
+        title: t.value('toast_response_resumed'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Resume failed',
-        description: error?.data?.message || 'Could not resume that response.',
+        title: t.value('toast_resume_failed'),
+        description: error?.data?.message || t.value('toast_resume_failed_desc'),
         color: 'error'
       })
     }
@@ -2249,13 +2218,13 @@
       }
       restartTurnPolling({ forceForMs: 15000 })
       toast.add({
-        title: 'Retry queued',
+        title: t.value('toast_retry_queued'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Retry failed',
-        description: error?.data?.message || 'Could not retry that response.',
+        title: t.value('toast_retry_failed'),
+        description: error?.data?.message || t.value('toast_retry_failed_desc'),
         color: 'error'
       })
     }
@@ -2278,7 +2247,7 @@
               color="neutral"
               variant="ghost"
               icon="i-heroicons-clock"
-              aria-label="Open chat history"
+              :aria-label="t('memory_open_history')"
               @click="
                 () => {
                   void chatSidebarRef?.open()
@@ -2296,9 +2265,9 @@
                 color="neutral"
                 variant="outline"
                 icon="i-heroicons-bookmark"
-                aria-label="Manage Memory"
+                :aria-label="t('memory_manage')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :disabled="!currentRoomId"
                 @click="
                   () => {
@@ -2306,15 +2275,15 @@
                   }
                 "
               >
-                <span class="hidden md:inline">Memory</span>
+                <span class="hidden md:inline">{{ t('memory_label') }}</span>
               </UButton>
               <UButton
                 color="neutral"
                 variant="outline"
                 icon="i-heroicons-share"
-                aria-label="Share Chat"
+                :aria-label="t('page_share_chat')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :disabled="!currentRoomId"
                 @click="
                   () => {
@@ -2330,8 +2299,8 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                class="font-bold"
-                aria-label="AI Settings"
+                class="font-semibold"
+                :aria-label="t('page_ai_settings')"
               >
                 <span class="hidden md:inline">{{ t('nav_settings') }}</span>
               </UButton>
@@ -2339,9 +2308,9 @@
                 color="primary"
                 variant="solid"
                 icon="i-heroicons-chat-bubble-left-right"
-                aria-label="New Chat"
+                :aria-label="t('nav_new_chat')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 @click="
                   () => {
                     void createNewChat()
@@ -2355,7 +2324,7 @@
               <template #mobile>
                 <LayoutNavbarIconButton
                   icon="i-heroicons-chat-bubble-left-right"
-                  label="New Chat"
+                  :label="t('nav_new_chat')"
                   color="primary"
                   variant="solid"
                   @click="
@@ -2458,14 +2427,14 @@
 
   <USlideover
     v-model:open="isMemoryPanelOpen"
-    title="Manage Memory"
-    description="Control what the coach remembers across chats and in this conversation."
+    :title="t('memory_manage')"
+    :description="t('memory_manage_desc')"
     side="right"
     :ui="{ content: 'w-full sm:max-w-6xl' }"
   >
     <template #content>
       <div class="flex h-full min-h-0 flex-col">
-        <div class="border-b border-gray-200 px-4 py-4 dark:border-gray-800">
+        <div class="border-b border-default px-4 py-4">
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-2">
               <UButton
@@ -2478,7 +2447,7 @@
                   }
                 "
               >
-                Across chats
+                {{ t('memory_across_chats') }}
               </UButton>
               <UButton
                 :variant="memoryTab === 'room' ? 'solid' : 'outline'"
@@ -2490,19 +2459,19 @@
                   }
                 "
               >
-                This chat
+                {{ t('memory_this_chat') }}
               </UButton>
             </div>
             <div class="ml-auto flex flex-wrap items-center gap-3">
               <USwitch
                 :model-value="showSensitiveMemories"
-                label="Show sensitive"
+                :label="t('memory_show_sensitive')"
                 @update:model-value="showSensitiveMemories = !!$event"
               />
               <USwitch
                 :model-value="aiMemorySettings.aiMemoryEnabled"
                 :disabled="savingMemorySettings"
-                label="Use memory"
+                :label="t('memory_use')"
                 @update:model-value="toggleMemoryEnabled(!!$event)"
               />
             </div>
@@ -2511,8 +2480,8 @@
             <UInput
               v-model="memorySearch"
               icon="i-heroicons-magnifying-glass"
-              placeholder="Search memories"
-              class="min-w-0 flex-1 [&_input]:text-[15px] [&_input]:tracking-[0.01em]"
+              :placeholder="t('memory_search')"
+              class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
               color="primary"
@@ -2524,43 +2493,43 @@
                 }
               "
             >
-              Add memory
+              {{ t('memory_add') }}
             </UButton>
           </div>
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div
-            class="flex min-h-0 w-full flex-col border-b border-gray-200 lg:w-[24rem] lg:border-b-0 lg:border-r dark:border-gray-800"
+            class="flex min-h-0 w-full flex-col border-b border-default lg:w-[24rem] lg:border-b-0 lg:border-r"
           >
             <div v-if="loadingMemoryPanel" class="space-y-3">
               <div class="p-4">
-                <USkeleton class="h-24 w-full rounded-2xl" />
+                <USkeleton class="h-24 w-full rounded-xl" />
               </div>
               <div class="px-4 pb-4">
-                <USkeleton class="h-24 w-full rounded-2xl" />
+                <USkeleton class="h-24 w-full rounded-xl" />
               </div>
             </div>
 
             <div
               v-else-if="isCurrentMemoryTabEmpty"
-              class="m-4 rounded-2xl border border-dashed border-gray-300 p-6 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
+              class="m-4 rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
             >
-              No saved memories yet.
+              {{ t('memory_empty') }}
             </div>
 
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
-                class="mb-4 rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/70"
+                class="mb-4 rounded-xl border border-default bg-muted/80 p-4"
               >
                 <div class="mb-2 flex items-center justify-between gap-3">
-                  <div class="text-sm font-semibold">Room summary</div>
-                  <div v-if="roomLastSummarizedAt" class="text-xs text-gray-500">
+                  <div class="text-sm font-semibold">{{ t('memory_room_summary') }}</div>
+                  <div v-if="roomLastSummarizedAt" class="text-xs text-muted">
                     {{ formatDateTime(roomLastSummarizedAt) }}
                   </div>
                 </div>
-                <p class="text-sm leading-6 text-gray-700 dark:text-gray-200">
+                <p class="text-sm leading-6 text-default">
                   {{ roomHistorySummary }}
                 </p>
               </div>
@@ -2569,11 +2538,11 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
-                  class="cursor-pointer rounded-2xl border p-4 shadow-sm transition-colors"
+                  class="cursor-pointer rounded-xl border p-4 shadow-sm transition-colors"
                   :class="
                     selectedMemoryId === memory.id
                       ? 'border-primary bg-primary/5 dark:border-primary'
-                      : 'border-gray-200 bg-white/90 dark:border-gray-800 dark:bg-gray-900/80'
+                      : 'border-default bg-default/90'
                   "
                   @click="
                     () => {
@@ -2595,17 +2564,17 @@
                       {{ formatMemoryScope(memory.scope) }}
                     </UBadge>
                     <UBadge v-if="memory.sensitive" color="error" variant="soft" size="xs">
-                      Sensitive
+                      {{ t('memory_sensitive') }}
                     </UBadge>
                     <UBadge v-if="memory.pinned" color="success" variant="soft" size="xs">
-                      Pinned
+                      {{ t('memory_pinned') }}
                     </UBadge>
                   </div>
-                  <p class="line-clamp-3 text-sm leading-6 text-gray-900 dark:text-white">
+                  <p class="line-clamp-3 text-sm leading-6 text-highlighted">
                     {{ memory.content }}
                   </p>
-                  <div class="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                    Updated {{ formatDateTime(memory.updatedAt) }}
+                  <div class="mt-3 text-xs text-muted">
+                    {{ t('memory_updated_at', { time: formatDateTime(memory.updatedAt) }) }}
                   </div>
                 </div>
               </div>
@@ -2614,17 +2583,15 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div
-                class="rounded-3xl border border-gray-200 bg-white/90 p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900/80"
-              >
+              <div class="rounded-xl border border-default bg-default/90 p-5 shadow-sm">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
-                      <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                        Edit Memory
+                      <h3 class="text-base font-semibold text-highlighted">
+                        {{ t('memory_edit') }}
                       </h3>
-                      <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
-                        Adjust the content, scope, and sensitivity for this memory.
+                      <p class="mt-1 max-w-2xl text-sm text-toned">
+                        {{ t('memory_edit_desc') }}
                       </p>
                     </div>
                   </div>
@@ -2639,26 +2606,24 @@
                       <USelect
                         v-model="editingMemory.category"
                         :items="memoryCategories"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
                         :items="memoryScopeItems"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="editingMemory.sensitive"
-                        label="Sensitive"
-                        description="Health or personal details that should stay easy to review and control."
+                        :label="t('memory_sensitive')"
+                        :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="editingMemory.pinned"
-                        label="Pin"
-                        description="Keep this memory prioritized when selecting what the coach should remember."
+                        :label="t('memory_pin_label')"
+                        :description="t('memory_pin_help')"
                       />
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -2668,7 +2633,7 @@
                             void saveEditedMemory()
                           }
                         "
-                        >Save changes</UButton
+                        >{{ t('memory_save_changes') }}</UButton
                       >
                       <UButton
                         color="neutral"
@@ -2678,7 +2643,7 @@
                             void cancelEditingMemory()
                           }
                         "
-                        >Cancel</UButton
+                        >{{ t('action_cancel') }}</UButton
                       >
                     </div>
                   </div>
@@ -2688,8 +2653,8 @@
                   <div class="mb-4">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                          Memory Details
+                        <h3 class="text-base font-semibold text-highlighted">
+                          {{ t('memory_details') }}
                         </h3>
                         <div class="mt-2 flex flex-wrap items-center gap-2">
                           <UBadge color="neutral" variant="soft" size="xs">
@@ -2711,7 +2676,7 @@
                             variant="soft"
                             size="xs"
                           >
-                            Sensitive
+                            {{ t('memory_sensitive') }}
                           </UBadge>
                           <UBadge
                             v-if="selectedMemory.pinned"
@@ -2719,14 +2684,19 @@
                             variant="soft"
                             size="xs"
                           >
-                            Pinned
+                            {{ t('memory_pinned') }}
                           </UBadge>
                         </div>
                       </div>
                       <div
-                        class="flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-white/60 px-2 py-1 dark:border-gray-700 dark:bg-gray-900/50"
+                        class="flex items-center gap-1.5 rounded-full border border-default bg-default/60 px-2 py-1"
                       >
                         <UButton
+                          :aria-label="
+                            selectedMemory.pinned
+                              ? $t({ key: 'a11y_unpin', ns: 'common' })
+                              : $t({ key: 'a11y_pin', ns: 'common' })
+                          "
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2741,6 +2711,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2756,6 +2727,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                           size="sm"
                           color="neutral"
                           variant="ghost"
@@ -2768,6 +2740,7 @@
                           "
                         />
                         <UButton
+                          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                           size="sm"
                           color="error"
                           variant="ghost"
@@ -2782,28 +2755,24 @@
                       </div>
                     </div>
                   </div>
-                  <p class="max-w-4xl text-sm leading-7 text-gray-900 dark:text-white">
+                  <p class="max-w-4xl text-sm leading-7 text-highlighted">
                     {{ selectedMemory.content }}
                   </p>
                   <div
-                    class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-gray-200/70 pt-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400"
+                    class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-default pt-4 text-xs text-muted"
                   >
                     <div class="flex items-center gap-2">
-                      <span
-                        class="font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500"
-                      >
-                        Updated
+                      <span class="font-medium text-muted">
+                        {{ t('memory_updated_label') }}
                       </span>
                       <span>{{ formatDateTime(selectedMemory.updatedAt) }}</span>
                     </div>
                     <div class="flex items-center gap-2">
-                      <span
-                        class="font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500"
-                      >
-                        Confirmed
+                      <span class="font-medium text-muted">
+                        {{ t('memory_confirmed') }}
                       </span>
                       <span>{{
-                        formatDateTime(selectedMemory.lastConfirmedAt) || 'Not confirmed yet'
+                        formatDateTime(selectedMemory.lastConfirmedAt) || t('memory_not_confirmed')
                       }}</span>
                     </div>
                   </div>
@@ -2811,11 +2780,11 @@
 
                 <template v-else>
                   <div class="mb-4">
-                    <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                      Add Memory
+                    <h3 class="text-base font-semibold text-highlighted">
+                      {{ t('memory_add_title') }}
                     </h3>
-                    <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
-                      Save something the coach should remember across chats or only in this room.
+                    <p class="mt-1 max-w-2xl text-sm text-toned">
+                      {{ t('memory_add_desc') }}
                     </p>
                   </div>
                   <div class="space-y-4">
@@ -2824,32 +2793,30 @@
                       :rows="5"
                       autoresize
                       class="w-full [&_textarea]:text-sm [&_textarea]:leading-6"
-                      placeholder="Example: I prefer morning workouts and concise answers."
+                      :placeholder="t('memory_example')"
                     />
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="memoryDraft.scope"
                         :items="memoryScopeItems"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
                         :items="memoryCategories"
-                        option-attribute="label"
-                        value-attribute="value"
+                        class="w-full"
                       />
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="memoryDraft.sensitive"
-                        label="Sensitive"
-                        description="Health or personal details that should stay easy to review and control."
+                        :label="t('memory_sensitive')"
+                        :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="memoryDraft.pinned"
-                        label="Pin"
-                        description="Keep this memory prioritized when selecting what the coach should remember."
+                        :label="t('memory_pin_label')"
+                        :description="t('memory_pin_help')"
                       />
                     </div>
                     <UButton
@@ -2859,14 +2826,14 @@
                           void createMemory()
                         }
                       "
-                      >Save memory</UButton
+                      >{{ t('memory_save') }}</UButton
                     >
                   </div>
                 </template>
               </div>
             </div>
           </div>
-          <div class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <div class="border-t border-default px-4 py-3">
             <div class="flex w-full items-center justify-between">
               <UButton
                 color="neutral"
@@ -2876,7 +2843,7 @@
                     void loadMemoryState()
                   }
                 "
-                >Refresh</UButton
+                >{{ t('memory_refresh') }}</UButton
               >
               <UButton
                 color="neutral"
@@ -2886,7 +2853,7 @@
                     isMemoryPanelOpen = false
                   }
                 "
-                >Close</UButton
+                >{{ t('memory_close') }}</UButton
               >
             </div>
           </div>
@@ -2905,8 +2872,8 @@
         :link="shareLink"
         :loading="generatingShareLink"
         :expiry-value="shareExpiryValue"
-        resource-label="chat history"
-        :share-title="`AI Chat: ${currentRoomName}`"
+        :resource-label="t('page_share_history_label')"
+        :share-title="t('page_share_link_title', { name: currentRoomName })"
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
         @copy="copyToClipboard"

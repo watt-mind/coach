@@ -77,7 +77,7 @@ describe('public presence utilities', () => {
     })
 
     expect(
-      profile.sections.find((section) => section.type === 'videoIntro')?.content?.videoUrl
+      profile.sections!.find((section) => section.type === 'videoIntro')?.content?.videoUrl
     ).toBe('https://www.youtube.com/watch?v=abc123XYZ98')
   })
 
@@ -109,7 +109,7 @@ describe('public presence utilities', () => {
       ]
     })
 
-    expect(profile.sections.find((section) => section.type === 'credibility')?.content).toEqual({
+    expect(profile.sections!.find((section) => section.type === 'credibility')?.content).toEqual({
       eyebrow: 'Proof points',
       spotlightTitle: 'Why athletes stay',
       spotlightBody: 'Clear communication and practical feedback.',
@@ -130,9 +130,9 @@ describe('public presence utilities', () => {
       sections: []
     })
 
-    expect(profile.sections.some((section) => section.type === 'hero')).toBe(true)
-    expect(profile.sections.some((section) => section.type === 'contact')).toBe(true)
-    expect(profile.sections.some((section) => section.type === 'links')).toBe(false)
+    expect(profile.sections!.some((section) => section.type === 'hero')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'contact')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'links')).toBe(false)
   })
 
   it('prefers stored coach data while preserving top-level slug state', () => {
@@ -177,10 +177,10 @@ describe('public presence utilities', () => {
       ]
     })
 
-    expect(profile.sections.some((section) => section.type === 'contact')).toBe(true)
-    expect(profile.sections.some((section) => section.type === 'socials')).toBe(true)
-    expect(profile.sections.some((section) => section.type === 'videoIntro')).toBe(true)
-    expect(profile.sections.some((section) => section.type === 'faq')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'contact')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'socials')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'videoIntro')).toBe(true)
+    expect(profile.sections!.some((section) => section.type === 'faq')).toBe(true)
   })
 
   it('restores coach join page defaults for existing profiles', () => {
@@ -191,9 +191,9 @@ describe('public presence utilities', () => {
       }
     })
 
-    expect(profile.joinPage.enabled).toBe(false)
-    expect(profile.joinPage.steps).toHaveLength(3)
-    expect(profile.joinPage.ctaLabel).toBeNull()
+    expect(profile.joinPage!.enabled).toBe(false)
+    expect(profile.joinPage!.steps).toHaveLength(3)
+    expect(profile.joinPage!.ctaLabel).toBeNull()
   })
 
   it('restores coach start page defaults for existing profiles', () => {
@@ -204,15 +204,17 @@ describe('public presence utilities', () => {
       }
     })
 
-    expect(profile.startPage.enabled).toBe(true)
-    expect(profile.startPage.sections.some((section) => section.type === 'intakeForm')).toBe(true)
-    expect(profile.startPage.sections.some((section) => section.type === 'pricing')).toBe(true)
-    expect(profile.startPage.sections.some((section) => section.type === 'noCommitment')).toBe(true)
-    expect(profile.startPage.form.fields.length).toBeGreaterThan(0)
-    expect(profile.startPage.steps).toHaveLength(3)
-    expect(profile.startPage.noCommitmentBullets.length).toBeGreaterThan(0)
-    expect(profile.startPage.settings.heroImageUrl).toBeNull()
-    expect(profile.startPage.settings.heroImageAlt).toBeNull()
+    expect(profile.startPage!.enabled).toBe(true)
+    expect(profile.startPage!.sections!.some((section) => section.type === 'intakeForm')).toBe(true)
+    expect(profile.startPage!.sections!.some((section) => section.type === 'pricing')).toBe(true)
+    expect(profile.startPage!.sections!.some((section) => section.type === 'noCommitment')).toBe(
+      true
+    )
+    expect(profile.startPage!.form!.fields!.length).toBeGreaterThan(0)
+    expect(profile.startPage!.steps).toHaveLength(3)
+    expect(profile.startPage!.noCommitmentBullets!.length).toBeGreaterThan(0)
+    expect(profile.startPage!.settings!.heroImageUrl).toBeNull()
+    expect(profile.startPage!.settings!.heroImageAlt).toBeNull()
   })
 
   it('rejects invalid pricing offer urls on the coach start page', () => {
@@ -280,16 +282,16 @@ describe('public presence utilities', () => {
     })
 
     expect(
-      profile.startPage.sections.find((section) => section.type === 'expectations')?.content
+      profile.startPage!.sections!.find((section) => section.type === 'expectations')?.content
     ).toEqual({
       eyebrow: 'What happens next'
     })
-    expect(profile.startPage.sections.find((section) => section.type === 'proof')?.content).toEqual(
-      {
-        eyebrow: 'Trust',
-        body: 'This request goes directly to the coach so they can decide whether the fit is right before starting together.'
-      }
-    )
+    expect(
+      profile.startPage!.sections!.find((section) => section.type === 'proof')?.content
+    ).toEqual({
+      eyebrow: 'Trust',
+      body: 'This request goes directly to the coach so they can decide whether the fit is right before starting together.'
+    })
   })
 
   it('drops legacy athlete links section when socials is available', () => {
@@ -314,6 +316,28 @@ describe('public presence utilities', () => {
       ]
     })
 
-    expect(profile.sections.find((section) => section.type === 'links')).toBeUndefined()
+    expect(profile.sections!.find((section) => section.type === 'links')).toBeUndefined()
+  })
+
+  describe.each([
+    ['athlete', 'websiteUrl', normalizeAthletePublicProfile],
+    ['coach', 'websiteUrl', normalizeCoachPublicProfile],
+    ['coach', 'ctaUrl', normalizeCoachPublicProfile]
+  ])('%s %s', (_role, field, normalize) => {
+    const save = (value?: string | null) =>
+      normalize({ settings: { headline: 'New headline', [field]: value } }).settings as any
+
+    it.each(['', '  ', null])('is cleared by %j and keeps the other edits', (value) => {
+      expect(save(value)).toMatchObject({ headline: 'New headline', [field]: null })
+    })
+
+    it('keeps a valid URL and an omitted value', () => {
+      expect(save('https://example.com')[field]).toBe('https://example.com')
+      expect(save(undefined)[field]).toBeUndefined()
+    })
+
+    it('rejects an invalid URL', () => {
+      expect(() => save('not a url')).toThrow(`settings.${field}: Invalid url`)
+    })
   })
 })

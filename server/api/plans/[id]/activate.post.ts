@@ -1,33 +1,24 @@
 import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '../../../utils/db'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../utils/repositories/trainingBlockRepository'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
+import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../../utils/default-start-time'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
-
-function normalizeStartDate(value: unknown) {
-  // YYYY-MM-DD, or an ISO timestamp from older callers (normalized to its UTC day).
-  const match =
-    typeof value === 'string'
-      ? /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(
-          value
-        )
-      : null
-  const day = new Date(match?.[1] ?? '')
-  const raw = new Date(match?.[0] ?? '')
-  // Date rolls 2026-02-30 over into March, so the calendar day has to round-trip.
-  if (
-    Number.isNaN(day.getTime()) ||
-    Number.isNaN(raw.getTime()) ||
-    day.toISOString().slice(0, 10) !== match![1]
-  ) {
-    throw createError({ statusCode: 400, message: 'Invalid start date.' })
-  }
-  return new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()))
-}
+import { checkQuota } from '../../../utils/quotas/engine'
+import { parsePlanStartDate } from '../../../utils/plans/start-date'
+import {
+  clearFuturePlanWorkouts,
+  processQueuedRemovals
+} from '../../../utils/planned-workout-service'
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -66,22 +57,66 @@ export default defineEventHandler(async (event) => {
 
   let startDate: Date
   if (body?.startDate !== undefined && body.startDate !== null) {
-    startDate = normalizeStartDate(body.startDate)
+    const parsed = parsePlanStartDate(body.startDate, timezone)
+    if (!parsed) throw createError({ statusCode: 400, message: 'Invalid start date.' })
+    startDate = parsed
   } else {
     startDate = getUserLocalDate(timezone)
   }
 
   const anchorWorkoutIds = body?.anchorWorkoutIds || []
-
-  // 1. Archive existing active plans and cleanup their workouts
-  const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' })
-  const plansToArchive = activePlans.filter((p) => !p.isTemplate && p.id !== planId)
-
-  for (const p of plansToArchive) {
-    await trainingPlanRepository.cleanupWorkouts(userId, p.id, startDate)
+  if (body?.anchorWorkoutIds) {
+    await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
   }
 
-  await trainingPlanRepository.archiveAllExcept(userId, planId)
+  const weekIds = plan.blocks.flatMap((block) =>
+    'weeks' in block ? block.weeks.map((week) => week.id) : []
+  )
+  // A week generated as a preview of this draft has already used the allowance for it.
+  const isPrepaid =
+    !plan.isTemplate &&
+    Boolean(
+      await prisma.llmUsage.findFirst({
+        where: {
+          userId,
+          operation: 'weekly_plan_generation',
+          entityType: 'WeeklyTrainingPlan',
+          entityId: { in: weekIds },
+          success: true,
+          counted: true
+        },
+        select: { id: true }
+      })
+    )
+
+  // Activating a draft generates its blocks, so refuse before anything changes.
+  if (!plan.isTemplate && plan.blocks.length > 0 && !isPrepaid) {
+    try {
+      await checkQuota(userId, 'weekly_plan_generation')
+    } catch (error: any) {
+      if (error.statusCode !== 429) throw error
+      throw createError({ statusCode: 429, message: error.message, data: error.data })
+    }
+  }
+
+  // Archive the other active plans. Overlapping activations take turns, so the last one archives
+  // the plans of the others, and a plan that was archived meanwhile archives nothing.
+  const lockUserPlans = (tx: Prisma.TransactionClient) =>
+    tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+  const archiveOtherPlans = async (activePlanId: string, tx: Prisma.TransactionClient) => {
+    const activePlans = await trainingPlanRepository.list(userId, { status: 'ACTIVE' }, tx)
+    if (!activePlans.some((p) => p.id === activePlanId)) return []
+
+    await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
+    return activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId).map((p) => p.id)
+  }
+  const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
+    let queued = 0
+    for (const id of planIds) {
+      queued += (await clearFuturePlanWorkouts(tx, userId, id, startDate)).queuedRemovals
+    }
+    return queued
+  }
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
@@ -98,24 +133,39 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const templateStructureFields = (workout: any) => {
-      if (!workout.structuredWorkout) return {}
-      const settings = settingsByType.get(workout.type || 'Ride') || {}
-      return buildTemplateStructureWriteData({
+    const templateLoadFields = (workout: any) => {
+      if (!workout.structuredWorkout) {
+        return {
+          durationSec: workout.durationSec,
+          distanceMeters: workout.distanceMeters,
+          tss: workout.tss,
+          workIntensity: workout.workIntensity
+        }
+      }
+      const { data } = buildTemplateStructureWriteData({
         structure: workout.structuredWorkout,
-        sportSettings: settings,
+        sportSettings: settingsByType.get(workout.type || 'Ride') || {},
         preservePlannedDuration: workout.durationSec,
         syncStatus: 'LOCAL_ONLY'
-      }).data
+      })
+      return {
+        ...data,
+        distanceMeters: data.distanceMeters ?? workout.distanceMeters,
+        // A TSS the coach entered stands over the structure's estimate.
+        ...((workout.tss ?? 0) > 0 ? { tss: workout.tss } : {})
+      }
     }
 
+    const defaultStartTime = await getDefaultWorkoutStartTime(userId)
+
     // Clone the template into a new ACTIVE plan
-    const newPlan = await trainingPlanRepository.create({
+    const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
       userId,
       goalId: plan.goalId,
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
       strategy: plan.strategy,
+      recoveryRhythm: plan.recoveryRhythm,
       status: 'ACTIVE',
       startDate: startDate,
       targetDate: plan.targetDate,
@@ -154,7 +204,7 @@ export default defineEventHandler(async (event) => {
                   focus: week.focus,
                   workouts: {
                     create: week.workouts.map((workout: any) => {
-                      const structureFields = templateStructureFields(workout)
+                      const loadFields = templateLoadFields(workout)
                       // Template stores relative dayIndex (0-6, Mon-Sun)
                       const dayOffset =
                         workout.dayIndex !== null && workout.dayIndex !== undefined
@@ -172,14 +222,20 @@ export default defineEventHandler(async (event) => {
                         userId,
                         externalId: `plan_${Math.random().toString(36).substr(2, 9)}`,
                         date: workoutDate,
+                        startTime: resolveNewWorkoutStartTime(
+                          workout.startTime,
+                          workout.type,
+                          defaultStartTime
+                        ),
                         dayIndex: dayOffset,
                         weekIndex: workout.weekIndex,
                         title: workout.title,
                         description: workout.description,
                         type: workout.type,
                         category: workout.category,
-                        ...structureFields,
-                        completionStatus: 'PENDING'
+                        ...loadFields,
+                        completionStatus: 'PENDING',
+                        managedBy: 'COACH_WATTS'
                       }
                     })
                   }
@@ -189,44 +245,113 @@ export default defineEventHandler(async (event) => {
           }
         })
       }
-    })
+    }
+
+    // The clone and the archiving succeed or fail together.
+    const { newPlan, queuedRemovals } = await prisma.$transaction(
+      async (tx) => {
+        await lockUserPlans(tx)
+        const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
+        return {
+          newPlan: created,
+          queuedRemovals: await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
+        }
+      },
+      { maxWait: 10_000, timeout: 60_000 }
+    )
+
+    await processQueuedRemovals(queuedRemovals)
 
     return { success: true, planId: newPlan.id }
   }
 
   // 3. Activate existing DRAFT Plan
-  await trainingPlanRepository.update(planId, userId, {
-    status: 'ACTIVE',
-    ...(body?.startDate ? { startDate: startDate } : {})
-  })
-
-  // 3.5 Unlink Anchored Workouts
-  if (anchorWorkoutIds.length > 0) {
-    await prisma.plannedWorkout.updateMany({
-      where: { id: { in: anchorWorkoutIds } },
-      data: { trainingWeekId: null }
-    })
+  const activated = await trainingPlanRepository.activateDraft(
+    planId,
+    userId,
+    body?.startDate ? { startDate } : {}
+  )
+  if (!activated) {
+    return { success: true, message: 'Plan is already active or archived' }
   }
 
   // 4. Trigger generation only after final activation/confirmation.
-  if (plan.blocks.length > 0 && !plan.isTemplate) {
-    for (let i = 0; i < plan.blocks.length; i++) {
-      const block = plan.blocks[i]!
-      await dispatchTask(
-        'generate-training-block',
-        {
-          userId,
-          blockId: block.id,
-          anchorWorkoutIds: i === 0 ? anchorWorkoutIds : undefined,
-          // Only generate detailed intervals for the first week of the first block.
-          triggerStructureForWeekNumber: i === 0 ? 1 : undefined
-        },
-        {
-          tags: [`user:${userId}`],
-          concurrencyKey: userId
-        }
-      )
+  const requestedAt = new Date().toISOString()
+  const dispatchBlock = (index: number) =>
+    dispatchTask(
+      'generate-training-block',
+      {
+        userId,
+        blockId: plan.blocks[index]!.id,
+        anchorWorkoutIds: index === 0 ? anchorWorkoutIds : undefined,
+        // Only generate detailed intervals for the first week of the first block.
+        triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
+        // One activation takes one unit of the allowance, however many blocks it has.
+        countsTowardQuota: index === 0 && !isPrepaid,
+        requestedAt
+      },
+      {
+        tags: [`user:${userId}`],
+        concurrencyKey: userId
+      }
+    )
+
+  let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
+  try {
+    // Unlink anchored workouts
+    if (anchorWorkoutIds.length > 0) {
+      anchorLinks = await prisma.plannedWorkout.findMany({
+        where: { id: { in: anchorWorkoutIds }, userId },
+        select: { id: true, trainingWeekId: true }
+      })
+      await prisma.plannedWorkout.updateMany({
+        where: { id: { in: anchorWorkoutIds }, userId },
+        data: { trainingWeekId: null }
+      })
     }
+
+    if (plan.blocks.length > 0) await dispatchBlock(0)
+  } catch (error) {
+    // Nothing is queued: leave the draft as it was, and the current plan in place.
+    await trainingPlanRepository.update(planId, userId, {
+      status: 'DRAFT',
+      startDate: plan.startDate
+    })
+    for (const link of anchorLinks) {
+      await prisma.plannedWorkout.updateMany({
+        where: { id: link.id, userId },
+        data: { trainingWeekId: link.trainingWeekId }
+      })
+    }
+    throw error
+  }
+
+  for (let i = 1; i < plan.blocks.length; i++) {
+    try {
+      await dispatchBlock(i)
+    } catch (error) {
+      // The plan is under way; this block can be generated from the plan page.
+      console.error(`Failed to queue generation for block ${plan.blocks[i]!.id}:`, error)
+    }
+  }
+
+  // The new plan is under way, so a failure here must not report the activation as failed.
+  try {
+    const archivedIds = await prisma.$transaction(
+      async (tx) => {
+        await lockUserPlans(tx)
+        return archiveOtherPlans(planId, tx)
+      },
+      { maxWait: 10_000, timeout: 60_000 }
+    )
+    await processQueuedRemovals(
+      await prisma.$transaction((tx) => cleanupArchivedPlans(archivedIds, tx), {
+        maxWait: 10_000,
+        timeout: 60_000
+      })
+    )
+  } catch (error) {
+    console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }
 
   return { success: true }

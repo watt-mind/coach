@@ -2,6 +2,10 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../utils/default-start-time'
+import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../utils/intervals-sync'
@@ -13,7 +17,9 @@ import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
+import { labelTargetUnits } from './step-target-units'
 import {
   getUserLocalDate,
   formatUserDate,
@@ -23,7 +29,7 @@ import {
   parseCalendarDate,
   buildInvalidCalendarDateResult
 } from '../../utils/date'
-import { checkQuota } from '../../utils/quotas/engine'
+import { checkQuota, isQuotaExceededError } from '../../utils/quotas/engine'
 import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targeting'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
@@ -44,6 +50,7 @@ import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import { writeCanonicalPlannedWorkoutStructure } from '../../utils/canonical-planned-workout-write'
 import {
   buildManualStructureEditStatusMessage,
@@ -266,8 +273,18 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
       repeat: z.number().int().positive().optional(),
       intervals: z.number().int().positive().optional(),
       primaryTarget: z.enum(PRIMARY_TARGET_VALUES).optional(),
-      power: z.record(z.string(), z.unknown()).optional(),
-      heartRate: z.record(z.string(), z.unknown()).optional(),
+      power: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          '{ value } or { range: { start, end } }, always with units: "%" (of FTP), "w" or "power_zone"'
+        ),
+      heartRate: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          '{ value } or { range: { start, end } }, always with units: "LTHR" (% of threshold), "HR" (% of maximum), "bpm" or "hr_zone"'
+        ),
       pace: z.record(z.string(), z.unknown()).optional(),
       rpe: z.number().optional(),
       cadence: z.number().optional(),
@@ -287,8 +304,16 @@ const structuredWorkoutSchema = z
     description: z.string().optional(),
     coachInstructions: z.string().optional(),
     messages: z.array(structuredMessageSchema).optional(),
-    steps: z.array(structuredStepSchema).optional(),
-    exercises: z.array(z.record(z.string(), z.unknown())).optional()
+    steps: z
+      .array(structuredStepSchema)
+      .optional()
+      .describe(
+        'Intervals of a ride, run, swim or other endurance workout. Give every step a duration or distance and a target (power, heartRate, pace or rpe).'
+      ),
+    exercises: z
+      .array(z.record(z.string(), z.unknown()))
+      .optional()
+      .describe('Strength workouts only. Never put endurance intervals here.')
   })
   .passthrough()
   .refine(
@@ -303,6 +328,20 @@ const structuredWorkoutSchema = z
         'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises'
     }
   )
+
+/**
+ * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
+ * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load,
+ * so the model has to send them again as steps.
+ */
+function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutType: unknown) {
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (!['ride', 'run', 'swim'].includes(sport)) return null
+  if (Array.isArray(structure.steps) && structure.steps.length > 0) return null
+  if (!Array.isArray(structure.exercises) || structure.exercises.length === 0) return null
+
+  return 'Nothing was saved: this workout needs its intervals in structured_workout.steps, not in exercises. Call the tool again with steps, and use reps with nested steps for repeats.'
+}
 
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
@@ -683,6 +722,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         return { success: false, error: 'Training week not found.' }
       }
 
+      if (volume_target_minutes !== undefined && tss_target === undefined) {
+        updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
+      }
+
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
 
       return {
@@ -832,6 +875,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       })) as any
 
       if (!existing) return { error: 'Planned workout not found' }
+      const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
+      if (misplacedError) return { success: false, error: misplacedError }
+      const unitsError = labelTargetUnits(structured_workout)
+      if (unitsError) return { success: false, error: unitsError }
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,
@@ -950,6 +997,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
         const limitError = getStructuredWorkoutLimitError(patched)
         if (limitError) return { success: false, error: limitError }
+        const unitsError = labelTargetUnits(patched)
+        if (unitsError) return { success: false, error: unitsError }
 
         const sportSettings = await sportSettingsRepository.getForActivityType(
           userId,
@@ -1111,17 +1160,19 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           if (existingWorkout && hasRenderableStructure(existingWorkout.structuredWorkout)) {
             structureStatus = 'exists'
           } else {
-            const enqueue = await enqueuePlannedWorkoutStructureGeneration({
-              userId,
-              plannedWorkoutId: existingByExternalId.id,
-              targetingOverride: args.targeting_override || null
-            })
-            if (enqueue.status === 'queued') {
+            try {
+              const enqueue = await enqueuePlannedWorkoutStructureGeneration({
+                userId,
+                plannedWorkoutId: existingByExternalId.id,
+                targetingOverride: args.targeting_override || null,
+                quotaCheckedAtEnqueue: true
+              })
+              if (enqueue.status !== 'queued') throw new Error(enqueue.error)
               structureStatus = 'queued'
               runId = enqueue.runId
-            } else {
+            } catch (e) {
               structureStatus = 'failed'
-              structureError = enqueue.error
+              structureError = e instanceof Error ? e.message : String(e)
             }
           }
         }
@@ -1145,7 +1196,11 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       const workout = await plannedWorkoutRepository.create({
         userId,
         date: parsedDate.date,
-        startTime: args.time_of_day,
+        startTime: resolveNewWorkoutStartTime(
+          args.time_of_day,
+          args.type,
+          args.time_of_day ? null : await getDefaultWorkoutStartTime(userId)
+        ),
         title: args.title,
         description: args.description || args.intensity,
         type: args.type,
@@ -1182,7 +1237,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
             userId,
             plannedWorkoutId: workout.id,
             targetingOverride: args.targeting_override || null,
-            source: 'chat'
+            source: 'chat',
+            quotaCheckedAtEnqueue: true
           })
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
@@ -1276,7 +1332,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
             userId,
             plannedWorkoutId: workout.id,
             targetingOverride: args.targeting_override || null,
-            source: 'chat'
+            source: 'chat',
+            quotaCheckedAtEnqueue: true
           })
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
@@ -1468,6 +1525,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           message: 'Workout adjustment started.'
         }
       } catch (e) {
+        if (isQuotaExceededError(e)) throw e
         console.error('Failed to trigger workout adjustment:', e)
         return { success: false, error: 'Failed to start adjustment task.' }
       }
@@ -1498,7 +1556,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           userId,
           plannedWorkoutId: workout_id,
           targetingOverride: targeting_override || null,
-          source: 'chat'
+          source: 'chat',
+          quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
         return {
@@ -1508,6 +1567,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           message: 'Structure regeneration started.'
         }
       } catch (e) {
+        if (isQuotaExceededError(e)) throw e
         return { success: false, error: 'Failed to trigger regeneration.' }
       }
     }

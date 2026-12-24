@@ -12,27 +12,31 @@
           <div class="max-w-3xl">
             <div class="flex flex-wrap gap-2">
               <UBadge color="primary" variant="soft">{{
-                formatEnumLabel(plan.primarySport) || 'Plan'
+                formatEnumLabel(plan.primarySport) || t('pp_plan')
               }}</UBadge>
               <UBadge v-if="plan.skillLevel" color="neutral" variant="soft">
                 {{ formatEnumLabel(plan.skillLevel) }}
               </UBadge>
               <UBadge color="neutral" variant="soft">
-                {{ plan.lengthWeeks || 'Flexible' }} weeks
+                {{
+                  plan.lengthWeeks
+                    ? t('pp_weeks_count', { count: plan.lengthWeeks })
+                    : t('pp_flexible_weeks')
+                }}
               </UBadge>
             </div>
             <h3 class="mt-4 text-2xl font-black tracking-tight text-white sm:text-3xl">
               {{ plan.name }}
             </h3>
             <p class="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-              {{ plan.publicHeadline || plan.publicDescription || 'Featured plan preview.' }}
+              {{ plan.publicHeadline || plan.publicDescription || t('pp_featured_plan_preview') }}
             </p>
             <div
               v-if="plan.coachNote"
               class="mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3"
             >
               <div class="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">
-                Coach note
+                {{ t('pp_coach_note') }}
               </div>
               <div class="mt-2 whitespace-pre-wrap text-sm leading-7 text-emerald-100">
                 {{ plan.coachNote }}
@@ -49,7 +53,7 @@
               color="primary"
               trailing-icon="i-heroicons-arrow-right"
             >
-              View full plan
+              {{ t('pp_view_full_plan') }}
             </UButton>
             <UButton
               v-if="plan.author?.slug"
@@ -57,7 +61,7 @@
               color="neutral"
               variant="outline"
             >
-              Coach profile
+              {{ t('pp_coach_profile') }}
             </UButton>
           </div>
         </div>
@@ -65,145 +69,155 @@
 
       <div class="grid gap-0 xl:grid-cols-[minmax(0,1.4fr)_420px]">
         <div class="p-4 sm:p-8">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                Training Plan Sample Week
+          <template v-if="plan.sampleWeeks?.length">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                  {{ t('pp_sample_week_heading') }}
+                </div>
+                <h4 class="mt-2 text-xl font-black tracking-tight text-white">
+                  {{
+                    selectedWeek(plan)?.focus ||
+                    t('pp_sample_workouts_week', { number: selectedWeek(plan)?.weekNumber || '' })
+                  }}
+                </h4>
               </div>
-              <h4 class="mt-2 text-xl font-black tracking-tight text-white">
+              <div class="text-sm text-slate-400">
                 {{
-                  selectedWeek(plan)?.focus ||
-                  `Sample Workouts - Week ${selectedWeek(plan)?.weekNumber || ''}`
+                  t('pp_active_sessions', {
+                    count:
+                      selectedWeek(plan)?.workouts?.filter(
+                        (workout: any) => workout.durationSec > 0
+                      ).length || 0
+                  })
                 }}
-              </h4>
+              </div>
             </div>
-            <div class="text-sm text-slate-400">
-              {{
-                selectedWeek(plan)?.workouts?.filter((workout: any) => workout.durationSec > 0)
-                  .length || 0
-              }}
-              active sessions
-            </div>
-          </div>
 
-          <div v-if="plan.sampleWeeks?.length" class="mt-5 flex flex-wrap gap-2">
-            <button
-              v-for="week in plan.sampleWeeks"
-              :key="week.id"
-              class="rounded-full border px-4 py-2 text-sm font-semibold transition"
-              :class="
-                selectedWeekIdMap[plan.id] === week.id
-                  ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200'
-                  : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:text-white'
-              "
-              @click="
-                () => {
-                  selectedWeekIdMap[plan.id] = week.id
-                }
-              "
-            >
-              Week {{ week.weekNumber }}
-            </button>
-          </div>
-
-          <div class="mt-6 grid gap-4">
-            <div
-              class="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible sm:pb-0"
-            >
+            <div class="mt-5 flex flex-wrap gap-2">
               <button
-                v-for="day in buildDayPreview(selectedWeek(plan))"
-                :key="`${plan.id}-${day.dayIndex}`"
-                class="min-w-[64px] shrink-0 rounded-xl border px-2 py-3 text-center transition sm:min-w-0 sm:rounded-2xl sm:px-3 sm:py-4"
+                v-for="week in plan.sampleWeeks"
+                :key="week.id"
+                class="rounded-full border px-4 py-2 text-sm font-semibold transition"
                 :class="
-                  selectedDayMap[plan.id] === day.dayIndex
-                    ? 'border-emerald-400/50 bg-emerald-400/10 text-white'
-                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20'
+                  selectedWeekIdMap[plan.id] === week.id
+                    ? 'border-emerald-400/60 bg-emerald-400/10 text-emerald-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:text-white'
                 "
                 @click="
                   () => {
-                    selectedDayMap[plan.id] = day.dayIndex
+                    selectedWeekIdMap[plan.id] = week.id
                   }
                 "
               >
-                <div class="text-[11px] font-black uppercase tracking-[0.18em]">
-                  {{ day.label }}
-                </div>
-                <div
-                  class="mx-auto mt-3 h-2.5 w-2.5 rounded-full"
-                  :class="day.workout ? 'bg-emerald-300' : 'bg-slate-600'"
-                />
+                {{ t('pp_week_number', { number: week.weekNumber }) }}
               </button>
             </div>
 
-            <div
-              class="rounded-[1.3rem] border border-white/10 bg-white/5 p-4 sm:rounded-[1.5rem] sm:p-5"
-            >
+            <div class="mt-6 grid gap-4">
               <div
-                v-if="selectedWorkout(plan)"
-                class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
+                class="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible sm:pb-0"
               >
-                <div class="space-y-3">
-                  <div class="flex items-center gap-3">
-                    <div
-                      class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"
-                    >
-                      <UIcon :name="getWorkoutIcon(selectedWorkout(plan)?.type)" class="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
-                        {{ dayLabel(selectedWorkout(plan)?.dayIndex) }}
-                      </div>
-                      <div class="text-2xl font-black tracking-tight text-white">
-                        {{ selectedWorkout(plan)?.title }}
-                      </div>
-                    </div>
+                <button
+                  v-for="day in buildDayPreview(selectedWeek(plan))"
+                  :key="`${plan.id}-${day.dayIndex}`"
+                  class="min-w-[64px] shrink-0 rounded-xl border px-2 py-3 text-center transition sm:min-w-0 sm:rounded-2xl sm:px-3 sm:py-4"
+                  :class="
+                    selectedDayMap[plan.id] === day.dayIndex
+                      ? 'border-emerald-400/50 bg-emerald-400/10 text-white'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20'
+                  "
+                  @click="
+                    () => {
+                      selectedDayMap[plan.id] = day.dayIndex
+                    }
+                  "
+                >
+                  <div class="text-[11px] font-black uppercase tracking-[0.18em]">
+                    {{ day.label }}
                   </div>
-                  <div class="flex flex-wrap gap-2 text-sm text-slate-300">
-                    <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-                      {{ selectedWorkout(plan)?.type || 'Workout' }}
-                    </span>
-                    <span
-                      v-if="selectedWorkout(plan)?.durationSec"
-                      class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
-                    >
-                      {{ formatDuration(selectedWorkout(plan)?.durationSec) }}
-                    </span>
-                    <span
-                      v-if="selectedWorkout(plan)?.tss"
-                      class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
-                    >
-                      {{ Math.round(selectedWorkout(plan)?.tss) }} TSS
-                    </span>
-                  </div>
-                </div>
-                <div class="text-sm text-slate-400">
-                  {{ selectedWeek(plan)?.blockName || 'Sample week' }}
-                </div>
+                  <div
+                    class="mx-auto mt-3 h-2.5 w-2.5 rounded-full"
+                    :class="day.workout ? 'bg-emerald-300' : 'bg-slate-600'"
+                  />
+                </button>
               </div>
-              <div v-else class="space-y-2">
-                <div class="text-2xl font-black tracking-tight text-white">Recovery day</div>
-                <div class="text-sm text-slate-400">
-                  No structured workout scheduled for this day in the sample week.
+
+              <div
+                class="rounded-[1.3rem] border border-white/10 bg-white/5 p-4 sm:rounded-[1.5rem] sm:p-5"
+              >
+                <div
+                  v-if="selectedWorkout(plan)"
+                  class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
+                >
+                  <div class="space-y-3">
+                    <div class="flex items-center gap-3">
+                      <div
+                        class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"
+                      >
+                        <UIcon
+                          :name="getWorkoutIcon(selectedWorkout(plan)?.type)"
+                          class="h-6 w-6"
+                        />
+                      </div>
+                      <div>
+                        <div class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
+                          {{ dayLabel(selectedWorkout(plan)?.dayIndex) }}
+                        </div>
+                        <div class="text-2xl font-black tracking-tight text-white">
+                          {{ selectedWorkout(plan)?.title }}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-sm text-slate-300">
+                      <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+                        {{ selectedWorkout(plan)?.type || t('pp_workout') }}
+                      </span>
+                      <span
+                        v-if="selectedWorkout(plan)?.durationSec"
+                        class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
+                      >
+                        {{ formatDuration(selectedWorkout(plan)?.durationSec) }}
+                      </span>
+                      <span
+                        v-if="selectedWorkout(plan)?.tss"
+                        class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5"
+                      >
+                        {{ Math.round(selectedWorkout(plan)?.tss) }} TSS
+                      </span>
+                    </div>
+                  </div>
+                  <div class="text-sm text-slate-400">
+                    {{ selectedWeek(plan)?.blockName || t('pp_sample_week') }}
+                  </div>
+                </div>
+                <div v-else class="space-y-2">
+                  <div class="text-2xl font-black tracking-tight text-white">
+                    {{ t('pp_recovery_day') }}
+                  </div>
+                  <div class="text-sm text-slate-400">
+                    {{ t('pp_recovery_day_desc') }}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </template>
 
           <div class="mt-8 space-y-4">
-            <div class="text-2xl font-black tracking-tight text-white">Stats</div>
+            <div class="text-2xl font-black tracking-tight text-white">{{ t('pp_stats') }}</div>
             <div
               class="rounded-[1.3rem] border border-white/10 bg-white/5 p-4 sm:rounded-[1.5rem] sm:p-5"
             >
               <div class="text-sm font-black uppercase tracking-[0.18em] text-slate-300">
-                Average Weekly Breakdown
+                {{ t('pp_avg_weekly_breakdown') }}
               </div>
               <div class="mt-5 space-y-3">
                 <div
                   class="hidden grid-cols-[minmax(0,1.3fr)_160px_160px] gap-4 px-2 text-xs font-black uppercase tracking-[0.18em] text-slate-400 sm:grid"
                 >
-                  <div>Workouts Per Week</div>
-                  <div class="text-right">Weekly Average</div>
-                  <div class="text-right">Longest Workout</div>
+                  <div>{{ t('pp_workouts_per_week') }}</div>
+                  <div class="text-right">{{ t('pp_weekly_average') }}</div>
+                  <div class="text-right">{{ t('pp_longest_workout') }}</div>
                 </div>
                 <div
                   v-for="item in plan.stats?.activityBreakdown || []"
@@ -233,7 +247,7 @@
                     <div
                       class="mb-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500 sm:hidden"
                     >
-                      Weekly Average
+                      {{ t('pp_weekly_average') }}
                     </div>
                     {{
                       formatDuration(
@@ -245,7 +259,7 @@
                     <div
                       class="mb-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500 sm:hidden"
                     >
-                      Longest Workout
+                      {{ t('pp_longest_workout') }}
                     </div>
                     {{ item.longestWorkoutSec ? formatDuration(item.longestWorkoutSec) : '--' }}
                   </div>
@@ -257,7 +271,7 @@
 
         <div class="border-t border-white/10 bg-[#0f172a]/80 p-4 sm:p-8 xl:border-l xl:border-t-0">
           <div class="text-sm font-black uppercase tracking-[0.18em] text-slate-300">
-            Training Load By Week
+            {{ t('pp_load_by_week') }}
           </div>
           <div class="mt-6 flex h-[280px] items-end gap-3">
             <div
@@ -279,7 +293,7 @@
           <div class="mt-5 grid gap-3 sm:grid-cols-3">
             <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                Sessions / week
+                {{ t('pp_sessions_per_week') }}
               </div>
               <div class="mt-2 text-2xl font-black text-white">
                 {{ (plan.stats?.workoutsPerWeek || 0).toFixed(1) }}
@@ -287,7 +301,7 @@
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                Weekly average
+                {{ t('pp_weekly_average_short') }}
               </div>
               <div class="mt-2 text-2xl font-black text-white">
                 {{ formatDuration(plan.stats?.weeklyAverageDurationSec || 0) }}
@@ -295,7 +309,7 @@
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
-                Longest workout
+                {{ t('pp_longest_workout_short') }}
               </div>
               <div class="mt-2 text-2xl font-black text-white">
                 {{
@@ -313,8 +327,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed, reactive, watchEffect } from 'vue'
   import { buildPublicCoachPath, buildPublicPlanPath } from '#shared/public-plans'
+
+  const { t } = useTranslate('public-coach')
 
   const { plans } = defineProps<{
     plans: any[]
@@ -352,7 +369,7 @@
   }
 
   function formatWorkoutType(value?: string | null) {
-    return formatEnumLabel(value) || 'Workout'
+    return formatEnumLabel(value) || t.value('pp_workout')
   }
 
   function selectedWeek(plan: any) {
@@ -371,7 +388,15 @@
   }
 
   function buildDayPreview(week: any) {
-    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    const dayNames = [
+      t.value('pp_mon'),
+      t.value('pp_tue'),
+      t.value('pp_wed'),
+      t.value('pp_thu'),
+      t.value('pp_fri'),
+      t.value('pp_sat'),
+      t.value('pp_sun')
+    ]
     return dayNames.map((label, index) => ({
       label,
       dayIndex: index,
@@ -380,8 +405,16 @@
   }
 
   function dayLabel(dayIndex?: number | null) {
-    const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-    return typeof dayIndex === 'number' ? dayNames[dayIndex] : 'Day'
+    const dayNames = [
+      t.value('pp_monday'),
+      t.value('pp_tuesday'),
+      t.value('pp_wednesday'),
+      t.value('pp_thursday'),
+      t.value('pp_friday'),
+      t.value('pp_saturday'),
+      t.value('pp_sunday')
+    ]
+    return typeof dayIndex === 'number' ? dayNames[dayIndex] : t.value('pp_day')
   }
 
   function getWorkoutIcon(type?: string | null) {

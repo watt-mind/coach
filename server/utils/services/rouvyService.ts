@@ -117,10 +117,9 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
     }
 
     // Update workout with detailed data from FIT
-    await workoutRepository.update(workoutId, {
-      ...workoutData,
-      source: 'rouvy' // Ensure source stays rouvy
-    })
+    // The provider identity set by the activity sync must survive: resync looks it up.
+    const { externalId: _externalId, source: _source, ...fitDetails } = workoutData
+    await workoutRepository.update(workoutId, fitDetails)
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

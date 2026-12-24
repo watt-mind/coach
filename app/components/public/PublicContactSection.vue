@@ -5,10 +5,14 @@
   >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div class="max-w-3xl">
-        <h2 class="text-2xl font-black tracking-tight text-white">{{ title }}</h2>
+        <h2 class="text-2xl font-black tracking-tight text-white">
+          {{ title || t('pp_contact') }}
+        </h2>
         <p v-if="intro" class="mt-3 text-sm leading-7 text-slate-400">{{ intro }}</p>
       </div>
-      <UBadge v-if="hasForm" color="primary" variant="soft">Email form available</UBadge>
+      <UBadge v-if="hasForm" color="primary" variant="soft">{{
+        t('pp_email_form_available')
+      }}</UBadge>
     </div>
 
     <div
@@ -43,7 +47,7 @@
           v-else-if="ownerMode"
           class="rounded-[1.5rem] border border-dashed border-white/15 bg-white/[0.03] px-4 py-8 text-center text-sm text-slate-400"
         >
-          Add a phone number, booking link, or direct email so visitors can contact you immediately.
+          {{ t('pp_contact_owner_empty') }}
         </div>
       </div>
 
@@ -53,7 +57,7 @@
       >
         <div class="max-w-2xl">
           <div class="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">
-            Contact form
+            {{ t('pp_contact_form') }}
           </div>
           <h3 class="mt-2 text-xl font-black tracking-tight text-white">
             {{ formTitle }}
@@ -72,10 +76,10 @@
             aria-hidden="true"
           />
           <div class="grid gap-4 md:grid-cols-2">
-            <UFormField label="Name">
-              <UInput v-model="formState.name" class="w-full" placeholder="Your name" />
+            <UFormField :label="t('pp_name')">
+              <UInput v-model="formState.name" class="w-full" :placeholder="t('pp_your_name')" />
             </UFormField>
-            <UFormField label="Email" required>
+            <UFormField :label="t('pp_email')" required>
               <UInput
                 v-model="formState.email"
                 type="email"
@@ -85,21 +89,25 @@
             </UFormField>
           </div>
 
-          <UFormField label="Subject">
-            <UInput v-model="formState.subject" class="w-full" placeholder="How can I help?" />
+          <UFormField :label="t('pp_subject')">
+            <UInput
+              v-model="formState.subject"
+              class="w-full"
+              :placeholder="t('pp_subject_placeholder')"
+            />
           </UFormField>
 
-          <UFormField label="Message" required>
+          <UFormField :label="t('pp_message')" required>
             <UTextarea
               v-model="formState.message"
               :rows="6"
               class="w-full"
-              placeholder="Tell me a little about your goals, timeline, and what you need help with."
+              :placeholder="t('pp_message_placeholder')"
             />
           </UFormField>
 
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-slate-400">Your email is required so the coach can reply.</p>
+            <p class="text-xs text-slate-400">{{ t('pp_email_required_note') }}</p>
             <UButton
               color="primary"
               :loading="sending"
@@ -119,6 +127,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('public-coach')
   const props = withDefaults(
     defineProps<{
       role: 'coach' | 'athlete'
@@ -129,7 +140,7 @@
       ownerMode?: boolean
     }>(),
     {
-      title: 'Contact',
+      title: undefined,
       intro: null,
       content: () => ({}),
       ownerMode: false
@@ -158,18 +169,20 @@
     normalizedContent.value.methods.filter((item: any) => item?.value)
   )
   const hasForm = computed(() => normalizedContent.value.formEnabled)
-  const formTitle = computed(() => normalizedContent.value.formTitle || 'Send a message')
-  const formIntro = computed(
-    () =>
-      normalizedContent.value.formIntro ||
-      'Reach out directly and the page owner will get this by email.'
+  const formTitle = computed(
+    () => normalizedContent.value.formTitle || t.value('pp_send_a_message')
   )
-  const submitLabel = computed(() => normalizedContent.value.submitLabel || 'Send message')
+  const formIntro = computed(
+    () => normalizedContent.value.formIntro || t.value('pp_contact_form_intro')
+  )
+  const submitLabel = computed(
+    () => normalizedContent.value.submitLabel || t.value('pp_send_message')
+  )
 
   function defaultMethodLabel(type?: string | null) {
-    if (type === 'phone') return 'Phone'
-    if (type === 'email') return 'Email'
-    return 'Link'
+    if (type === 'phone') return t.value('pp_phone')
+    if (type === 'email') return t.value('pp_email')
+    return t.value('pp_link')
   }
 
   function iconForMethod(type?: string | null) {
@@ -187,8 +200,8 @@
   async function submitForm() {
     if (!formState.email.trim() || !formState.message.trim()) {
       toast.add({
-        title: 'Missing fields',
-        description: 'Email and message are required for the contact form.',
+        title: t.value('pp_missing_fields'),
+        description: t.value('pp_contact_missing_desc'),
         color: 'warning'
       })
       return
@@ -216,15 +229,15 @@
       formState.website = ''
 
       toast.add({
-        title: 'Message sent',
-        description: 'Your message has been sent successfully.',
+        title: t.value('pp_message_sent'),
+        description: t.value('pp_message_sent_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Could not send message',
+        title: t.value('pp_message_failed'),
         description:
-          error.data?.message || error.data?.statusMessage || 'Please try again shortly.',
+          error.data?.message || error.data?.statusMessage || t.value('pp_try_again_shortly'),
         color: 'error'
       })
     } finally {

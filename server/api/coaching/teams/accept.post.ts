@@ -27,13 +27,20 @@ defineRouteMeta({
     responses: {
       200: { description: 'Success' },
       400: { description: 'Invalid code' },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  if (event.context.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Invitations cannot be accepted while acting as an athlete'
+    })
+  }
   const body = await readBody(event)
   const result = acceptInviteSchema.safeParse(body)
 

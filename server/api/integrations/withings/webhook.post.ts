@@ -4,6 +4,15 @@ import { logWebhookRequest, updateWebhookStatus } from '../../../utils/webhook-l
 import { isWithingsWebhookVerification } from '../../../utils/withings-notifications'
 // prisma is auto-imported in server routes
 
+// One run reads every category, so repeated notifications join the waiting run. The delay must
+// not be shorter than the key lifetime, or a run could miss data that arrived for it.
+const SYNC_DELAY = '60s'
+
+/** Withings sends dates as Unix seconds. Anything else gives an invalid date. */
+function parseUnixSeconds(value: unknown): Date {
+  return new Date(/^\d+$/.test(String(value)) ? Number(value) * 1000 : NaN)
+}
+
 defineRouteMeta({
   openAPI: {
     tags: ['Integrations'],
@@ -106,24 +115,33 @@ export default defineEventHandler(async (event) => {
   }
 
   const now = new Date()
-  const start = startdate
-    ? new Date(parseInt(startdate) * 1000)
-    : new Date(now.setHours(0, 0, 0, 0))
-  const end = enddate ? new Date(parseInt(enddate) * 1000) : new Date(now.setHours(23, 59, 59, 999))
+  const start = startdate ? parseUnixSeconds(startdate) : new Date(now.setHours(0, 0, 0, 0))
+  const end = enddate ? parseUnixSeconds(enddate) : new Date(now.setHours(23, 59, 59, 999))
+
+  // Also false when either date is invalid
+  if (!(start <= end)) {
+    console.warn('[Withings Webhook] Invalid date range')
+    if (log) await updateWebhookStatus(log.id, 'FAILED', 'Invalid date range')
+    return 'OK'
+  }
 
   const bufferStart = new Date(start.getTime() - 24 * 60 * 60 * 1000)
   const bufferEnd = new Date(end.getTime() + 24 * 60 * 60 * 1000)
 
   try {
+    const startDate = bufferStart.toISOString()
+    const endDate = bufferEnd.toISOString()
     await dispatchTask(
       'ingest-withings',
       {
         userId: integration.userId,
-        startDate: bufferStart.toISOString(),
-        endDate: bufferEnd.toISOString()
+        startDate,
+        endDate
       },
       {
-        concurrencyKey: integration.userId,
+        idempotencyKey: `withings-webhook:${integration.userId}:${startDate}:${endDate}`,
+        idempotencyKeyTTL: SYNC_DELAY,
+        delay: SYNC_DELAY,
         tags: [`user:${integration.userId}`]
       }
     )

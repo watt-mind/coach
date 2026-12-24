@@ -1,4 +1,6 @@
+import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 
 defineRouteMeta({
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string
@@ -38,15 +41,11 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings?ultrahuman_error=' + encodeURIComponent(error))
   }
 
-  // Verify state parameter for CSRF protection
-  const storedState = getCookie(event, 'ultrahuman_oauth_state')
-  if (!state || !storedState || state !== storedState) {
+  // Only the account that started this connection can finish it
+  if (!finishOAuthConnection(event, 'ultrahuman', session.user.id, state)) {
     console.error('Ultrahuman OAuth state mismatch')
-    deleteCookie(event, 'ultrahuman_oauth_state')
     return sendRedirect(event, '/settings?ultrahuman_error=invalid_state')
   }
-
-  deleteCookie(event, 'ultrahuman_oauth_state')
 
   if (!code) {
     return sendRedirect(event, '/settings?ultrahuman_error=no_code')

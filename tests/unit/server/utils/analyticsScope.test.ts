@@ -8,16 +8,18 @@ import {
   resolveAccessibleWorkoutIds
 } from '../../../../server/utils/analyticsScope'
 
-const { findMany, findUnique, findFirst, userFindUnique } = vi.hoisted(() => ({
+const { findMany, findUnique, findFirst, userFindUnique, groupFindUnique } = vi.hoisted(() => ({
   findMany: vi.fn(),
   findUnique: vi.fn(),
   findFirst: vi.fn(),
-  userFindUnique: vi.fn()
+  userFindUnique: vi.fn(),
+  groupFindUnique: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: userFindUnique },
+    athleteGroup: { findUnique: groupFindUnique },
     workout: {
       findMany,
       findUnique,
@@ -174,6 +176,13 @@ describe('analytics athlete privacy across shared guards', () => {
         await access('viewer')
       })
 
+      it.each(['OWNER', 'ADMIN', 'COACH'])('keeps staff out of the data of a %s', async (role) => {
+        memberships[0]!.role = 'COACH'
+        memberships[1]!.role = role
+        await expect(access('viewer')).rejects.toMatchObject({ statusCode: 403 })
+        expect(findFirst).not.toHaveBeenCalled()
+      })
+
       it('preserves ordinary teammate access to a team-visible athlete', async () => {
         userFindUnique.mockResolvedValue({ teamVisibility: 'TEAMMATES' })
         await access('viewer')
@@ -204,6 +213,55 @@ describe('analytics athlete privacy across shared guards', () => {
   it('preserves self scope', async () => {
     await assertAnalyticsScopeAccess('viewer', { target: 'self' })
     expect(coachingRepository.checkRelationship).not.toHaveBeenCalled()
+  })
+})
+
+describe('analytics athlete group access', () => {
+  const access = () =>
+    assertAnalyticsScopeAccess('coach', { target: 'athlete_group', targetId: 'group' })
+
+  /** The caller's membership of the team that the group belongs to, if there is one. */
+  function givenGroup(teamId: string | null, coachId: string, role?: string) {
+    groupFindUnique.mockResolvedValue({ id: 'group', teamId, coachId })
+    vi.mocked(teamRepository.checkGroupOwnership).mockResolvedValue(coachId === 'coach')
+    vi.mocked(teamRepository.checkTeamAccess).mockImplementation(
+      async (_teamId, _userId, roles) => !!role && (!roles || roles.includes(role as any))
+    )
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.stubGlobal('createError', (options: object) => Object.assign(new Error(), options))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['who left the team', undefined],
+    ['who is now an athlete', 'ATHLETE']
+  ])('rejects the creator of a team group %s', async (_name, role) => {
+    givenGroup('team', 'coach', role)
+    await expect(access()).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it.each([
+    ['the creator', 'coach'],
+    ['other staff', 'someone-else']
+  ])('lets %s with a current staff role read a team group', async (_name, coachId) => {
+    givenGroup('team', coachId, 'COACH')
+    await expect(access()).resolves.toBeUndefined()
+  })
+
+  it('lets only the owner read a private group', async () => {
+    givenGroup(null, 'coach')
+    await expect(access()).resolves.toBeUndefined()
+
+    givenGroup(null, 'someone-else')
+    await expect(access()).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('rejects a missing group', async () => {
+    groupFindUnique.mockResolvedValue(null)
+    await expect(access()).rejects.toMatchObject({ statusCode: 403 })
   })
 })
 

@@ -1,20 +1,20 @@
 <template>
   <div
-    class="grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-gray-200 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-700"
+    class="grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border-t border-default"
   >
     <!-- Summary Column Placeholder -->
     <div
-      class="bg-gray-50 dark:bg-gray-800/50 p-2 flex flex-col items-center justify-center text-[10px] text-gray-400 font-bold uppercase tracking-wider space-y-1"
+      class="bg-muted/50 p-2 flex flex-col items-center justify-center text-xs text-muted font-medium space-y-1"
     >
-      <div>Metabolic</div>
+      <div>{{ t('metabolic_title') }}</div>
       <div class="flex flex-col gap-1 items-start scale-75 origin-left">
         <div class="flex items-center gap-1">
           <span class="w-2 h-0.5 bg-blue-600 rounded-full"></span>
-          <span class="text-[9px] text-gray-500">Actual</span>
+          <span class="text-2xs text-muted">{{ t('metabolic_actual') }}</span>
         </div>
         <div class="flex items-center gap-1">
           <span class="w-2 h-0.5 border-t border-slate-400 border-dashed"></span>
-          <span class="text-[9px] text-gray-500">Plan</span>
+          <span class="text-2xs text-muted">{{ t('metabolic_plan') }}</span>
         </div>
       </div>
     </div>
@@ -23,7 +23,7 @@
     <div
       v-for="(day, index) in week"
       :key="day.date.toISOString()"
-      class="relative h-16 bg-white dark:bg-gray-900 overflow-hidden"
+      class="relative h-16 bg-default overflow-hidden"
     >
       <svg
         v-if="getDayPoints(day.date).length > 0"
@@ -68,7 +68,7 @@
       <!-- Ending Value Label -->
       <div
         v-if="getDayPoints(day.date).length"
-        class="absolute bottom-1 right-1 text-[9px] font-bold text-gray-300"
+        class="absolute bottom-1 right-1 text-2xs font-semibold text-dimmed"
       >
         {{ getDayPoints(day.date)[getDayPoints(day.date).length - 1]?.level }}%
       </div>
@@ -76,17 +76,21 @@
       <!-- Loading State -->
       <div
         v-if="props.loading"
-        class="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-900/50 z-10"
+        class="absolute inset-0 flex items-center justify-center bg-default/80 z-10"
       >
-        <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin text-gray-400" />
+        <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin text-dimmed" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { format } from 'date-fns'
   import type { EnergyPoint } from '~/types/nutrition'
+
+  const { t } = useTranslate('activities')
   export type WavePoint = EnergyPoint & {
     dateKey?: string
     dataType?: 'historical' | 'current' | 'future'

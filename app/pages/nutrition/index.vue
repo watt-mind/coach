@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="nutrition-strategy">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :title="t('history_page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="t('nav_history')"
             >
               <span class="hidden md:inline">{{ t('nav_history') }}</span>
@@ -28,7 +28,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="loading"
               :aria-label="t('nav_refresh')"
               @click="
@@ -46,7 +46,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
             >
               <span class="hidden md:inline">{{ t('nav_new_chat') }}</span>
               <span class="md:hidden">{{ t('nav_chat') }}</span>
@@ -80,12 +80,10 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 quick-capture-inset">
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('branding_subtitle') }}
           </p>
         </div>
@@ -136,43 +134,39 @@
                       class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0"
                     >
                       <div>
-                        <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                        <h3 class="text-base font-semibold text-highlighted">
                           {{ t('horizon_header') }}
                         </h3>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        <p class="mt-1 text-sm text-muted">
                           {{ t('horizon_desc') }}
                         </p>
                       </div>
                       <div class="flex flex-wrap items-center gap-3">
                         <div class="flex items-center gap-1">
                           <div class="size-2 rounded-full bg-blue-500" />
-                          <span class="text-[10px] text-gray-500">{{
+                          <span class="text-2xs text-muted">{{
                             t('horizon_legend_glycogen')
                           }}</span>
                         </div>
                         <div class="flex items-center gap-1">
                           <div class="size-2 rounded-full bg-blue-500 border border-dashed" />
-                          <span class="text-[10px] text-gray-500">{{
+                          <span class="text-2xs text-muted">{{
                             t('horizon_legend_projected')
                           }}</span>
                         </div>
                         <div class="flex items-center gap-1">
                           <div class="size-2 rounded bg-error-500" />
-                          <span class="text-[10px] text-gray-500">{{
-                            t('horizon_legend_workout')
-                          }}</span>
+                          <span class="text-2xs text-muted">{{ t('horizon_legend_workout') }}</span>
                         </div>
                         <div class="flex items-center gap-1">
                           <div class="size-2 rounded-full bg-primary-500" />
-                          <span class="text-[10px] text-gray-500">{{
-                            t('horizon_legend_meal')
-                          }}</span>
+                          <span class="text-2xs text-muted">{{ t('horizon_legend_meal') }}</span>
                         </div>
                         <div class="flex items-center gap-1">
                           <div
                             class="size-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[6px] border-b-primary-400"
                           />
-                          <span class="text-[10px] text-gray-500">{{
+                          <span class="text-2xs text-muted">{{
                             t('horizon_legend_multiple')
                           }}</span>
                         </div>
@@ -181,15 +175,18 @@
                           color="neutral"
                           variant="subtle"
                           size="xs"
-                          class="font-bold"
+                          class="font-semibold"
                           data-testid="intake-confidence"
                           :title="intakeConfidenceNote"
                         >
                           {{
-                            intakeConfidence?.level === 'inferred' ? 'Assumed' : 'Partly assumed'
+                            intakeConfidence?.level === 'inferred'
+                              ? t('assumed')
+                              : t('partly_assumed')
                           }}
                         </UBadge>
                         <UButton
+                          :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
                           icon="i-heroicons-cog-6-tooth"
                           color="neutral"
                           variant="ghost"
@@ -205,7 +202,7 @@
                   </template>
 
                   <div v-if="loadingWave" class="h-[300px] flex items-center justify-center">
-                    <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-gray-400" />
+                    <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-dimmed" />
                   </div>
                   <ClientOnly>
                     <NutritionMultiDayEnergyChart
@@ -219,7 +216,7 @@
                     />
                     <div
                       v-else-if="!loadingWave"
-                      class="h-[300px] flex items-center justify-center text-gray-500"
+                      class="h-[300px] flex items-center justify-center text-muted"
                     >
                       {{ t('horizon_empty') }}
                     </div>
@@ -238,7 +235,7 @@
                         {{ t('horizon_alert_missing_start_single') }}
                         <NuxtLink
                           :to="`/workouts/planned/${missingPlannedStartActivities[0].id}`"
-                          class="font-bold underline hover:text-warning-600 transition-colors"
+                          class="font-semibold underline hover:text-warning-600 transition-colors"
                         >
                           {{ missingPlannedStartActivities[0].title }}
                         </NuxtLink>
@@ -255,7 +252,7 @@
                         >
                           <NuxtLink
                             :to="`/workouts/planned/${activity.id}`"
-                            class="font-bold underline hover:text-warning-600 transition-colors"
+                            class="font-semibold underline hover:text-warning-600 transition-colors"
                           >
                             {{ activity.title }}
                           </NuxtLink>
@@ -269,12 +266,12 @@
 
                 <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
                   <template #header>
-                    <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('periodization_header') }}
                     </h3>
                   </template>
                   <div v-if="loadingStrategy" class="h-24 flex items-center justify-center">
-                    <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-gray-400" />
+                    <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
                   </div>
                   <ClientOnly>
                     <NutritionWeeklyFuelingGrid
@@ -306,7 +303,9 @@
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-sparkles" class="size-5 text-primary-500" />
-                      <h3 class="text-base font-semibold leading-6">{{ t('summary_header') }}</h3>
+                      <h3 class="text-base font-semibold text-highlighted">
+                        {{ t('summary_header') }}
+                      </h3>
                     </div>
                   </template>
                   <div v-if="loadingStrategy" class="space-y-2">
@@ -314,10 +313,7 @@
                     <USkeleton class="h-4 w-3/4" />
                     <USkeleton class="h-4 w-5/6" />
                   </div>
-                  <p
-                    v-else-if="strategy"
-                    class="text-sm leading-relaxed text-gray-700 dark:text-gray-300"
-                  >
+                  <p v-else-if="strategy" class="text-sm leading-relaxed text-default">
                     {{ strategy.summary }}
                   </p>
                 </UCard>
@@ -327,8 +323,8 @@
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
                         <UIcon name="i-lucide-heart-handshake" class="size-5 text-rose-500" />
-                        <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                          Recovery Context
+                        <h3 class="text-base font-semibold text-highlighted">
+                          {{ t('recovery_context') }}
                         </h3>
                       </div>
                       <UButton
@@ -342,7 +338,7 @@
                           }
                         "
                       >
-                        Log event
+                        {{ t('log_event') }}
                       </UButton>
                     </div>
                   </template>
@@ -352,7 +348,7 @@
                       v-for="item in nutritionRecoveryItems"
                       :key="item.id"
                       type="button"
-                      class="w-full rounded-xl border border-gray-200 px-4 py-3 text-left transition hover:border-primary-300 dark:border-gray-800"
+                      class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary-300"
                       @click="
                         () => {
                           void openRecoveryItem(item)
@@ -361,14 +357,14 @@
                     >
                       <div class="flex items-start justify-between gap-3">
                         <div>
-                          <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                          <p class="text-sm font-semibold text-highlighted">
                             {{ item.label }}
                           </p>
-                          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          <p class="mt-1 text-xs text-muted">
                             {{ item.description || item.origin }}
                           </p>
                         </div>
-                        <span class="text-[10px] uppercase tracking-widest text-gray-400">
+                        <span class="text-xs text-muted">
                           {{ item.startAt.slice(11, 16) }}
                         </span>
                       </div>
@@ -376,9 +372,9 @@
                   </div>
                   <div
                     v-else
-                    class="rounded-xl border border-dashed border-gray-200 px-4 py-5 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400"
+                    class="rounded-xl border border-dashed border-default px-4 py-5 text-sm text-muted"
                   >
-                    No manually logged recovery events in this metabolic horizon yet.
+                    {{ t('recovery_empty') }}
                   </div>
                 </UCard>
 
@@ -387,7 +383,7 @@
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-droplets" class="size-5 text-blue-500" />
-                      <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ t('hydration_header') }}
                       </h3>
                     </div>
@@ -398,15 +394,15 @@
                       :class="hydrationRingClass"
                     >
                       <div class="flex flex-col items-center">
-                        <span class="text-xl font-black text-gray-900 dark:text-white">
+                        <span class="text-xl font-bold text-highlighted">
                           {{ ((strategy?.hydrationDebt || 0) / 1000).toFixed(1) }}L
                         </span>
-                        <span class="text-[10px] uppercase font-bold tracking-wider text-gray-500">
-                          {{ hydrationStatus.toUpperCase() }}
+                        <span class="text-xs font-medium text-muted">
+                          {{ hydrationStatusLabel }}
                         </span>
                       </div>
                     </div>
-                    <p class="text-sm text-gray-500 mt-3">{{ t('hydration_status_debt') }}</p>
+                    <p class="text-sm text-muted mt-3">{{ t('hydration_status_debt') }}</p>
 
                     <div
                       class="mt-4 p-3 bg-info-50 dark:bg-info-900/20 rounded-lg text-xs text-info-700 dark:text-info-300"
@@ -475,10 +471,10 @@
             <div class="pt-4 space-y-6">
               <div class="flex items-center justify-between">
                 <div>
-                  <h3 class="text-lg font-black uppercase tracking-tight">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('active_plan_header') }}
                   </h3>
-                  <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                  <p class="text-xs text-muted font-medium">
                     {{
                       isCurrentWeek ? t('active_plan_desc_current') : t('active_plan_desc_history')
                     }}
@@ -531,30 +527,30 @@
                 class="p-4 bg-primary-50 dark:bg-primary-900/20 rounded-xl border border-primary-100 dark:border-primary-800"
               >
                 <div class="flex flex-wrap items-baseline gap-3">
-                  <span class="text-3xl font-black text-primary-700 dark:text-primary-300">
+                  <span class="text-3xl font-bold text-primary-700 dark:text-primary-300">
                     {{ groceryData.totals.ingredients }}
                   </span>
-                  <span class="text-sm text-primary-600/70">ingredients</span>
+                  <span class="text-sm text-primary-600/70">{{ t('ingredients_count') }}</span>
                   <span class="text-xs text-primary-600/60">
-                    from {{ groceryData.totals.meals }} planned meals
+                    {{ t('from_meals', { count: groceryData.totals.meals }) }}
                   </span>
                 </div>
-                <p class="text-[10px] text-primary-600/60 mt-1 italic">
-                  Built from selected planned meals in the chosen range.
+                <p class="text-2xs text-primary-600/60 mt-1">
+                  {{ t('grocery_built') }}
                 </p>
               </div>
 
               <div v-if="groceryLoading" class="py-10 flex items-center justify-center">
-                <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-gray-400" />
+                <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
               </div>
 
-              <div v-else-if="!groceryData.items.length" class="py-8 text-center text-gray-500">
-                <p>No planned meal ingredients found for this range yet.</p>
+              <div v-else-if="!groceryData.items.length" class="py-8 text-center text-muted">
+                <p>{{ t('grocery_none') }}</p>
                 <p class="mt-1 text-xs">
                   {{
                     groceryRange === 'week'
-                      ? `The Week range covers the plan week you are viewing (${weekStartDate} – ${weekEndDate}).`
-                      : 'The 24h/48h/7d ranges look forward from today — switch to Week to cover the plan week you are viewing.'
+                      ? t('grocery_week_hint', { start: weekStartDate, end: weekEndDate })
+                      : t('grocery_forward_hint')
                   }}
                 </p>
               </div>
@@ -563,7 +559,7 @@
                 <li
                   v-for="item in groceryData.items"
                   :key="`${item.ingredient}-${item.unit}`"
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2"
+                  class="rounded-lg border border-default px-3 py-2"
                 >
                   <div class="flex items-center gap-3">
                     <span class="font-semibold">{{ item.ingredient }}</span>
@@ -572,7 +568,7 @@
                       }}{{ item.unit ? ` ${item.unit}` : '' }}
                     </span>
                   </div>
-                  <p class="mt-1 text-[10px] text-gray-500">
+                  <p class="mt-1 text-2xs text-muted">
                     {{ formatGrocerySources(item.sourceMeals) }}
                   </p>
                 </li>
@@ -581,8 +577,7 @@
               <div
                 class="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg text-xs text-primary-700 dark:text-primary-300"
               >
-                <strong>{{ t('grocery_tip_title') }}</strong> Grocery rows only include ingredients
-                from planned meals, not loose targets or recommendation candidates.
+                <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
               </div>
             </div>
           </template>
@@ -648,11 +643,11 @@
   })
 
   useHead({
-    title: 'Metabolic Strategy',
+    title: computed(() => t.value('page_title')),
     meta: [
       {
         name: 'description',
-        content: 'View your 7-day metabolic horizon, fueling periodization, and fluid balance.'
+        content: computed(() => t.value('meta_description'))
       }
     ]
   })
@@ -693,11 +688,11 @@
     const c = intakeConfidence.value
     if (!c || c.totalDays === 0 || c.level === 'measured') return null
 
-    const logged = `${c.measuredDays} of ${c.totalDays} days`
+    const days = { measured: c.measuredDays, total: c.totalDays }
     if (c.level === 'inferred') {
-      return `Assumes you followed your plan — food logged on ${logged}.`
+      return t.value('intake_inferred', days)
     }
-    return `Partly assumed — food logged on ${logged}.`
+    return t.value('intake_partial', days)
   })
   const journeyEvents = ref<any[]>([])
   const waveWorkouts = ref<any[]>([])
@@ -798,7 +793,7 @@
         to: '/nutrition/history'
       },
       {
-        label: 'Tasks',
+        label: t.value('tasks'),
         icon: 'i-heroicons-cpu-chip',
         onSelect: () => toggleTriggerMonitor()
       }
@@ -811,8 +806,8 @@
       sourceRecordId: event.id,
       kind: 'journey_event',
       sourceType: 'manual_event',
-      label: `${String(event.category || 'Event').replace(/_/g, ' ')} ${event.severity}/10`,
-      description: event.description || 'Logged manually',
+      label: `${String(event.category || t.value('event_fallback')).replace(/_/g, ' ')} ${event.severity}/10`,
+      description: event.description || t.value('logged_manually'),
       severity: event.severity || null,
       startAt: new Date(event.timestamp).toISOString(),
       endAt: new Date(event.timestamp).toISOString(),
@@ -822,7 +817,7 @@
       color: 'rgba(249, 115, 22, 0.18)',
       icon: 'i-lucide-heart-pulse',
       overlayStyle: 'marker',
-      origin: 'Logged manually',
+      origin: t.value('logged_manually'),
       category: event.category || null,
       metadata: {
         eventType: event.eventType,
@@ -1046,6 +1041,15 @@
   })
 
   const hydrationStatus = computed(() => strategy.value?.hydrationStatus || 'green')
+  const hydrationStatusLabel = computed(() =>
+    t.value(
+      hydrationStatus.value === 'red'
+        ? 'hydration_level_high'
+        : hydrationStatus.value === 'yellow'
+          ? 'hydration_level_moderate'
+          : 'hydration_level_balanced'
+    )
+  )
   const hydrationRingClass = computed(() => {
     if (hydrationStatus.value === 'red') {
       return 'border-error-500 bg-error-50 dark:bg-error-900/20'
@@ -1075,12 +1079,12 @@
     }
   }
 
-  const groceryRangeOptions = [
-    { value: 'week', label: 'Week' },
-    { value: '24h', label: '24h' },
-    { value: '48h', label: '48h' },
-    { value: '7d', label: '7d' }
-  ] as const
+  const groceryRangeOptions = computed(() => [
+    { value: 'week' as const, label: t.value('range_week') },
+    { value: '24h' as const, label: '24h' },
+    { value: '48h' as const, label: '48h' },
+    { value: '7d' as const, label: '7d' }
+  ])
 
   function getGroceryRangeDates() {
     // 'week' covers the plan week currently shown in the dashboard; the hour-based

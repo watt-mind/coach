@@ -113,8 +113,6 @@ export const useReportStore = defineStore('report', () => {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'custom_report_generation',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Custom Report Generation',
           reason: 'quota_exceeded'
         })
         throw error

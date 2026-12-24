@@ -146,4 +146,22 @@ describe('useCoachingStore Pinia Store', () => {
     expect(store.pendingActAs).toBeNull()
     expect(store.hasPendingActAsRequest).toBe(false)
   })
+
+  it('keeps the act-as identity when the server-rendered state has none (CW-637)', () => {
+    document.cookie = 'coach_wattz_act_as_user=athlete-123; path=/; SameSite=Lax'
+    localStorage.setItem('coaching_act_as_id', 'athlete-123')
+    localStorage.setItem('coaching_act_as_name', 'Ada Athlete')
+    const pinia = createPinia()
+    pinia.state.value.coaching = {
+      actingAsUserId: null,
+      actingAsUserName: null,
+      pendingActAs: null
+    }
+
+    const store = useCoachingStore(pinia)
+
+    expect(store.isCoachingMode).toBe(true)
+    expect(store.actingAsUserId).toBe('athlete-123')
+    expect(store.actingAsUserName).toBe('Ada Athlete')
+  })
 })

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import WellnessModal from '../../../../app/components/WellnessModal.vue'
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 const openWith = async (wellness: Record<string, unknown>) => {
@@ -21,11 +22,11 @@ const openWith = async (wellness: Record<string, unknown>) => {
     global: { stubs: { UModal: { template: '<div><slot name="body" /></div>' } } }
   })
   await wrapper.setProps({ open: true })
-  await vi.waitFor(() => expect(wrapper.text()).toContain('Insights'))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_modal_insights'))
   const card = () =>
     wrapper
       .findAll('button')
-      .find((button) => /Analyze with AI|wellness_modal_analyzing/.test(button.text()))
+      .find((button) => /wellness_modal_analyze|wellness_modal_analyzing/.test(button.text()))
   return { wrapper, card, fetchMock }
 }
 

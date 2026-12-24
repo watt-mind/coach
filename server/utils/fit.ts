@@ -454,3 +454,76 @@ export function reconstructSessionFromRecords(records: any[]) {
     reconstructed: true
   }
 }
+
+const timeOf = (value: unknown) => new Date(value as string).getTime()
+
+/**
+ * One part per session that is an activity of its own, each holding only the messages of its
+ * time range. Files with a single session are returned unchanged.
+ */
+export function splitFitSessions(fitData: FitData): { session: any; fitData: FitData }[] {
+  const sessions = fitData.sessions || []
+  const activities = sessions.filter((session) => session.sport !== 'transition')
+
+  // Without start times the records cannot be assigned to a session.
+  if (
+    sessions.length < 2 ||
+    activities.length === 0 ||
+    sessions.some((session) => !session.start_time)
+  ) {
+    return sessions.slice(0, 1).map((session) => ({ session, fitData }))
+  }
+
+  return activities.map((session) => {
+    const start = timeOf(session.start_time)
+    const nextStart = Math.min(
+      ...sessions.map((other) => timeOf(other.start_time)).filter((other) => other > start)
+    )
+    const elapsedSec = session.total_elapsed_time ?? session.total_timer_time
+    // Record timestamps are whole seconds, so a fractional duration can end just before one.
+    const end = elapsedSec ? start + Math.ceil(elapsedSec) * 1000 : Infinity
+    const isInside = (value: unknown) => {
+      const time = timeOf(value)
+      return time >= start && time <= end && time < nextStart
+    }
+
+    return {
+      session,
+      fitData: {
+        ...fitData,
+        sessions: [session],
+        laps: (fitData.laps || []).filter((lap) => isInside(lap.start_time)),
+        events: (fitData.events || []).filter((event) => isInside(event.timestamp)),
+        records: rebaseRecords(
+          (fitData.records || []).filter((record) => isInside(record.timestamp)),
+          (fitData.records || []).findLast(
+            (record) => timeOf(record.timestamp) < start && record.distance != null
+          )?.distance,
+          session.total_distance
+        )
+      }
+    }
+  })
+}
+
+/**
+ * Start the running totals of a session at zero. Some devices restart the distance for each
+ * session and others count on: only shift it if that brings its end closer to the total.
+ */
+function rebaseRecords(records: any[], previousDistance = 0, totalDistance?: number) {
+  const firstElapsed = records[0]?.elapsed_time ?? 0
+  const distances = records.map((record) => record.distance).filter((value) => value != null)
+  const lastDistance = distances.at(-1) ?? 0
+  const countsOn =
+    (distances[0] ?? 0) >= previousDistance &&
+    (totalDistance == null ||
+      Math.abs(lastDistance - previousDistance - totalDistance) <
+        Math.abs(lastDistance - totalDistance))
+  const distanceOffset = countsOn ? previousDistance : 0
+
+  return records.map((record) => ({
+    ...record,
+    ...(record.elapsed_time != null && { elapsed_time: record.elapsed_time - firstElapsed }),
+    ...(record.distance != null && { distance: record.distance - distanceOffset })
+  }))
+}

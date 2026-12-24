@@ -32,7 +32,7 @@ describe('GET /api/share/workouts/[token]', () => {
     const mod = await import('../../../../../server/api/share/workouts/[token].get')
 
     await expect(
-      mod.default({ context: { params: { token: 'raw-workout-id' } } })
+      mod.default({ context: { params: { token: 'raw-workout-id' } } } as any)
     ).rejects.toMatchObject({
       statusCode: 404
     })
@@ -58,7 +58,7 @@ describe('GET /api/share/workouts/[token]', () => {
     })
 
     const mod = await import('../../../../../server/api/share/workouts/[token].get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result).toMatchObject({
       id: 'workout-1',

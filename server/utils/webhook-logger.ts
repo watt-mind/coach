@@ -1,5 +1,12 @@
 import { prisma } from './db'
 
+/** What the event type of an app's webhook log rows ends with. App names are not unique. */
+export const oauthWebhookAppSuffix = (appId: string) => `:${appId}`
+
+/** The worker reads the app name from the second part, so the id comes last. */
+export const oauthWebhookEventType = (app: { id: string; name: string }) =>
+  `oauth:${app.name}${oauthWebhookAppSuffix(app.id)}`
+
 export async function logWebhookRequest(data: {
   provider: string
   eventType?: string
@@ -8,6 +15,7 @@ export async function logWebhookRequest(data: {
   query?: any
   status?: string
   error?: string
+  secretStatus?: string
 }) {
   try {
     return await prisma.webhookLog.create({
@@ -18,7 +26,8 @@ export async function logWebhookRequest(data: {
         headers: data.headers,
         query: data.query,
         status: data.status || 'PENDING',
-        error: data.error
+        error: data.error,
+        secretStatus: data.secretStatus
       }
     })
   } catch (err) {
@@ -28,7 +37,8 @@ export async function logWebhookRequest(data: {
   }
 }
 
-export async function updateWebhookStatus(id: string, status: string, error?: string) {
+/** `detail` is stored in `error` for a FAILED row and in `message` for any other status. */
+export async function updateWebhookStatus(id: string, status: string, detail?: string) {
   if (!id) return
 
   try {
@@ -36,7 +46,10 @@ export async function updateWebhookStatus(id: string, status: string, error?: st
       where: { id },
       data: {
         status,
-        error,
+        ...(status === 'FAILED'
+          ? { error: detail, message: null }
+          : // Also clears the error of an earlier attempt that a retry has since recovered from.
+            { error: null, message: detail ?? null }),
         processedAt: new Date()
       }
     })

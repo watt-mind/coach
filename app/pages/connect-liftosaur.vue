@@ -16,16 +16,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-white/10 dark:bg-white/10 ring-1 ring-white/20"
+                class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-default/10 ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/liftosaur.svg"
-                  alt="Liftosaur Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Liftosaur' })"
                   class="w-full h-full object-cover"
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Liftosaur') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Liftosaur') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{
                     p(
@@ -43,16 +45,25 @@
               color="info"
               variant="soft"
               icon="i-heroicons-information-circle"
-              title="Liftosaur Premium required"
-              description="The Liftosaur REST API is available to accounts with an active Premium subscription."
+              :title="p('premium_title', 'Liftosaur Premium required')"
+              :description="
+                p(
+                  'premium_desc',
+                  'The Liftosaur REST API is available to accounts with an active Premium subscription.'
+                )
+              "
             />
 
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">Create an API key</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ p('create_title', 'Create an API key') }}
+              </h3>
               <ol class="text-sm text-muted space-y-2">
-                <li>1. Open Liftosaur and go to Settings.</li>
-                <li>2. Open API Keys and create a key for Coach Watts.</li>
-                <li>3. Copy the key beginning with <code>lftsk_</code> and paste it below.</li>
+                <li>{{ p('step_open', '1. Open Liftosaur and go to Settings.') }}</li>
+                <li>
+                  {{ p('step_create', '2. Open API Keys and create a key for Coach Watts.') }}
+                </li>
+                <li>{{ copyStep[0] }}<code>lftsk_</code>{{ copyStep[1] }}</li>
               </ol>
               <UButton
                 class="mt-3"
@@ -63,12 +74,12 @@
                 target="_blank"
                 trailing-icon="i-heroicons-arrow-top-right-on-square"
               >
-                Liftosaur API documentation
+                {{ p('docs', 'Liftosaur API documentation') }}
               </UButton>
             </div>
 
             <UForm :schema="schema" :state="state" @submit="connect">
-              <UFormField name="apiKey" label="API Key" required>
+              <UFormField name="apiKey" :label="tr('connect_api_key_label', 'API Key')" required>
                 <UInput
                   v-model="state.apiKey"
                   type="password"
@@ -99,9 +110,15 @@
   import { z } from 'zod'
 
   const toast = useToast()
-  const { p, back, cancel, failedTitle } = useConnectI18n('liftosaur')
+  const { p, tr, back, cancel, failedTitle } = useConnectI18n('liftosaur')
 
   definePageMeta({ middleware: 'auth' })
+
+  const copyStep = computed(() =>
+    p('step_copy', '3. Copy the key beginning with {prefix} and paste it below.', {
+      prefix: '\u0000'
+    }).split('\u0000')
+  )
 
   useHead({
     title: () => p('title', 'Connect Liftosaur'),
@@ -114,12 +131,14 @@
     ]
   })
 
-  const schema = z.object({
-    apiKey: z
-      .string()
-      .trim()
-      .startsWith('lftsk_', 'Enter a Liftosaur API key beginning with lftsk_')
-  })
+  const schema = computed(() =>
+    z.object({
+      apiKey: z
+        .string()
+        .trim()
+        .startsWith('lftsk_', p('key_invalid', 'Enter a Liftosaur API key beginning with lftsk_'))
+    })
+  )
   const state = reactive({ apiKey: '' })
   const connecting = ref(false)
 

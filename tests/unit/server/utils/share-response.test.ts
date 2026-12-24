@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   sanitizeSharedNutrition,
-  sanitizeSharedPlannedWorkout
+  sanitizeSharedPlannedWorkout,
+  sanitizeSharedWorkout
 } from '../../../../server/utils/share-response'
 
 describe('share-response sanitizers', () => {
@@ -18,7 +20,11 @@ describe('share-response sanitizers', () => {
       startingFluidDeficit: 0,
       endingGlycogenPercentage: 70,
       endingFluidDeficit: 1,
-      isManualLock: false
+      isManualLock: false,
+      notes: 'private note',
+      notesUpdatedAt: '2026-07-08',
+      feedback: 'thumbs_up',
+      feedbackText: 'private feedback'
     })
 
     expect(result).toEqual({
@@ -65,6 +71,111 @@ describe('share-response sanitizers', () => {
       id: 'planned-1',
       title: 'Tempo Run',
       structuredWorkout
+    })
+  })
+})
+
+describe('sanitizeSharedWorkout', () => {
+  // The names after `workout.` and `w.` on the share page, so a new use cannot be forgotten here.
+  const page = readFileSync('app/pages/share/workouts/[token].vue', 'utf8')
+  const pageFields = [
+    ...new Set(
+      [...page.matchAll(/\b(?:workout(?:\.value)?|w)\??\.(?!value\b)(\w+)/g)].map((m) => m[1]!)
+    )
+  ]
+  const relations = ['user', 'oauthApp', 'plannedWorkout', 'planAdherence', 'streams']
+
+  it('keeps every field the shared workout page reads', () => {
+    expect(pageFields).toEqual(expect.arrayContaining(['title', 'lrBalance', 'trainer', 'streams']))
+    const workout = Object.fromEntries(
+      pageFields.map((field) => [field, relations.includes(field) ? {} : `value of ${field}`])
+    )
+    expect(sanitizeSharedWorkout(workout)).toEqual(workout)
+  })
+
+  it('drops private and unknown fields on every level', () => {
+    const extra = { userId: 'u', email: 'e', rawJson: {}, notes: 'n', latlng: [], future: 'x' }
+    expect(
+      sanitizeSharedWorkout({
+        ...extra,
+        id: 'w',
+        externalId: 'x',
+        summaryPolyline: 'x',
+        feedbackText: 'x',
+        user: { ...extra, name: 'Runner', image: null },
+        oauthApp: { ...extra, name: 'App', sourceName: 'Watch' },
+        plannedWorkout: null,
+        planAdherence: { ...extra, overallScore: 90 },
+        streams: { ...extra, time: [0], watts: [100], heartrate: [120], hrZoneTimes: [1] }
+      })
+    ).toEqual({
+      id: 'w',
+      user: { name: 'Runner', image: null },
+      oauthApp: { name: 'App', sourceName: 'Watch' },
+      plannedWorkout: null,
+      planAdherence: { overallScore: 90 },
+      streams: { time: [0], watts: [100], heartrate: [120], hrZoneTimes: [1] }
+    })
+  })
+})
+
+describe('sanitizeSharedPlannedWorkout allowlist (CW-821)', () => {
+  const secret = 'private-sentinel'
+  // Every level carries private columns and one that does not exist yet.
+  const extra = {
+    userId: secret,
+    coachNotes: secret,
+    athleteNotes: secret,
+    customInstructions: secret,
+    rawJson: { secret },
+    createdFromSettingsSnapshot: { secret },
+    lastGenerationSettingsSnapshot: { secret },
+    lastGenerationContext: { secret },
+    aiContext: secret,
+    futureColumn: secret
+  }
+  const workout = {
+    ...extra,
+    id: 'planned-1',
+    title: 'Tempo Run',
+    description: 'Run steady',
+    structuredWorkout: { steps: [] },
+    shareToken: 'token',
+    trainingWeek: {
+      ...extra,
+      weekNumber: 3,
+      focus: 'Threshold',
+      block: {
+        ...extra,
+        name: 'Build',
+        primaryFocus: 'Speed',
+        plan: { ...extra, goal: { ...extra, title: 'Spring 10k', description: secret } }
+      }
+    }
+  }
+  const context = {
+    weekNumber: 3,
+    focus: 'Threshold',
+    block: { name: 'Build', primaryFocus: 'Speed', plan: { goal: { title: 'Spring 10k' } } }
+  }
+
+  it('returns only the allowed fields in full mode', () => {
+    expect(sanitizeSharedPlannedWorkout(workout, 'FULL')).toStrictEqual({
+      id: 'planned-1',
+      title: 'Tempo Run',
+      description: 'Run steady',
+      structuredWorkout: { steps: [] },
+      shareToken: 'token',
+      trainingWeek: context
+    })
+  })
+
+  it('returns only the allowed fields in preview mode', () => {
+    expect(sanitizeSharedPlannedWorkout(workout, 'PREVIEW')).toStrictEqual({
+      id: 'planned-1',
+      title: 'Tempo Run',
+      trainingWeek: context,
+      previewMode: true
     })
   })
 })

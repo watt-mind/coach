@@ -1,4 +1,6 @@
+import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -21,6 +23,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const config = useRuntimeConfig()
   const rawClientId = process.env.FITBIT_CLIENT_ID
@@ -35,16 +38,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const state =
-    Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
-
-  setCookie(event, 'fitbit_oauth_state', state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 600,
-    path: '/'
-  })
+  const state = startOAuthConnection(event, 'fitbit', session.user.id)
 
   const scope = [
     'nutrition',

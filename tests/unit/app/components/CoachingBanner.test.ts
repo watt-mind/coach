@@ -190,4 +190,18 @@ describe('CoachingBanner act-as confirmation dialog (CW-641)', () => {
     expect(store.pendingActAs).toEqual({ userId: 'athlete-2', userName: 'Bo Athlete' })
     expect(store.hasPendingActAsRequest).toBe(true)
   })
+
+  it('focuses Cancel when the real dialog opens', async () => {
+    const wrapper = await mountSuspended(CoachingBanner, { attachTo: document.body })
+    const store = useCoachingStore()
+    store.startActingAs('athlete-1', 'Ada Athlete')
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+      expect(document.activeElement?.textContent).toContain('act_as_confirm_cancel')
+    })
+
+    store.cancelActingAs()
+    wrapper.unmount()
+  })
 })

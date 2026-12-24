@@ -16,7 +16,7 @@
         <div class="space-y-1">
           <div class="flex items-center gap-2">
             <h2
-              class="text-lg sm:text-xl font-black uppercase tracking-tight"
+              class="text-lg font-semibold"
               :class="[
                 fuelState === 3
                   ? 'text-red-600 dark:text-red-400'
@@ -25,26 +25,26 @@
                     : 'text-blue-600 dark:text-blue-400'
               ]"
             >
-              Fuel State {{ fuelState }}: {{ stateLabel }}
+              {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
             </h2>
-            <UTooltip v-if="isLocked" text="Manual Lock Enabled: AI recommendations are static">
-              <UIcon name="i-heroicons-lock-closed" class="w-5 h-5 text-gray-400" />
+            <UTooltip v-if="isLocked" :text="t('manual_lock_tooltip')">
+              <UIcon name="i-heroicons-lock-closed" class="w-5 h-5 text-dimmed" />
             </UTooltip>
           </div>
-          <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+          <p class="text-sm text-toned font-medium">
             {{ stateDescription }}
           </p>
         </div>
 
         <!-- Goal Profile Offset -->
         <div v-if="goalAdjustment !== 0" class="text-right">
-          <div class="text-[10px] font-bold uppercase text-gray-400 tracking-wider mb-1">
-            Goal Offset
+          <div class="text-xs font-medium text-muted mb-1">
+            {{ t('goal_offset') }}
           </div>
           <UBadge
             variant="soft"
             :color="goalAdjustment < 0 ? 'error' : 'success'"
-            class="font-black"
+            class="font-semibold"
           >
             {{ goalAdjustment > 0 ? '+' : '' }}{{ goalAdjustment }}%
           </UBadge>
@@ -57,7 +57,7 @@
       <div
         v-for="macro in macros"
         :key="macro.label"
-        class="bg-white dark:bg-gray-900 p-3 sm:p-4 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden relative group cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+        class="bg-default p-3 sm:p-4 rounded-xl border border-default shadow-sm overflow-hidden relative group cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
         @click="
           () => {
             void showMacroExplain(macro)
@@ -67,26 +67,26 @@
         <div class="flex items-center justify-between mb-2 sm:mb-3">
           <div class="flex items-center gap-1.5 sm:gap-2">
             <UIcon :name="macro.icon" class="w-4 h-4 sm:w-5 sm:h-5" :class="macro.iconColor" />
-            <span class="text-[10px] sm:text-xs font-bold uppercase text-gray-500 tracking-wider">{{
-              macro.label
+            <span class="text-xs font-medium text-muted">{{
+              t(`history_table_${macro.label.toLowerCase()}`)
             }}</span>
           </div>
-          <span class="text-[9px] sm:text-[10px] font-bold" :class="macro.statusColor"
+          <span class="text-2xs font-semibold" :class="macro.statusColor"
             >{{ macro.percentage }}%</span
           >
         </div>
 
         <div class="flex items-baseline gap-1 mb-1 sm:mb-2">
-          <span class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{{
+          <span class="text-xl sm:text-2xl font-bold text-highlighted">{{
             Math.round(macro.actual)
           }}</span>
-          <span class="text-[10px] sm:text-sm font-bold text-gray-400"
+          <span class="text-2xs sm:text-sm font-semibold text-muted"
             >/ {{ Math.round(macro.target) }}{{ macro.unit }}</span
           >
         </div>
 
         <!-- Progress Bar -->
-        <div class="h-2 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+        <div class="h-2 w-full bg-elevated rounded-full overflow-hidden">
           <div
             class="h-full transition-all duration-1000 ease-out rounded-full"
             :class="macro.barColor"
@@ -117,6 +117,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   const props = withDefaults(
     defineProps<{
       fuelState: number
@@ -157,22 +160,22 @@
   const stateLabel = computed(() => {
     switch (props.fuelState) {
       case 3:
-        return 'Performance'
+        return t.value('state_performance')
       case 2:
-        return 'Steady'
+        return t.value('state_steady')
       default:
-        return 'Eco'
+        return t.value('state_eco')
     }
   })
 
   const stateDescription = computed(() => {
     switch (props.fuelState) {
       case 3:
-        return 'High intensity day. Prioritize carbohydrates for peak output and recovery.'
+        return t.value('header_desc_3')
       case 2:
-        return 'Endurance/Tempo day. Balanced fueling to support consistent energy.'
+        return t.value('header_desc_2')
       default:
-        return 'Recovery/Easy day. Focus on fat oxidation and high-quality protein.'
+        return t.value('header_desc_1')
     }
   })
 
@@ -227,6 +230,6 @@
     if (ratio > 1.1) return 'text-red-500'
     if (ratio > 0.9) return 'text-green-500'
     if (ratio > 0.7) return 'text-orange-500'
-    return 'text-gray-400'
+    return 'text-muted'
   }
 </script>

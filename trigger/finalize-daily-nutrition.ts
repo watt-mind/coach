@@ -1,6 +1,5 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
-import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -19,17 +18,6 @@ export const finalizeDailyNutritionTask = task({
     logger.log('Finalizing nutrition', { userId, targetDate: targetDate.toISOString() })
 
     await metabolicService.finalizeDay(userId, targetDate)
-
-    if (!date) {
-      const closedDay = await nutritionRepository.getByDate(userId, targetDate)
-      if (typeof closedDay?.endingGlycogenPercentage === 'number') {
-        await metabolicService.checkCriticalAlerts(
-          userId,
-          closedDay.endingGlycogenPercentage,
-          today
-        )
-      }
-    }
 
     return {
       success: true

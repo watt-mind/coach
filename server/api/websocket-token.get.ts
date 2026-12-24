@@ -15,6 +15,10 @@ export default defineEventHandler(async (event) => {
   const scopes =
     event.context.authType === 'oauth' ? ((event.context.oauthScopes as string[]) ?? []) : null
 
-  const token = generateWsToken(user.id, scopes)
+  // A coach or admin viewing as someone else: the socket also depends on their own account.
+  const actorId =
+    event.context.authType === 'session' ? event.context.session?.user?.originalUserId : undefined
+
+  const token = generateWsToken(user.id, scopes, actorId)
   return { token }
 })

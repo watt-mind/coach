@@ -5,7 +5,7 @@
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">
-      <p class="text-red-600 dark:text-red-400 font-black uppercase tracking-widest text-[10px]">
+      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
         {{ error }}
       </p>
     </div>
@@ -13,15 +13,15 @@
     <div v-else-if="ftpData" class="h-full flex flex-col">
       <div
         v-if="ftpData.data.length === 0"
-        class="flex items-center justify-center h-full min-h-[400px] bg-gray-50/50 dark:bg-gray-950/20 rounded-xl border border-dashed border-gray-200 dark:border-gray-800"
+        class="flex items-center justify-center h-full min-h-[400px] bg-muted/50 rounded-xl border border-dashed border-default"
       >
         <div class="text-center">
           <UIcon
             name="i-heroicons-bolt-slash"
-            class="w-8 h-8 mx-auto mb-3 text-gray-400 opacity-50"
+            class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50"
           />
-          <p class="text-gray-500 font-black uppercase tracking-widest text-[10px]">
-            No progression data available
+          <p class="text-muted font-medium text-xs">
+            {{ t('ftp_no_data') }}
           </p>
         </div>
       </div>
@@ -29,62 +29,42 @@
       <div v-else class="space-y-8">
         <!-- Summary Stats -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <div
-            class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800"
-          >
-            <div class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1 italic">
-              Current
+          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+            <div class="text-xs font-medium text-muted mb-1">
+              {{ t('ftp_current') }}
             </div>
-            <div
-              class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-            >
+            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
               {{ ftpData.summary.currentFTP || '-'
-              }}<span class="text-xs ml-1 text-gray-400 font-bold uppercase tracking-widest"
-                >W</span
-              >
+              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
           </div>
 
-          <div
-            class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800"
-          >
-            <div class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1 italic">
-              Peak
+          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+            <div class="text-xs font-medium text-muted mb-1">
+              {{ t('ftp_peak') }}
             </div>
-            <div
-              class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-            >
+            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
               {{ ftpData.summary.peakFTP || '-'
-              }}<span class="text-xs ml-1 text-gray-400 font-bold uppercase tracking-widest"
-                >W</span
-              >
+              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
           </div>
 
-          <div
-            class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800"
-          >
-            <div class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1 italic">
-              Floor
+          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+            <div class="text-xs font-medium text-muted mb-1">
+              {{ t('ftp_floor') }}
             </div>
-            <div
-              class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-            >
+            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
               {{ ftpData.summary.startingFTP || '-'
-              }}<span class="text-xs ml-1 text-gray-400 font-bold uppercase tracking-widest"
-                >W</span
-              >
+              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
             </div>
           </div>
 
-          <div
-            class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800"
-          >
-            <div class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1 italic">
-              Delta
+          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+            <div class="text-xs font-medium text-muted mb-1">
+              {{ t('ftp_delta') }}
             </div>
             <div
-              class="text-xl sm:text-2xl font-black tracking-tighter"
+              class="text-xl sm:text-2xl font-bold tracking-tight"
               :class="ftpData.summary.improvement >= 0 ? 'text-emerald-500' : 'text-red-500'"
             >
               {{
@@ -110,14 +90,14 @@
         <div v-if="ftpData.freshness" class="rounded-xl border px-4 py-3" :class="freshnessClasses">
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-shield-exclamation" class="size-4" />
-            <p class="text-[10px] font-black uppercase tracking-widest">
-              FTP Freshness: {{ ftpData.freshness.state }}
+            <p class="text-xs font-semibold">
+              {{ t('ftp_freshness', { state: freshnessLabel }) }}
             </p>
           </div>
-          <p class="mt-1 text-[11px] leading-relaxed font-medium">
+          <p class="mt-1 text-2xs leading-relaxed font-medium">
             {{ ftpData.freshness.message }}
             <span v-if="typeof ftpData.freshness.daysSinceValidation === 'number'">
-              (Last validating effort: {{ ftpData.freshness.daysSinceValidation }} days ago)
+              {{ t('ftp_last_validation', { days: ftpData.freshness.daysSinceValidation }) }}
             </span>
           </p>
         </div>
@@ -128,14 +108,16 @@
         >
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-exclamation-triangle" class="size-4" />
-            <p class="text-[10px] font-black uppercase tracking-widest">Configured FTP Plateau</p>
+            <p class="text-xs font-semibold">
+              {{ t('ftp_plateau_title') }}
+            </p>
           </div>
-          <p class="mt-1 text-[11px] leading-relaxed font-medium">
-            Configured FTP has not changed recently
-            <span v-if="typeof ftpData?.context?.daysSinceConfiguredChange === 'number'">
-              (last change {{ ftpData.context.daysSinceConfiguredChange }} days ago)
-            </span>
-            . Use the estimated line for trend context between tests/updates.
+          <p class="mt-1 text-2xs leading-relaxed font-medium">
+            {{
+              typeof ftpData?.context?.daysSinceConfiguredChange === 'number'
+                ? t('ftp_plateau_text_days', { days: ftpData.context.daysSinceConfiguredChange })
+                : t('ftp_plateau_text')
+            }}
           </p>
         </div>
 
@@ -144,16 +126,15 @@
           class="p-4 bg-primary-50 dark:bg-primary-950/10 rounded-xl border border-primary-100 dark:border-primary-900/50"
         >
           <h4
-            class="text-[10px] font-black uppercase tracking-widest text-primary-600 dark:text-primary-400 mb-1 flex items-center gap-2"
+            class="text-sm font-semibold text-primary-600 dark:text-primary-400 mb-1 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-information-circle" class="size-3.5" />
-            Athlete Profile: FTP
+            {{ t('ftp_info_title') }}
           </h4>
           <p
-            class="text-[11px] text-primary-800/80 dark:text-primary-200/60 leading-relaxed font-medium"
+            class="text-2xs text-primary-800/80 dark:text-primary-200/60 leading-relaxed font-medium"
           >
-            Functional Threshold Power represents the maximum intensity you can maintain for
-            approximately one hour. It serves as the baseline for your personalized training zones.
+            {{ t('ftp_info_text') }}
           </p>
         </div>
       </div>
@@ -163,7 +144,8 @@
 
 <script setup lang="ts">
   import { Line } from 'vue-chartjs'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { useTranslate } from '@tolgee/vue'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
   import {
     Chart as ChartJS,
     CategoryScale,
@@ -194,6 +176,7 @@
     settings?: any
   }>()
 
+  const { t } = useTranslate('performance')
   const theme = useTheme()
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -225,7 +208,7 @@
       ftpData.value = data
     } catch (e: any) {
       console.error('Error fetching FTP data:', e)
-      error.value = e.data?.message || e.message || 'Failed to load progression data'
+      error.value = e.data?.message || e.message || t.value('ftp_load_error')
     } finally {
       loading.value = false
     }
@@ -248,7 +231,7 @@
 
     const datasets: any[] = [
       {
-        label: 'Configured FTP (W)',
+        label: t.value('ftp_dataset_configured'),
         data: labels.map((label: string) => configuredMap.get(label) ?? null),
         borderColor: freshnessColor.value,
         backgroundColor: 'transparent',
@@ -269,7 +252,7 @@
 
     if (chartSettings.value.showEstimatedFtp) {
       datasets.push({
-        label: 'Estimated FTP (W)',
+        label: t.value('ftp_dataset_estimated'),
         data: labels.map((label: string) => estimatedMap.get(label) ?? null),
         borderColor: theme.isDark.value ? 'rgba(16, 185, 129, 0.95)' : '#10b981',
         backgroundColor: 'transparent',
@@ -300,6 +283,14 @@
     return theme.colors.value.get('blue', 500)
   })
 
+  const freshnessLabel = computed(() => {
+    const state = ftpData.value?.freshness?.state
+    if (state === 'fresh') return t.value('ftp_state_fresh')
+    if (state === 'aging') return t.value('ftp_state_aging')
+    if (state === 'stale') return t.value('ftp_state_stale')
+    return state
+  })
+
   const freshnessClasses = computed(() => {
     const state = ftpData.value?.freshness?.state
     if (state === 'fresh') {
@@ -311,7 +302,7 @@
     if (state === 'stale') {
       return 'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/20 dark:text-red-200 dark:border-red-900/40'
     }
-    return 'bg-gray-50 text-gray-900 border-gray-200 dark:bg-gray-900/40 dark:text-gray-200 dark:border-gray-800'
+    return 'bg-muted/40 text-highlighted border-default'
   })
 
   // Chart options

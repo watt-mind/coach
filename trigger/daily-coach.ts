@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -15,6 +16,7 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate,
+  formatDateUTC,
   daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -24,6 +26,7 @@ import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 
 const suggestionSchema = {
@@ -132,7 +135,8 @@ export const dailyCoachTask = task({
           heightUnits: true,
           maxHr: true,
           language: true,
-          aiAutoAnalyzeReadiness: true
+          aiAutoAnalyzeReadiness: true,
+          aiConsentGranted: true
         }
       }),
 
@@ -160,7 +164,8 @@ export const dailyCoachTask = task({
           description: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: multiDayGoalEvents(userId)
         }
       }),
 
@@ -197,7 +202,7 @@ export const dailyCoachTask = task({
     })
 
     // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeReadiness is enabled
-    if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeReadiness) {
+    if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeReadiness && allowsAutomaticAi(user))) {
       logger.log('EXIT: Auto-analyze readiness disabled for user.')
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }
@@ -243,6 +248,7 @@ ${activeGoals
     if (g.description) goalLine += ` - ${g.description}`
     if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
+    goalLine += describeMultiDayGoalEvents(g, ' | ')
 
     return goalLine
   })
@@ -323,7 +329,7 @@ CRITICAL INSTRUCTIONS:
 
     logger.log(`Generating suggestion with Gemini (${aiSettings.aiModelPreference})`)
 
-    const suggestion = await generateStructuredAnalysis(
+    const suggestion = await generateStructuredAnalysis<{ action: string; reason: string }>(
       prompt,
       suggestionSchema,
       aiSettings.aiModelPreference,
@@ -359,7 +365,7 @@ CRITICAL INSTRUCTIONS:
       emailPrefs.dailyCoach &&
       !emailPrefs.globalUnsubscribe
     ) {
-      const todayDayName = formatUserDate(todayDateOnly, timezone, 'EEEE').toUpperCase()
+      const todayDayName = formatDateUTC(todayDateOnly, 'EEEE').toUpperCase()
       const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
       const isWithinPreferredTime = isWithinPreferredEmailTime({
         timezone,
@@ -384,7 +390,7 @@ CRITICAL INSTRUCTIONS:
               subject: `Today's Training: ${suggestion.action.toUpperCase()}`,
               props: {
                 name: fullUser.name || 'Athlete',
-                date: formatUserDate(todayDateOnly, timezone, 'EEEE, MMM d'),
+                date: formatDateUTC(todayDateOnly, 'EEEE, MMM d'),
                 recommendation: suggestion.action.toUpperCase().replace('_', ' '),
                 reasoning: suggestion.reason,
                 unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`

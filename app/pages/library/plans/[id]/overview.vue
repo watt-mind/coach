@@ -6,6 +6,7 @@
           <div class="flex items-center gap-1">
             <UDashboardSidebarCollapse />
             <UButton
+              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-chevron-left"
@@ -19,7 +20,7 @@
         </template>
 
         <template #title>
-          <span>{{ plan?.name || 'Plan Overview' }}</span>
+          <span>{{ plan?.name || t('overview_title') }}</span>
         </template>
 
         <template #right>
@@ -36,7 +37,7 @@
                 }
               "
             >
-              Visit public page
+              {{ t('overview_visit_public') }}
             </UButton>
             <UButton
               color="primary"
@@ -48,7 +49,7 @@
                 }
               "
             >
-              Use
+              {{ t('overview_use') }}
             </UButton>
             <UButton
               color="neutral"
@@ -61,7 +62,7 @@
                 }
               "
             >
-              Edit structure
+              {{ t('overview_edit_structure') }}
             </UButton>
           </div>
         </template>
@@ -80,8 +81,8 @@
           <UAlert
             color="error"
             variant="soft"
-            title="Plan not found"
-            description="The requested training plan could not be loaded."
+            :title="t('overview_not_found')"
+            :description="t('overview_not_found_desc')"
           />
         </div>
 
@@ -90,39 +91,39 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-xl font-bold text-highlighted">
-                    {{ plan.name || 'Untitled Plan' }}
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ plan.name || t('overview_untitled') }}
                   </h2>
                   <p class="mt-1 text-sm text-muted">
-                    {{ plan.description || 'No internal description added yet.' }}
+                    {{ plan.description || t('overview_no_description') }}
                   </p>
                 </div>
               </template>
 
               <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                    Blocks
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
+                    {{ t('overview_blocks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalBlocks }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalBlocks }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                    Weeks
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
+                    {{ t('overview_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalWeeks }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWeeks }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                    Workouts
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
+                    {{ t('overview_workouts') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalWorkouts }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWorkouts }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                    Sample weeks
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
+                    {{ t('overview_sample_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ sampleWeekCount }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ sampleWeekCount }}</div>
                 </div>
               </div>
             </UCard>
@@ -130,9 +131,11 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-lg font-bold text-highlighted">Publishing</h2>
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ t('overview_publishing') }}
+                  </h2>
                   <p class="mt-1 text-sm text-muted">
-                    Quick status for how this plan is exposed publicly.
+                    {{ t('overview_publishing_desc') }}
                   </p>
                 </div>
               </template>
@@ -143,7 +146,9 @@
                     :color="plan.visibility === 'PUBLIC' ? 'success' : 'neutral'"
                     variant="soft"
                   >
-                    {{ plan.visibility === 'PUBLIC' ? 'Publicly listed' : 'Private' }}
+                    {{
+                      plan.visibility === 'PUBLIC' ? t('overview_listed') : t('overview_private')
+                    }}
                   </UBadge>
                   <UBadge
                     :color="
@@ -158,35 +163,39 @@
                     {{ formatAccessState(plan.accessState) }}
                   </UBadge>
                   <UBadge v-if="plan.skillLevel" color="neutral" variant="soft">
-                    {{ formatLabel(plan.skillLevel) }}
+                    {{ skillLevelLabel(plan.skillLevel) }}
                   </UBadge>
                 </div>
 
                 <dl class="space-y-3 text-sm">
                   <div class="flex items-start justify-between gap-4">
-                    <dt class="text-muted">Primary sport</dt>
-                    <dd class="text-right text-highlighted">{{ sportLabel || 'Not set' }}</dd>
-                  </div>
-                  <div class="flex items-start justify-between gap-4">
-                    <dt class="text-muted">Subtype</dt>
+                    <dt class="text-muted">{{ t('overview_primary_sport') }}</dt>
                     <dd class="text-right text-highlighted">
-                      {{ plan.sportSubtype || 'Not set' }}
+                      {{ sportLabel || t('overview_not_set') }}
                     </dd>
                   </div>
                   <div class="flex items-start justify-between gap-4">
-                    <dt class="text-muted">Language</dt>
+                    <dt class="text-muted">{{ t('overview_subtype') }}</dt>
                     <dd class="text-right text-highlighted">
-                      {{ plan.planLanguage || 'Not set' }}
+                      {{ plan.sportSubtype || t('overview_not_set') }}
                     </dd>
                   </div>
                   <div class="flex items-start justify-between gap-4">
-                    <dt class="text-muted">Days per week</dt>
-                    <dd class="text-right text-highlighted">{{ plan.daysPerWeek || 'Not set' }}</dd>
+                    <dt class="text-muted">{{ t('overview_language') }}</dt>
+                    <dd class="text-right text-highlighted">
+                      {{ plan.planLanguage || t('overview_not_set') }}
+                    </dd>
                   </div>
                   <div class="flex items-start justify-between gap-4">
-                    <dt class="text-muted">Canonical slug</dt>
+                    <dt class="text-muted">{{ t('overview_days_per_week') }}</dt>
+                    <dd class="text-right text-highlighted">
+                      {{ plan.daysPerWeek || t('overview_not_set') }}
+                    </dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4">
+                    <dt class="text-muted">{{ t('overview_slug') }}</dt>
                     <dd class="max-w-[14rem] truncate text-right text-highlighted">
-                      {{ plan.slug || 'Not set' }}
+                      {{ plan.slug || t('overview_not_set') }}
                     </dd>
                   </div>
                 </dl>
@@ -202,7 +211,7 @@
                     }
                   "
                 >
-                  Edit details & publishing
+                  {{ t('overview_edit_details') }}
                 </UButton>
               </div>
             </UCard>
@@ -213,15 +222,17 @@
             <!-- Weekly TSS & Duration Chart -->
             <UCard class="md:col-span-2">
               <template #header>
-                <div class="flex items-center justify-between">
-                  <h2 class="text-lg font-bold text-highlighted">Weekly Volume & Load</h2>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ t('overview_weekly_volume') }}
+                  </h2>
                   <div class="flex gap-4 text-xs">
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-sm bg-primary-500"></div>
-                      <span class="text-muted">Duration (h)</span>
+                      <div class="h-3 w-3 rounded-sm bg-blue-500"></div>
+                      <span class="text-muted">{{ t('overview_duration_h') }}</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-full bg-warning-500"></div>
+                      <div class="h-3 w-3 rounded-full bg-amber-500"></div>
                       <span class="text-muted">TSS</span>
                     </div>
                   </div>
@@ -241,7 +252,9 @@
             <!-- Sport Distribution Chart -->
             <UCard>
               <template #header>
-                <h2 class="text-lg font-bold text-highlighted">Activity Mix</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('overview_activity_mix') }}
+                </h2>
               </template>
               <div class="h-64">
                 <ClientOnly>
@@ -257,7 +270,9 @@
             <!-- Category Distribution Chart -->
             <UCard>
               <template #header>
-                <h2 class="text-lg font-bold text-highlighted">Intensity Focus</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('overview_intensity_focus') }}
+                </h2>
               </template>
               <div class="h-64">
                 <ClientOnly>
@@ -275,9 +290,11 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-lg font-bold text-highlighted">Plan structure</h2>
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ t('overview_structure') }}
+                  </h2>
                   <p class="mt-1 text-sm text-muted">
-                    Review each block and week before jumping into the architect.
+                    {{ t('overview_structure_desc') }}
                   </p>
                 </div>
               </template>
@@ -286,11 +303,11 @@
                 <div
                   v-for="block in plan.blocks"
                   :key="block.id"
-                  class="rounded-2xl border border-default bg-default/90 p-4"
+                  class="rounded-xl border border-default bg-default/90 p-4"
                 >
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                      <div class="text-lg font-bold text-highlighted">{{ block.name }}</div>
+                      <div class="text-lg font-semibold text-highlighted">{{ block.name }}</div>
                       <p v-if="block.description" class="mt-1 text-sm text-muted">
                         {{ block.description }}
                       </p>
@@ -310,7 +327,7 @@
                       <div class="flex items-start justify-between gap-3">
                         <div>
                           <div class="font-semibold text-highlighted">
-                            Week {{ week.weekNumber }}
+                            {{ t('overview_week_number', { number: week.weekNumber }) }}
                           </div>
                           <div class="mt-1 text-xs text-muted">
                             {{ formatDateRange(week.startDate, week.endDate) }}
@@ -322,7 +339,7 @@
                           variant="soft"
                           size="sm"
                         >
-                          Sample
+                          {{ t('overview_sample') }}
                         </UBadge>
                       </div>
 
@@ -331,7 +348,9 @@
                       </p>
 
                       <div class="mt-3 flex flex-wrap gap-3 text-xs text-muted">
-                        <span>{{ week.workouts?.length || 0 }} workouts</span>
+                        <span>{{
+                          t('overview_week_workouts', { count: week.workouts?.length || 0 })
+                        }}</span>
                         <span>{{ getWeekDuration(week) }}</span>
                         <span>{{ getWeekTss(week) }} TSS</span>
                       </div>
@@ -345,38 +364,40 @@
               <UCard>
                 <template #header>
                   <div>
-                    <h2 class="text-lg font-bold text-highlighted">Public copy</h2>
+                    <h2 class="text-lg font-semibold text-highlighted">
+                      {{ t('overview_public_copy') }}
+                    </h2>
                     <p class="mt-1 text-sm text-muted">
-                      This is what visitors will see on the public-facing plan page.
+                      {{ t('overview_public_copy_desc') }}
                     </p>
                   </div>
                 </template>
 
                 <div class="space-y-4">
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
-                      Headline
+                    <div class="text-xs font-medium text-muted">
+                      {{ t('overview_headline') }}
                     </div>
                     <p class="mt-2 text-sm text-highlighted">
-                      {{ plan.publicHeadline || 'No public headline added yet.' }}
+                      {{ plan.publicHeadline || t('overview_no_headline') }}
                     </p>
                   </div>
 
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
-                      Description
+                    <div class="text-xs font-medium text-muted">
+                      {{ t('overview_description') }}
                     </div>
                     <p class="mt-2 whitespace-pre-wrap text-sm text-muted">
-                      {{ plan.publicDescription || 'No public description added yet.' }}
+                      {{ plan.publicDescription || t('overview_no_public_description') }}
                     </p>
                   </div>
 
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
-                      Methodology
+                    <div class="text-xs font-medium text-muted">
+                      {{ t('overview_methodology') }}
                     </div>
                     <p class="mt-2 whitespace-pre-wrap text-sm text-muted">
-                      {{ plan.methodology || 'No methodology notes added yet.' }}
+                      {{ plan.methodology || t('overview_no_methodology') }}
                     </p>
                   </div>
                 </div>
@@ -390,28 +411,31 @@
 
   <UModal
     v-model:open="isUseModalOpen"
-    title="Use Plan"
-    description="Choose when this plan should start and who it should be applied to."
+    :title="t('overview_use_plan')"
+    :description="t('overview_use_plan_desc')"
   >
     <template #body>
       <div class="space-y-4 p-4">
-        <UFormField label="Start Date">
+        <UFormField :label="t('overview_start_date')">
           <UInput v-model="startDate" type="date" />
         </UFormField>
 
-        <UFormField v-if="isCoachingMode && athleteTargetOptions.length > 1" label="Apply To">
+        <UFormField
+          v-if="isCoachingMode && athleteTargetOptions.length > 1"
+          :label="t('overview_apply_to')"
+        >
           <USelectMenu
             v-model="selectedTargetUserId"
             value-key="value"
             :items="athleteTargetOptions"
-            placeholder="Choose target"
+            :placeholder="t('overview_choose_target')"
           />
         </UFormField>
 
         <UCheckbox
           v-model="replaceFutureWorkouts"
-          label="Replace future workouts from start date"
-          description="Remove incomplete planned workouts on or after the selected start date before applying this plan."
+          :label="t('overview_replace')"
+          :description="t('overview_replace_desc')"
         />
       </div>
     </template>
@@ -426,7 +450,7 @@
               isUseModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ t('overview_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -436,7 +460,7 @@
               void confirmUsePlan()
             }
           "
-          >Apply Plan</UButton
+          >{{ t('overview_apply') }}</UButton
         >
       </div>
     </template>
@@ -444,6 +468,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { computed } from 'vue'
   import { buildPublicPlanPath, getPublicSportByValue } from '#shared/public-plans'
   import {
@@ -460,6 +486,10 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+
+  const { t } = useTranslate('library')
+  const { t: tp } = useTranslate('plans')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   ChartJS.register(
     Title,
@@ -479,8 +509,10 @@
   const toast = useToast()
   const coachingStore = useCoachingStore()
 
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
-    ($fetch as any)(`/api/library/plans/${route.params.id}/architect`)
+    requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
   const { data: coachedAthletes } = (await useAsyncData<any[]>(
     'coached-athletes',
@@ -524,22 +556,29 @@
     () => new Set((plan.value?.sampleWeeks || []).map((sampleWeek: any) => sampleWeek.weekId))
   )
   const sampleWeekCount = computed(() => sampleWeekIds.value.size)
-  const sportLabel = computed(() => getPublicSportByValue(plan.value?.primarySport)?.label || null)
+  const sportLabel = computed(() => {
+    const sport = getPublicSportByValue(plan.value?.primarySport)
+    return sport ? tp.value(`public_sport_${sport.value.toLowerCase()}`) : null
+  })
   const publicPagePath = computed(() => {
     if (!plan.value || plan.value.visibility !== 'PUBLIC') return null
     return buildPublicPlanPath(plan.value)
   })
   const athleteTargetOptions = computed(() => {
-    const base = [{ label: 'My calendar', value: 'self' }]
+    const base = [{ label: t.value('overview_my_calendar'), value: 'self' }]
     const athletes = (coachedAthletes.value || []).map((entry: any) => ({
-      label: entry.athlete?.name || entry.athlete?.email || 'Athlete',
+      label: entry.athlete?.name || entry.athlete?.email || t.value('overview_athlete'),
       value: entry.athleteId
     }))
     return [...base, ...athletes]
   })
 
   useSeoMeta({
-    title: computed(() => (plan.value?.name ? `${plan.value.name} Overview` : 'Plan Overview'))
+    title: computed(() =>
+      plan.value?.name
+        ? t.value('overview_meta_title', { name: plan.value.name })
+        : t.value('overview_title')
+    )
   })
 
   // --- Chart Data Computation ---
@@ -558,7 +597,7 @@
   const weeklyMetricsChartData = computed(() => {
     if (!weeksList.value.length) return null
 
-    const labels = weeksList.value.map((_, i) => `Week ${i + 1}`)
+    const labels = weeksList.value.map((_, i) => t.value('overview_week_number', { number: i + 1 }))
     const tssData = weeksList.value.map((week) => {
       return week.workouts?.reduce((sum: number, w: any) => sum + (Number(w.tss) || 0), 0) || 0
     })
@@ -572,7 +611,7 @@
       labels,
       datasets: [
         {
-          label: 'Duration (h)',
+          label: t.value('overview_duration_h'),
           data: durationData,
           backgroundColor: '#3b82f6', // blue-500
           borderRadius: 4,
@@ -593,7 +632,7 @@
     }
   })
 
-  const weeklyMetricsChartOptions = {
+  const weeklyMetricsChartOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -621,7 +660,7 @@
         position: 'left' as const,
         grid: { color: 'rgba(156, 163, 175, 0.1)' },
         ticks: { color: '#9ca3af' },
-        title: { display: true, text: 'Hours', color: '#9ca3af' }
+        title: { display: true, text: t.value('overview_hours'), color: '#9ca3af' }
       },
       y1: {
         type: 'linear' as const,
@@ -632,7 +671,7 @@
         title: { display: true, text: 'TSS', color: '#9ca3af' }
       }
     }
-  }
+  }))
 
   const sportDistributionChartData = computed(() => {
     if (!plan.value?.blocks) return null
@@ -652,7 +691,7 @@
 
     const colors: Record<string, string> = {
       Ride: '#ef4444',
-      VirtualRide: '#ef4444',
+      VirtualRide: '#f97316',
       Run: '#3b82f6',
       Swim: '#0ea5e9',
       WeightTraining: '#f59e0b',
@@ -663,7 +702,9 @@
     }
 
     return {
-      labels,
+      labels: labels.map((type) =>
+        type === 'Other' ? t.value('overview_other') : formatActivityType(type)
+      ),
       datasets: [
         {
           data,
@@ -703,7 +744,7 @@
     }
 
     return {
-      labels,
+      labels: labels.map((label) => (label === 'Other' ? t.value('overview_other') : label)),
       datasets: [
         {
           data,
@@ -741,9 +782,9 @@
   // --- End of Chart Data ---
 
   function formatAccessState(value?: string | null) {
-    if (value === 'FREE') return 'Free'
-    if (value === 'RESTRICTED') return 'Restricted preview'
-    return 'Private access'
+    if (value === 'FREE') return t.value('overview_access_free')
+    if (value === 'RESTRICTED') return t.value('overview_access_restricted')
+    return t.value('overview_access_private')
   }
 
   function formatLabel(value?: string | null) {
@@ -755,9 +796,16 @@
       .join(' ')
   }
 
+  function skillLevelLabel(value: string) {
+    const known = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'].includes(value)
+    return known ? tp.value(`public_level_${value.toLowerCase()}`) : formatLabel(value)
+  }
+
   function formatDateRange(start?: string | Date | null, end?: string | Date | null) {
-    if (!start || !end) return 'Dates not set'
-    return `${formatDateUTC(start, 'MMM d')} - ${formatDateUTC(end, 'MMM d')}`
+    if (!start || !end) return t.value('overview_dates_not_set')
+    const format = (value: string | Date) =>
+      formatLocalizedDate(value, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    return `${format(start)} - ${format(end)}`
   }
 
   function getWeekDuration(week: any) {
@@ -766,7 +814,7 @@
         (sum: number, workout: any) => sum + (Number(workout.durationSec) || 0),
         0
       ) || 0
-    return durationSec > 0 ? formatDuration(durationSec) : 'No duration'
+    return durationSec > 0 ? formatDuration(durationSec) : t.value('overview_no_duration')
   }
 
   function getWeekTss(week: any) {
@@ -802,8 +850,8 @@
         })
 
         toast.add({
-          title: 'Plan activated',
-          description: 'The plan was applied to your calendar.',
+          title: t.value('overview_plan_activated'),
+          description: t.value('overview_plan_activated_desc'),
           color: 'success'
         })
         isUseModalOpen.value = false
@@ -824,12 +872,13 @@
       )
 
       toast.add({
-        title: 'Plan applied',
-        description:
-          `${response.createdCount} workout${response.createdCount === 1 ? '' : 's'} added` +
-          (response.deletedCount
-            ? `, ${response.deletedCount} future workout${response.deletedCount === 1 ? '' : 's'} removed.`
-            : '.'),
+        title: t.value('overview_plan_applied'),
+        description: response.deletedCount
+          ? t.value('overview_applied_added_removed', {
+              added: response.createdCount,
+              removed: response.deletedCount
+            })
+          : t.value('overview_applied_added', { added: response.createdCount }),
         color: 'success'
       })
 
@@ -837,8 +886,8 @@
       await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
     } catch (error: any) {
       toast.add({
-        title: 'Could not apply plan',
-        description: error?.data?.message || 'Please try again.',
+        title: t.value('overview_apply_failed'),
+        description: error?.data?.message || t.value('overview_try_again'),
         color: 'error'
       })
     } finally {

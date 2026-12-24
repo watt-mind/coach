@@ -51,6 +51,8 @@ const LOW_INTENSITY_TYPES = new Set([
 
 export interface DayWorkoutInput {
   id: string
+  /** Set on a completed workout that fulfilled a planned one. */
+  plannedWorkoutId?: string | null
   title: string
   durationSec: number
   type?: string | null
@@ -175,6 +177,11 @@ function normalizeWorkouts(workouts: DayWorkoutInput[], dayStart: Date): Normali
       }
     })
     .sort((a, b) => a.start.getTime() - b.start.getTime())
+}
+
+/** Workout ids a window serves, including the planned session a completed workout fulfilled. */
+function sessionIds(workouts: NormalizedWorkout[]) {
+  return workouts.flatMap((w) => [w.id, w.plannedWorkoutId]).filter(Boolean) as string[]
 }
 
 /**
@@ -468,7 +475,7 @@ export function buildDayFuelingPlan(
         plannedWorkoutId: block.workouts[0]?.id,
         // A block-level window belongs to every session in the block, not just the first. Consumers
         // that filter a day's windows down to one workout need all of them.
-        plannedWorkoutIds: block.workouts.map((w) => w.id).filter(Boolean),
+        plannedWorkoutIds: sessionIds(block.workouts),
         workoutTitle: blockTitle
       } as SerializedFuelingWindow)
     )
@@ -528,7 +535,7 @@ export function buildDayFuelingPlan(
           status: 'PENDING',
           supplements: extractSupplements(workout.durationHours, workout.normalizedIntensity),
           plannedWorkoutId: workout.id,
-          plannedWorkoutIds: workout.id ? [workout.id] : [],
+          plannedWorkoutIds: sessionIds([workout]),
           workoutTitle: workout.title
         } as SerializedFuelingWindow)
       )
@@ -571,7 +578,7 @@ export function buildDayFuelingPlan(
         description: postDescription,
         status: 'PENDING',
         plannedWorkoutId: block.workouts[block.workouts.length - 1]?.id,
-        plannedWorkoutIds: block.workouts.map((w) => w.id).filter(Boolean),
+        plannedWorkoutIds: sessionIds(block.workouts),
         workoutTitle: blockTitle
       } as SerializedFuelingWindow)
     )

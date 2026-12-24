@@ -2,6 +2,8 @@ import { prisma } from './db'
 import { dispatchTask } from './task-dispatcher'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
+import { allowsAutomaticAi } from './ai-consent'
+import { isAnalysisInProgress } from '../../shared/analysis-status'
 
 type AnalysisSource = 'AUTOMATIC' | 'MANUAL'
 
@@ -18,16 +20,24 @@ export async function enqueueWorkoutAnalysis(input: {
   workoutId: string
   userId: string
   currentStatus: string | null
+  /** When the row last changed. With it, an analysis whose run died can be started again. */
+  updatedAt?: Date | null
   source: AnalysisSource
   allowReanalysis?: boolean
 }): Promise<WorkoutAnalysisEnqueueResult> {
   const currentStatus = input.currentStatus || 'NOT_STARTED'
 
-  if (currentStatus === 'PENDING' || currentStatus === 'PROCESSING') {
+  if (isAnalysisInProgress(currentStatus, input.updatedAt)) {
     return { queued: false, status: currentStatus }
   }
+  const isInterrupted = currentStatus === 'PENDING' || currentStatus === 'PROCESSING'
 
-  if (!input.allowReanalysis && currentStatus !== 'NOT_STARTED' && currentStatus !== 'FAILED') {
+  if (
+    !input.allowReanalysis &&
+    !isInterrupted &&
+    currentStatus !== 'NOT_STARTED' &&
+    currentStatus !== 'FAILED'
+  ) {
     return { queued: false, status: currentStatus }
   }
 
@@ -35,7 +45,9 @@ export async function enqueueWorkoutAnalysis(input: {
     where: {
       id: input.workoutId,
       userId: input.userId,
-      aiAnalysisStatus: input.currentStatus
+      aiAnalysisStatus: input.currentStatus,
+      // Of two restarts of an interrupted analysis, only the first still finds this time.
+      ...(isInterrupted ? { updatedAt: input.updatedAt! } : {})
     },
     data: { aiAnalysisStatus: 'PENDING' }
   })
@@ -68,7 +80,7 @@ export async function enqueueWorkoutAnalysis(input: {
         userId: input.userId,
         aiAnalysisStatus: 'PENDING'
       },
-      data: { aiAnalysisStatus: input.currentStatus || 'NOT_STARTED' }
+      data: { aiAnalysisStatus: isInterrupted ? 'FAILED' : currentStatus }
     })
     throw error
   }
@@ -77,10 +89,10 @@ export async function enqueueWorkoutAnalysis(input: {
 export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { aiAutoAnalyzeWorkouts: true }
+    select: { aiAutoAnalyzeWorkouts: true, aiConsentGranted: true }
   })
 
-  if (!user?.aiAutoAnalyzeWorkouts) return { enabled: false, queued: 0 }
+  if (!user?.aiAutoAnalyzeWorkouts || !allowsAutomaticAi(user)) return { enabled: false, queued: 0 }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const candidates = await prisma.workout.findMany({

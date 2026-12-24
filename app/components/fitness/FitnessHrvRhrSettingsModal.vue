@@ -1,17 +1,18 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Biometric Baseline Settings"
-    description="Fine-tune the baseline calculations and visual scaling for your heart rate variability and resting heart rate charts."
+    :title="t('hrv_modal_title')"
+    :description="t('hrv_modal_description')"
   >
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Pro HRV & RHR Settings
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('hrv_modal_heading') }}
             </h3>
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
               color="neutral"
               variant="ghost"
@@ -27,24 +28,24 @@
         <div class="space-y-6 max-h-[70vh] overflow-y-auto p-1">
           <!-- Baseline Calculations -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
-              Baseline & Logic
+            <h4 class="text-sm font-semibold text-primary-500">
+              {{ t('hrv_modal_baseline_logic') }}
             </h4>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Baseline Window</div>
-                <div class="text-xs text-muted">Days used for "Normal" calculation.</div>
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_window') }}
+                </div>
+                <div class="text-xs text-muted">{{ t('hrv_modal_window_help') }}</div>
               </div>
               <USelect
                 v-model.number="settings.baselineDays"
                 :items="[
-                  { label: '7 Days', value: 7 },
-                  { label: '14 Days', value: 14 },
-                  { label: '30 Days', value: 30 },
-                  { label: '42 Days', value: 42 }
+                  { label: t('period_7_days'), value: 7 },
+                  { label: t('period_14_days'), value: 14 },
+                  { label: t('period_30_days'), value: 30 },
+                  { label: t('hrv_modal_42_days'), value: 42 }
                 ]"
                 size="sm"
                 class="w-28"
@@ -53,10 +54,10 @@
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Normal Range Width
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_range_width') }}
                 </div>
-                <span class="text-xs font-bold text-primary-500"
+                <span class="text-xs font-semibold text-primary-500"
                   >{{ settings.stdDevMultiplier }}x σ</span
                 >
               </div>
@@ -80,19 +81,19 @@
 
           <!-- Visualization -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
-              Visualization
+            <h4 class="text-sm font-semibold text-primary-500">
+              {{ t('hrv_modal_visualization') }}
             </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Chart Type</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_chart_type') }}
+              </div>
               <USelect
                 v-model="settings.type"
                 :items="[
-                  { label: 'Line Chart', value: 'line' },
-                  { label: 'Bar Chart', value: 'bar' }
+                  { label: t('chart_modal_line'), value: 'line' },
+                  { label: t('chart_modal_bar'), value: 'bar' }
                 ]"
                 size="sm"
                 class="w-32"
@@ -100,12 +101,14 @@
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Y-Axis Scaling</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('chart_modal_y_scaling') }}
+              </div>
               <USelect
                 v-model="settings.yScale"
                 :items="[
-                  { label: 'Dynamic (Zoom)', value: 'dynamic' },
-                  { label: 'Fixed (Custom Min)', value: 'fixed' }
+                  { label: t('chart_modal_scale_dynamic'), value: 'dynamic' },
+                  { label: t('chart_modal_scale_fixed'), value: 'fixed' }
                 ]"
                 size="sm"
                 class="w-32"
@@ -114,60 +117,66 @@
 
             <div v-if="settings.yScale === 'fixed'" class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">HRV Axis Min</div>
-                <span class="text-xs font-bold text-primary-500">{{ settings.hrvMin }}ms</span>
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_axis_min') }}
+                </div>
+                <span class="text-xs font-semibold text-primary-500">{{ settings.hrvMin }}ms</span>
               </div>
               <USlider v-model="settings.hrvMin" :min="0" :max="100" :step="5" size="sm" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Inverse RHR Axis
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_inverse') }}
                 </div>
-                <div class="text-xs text-muted">Flip RHR so "Up" is "Better".</div>
+                <div class="text-xs text-muted">{{ t('hrv_modal_inverse_help') }}</div>
               </div>
               <USwitch v-model="settings.inverseRhr" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Line Smoothing</div>
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('hrv_modal_line_smoothing') }}
+              </div>
               <USwitch v-model="settings.smooth" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Show Sleep Correlation
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_sleep_bars') }}
                 </div>
-                <div class="text-xs text-muted">Show sleep hours as background bars.</div>
+                <div class="text-xs text-muted">{{ t('hrv_modal_sleep_bars_help') }}</div>
               </div>
               <USwitch v-model="settings.showSleepBars" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Show Data Labels
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('chart_modal_show_labels') }}
                 </div>
-                <div class="text-xs text-muted">Show values on top of bars/points.</div>
+                <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
               </div>
               <USwitch v-model="settings.showLabels" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Show Axis Titles
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_axis_titles') }}
                 </div>
-                <div class="text-xs text-muted">Toggle HRV/RHR labels on sides.</div>
+                <div class="text-xs text-muted">{{ t('hrv_modal_axis_titles_help') }}</div>
               </div>
               <USwitch v-model="settings.showAxisTitles" />
             </div>
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Area Opacity</div>
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('hrv_modal_area_opacity') }}
+                </div>
                 <span class="text-xs text-muted"
                   >{{ Math.round((settings.opacity || 0) * 100) }}%</span
                 >
@@ -190,35 +199,33 @@
 
           <!-- Overlays -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
-              Contextual Overlays
+            <h4 class="text-sm font-semibold text-primary-500">
+              {{ t('hrv_modal_overlays') }}
             </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Show Wellness Events
+                <div class="text-sm font-medium text-highlighted">
+                  {{ t('chart_modal_wellness_events') }}
                 </div>
                 <div class="text-xs text-muted">
-                  Draw synced wellness periods as shaded vertical bands.
+                  {{ t('hrv_modal_wellness_help') }}
                 </div>
               </div>
               <USwitch v-model="settings.showWellnessEvents" />
             </div>
             <div v-if="settings.showWellnessEvents" class="pl-4 space-y-3">
               <div class="flex items-center justify-between">
-                <div class="text-xs font-medium text-gray-700 dark:text-gray-300">
-                  Include Daily Check-ins
+                <div class="text-xs font-medium text-default">
+                  {{ t('chart_modal_daily_checkins') }}
                 </div>
                 <USwitch v-model="settings.showDailyCheckins" size="xs" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
-              <UCheckbox v-model="settings.showAlcohol" label="Alcohol" />
-              <UCheckbox v-model="settings.showStrain" label="High Strain" />
-              <UCheckbox v-model="settings.showIllness" label="Sickness" />
-              <UCheckbox v-model="settings.showSleep" label="Poor Sleep" />
+              <UCheckbox v-model="settings.showAlcohol" :label="t('hrv_chart_event_alcohol')" />
+              <UCheckbox v-model="settings.showStrain" :label="t('hrv_chart_event_high_strain')" />
+              <UCheckbox v-model="settings.showIllness" :label="t('hrv_chart_event_sickness')" />
+              <UCheckbox v-model="settings.showSleep" :label="t('hrv_chart_event_poor_sleep')" />
             </div>
           </div>
         </div>
@@ -233,7 +240,7 @@
                   void resetDefaults()
                 }
               "
-              >Reset</UButton
+              >{{ t('hrv_modal_reset') }}</UButton
             >
             <UButton
               color="primary"
@@ -243,7 +250,7 @@
                 }
               "
             >
-              Done
+              {{ t('settings_done') }}
             </UButton>
           </div>
         </template>
@@ -253,7 +260,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('fitness')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()

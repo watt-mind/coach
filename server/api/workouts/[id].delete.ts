@@ -3,6 +3,8 @@ import { prisma } from '../../utils/db'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
+import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
+import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -65,28 +67,27 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Delete associated streams first (though cascade delete might handle this if configured, better to be explicit)
-  // Check if streams table exists and has records for this workout (schema check might be needed if streams are JSON on workout)
-  // In our schema, streams is a JSON field on Workout, but we also have WorkoutStream table in some versions.
-  // Assuming streams is a JSON column based on previous context, but let's check if we need to delete related entities.
-
-  // Actually, we should check if there are other related records like 'PlannedWorkout' links.
-  // If this workout completed a planned workout, we might want to un-complete it?
-  // For now, let's just delete the workout.
-
   try {
-    // Delete associated FitFile if it exists to allow re-upload
-    // Note: We use deleteMany to avoid errors if no FitFile is associated
-    await prisma.fitFile.deleteMany({
-      where: { workoutId: id }
-    })
-
     // For now, we are doing a hard delete.
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
     // it WILL be re-ingested during the next full sync or webhook event.
-    await prisma.workout.delete({
-      where: { id }
+    let pbTypes: string[] = []
+    await prisma.$transaction(async (tx) => {
+      // Delete associated FitFile if it exists to allow re-upload
+      // Note: We use deleteMany to avoid errors if no FitFile is associated
+      await tx.fitFile.deleteMany({
+        where: { workoutId: id }
+      })
+
+      pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
+
+      const { plannedWorkoutId } = await tx.workout.delete({
+        where: { id }
+      })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
+
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
 
     if (!workout.isDuplicate) {
       try {

@@ -71,8 +71,8 @@
           <div
             class="rounded-xl border border-default bg-default/80 p-2 shadow-sm backdrop-blur-sm"
           >
-            <div class="text-[10px] font-black uppercase tracking-widest text-muted">
-              {{ config.name || 'Map View' }}
+            <div class="text-xs font-medium text-muted">
+              {{ config.name || t('map_view') }}
             </div>
           </div>
         </div>
@@ -80,13 +80,14 @@
 
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-muted">
         <UIcon name="i-lucide-map-pin-off" class="h-8 w-8" />
-        <span class="text-xs font-bold uppercase tracking-widest">No GPS Data Available</span>
+        <span class="text-xs font-semibold">{{ t('map_no_gps') }}</span>
       </div>
     </client-only>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { shallowRef } from 'vue'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
 
@@ -95,6 +96,7 @@
     config: any
   }>()
 
+  const { t } = useTranslate('analytics')
   const { onScrub } = useAnalyticsBus()
   const theme = useTheme()
 

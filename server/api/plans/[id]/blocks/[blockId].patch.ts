@@ -1,6 +1,13 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  markMovedPlannedWorkouts,
+  processQueuedRemovals,
+  queueMovedPlannedWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../../../../utils/planned-workout-service'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -49,7 +56,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  return await prisma.$transaction(async (tx) => {
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+
+  let movedPublishedIds: string[] = []
+  let queuedRemovals = 0
+  const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -57,7 +68,7 @@ export default defineEventHandler(async (event) => {
       blockId!,
       {
         include: {
-          plan: { select: { recoveryRhythm: true } },
+          plan: { select: { recoveryRhythm: true, weeklyVolumeMinutes: true } },
           weeks: { orderBy: { weekNumber: 'asc' } }
         }
       },
@@ -81,7 +92,10 @@ export default defineEventHandler(async (event) => {
 
         // Inherit the block's loading volume instead of resetting to defaults (CW-318)
         const blockType = type || block.type
-        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(block.weeks)
+        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(block.weeks, {
+          volumeMinutes: (block.plan as any).weeklyVolumeMinutes,
+          today
+        })
         const recoveryRhythm =
           recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
 
@@ -120,19 +134,16 @@ export default defineEventHandler(async (event) => {
         const weekIdsToDelete = weeksToDelete.map((w) => w.id)
 
         if (weekIdsToDelete.length > 0) {
-          await tx.plannedWorkout.deleteMany({
-            where: {
-              trainingWeekId: { in: weekIdsToDelete },
-              managedBy: { not: 'USER' }
-            }
-          })
-
+          queuedRemovals = await removeGeneratedPlannedWorkouts(tx, user.id, weekIdsToDelete)
           await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
         }
       }
 
       // 3. Shift all subsequent blocks/weeks/workouts
-      await shiftPlanDates(planId!, block.order, deltaDays, tx)
+      const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
+      movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
+        id: { in: movedIds }
+      })
     }
 
     // Update the block metadata
@@ -151,4 +162,9 @@ export default defineEventHandler(async (event) => {
 
     return updatedBlock
   })
+
+  await processQueuedRemovals(queuedRemovals)
+  await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+
+  return result
 })

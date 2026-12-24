@@ -29,6 +29,16 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+vi.mock('../../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn(),
+  removeGeneratedPlannedWorkouts: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plan-logic', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/plan-logic')>()),
   shiftPlanDates: vi.fn()
@@ -91,7 +101,7 @@ describe('overlapping block edits', () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
     expect(calls.slice(0, 2)).toEqual(['lock', 'read'])
-    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, tx)
+    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, expect.any(Date), tx)
   })
 
   it.each([

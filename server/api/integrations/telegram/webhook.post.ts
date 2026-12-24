@@ -4,6 +4,7 @@ import { chatService } from '../../../utils/services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from '../../../utils/telegram'
 import { generateText, isStepCount } from 'ai'
 import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../utils/chat/history'
+import { signChatMessages } from '../../../utils/chat-files'
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
@@ -27,8 +28,12 @@ function buildQuotaReply(data: {
 }
 
 export default defineEventHandler(async (event) => {
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET
+  if (!expectedSecret) {
+    console.error('[Telegram] TELEGRAM_WEBHOOK_SECRET is not set, so every message is rejected')
+  }
   const secretToken = getHeader(event, 'x-telegram-bot-api-secret-token')
-  if (secretToken !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+  if (!expectedSecret || secretToken !== expectedSecret) {
     throw createError({ statusCode: 403, message: 'Invalid secret token' })
   }
 
@@ -51,37 +56,51 @@ export default defineEventHandler(async (event) => {
       // Verify Token
       const shareToken = await prisma.shareToken.findUnique({
         where: { token },
-        select: { userId: true, resourceType: true, expiresAt: true }
+        select: {
+          userId: true,
+          resourceType: true,
+          expiresAt: true,
+          user: { select: { deactivatedAt: true } }
+        }
       })
 
       if (
         shareToken &&
         shareToken.resourceType === 'TELEGRAM_LINK' &&
+        !shareToken.user?.deactivatedAt &&
         shareToken.expiresAt &&
         new Date() < shareToken.expiresAt
       ) {
-        // Create/Update Integration
-        await prisma.integration.upsert({
-          where: {
-            userId_provider: {
-              userId: shareToken.userId,
-              provider: 'telegram'
+        // A chat answers for one account: the latest link replaces any earlier one.
+        await prisma.$transaction([
+          prisma.integration.deleteMany({
+            where: {
+              provider: 'telegram',
+              externalUserId: chatId,
+              userId: { not: shareToken.userId }
             }
-          },
-          create: {
-            userId: shareToken.userId,
-            provider: 'telegram',
-            externalUserId: chatId,
-            accessToken: 'valid', // Placeholder
-            ingestWorkouts: false
-          },
-          update: {
-            externalUserId: chatId
-          }
-        })
-
-        // Cleanup token
-        await prisma.shareToken.delete({ where: { token } })
+          }),
+          prisma.integration.upsert({
+            where: {
+              userId_provider: {
+                userId: shareToken.userId,
+                provider: 'telegram'
+              }
+            },
+            create: {
+              userId: shareToken.userId,
+              provider: 'telegram',
+              externalUserId: chatId,
+              accessToken: 'valid', // Placeholder
+              ingestWorkouts: false
+            },
+            update: {
+              externalUserId: chatId
+            }
+          }),
+          // Cleanup token
+          prisma.shareToken.delete({ where: { token } })
+        ])
 
         await sendTelegramMessage(
           chatId,
@@ -120,12 +139,18 @@ export default defineEventHandler(async (event) => {
     where: {
       provider: 'telegram',
       externalUserId: chatId
-    }
+    },
+    include: { user: { select: { deactivatedAt: true } } }
   })
 
   if (!integration) {
     await sendTelegramMessage(chatId, 'Please link your account via the Dashboard first.')
     return { status: 'unauthorized' }
+  }
+
+  if (integration.user?.deactivatedAt) {
+    await sendTelegramMessage(chatId, 'This account has been deactivated.')
+    return { status: 'deactivated' }
   }
 
   const userId = integration.userId
@@ -138,6 +163,7 @@ export default defineEventHandler(async (event) => {
   const SESSION_TIMEOUT_MS = 6 * 60 * 60 * 1000 // 6 hours
   const existingRoom = await prisma.chatRoom.findFirst({
     where: {
+      deletedAt: null,
       users: { some: { userId } },
       name: { startsWith: 'Telegram Chat' }
     },
@@ -236,7 +262,10 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    const expandedHistory = expandStoredChatMessages(history.reverse())
+    const expandedHistory = await signChatMessages(
+      expandStoredChatMessages(history.reverse()),
+      userId
+    )
     // Parity with the main chat turn executor, which applies this same guard in this same
     // position. Malformed `tool-approval-response` parts crash `standardizePrompt` with
     // AI_TypeValidationError (CW-209 / CW-293); no history shape this handler can build

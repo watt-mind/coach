@@ -71,7 +71,7 @@ describe('join invite auto-accept (CW-947)', () => {
     vi.stubGlobal(
       '$fetch',
       vi.fn((_url: string, options?: { method?: string }) =>
-        options?.method === 'POST' ? postInvite() : getInvite()
+        options?.method === 'POST' ? (postInvite as any)() : (getInvite as any)()
       )
     )
   })
@@ -121,5 +121,28 @@ describe('join invite auto-accept (CW-947)', () => {
 
     expect(postInvite).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+})
+
+describe('join invite error state (CW-561)', () => {
+  const links = async (session: object | null) => {
+    state.session = ref(session)
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => Promise.reject({ data: { message: 'Invalid or expired invitation code' } }))
+    )
+    const wrapper = await mountPage()
+    const targets = wrapper.findAllComponents(UButtonStub).map((b) => b.vm.$attrs.to)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    return targets
+  }
+
+  it('sends a signed-out visitor to the homepage or login, not the dashboard', async () => {
+    expect(await links(null)).toEqual(['/', '/login'])
+  })
+
+  it('keeps the dashboard link for a signed-in visitor', async () => {
+    expect(await links(signedIn())).toEqual(['/dashboard'])
   })
 })

@@ -9,7 +9,7 @@
           Privacy Policy
         </p>
         <p class="mt-4 text-lg leading-8 text-gray-600 dark:text-gray-300">
-          Effective Date: February 15, 2026
+          Effective Date: December 25, 2026
         </p>
       </div>
 
@@ -23,7 +23,7 @@
             <strong>Watt Mind Kft.</strong>, a company headquartered in Gödöllő, Hungary. We are
             committed to protecting the privacy of your personal and physiological information. This
             Privacy Policy explains how we collect, use, and safeguard your data when you use our
-            AI-powered coaching application (the "Service").
+            AI-powered coaching website and mobile app (the "Service").
           </p>
         </div>
 
@@ -58,8 +58,9 @@
                 classified as "Sensitive Data" which requires your explicit consent.
               </p>
               <p class="mb-2">
-                We collect physiological data only when you connect third-party services (such as
-                Strava, Garmin, Whoop, etc.), including:
+                We collect this data when you connect a service (such as Strava, Garmin or WHOOP),
+                when you allow the mobile app to read Apple Health or Health Connect, and when you
+                enter it yourself, for example in a check-in. It includes:
               </p>
               <ul class="list-disc pl-5 space-y-1">
                 <li>
@@ -74,16 +75,35 @@
                   <strong>Recovery:</strong> Heart Rate Variability (HRV), Resting Heart Rate, Sleep
                   stages, and Sleep quality.
                 </li>
+                <li>
+                  <strong>Check-ins:</strong> How you feel, fatigue, soreness, illness, injury and
+                  the notes you write.
+                </li>
+                <li>
+                  <strong>Nutrition:</strong> Meals, drinks and the energy and nutrients in them.
+                </li>
               </ul>
             </div>
 
             <div>
               <h4 class="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                C. Technical & Usage Data
+                C. Content You Send Us
               </h4>
               <p>
-                Device information, IP address, browser type, and interaction logs with our AI chat
-                interface.
+                Messages to the AI coach, photos you attach (for example of a meal), voice
+                recordings you dictate, and support requests. We turn a voice recording into text
+                and do not store the recording on our servers.
+              </p>
+            </div>
+
+            <div>
+              <h4 class="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                D. Technical & Usage Data
+              </h4>
+              <p>
+                Device information, IP address, browser type, interaction logs with our AI chat
+                interface, crash and error reports, usage statistics, and a push token if you allow
+                notifications in the mobile app.
               </p>
             </div>
           </div>
@@ -123,7 +143,7 @@
                     Provide Coaching Services
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                    Health & Biometric Data, Account Data
+                    Health & Biometric Data, Content You Send Us, Account Data
                   </td>
                 </tr>
                 <tr>
@@ -141,7 +161,7 @@
                     Service Improvement
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                    Usage Data (Aggregated/Anonymized)
+                    Technical & Usage Data
                   </td>
                 </tr>
                 <tr>
@@ -159,13 +179,15 @@
           </div>
 
           <p class="mb-4">
-            <strong>AI Analysis:</strong> We process your Health Data using Google Gemini (Vertex
-            AI) to generate personalized training insights.
+            <strong>AI Analysis:</strong> We send the data that is needed for a coaching task to the
+            Google Gemini API, which is run by Google. This can include workouts, health data,
+            check-ins, nutrition, goals, profile details, chat messages, photos and voice
+            recordings. Google returns the recommendation, analysis, plan, reply or transcript.
           </p>
           <p class="italic">
-            <strong>No Training on Your Data:</strong> We utilize enterprise-grade API agreements
-            which state that your personal health data is NOT used to train Google's public AI
-            models. Your data remains contained within our deployment environment.
+            <strong>No Training on Your Data:</strong> We use the paid Gemini API. Under its terms,
+            Google does not use the data we send, or the answers, to improve its products. Google
+            keeps them for a limited time to detect misuse and to meet legal obligations.
           </p>
         </div>
 
@@ -181,8 +203,12 @@
             </li>
             <li>
               <strong>Explicit Consent:</strong> We obtain your explicit consent before collecting
-              and processing your Sensitive Health Data. You may withdraw this consent at any time
-              by disconnecting your data sources.
+              and processing your Sensitive Health Data. You may withdraw this consent at any time:
+              disconnect a data source in the settings, turn off access to Apple Health or Health
+              Connect on your phone, turn off AI data sharing in the mobile app (More, Settings, AI
+              data sharing), or delete your account. After you turn off AI data sharing, automatic
+              AI analyses stop. If you start an AI feature on the website yourself, the data it
+              needs is still sent.
             </li>
             <li>
               <strong>Legitimate Interests:</strong> To improve our services, ensure security, and
@@ -200,16 +226,31 @@
             processors who assist in operating our Service:
           </p>
           <ul class="list-disc pl-5 space-y-2 mt-2">
+            <li><strong>Hosting:</strong> NewPush Europe Kft., Hungary (servers and database).</li>
+            <li><strong>Network Security and Delivery:</strong> Cloudflare.</li>
+            <li><strong>AI Processing:</strong> Google (Gemini API).</li>
             <li>
-              <strong>Cloud Infrastructure:</strong> Supabase & Vercel (Database and Hosting).
+              <strong>File Storage:</strong> Google Cloud Storage (photos and other files you
+              upload).
             </li>
-            <li><strong>AI Processors:</strong> Google Cloud Platform (Vertex AI).</li>
-            <li><strong>Payment Processors:</strong> Stripe (for billing).</li>
+            <li><strong>Payments:</strong> Stripe, and RevenueCat to manage subscriptions.</li>
+            <li><strong>Email:</strong> Resend.</li>
+            <li>
+              <strong>Push Notifications:</strong> Expo, which passes them on to Apple and Google.
+            </li>
+            <li><strong>Error Reports:</strong> Sentry.</li>
+            <li><strong>Usage Statistics:</strong> Google Analytics.</li>
             <li>
               <strong>Legal Obligations:</strong> We may disclose data if required by law, subpoena,
               or to protect the safety of any person.
             </li>
           </ul>
+          <p class="mt-4">
+            <strong>Sharing you choose:</strong> Your data also goes to others when you ask for it.
+            Examples are a coach or team you join, a link you share, or a service you connect, such
+            as Garmin, Intervals.icu or Telegram. Their own privacy policies apply to what they
+            receive.
+          </p>
           <p class="mt-4 bg-gray-50 dark:bg-gray-800 p-4 rounded-lg text-sm">
             <strong>API Limited Use Disclosure:</strong> Our use and transfer of information
             received from Google APIs (e.g., Health Connect) to any other app will adhere to the
@@ -228,10 +269,10 @@
           </h3>
           <p>Watt Mind Kft. is located in Hungary (European Union).</p>
           <p class="mt-2">
-            <strong>Data Storage:</strong> While we are headquartered in the EU, our trusted cloud
-            providers (Supabase, Vercel, Google Cloud) may process data in the United States or
-            other regions. We ensure that such transfers are protected by standard contractual
-            clauses (SCCs) or other legally recognized transfer mechanisms to ensure a level of data
+            <strong>Data Storage:</strong> While we are headquartered in the EU, some of the
+            providers named above, such as Google, may process data in the United States or other
+            regions. We ensure that such transfers are protected by standard contractual clauses
+            (SCCs) or other legally recognized transfer mechanisms to ensure a level of data
             protection equivalent to that in the EU.
           </p>
         </div>
@@ -246,8 +287,9 @@
           </p>
           <p class="mt-2">
             <strong>Deletion:</strong> You can request account deletion at any time via the "Danger
-            Zone" in the app settings. Upon request, all personal data is permanently purged from
-            our active databases within 30 days.
+            Zone" in the website settings or in the mobile app (More, Settings, Delete account).
+            Upon request, all personal data is permanently purged from our active databases within
+            30 days.
           </p>
         </div>
 
@@ -350,6 +392,7 @@
 <script setup lang="ts">
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     auth: false
   })
 

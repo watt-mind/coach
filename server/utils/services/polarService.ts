@@ -12,6 +12,7 @@ import {
 } from '../polar'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { workoutRepository } from '../repositories/workoutRepository'
+import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 
 export const polarService = {
@@ -99,8 +100,13 @@ export const polarService = {
       if (!normalized) continue
 
       try {
-        await workoutRepository.create(normalized)
+        const workout = await workoutRepository.create(normalized)
         count++
+        try {
+          await calculateWorkoutStress(workout.id, integration.userId)
+        } catch (error) {
+          console.error(`[Polar] Failed to calculate the training load of ${workout.id}`, error)
+        }
       } catch (error) {
         // Written since the check above (overlapping sync, or a repeated id): already imported.
         if ((error as { code?: string } | null)?.code !== 'P2002') throw error

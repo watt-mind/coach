@@ -1,6 +1,5 @@
 import './init'
-import { logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -22,12 +21,20 @@ import { pbDetectionService } from '../server/utils/services/pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../server/utils/automatic-workout-insights'
 import { buildWorkoutAnalysisFactsV2 } from '../server/utils/workout-analysis-facts'
 import {
-  analysisSchema,
   buildWorkoutAnalysisData,
   buildWorkoutAnalysisPrompt,
-  clampAnalysisScore,
-  type StructuredAnalysis
+  clampAnalysisScore
 } from '../server/utils/services/workout-analysis-prompt'
+import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
+import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import {
+  ANALYSIS_RESULT_STATUSES,
+  getFailedAttemptStatus,
+  getOwnedAnalysisStatuses,
+  getStartableAnalysisStatuses,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 // The payload/prompt builders live in the shared module so this task and the
 // Redis-worker service (server/utils/services/workoutAnalysisService.ts) cannot
@@ -51,14 +58,25 @@ export type { StructuredAnalysis } from '../server/utils/services/workout-analys
 
 export const analyzeWorkoutTask = task({
   id: 'analyze-workout',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userAnalysisQueue,
-  run: async (payload: { workoutId: string; source?: 'AUTOMATIC' | 'MANUAL' }) => {
+  run: async (payload: { workoutId: string; source?: 'AUTOMATIC' | 'MANUAL' }, context) => {
     const { workoutId, source = 'MANUAL' } = payload
 
     logger.log('Starting workout analysis', { workoutId, source })
 
     try {
+      if (
+        isRetryAttempt(context) &&
+        !(await workoutRepository.updateAnalysis(workoutId, getStartableAnalysisStatuses(context), {
+          aiAnalysisStatus: 'PROCESSING'
+        }))
+      ) {
+        logger.log('Workout analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
+      }
+
       const workoutRecord = await prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
@@ -80,7 +98,7 @@ export const analyzeWorkoutTask = task({
       })
 
       if (!workoutRecord) {
-        throw new Error('Workout not found')
+        throw new AbortTaskRunError('Workout not found')
       }
 
       const workout = await attachStreamToWorkout(workoutRecord)
@@ -104,7 +122,8 @@ export const analyzeWorkoutTask = task({
             language: true,
             temperatureUnits: true,
             distanceUnits: true,
-            aiAutoAnalyzeWorkouts: true
+            aiAutoAnalyzeWorkouts: true,
+            aiConsentGranted: true
           }
         }),
         prisma.emailPreference.findUnique({
@@ -145,10 +164,13 @@ export const analyzeWorkoutTask = task({
       }
 
       // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeWorkouts is enabled
-      if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeWorkouts) {
+      if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user))) {
         logger.log('EXIT: Auto-analyze workouts disabled for user.')
         await prisma.workout.updateMany({
-          where: { id: workoutId, aiAnalysisStatus: 'PENDING' },
+          where: {
+            id: workoutId,
+            aiAnalysisStatus: isRetryAttempt(context) ? 'PROCESSING' : 'PENDING'
+          },
           data: { aiAnalysisStatus: 'NOT_STARTED' }
         })
         return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
@@ -194,8 +216,10 @@ export const analyzeWorkoutTask = task({
         throw quotaError
       }
 
-      // Update workout status to PROCESSING
-      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
+      // Update workout status to PROCESSING (a later attempt has done so above)
+      if (!isRetryAttempt(context)) {
+        await workoutRepository.updateStatus(workoutId, 'PROCESSING')
+      }
 
       logger.log('Workout data fetched', {
         workoutId,
@@ -273,17 +297,13 @@ export const analyzeWorkoutTask = task({
       logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)
 
       // Generate structured JSON analysis
-      const structuredAnalysis = await generateStructuredAnalysis<StructuredAnalysis>(
+      const structuredAnalysis = await generateWorkoutAnalysis({
         prompt,
-        analysisSchema,
-        aiSettings.aiModelPreference,
-        {
-          userId: workout.userId,
-          operation: 'workout_analysis',
-          entityType: 'Workout',
-          entityId: workout.id
-        }
-      )
+        model: aiSettings.aiModelPreference,
+        userId: workout.userId,
+        workoutId: workout.id,
+        facts: analysisFactsV2
+      })
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)
@@ -296,7 +316,7 @@ export const analyzeWorkoutTask = task({
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.
       // Save both formats to the database, including scores and explanations
-      await workoutRepository.update(workoutId, {
+      const saved = await workoutRepository.updateAnalysis(workoutId, ANALYSIS_RESULT_STATUSES, {
         aiAnalysis: markdownAnalysis,
         aiAnalysisJson: structuredAnalysis as any,
         aiAnalysisStatus: 'COMPLETED',
@@ -314,6 +334,10 @@ export const analyzeWorkoutTask = task({
         pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
         executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
       })
+      if (!saved) {
+        logger.log('Workout analysis was taken over by a newer run', { workoutId })
+        return SUPERSEDED_RUN_RESULT
+      }
 
       logger.log('Analysis saved to database')
 
@@ -431,7 +455,9 @@ export const analyzeWorkoutTask = task({
     } catch (error) {
       logger.error('Error generating workout analysis', { error })
 
-      await workoutRepository.updateStatus(workoutId, 'FAILED')
+      await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
+        aiAnalysisStatus: getFailedAttemptStatus(error, context)
+      })
 
       throw error
     }

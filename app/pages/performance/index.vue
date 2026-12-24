@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="performance">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -12,6 +12,7 @@
             </ClientOnly>
             <UButton
               icon="i-heroicons-adjustments-horizontal"
+              :aria-label="t('nav_customize')"
               color="neutral"
               variant="outline"
               size="sm"
@@ -21,7 +22,7 @@
                 }
               "
             >
-              {{ t('nav_customize') }}
+              <span class="hidden sm:inline">{{ t('nav_customize') }}</span>
             </UButton>
             <UButton
               :loading="generatingExplanations"
@@ -29,7 +30,7 @@
               variant="solid"
               icon="i-heroicons-sparkles"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -52,9 +53,7 @@
           class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
         >
           <div class="flex items-center gap-1.5">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <span class="text-xs font-medium text-muted">
               {{ tc('attribution_garmin') }}
             </span>
             <img
@@ -72,12 +71,10 @@
 
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('branding_subtitle') }}
           </p>
         </div>
@@ -87,7 +84,7 @@
           <div
             class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('highlights_header') }}
             </h2>
             <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -121,7 +118,7 @@
         <!-- 2. Athlete Profile Scores -->
         <div v-if="sectionSettings.athleteProfile?.visible !== false" class="space-y-4">
           <div class="flex items-center justify-between px-4 sm:px-0">
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('profile_header') }}
             </h2>
             <UBadge
@@ -129,7 +126,7 @@
               color="neutral"
               variant="soft"
               size="sm"
-              class="font-black uppercase tracking-widest text-[9px]"
+              class="font-semibold text-xs"
             >
               {{ t('profile_sync', { date: formatDateLocal(profileData.scores.lastUpdated) }) }}
             </UBadge>
@@ -218,7 +215,7 @@
           v-if="sectionSettings.records?.visible !== false && hasPersonalBests"
           class="space-y-4"
         >
-          <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
             {{ t('bests_header') }}
           </h2>
           <PerformanceBestsSummary :personal-bests="profileData?.personalBests || []" />
@@ -341,7 +338,7 @@
           <div
             class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
           >
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('workout_header') }}
             </h2>
             <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -488,7 +485,7 @@
                   }"
                 >
                   <template #header>
-                    <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('execution_balance_header') }}
                     </h3>
                   </template>
@@ -518,7 +515,7 @@
           class="space-y-4"
         >
           <div class="px-1">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('nutrition_header') }}
             </h2>
           </div>
@@ -645,7 +642,7 @@
                   }"
                 >
                   <template #header>
-                    <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('metabolic_balance_header') }}
                     </h3>
                   </template>
@@ -839,19 +836,21 @@
   const scopeToTags = (scope: string) => (scope.startsWith('tag:') ? [scope.slice(4)] : [])
 
   // These requests are independent; start them together instead of creating a waterfall.
+  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
+  const requestFetch = useRequestFetch() as any
   const [sportsResult, workoutTagsResult, profileResult, workoutResult, nutritionResult] =
     await Promise.all([
-      useAsyncData<string[]>('workouts-sports', () => ($fetch as any)('/api/workouts/sports')),
+      useAsyncData<string[]>('workouts-sports', () => requestFetch('/api/workouts/sports')),
       useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        ($fetch as any)('/api/workouts/tags')
+        requestFetch('/api/workouts/tags')
       ),
       useAsyncData<AthleteProfile>('athlete-profile', () =>
-        ($fetch as any)('/api/scores/athlete-profile')
+        requestFetch('/api/scores/athlete-profile')
       ),
       useAsyncData(
         'workout-trends',
         () =>
-          ($fetch as any)('/api/scores/workout-trends', {
+          requestFetch('/api/scores/workout-trends', {
             query: {
               days: selectedPeriod.value,
               sport: scopeToSport(workoutScope.value),
@@ -863,7 +862,7 @@
       useAsyncData(
         'nutrition-trends',
         () =>
-          ($fetch as any)('/api/scores/nutrition-trends', {
+          requestFetch('/api/scores/nutrition-trends', {
             query: {
               days: selectedPeriod.value
             }

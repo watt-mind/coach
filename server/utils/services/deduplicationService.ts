@@ -1,12 +1,29 @@
 import { prisma } from '../db'
-import { workoutRepository } from '../repositories/workoutRepository'
 import { logger } from '@trigger.dev/sdk/v3'
 import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
+import { isEstimatedTSS } from '../normalize-tss'
 
 export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
   bestWorkoutId: string
   toDelete: string[]
+  /** The winner is a copy of a visible workout outside the group, so merging must not show it. */
+  keepWinnerHidden?: boolean
+  /** Members that cover a whole multisession activity: hidden, but never a source of data. */
+  wholeCopyIds?: string[]
+  /** Parts that were hidden behind such a copy and count again once it is hidden. */
+  toShow?: string[]
+}
+
+export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
+
+export interface DuplicateRepairPlan {
+  /** Hidden workouts that need a new state, and what is wrong with the current one. */
+  issues: Array<{ id: string; issue: HiddenWorkoutIssue }>
+  /** Groups for `mergeDuplicateGroup`. */
+  merges: DuplicateGroup[]
+  /** Workouts without any copy, which only have to become visible. */
+  toShow: string[]
 }
 
 export interface MergeDuplicateGroupResult {
@@ -29,16 +46,138 @@ function isRecordNotFoundError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'P2025'
 }
 
+const MERGE_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 }
+const TRANSACTION_START_RETRY_DELAYS_MS = [500, 2_000, 5_000]
+
+/**
+ * No connection was free within `maxWait`, so nothing ran yet. Prisma uses the same `P2028` for
+ * transactions that expired while running, which only differ in their message.
+ */
+function isTransactionStartError(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: string; message?: string }
+  return code === 'P2028' && Boolean(message?.includes('Unable to start a transaction'))
+}
+
+async function retryTransactionStart<T>(run: () => Promise<T>): Promise<T> {
+  for (const delayMs of TRANSACTION_START_RETRY_DELAYS_MS) {
+    try {
+      return await run()
+    } catch (error) {
+      if (!isTransactionStartError(error)) throw error
+      logger.warn('Could not start the merge transaction, retrying', { delayMs })
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
+  return run()
+}
+
 const FIT_SESSION_SUFFIX = /_session_\d+$/
 
 function fitFileId(workout: any): string {
   return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
 }
 
-/** Sessions of one multisession FIT file (swim, bike, run) are separate workouts, however close. */
+/**
+ * What the parts of one multisport activity have in common: the FIT file they were split from, or
+ * the Garmin activity that Garmin sends next to its parts.
+ */
+function splitActivityId(workout: any): string {
+  if (workout.source === 'fit_file') return fitFileId(workout)
+  const parentId = workout.source === 'garmin' && workout.rawJson?.parentSummaryId
+  return parentId ? `garmin:${parentId}` : ''
+}
+
+/** Whether Garmin names the workout as the whole of this multisport activity. */
+function isGarminParent(workout: any, activityId: string): boolean {
+  return workout.source === 'garmin' && activityId === `garmin:${workout.externalId}`
+}
+
+/** Parts of one multisport activity (swim, bike, run) are separate workouts, however close. */
+function areSameActivityParts(w1: any, w2: any): boolean {
+  const activityId = splitActivityId(w1)
+  return activityId !== '' && activityId === splitActivityId(w2) && w1.externalId !== w2.externalId
+}
+
+/** Whether two workouts are the whole of a multisport activity and one of its parts, as Garmin says. */
+function areGarminWholeAndPart(w1: any, w2: any): boolean {
+  return isGarminParent(w1, splitActivityId(w2)) || isGarminParent(w2, splitActivityId(w1))
+}
+
+/** Sessions of one FIT file, which no version merged with each other. */
 function isSameFitFile(w1: any, w2: any): boolean {
-  if (w1.source !== 'fit_file' || w2.source !== 'fit_file') return false
-  return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
+  return w1.source === 'fit_file' && areSameActivityParts(w1, w2)
+}
+
+/** The multisport activities that at least one of the workouts is a part of. */
+function findSplitActivities(workouts: any[]): Set<string> {
+  return new Set(
+    workouts
+      .filter((w) => w.source === 'garmin' || FIT_SESSION_SUFFIX.test(w.externalId || ''))
+      .map(splitActivityId)
+      .filter(Boolean)
+  )
+}
+
+/**
+ * Two recordings of one source with different ids, the second of which starts after the first one
+ * ended: short pieces done back to back, not copies. An unknown duration proves nothing.
+ */
+function areSeparateRecordings(w1: any, w2: any): boolean {
+  if (w1.source !== w2.source || !w1.externalId || !w2.externalId) return false
+  if (w1.externalId === w2.externalId) return false
+
+  const gapSec = (new Date(w2.date).getTime() - new Date(w1.date).getTime()) / 1000
+  const firstDurationSec = gapSec < 0 ? w2.durationSec : w1.durationSec
+  // Durations are rounded to whole seconds.
+  return gapSec !== 0 && firstDurationSec > 0 && Math.abs(gapSec) >= firstDurationSec - 1
+}
+
+/** Largest start difference that areDuplicates accepts. */
+const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
+
+/** The workouts a hidden one is linked to in turn, ending with the visible one if there is one. */
+function followDuplicateLinks(workout: any, workoutsById: Map<string, any>): any[] {
+  const chain = [workout]
+  let current = workout
+  while (current.isDuplicate) {
+    current = workoutsById.get(current.duplicateOf)
+    if (!current || chain.includes(current)) break
+    chain.push(current)
+  }
+  return chain
+}
+
+/** Follows duplicate links to the visible workout that stands for this one, if there is one. */
+function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
+  const last = followDuplicateLinks(workout, workoutsById).at(-1)
+  return last.isDuplicate ? undefined : last
+}
+
+type SeparationCheck = (w1: any, w2: any) => boolean
+
+/**
+ * Tells whether the athlete separated two workouts by hand. A separation also applies to the
+ * copies merged with either of them, so that it cannot be undone through a third workout.
+ */
+function separationCheck(workouts: any[], workoutsById: Map<string, any>): SeparationCheck {
+  const separations = workouts.flatMap((w) =>
+    (w.separatedFromIds ?? []).map((id: string) => [w, workoutsById.get(id)])
+  )
+  if (separations.length === 0) return () => false
+
+  const rootOf = (w: any) => followDuplicateLinks(w, workoutsById).at(-1).id
+  const separatedRoots = new Map<string, Set<string>>()
+  const add = (from: string, to: string) =>
+    separatedRoots.set(from, (separatedRoots.get(from) ?? new Set()).add(to))
+  for (const [workout, other] of separations) {
+    if (!other) continue
+    const [root, otherRoot] = [rootOf(workout), rootOf(other)]
+    // They were merged again since.
+    if (root === otherRoot) continue
+    add(root, otherRoot)
+    add(otherRoot, root)
+  }
+  return (w1, w2) => separatedRoots.get(rootOf(w1))?.has(rootOf(w2)) ?? false
 }
 
 export const deduplicationService = {
@@ -48,7 +187,18 @@ export const deduplicationService = {
   findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const areSeparated = separationCheck(workouts, workoutsById)
+    const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
     const legs = this.assignFitLegs(workouts)
+    const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
+      workouts,
+      legs,
+      areSeparated
+    )
+    // A copy of the whole file is not a copy of any one leg, so it is never matched below.
+    for (const id of wholeCopyIds) processed.add(id)
+    const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -66,15 +216,23 @@ export const deduplicationService = {
         const otherLeg = legs.get(other.id)
         const isOtherLeg = duplicates.some((member) => {
           const memberLeg = legs.get(member.id)
-          return otherLeg && memberLeg && isSameFitFile(otherLeg, memberLeg)
+          return otherLeg && memberLeg && areSameActivityParts(otherLeg, memberLeg)
         })
         if (isOtherLeg) continue
+        if (duplicates.some((member) => areSeparated(member, other))) continue
 
-        if (this.areDuplicates(workout, other)) {
+        if (
+          this.areDuplicates(workout, other) &&
+          !duplicates.some((member) => areOfSeparateRecordings(member, other))
+        ) {
           duplicates.push(other)
           processed.add(other.id)
         }
       }
+
+      const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
+      const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
+      duplicates.push(...wholeCopies)
 
       if (duplicates.length > 1) {
         // Calculate scores for all duplicates
@@ -86,22 +244,52 @@ export const deduplicationService = {
           }
         })
 
-        scoredWorkouts.sort((a, b) => b.completenessScore - a.completenessScore)
+        scoredWorkouts.sort(
+          (a, b) =>
+            Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
+            b.completenessScore - a.completenessScore
+        )
 
         const bestWorkout = scoredWorkouts[0]
-        const toDelete = scoredWorkouts.slice(1).map((w) => w.id)
+        // The user may have merged the winner into a workout that is not in this group.
+        // A link through a whole copy that gets hidden does not count: this part must show again.
+        const primary = findVisiblePrimary(bestWorkout, workoutsById)
+        const keepWinnerHidden =
+          Boolean(primary) &&
+          !scoredWorkouts.some((w) => w.id === primary.id) &&
+          !followDuplicateLinks(bestWorkout, workoutsById).some((w) => copiesToHide.has(w))
+        const toShow = duplicates
+          .flatMap((w) => legsToShow.get(w.id) ?? [])
+          .filter((id) => !scoredWorkouts.some((w) => w.id === id))
+        const toDelete = scoredWorkouts
+          .slice(1)
+          .filter(
+            (w) =>
+              !keepWinnerHidden ||
+              findVisiblePrimary(w, workoutsById) !== primary ||
+              (toShow.length > 0 && isWholeCopy(w))
+          )
+          .map((w) => w.id)
 
         // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
         // This prevents re-surfacing resolved groups in the UI
-        const alreadyResolved = scoredWorkouts
-          .slice(1)
-          .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id)
+        // A hidden winner is not resolved: merging the group makes it visible again.
+        const alreadyResolved = keepWinnerHidden
+          ? toDelete.length === 0
+          : !bestWorkout.isDuplicate &&
+            scoredWorkouts
+              .slice(1)
+              .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id) &&
+            toShow.length === 0
 
         if (!alreadyResolved) {
           groups.push({
             workouts: scoredWorkouts,
             bestWorkoutId: bestWorkout.id,
-            toDelete
+            toDelete,
+            ...(keepWinnerHidden ? { keepWinnerHidden } : {}),
+            ...(wholeCopies.length > 0 ? { wholeCopyIds: wholeCopies.map((w) => w.id) } : {}),
+            ...(toShow.length > 0 ? { toShow } : {})
           })
         }
       }
@@ -111,32 +299,286 @@ export const deduplicationService = {
   },
 
   /**
-   * Maps each session of a multisession FIT file to itself, and each workout that resembles some
-   * of those sessions to the best match: the same sport first, then the closest start.
+   * Plans the repair of hidden workouts that no visible workout stands for, and of separate
+   * recordings that an earlier version of `areDuplicates` merged. Expects all workouts of one
+   * athlete. Links that no version would have made on its own are taken as made by hand and kept.
+   */
+  planDuplicateRepair(workouts: any[]): DuplicateRepairPlan {
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const families = new Map<string, any[]>()
+    for (const workout of workouts) {
+      if (!workout.isDuplicate) continue
+      const end = followDuplicateLinks(workout, workoutsById).at(-1)
+      // Every member of a cycle ends at another one, so name the cycle after its smallest id.
+      const key = followDuplicateLinks(end, workoutsById)
+        .map((w) => w.id)
+        .sort()[0]
+      families.set(key, [...(families.get(key) ?? []), workout])
+    }
+
+    const issues: DuplicateRepairPlan['issues'] = []
+    for (const members of families.values()) {
+      const end = followDuplicateLinks(members[0], workoutsById).at(-1)
+      const core = followDuplicateLinks(end, workoutsById)
+      const merged = [...core]
+      for (const known of merged) {
+        merged.push(...members.filter((w) => !merged.includes(w) && this.lookAlike(known, w)))
+      }
+
+      let issue: HiddenWorkoutIssue
+      if (end.isDuplicate) {
+        if (!end.duplicateOf) issue = 'no_link'
+        else issue = workoutsById.has(end.duplicateOf) ? 'cycle' : 'foreign_link'
+      } else {
+        const hasSeparateRecordings = merged.some((w1) =>
+          merged.some((w2) => !isSameFitFile(w1, w2) && areSeparateRecordings(w1, w2))
+        )
+        if (!hasSeparateRecordings) continue
+        issue = 'separate_recording'
+      }
+      issues.push(...merged.filter((w) => w.isDuplicate).map((w) => ({ id: w.id, issue })))
+    }
+    if (issues.length === 0) return { issues, merges: [], toShow: [] }
+
+    // Group again as if these had never been hidden.
+    const affectedIds = new Set(issues.map(({ id }) => id))
+    const reset = workouts.map((w) =>
+      affectedIds.has(w.id) ? { ...w, isDuplicate: false, duplicateOf: null } : w
+    )
+    const resetById = new Map(reset.map((w) => [w.id, w]))
+    const alone = new Set(affectedIds)
+    const merges: DuplicateGroup[] = []
+    for (const group of this.findDuplicateGroups(reset)) {
+      const affected = group.workouts.filter((w) => affectedIds.has(w.id))
+      if (affected.length === 0) continue
+      for (const w of affected) alone.delete(w.id)
+
+      // Copies that already have a visible workout keep it, and the others join them.
+      const settled = group.workouts.filter((w) => {
+        const primary = findVisiblePrimary(resetById.get(w.id), resetById)
+        return !affectedIds.has(w.id) && !affected.some((a) => a.id === primary?.id)
+      })
+      const target = settled.find((w) => !w.isDuplicate) ?? settled[0]
+      if (!target || group.wholeCopyIds) {
+        const isDone =
+          !group.toShow &&
+          !workoutsById.get(group.bestWorkoutId).isDuplicate &&
+          group.toDelete.every((id) => workoutsById.get(id).duplicateOf === group.bestWorkoutId)
+        if (!isDone) merges.push(group)
+        continue
+      }
+      const toLink = affected.filter((w) => workoutsById.get(w.id).duplicateOf !== target.id)
+      if (toLink.length === 0) continue
+      merges.push({
+        workouts: [target, ...toLink],
+        bestWorkoutId: target.id,
+        toDelete: toLink.map((w) => w.id),
+        ...(target.isDuplicate ? { keepWinnerHidden: true } : {})
+      })
+    }
+
+    return { issues, merges, toShow: [...alone] }
+  },
+
+  /**
+   * Whether another copy of this workout was unlinked from its plan by the athlete. Copies are the
+   * workouts already merged with it and those that deduplication would merge with it.
+   */
+  hasUnlinkedCopy(workouts: any[], workoutId: string): boolean {
+    const workout = workouts.find((w) => w.id === workoutId)
+    const unlinked = workouts.filter((w) => w.id !== workoutId && w.autoLinkDisabledAt)
+    if (!workout || unlinked.length === 0) return false
+
+    // Merged copies that need no further merging are in no group.
+    const rootOf = (w: any) => (w.isDuplicate && w.duplicateOf) || w.id
+    if (unlinked.some((w) => rootOf(w) === rootOf(workout))) return true
+
+    const group = this.findDuplicateGroups(workouts).find((g) =>
+      g.workouts.some((w) => w.id === workoutId)
+    )
+    return Boolean(group?.workouts.some((w) => w.id !== workoutId && w.autoLinkDisabledAt))
+  },
+
+  /**
+   * Maps each part of a multisport activity to itself, and each workout that resembles some
+   * of those parts to the best match: the same sport first, then the closest start.
    */
   assignFitLegs(workouts: any[]): Map<string, any> {
-    const splitFiles = new Set(
-      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
-    )
-    const legs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const splitActivities = findSplitActivities(workouts)
+    const legs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
     const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
     if (legs.length === 0) return assigned
 
     for (const workout of workouts) {
       if (assigned.has(workout.id)) continue
 
-      const rank = (leg: any) => ({
-        otherSport: this.areTypesSimilar(leg.type, workout.type) ? 0 : 1,
-        startGap: Math.abs(new Date(leg.date).getTime() - new Date(workout.date).getTime())
-      })
-      const best = legs
-        .filter((leg) => this.areDuplicates(leg, workout))
-        .map((leg) => ({ leg, ...rank(leg) }))
-        .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]
-      if (best) assigned.set(workout.id, best.leg)
+      const best = this.findBestMatch(workout, legs)
+      if (best) assigned.set(workout.id, best)
     }
 
     return assigned
+  },
+
+  /** The candidate a workout is most likely a copy of: the same sport first, then the closest start. */
+  findBestMatch(workout: any, candidates: any[]): any {
+    return candidates
+      .filter((candidate) => this.areDuplicates(candidate, workout))
+      .map((candidate) => ({
+        candidate,
+        otherSport: this.areTypesSimilar(candidate.type, workout.type) ? 0 : 1,
+        startGap: Math.abs(new Date(candidate.date).getTime() - new Date(workout.date).getTime())
+      }))
+      .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]?.candidate
+  },
+
+  /**
+   * Tells whether two workouts are, or are copies of, separate recordings of one source. A copy
+   * from another provider can resemble several of them and belongs to its best match only, so that
+   * it does not bring them together.
+   */
+  separateRecordingsCheck(workouts: any[]): SeparationCheck {
+    const startOf = (w: any) => new Date(w.date).getTime()
+    const sorted = [...workouts].sort((a, b) => startOf(a) - startOf(b))
+    const indexById = new Map(sorted.map((w, index) => [w.id, index]))
+    const recordingsById = new Map<string, Map<string, any>>()
+
+    /** For each source, the workout that is this one or its best match. */
+    const recordingsOf = (workout: any) => {
+      const known = recordingsById.get(workout.id)
+      if (known) return known
+
+      const nearbyBySource = new Map<string, any[]>()
+      for (const step of [-1, 1]) {
+        for (let i = indexById.get(workout.id)! + step; sorted[i]; i += step) {
+          if (Math.abs(startOf(sorted[i]) - startOf(workout)) > MAX_COPY_START_GAP_MS) break
+          const { source } = sorted[i]
+          nearbyBySource.set(source, [...(nearbyBySource.get(source) ?? []), sorted[i]])
+        }
+      }
+      const recordings = new Map<string, any>()
+      for (const [source, nearby] of nearbyBySource) {
+        const best = this.findBestMatch(workout, nearby)
+        if (best) recordings.set(source, best)
+      }
+      recordings.set(workout.source, workout)
+      recordingsById.set(workout.id, recordings)
+      return recordings
+    }
+
+    return (w1, w2) => {
+      const others = recordingsOf(w2)
+      return [...recordingsOf(w1)].some(
+        ([source, recording]) =>
+          others.has(source) && areSeparateRecordings(recording, others.get(source))
+      )
+    }
+  },
+
+  /**
+   * Finds workouts that cover all legs of a multisport activity at once. `copiesByLeg` attaches them to
+   * the first leg, so that they get hidden while the legs stay. `legsToShow` lists, under the same
+   * leg, the legs that are hidden behind one of those copies. It has no entry for a file whose legs
+   * were all merged into one visible workout, because each part then counts once already.
+   */
+  findWholeCopies(
+    workouts: any[],
+    legByWorkout: Map<string, any>,
+    areSeparated: SeparationCheck = () => false
+  ) {
+    const wholeCopyIds = new Set<string>()
+    const copiesByLeg = new Map<string, any[]>()
+    const legsToShow = new Map<string, string[]>()
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const splitActivities = findSplitActivities(workouts)
+    const allLegs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
+    const allLegIds = new Set(allLegs.map((leg) => leg.id))
+
+    for (const activityId of splitActivities) {
+      const legs = allLegs
+        .filter((leg) => splitActivityId(leg) === activityId)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      if (legs.length < 2) continue
+
+      const parent = workouts.find((w) => isGarminParent(w, activityId))
+      const wholeCopies = workouts.filter(
+        (w) =>
+          !allLegIds.has(w.id) &&
+          !wholeCopyIds.has(w.id) &&
+          (w === parent || this.isCopyOfWhole(w, parent, legs) || this.coversAllLegs(w, legs))
+      )
+      for (const copy of wholeCopies) wholeCopyIds.add(copy.id)
+      const copies = wholeCopies.filter((copy) => !legs.some((leg) => areSeparated(copy, leg)))
+      if (copies.length === 0) continue
+      const copyIds = new Set(copies.map((copy) => copy.id))
+
+      // The links may lead through other copies, but not through another leg or a copy of one.
+      const primary = findVisiblePrimary(legs[0], workoutsById)
+      const isMerged =
+        Boolean(primary) &&
+        (copyIds.has(primary.id) || !legByWorkout.has(primary.id)) &&
+        legs.every((leg) => {
+          const links = followDuplicateLinks(leg, workoutsById).slice(1)
+          return links.at(-1) === primary && !links.some((w) => allLegIds.has(w.id))
+        })
+      if (isMerged) {
+        const others = copies.filter((copy) => findVisiblePrimary(copy, workoutsById) !== primary)
+        if (others.length > 0) copiesByLeg.set(legs[0].id, others)
+        continue
+      }
+
+      copiesByLeg.set(legs[0].id, copies)
+      legsToShow.set(
+        legs[0].id,
+        legs.filter((leg) => leg.isDuplicate && copyIds.has(leg.duplicateOf)).map((leg) => leg.id)
+      )
+    }
+
+    return { wholeCopyIds, copiesByLeg, legsToShow }
+  },
+
+  /** Whether a workout is another provider's copy of the activity that Garmin sent as the whole. */
+  isCopyOfWhole(workout: any, parent: any, legs: any[]): boolean {
+    if (!parent || workout.source === 'garmin') return false
+    const durationGap = Math.abs(workout.durationSec - parent.durationSec)
+    return (
+      durationGap <= Math.max(3 * 60, parent.durationSec * 0.05) &&
+      legs.every((leg) => durationGap < Math.abs(workout.durationSec - leg.durationSec)) &&
+      this.areDuplicates(parent, workout)
+    )
+  },
+
+  /** Whether a workout matches the whole of a split file, and not just one of its legs. */
+  coversAllLegs(workout: any, legs: any[]): boolean {
+    const startOf = (w: any) => new Date(w.date).getTime()
+    const startGap = Math.abs(startOf(workout) - startOf(legs[0]))
+    const gapInHours = startGap / (60 * 60 * 1000)
+    const isTimezoneShift =
+      workout.source !== 'fit_file' &&
+      gapInHours >= 0.95 &&
+      gapInHours <= 3.05 &&
+      Math.abs(gapInHours - Math.round(gapInHours)) < 5 / 60
+    if (startGap >= 10 * 60 * 1000 && !isTimezoneShift) return false
+
+    // A shifted or hand-logged time is weak evidence, so the sport must fit as well.
+    if (
+      (isTimezoneShift || workout.source === 'manual') &&
+      !/multi|triathlon|duathlon|brick/i.test(workout.type || '') &&
+      !legs.some((leg) => this.areTypesSimilar(leg.type, workout.type))
+    ) {
+      return false
+    }
+
+    // The copy may or may not include the transitions.
+    const moving = legs.reduce((sum, leg) => sum + leg.durationSec, 0)
+    const elapsed =
+      Math.max(...legs.map((leg) => startOf(leg) / 1000 + leg.durationSec)) -
+      startOf(legs[0]) / 1000
+    const shortest = Math.min(moving, elapsed)
+    const longest = Math.max(moving, elapsed)
+    const wholeGap = Math.max(shortest - workout.durationSec, workout.durationSec - longest, 0)
+    if (wholeGap > Math.max(3 * 60, longest * 0.05)) return false
+
+    return legs.every((leg) => wholeGap < Math.abs(workout.durationSec - leg.durationSec))
   },
 
   /**
@@ -190,6 +632,12 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
+    if (areSameActivityParts(w1, w2) || areGarminWholeAndPart(w1, w2)) return false
+    return !areSeparateRecordings(w1, w2) && this.lookAlike(w1, w2)
+  },
+
+  /** Compares start, duration, sport and title, even of workouts known to be separate. */
+  lookAlike(w1: any, w2: any): boolean {
     if (isSameFitFile(w1, w2)) return false
 
     // DEBUG: Check for specific problematic pair
@@ -369,7 +817,7 @@ export const deduplicationService = {
         if (workout.source === 'intervals') score += 10
       }
       if (workout.normalizedPower && workout.normalizedPower > 0) score += 10
-      if (workout.tss && workout.tss > 0) score += 10
+      if (workout.tss && workout.tss > 0 && !isEstimatedTSS(workout)) score += 10
     }
 
     if (isGym && workout.source === 'strava') {
@@ -437,10 +885,14 @@ export const deduplicationService = {
       where: { id: { in: group.toDelete } },
       select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
     })
+    const unlinkedDuplicates = await prisma.workout.findMany({
+      where: { id: { in: group.toDelete }, autoLinkDisabledAt: { not: null } },
+      select: { id: true, autoLinkDisabledAt: true }
+    })
 
     // Collect planned workout IDs from duplicates
     const plannedWorkoutIds = duplicatesToDelete
-      .filter((w) => w.plannedWorkoutId)
+      .filter((w) => w.plannedWorkoutId && !unlinkedDuplicates.some((u) => u.id === w.id))
       .map((w) => w.plannedWorkoutId)
 
     // Get the best workout
@@ -449,7 +901,8 @@ export const deduplicationService = {
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
-    const updates: any = {}
+    // The winner may have been hidden as a duplicate by an earlier merge.
+    const updates: any = group.keepWinnerHidden ? {} : { isDuplicate: false, duplicateOf: null }
 
     // List of fields to check for merging
     const mergeFields = [
@@ -477,9 +930,19 @@ export const deduplicationService = {
       'deviceName'
     ]
 
-    const duplicatesList = group.workouts.filter((w) => w.id !== group.bestWorkoutId)
+    // A copy of the whole activity would add the values of the other parts to this one.
+    const isDonor = (id: string) => !group.wholeCopyIds?.includes(id)
+    const duplicatesList = group.workouts.filter(
+      (w) => w.id !== group.bestWorkoutId && isDonor(w.id)
+    )
+
+    const calculatedTss = duplicatesList.find((w) => w.tss > 0 && !isEstimatedTSS(w))?.tss
+    if (calculatedTss && (!bestWorkout.tss || isEstimatedTSS(bestWorkout))) {
+      updates.tss = calculatedTss
+    }
 
     for (const field of mergeFields) {
+      if (field in updates) continue
       // If best workout is missing this field (null, undefined, or 0 for numbers)
       if (
         bestWorkout[field] === null ||
@@ -493,12 +956,17 @@ export const deduplicationService = {
         )
         if (donor) {
           updates[field] = donor[field]
+          if (field === 'tss' && isEstimatedTSS(donor)) updates.tssEstimate = donor.tssEstimate
           logger.log(
             `Merging field ${field} from duplicate ${donor.id} to primary ${bestWorkout.id}`
           )
         }
       }
     }
+
+    // An athlete's unlink of any copy applies to the activity as a whole
+    const autoLinkDisabledAt =
+      bestWorkout.autoLinkDisabledAt ?? unlinkedDuplicates[0]?.autoLinkDisabledAt
 
     // Special handling for plannedWorkoutId
     let plannedWorkoutToUpdateId: string | null = null
@@ -509,7 +977,10 @@ export const deduplicationService = {
           plannedWorkoutId: plannedWorkoutIds[0]
         })
         updates.plannedWorkoutId = plannedWorkoutIds[0]
+        updates.autoLinkDisabledAt = null
         plannedWorkoutToUpdateId = plannedWorkoutIds[0] as string
+      } else if (autoLinkDisabledAt) {
+        updates.autoLinkDisabledAt = autoLinkDisabledAt
       } else {
         // Use shared logic to find matching planned workout
         const matchingPlanned = await this.findProposedLink(bestWorkout)
@@ -524,6 +995,10 @@ export const deduplicationService = {
         }
       }
     }
+
+    const isLinked = Boolean(bestWorkout.plannedWorkoutId || updates.plannedWorkoutId)
+
+    updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
 
     // Execute all database updates in a transaction.
     //
@@ -544,101 +1019,112 @@ export const deduplicationService = {
     // and 4 *open* those transfer paths when the primary is gone, because its own
     // `WorkoutStream`/`WorkoutExercise` rows cascade away with it. Step 1
     // therefore runs first and makes the primary's existence a precondition
-    // enforced by the `P2025` catch, before anything depends on it. This is free
-    // inside an atomic block: `completenessScore` is derived from the in-memory
-    // `{ ...bestWorkout, ...updates }` and reads nothing the later steps write.
+    // enforced by the `P2025` catch, before anything depends on it. `completenessScore`
+    // is derived in memory above, so the transaction holds its connection only for
+    // queries. The block changes no local state, so starting it again is safe.
     try {
-      await prisma.$transaction(async (tx) => {
-        // 1. Update primary workout with merged fields and completeness score.
-        //    Kept first so a deleted primary surfaces as P2025 here — see above.
-        updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
-        await tx.workout.update({
-          where: { id: group.bestWorkoutId },
-          data: updates
-        })
-
-        // 2. Update planned workout status if linked
-        if (plannedWorkoutToUpdateId) {
-          await tx.plannedWorkout.update({
-            where: { id: plannedWorkoutToUpdateId },
-            data: {
-              completed: true,
-              completionStatus: 'COMPLETED'
-            }
+      await retryTransactionStart(() =>
+        prisma.$transaction(async (tx) => {
+          // 1. Update primary workout with merged fields and completeness score.
+          //    Kept first so a deleted primary surfaces as P2025 here — see above.
+          await tx.workout.update({
+            where: { id: group.bestWorkoutId },
+            data: updates
           })
-        }
 
-        // 3. Stream Transfer Logic
-        // Check if bestWorkout already has streams in DB to avoid collision
-        const existingBestStream = await tx.workoutStream.findUnique({
-          where: { workoutId: bestWorkout.id },
-          select: { id: true }
-        })
-
-        if (!existingBestStream) {
-          // Find a donor that has streams
-          const donorWithStreams = duplicatesToDelete.find((w) => w.streams)
-          if (donorWithStreams) {
-            logger.log(
-              `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
-            )
-            await tx.workoutStream.update({
-              where: { workoutId: donorWithStreams.id },
-              data: { workoutId: bestWorkout.id }
+          // 2. Update planned workout status if linked
+          if (plannedWorkoutToUpdateId) {
+            await tx.plannedWorkout.update({
+              where: { id: plannedWorkoutToUpdateId },
+              data: {
+                completed: true,
+                completionStatus: 'COMPLETED'
+              }
             })
           }
-        }
 
-        // V2 streams are independent of legacy streams and may exist alone.
-        const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
-          where: { workoutId: bestWorkout.id },
-          select: { id: true }
-        })
-        if (!existingBestStreamV2) {
-          const donorV2 = await tx.workoutStreamV2.findFirst({
-            where: { workoutId: { in: group.toDelete } },
+          // 3. Stream Transfer Logic
+          // Check if bestWorkout already has streams in DB to avoid collision
+          const existingBestStream = await tx.workoutStream.findUnique({
+            where: { workoutId: bestWorkout.id },
             select: { id: true }
           })
-          if (donorV2) {
-            await tx.workoutStreamV2.update({
-              where: { id: donorV2.id },
-              data: { workoutId: bestWorkout.id }
-            })
-          }
-        }
 
-        // 4. Exercise Transfer Logic
-        // Move exercise records if primary has none
-        const existingBestExercises = await tx.workoutExercise.count({
-          where: { workoutId: bestWorkout.id }
-        })
-
-        if (existingBestExercises === 0) {
-          const donorWithExercises = duplicatesList.find(
-            (w) => w.exercises && w.exercises.length > 0
-          )
-          if (donorWithExercises) {
-            logger.log(
-              `Transferring exercises from duplicate ${donorWithExercises.id} to best workout ${bestWorkout.id}`
-            )
-            await tx.workoutExercise.updateMany({
-              where: { workoutId: donorWithExercises.id },
-              data: { workoutId: bestWorkout.id }
-            })
-          }
-        }
-
-        // 5. Mark duplicates with both boolean and explicit link
-        for (const id of group.toDelete) {
-          await tx.workout.update({
-            where: { id },
-            data: {
-              isDuplicate: true,
-              duplicateOf: group.bestWorkoutId
+          if (!existingBestStream) {
+            // Find a donor that has streams
+            const donorWithStreams = duplicatesToDelete.find((w) => w.streams && isDonor(w.id))
+            if (donorWithStreams) {
+              logger.log(
+                `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
+              )
+              await tx.workoutStream.update({
+                where: { workoutId: donorWithStreams.id },
+                data: { workoutId: bestWorkout.id }
+              })
             }
+          }
+
+          // V2 streams are independent of legacy streams and may exist alone.
+          const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
+            where: { workoutId: bestWorkout.id },
+            select: { id: true }
           })
-        }
-      })
+          if (!existingBestStreamV2) {
+            const donorV2 = await tx.workoutStreamV2.findFirst({
+              where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+              select: { id: true }
+            })
+            if (donorV2) {
+              await tx.workoutStreamV2.update({
+                where: { id: donorV2.id },
+                data: { workoutId: bestWorkout.id }
+              })
+            }
+          }
+
+          // 4. Exercise Transfer Logic
+          // Move exercise records if primary has none
+          const existingBestExercises = await tx.workoutExercise.count({
+            where: { workoutId: bestWorkout.id }
+          })
+
+          if (existingBestExercises === 0) {
+            const donorWithExercises = duplicatesList.find(
+              (w) => w.exercises && w.exercises.length > 0
+            )
+            if (donorWithExercises) {
+              logger.log(
+                `Transferring exercises from duplicate ${donorWithExercises.id} to best workout ${bestWorkout.id}`
+              )
+              await tx.workoutExercise.updateMany({
+                where: { workoutId: donorWithExercises.id },
+                data: { workoutId: bestWorkout.id }
+              })
+            }
+          }
+
+          // 5. Mark duplicates with both boolean and explicit link
+          for (const id of group.toDelete) {
+            await tx.workout.update({
+              where: { id },
+              data: {
+                isDuplicate: true,
+                duplicateOf: group.bestWorkoutId,
+                // Copies share the state of the winner, in case one of them replaces it later
+                autoLinkDisabledAt: isLinked ? null : autoLinkDisabledAt
+              }
+            })
+          }
+
+          // 6. Parts that were hidden behind a whole copy count again
+          if (group.toShow?.length) {
+            await tx.workout.updateMany({
+              where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
+              data: { isDuplicate: false, duplicateOf: null }
+            })
+          }
+        }, MERGE_TRANSACTION_OPTIONS)
+      )
     } catch (error) {
       if (isRecordNotFoundError(error)) {
         // A record named by this group was deleted between group computation and

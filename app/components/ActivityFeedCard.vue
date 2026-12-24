@@ -1,7 +1,7 @@
 <template>
   <div
     :id="'workout-' + workout.id"
-    class="group cursor-pointer bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 transition-all duration-500 overflow-hidden w-full max-w-full relative min-h-[340px] flex flex-col"
+    class="group cursor-pointer bg-default border-b border-default transition-all duration-500 overflow-hidden w-full max-w-full relative flex flex-col"
     @click="
       () => {
         void $emit('click')
@@ -27,16 +27,14 @@
     />
 
     <!-- CONTENT LAYER -->
-    <div class="px-5 sm:px-10 py-8 w-full flex-1 flex flex-col relative z-10">
+    <div class="px-4 sm:px-10 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
       <!-- HEADER: METRIC-FIRST BAR -->
-      <div
-        class="flex flex-wrap items-center gap-x-8 gap-y-5 mb-auto pb-8 border-b border-gray-100/50 dark:border-gray-800/20"
-      >
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default/50">
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
           <div class="flex items-center gap-5 min-w-0">
             <div
-              class="w-14 h-14 rounded-2xl flex items-center justify-center bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-white/10 shrink-0 shadow-sm dark:shadow-2xl group-hover:border-primary-500/30 transition-colors duration-500"
+              class="w-14 h-14 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 shadow-sm group-hover:border-primary-500/30 transition-colors duration-500"
             >
               <UIcon
                 :name="getWorkoutIcon(workout.type)"
@@ -46,13 +44,11 @@
             </div>
             <div class="flex flex-col min-w-0">
               <h3
-                class="text-xl sm:text-2xl font-black text-black dark:text-white uppercase tracking-tighter truncate group-hover:text-primary-500 transition-colors drop-shadow-md"
+                class="text-base font-semibold text-highlighted truncate group-hover:text-primary-500 transition-colors"
               >
                 {{ workout.title }}
               </h3>
-              <div
-                class="font-mono text-[10px] text-zinc-600 dark:text-gray-500 uppercase tracking-[0.25em] flex items-center gap-2 mt-1"
-              >
+              <div class="text-xs text-muted flex items-center gap-2 mt-1">
                 <span>{{ formatDateTime(workout.date) }}</span>
               </div>
             </div>
@@ -60,38 +56,29 @@
         </div>
 
         <!-- Primary Stats Group (HUD Style) -->
-        <div class="flex flex-wrap items-center gap-10 ml-auto sm:ml-0">
+        <div
+          class="flex w-full flex-wrap items-center justify-between gap-x-10 gap-y-3 sm:w-auto sm:justify-start"
+        >
           <!-- Distance -->
           <div
             v-if="workout.distanceMeters"
-            class="flex flex-col items-end sm:items-center gap-1 shrink-0 group/metric"
+            class="flex flex-col items-start sm:items-center gap-1 shrink-0 group/metric"
           >
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em]"
-              >Distance</span
-            >
+            <span class="text-xs font-medium text-muted">{{ t('feed_card_distance') }}</span>
             <div class="flex items-baseline gap-1">
               <span
-                class="text-2xl sm:text-4xl font-black tabular-nums transition-all duration-300 group-hover/metric:drop-shadow-[0_0_15px_rgba(34,197,94,0.4)] text-black dark:text-white"
+                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300 text-highlighted"
               >
-                {{ (workout.distanceMeters / 1000).toFixed(1) }}
+                {{ distanceValue(workout.distanceMeters) }}
               </span>
-              <span
-                class="text-[10px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >km</span
-              >
+              <span class="text-xs font-medium text-muted opacity-65">{{ distanceUnit }}</span>
             </div>
           </div>
 
           <!-- Time (Duration) -->
-          <div class="flex flex-col items-end sm:items-center gap-1 shrink-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em]"
-              >Time</span
-            >
-            <span
-              class="text-2xl sm:text-4xl font-black tabular-nums text-black dark:text-white drop-shadow-sm"
-            >
+          <div class="flex flex-col items-start sm:items-center gap-1 shrink-0">
+            <span class="text-xs font-medium text-muted">{{ t('feed_card_time') }}</span>
+            <span class="text-2xl sm:text-3xl font-bold tabular-nums text-highlighted">
               {{ formatDuration(workout.durationSec) }}
             </span>
           </div>
@@ -99,15 +86,12 @@
           <!-- TSS -->
           <div
             v-if="workout.tss"
-            class="flex flex-col items-end sm:items-center gap-1 shrink-0 group/tss"
+            class="flex flex-col items-start sm:items-center gap-1 shrink-0 group/tss"
           >
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em]"
-              >TSS</span
-            >
+            <span class="text-xs font-medium text-muted">TSS</span>
             <div class="flex items-baseline gap-1">
               <span
-                class="text-2xl sm:text-4xl font-black tabular-nums transition-all duration-300 group-hover/tss:drop-shadow-[0_0_15px_rgba(0,220,130,0.4)]"
+                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300"
                 :class="getIntensityColorClass(workout.intensity, 'text')"
               >
                 {{ Math.round(workout.tss) }}
@@ -118,95 +102,76 @@
       </div>
 
       <!-- CENTERED SECONDARY DATA GRID (Engineering HUD) -->
-      <div class="flex items-center justify-center py-12 sm:py-16">
-        <div class="grid grid-cols-3 sm:grid-cols-5 gap-x-10 gap-y-14 sm:gap-x-20 max-w-5xl w-full">
+      <div class="flex items-center justify-center pt-5 sm:py-8">
+        <div
+          class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-6 sm:gap-x-20 sm:gap-y-8 max-w-5xl w-full"
+        >
           <!-- Avg Power -->
           <div v-if="workout.averageWatts" class="flex flex-col items-center min-w-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em] mb-2 truncate"
-              >Avg Power</span
-            >
+            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+              t('feed_card_avg_power')
+            }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span
-                class="text-xl sm:text-2xl font-black text-purple-600 dark:text-purple-400 tabular-nums"
+                class="text-xl sm:text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums"
                 >{{ workout.averageWatts }}</span
               >
-              <span
-                class="text-[9px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >W</span
-              >
+              <span class="text-xs font-medium text-muted opacity-65">W</span>
             </div>
           </div>
 
           <!-- Max Power -->
           <div v-if="workout.maxWatts" class="flex flex-col items-center min-w-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em] mb-2 truncate"
-              >Max Power</span
-            >
+            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+              t('feed_card_max_power')
+            }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-black text-black dark:text-white tabular-nums"
-                >{{ workout.maxWatts }}</span
-              >
-              <span
-                class="text-[9px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >W</span
-              >
+              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+                workout.maxWatts
+              }}</span>
+              <span class="text-xs font-medium text-muted opacity-65">W</span>
             </div>
           </div>
 
           <!-- Avg HR -->
           <div v-if="workout.averageHr" class="flex flex-col items-center min-w-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em] mb-2 truncate"
-              >Heart Rate</span
-            >
+            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+              t('feed_card_heart_rate')
+            }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span
-                class="text-xl sm:text-2xl font-black text-pink-600 dark:text-pink-400 tabular-nums"
+                class="text-xl sm:text-2xl font-bold text-pink-600 dark:text-pink-400 tabular-nums"
                 >{{ workout.averageHr }}</span
               >
-              <span
-                class="text-[9px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >bpm</span
-              >
+              <span class="text-xs font-medium text-muted opacity-65">bpm</span>
             </div>
           </div>
 
           <!-- Elevation -->
           <div v-if="workout.elevationGain" class="flex flex-col items-center min-w-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em] mb-2 truncate"
-              >Elev Gain</span
-            >
+            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+              t('feed_card_elev_gain')
+            }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-black text-black dark:text-white tabular-nums"
-                >{{ elevationGainValue(workout.elevationGain) }}</span
-              >
-              <span
-                class="text-[9px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >{{ elevationUnitLabel }}</span
-              >
+              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+                elevationGainValue(workout.elevationGain)
+              }}</span>
+              <span class="text-xs font-medium text-muted opacity-65">{{
+                elevationUnitLabel
+              }}</span>
             </div>
           </div>
 
           <!-- Avg Cadence -->
           <div v-if="workout.averageCadence" class="flex flex-col items-center min-w-0">
-            <span
-              class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.25em] mb-2 truncate"
-              >Cadence</span
-            >
+            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+              t('feed_card_cadence')
+            }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-black text-black dark:text-white tabular-nums"
-                >{{ workout.averageCadence }}</span
-              >
-              <span
-                class="text-[9px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-65"
-                >rpm</span
-              >
+              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+                workout.averageCadence
+              }}</span>
+              <span class="text-xs font-medium text-muted opacity-65">rpm</span>
             </div>
           </div>
         </div>
@@ -214,13 +179,10 @@
 
       <!-- FOOTER: METADATA & HARDWARE TAGS -->
       <div
-        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-gray-100/50 dark:border-gray-800/20"
+        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default/50"
       >
         <div class="flex flex-col gap-3 min-w-0">
-          <div
-            v-if="workout.deviceName"
-            class="font-mono text-[9px] text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.15em] flex items-center gap-2"
-          >
+          <div v-if="workout.deviceName" class="text-xs text-muted flex items-center gap-2">
             <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5 opacity-40" />
             <span class="truncate">{{ workout.deviceName }}</span>
           </div>
@@ -230,7 +192,7 @@
             <span
               v-for="tag in workout.tags?.slice(0, 3)"
               :key="tag"
-              class="text-[9px] font-black px-2.5 py-1 rounded bg-zinc-100 dark:bg-[#121214] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-white/5 uppercase tracking-[0.2em] shadow-sm"
+              class="text-xs font-medium px-2.5 py-1 rounded bg-zinc-100 dark:bg-[#121214] text-muted border border-default capitalize shadow-sm"
             >
               {{ tag }}
             </span>
@@ -258,11 +220,9 @@
             :provider="workout.source"
             mode="minimal"
           />
-          <span
-            v-else
-            class="font-mono text-[9px] font-black text-gray-400 uppercase tracking-[0.2em]"
-            >{{ getWorkoutSourceLabel(workout) }}</span
-          >
+          <span v-else class="text-xs font-medium text-muted">{{
+            getWorkoutSourceLabel(workout)
+          }}</span>
         </div>
       </div>
     </div>
@@ -270,8 +230,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { convertElevation, getElevationUnitLabel } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
+
+  const { distanceValue, distanceUnit } = useDistanceUnits()
 
   const { formatDateTime } = useFormat()
   const userStore = useUserStore()

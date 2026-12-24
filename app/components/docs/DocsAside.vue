@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const route = useRoute()
   const { data: navigation } = await useAsyncData('docs-navigation', () => {
     return queryCollectionNavigation('content')
@@ -121,6 +125,6 @@
     <div v-if="menuItems.length">
       <UNavigationMenu :items="menuItems" orientation="vertical" class="w-full" />
     </div>
-    <div v-else class="text-sm text-gray-500 py-4 italic">No documentation links found.</div>
+    <div v-else class="text-sm text-gray-500 py-4 italic">{{ t('docs_aside_empty') }}</div>
   </aside>
 </template>

@@ -122,7 +122,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     reportNutritionCreateMany.mockResolvedValue({ count: 3 } as any)
 
     const { analyzeLast3NutritionTask } = await import('../../../trigger/analyze-last-3-nutrition')
-    const result = await analyzeLast3NutritionTask.run({
+    const result = await (analyzeLast3NutritionTask as any).run({
       userId: 'user-1',
       reportId: 'report-3'
     })
@@ -159,7 +159,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     reportNutritionCreateMany.mockResolvedValue({ count: 7 } as any)
 
     const { analyzeLast7NutritionTask } = await import('../../../trigger/analyze-last-7-nutrition')
-    const result = await analyzeLast7NutritionTask.run({
+    const result = await (analyzeLast7NutritionTask as any).run({
       userId: 'user-1',
       reportId: 'report-7'
     })

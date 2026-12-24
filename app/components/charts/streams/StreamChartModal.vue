@@ -7,7 +7,7 @@
   >
     <template #body>
       <div v-if="loading" class="flex justify-center items-center h-64">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-gray-400" />
+        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
       </div>
       <div v-else-if="error" class="text-center text-red-500 py-8">
         {{ error }}
@@ -20,17 +20,17 @@
           map-height="h-[22rem] sm:h-[28rem]"
         />
         <div class="grid gap-4 sm:grid-cols-3 text-center text-sm">
-          <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded">
-            <div class="text-gray-500">Track Points</div>
-            <div class="font-bold">{{ gpsCoordinates.length }}</div>
+          <div class="bg-muted p-3 rounded">
+            <div class="text-muted">{{ t('stream_modal_track_points') }}</div>
+            <div class="font-semibold">{{ gpsCoordinates.length }}</div>
           </div>
-          <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded">
-            <div class="text-gray-500">Start</div>
-            <div class="font-bold">{{ startCoordinateLabel }}</div>
+          <div class="bg-muted p-3 rounded">
+            <div class="text-muted">{{ t('stream_modal_start') }}</div>
+            <div class="font-semibold">{{ startCoordinateLabel }}</div>
           </div>
-          <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded">
-            <div class="text-gray-500">End</div>
-            <div class="font-bold">{{ endCoordinateLabel }}</div>
+          <div class="bg-muted p-3 rounded">
+            <div class="text-muted">{{ t('stream_modal_end') }}</div>
+            <div class="font-semibold">{{ endCoordinateLabel }}</div>
           </div>
         </div>
         <div class="flex flex-wrap justify-end gap-2">
@@ -45,18 +45,16 @@
                 void downloadGPX()
               }
             "
+            >{{ t('stream_modal_download_gpx') }}</UButton
           >
-            Download GPX
-          </UButton>
           <UButton
             v-if="workoutId"
             color="neutral"
             variant="soft"
             icon="i-heroicons-map"
             :to="`/workouts/${workoutId}/map`"
+            >{{ t('stream_modal_open_map') }}</UButton
           >
-            Open full map
-          </UButton>
         </div>
       </div>
       <div v-else-if="displayStreamData && displayStreamData.length > 0">
@@ -68,31 +66,31 @@
           :y-axis-label="yAxisLabel"
         />
         <div class="mt-4 grid grid-cols-3 gap-4 text-center text-sm">
-          <div class="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-            <div class="text-gray-500">Average</div>
-            <div class="font-bold">{{ average }}</div>
+          <div class="bg-muted p-2 rounded">
+            <div class="text-muted">{{ t('stream_modal_average') }}</div>
+            <div class="font-semibold">{{ average }}</div>
           </div>
-          <div class="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-            <div class="text-gray-500">Max</div>
-            <div class="font-bold">{{ max }}</div>
+          <div class="bg-muted p-2 rounded">
+            <div class="text-muted">{{ t('stream_modal_max') }}</div>
+            <div class="font-semibold">{{ max }}</div>
           </div>
-          <div class="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-            <div class="text-gray-500">Min</div>
-            <div class="font-bold">{{ min }}</div>
+          <div class="bg-muted p-2 rounded">
+            <div class="text-muted">{{ t('stream_modal_min') }}</div>
+            <div class="font-semibold">{{ min }}</div>
           </div>
         </div>
       </div>
-      <div v-else-if="isGpsStream" class="text-center text-gray-500 py-8">
-        GPS data is available, but there are not enough route points to render a map.
+      <div v-else-if="isGpsStream" class="text-center text-muted py-8">
+        {{ t('stream_modal_no_route_points') }}
       </div>
-      <div v-else class="text-center text-gray-500 py-8">No data available for this stream.</div>
+      <div v-else class="text-center text-muted py-8">{{ t('stream_modal_no_data') }}</div>
     </template>
     <template #footer>
       <div class="flex justify-end">
         <UButton
           color="neutral"
           variant="ghost"
-          label="Close"
+          :label="t('stream_modal_close')"
           @click="
             () => {
               isOpen = false
@@ -105,9 +103,17 @@
 </template>
 
 <script setup lang="ts">
-  import { convertVelocity, isRideWorkoutType, usesImperialDistance } from '~/utils/metrics'
+  import { useTranslate } from '@tolgee/vue'
+  import {
+    convertElevation,
+    convertVelocity,
+    isRideWorkoutType,
+    usesImperialDistance
+  } from '~/utils/metrics'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
+
+  const { t } = useTranslate('workout')
 
   const userStore = useUserStore()
 
@@ -134,9 +140,7 @@
   const workoutId = computed(() => props.workoutId)
   const isGpsStream = computed(() => props.streamKey === 'latlng')
   const modalDescription = computed(() =>
-    isGpsStream.value
-      ? 'Route overview for this workout, including a map of recorded GPS points.'
-      : 'Detailed view of the specific data stream for this workout, including averages and peaks.'
+    isGpsStream.value ? t.value('stream_modal_route_desc') : t.value('stream_modal_data_desc')
   )
   const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
   const showVelocityAsSpeed = computed(
@@ -157,7 +161,11 @@
       ? numericStreamData.value.map((value) => convertVelocity(value, distanceUnits.value))
       : isDistanceStream.value
         ? numericStreamData.value.map((value) => convertDistance(value))
-        : numericStreamData.value
+        : props.streamKey === 'altitude'
+          ? numericStreamData.value.map((value) => convertElevation(value, distanceUnits.value))
+          : props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit'
+            ? numericStreamData.value.map((value) => (value * 9) / 5 + 32)
+            : numericStreamData.value
   )
   const gpsCoordinates = computed<[number, number][]>(() =>
     streamData.value.flatMap((point) => {
@@ -259,13 +267,13 @@
           streamData.value = response.streams[key]
           timeData.value = response.streams.time || []
         } else {
-          error.value = `Stream '${props.title}' not found.`
+          error.value = t.value('stream_modal_not_found', { title: props.title })
         }
       } else {
-        error.value = 'Streams not available for this workout.'
+        error.value = t.value('stream_modal_unavailable')
       }
     } catch (e: any) {
-      error.value = e.message || 'Failed to load stream data'
+      error.value = e.message || t.value('stream_modal_load_failed')
     } finally {
       loading.value = false
     }

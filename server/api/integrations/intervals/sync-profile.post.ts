@@ -1,6 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
+import { restoreDeletedSportProfiles } from '../../../utils/deleted-sport-profiles'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -39,6 +40,11 @@ export default defineEventHandler(async (event) => {
         statusCode: 400,
         statusMessage: 'Intervals.icu integration not found'
       })
+    }
+
+    const body = await readBody(event)
+    if (body?.restoreDeletedProfiles === true) {
+      await restoreDeletedSportProfiles(user.id)
     }
 
     // Trigger profile auto-detection with forceUpdate: true to ensure it runs

@@ -9,4 +9,33 @@ export default withNuxt({
     'vue/multi-word-component-names': 'off',
     'vue/no-multiple-template-root': 'off'
   }
-}).append(eslintConfigPrettier)
+}).append(
+  {
+    // Optional email props are declared in TypeScript and must stay undefined when omitted
+    files: ['app/emails/**/*.vue'],
+    rules: { 'vue/require-default-prop': 'off' }
+  },
+  {
+    // The public pages under server/api/public predate the rule and read the plain session.
+    files: ['server/api/**/*.ts', 'server/routes/**/*.ts'],
+    ignores: ['server/api/public/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '#auth',
+              importNames: ['getServerSession'],
+              message:
+                'Import getServerSession from server/utils/session. It handles impersonation and blocks deactivated users.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  eslintConfigPrettier,
+  // Nuxt's preset ignores every folder called `public`. Only the one with static files should be.
+  { ignores: ['!**/public', 'public/**'] }
+)

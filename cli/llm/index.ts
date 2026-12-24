@@ -7,12 +7,14 @@ import Table from 'cli-table3'
 import chalk from 'chalk'
 import llmStatsCommand from './stats'
 import recalculateCostsCommand from './recalculate-costs'
+import redactOrphanedCommand from './redact-orphaned'
 
 const llmCommand = new Command('llm').description('LLM usage and cost management')
 
 // Register subcommands
 llmCommand.addCommand(llmStatsCommand)
 llmCommand.addCommand(recalculateCostsCommand)
+llmCommand.addCommand(redactOrphanedCommand)
 
 llmCommand
   .command('token-buckets')

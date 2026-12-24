@@ -20,9 +20,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
     }
 
     // signout and redirect to the same page (which will then hit the unauthenticated block below)
-    return signOut({
-      callbackUrl: useNuxtApp().$router.resolve(targetUrl).fullPath
-    }) as Promise<void>
+    const nuxtApp = useNuxtApp()
+    const callbackUrl = nuxtApp.$router.resolve(targetUrl).fullPath
+    try {
+      return await (signOut({ callbackUrl }) as Promise<void>)
+    } catch {
+      // Still signed in: the OAuth login page lets them pick another account or continue.
+      return nuxtApp.runWithContext(() =>
+        navigateTo(`/oauth/login?callbackUrl=${encodeURIComponent(callbackUrl)}`)
+      )
+    }
   }
 
   // If not authenticated, redirect to the specialized OAuth login page
@@ -34,8 +41,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     ?.deactivatedAt
 
   if (deactivatedAt) {
-    return signOut({
-      callbackUrl: '/login?error=deactivated'
-    }) as Promise<void>
+    return leaveDeactivatedSession(to, signOut)
   }
 })

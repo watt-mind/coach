@@ -903,10 +903,22 @@ async function buildPowerDurationChart(
     const referenceProfile = userProfiles.get(userIds[0] || '')
     const zoneTemplate =
       type === 'power'
-        ? calculatePowerZones(referenceProfile?.ftp || 200)
+        ? referenceProfile?.ftp
+          ? calculatePowerZones(referenceProfile.ftp)
+          : []
         : type === 'hr'
-          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || 190)
+          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || null)
           : calculatePaceZones(referenceProfile?.thresholdPace || 4.5)
+    if (type === 'hr' && zoneTemplate.length === 0) {
+      return {
+        labels: [],
+        datasets: [],
+        unsupportedReason: 'Set a max heart rate or threshold heart rate to see heart rate zones.'
+      }
+    }
+    if (type === 'power' && zoneTemplate.length === 0) {
+      return { labels: [], datasets: [], unsupportedReason: 'Set an FTP to see power zones.' }
+    }
     const templateLabels = zoneTemplate.map((zone) => zone.name)
 
     const weeklyTotals = new Map<string, number[]>()
@@ -1340,9 +1352,9 @@ async function loadUserProfiles(userIds: string[]) {
     users.map((user) => [
       user.id,
       {
-        ftp: defaultMap.get(user.id)?.ftp || user.ftp || 200,
+        ftp: defaultMap.get(user.id)?.ftp || user.ftp || null,
         lthr: defaultMap.get(user.id)?.lthr || user.lthr || null,
-        maxHr: defaultMap.get(user.id)?.maxHr || user.maxHr || 190,
+        maxHr: defaultMap.get(user.id)?.maxHr || user.maxHr || null,
         thresholdPace: defaultMap.get(user.id)?.thresholdPace || 4.5
       }
     ])

@@ -3,6 +3,7 @@
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
   const { t } = useTranslate('coaching')
+  const { t: tp } = useTranslate('public-coach')
 
   const route = useRoute()
   const router = useRouter()
@@ -144,6 +145,7 @@
           <p class="text-neutral-500">{{ error }}</p>
         </div>
         <UButton
+          v-if="session"
           to="/dashboard"
           color="neutral"
           variant="ghost"
@@ -151,6 +153,17 @@
           block
           size="lg"
         />
+        <div v-else class="space-y-2">
+          <UButton to="/" color="primary" :label="tp('go_home')" block size="lg" />
+          <UButton
+            to="/login"
+            color="neutral"
+            variant="ghost"
+            :label="tp('log_in')"
+            block
+            size="lg"
+          />
+        </div>
       </div>
 
       <div v-else-if="invite" class="p-0">

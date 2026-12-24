@@ -5,15 +5,24 @@ import type { SubscriptionTier } from '@prisma/client'
 import type Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
+import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
+import { applyRefundHold, readPaidStripeSubscriptions } from '../../utils/stripe-refunds'
 import {
+  endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
-  keepEarlierStripeAccountPlan,
   recordStripeSubscription,
   stripeSyncTime,
   toStripeProviderState
 } from '../../utils/stripe-subscription-sync'
 import { isProviderSubscriptionEntitled } from '../../../shared/provider-subscriptions'
+
+async function clearPendingChange(userId: string) {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
+  })
+}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -44,7 +53,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const syncedAt = stripeSyncTime()
+  let syncedAt = stripeSyncTime()
   let customerId: string
   let source: 'existing' | 'reattached' | 'created'
 
@@ -52,15 +61,20 @@ export default defineEventHandler(async (event) => {
     ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
     if (error?.statusCode === 404) {
-      if (await keepEarlierStripeAccountPlan(stripe, user.id, [], syncedAt)) {
-        return { status: 'kept_earlier_plan' }
+      if (error.data?.oldStripePlan) return { status: 'plan_kept' }
+      // A stored customer that no longer exists has just had its billing fields reset to FREE.
+      if (user.stripeCustomerId) {
+        await recordStripeSubscription(user.id, null, syncedAt)
+        await clearPendingChange(user.id)
       }
-      if (user.stripeCustomerId) await recordStripeSubscription(user.id, null, syncedAt)
       return { status: 'no_customer_id' }
     }
 
     throw error
   }
+
+  // Replacing a deleted customer ends its stored plans, so what is read next must count as newer.
+  syncedAt = stripeSyncTime()
 
   // Fetch subscriptions from Stripe
   const subscriptions = await stripe.subscriptions.list({
@@ -70,50 +84,51 @@ export default defineEventHandler(async (event) => {
     limit: 20
   })
 
-  // Check for Subscription Schedules (Pending Changes)
-  const schedules = await stripe.subscriptionSchedules.list({
-    customer: customerId,
-    limit: 1
-  })
-
-  let pendingTier: SubscriptionTier | null = null
-  let pendingDate: Date | null = null
-
-  if (schedules.data.length > 0) {
-    const schedule = schedules.data[0]
-    if (schedule) {
-      const nextPhase = schedule.phases.find((p) => p.start_date > Date.now() / 1000)
-      const firstItem = nextPhase?.items?.[0]
-      if (nextPhase && firstItem) {
-        const dummyItem = { price: { id: firstItem.price } } as Stripe.SubscriptionItem
-        pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
-        pendingDate = new Date(nextPhase.start_date * 1000)
-      }
-    }
-  }
-
   const current = findCurrentStripeSubscription(subscriptions.data)
+  const knownIds = subscriptions.data.map((item) => item.id)
 
-  const state = current
-    ? toStripeProviderState(
-        current,
-        await resolveSubscriptionTier(current.items.data[0], config, stripe)
-      )
-    : null
-
-  if (
-    !(state && isProviderSubscriptionEntitled(state)) &&
-    (await keepEarlierStripeAccountPlan(stripe, user.id, subscriptions.data, syncedAt))
-  ) {
-    return { status: 'kept_earlier_plan' }
-  }
-
-  if (!current || !state) {
-    await recordStripeSubscription(user.id, null, syncedAt)
+  if (!current) {
+    if (await keepOldStripePlan(stripe, user.id, { knownIds })) return { status: 'plan_kept' }
+    await recordStripeSubscription(user.id, null, syncedAt, knownIds)
+    await clearPendingChange(user.id)
     return { status: source === 'reattached' ? 'reattached_but_empty' : 'synced_empty' }
   }
 
-  await recordStripeSubscription(user.id, state, syncedAt)
+  // Pending change: only an active schedule of this subscription still runs its next phase.
+  const schedules = await stripe.subscriptionSchedules.list({ customer: customerId, limit: 100 })
+  const schedule = schedules.data.find(
+    ({ status, subscription }) =>
+      status === 'active' &&
+      (typeof subscription === 'string' ? subscription : subscription?.id) === current.id
+  )
+  const nextPhase = schedule?.phases.find((p) => p.start_date > Date.now() / 1000)
+  const nextItem = nextPhase?.items?.[0]
+
+  let pendingTier: SubscriptionTier | null = null
+  let pendingDate: Date | null = null
+  if (nextPhase && nextItem) {
+    const dummyItem = { price: { id: nextItem.price } } as Stripe.SubscriptionItem
+    pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
+    pendingDate = new Date(nextPhase.start_date * 1000)
+  }
+
+  const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
+  const { state, paymentSettled } = await applyRefundHold(
+    stripe,
+    toStripeProviderState(current, tier)
+  )
+  const others = await readPaidStripeSubscriptions(stripe, subscriptions.data, current.id, config)
+  if (others.length === 0 && !isProviderSubscriptionEntitled(state)) {
+    await keepOldStripePlan(stripe, user.id, { knownIds })
+  }
+  await recordStripeSubscription(
+    user.id,
+    state,
+    syncedAt,
+    endedStripeSubscriptionIds(subscriptions.data),
+    paymentSettled,
+    others
+  )
 
   const setStartedAt = !user.subscriptionStartedAt && isProviderSubscriptionEntitled(state)
   const updated = await prisma.user.update({

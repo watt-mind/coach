@@ -10,6 +10,7 @@ import {
   updateIntervalsPlannedWorkout
 } from '../../../../server/utils/intervals'
 import { serializeCanonicalForIntervals } from '../../../../server/utils/canonical-workout-serializer'
+import { removeReplacedPlannedWorkoutsFromIntervals } from '../../../../server/utils/intervals-sync'
 import { hasActiveStructureGenerationRun } from '../../../../server/utils/structure-generation-run'
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -59,6 +60,10 @@ vi.mock('../../../../server/utils/canonical-workout-serializer', () => ({
 
 vi.mock('../../../../server/utils/structure-generation-run', () => ({
   hasActiveStructureGenerationRun: vi.fn()
+}))
+
+vi.mock('../../../../server/utils/intervals-sync', () => ({
+  removeReplacedPlannedWorkoutsFromIntervals: vi.fn()
 }))
 
 describe('planned-workout-intervals-publish', () => {
@@ -160,6 +165,20 @@ describe('planned-workout-intervals-publish', () => {
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
   })
 
+  it.each([
+    [0, 0],
+    [null, 3600]
+  ])('sends a duration of %s as %s', async (durationSec, sent) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      ...baseWorkout,
+      durationSec
+    } as any)
+
+    await publishPlannedWorkoutToIntervals(userId, workoutId)
+
+    expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1].durationSec).toBe(sent)
+  })
+
   it('recreates on intervals when update returns 404', async () => {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
       ...baseWorkout,
@@ -178,6 +197,27 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['created', baseWorkout.externalId],
+    ['recreated', '99999']
+  ])('takes a %s event back when the workout is deleted meanwhile', async (_action, externalId) => {
+    vi.mocked(prisma.plannedWorkout.findUnique)
+      .mockReset()
+      .mockResolvedValueOnce({ ...baseWorkout, externalId } as any)
+      .mockResolvedValue(null)
+    vi.mocked(updateIntervalsPlannedWorkout).mockRejectedValue(new Error('404 Event not found'))
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 54321 } as any)
+    vi.mocked(plannedWorkoutPublishRepository.upsert).mockRejectedValueOnce(new Error('gone'))
+
+    await expect(publishPlannedWorkoutToIntervals(userId, workoutId)).resolves.toMatchObject({
+      success: false,
+      code: 'not_found'
+    })
+    expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith(userId, [
+      { id: workoutId, externalId: '54321' }
+    ])
   })
 
   it('formats staleness warnings for chat and HTTP responses', () => {

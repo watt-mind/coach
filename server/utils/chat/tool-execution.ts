@@ -13,6 +13,17 @@ type ToolLike = {
   execute?: (args: any, options: any) => Promise<any> | any
 }
 
+/** Tools report expected failures as `{ error }` or `{ success: false }` instead of throwing. */
+export function getToolResultError(result: any): string | null {
+  if (!result || typeof result !== 'object' || (!result.error && result.success !== false)) {
+    return null
+  }
+  const reason = [result.error, result.message].find(
+    (text) => typeof text === 'string' && text.trim()
+  )
+  return reason?.trim() || 'Tool execution failed'
+}
+
 export function wrapChatToolsForExecution(
   tools: Record<string, ToolLike>,
   fallbackContext?: Partial<ChatToolExecutionContext>
@@ -52,12 +63,15 @@ export function wrapChatToolsForExecution(
           })
           .catch(() => null)
 
-        if (existingSameCall?.status === CHAT_TOOL_EXECUTION_STATUS.COMPLETED) {
+        if (
+          existingSameCall?.status === CHAT_TOOL_EXECUTION_STATUS.COMPLETED &&
+          !getToolResultError(existingSameCall.result)
+        ) {
           return existingSameCall.result
         }
 
         if (isMutatingChatTool(toolName)) {
-          const completedExecution = await prisma.chatTurnToolExecution.findFirst({
+          const completedExecutions = await prisma.chatTurnToolExecution.findMany({
             where: {
               lineageId: context.lineageId,
               toolName,
@@ -66,6 +80,10 @@ export function wrapChatToolsForExecution(
             },
             orderBy: { createdAt: 'asc' }
           })
+          // Rows written before failures were recorded as FAILED can still hold an error result.
+          const completedExecution = completedExecutions.find(
+            (execution) => !getToolResultError(execution.result)
+          )
 
           if (completedExecution) {
             await prisma.chatTurnToolExecution.upsert({
@@ -161,6 +179,7 @@ export function wrapChatToolsForExecution(
         try {
           const result = await toolDef.execute?.(args, options)
           const jsonResult = toPrismaNullableJsonValue(result)
+          const resultError = getToolResultError(result)
 
           await prisma.chatTurnToolExecution.update({
             where: {
@@ -170,19 +189,24 @@ export function wrapChatToolsForExecution(
               }
             },
             data: {
-              status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
+              status: resultError
+                ? CHAT_TOOL_EXECUTION_STATUS.FAILED
+                : CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
               result: jsonResult,
-              error: null
+              error: resultError
             }
           })
 
           await prisma.chatTurnEvent.create({
             data: {
               turnId: context.turnId,
-              type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
+              type: resultError
+                ? CHAT_TURN_EVENT_TYPE.TOOL_CALL_FAILED
+                : CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
               data: {
                 toolCallId: options.toolCallId,
-                toolName
+                toolName,
+                ...(resultError ? { error: resultError } : {})
               } as any
             }
           })

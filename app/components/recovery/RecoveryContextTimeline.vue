@@ -7,20 +7,19 @@
       <div class="max-w-2xl">
         <div class="flex items-center gap-2">
           <div
-            class="flex size-9 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300"
+            class="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300"
           >
             <UIcon name="i-lucide-waypoints" class="size-4.5" />
           </div>
-          <p class="text-[10px] font-black uppercase tracking-[0.24em] text-amber-500/80">
-            Recovery Context Timeline
+          <p class="text-xs font-semibold text-amber-500/80">
+            {{ t('recovery_context_timeline_label') }}
           </p>
         </div>
-        <h3 class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
-          Events, check-ins, and imported context in one view
+        <h3 class="text-base font-semibold text-highlighted mt-3">
+          {{ t('recovery_context_timeline_title') }}
         </h3>
-        <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-          Review the narrative behind recovery changes and open any item to inspect, edit, or
-          correlate it with your charts.
+        <p class="mt-1 text-sm leading-relaxed text-toned">
+          {{ t('recovery_context_timeline_description') }}
         </p>
       </div>
       <UButton
@@ -31,25 +30,26 @@
         size="xs"
         trailing-icon="i-lucide-arrow-right"
       >
-        View full history
+        {{ t('recovery_context_view_history') }}
       </UButton>
     </div>
 
     <div
       v-if="groupedItems.length === 0"
-      class="mt-4 rounded-2xl border border-dashed border-amber-200/80 bg-amber-50/70 px-4 py-5 text-sm text-gray-600 dark:border-amber-950/40 dark:bg-amber-950/10 dark:text-gray-300"
+      class="mt-4 rounded-xl border border-dashed border-amber-200/80 bg-amber-50/70 px-4 py-5 text-sm text-toned dark:border-amber-950/40 dark:bg-amber-950/10"
     >
       <div class="flex items-start gap-3">
         <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-white text-amber-500 dark:bg-gray-900 dark:text-amber-300"
+          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-amber-500 dark:text-amber-300"
         >
           <UIcon name="i-lucide-archive" class="size-4" />
         </div>
         <div>
-          <p class="font-medium text-gray-900 dark:text-white">Nothing logged in this range yet</p>
+          <p class="font-medium text-highlighted">
+            {{ t('recovery_context_timeline_empty_title') }}
+          </p>
           <p class="mt-1 leading-relaxed">
-            When a sick day, poor sleep, fatigue report, or daily check-in lands here, this timeline
-            becomes the quickest way to explain chart anomalies.
+            {{ t('recovery_context_timeline_empty_description') }}
           </p>
         </div>
       </div>
@@ -59,20 +59,22 @@
       <div v-for="group in groupedItems" :key="group.dateKey">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3">
-            <div
-              class="flex size-8 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-900"
-            >
-              <UIcon
-                name="i-lucide-calendar-days"
-                class="size-4 text-gray-500 dark:text-gray-300"
-              />
+            <div class="flex size-8 items-center justify-center rounded-full bg-elevated">
+              <UIcon name="i-lucide-calendar-days" class="size-4 text-muted" />
             </div>
             <div>
-              <p class="text-sm font-semibold text-gray-900 dark:text-white">
-                {{ formatDateUTC(group.dateKey, 'EEEE, MMM d') }}
+              <p class="text-sm font-semibold text-highlighted">
+                {{
+                  formatLocalizedDate(group.dateKey, {
+                    weekday: 'long',
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: 'UTC'
+                  })
+                }}
               </p>
-              <p class="text-[10px] uppercase tracking-widest text-gray-400">
-                {{ group.items.length }} item{{ group.items.length === 1 ? '' : 's' }}
+              <p class="text-xs text-muted">
+                {{ t('recovery_context_item_count', { count: group.items.length }) }}
               </p>
             </div>
           </div>
@@ -87,7 +89,11 @@
               }
             "
           >
-            {{ expandedGroups.has(group.dateKey) ? 'Show less' : 'Show all' }}
+            {{
+              expandedGroups.has(group.dateKey)
+                ? t('recovery_context_show_less')
+                : t('recovery_context_show_all')
+            }}
           </UButton>
         </div>
 
@@ -99,7 +105,7 @@
             v-for="item in visibleItems(group)"
             :key="item.id"
             type="button"
-            class="relative flex w-full items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition shadow-sm"
+            class="relative flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition shadow-sm"
             :class="rowClass(item.sourceType)"
             @click="
               () => {
@@ -113,36 +119,41 @@
             />
             <div class="flex min-w-0 items-start gap-3">
               <div
-                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ring-white/60 dark:ring-gray-900/70"
+                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-white/60 dark:ring-gray-900/70"
                 :style="{ backgroundColor: item.color }"
               >
-                <UIcon :name="item.icon" class="size-4 text-gray-900/80 dark:text-white/90" />
+                <UIcon :name="item.icon" class="size-4 text-highlighted" />
               </div>
 
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                  <p class="text-sm font-semibold text-highlighted">
                     {{ item.label }}
                   </p>
                   <UBadge :color="badgeColor(item.sourceType)" variant="subtle" size="sm">
                     {{ sourceLabel(item.sourceType) }}
                   </UBadge>
                 </div>
-                <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+                <p class="mt-1 text-sm leading-relaxed text-toned">
                   {{ item.description || item.origin }}
                 </p>
               </div>
             </div>
 
             <div class="shrink-0 text-right">
-              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                {{ item.isRange ? formatDateUTC(item.endAt, 'MMM d') : formatTime(item.startAt) }}
+              <p class="text-xs font-medium text-muted">
+                {{
+                  item.isRange
+                    ? formatLocalizedDate(item.endAt, {
+                        month: 'short',
+                        day: 'numeric',
+                        timeZone: 'UTC'
+                      })
+                    : formatTime(item.startAt)
+                }}
               </p>
-              <p
-                v-if="item.severity"
-                class="mt-1 text-[10px] uppercase tracking-widest text-gray-400"
-              >
-                Severity {{ item.severity }}/10
+              <p v-if="item.severity" class="mt-1 text-xs text-muted">
+                {{ t('recovery_context_severity', { value: item.severity }) }}
               </p>
             </div>
           </button>
@@ -153,6 +164,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const props = withDefaults(
@@ -169,7 +182,9 @@
     select: [item: RecoveryContextItem]
   }>()
 
-  const { formatDateUTC, formatTime } = useFormat()
+  const { t } = useTranslate('dashboard')
+  const { formatTime } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const expandedGroups = ref(new Set<string>())
 
   const groupedItems = computed(() => {
@@ -203,9 +218,9 @@
   }
 
   function sourceLabel(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') return 'Imported'
-    if (sourceType === 'manual_event') return 'Manual event'
-    return 'Check-in'
+    if (sourceType === 'imported') return t.value('recovery_context_source_imported')
+    if (sourceType === 'manual_event') return t.value('recovery_context_source_manual_event')
+    return t.value('recovery_context_source_checkin')
   }
 
   function badgeColor(sourceType: RecoveryContextSourceType) {

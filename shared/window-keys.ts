@@ -43,3 +43,31 @@ export function resolveWindowKey(
   }
   return `${type}#1`
 }
+
+/** Sessions a workout window serves; empty for baseline windows. */
+export function windowWorkoutIds(window: any): string[] {
+  const ids = Array.isArray(window?.plannedWorkoutIds)
+    ? window.plannedWorkoutIds
+    : [window?.plannedWorkoutId]
+  return ids.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+}
+
+/**
+ * Window keys are positional (`PRE_WORKOUT#1`), so removing or moving a session hands its key to
+ * another one. A saved meal also has to belong to one of the window's sessions. Meals saved before
+ * the session ids were stored are attributed to the only window of its type that day (`dayWindows`),
+ * or else to the one that starts when they were scheduled.
+ */
+export function mealMatchesWindowSession(planMeal: any, window: any, dayWindows: any[] = []) {
+  const ids = windowWorkoutIds(window)
+  if (ids.length === 0) return true
+
+  const savedIds = planMeal?.targetJson?.plannedWorkoutIds
+  if (Array.isArray(savedIds) && savedIds.length > 0) {
+    return savedIds.some((id: string) => ids.includes(id))
+  }
+
+  if (dayWindows.filter((other) => other?.type === window.type).length === 1) return true
+
+  return new Date(planMeal?.scheduledAt).getTime() === new Date(window.startTime).getTime()
+}

@@ -81,6 +81,38 @@ export const dailyCheckinRepository = {
     })
   },
 
+  /**
+   * Update a check-in whose status is still one of `statuses`. Returns whether it was updated.
+   *
+   * Reading today's check-in turns a slow regeneration back to COMPLETED with its old questions.
+   * Pass those as `unchangedQuestions` to also accept that state.
+   */
+  async updateIfStatus(
+    id: string,
+    statuses: string[],
+    data: Prisma.DailyCheckinUpdateManyMutationInput,
+    unchangedQuestions?: Prisma.JsonValue
+  ): Promise<boolean> {
+    const { count } = await prisma.dailyCheckin.updateMany({
+      where: {
+        id,
+        OR: [
+          { status: { in: statuses } },
+          ...(unchangedQuestions
+            ? [
+                {
+                  status: 'COMPLETED',
+                  questions: { equals: unchangedQuestions as Prisma.InputJsonValue }
+                }
+              ]
+            : [])
+        ]
+      },
+      data
+    })
+    return count > 0
+  },
+
   async delete(id: string) {
     return prisma.dailyCheckin.delete({
       where: { id }

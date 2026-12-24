@@ -44,10 +44,11 @@ describe('plan publication team authorization', () => {
       visibility: 'PRIVATE',
       teamId: null,
       ...metadata,
+      sampleWeeks: [{ weekId: 'week' }],
       blocks: [{ weeks: [{ id: 'week' }] }]
     }
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'owner' } } as any)
-    vi.mocked(prisma.trainingPlan.findFirst).mockImplementation(async () => plan)
+    vi.mocked(prisma.trainingPlan.findFirst).mockImplementation((async () => plan) as any)
     vi.mocked(prisma.teamMember.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingPlan.update).mockResolvedValue(plan)
@@ -56,7 +57,7 @@ describe('plan publication team authorization', () => {
     'rejects %s membership before writes',
     async (membership) => {
       // Simulate the filtered database query, including memberships in other teams.
-      vi.mocked(prisma.teamMember.findFirst).mockImplementation(async ({ where }: any) => {
+      vi.mocked(prisma.teamMember.findFirst).mockImplementation((async ({ where }: any) => {
         const member =
           membership === 'missing' || membership === 'unknown-team'
             ? null
@@ -69,7 +70,7 @@ describe('plan publication team authorization', () => {
           Object.entries(where).every(([key, value]) => (member as any)[key] === value)
           ? (member as any)
           : null
-      })
+      }) as any)
       await expect(
         handler({ ...metadata, visibility: 'TEAM', teamId: 'target', sampleWeekIds: ['week'] })
       ).rejects.toMatchObject({ statusCode: 403 })
@@ -119,7 +120,43 @@ describe('plan publication team authorization', () => {
   it.each(['PRIVATE', 'PUBLIC'])('preserves %s publication', async (visibility) => {
     await expect(handler({ ...metadata, visibility })).resolves.toMatchObject({ success: true })
     expect(prisma.teamMember.findFirst).not.toHaveBeenCalled()
-    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).toHaveBeenCalled()
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).not.toHaveBeenCalled()
+  })
+  it('keeps the sample weeks of a restricted plan on a visibility-only save', async () => {
+    plan.accessState = 'RESTRICTED'
+    await expect(handler({ visibility: 'PUBLIC' })).resolves.toMatchObject({
+      sampleWeekIds: ['week']
+    })
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.trainingPlanPublicSampleWeek.createMany).not.toHaveBeenCalled()
+  })
+  it('removes the sample weeks when an empty list is sent', async () => {
+    await handler({ visibility: 'PUBLIC', sampleWeekIds: [] })
+    expect(prisma.trainingPlanPublicSampleWeek.deleteMany).toHaveBeenCalledTimes(1)
+    expect(prisma.trainingPlanPublicSampleWeek.createMany).not.toHaveBeenCalled()
+  })
+  const writtenSlug = () => vi.mocked(prisma.trainingPlan.update).mock.calls[0]![0].data.slug
+
+  it('leaves a custom slug alone on a visibility-only save', async () => {
+    plan.slug = 'My_Custom-Slug'
+    await handler({ visibility: 'PUBLIC', teamId: null })
+    expect(writtenSlug()).toBeUndefined()
+  })
+  it('normalizes a slug that is sent', async () => {
+    await handler({ visibility: 'PUBLIC', slug: 'New Link' })
+    expect(writtenSlug()).toBe('new-link')
+  })
+  it('makes a slug from the name only for a plan without one', async () => {
+    plan.slug = null
+    plan.name = 'Base Block'
+    await handler({ visibility: 'PUBLIC' })
+    expect(writtenSlug()).toBe('base-block')
+  })
+  it('reports a slug that another plan has', async () => {
+    vi.mocked(prisma.trainingPlan.update).mockRejectedValue({ code: 'P2002' })
+    await expect(handler({ visibility: 'PUBLIC', slug: 'taken' })).rejects.toMatchObject({
+      statusCode: 409
+    })
   })
   it('preserves required metadata validation', async () => {
     await expect(handler({ visibility: 'PUBLIC', publicDescription: '' })).rejects.toMatchObject({

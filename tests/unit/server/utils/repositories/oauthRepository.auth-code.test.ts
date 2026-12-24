@@ -136,12 +136,12 @@ describe('authorization code persistence through the real repository', () => {
   it('allows only one concurrent exchange after both lookups, then rejects sequential replay', async () => {
     const { store, handler, event } = await setup()
     const events = [event(), event()]
-    const results = await Promise.all(events.map((e) => handler(e)))
+    const results = await Promise.all(events.map((e) => handler(e as any)))
     expect(results.filter((r) => 'access_token' in r)).toHaveLength(1)
     expect(results.filter((r) => r.error === 'invalid_grant')).toHaveLength(1)
     expect(events.map((e) => e.status).sort()).toEqual([200, 400])
     expect(store.state().tokens).toHaveLength(1)
-    expect(await handler(event())).toMatchObject({ error: 'invalid_grant' })
+    expect(await handler(event() as any)).toMatchObject({ error: 'invalid_grant' })
     expect(store.state().tokens).toHaveLength(1)
   })
 
@@ -149,10 +149,10 @@ describe('authorization code persistence through the real repository', () => {
     const { store, handler, event } = await setup()
     store.releaseReads()
     store.fail(true)
-    await expect(handler(event())).rejects.toThrow('token write failed')
+    await expect(handler(event() as any)).rejects.toThrow('token write failed')
     expect(store.state()).toEqual({ code: true, tokens: [], consent: null })
     store.fail(false)
-    expect(await handler(event())).toMatchObject({
+    expect(await handler(event() as any)).toMatchObject({
       token_type: 'Bearer',
       refresh_token: expect.any(String)
     })
@@ -166,16 +166,16 @@ describe('authorization code persistence through the real repository', () => {
   ])('validates before consumption: %j', async (overrides) => {
     const { store, handler, event } = await setup()
     store.releaseReads()
-    expect(await handler(event(overrides))).toHaveProperty('error')
+    expect(await handler(event(overrides) as any)).toHaveProperty('error')
     expect(store.state()).toEqual({ code: true, tokens: [], consent: null })
-    expect(await handler(event())).toHaveProperty('access_token')
+    expect(await handler(event() as any)).toHaveProperty('access_token')
   })
 
   it('rejects expired codes without issuing tokens', async () => {
     const { store, handler, event } = await setup()
     store.releaseReads()
     store.row.expiresAt = new Date(0)
-    expect(await handler(event())).toMatchObject({ error: 'invalid_grant' })
+    expect(await handler(event() as any)).toMatchObject({ error: 'invalid_grant' })
     expect(store.state().tokens).toEqual([])
     expect(store.state().consent).toBeNull()
   })

@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { getCookie, getHeader } from 'h3'
 import { getServerSession as getBaseSession } from '#auth'
 import { prisma } from './db'
+import { getImpersonatedUserId } from './impersonation'
 import { coachingRepository } from './repositories/coachingRepository'
 
 export interface CustomSession {
@@ -50,7 +51,7 @@ export async function getServerSession(event: H3Event): Promise<CustomSession | 
   }
 
   // 2. Handle Admin Impersonation
-  const impersonatedUserId = getCookie(event, 'auth.impersonated_user_id')
+  const impersonatedUserId = getImpersonatedUserId(event)
 
   if ((session.user as any).isAdmin && impersonatedUserId) {
     // If user is admin and requesting impersonation, fetch the target user
@@ -59,6 +60,15 @@ export async function getServerSession(event: H3Event): Promise<CustomSession | 
     })
 
     if (targetUser) {
+      // Lets audit records name the admin behind the request.
+      if (event.context) {
+        event.context.impersonation = {
+          enabled: true,
+          userId: targetUser.id,
+          originalUserId: (session.user as any).id
+        }
+      }
+
       return {
         ...session,
         user: {
@@ -107,7 +117,7 @@ export async function getServerSession(event: H3Event): Promise<CustomSession | 
             language: targetUser.language ?? null,
             uiLanguage: targetUser.uiLanguage ?? null,
             deactivatedAt: targetUser.deactivatedAt ?? null,
-            isAdmin: (targetUser as any).isAdmin || false,
+            isAdmin: false,
             isCoaching: true,
             originalUserId: currentUserId,
             originalUserEmail: session.user.email

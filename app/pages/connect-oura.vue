@@ -25,12 +25,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
               >
-                <img src="/images/logos/oura.svg" alt="Oura Logo" class="w-8 h-8 object-contain" />
+                <img
+                  src="/images/logos/oura.svg"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Oura' })"
+                  class="w-8 h-8 object-contain"
+                />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Oura') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Oura') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{
                     p(
@@ -45,13 +51,15 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What you'll get:</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ tr('connect_what_youll_get', `What you'll get:`) }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>• Daily readiness scores and contributors</li>
-                <li>• Heart rate variability (HRV) and Resting Heart Rate</li>
-                <li>• Sleep stages, quality, and duration</li>
-                <li>• Activity levels and burned calories</li>
-                <li>• Body temperature deviations and respiratory rate</li>
+                <li>• {{ p('get_readiness', 'Daily readiness scores and contributors') }}</li>
+                <li>• {{ p('get_hrv', 'Heart rate variability (HRV) and Resting Heart Rate') }}</li>
+                <li>• {{ p('get_sleep', 'Sleep stages, quality, and duration') }}</li>
+                <li>• {{ p('get_activity', 'Activity levels and burned calories') }}</li>
+                <li>• {{ p('get_temp', 'Body temperature deviations and respiratory rate') }}</li>
               </ul>
             </div>
 
@@ -66,31 +74,40 @@
                     {{ secureOAuthTitle() }}
                   </p>
                   <p class="text-blue-700 dark:text-blue-300">
-                    You'll be redirected to Oura's secure login page. We never see your password.
-                    You can revoke access anytime from your Oura account settings.
+                    {{
+                      tr(
+                        'connect_redirect_secure',
+                        `You'll be redirected to {provider}'s secure login page. We never see your password. You can revoke access anytime from your {provider} account settings.`,
+                        { provider: 'Oura' }
+                      )
+                    }}
                   </p>
                 </div>
               </div>
             </div>
 
             <div class="space-y-3">
-              <h3 class="font-medium">Permissions we'll request:</h3>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
+              </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read daily summaries (Sleep, Activity, Readiness)</span>
+                  <span>{{
+                    p('perm_summaries', 'Read daily summaries (Sleep, Activity, Readiness)')
+                  }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read heart rate and HRV data</span>
+                  <span>{{ p('perm_hr', 'Read heart rate and HRV data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read workout and session information</span>
+                  <span>{{ p('perm_workouts', 'Read workout and session information') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read personal information (Email, Profile)</span>
+                  <span>{{ p('perm_profile', 'Read personal information (Email, Profile)') }}</span>
                 </div>
               </div>
             </div>
@@ -103,12 +120,12 @@
               >
                 <img
                   src="/images/logos/oura_wordmark_black.svg"
-                  alt="Oura Wordmark"
+                  :alt="p('wordmark_alt', 'Oura Wordmark')"
                   class="h-6 dark:hidden"
                 />
                 <img
                   src="/images/logos/oura_wordmark_white.svg"
-                  alt="Oura Wordmark"
+                  :alt="p('wordmark_alt', 'Oura Wordmark')"
                   class="h-6 hidden dark:block"
                 />
               </div>
@@ -137,7 +154,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('oura')
+  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('oura')
 
   definePageMeta({
     middleware: 'auth'

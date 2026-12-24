@@ -5,7 +5,7 @@ import {
 } from '../../../utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../../../utils/gemini'
 import { z } from 'zod/v3'
-import { getUserTimezone, getStartOfLocalDateUTC } from '../../../utils/date'
+import { getUserTimezone, buildZonedDateTimeFromUtcDate, formatUserDate } from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
@@ -16,6 +16,35 @@ import {
 } from '../../../utils/nutrition/hydration'
 import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../../utils/nutrition/meal-pattern'
+
+/** How far from its scheduled time a meal logged now still counts as eaten now. */
+const EATEN_NOW_WINDOW_MINUTES = 120
+
+const minutesOfDay = (time: string) => {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+/**
+ * The time of an entry that states none. A snack, or a meal logged around its usual time today, was
+ * eaten about now. Anything else, such as breakfast logged in the evening, keeps the schedule.
+ */
+function pickUnstatedMealTime(params: {
+  mealType: 'breakfast' | 'lunch' | 'dinner' | 'snacks'
+  mealPattern: unknown
+  dateStr: string
+  timezone: string
+}) {
+  const scheduled = pickMealScheduledTime(params.mealType, params.mealPattern)
+  const now = new Date()
+  if (formatUserDate(now, params.timezone) !== params.dateStr) return scheduled
+
+  const localTime = formatUserDate(now, params.timezone, 'HH:mm')
+  const distance = Math.abs(minutesOfDay(localTime) - minutesOfDay(scheduled))
+  return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
+    ? localTime
+    : scheduled
+}
 
 const LogSchema = z.object({
   query: z.string(),
@@ -102,7 +131,8 @@ export default defineEventHandler(async (event) => {
     CRITICAL INSTRUCTIONS:
     1. For each food item, provide a clear 'name'.
     2. Estimate calories, protein, carbs, and fat based on standard nutritional data if not provided.
-    3. Use the 'quantity' field for descriptions like "1 bowl" or "a handful".
+    3. Always record the portion when the user gives one: "100gr yoghurt" is amount 100 and unit "g", "2 eggs" is amount 2 and unit "piece".
+       Use the 'quantity' field for descriptions without a clear number, like "a handful".
     4. If the user mentions a specific time (e.g. "at 9:30", "around 10am"), extract it into 'logged_at' in HH:mm format (24h).
     5. If the user doesn't specify a meal type (breakfast, lunch, dinner, snacks), try to infer it from the query context (e.g. "morning" implies breakfast) or the time mentioned.
     6. Assign an 'absorptionType': 
@@ -143,11 +173,17 @@ export default defineEventHandler(async (event) => {
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
 
-    // If no time is provided, anchor to configured meal schedule.
-    if (!normalizedLoggedAt) {
+    // No time is provided, or one that no clock shows.
+    const clock = /^(\d{2}):(\d{2})/.exec(normalizedLoggedAt || '')
+    if (!normalizedLoggedAt || (clock && !/^(([01]\d|2[0-3]):[0-5]\d|24:00)/.test(clock[0]))) {
       const effectiveMealType = (item.mealType || mealType || 'snacks') as
         'breakfast' | 'lunch' | 'dinner' | 'snacks'
-      normalizedLoggedAt = pickMealScheduledTime(effectiveMealType, settings.mealPattern)
+      normalizedLoggedAt = pickUnstatedMealTime({
+        mealType: effectiveMealType,
+        mealPattern: settings.mealPattern,
+        dateStr,
+        timezone
+      })
     }
 
     if (normalizedLoggedAt.includes('T')) {
@@ -157,8 +193,10 @@ export default defineEventHandler(async (event) => {
       if (timeMatch) {
         const h = parseInt(timeMatch[1]!)
         const m = parseInt(timeMatch[2]!)
-        const baseDate = getStartOfLocalDateUTC(timezone, targetDateStr)
-        const finalDate = new Date(baseDate.getTime() + (h * 3600 + m * 60) * 1000)
+        const hh = String(h).padStart(2, '0')
+        const mm = String(m).padStart(2, '0')
+        const baseDate = new Date(`${targetDateStr}T00:00:00Z`)
+        const finalDate = buildZonedDateTimeFromUtcDate(baseDate, `${hh}:${mm}`, timezone)
         normalizedLoggedAt = finalDate.toISOString()
       }
     }

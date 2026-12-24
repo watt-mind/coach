@@ -1,6 +1,11 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts
+} from '../../../../utils/planned-workout-service'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -36,7 +41,10 @@ export default defineEventHandler(async (event) => {
 
   const deltaDays = durationWeeks * 7
 
-  return await prisma.$transaction(async (tx) => {
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+
+  let movedPublishedIds: string[] = []
+  const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} AND "userId" = ${user.id} FOR UPDATE`
 
@@ -73,7 +81,10 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      await shiftPlanDates(planId!, targetOrder - 1, deltaDays, tx)
+      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx)
+      movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
+        id: { in: movedIds }
+      })
     }
 
     // 2. Calculate Start Date for the new block
@@ -106,7 +117,8 @@ export default defineEventHandler(async (event) => {
 
     // 4. Create weeks for the new block, inheriting the plan's loading volume (CW-318)
     const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b: any) => b.weeks || [])
+      plan.blocks.flatMap((b: any) => b.weeks || []),
+      { volumeMinutes: (plan as any).weeklyVolumeMinutes, today }
     )
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
 
@@ -141,4 +153,8 @@ export default defineEventHandler(async (event) => {
 
     return newBlock
   })
+
+  await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
+
+  return result
 })

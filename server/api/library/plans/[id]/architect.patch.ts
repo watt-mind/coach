@@ -4,6 +4,7 @@ import { prisma } from '../../../../utils/db'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
+import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 
 const architectPatchSchema = z.object({
@@ -41,7 +42,8 @@ const architectPatchSchema = z.object({
               durationSec: z.number().nullable(),
               tss: z.number().nullable(),
               category: z.string().nullable(),
-              structuredWorkout: z.any().nullable()
+              structuredWorkout: z.any().nullable(),
+              libraryTemplateId: z.string().optional()
             })
           )
         })
@@ -165,6 +167,7 @@ export default defineEventHandler(async (event) => {
   return await prisma.$transaction(async (tx) => {
     // Client temp ID -> database ID, so the editor can keep referring to new rows
     const idMap: Record<string, string> = {}
+    const usedTemplateIds: string[] = []
 
     // 1. Update Plan Level Meta
     await tx.trainingPlan.update({
@@ -269,7 +272,12 @@ export default defineEventHandler(async (event) => {
                 distanceMeters: null,
                 workIntensity: null
               }
-            : canonicalWrite?.data || {}
+            : {
+                ...canonicalWrite?.data,
+                // A TSS the coach entered stands over the structure's estimate. The editor
+                // sends 0 for a session that has none yet.
+                ...(canonicalWrite && (woData.tss ?? 0) > 0 ? { tss: woData.tss } : {})
+              }
           if (woData.id && !woData.id.startsWith('temp-')) {
             // id already verified against this plan's workouts
             await tx.plannedWorkout.update({
@@ -309,6 +317,7 @@ export default defineEventHandler(async (event) => {
               }
             })
             if (woData.id) idMap[woData.id] = newWorkout.id
+            if (woData.libraryTemplateId) usedTemplateIds.push(woData.libraryTemplateId)
           }
         }
       }
@@ -334,6 +343,9 @@ export default defineEventHandler(async (event) => {
         where: { id: { in: blocksToDelete }, trainingPlanId: id }
       })
     }
+
+    // Last, so that the library sessions are locked only briefly
+    await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
     return { success: true, idMap }
   })

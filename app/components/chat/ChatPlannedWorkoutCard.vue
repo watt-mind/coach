@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, onUnmounted, ref, watch } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
@@ -9,7 +10,8 @@
     response: any
     args?: Record<string, any>
   }>()
-  const { formatDateUTC } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { t } = useTranslate('chat')
 
   const ACTIVE_RUN_STATUSES = new Set([
     'EXECUTING',
@@ -95,16 +97,16 @@
 
   const runStatusLabel = computed(() => {
     if (!runStatus.value) return null
-    if (ACTIVE_RUN_STATUSES.has(runStatus.value)) return 'Job running'
-    if (runStatus.value === 'COMPLETED') return 'Job completed'
-    return `Job ${runStatus.value.toLowerCase()}`
+    if (ACTIVE_RUN_STATUSES.has(runStatus.value)) return t.value('planned_job_running')
+    if (runStatus.value === 'COMPLETED') return t.value('planned_job_completed')
+    return t.value('planned_job_status', { status: runStatus.value.toLowerCase() })
   })
 
   const plannedWorkout = computed(() => {
     if (liveWorkout.value && typeof liveWorkout.value === 'object') {
       return {
         id: liveWorkout.value.id,
-        title: liveWorkout.value.title || 'Planned Workout',
+        title: liveWorkout.value.title || t.value('planned_workout'),
         date: liveWorkout.value.date,
         startTime: liveWorkout.value.startTime,
         type: liveWorkout.value.type || 'Ride',
@@ -134,7 +136,7 @@
 
       return {
         id: response.workout_id || props.args?.workout_id,
-        title: response.title || 'Planned Workout',
+        title: response.title || t.value('planned_workout'),
         date: response.date,
         startTime: response.start_time || response.startTime,
         type: response.type || 'Ride',
@@ -153,7 +155,7 @@
     if (workoutId.value) {
       return {
         id: workoutId.value,
-        title: response.title || 'Planned Workout',
+        title: response.title || t.value('planned_workout'),
         date: response.date,
         startTime: response.start_time || response.startTime,
         type: response.type || 'Ride',
@@ -222,47 +224,54 @@
     return id ? `/workouts/planned/${id}` : undefined
   })
 
+  const isStructureRunning = computed(
+    () =>
+      !props.response?.structure_job_in_flight &&
+      Boolean(runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) &&
+      expectsStructure.value &&
+      !hasVisualization.value
+  )
+
   const syncStatusLabel = computed(() => {
     if (props.response?.structure_job_in_flight) {
-      return 'Structure generation running — direct edit blocked'
+      return t.value('planned_blocked')
     }
 
     const status = (plannedWorkout.value?.syncStatus || props.response?.status || '').toUpperCase()
     const waitingForStructure = expectsStructure.value && !hasVisualization.value
     const structureJobActive = Boolean(runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value))
 
-    if (structureJobActive && waitingForStructure) return 'Structure generation running'
-    if (waitingForStructure) return 'Waiting for structured workout'
+    if (structureJobActive && waitingForStructure) return t.value('planned_generating')
+    if (waitingForStructure) return t.value('planned_waiting_structure')
     if (!status) return null
-    if (props.response?.intervals_synced && status === 'SYNCED') return 'Pushed to Intervals.icu'
+    if (props.response?.intervals_synced && status === 'SYNCED') return t.value('planned_pushed')
     if (expectsStructure.value && status === 'SYNCED' && !isOperationComplete.value) {
-      return 'Waiting for structure sync'
+      return t.value('planned_waiting_structure_sync')
     }
-    if (status === 'SYNCED') return 'Synced to Intervals'
-    if (status === 'LOCAL_ONLY') return 'Local only'
-    if (SYNC_PENDING_STATUSES.has(status)) return 'Waiting for sync'
-    if (status === 'FAILED') return 'Sync failed'
-    return `Sync status: ${status}`
+    if (status === 'SYNCED') return t.value('planned_synced')
+    if (status === 'LOCAL_ONLY') return t.value('planned_local_only')
+    if (SYNC_PENDING_STATUSES.has(status)) return t.value('planned_waiting_sync')
+    if (status === 'FAILED') return t.value('planned_sync_failed')
+    return t.value('planned_sync_status', { status })
   })
 
   const operationStatusText = computed(() => {
     if (props.response?.success === false) {
-      return props.response?.error || 'Operation failed'
+      return props.response?.error || t.value('planned_op_failed')
     }
 
     if (props.response?.structure_error) return props.response.structure_error
     if (props.response?.structure_generation === 'failed') {
-      return 'Structure generation failed to start'
+      return t.value('planned_generation_start_failed')
     }
 
     if (runError.value) return runError.value
     if (pollError.value) return pollError.value
-    if (syncStatusLabel.value === 'Structure generation running') return syncStatusLabel.value
-    if (runStatusLabel.value === 'Job running') return runStatusLabel.value
+    if (isStructureRunning.value) return syncStatusLabel.value
+    if (isJobRunning.value) return runStatusLabel.value
     if (syncStatusLabel.value) return syncStatusLabel.value
-    if (runStatusLabel.value && runStatusLabel.value !== 'Job completed')
-      return runStatusLabel.value
-    if (props.response?.success) return 'Operation successful'
+    if (runStatusLabel.value && runStatus.value !== 'COMPLETED') return runStatusLabel.value
+    if (props.response?.success) return t.value('planned_op_success')
     return null
   })
 
@@ -297,7 +306,12 @@
   const displayDate = computed(() => {
     const date = plannedWorkout.value?.date
     if (!date) return null
-    return formatDateUTC(date, 'MMM d, yyyy')
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   })
 
   const displayStartTime = computed(() => {
@@ -335,30 +349,30 @@
     const hasHrZones = Array.isArray(settings?.hrZones) && settings.hrZones.length > 0
 
     if (primaryMetric === 'pace' && !hasThresholdPace) {
-      issues.push('Pace is the primary target, but threshold pace is missing.')
+      issues.push(t.value('planned_warn_primary_pace'))
     }
 
     if (
       (primaryMetric === 'pace' || paceMode === 'zone' || paceMode === 'absolutePace') &&
       !hasThresholdPace
     ) {
-      issues.push('Pace targets are enabled, but threshold pace is not set.')
+      issues.push(t.value('planned_warn_pace_targets'))
     }
 
     if ((primaryMetric === 'pace' || paceMode === 'zone') && !hasPaceZones) {
-      issues.push('Pace zones are missing.')
+      issues.push(t.value('planned_warn_pace_zones'))
     }
 
     if (primaryMetric === 'power' && !hasFtp) {
-      issues.push('Power is the primary target, but FTP is missing.')
+      issues.push(t.value('planned_warn_primary_power'))
     }
 
     if ((primaryMetric === 'power' || powerMode === 'zone') && !hasPowerZones) {
-      issues.push('Power zones are missing.')
+      issues.push(t.value('planned_warn_power_zones'))
     }
 
     if (primaryMetric === 'heartRate' && !hasLthr && !hasMaxHr) {
-      issues.push('Heart rate is the primary target, but LTHR and max HR are missing.')
+      issues.push(t.value('planned_warn_primary_hr'))
     }
 
     if (
@@ -367,7 +381,7 @@
       !hasLthr &&
       !hasMaxHr
     ) {
-      issues.push('Heart-rate zones are missing.')
+      issues.push(t.value('planned_warn_hr_zones'))
     }
 
     return issues
@@ -416,7 +430,7 @@
       }
       pollError.value = null
     } catch (error: any) {
-      pollError.value = error?.data?.message || error?.message || 'Failed to refresh workout status'
+      pollError.value = error?.data?.message || error?.message || t.value('planned_refresh_failed')
     }
   }
 
@@ -432,7 +446,7 @@
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
-      runError.value = error?.data?.message || error?.message || 'Failed to read trigger job status'
+      runError.value = error?.data?.message || error?.message || t.value('planned_run_read_failed')
       clearRunPolling()
     }
   }
@@ -457,8 +471,7 @@
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
-      pollError.value =
-        'Workout ID was not returned from create_planned_workout. Refresh the chat or open the calendar to find the workout.'
+      pollError.value = t.value('planned_no_id')
       return
     }
 
@@ -476,8 +489,7 @@
           return
         }
         if (checkStructureWaitTimeout()) {
-          pollError.value =
-            'Structure generation did not start. Open the workout page and use Build Structure to retry.'
+          pollError.value = t.value('planned_no_generation')
           clearPolling()
           return
         }
@@ -601,11 +613,11 @@
 <template>
   <div
     v-if="shouldRenderCard"
-    class="my-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 overflow-hidden"
+    class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden"
   >
     <button
-      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-      :class="{ 'border-b border-gray-200 dark:border-gray-700': isExpanded }"
+      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
+      :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {
           void toggleExpanded()
@@ -618,10 +630,10 @@
       />
 
       <div class="flex-1 min-w-0 text-left">
-        <div class="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-          {{ plannedWorkout?.title || 'Planned Workout Operation' }}
+        <div class="font-medium text-sm text-highlighted truncate">
+          {{ plannedWorkout?.title || t('planned_operation') }}
         </div>
-        <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 flex flex-wrap gap-2">
+        <div class="text-xs text-muted mt-0.5 flex flex-wrap gap-2">
           <span v-if="displayDate">{{ displayDate }}</span>
           <span v-if="displayStartTime">{{ displayStartTime }}</span>
           <span v-if="plannedWorkout?.type">{{ plannedWorkout.type }}</span>
@@ -641,10 +653,10 @@
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
             <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin" />
-            {{ operationStatusText || 'Job running' }}
+            {{ operationStatusText || t('planned_job_running') }}
           </span>
           <span v-else>
-            {{ operationStatusText || 'Checking status...' }}
+            {{ operationStatusText || t('planned_checking') }}
           </span>
         </div>
       </div>
@@ -659,7 +671,7 @@
 
       <UIcon
         :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-        class="w-4 h-4 text-gray-400 flex-shrink-0 mt-1"
+        class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
 
@@ -677,7 +689,7 @@
             }
           "
         >
-          {{ showSteps ? 'Hide Steps' : 'Show Steps' }}
+          {{ showSteps ? t('planned_hide_steps') : t('planned_show_steps') }}
         </UButton>
         <UButton
           v-if="plannedWorkout?.structuredWorkout?.messages?.length"
@@ -691,7 +703,7 @@
             }
           "
         >
-          {{ showMessages ? 'Hide Cues' : 'Show Cues' }}
+          {{ showMessages ? t('planned_hide_cues') : t('planned_show_cues') }}
         </UButton>
         <UButton
           size="xs"
@@ -704,7 +716,7 @@
             }
           "
         >
-          {{ showRaw ? 'Hide Raw JSON' : 'Show Raw JSON' }}
+          {{ showRaw ? t('planned_hide_json') : t('planned_show_json') }}
         </UButton>
         <UButton
           v-if="plannedWorkoutLink"
@@ -714,7 +726,7 @@
           variant="soft"
           icon="i-heroicons-arrow-top-right-on-square"
         >
-          Open
+          {{ t('planned_open') }}
         </UButton>
       </div>
 
@@ -729,9 +741,9 @@
         v-if="generationWarningIssues.length"
         class="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
       >
-        <div class="font-semibold uppercase tracking-wide">Target settings warning</div>
+        <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>
-          This workout was generated with sport settings that may lead to weaker targets:
+          {{ t('planned_warning_intro') }}
           {{ generationWarningIssues.join(' ') }}
         </p>
       </div>
@@ -740,10 +752,10 @@
         <div
           v-for="(step, index) in flattenedSteps"
           :key="`step-${index}`"
-          class="rounded border border-gray-200 dark:border-gray-700 p-2 bg-white dark:bg-gray-950"
+          class="rounded border border-default p-2 bg-default"
         >
           <div class="text-sm font-medium" :style="{ paddingLeft: `${(step._depth || 0) * 10}px` }">
-            {{ step.name || step.type || `Step ${index + 1}` }}
+            {{ step.name || step.type || t('planned_step_number', { number: index + 1 }) }}
           </div>
           <div class="text-xs text-muted mt-1 flex flex-wrap gap-2">
             <span>{{ formatStepDuration(step) }}</span>
@@ -759,10 +771,10 @@
 
       <div
         v-if="showRaw"
-        class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 p-3 max-h-80 overflow-y-auto"
+        class="rounded border border-default bg-default p-3 max-h-80 overflow-y-auto"
       >
         <pre
-          class="text-xs text-gray-600 dark:text-gray-400 overflow-x-auto whitespace-pre-wrap break-words"
+          class="text-xs text-toned overflow-x-auto whitespace-pre-wrap break-words"
         ><code>{{ formatJson(rawPayload) }}</code></pre>
       </div>
     </div>

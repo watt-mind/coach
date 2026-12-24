@@ -71,32 +71,65 @@ describe('GET /api/oauth/userinfo', () => {
     expect(oAuthTokenUpdate).not.toHaveBeenCalled()
   })
 
-  it('returns profile fields for an active user bearer token', async () => {
-    getAccessToken.mockResolvedValue({
-      id: 'token-1',
-      scopes: ['openid'],
-      accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      user: {
-        id: 'user-1',
-        name: 'Active User',
-        email: 'active@example.com',
-        image: null,
-        deactivatedAt: null
+  describe('email', () => {
+    const request = async (appId: string, createdAt: string, scopes: string[]) => {
+      getAccessToken.mockResolvedValue({
+        id: 'token-1',
+        appId,
+        app: { id: appId, createdAt: new Date(createdAt) },
+        scopes,
+        accessTokenExpiresAt: new Date(Date.now() + 60_000),
+        user: {
+          id: 'user-1',
+          name: 'Active User',
+          email: 'active@example.com',
+          image: null,
+          ftp: 250,
+          weight: 70,
+          deactivatedAt: null
+        }
+      })
+      const handler = await getHandler()
+      return handler({
+        headers: { Authorization: 'Bearer active-access-token' },
+        node: { req: { socket: { remoteAddress: '127.0.0.1' } } }
+      } as any)
+    }
+    const before = '2026-12-24T23:59:59.999Z'
+    const after = '2026-12-25T00:00:00.000Z'
+    const basic = { sub: 'user-1', name: 'Active User', picture: null }
+    const full = { ...basic, email: 'active@example.com', ftp: 250, weight: 70 }
+
+    it.each([
+      ['older', before],
+      ['newer', after]
+    ])('is returned to an %s app with profile:read', async (name, createdAt) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+      expect(await request(`${name}-with-scope`, createdAt, ['profile:read'])).toEqual(full)
+      expect(warn).not.toHaveBeenCalled()
+      expect(oAuthTokenUpdate).toHaveBeenCalled()
+    })
+
+    it('is left out for a newer app without profile:read', async () => {
+      expect(await request('newer-app', after, ['workout:read'])).toEqual(basic)
+    })
+
+    it('is still returned to an older app without profile:read, with one warning', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+      for (let i = 0; i < 2; i++) {
+        expect(await request('older-app', before, ['openid'])).toEqual({
+          ...basic,
+          email: 'active@example.com'
+        })
       }
-    })
 
-    const handler = await getHandler()
-    const result = await handler({
-      headers: { Authorization: 'Bearer active-access-token' },
-      node: { req: { socket: { remoteAddress: '127.0.0.1' } } }
-    } as any)
-
-    expect(result).toMatchObject({
-      sub: 'user-1',
-      name: 'Active User',
-      email: 'active@example.com'
+      expect(warn).toHaveBeenCalledTimes(1)
+      const logged = JSON.stringify(warn.mock.calls)
+      expect(logged).toContain('older-app')
+      expect(logged).not.toMatch(/active@example|Active User|user-1/)
     })
-    expect(oAuthTokenUpdate).toHaveBeenCalled()
   })
 
   it('rejects missing Authorization header with 401', async () => {

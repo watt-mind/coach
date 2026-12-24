@@ -2,6 +2,9 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
+import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { recalculateStressAfterMove } from '../calculate-workout-stress'
+import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
   /**
@@ -292,6 +295,31 @@ export const workoutRepository = {
   },
 
   /**
+   * Update the analysis of a workout whose analysis status is still one of `statuses`.
+   * Returns whether it was updated.
+   */
+  async updateAnalysis(
+    id: string,
+    statuses: string[],
+    data: Prisma.WorkoutUpdateManyMutationInput
+  ): Promise<boolean> {
+    const [updated] = await prisma.workout.updateManyAndReturn({
+      where: { id, aiAnalysisStatus: { in: statuses } },
+      data,
+      select: { userId: true }
+    })
+    if (!updated) return false
+
+    await publishActivityEvent(updated.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
+    return true
+  },
+
+  /**
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)
@@ -316,6 +344,17 @@ export const workoutRepository = {
       create: createData,
       update: updateData
     })
+
+    if (existing && !existing.isDuplicate && existing.date && record.date) {
+      try {
+        await recalculateStressAfterMove(userId, existing.date, record.date)
+      } catch (error) {
+        console.error('[WorkoutRepository] Failed to recalculate loads after a moved workout', {
+          workoutId: record.id,
+          error
+        })
+      }
+    }
 
     if (!existing) {
       try {
@@ -358,9 +397,15 @@ export const workoutRepository = {
    * Delete a workout by ID
    */
   async delete(id: string, userId: string) {
-    const deleted = await prisma.workout.delete({
-      where: { id, userId }
+    const { deleted, pbTypes } = await prisma.$transaction(async (tx) => {
+      const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
+      const deleted = await tx.workout.delete({
+        where: { id, userId }
+      })
+      await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
+      return { deleted, pbTypes }
     })
+    await pbDetectionService.rebuildPBs(userId, pbTypes)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

@@ -1,7 +1,13 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   // We disable the automatic layout to use NuxtLayout component for multi-slot support
   definePageMeta({
-    layout: false
+    layout: false,
+    // The docs background is always dark. This forces the mode without changing the saved choice.
+    colorMode: 'dark'
   })
 
   const route = useRoute()
@@ -13,13 +19,14 @@
     { watch: [docPath] }
   )
 
-  if (!page.value) {
+  // Leaving the docs changes the route before this page is gone; that isn't a missing page.
+  if (!page.value && docPath.value.startsWith('/documentation/')) {
     throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
   }
 
   useSeoMeta({
-    title: page.value.title,
-    description: page.value.description
+    title: page.value?.title,
+    description: page.value?.description
   })
 
   function scrollToTop() {
@@ -35,7 +42,7 @@
       <!-- Breadcrumbs -->
       <div class="mb-6">
         <UBreadcrumb
-          :items="[{ label: 'Documentation', to: '/documentation' }, { label: page.title }]"
+          :items="[{ label: t('docs_breadcrumb'), to: '/documentation' }, { label: page.title }]"
         />
       </div>
 
@@ -50,7 +57,7 @@
       </header>
 
       <!-- Main Body -->
-      <div class="prose dark:prose-invert max-w-none">
+      <div class="max-w-none">
         <ContentRenderer :value="page" />
       </div>
 
@@ -58,9 +65,9 @@
       <div
         class="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center"
       >
-        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-lucide-arrow-left">
-          Back to Index
-        </UButton>
+        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-lucide-arrow-left">{{
+          t('docs_back_to_index')
+        }}</UButton>
 
         <UButton
           variant="link"
@@ -71,9 +78,8 @@
               void scrollToTop()
             }
           "
+          >{{ t('docs_back_to_top') }}</UButton
         >
-          Back to top
-        </UButton>
       </div>
     </div>
 

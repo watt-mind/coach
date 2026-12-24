@@ -8,7 +8,7 @@
         <!-- Physical Effort Anchor -->
         <div
           v-if="window.type === 'WORKOUT_EVENT'"
-          class="relative pl-8 pb-10 border-l-2 border-gray-100 dark:border-gray-800 last:border-0 last:pb-0"
+          class="relative pl-8 pb-10 border-l-2 border-default last:border-0 last:pb-0"
         >
           <!-- Timeline Icon -->
           <div
@@ -20,12 +20,10 @@
           <div class="space-y-6">
             <div v-for="w in window.workouts" :key="w.id" class="space-y-4">
               <div>
-                <h3
-                  class="text-xs font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                >
-                  Physical Effort: {{ w.title }}
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('physical_effort', { title: w.title }) }}
                 </h3>
-                <p class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
+                <p class="text-xs font-medium text-muted">
                   {{ formatDateTime(w.startTime || w.date) }}
                 </p>
               </div>
@@ -67,7 +65,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { FuelingTimelineWindow } from '~/utils/nutrition-timeline'
+
+  const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     windows: FuelingTimelineWindow[]
@@ -131,21 +133,24 @@
     if (!date) return ''
     const d = typeof date === 'string' ? new Date(date) : date
     if (!(d instanceof Date) || isNaN(d.getTime())) return ''
-    const { formatDate } = useFormat()
-    return `${formatDate(d, 'EEE, MMM d')} • ${formatDate(d, 'HH:mm')}`
+    const { formatDate, timezone } = useFormat()
+    return `${formatLocalizedDate(d, { weekday: 'short', month: 'short', day: 'numeric', timeZone: timezone.value })} • ${formatDate(d, 'HH:mm')}`
   }
 
   function formatTitle(window: FuelingTimelineWindow) {
-    if (window.type === 'TRANSITION') return 'Transition Fueling'
+    if (window.type === 'TRANSITION') return t.value('window_transition')
     if (window.type === 'DAILY_BASE') {
-      return window.description !== 'Daily baseline' ? window.description : 'Daily Base'
+      return window.description !== 'Daily baseline'
+        ? window.description
+        : t.value('window_daily_base')
     }
-    if (window.type === 'WORKOUT_EVENT') return window.workout?.title || 'Workout'
+    if (window.type === 'WORKOUT_EVENT')
+      return window.workout?.title || t.value('horizon_legend_workout')
 
     const typeMap: Record<string, string> = {
-      PRE_WORKOUT: 'Pre-Workout',
-      INTRA_WORKOUT: 'Intra-Workout Fueling',
-      POST_WORKOUT: 'Post-Workout Recovery'
+      PRE_WORKOUT: t.value('window_pre'),
+      INTRA_WORKOUT: t.value('window_intra'),
+      POST_WORKOUT: t.value('window_post')
     }
 
     const typeStr = typeMap[window.type] || window.type

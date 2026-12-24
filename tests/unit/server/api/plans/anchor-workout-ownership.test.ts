@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getRouterParam', () => 'plan-1')
+
+const { prisma, repo, dispatchTask } = vi.hoisted(() => ({
+  prisma: {
+    plannedWorkout: { count: vi.fn(), findMany: vi.fn(async () => []), updateMany: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
+    trainingBlock: { findFirst: vi.fn() },
+    trainingWeek: { findFirst: vi.fn() }
+  },
+  repo: {
+    getById: vi.fn(),
+    list: vi.fn(),
+    archiveAllExcept: vi.fn(),
+    update: vi.fn(),
+    activateDraft: vi.fn(async () => true)
+  },
+  dispatchTask: vi.fn()
+}))
+vi.stubGlobal('prisma', prisma)
+
+vi.mock('../../../../../server/utils/db', () => ({ prisma }))
+vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
+  trainingPlanRepository: repo
+}))
+vi.mock('../../../../../server/utils/repositories/trainingBlockRepository', () => ({
+  trainingBlockRepository: {}
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {}
+}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../../../server/utils/task-run-events', () => ({
+  publishTaskRunStartedEvent: vi.fn()
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
+
+const activate = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
+const generateWeek = (await import('../../../../../server/api/plans/generate-ai-week.post'))
+  .default as any
+
+const routes = [
+  ['activate', (anchorWorkoutIds: unknown) => activate({ body: { anchorWorkoutIds } })],
+  [
+    'generate-ai-week',
+    (anchorWorkoutIds: unknown) =>
+      generateWeek({ body: { blockId: 'b', weekId: 'w', anchorWorkoutIds } })
+  ]
+] as const
+
+describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks: [] })
+    repo.list.mockResolvedValue([])
+    prisma.trainingBlock.findFirst.mockResolvedValue({ id: 'b' })
+    prisma.trainingWeek.findFirst.mockResolvedValue({ id: 'w' })
+    dispatchTask.mockResolvedValue({ id: 'run-1' })
+  })
+
+  it.each([[['mine', 'foreign']], ['mine'], [[1]]])('rejects %j before any change', async (ids) => {
+    prisma.plannedWorkout.count.mockResolvedValue(1)
+
+    await expect(call(ids)).rejects.toMatchObject({ statusCode: 400 })
+
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    expect(repo.activateDraft).not.toHaveBeenCalled()
+    expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('accepts own and already deleted workouts', async () => {
+    prisma.plannedWorkout.count.mockResolvedValue(0)
+
+    await expect(call(['mine', 'mine'])).resolves.toMatchObject({ success: true })
+
+    expect(prisma.plannedWorkout.count).toHaveBeenCalledWith({
+      where: { id: { in: ['mine'] }, userId: { not: 'user-1' } }
+    })
+  })
+})
+
+describe('plan activation unlink', () => {
+  it('is limited to the plan owner', async () => {
+    vi.clearAllMocks()
+    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks: [] })
+    repo.list.mockResolvedValue([])
+    prisma.plannedWorkout.count.mockResolvedValue(0)
+
+    await activate({ body: { anchorWorkoutIds: ['mine'] } })
+
+    expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['mine'] }, userId: 'user-1' },
+      data: { trainingWeekId: null }
+    })
+  })
+})

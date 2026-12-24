@@ -2,10 +2,33 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { processStravaWebhookEvent } from '../../../../../server/utils/services/stravaService'
 
-const state = vi.hoisted(() => ({ rows: [] as any[], failAt: '', streams: new Set<string>() }))
+const state = vi.hoisted(() => ({
+  rows: [] as any[],
+  failAt: '',
+  streams: new Set<string>(),
+  inTransaction: false
+}))
+const strava = vi.hoisted(() => ({
+  checkStravaActivity: vi.fn(),
+  checkStravaAuthorization: vi.fn()
+}))
+const updateIntegration = vi.hoisted(() => vi.fn())
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    workout: {
+      findUnique: vi.fn(async ({ where: { userId_source_externalId: key } }: any) =>
+        state.rows.find(
+          (r) =>
+            r.userId === key.userId && r.source === key.source && r.externalId === key.externalId
+        )
+      )
+    },
+    integration: {
+      findFirst: vi.fn(async () => ({ id: 'integration', userId: 'user' })),
+      update: updateIntegration
+    },
     $transaction: vi.fn(async (callback: any) => {
+      state.inTransaction = true
       const rows = structuredClone(state.rows)
       const matches = (row: any, where: any): boolean =>
         Object.entries(where).every(([key, value]: [string, any]) =>
@@ -16,6 +39,7 @@ vi.mock('../../../../../server/utils/db', () => ({
               : row[key] === value
         )
       const tx = {
+        personalBest: { findMany: vi.fn(async () => []) },
         workout: {
           findUnique: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
           findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where))),
@@ -36,10 +60,11 @@ vi.mock('../../../../../server/utils/db', () => ({
             if (index === -1) throw new Error('missing row')
             const [deleted] = rows.splice(index, 1)
             rows.filter((r) => r.duplicateOf === deleted.id).forEach((r) => (r.duplicateOf = null))
+            return deleted
           })
         }
       }
-      const result = await callback(tx)
+      const result = await callback(tx).finally(() => (state.inTransaction = false))
       state.rows = rows
       return result
     })
@@ -52,11 +77,13 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
 }))
 vi.mock('../../../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
-vi.mock('../../../../../server/utils/strava', () => ({}))
+vi.mock('../../../../../server/utils/strava', () => strava)
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {}
 }))
-vi.mock('../../../../../server/utils/planned-workout-linking', () => ({}))
+vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
+  resetPlanWithoutActivities: vi.fn()
+}))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
@@ -81,6 +108,12 @@ const remove = () =>
     object_id: 123
   })
 const row = (id: string) => state.rows.find((r) => r.id === id)
+
+beforeEach(() => {
+  strava.checkStravaActivity.mockReset().mockResolvedValue('missing')
+  strava.checkStravaAuthorization.mockReset().mockResolvedValue('unauthorized')
+  updateIntegration.mockReset()
+})
 
 describe('Strava activity deletion duplicate promotion', () => {
   beforeEach(() => {
@@ -191,4 +224,79 @@ describe('Strava activity deletion duplicate promotion', () => {
       expect(state.rows).toEqual(before)
     }
   )
+})
+
+describe('Strava event confirmation', () => {
+  const deauthorize = () =>
+    processStravaWebhookEvent('user', 'athlete:update', {
+      object_type: 'athlete',
+      aspect_type: 'update',
+      object_id: 7,
+      updates: { authorized: 'false' }
+    })
+
+  beforeEach(() => {
+    state.failAt = ''
+    state.rows = [
+      copy('primary', {
+        source: 'strava',
+        externalId: '123',
+        isDuplicate: false,
+        duplicateOf: null
+      })
+    ]
+  })
+
+  it('keeps a workout whose activity Strava still returns', async () => {
+    strava.checkStravaActivity.mockResolvedValue('found')
+    expect(await remove()).toEqual({
+      handled: true,
+      message: 'Ignored delete: Strava still has activity 123'
+    })
+    expect(row('primary')).toBeDefined()
+  })
+
+  it.each(['missing', 'unauthorized'])('deletes when the activity is %s', async (answer) => {
+    strava.checkStravaActivity.mockImplementation(async () => {
+      expect(state.inTransaction).toBe(false)
+      return answer
+    })
+    await remove()
+    expect(state.rows).toEqual([])
+    expect(strava.checkStravaActivity).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask Strava about a workout we do not have', async () => {
+    state.rows = []
+    await remove()
+    expect(strava.checkStravaActivity).not.toHaveBeenCalled()
+  })
+
+  it('ignores a deauthorization while the authorization works', async () => {
+    strava.checkStravaAuthorization.mockResolvedValue('found')
+    expect(await deauthorize()).toMatchObject({
+      handled: true,
+      message: expect.stringContaining('Ignored deauthorization')
+    })
+    expect(updateIntegration).not.toHaveBeenCalled()
+  })
+
+  it('marks the connection as revoked when Strava rejects the authorization', async () => {
+    await deauthorize()
+    expect(updateIntegration).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'integration' },
+      data: { syncStatus: 'FAILED', errorMessage: 'User revoked authorization on Strava' }
+    })
+  })
+
+  it('changes nothing and fails the job when Strava gives no clear answer', async () => {
+    strava.checkStravaActivity.mockRejectedValue(new Error('Status 503'))
+    strava.checkStravaAuthorization.mockRejectedValue(new Error('Status 503'))
+    await expect(remove()).rejects.toThrow('503')
+    await expect(deauthorize()).rejects.toThrow('503')
+    strava.checkStravaAuthorization.mockResolvedValue('missing')
+    await expect(deauthorize()).rejects.toThrow('could not confirm')
+    expect(row('primary')).toBeDefined()
+    expect(updateIntegration).not.toHaveBeenCalled()
+  })
 })

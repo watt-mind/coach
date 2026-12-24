@@ -5,13 +5,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_schedule_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_schedule_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_schedule_clear_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_schedule_clear_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_schedule_clear_desc') }}
           </p>
@@ -20,6 +22,7 @@
               color="warning"
               variant="soft"
               :loading="clearingSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearScheduleModalOpen = true
@@ -32,6 +35,7 @@
               color="warning"
               variant="soft"
               :loading="clearingPastSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearPastScheduleModalOpen = true
@@ -44,6 +48,7 @@
               color="warning"
               variant="soft"
               :loading="clearingOrphanedSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearOrphanedScheduleModalOpen = true
@@ -62,13 +67,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-user-circle" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_athlete_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_athlete_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_athlete_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_athlete_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_athlete_wipe_desc') }}
           </p>
@@ -76,6 +83,7 @@
             color="warning"
             variant="soft"
             :loading="wipingProfiles"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeProfilesModalOpen = true
@@ -93,13 +101,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_ai_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_ai_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_ai_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_ai_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_ai_wipe_desc') }}
           </p>
@@ -107,6 +117,7 @@
             color="warning"
             variant="soft"
             :loading="wipingAnalysis"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeAnalysisModalOpen = true
@@ -124,73 +135,78 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-circle-stack" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_imported_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_imported_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-6">
         <div>
-          <h3 class="font-medium mb-1">Wipe Synced Activities</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_activities_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
-            Remove all actual activity data imported from external sources (Strava, Garmin,
-            Intervals.icu, etc.). This is useful for resolving integration conflicts or clearing
-            duplicate activities.
+            {{ t('danger_activities_wipe_desc') }}
           </p>
           <UButton
             color="warning"
             variant="soft"
             :loading="wipingSyncedActivities"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeSyncedActivitiesModalOpen = true
               }
             "
           >
-            Wipe Synced Activities
+            {{ t('danger_button_wipe_activities') }}
           </UButton>
         </div>
 
         <USeparator />
 
         <div>
-          <h3 class="font-medium mb-1">Wipe Wellness Data</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_wellness_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
-            Clear all imported health metrics including HRV, RHR, SpO2, and Sleep logs. This does
-            not affect your workout data.
+            {{ t('danger_wellness_wipe_desc') }}
           </p>
           <UButton
             color="warning"
             variant="soft"
             :loading="wipingWellness"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeWellnessModalOpen = true
               }
             "
           >
-            Wipe Wellness Data
+            {{ t('danger_button_wipe_wellness') }}
           </UButton>
         </div>
 
         <USeparator />
 
         <div>
-          <h3 class="font-medium mb-1">Wipe Nutrition Logs</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_nutrition_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
-            Clear all imported calorie, macro, and hydration data. This will also remove any
-            AI-generated nutrition plans or recommendations.
+            {{ t('danger_nutrition_wipe_desc') }}
           </p>
           <UButton
             color="warning"
             variant="soft"
             :loading="wipingNutrition"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeNutritionModalOpen = true
               }
             "
           >
-            Wipe Nutrition Logs
+            {{ t('danger_button_wipe_nutrition') }}
           </UButton>
         </div>
       </div>
@@ -201,13 +217,13 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-error" />
-          <h2 class="text-xl font-semibold text-error">Account Deletion</h2>
+          <h2 class="text-lg font-semibold text-error">{{ t('danger_account_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <p class="text-sm text-muted">
-          Once you delete your account, there is no going back. Please be certain.
+          {{ t('danger_account_desc') }}
         </p>
         <p v-if="accountDeletionBlocked" class="text-sm text-warning">
           {{ accountDeletionBlockReason }}
@@ -223,7 +239,7 @@
             }
           "
         >
-          Delete Account
+          {{ t('danger_button_delete_account') }}
         </UButton>
       </div>
     </UCard>
@@ -233,29 +249,31 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-arrow-down-tray" class="w-5 h-5 text-primary" />
-          <h2 class="text-xl font-semibold">Data Portability</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">Export My Data</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_export_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
-            Download your entire data universe, including workouts, health metrics, and chat
-            history, in a standardized JSON format.
+            {{ t('danger_export_desc') }}
           </p>
           <UButton
             color="primary"
             variant="soft"
             icon="i-heroicons-arrow-down-tray"
             :loading="exportingData"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 void executeExportData()
               }
             "
           >
-            Export My Data (.json)
+            {{ t('danger_button_export') }}
           </UButton>
         </div>
       </div>
@@ -264,13 +282,12 @@
     <!-- Clear Schedule Confirmation Modal -->
     <UModal
       v-model:open="isClearScheduleModalOpen"
-      title="Clear Future Schedule"
-      description="Confirm the removal of upcoming training sessions."
+      :title="t('danger_modal_clear_future_title')"
+      :description="t('danger_modal_clear_future_desc')"
     >
       <template #body>
         <p>
-          Are you sure? This will delete ALL future planned workouts from your schedule AND remove
-          them from Intervals.icu.
+          {{ t('danger_modal_clear_future_body') }}
         </p>
       </template>
 
@@ -294,7 +311,7 @@
                 void executeClearSchedule()
               }
             "
-            >Clear Future Workouts</UButton
+            >{{ t('danger_button_clear_future') }}</UButton
           >
         </div>
       </template>
@@ -303,13 +320,12 @@
     <!-- Clear Past Schedule Confirmation Modal -->
     <UModal
       v-model:open="isClearPastScheduleModalOpen"
-      title="Clear Past Schedule"
-      description="Confirm the removal of non-completed past training sessions."
+      :title="t('danger_modal_clear_past_title')"
+      :description="t('danger_modal_clear_past_desc')"
     >
       <template #body>
         <p>
-          Are you sure? This will delete ALL past planned workouts that were NOT completed. This
-          only affects workouts managed by CoachWatts.
+          {{ t('danger_modal_clear_past_body') }}
         </p>
       </template>
 
@@ -333,7 +349,7 @@
                 void executeClearPastSchedule()
               }
             "
-            >Clear Past Workouts</UButton
+            >{{ t('danger_button_confirm_clear_past') }}</UButton
           >
         </div>
       </template>
@@ -342,14 +358,12 @@
     <!-- Clear Orphaned Schedule Confirmation Modal -->
     <UModal
       v-model:open="isClearOrphanedScheduleModalOpen"
-      title="Clear Orphaned Workouts"
-      description="Confirm the removal of training sessions from deleted or old plans."
+      :title="t('danger_modal_clear_orphaned_title')"
+      :description="t('danger_modal_clear_orphaned_desc')"
     >
       <template #body>
         <p>
-          Are you sure? This will delete ALL CoachWatts-managed workouts that belong to deleted or
-          inactive training plans. Standalone recommendations for today and your current active plan
-          will be preserved.
+          {{ t('danger_modal_clear_orphaned_body') }}
         </p>
       </template>
 
@@ -373,7 +387,7 @@
                 void executeClearOrphanedSchedule()
               }
             "
-            >Clear Orphaned Workouts</UButton
+            >{{ t('danger_button_confirm_clear_orphaned') }}</UButton
           >
         </div>
       </template>
@@ -382,14 +396,12 @@
     <!-- Wipe Profiles Confirmation Modal -->
     <UModal
       v-model:open="isWipeProfilesModalOpen"
-      title="Wipe Athlete Profiles"
-      description="Confirm the irreversible deletion of AI athlete profiles and scores."
+      :title="t('danger_modal_wipe_profiles_title')"
+      :description="t('danger_modal_wipe_profiles_desc')"
     >
       <template #body>
         <p>
-          Are you sure? This will permanently delete all AI athlete profiles and reset your
-          performance scores (Fitness, Recovery, etc.). You will need to regenerate them from the
-          dashboard.
+          {{ t('danger_modal_wipe_profiles_body') }}
         </p>
       </template>
       <template #footer>
@@ -412,7 +424,7 @@
                 void executeWipeProfiles()
               }
             "
-            >Wipe Profiles & Scores</UButton
+            >{{ t('danger_button_wipe_profiles') }}</UButton
           >
         </div>
       </template>
@@ -421,13 +433,12 @@
     <!-- Wipe AI Analysis Confirmation Modal -->
     <UModal
       v-model:open="isWipeAnalysisModalOpen"
-      title="Wipe AI Analysis Data"
-      description="Confirm the removal of AI-generated insights and reports."
+      :title="t('danger_modal_wipe_ai_title')"
+      :description="t('danger_modal_wipe_ai_desc')"
     >
       <template #body>
         <p>
-          Are you sure? This will delete all AI-generated workout analyses, recommendations, and
-          reports. You can regenerate them individually.
+          {{ t('danger_modal_wipe_ai_body') }}
         </p>
       </template>
       <template #footer>
@@ -450,7 +461,7 @@
                 void executeWipeAnalysis()
               }
             "
-            >Wipe AI Data</UButton
+            >{{ t('danger_button_wipe_ai') }}</UButton
           >
         </div>
       </template>
@@ -459,15 +470,14 @@
     <!-- Wipe Synced Activities Confirmation Modal -->
     <UModal
       v-model:open="isWipeSyncedActivitiesModalOpen"
-      title="Wipe Synced Activities"
-      description="Dangerous: This will delete ALL actual workout data and raw files."
+      :title="t('danger_modal_wipe_activities_title')"
+      :description="t('danger_modal_wipe_activities_desc')"
     >
       <template #body>
         <div class="space-y-2">
-          <p class="text-error font-semibold">Warning: This action is irreversible.</p>
+          <p class="text-error font-semibold">{{ t('danger_modal_warning_irreversible') }}</p>
           <p>
-            All imported workouts, performance scores, and FIT files will be permanently removed
-            from your account. You will need to re-sync your integrations to recover this data.
+            {{ t('danger_modal_wipe_activities_body') }}
           </p>
         </div>
       </template>
@@ -491,7 +501,7 @@
                 void executeWipeSyncedActivities()
               }
             "
-            >Wipe Synced Activities</UButton
+            >{{ t('danger_button_wipe_activities') }}</UButton
           >
         </div>
       </template>
@@ -500,15 +510,14 @@
     <!-- Wipe Wellness Confirmation Modal -->
     <UModal
       v-model:open="isWipeWellnessModalOpen"
-      title="Wipe Wellness Data"
-      description="Confirm the removal of imported health metrics."
+      :title="t('danger_modal_wipe_wellness_title')"
+      :description="t('danger_modal_wipe_wellness_desc')"
     >
       <template #body>
         <div class="space-y-2">
-          <p class="text-error font-semibold">Warning: This action is irreversible.</p>
+          <p class="text-error font-semibold">{{ t('danger_modal_warning_irreversible') }}</p>
           <p>
-            All HRV, RHR, and Sleep logs will be permanently deleted. This is typically used to fix
-            ingestion errors from specific sources.
+            {{ t('danger_modal_wipe_wellness_body') }}
           </p>
         </div>
       </template>
@@ -532,7 +541,7 @@
                 void executeWipeWellness()
               }
             "
-            >Wipe Wellness Data</UButton
+            >{{ t('danger_button_wipe_wellness') }}</UButton
           >
         </div>
       </template>
@@ -541,15 +550,14 @@
     <!-- Wipe Nutrition Confirmation Modal -->
     <UModal
       v-model:open="isWipeNutritionModalOpen"
-      title="Wipe Nutrition Logs"
-      description="Confirm the removal of imported nutrition data."
+      :title="t('danger_modal_wipe_nutrition_title')"
+      :description="t('danger_modal_wipe_nutrition_desc')"
     >
       <template #body>
         <div class="space-y-2">
-          <p class="text-error font-semibold">Warning: This action is irreversible.</p>
+          <p class="text-error font-semibold">{{ t('danger_modal_warning_irreversible') }}</p>
           <p>
-            All calorie, macro, and hydration data will be permanently deleted. Related AI plans and
-            recommendations will also be cleared.
+            {{ t('danger_modal_wipe_nutrition_body') }}
           </p>
         </div>
       </template>
@@ -573,7 +581,7 @@
                 void executeWipeNutrition()
               }
             "
-            >Wipe Nutrition Logs</UButton
+            >{{ t('danger_button_wipe_nutrition') }}</UButton
           >
         </div>
       </template>
@@ -582,16 +590,22 @@
     <!-- Delete Account Confirmation Modal -->
     <UModal
       v-model:open="isDeleteAccountModalOpen"
-      title="Delete Account"
-      description="Dangerous: This will permanently delete your entire account and all data."
+      :title="t('danger_modal_delete_account_title')"
+      :description="t('danger_modal_delete_account_desc')"
     >
       <template #body>
         <p v-if="accountDeletionBlocked" class="text-warning font-semibold mb-2">
           {{ accountDeletionBlockReason }}
         </p>
         <template v-else>
-          <p class="text-error font-semibold mb-2">Warning: This action is irreversible.</p>
-          <p>All your data including workouts, metrics, and reports will be permanently deleted.</p>
+          <p class="text-error font-semibold mb-2">{{ t('danger_modal_warning_irreversible') }}</p>
+          <p v-if="accountEmail" class="mb-2 break-words">
+            {{ t('danger_modal_delete_account_email', { email: accountEmail }) }}
+          </p>
+          <p>{{ t('danger_modal_delete_account_body') }}</p>
+          <p class="mt-2">
+            {{ t('danger_modal_delete_account_billing') }}
+          </p>
         </template>
       </template>
       <template #footer>
@@ -616,7 +630,7 @@
               }
             "
           >
-            Delete Account</UButton
+            {{ t('danger_button_delete_account') }}</UButton
           >
         </div>
       </template>
@@ -633,6 +647,8 @@
   const toast = useToast()
   const { logout } = useAppLogout()
   const coachingStore = useCoachingStore()
+  const { data: session } = useAuth()
+  const accountEmail = computed(() => session.value?.user?.email)
   const clearingSchedule = ref(false)
   const clearingPastSchedule = ref(false)
   const clearingOrphanedSchedule = ref(false)
@@ -662,11 +678,11 @@
 
   const accountDeletionBlockReason = computed(() => {
     if (impersonationMeta.value) {
-      return 'Stop impersonating before using account deletion.'
+      return t.value('danger_error_impersonating')
     }
 
     if (coachingStore.isCoachingMode) {
-      return 'Exit coaching mode before using account deletion.'
+      return t.value('danger_error_coaching')
     }
 
     return null
@@ -677,9 +693,9 @@
   function openDeleteAccountModal() {
     if (accountDeletionBlocked.value) {
       toast.add({
-        title: 'Account deletion unavailable',
+        title: t.value('danger_toast_delete_unavailable_title'),
         description:
-          accountDeletionBlockReason.value || 'You cannot delete this account right now.',
+          accountDeletionBlockReason.value || t.value('danger_toast_delete_unavailable_desc'),
         color: 'warning'
       })
       return
@@ -708,15 +724,15 @@
       URL.revokeObjectURL(url)
 
       toast.add({
-        title: 'Export Started',
-        description: 'Your data universe is being bundled for download.',
+        title: t.value('danger_toast_export_started_title'),
+        description: t.value('danger_toast_export_started_desc'),
         color: 'success'
       })
     } catch (error) {
       console.error('Failed to export data', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not export your data universe.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_export_failed'),
         color: 'error'
       })
     } finally {
@@ -734,16 +750,16 @@
       })
 
       toast.add({
-        title: 'Schedule Cleared',
-        description: `Removed ${result.count} future planned workouts.`,
+        title: t.value('danger_toast_schedule_cleared_title'),
+        description: t.value('danger_toast_future_cleared_desc', { count: result.count }),
         color: 'success'
       })
       isClearScheduleModalOpen.value = false
     } catch (error) {
       console.error('Failed to clear schedule', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not clear future workouts.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_future_failed'),
         color: 'error'
       })
     } finally {
@@ -759,16 +775,16 @@
       })
 
       toast.add({
-        title: 'Schedule Cleared',
-        description: `Removed ${result.count} past planned workouts.`,
+        title: t.value('danger_toast_schedule_cleared_title'),
+        description: t.value('danger_toast_past_cleared_desc', { count: result.count }),
         color: 'success'
       })
       isClearPastScheduleModalOpen.value = false
     } catch (error) {
       console.error('Failed to clear past schedule', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not clear past workouts.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_past_failed'),
         color: 'error'
       })
     } finally {
@@ -784,16 +800,19 @@
       })
 
       toast.add({
-        title: 'Orphaned Workouts Cleared',
-        description: `Removed ${result.localCount} local and ${result.remoteCount} remote orphaned planned workouts.`,
+        title: t.value('danger_toast_orphaned_cleared_title'),
+        description: t.value('danger_toast_orphaned_cleared_desc', {
+          local: result.localCount,
+          remote: result.remoteCount
+        }),
         color: 'success'
       })
       isClearOrphanedScheduleModalOpen.value = false
     } catch (error) {
       console.error('Failed to clear orphaned workouts', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not clear orphaned workouts.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_orphaned_failed'),
         color: 'error'
       })
     } finally {
@@ -809,16 +828,19 @@
       })
 
       toast.add({
-        title: 'AI Data Wiped',
-        description: `Cleared ${result.counts.workouts} analyses and ${result.counts.recommendations} recommendations.`,
+        title: t.value('danger_toast_ai_wiped_title'),
+        description: t.value('danger_toast_ai_wiped_desc', {
+          workouts: result.counts.workouts,
+          recommendations: result.counts.recommendations
+        }),
         color: 'success'
       })
       isWipeAnalysisModalOpen.value = false
     } catch (error) {
       console.error('Failed to wipe AI data', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not wipe AI analysis data.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_ai_failed'),
         color: 'error'
       })
     } finally {
@@ -834,16 +856,16 @@
       })
 
       toast.add({
-        title: 'Profiles Wiped',
-        description: `Removed ${result.count} profile records and reset scores.`,
+        title: t.value('danger_toast_profiles_wiped_title'),
+        description: t.value('danger_toast_profiles_wiped_desc', { count: result.count }),
         color: 'success'
       })
       isWipeProfilesModalOpen.value = false
     } catch (error) {
       console.error('Failed to wipe profiles', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not wipe athlete profiles.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_profiles_failed'),
         color: 'error'
       })
     } finally {
@@ -859,16 +881,19 @@
       })
 
       toast.add({
-        title: 'Activities Wiped',
-        description: `Permanently deleted ${result.counts.workouts} workouts and ${result.counts.fitFiles} raw files.`,
+        title: t.value('danger_toast_activities_wiped_title'),
+        description: t.value('danger_toast_activities_wiped_desc', {
+          workouts: result.counts.workouts,
+          fitFiles: result.counts.fitFiles
+        }),
         color: 'success'
       })
       isWipeSyncedActivitiesModalOpen.value = false
     } catch (error) {
       console.error('Failed to wipe synced activities', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not wipe synced activities.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_activities_failed'),
         color: 'error'
       })
     } finally {
@@ -884,16 +909,16 @@
       })
 
       toast.add({
-        title: 'Wellness Data Wiped',
-        description: `Cleared ${result.counts.wellness} logs.`,
+        title: t.value('danger_toast_wellness_wiped_title'),
+        description: t.value('danger_toast_wellness_wiped_desc', { count: result.counts.wellness }),
         color: 'success'
       })
       isWipeWellnessModalOpen.value = false
     } catch (error) {
       console.error('Failed to wipe wellness data', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not wipe wellness data.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_wellness_failed'),
         color: 'error'
       })
     } finally {
@@ -909,16 +934,19 @@
       })
 
       toast.add({
-        title: 'Nutrition Logs Wiped',
-        description: `Removed ${result.counts.nutrition} logs and ${result.counts.plans} plans.`,
+        title: t.value('danger_toast_nutrition_wiped_title'),
+        description: t.value('danger_toast_nutrition_wiped_desc', {
+          nutrition: result.counts.nutrition,
+          plans: result.counts.plans
+        }),
         color: 'success'
       })
       isWipeNutritionModalOpen.value = false
     } catch (error) {
       console.error('Failed to wipe nutrition logs', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not wipe nutrition logs.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_nutrition_failed'),
         color: 'error'
       })
     } finally {
@@ -929,9 +957,9 @@
   async function executeDeleteAccount() {
     if (accountDeletionBlocked.value) {
       toast.add({
-        title: 'Account deletion unavailable',
+        title: t.value('danger_toast_delete_unavailable_title'),
         description:
-          accountDeletionBlockReason.value || 'You cannot delete this account right now.',
+          accountDeletionBlockReason.value || t.value('danger_toast_delete_unavailable_desc'),
         color: 'warning'
       })
       return
@@ -944,8 +972,8 @@
       })
 
       toast.add({
-        title: 'Account Deleted',
-        description: 'Your account has been scheduled for deletion. Signing out...',
+        title: t.value('danger_toast_account_deleted_title'),
+        description: t.value('danger_toast_account_deleted_desc'),
         color: 'success'
       })
 
@@ -954,8 +982,8 @@
     } catch (error) {
       console.error('Failed to delete account', error)
       toast.add({
-        title: 'Action Failed',
-        description: 'Could not delete account. Please try again.',
+        title: t.value('danger_toast_failed_title'),
+        description: t.value('danger_toast_delete_failed'),
         color: 'error'
       })
       deletingAccount.value = false

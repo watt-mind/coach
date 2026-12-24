@@ -226,6 +226,27 @@ describe('classifyChatSkills', () => {
     })
   })
 
+  it('accepts an overlong reason and extra skills instead of rejecting the route', async () => {
+    const object = {
+      skillIds: ['support', 'planning_read', 'workout_read', 'profile'],
+      confidence: 0.9,
+      useTools: true,
+      reason: 'word '.repeat(100)
+    }
+    generateObjectMock.mockResolvedValueOnce({ object, usage: {} })
+
+    const selection = await classifyChatSkills({
+      userId: 'user-1',
+      turnId: 'turn-long',
+      messages: [{ role: 'user', content: 'Kerlek hozz letre egy hibajegyet.' }]
+    })
+
+    const { schema } = generateObjectMock.mock.calls[0]![0]
+    expect(schema.safeParse(object).success).toBe(true)
+    expect(selection.skillIds).toHaveLength(3)
+    expect(selection.reason!.length).toBeLessThanOrEqual(240)
+  })
+
   it('falls back safely on low-confidence routing output', async () => {
     generateObjectMock.mockResolvedValueOnce({
       object: {

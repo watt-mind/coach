@@ -12,13 +12,14 @@
           />
         </div>
         <div>
-          <h3 class="text-sm font-bold text-amber-800 dark:text-amber-200 uppercase tracking-tight">
+          <h3 class="text-base font-semibold text-amber-800 dark:text-amber-200">
             {{ t('profile_banner_title') }}
           </h3>
           <p class="mt-1 text-sm text-amber-700 dark:text-amber-300 font-medium">
             {{ t('profile_banner_missing_prefix') }}
-            <span class="font-bold underline decoration-amber-500/30">{{ missingFieldsList }}</span
-            >{{ t('profile_banner_missing_suffix') }}
+            <span class="font-semibold underline decoration-amber-500/30">{{
+              missingFieldsList
+            }}</span>{{ t('profile_banner_missing_suffix') }}
           </p>
         </div>
       </div>
@@ -28,12 +29,13 @@
           color="warning"
           variant="solid"
           size="sm"
-          class="font-bold"
+          class="font-semibold"
           icon="i-heroicons-user-circle"
         >
           {{ t('profile_banner_button') }}
         </UButton>
         <UButton
+          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="warning"
           variant="ghost"
           size="sm"
@@ -51,6 +53,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { MISSING_PROFILE_FIELD_GUIDES } from '~/utils/missing-profile-fields'
 
   const { t } = useTranslate('dashboard')
   const { t: tp } = useTranslate('profile')
@@ -69,7 +72,11 @@
     }
   })
 
+  // The server sends these names in English.
   const fieldTranslationMap: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(MISSING_PROFILE_FIELD_GUIDES).map(([field, guide]) => [field, guide.titleKey])
+    ),
     sex: 'basic_form_sex',
     dob: 'basic_form_dob',
     weight: 'basic_body_metrics_weight',

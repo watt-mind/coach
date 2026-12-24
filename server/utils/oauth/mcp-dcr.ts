@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { CURSOR_MCP_APP_NAME, CURSOR_MCP_REDIRECT_URIS } from './cursor-mcp-client'
-import { validateRedirectUris } from './redirect-uri'
+import { validateRedirectUri, validateRedirectUris } from './redirect-uri'
 import { oauthRepository } from '../repositories/oauthRepository'
 
 function isLoopbackCallback(uri: string): boolean {
@@ -21,6 +21,27 @@ export function isCursorCompatibleDcrRequest(redirectUris: string[]): boolean {
   if (!redirectUris.length) return false
   const canonical = new Set<string>(CURSOR_MCP_REDIRECT_URIS)
   return redirectUris.every((uri) => canonical.has(uri) || isLoopbackCallback(uri))
+}
+
+/**
+ * Whether an authorization request may use this redirect URI. Apps are limited to
+ * their stored URIs; the shared Cursor client also accepts loopback callbacks,
+ * because native clients pick the port at runtime (RFC 8252 section 7.3).
+ */
+export function isRedirectUriAllowed(
+  app: { name: string; isPublicClient: boolean; redirectUris: string[] },
+  redirectUri: string
+): boolean {
+  if (app.redirectUris.includes(redirectUri)) return true
+  if (app.name !== CURSOR_MCP_APP_NAME || !app.isPublicClient) return false
+  if (!isLoopbackCallback(redirectUri)) return false
+
+  try {
+    validateRedirectUri(redirectUri)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function resolveMcpDcrOwnerId(options: {
@@ -69,32 +90,18 @@ export async function findOrCreateCursorMcpApp(options: {
     }
   })
 
-  if (existing) {
-    const mergedRedirectUris = validateRedirectUris([
-      ...new Set([...existing.redirectUris, ...redirectUris])
-    ])
+  // The shared row keeps only the canonical URIs. Loopback callbacks are matched at
+  // authorization time, so the response echoes the caller's URIs without storing them.
+  const app =
+    existing ??
+    (await oauthRepository.createPublicMcpClient({
+      ownerId: options.ownerId,
+      name: CURSOR_MCP_APP_NAME,
+      redirectUris: [...CURSOR_MCP_REDIRECT_URIS],
+      homepageUrl: 'https://cursor.com'
+    }))
 
-    if (mergedRedirectUris.length !== existing.redirectUris.length) {
-      await prisma.oAuthApp.update({
-        where: { clientId: existing.clientId },
-        data: { redirectUris: mergedRedirectUris }
-      })
-    }
-
-    return {
-      ...existing,
-      redirectUris: mergedRedirectUris
-    }
-  }
-
-  return oauthRepository.createPublicMcpClient({
-    ownerId: options.ownerId,
-    name: CURSOR_MCP_APP_NAME,
-    redirectUris: validateRedirectUris([
-      ...new Set([...CURSOR_MCP_REDIRECT_URIS, ...redirectUris])
-    ]),
-    homepageUrl: 'https://cursor.com'
-  })
+  return { ...app, redirectUris }
 }
 
 export function serializeDcrRegistrationResponse(app: {

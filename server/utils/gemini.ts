@@ -3,7 +3,7 @@ import path from 'node:path'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { generateText, generateObject, jsonSchema } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { assertGeminiText, createGeminiProvider } from './gemini-provider'
 import {
   getMoodLabel,
   getStressLabel,
@@ -20,11 +20,11 @@ import { metresPerSecondToKmh } from '../../shared/units'
 import type { GeminiModel } from './ai-config'
 import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
 import { getLlmOperationSettings } from './ai-operation-settings'
+import { getCurrentTaskExecution } from './task-registry'
+import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 
-const google = createGoogle({
-  apiKey: process.env.GEMINI_API_KEY
-})
+const google = createGeminiProvider()
 
 /**
  * Log LLM usage to database for cost tracking and analysis
@@ -124,8 +124,8 @@ function normalizeAiSdkUsage(usage?: AiSdkUsage) {
  * Note on where retries live. There are already two retry layers around every
  * call in this file:
  *   1. the AI SDK's in-process retry (`maxRetries` below), and
- *   2. Trigger.dev's task-level retry (`trigger.config.ts`: maxAttempts 3,
- *      backoff 1s -> 10s), which re-runs the whole task.
+ *   2. the task-level retry, which re-runs the whole task: 3 attempts, spread over several
+ *      minutes for background analysis (`BACKGROUND_AI_RETRY`) and seconds otherwise.
  * This module deliberately does NOT add a third. `generateStructuredAnalysis` is
  * shared by ~45 call sites including synchronous HTTP handlers, so a deferral or
  * long backoff here would hang user-facing requests; and stacking retry layers
@@ -162,6 +162,9 @@ export const GEMINI_CONNECT_TIMEOUT_MS = 10_000
 
 /**
  * Overall per-call timeout, in ms.
+ *
+ * This is one deadline for the whole call: all `maxRetries` attempts and the waits between
+ * them share it. A caller's `timeoutMs` has to cover every attempt it allows.
  *
  * 240s. Previously there was effectively NO bound at all on `generateObject`:
  * `trackingContext.timeoutMs` was opt-in, none of the four tasks in the incident
@@ -289,6 +292,7 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   })
 
   const looksLikeContentFilter = () =>
+    chain.some((e) => e?.finishReason === 'content-filter') ||
     has('safety', 'prohibited_content', 'recitation', 'content policy', 'blocked by')
 
   /* --- Pass 1: structured signals (error codes, class names, HTTP status).
@@ -389,12 +393,9 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
  * schema failure are greppable apart in the server, worker and Trigger.dev logs. Neither
  * the server nor the workers send console output to Sentry Logs.
  *
- * What this does NOT do (CW-328): it does not change Sentry *issue* grouping. The error is
- * rethrown unchanged, so issues still group by call site, and grouping them apart would
- * mean throwing distinct error types — a behavioural change across every call site.
- * The queryable, works-everywhere signal is `LlmUsage.errorType`; the prefix is the human
- * one. To get the classification into Sentry proper, tag it in the single
- * `tasks.onFailure` hook in `trigger/init.ts` from the error properties set below.
+ * This does not change Sentry *issue* grouping: the error is rethrown unchanged, so issues
+ * still group by call site. `LlmUsage.errorType` and the `gemini_error_type` tag on task
+ * failures are what relate them.
  *
  * The original error is rethrown unchanged by callers: dozens of call sites already catch
  * these, so this deliberately does not wrap or re-type the error, only annotate it.
@@ -428,10 +429,8 @@ function reportGeminiFailure(params: {
   // re-classifying, and without this module depending on a Sentry SDK (it is bundled into
   // both the Nitro server and the Trigger.dev worker).
   //
-  // NOTE: these properties are NOT captured by Sentry today — no `extraErrorDataIntegration`
-  // is registered, and Sentry does not serialise arbitrary own properties of an Error by
-  // default (the Trigger worker disables default integrations entirely). They exist so the
-  // `tasks.onFailure` hook in `trigger/init.ts` can promote them to Sentry tags in one line.
+  // Sentry does not serialise arbitrary own properties of an Error by default. The task failure
+  // handlers of both job drivers turn the class into a tag (see `gemini-error-tag.ts`).
   try {
     Object.assign(params.error, {
       geminiErrorType: classification.type,
@@ -485,7 +484,7 @@ async function logUsage(params: {
     params.usage.cachedTokens || 0
   )
 
-  await logLlmUsage({
+  return await logLlmUsage({
     userId: params.userId,
     model: params.modelId,
     modelType: params.modelType,
@@ -768,6 +767,8 @@ async function retryWithBackoff<T>(
 export interface LlmTrackingContext {
   userId?: string
   operation: string
+  /** Name logged in `LlmUsage` when it differs from the one that selects the model settings. */
+  usageOperation?: string
   entityType?: string
   entityId?: string
   onUsageLogged?: (usageId: string) => void | Promise<void>
@@ -840,15 +841,22 @@ export async function generateCoachAnalysis(
     ? {}
     : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
+  // Set when a background task runs this call: its deadline also ends the call.
+  const taskSignal = getCurrentTaskExecution()?.signal
+  taskSignal?.throwIfAborted()
+
   try {
-    const { text, usage } = await generateText({
+    const { text, usage, finishReason } = await generateText({
       model: google(modelName),
       prompt: prompt,
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
       maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
       timeout: { totalMs: trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS },
+      abortSignal: taskSignal,
       providerOptions
     })
+    assertGeminiText(text, finishReason)
+    taskSignal?.throwIfAborted()
     if (trackingContext) {
       await logUsage({
         userId: trackingContext.userId,
@@ -958,6 +966,10 @@ export async function generateStructuredAnalysis<T>(
     ? {}
     : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
+  // Set when a background task runs this call: its deadline also ends the call.
+  const taskSignal = getCurrentTaskExecution()?.signal
+  taskSignal?.throwIfAborted()
+
   try {
     const { object, usage } = await generateObject({
       model: google(modelName),
@@ -971,15 +983,19 @@ export async function generateStructuredAnalysis<T>(
       // (conditional spreads skip excess-property checking) but did nothing, so every
       // caller passing `timeoutMs` was in fact running unbounded. `abortSignal` is the
       // supported mechanism and bounds total wall clock across all retries.
-      abortSignal: AbortSignal.timeout(trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS),
+      abortSignal: AbortSignal.any([
+        AbortSignal.timeout(trackingContext?.timeoutMs ?? GEMINI_REQUEST_TIMEOUT_MS),
+        ...(taskSignal ? [taskSignal] : [])
+      ]),
       providerOptions
     })
+    taskSignal?.throwIfAborted()
     if (trackingContext) {
-      await logUsage({
+      const usageId = await logUsage({
         userId: trackingContext.userId,
         modelId: modelName,
         modelType,
-        operation: trackingContext.operation,
+        operation: trackingContext.usageOperation || trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,
@@ -989,9 +1005,20 @@ export async function generateStructuredAnalysis<T>(
         durationMs: Date.now() - startTime,
         counted: trackingContext.counted
       })
+      if (usageId) await trackingContext.onUsageLogged?.(usageId)
     }
 
-    return object as T
+    const limited = enforceSchemaTextLimits(object as T, schema)
+    if (limited.shortened.length) {
+      // Field paths and lengths only: the text itself is the athlete's.
+      console.warn('[Gemini] Shortened overlong fields', {
+        operation: trackingContext?.operation,
+        model: modelName,
+        fields: limited.shortened
+      })
+    }
+
+    return limited.value
   } catch (error: any) {
     const classification = reportGeminiFailure({
       fn: 'generateStructuredAnalysis',
@@ -1005,7 +1032,7 @@ export async function generateStructuredAnalysis<T>(
         userId: trackingContext.userId,
         modelId: modelName,
         modelType,
-        operation: trackingContext.operation,
+        operation: trackingContext.usageOperation || trackingContext.operation,
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,

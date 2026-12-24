@@ -12,12 +12,12 @@
       "
     >
       <div class="min-w-0">
-        <div class="break-words text-[14px] font-bold leading-[1.2] text-highlighted">
+        <div class="break-words text-sm font-semibold leading-[1.2] text-highlighted">
           {{ workout.title }}
         </div>
         <div
           v-if="workout.description"
-          class="mt-3 text-[11px] leading-5 text-muted"
+          class="mt-3 text-2xs leading-5 text-muted"
           :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-3'"
         >
           {{ displayDescription }}
@@ -30,7 +30,7 @@
         />
         <div
           v-if="!isNote"
-          class="mt-3 flex items-center justify-between gap-3 text-[10px] font-medium text-muted"
+          class="mt-3 flex items-center justify-between gap-3 text-2xs font-medium text-muted"
         >
           <span class="whitespace-nowrap">{{
             formatMinutes(Math.round((workout.durationSec || 0) / 60))
@@ -57,10 +57,11 @@
           size="xs"
           icon="i-heroicons-document-plus"
           :disabled="inLibrary"
-          :title="inLibrary ? 'Already in library' : 'Copy to library'"
+          :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
         />
         <UButton
+          :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -68,6 +69,7 @@
           @click.stop="$emit('edit', workout)"
         />
         <UButton
+          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -80,9 +82,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed, toRefs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
+
+  const { t } = useTranslate('plans')
 
   defineEmits<{
     edit: [workout: any]

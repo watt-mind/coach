@@ -1,7 +1,7 @@
 <template>
   <div class="h-full">
-    <div v-if="!hasScores" class="text-center py-8 text-gray-500 dark:text-gray-400">
-      <p class="text-sm">No performance scores available</p>
+    <div v-if="!hasScores" class="text-center py-8 text-muted">
+      <p class="text-sm">{{ t('score_no_scores') }}</p>
     </div>
 
     <div v-else class="h-full">
@@ -11,6 +11,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -21,6 +22,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
@@ -39,37 +42,37 @@
 
   const scoreData = computed(() => {
     const data = []
-    const colors = []
     const labels = []
 
     if (props.scores.overall != null) {
-      labels.push('Overall')
+      labels.push(t.value('score_overall'))
       data.push(props.scores.overall)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.technical != null) {
-      labels.push('Technical')
+      labels.push(t.value('score_technical'))
       data.push(props.scores.technical)
-      colors.push('rgb(66, 133, 244)') // Blue
     }
     if (props.scores.effort != null) {
-      labels.push('Effort')
+      labels.push(t.value('score_effort'))
       data.push(props.scores.effort)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.pacing != null) {
-      labels.push('Pacing')
+      labels.push(t.value('score_pacing'))
       data.push(props.scores.pacing)
-      colors.push('rgb(52, 168, 83)') // Green
     }
     if (props.scores.execution != null) {
-      labels.push('Execution')
+      labels.push(t.value('score_execution'))
       data.push(props.scores.execution)
-      colors.push('rgb(52, 168, 83)') // Green
     }
 
-    return { labels, data, colors }
+    return { labels, data }
   })
+
+  // One neutral hue: the bars show magnitude. Green, amber and red mean severity in
+  // the status pills beside this chart, so the bars use none of them.
+  const barColor = computed(() =>
+    colorMode.value === 'dark' ? 'rgb(161, 161, 170)' : 'rgb(82, 82, 91)'
+  )
 
   const hasScores = computed(() => {
     return Object.values(props.scores).some((score) => score != null && score !== undefined)
@@ -80,7 +83,7 @@
     datasets: [
       {
         data: scoreData.value.data,
-        backgroundColor: scoreData.value.colors,
+        backgroundColor: barColor.value,
         borderRadius: 6,
         barThickness: 40
       }
@@ -107,7 +110,7 @@
             return context[0].label
           },
           label: (context: any) => {
-            return `Score: ${context.parsed.y}/10`
+            return t.value('score_value', { value: context.parsed.y })
           }
         }
       }

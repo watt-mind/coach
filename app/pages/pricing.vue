@@ -5,8 +5,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('pricing')
+
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     auth: false
   })
 
@@ -24,12 +29,11 @@
   })
 
   useHead({
-    title: 'Pricing',
+    title: () => t.value('page_meta_title'),
     meta: [
       {
         name: 'description',
-        content:
-          'Choose the perfect plan for your endurance training journey. From free tracking to professional AI coaching.'
+        content: () => t.value('page_meta_description')
       }
     ]
   })

@@ -1,10 +1,10 @@
 {
   "completed": "Abgeschlossen",
-  "fuel_states": "Kraftstoffzustände",
+  "fuel_states": "Energiestatus",
   "goal": "Ziel",
   "missed": "Verpasst",
   "personal_best": "Persönliche Bestleistung",
   "plan": "Plan",
   "proposed": "Vorgeschlagen",
-  "threshold": "Schwellenwert"
+  "threshold": "Schwelle"
 }

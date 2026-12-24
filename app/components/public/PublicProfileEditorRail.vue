@@ -11,13 +11,14 @@
           <div class="flex items-center justify-between gap-3">
             <div>
               <h3 class="text-lg font-semibold text-highlighted">
-                Edit {{ role === 'coach' ? 'Coach' : 'Athlete' }} Page
+                {{ t(role === 'coach' ? 'pp_edit_coach_page' : 'pp_edit_athlete_page') }}
               </h3>
               <p class="mt-1 text-sm text-muted">
-                Pick a section, refine the content, and shape the minisite one block at a time.
+                {{ t('pp_editor_subtitle') }}
               </p>
             </div>
             <UButton
+              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
               icon="i-heroicons-x-mark"
@@ -37,13 +38,15 @@
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary">
-                      Sections
+                      {{ t('pp_sections') }}
                     </div>
                     <p class="mt-1 text-sm text-muted">
-                      Hero stays fixed. Everything else can be reordered and hidden.
+                      {{ t('pp_sections_hint') }}
                     </p>
                   </div>
-                  <UBadge color="neutral" variant="soft">{{ enabledSectionCount }} visible</UBadge>
+                  <UBadge color="neutral" variant="soft">{{
+                    t('pp_visible_count', { count: enabledSectionCount })
+                  }}</UBadge>
                 </div>
 
                 <div class="mt-4 space-y-2">
@@ -59,10 +62,12 @@
                   >
                     <UIcon name="i-heroicons-sparkles" class="h-5 w-5 shrink-0 text-primary" />
                     <div class="min-w-0 flex-1">
-                      <div class="text-sm font-semibold text-highlighted">Hero</div>
-                      <div class="text-xs text-muted">Required section</div>
+                      <div class="text-sm font-semibold text-highlighted">
+                        {{ t('pp_sec_hero') }}
+                      </div>
+                      <div class="text-xs text-muted">{{ t('pp_required_section') }}</div>
                     </div>
-                    <UBadge color="primary" variant="soft">Locked</UBadge>
+                    <UBadge color="primary" variant="soft">{{ t('pp_locked') }}</UBadge>
                   </button>
                 </div>
 
@@ -92,7 +97,7 @@
                           {{ formatSectionLabel(element.type) }}
                         </div>
                         <div class="text-xs text-muted">
-                          {{ element.enabled ? 'Visible on page' : 'Hidden on page' }}
+                          {{ element.enabled ? t('pp_visible_on_page') : t('pp_hidden_on_page') }}
                         </div>
                       </div>
                       <USwitch v-model="element.enabled" @click.stop />
@@ -120,7 +125,11 @@
                     :color="selectedSection?.enabled === false ? 'warning' : 'primary'"
                     variant="soft"
                   >
-                    {{ selectedSection?.enabled === false ? 'Hidden' : 'Visible' }}
+                    {{
+                      selectedSection?.enabled === false
+                        ? t('section_hidden')
+                        : t('section_visible')
+                    }}
                   </UBadge>
                 </div>
 
@@ -128,18 +137,18 @@
                   v-if="selectedSection && selectedSection.type !== 'hero'"
                   class="mt-5 grid gap-4 lg:grid-cols-2"
                 >
-                  <UFormField label="Section headline">
+                  <UFormField :label="t('pp_section_headline')">
                     <UInput
                       v-model="selectedSection.headline"
                       class="w-full"
-                      placeholder="Optional section-specific headline"
+                      :placeholder="t('pp_section_headline_placeholder')"
                     />
                   </UFormField>
-                  <UFormField label="Intro copy">
+                  <UFormField :label="t('pp_intro_copy')">
                     <UInput
                       v-model="selectedSection.intro"
                       class="w-full"
-                      placeholder="Optional intro line for this block"
+                      :placeholder="t('pp_intro_copy_placeholder')"
                     />
                   </UFormField>
                 </div>
@@ -147,43 +156,46 @@
                 <div class="mt-6 space-y-6">
                   <template v-if="selectedSection?.type === 'hero'">
                     <div class="grid gap-4 lg:grid-cols-2">
-                      <UFormField label="Display name">
+                      <UFormField :label="t('pp_display_name')">
                         <UInput v-model="profile.settings.displayName" class="w-full" />
                       </UFormField>
-                      <UFormField label="Headline">
+                      <UFormField :label="t('pp_headline')">
                         <UInput v-model="profile.settings.headline" class="w-full" />
                       </UFormField>
-                      <UFormField label="Location">
+                      <UFormField :label="t('pp_location')">
                         <UInput v-model="profile.settings.location" class="w-full" />
                       </UFormField>
-                      <UFormField label="Website" :error="fieldError('settings.websiteUrl')">
+                      <UFormField
+                        :label="t('pp_website')"
+                        :error="fieldError('settings.websiteUrl')"
+                      >
                         <UInput v-model="profile.settings.websiteUrl" class="w-full" />
                       </UFormField>
-                      <UFormField v-if="role === 'coach'" label="Brand">
+                      <UFormField v-if="role === 'coach'" :label="t('pp_brand')">
                         <UInput v-model="profile.settings.coachingBrand" class="w-full" />
                       </UFormField>
                       <UFormField
                         v-if="role === 'coach'"
-                        label="Primary CTA URL"
+                        :label="t('pp_primary_cta_url')"
                         :error="fieldError('settings.ctaUrl')"
                       >
                         <UInput
                           v-model="profile.settings.ctaUrl"
                           class="w-full"
-                          placeholder="Leave empty to hide the button"
+                          :placeholder="t('pp_cta_url_placeholder')"
                         />
                       </UFormField>
-                      <UFormField v-if="role === 'athlete'" label="Focus sports">
+                      <UFormField v-if="role === 'athlete'" :label="t('pp_focus_sports')">
                         <UTextarea
                           v-model="focusSportsText"
                           :rows="3"
                           class="w-full"
-                          placeholder="Marathon, trail, alpine adventure racing..."
+                          :placeholder="t('pp_focus_sports_placeholder')"
                         />
                       </UFormField>
                     </div>
 
-                    <UFormField label="Cover image" :error="coverUrlInputError">
+                    <UFormField :label="t('pp_cover_image')" :error="coverUrlInputError">
                       <div class="space-y-4">
                         <div
                           v-if="coverImage"
@@ -191,7 +203,7 @@
                         >
                           <img
                             :src="coverImage.url"
-                            :alt="coverImage.alt || 'Cover image'"
+                            :alt="coverImage.alt || t('pp_cover_image')"
                             class="h-48 w-full object-cover"
                           />
                         </div>
@@ -199,7 +211,7 @@
                           v-else
                           class="rounded-3xl border border-dashed border-default/70 bg-muted/15 px-5 py-8 text-sm text-muted"
                         >
-                          Add a cover image to make the hero feel like a real minisite header.
+                          {{ t('pp_cover_empty') }}
                         </div>
                         <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
                           <UInput
@@ -216,7 +228,7 @@
                                   void setCoverFromUrl()
                                 }
                               "
-                              >Use URL</UButton
+                              >{{ t('pp_use_url') }}</UButton
                             >
                             <label class="inline-flex">
                               <input
@@ -226,9 +238,9 @@
                                 @change="onCoverUpload"
                               />
                               <span class="inline-flex">
-                                <UButton color="neutral" variant="outline" :loading="uploading"
-                                  >Upload cover</UButton
-                                >
+                                <UButton color="neutral" variant="outline" :loading="uploading">{{
+                                  t('pp_upload_cover')
+                                }}</UButton>
                               </span>
                             </label>
                             <UButton
@@ -241,11 +253,11 @@
                                 }
                               "
                             >
-                              Remove
+                              {{ t('pp_remove') }}
                             </UButton>
                           </div>
                         </div>
-                        <UFormField v-if="coverImage" label="Cover alt text">
+                        <UFormField v-if="coverImage" :label="t('pp_cover_alt_text')">
                           <UInput v-model="coverImage.alt" class="w-full" />
                         </UFormField>
                       </div>
@@ -257,13 +269,15 @@
                       selectedSection?.type === 'about' || selectedSection?.type === 'story'
                     "
                   >
-                    <UFormField :label="role === 'coach' ? 'About / philosophy' : 'Story'">
+                    <UFormField
+                      :label="role === 'coach' ? t('pp_about_philosophy') : t('pp_story')"
+                    >
                       <PublicRichTextEditor
                         v-model="profile.settings.bio"
                         :placeholder="
                           role === 'coach'
-                            ? 'Explain how you coach, who you help, and what athletes can expect.'
-                            : 'Tell your story, what drives you, and what this page should say about you.'
+                            ? t('pp_bio_coach_placeholder')
+                            : t('pp_bio_athlete_placeholder')
                         "
                       />
                     </UFormField>
@@ -271,105 +285,112 @@
 
                   <template v-else-if="selectedSection?.type === 'credibility'">
                     <div class="grid gap-4 lg:grid-cols-2">
-                      <UFormField label="Section label">
+                      <UFormField :label="t('pp_section_label')">
                         <UInput
                           v-model="credibilityContent.eyebrow"
                           class="w-full"
-                          placeholder="Proof points"
+                          :placeholder="t('pp_proof_points')"
                         />
                       </UFormField>
-                      <UFormField label="Spotlight title">
+                      <UFormField :label="t('pp_spotlight_title_label')">
                         <UInput
                           v-model="credibilityContent.spotlightTitle"
                           class="w-full"
-                          placeholder="Why this coach stands out"
+                          :placeholder="t('pp_spotlight_title_placeholder')"
                         />
                       </UFormField>
                     </div>
-                    <UFormField label="Spotlight note">
+                    <UFormField :label="t('pp_spotlight_note')">
                       <PublicRichTextEditor
                         v-model="credibilityContent.spotlightBody"
-                        placeholder="Use this space to frame your coaching philosophy, athlete fit, or what makes your offer feel credible."
+                        :placeholder="t('pp_spotlight_note_placeholder')"
                       />
                     </UFormField>
                     <div class="grid gap-4 lg:grid-cols-2">
-                      <UFormField label="Specialties">
+                      <UFormField :label="t('specialties')">
                         <UTextarea
                           v-model="specialtiesText"
                           :rows="4"
                           class="w-full"
-                          placeholder="Use the sports, goals, and coaching problems athletes actually search for."
+                          :placeholder="t('pp_specialties_search_placeholder')"
                         />
                       </UFormField>
-                      <UFormField label="Credentials">
+                      <UFormField :label="t('credentials')">
                         <UTextarea
                           v-model="credentialsText"
                           :rows="4"
                           class="w-full"
-                          placeholder="Certifications, education, years of experience, or notable background."
+                          :placeholder="t('pp_credentials_placeholder')"
                         />
                       </UFormField>
                     </div>
-                    <UFormField label="Trust bullets">
+                    <UFormField :label="t('pp_trust_bullets')">
                       <UTextarea
                         v-model="credibilityTrustBulletsText"
                         :rows="4"
                         class="w-full"
-                        placeholder="One line per proof point or reassurance, like response style, athlete fit, or coaching approach."
+                        :placeholder="t('pp_trust_bullets_placeholder')"
                       />
                     </UFormField>
                     <div class="grid gap-3 lg:grid-cols-2 xl:grid-cols-4">
                       <label
                         class="flex items-center justify-between gap-3 rounded-2xl border border-default/70 px-4 py-3 text-sm"
                       >
-                        <span class="font-medium text-highlighted">Show spotlight</span>
+                        <span class="font-medium text-highlighted">{{
+                          t('pp_show_spotlight')
+                        }}</span>
                         <USwitch v-model="credibilityContent.showSpotlight" />
                       </label>
                       <label
                         class="flex items-center justify-between gap-3 rounded-2xl border border-default/70 px-4 py-3 text-sm"
                       >
-                        <span class="font-medium text-highlighted">Show specialties</span>
+                        <span class="font-medium text-highlighted">{{
+                          t('pp_show_specialties')
+                        }}</span>
                         <USwitch v-model="credibilityContent.showSpecialties" />
                       </label>
                       <label
                         class="flex items-center justify-between gap-3 rounded-2xl border border-default/70 px-4 py-3 text-sm"
                       >
-                        <span class="font-medium text-highlighted">Show credentials</span>
+                        <span class="font-medium text-highlighted">{{
+                          t('pp_show_credentials')
+                        }}</span>
                         <USwitch v-model="credibilityContent.showCredentials" />
                       </label>
                       <label
                         class="flex items-center justify-between gap-3 rounded-2xl border border-default/70 px-4 py-3 text-sm"
                       >
-                        <span class="font-medium text-highlighted">Show social proof</span>
+                        <span class="font-medium text-highlighted">{{
+                          t('pp_show_social_proof')
+                        }}</span>
                         <USwitch v-model="credibilityContent.showSocialProof" />
                       </label>
                     </div>
                     <div
                       class="rounded-2xl border border-default/70 bg-muted/15 px-4 py-3 text-sm text-muted"
                     >
-                      Keep this section focused on trust signals. A few strong specialties, real
-                      credentials, a positioning note, and 1-3 short testimonials work best.
+                      {{ t('pp_credibility_tip') }}
                     </div>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'specialties'">
-                    <UFormField label="Specialties">
+                    <UFormField :label="t('specialties')">
                       <UTextarea
                         v-model="specialtiesText"
                         :rows="4"
                         class="w-full"
-                        placeholder="Marathon build, trail racing, hybrid strength, first-time 70.3..."
+                        :placeholder="t('pp_specialties_placeholder')"
                       />
                     </UFormField>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'credentials'">
-                    <UFormField label="Credentials">
+                    <UFormField :label="t('credentials')">
                       <UTextarea
                         v-model="credentialsText"
                         :rows="4"
                         class="w-full"
-                        placeholder="USAT Level 2, MSc Exercise Physiology, 10+ years coaching..."
+                        :placeholder="t('pp_credentials_example')"
                       />
                     </UFormField>
                   </template>
@@ -377,7 +398,7 @@
                   <template v-else-if="selectedSection?.type === 'faq'">
                     <div class="flex items-center justify-between gap-3">
                       <div class="text-sm text-muted">
-                        Answer the questions athletes ask before they reach out.
+                        {{ t('pp_faq_editor_hint') }}
                       </div>
                       <UButton
                         color="neutral"
@@ -389,7 +410,7 @@
                           }
                         "
                       >
-                        Add question
+                        {{ t('pp_add_question') }}
                       </UButton>
                     </div>
                     <div class="space-y-3">
@@ -398,10 +419,14 @@
                         :key="item.id"
                         class="space-y-3 rounded-2xl border border-default/70 p-4"
                       >
-                        <UInput v-model="item.question" placeholder="Question" class="w-full" />
+                        <UInput
+                          v-model="item.question"
+                          :placeholder="t('pp_question')"
+                          class="w-full"
+                        />
                         <PublicRichTextEditor
                           v-model="item.answer"
-                          placeholder="Answer this question clearly and directly."
+                          :placeholder="t('pp_answer_placeholder')"
                         />
                         <div class="flex justify-end">
                           <UButton
@@ -414,7 +439,7 @@
                               }
                             "
                           >
-                            Remove
+                            {{ t('pp_remove') }}
                           </UButton>
                         </div>
                       </div>
@@ -422,15 +447,14 @@
                         v-if="!faqContent.items.length"
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Add common questions about pricing, communication, athlete fit, or how
-                        coaching works.
+                        {{ t('pp_faq_editor_empty') }}
                       </div>
                     </div>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'testimonials'">
                     <div class="flex items-center justify-between gap-3">
-                      <div class="text-sm text-muted">1-3 short athlete quotes work best.</div>
+                      <div class="text-sm text-muted">{{ t('pp_testimonials_tip') }}</div>
                       <UButton
                         color="neutral"
                         variant="soft"
@@ -441,7 +465,7 @@
                           }
                         "
                       >
-                        Add testimonial
+                        {{ t('pp_add_testimonial') }}
                       </UButton>
                     </div>
                     <div class="space-y-3">
@@ -453,12 +477,12 @@
                         <div class="grid gap-3 lg:grid-cols-2">
                           <UInput
                             v-model="testimonial.authorName"
-                            placeholder="Author name"
+                            :placeholder="t('pp_author_name')"
                             class="w-full"
                           />
                           <UInput
                             v-model="testimonial.authorRole"
-                            placeholder="Author role"
+                            :placeholder="t('pp_author_role')"
                             class="w-full"
                           />
                         </div>
@@ -466,7 +490,7 @@
                           v-model="testimonial.quote"
                           :rows="3"
                           class="w-full"
-                          placeholder="What this person says about your coaching"
+                          :placeholder="t('pp_quote_placeholder')"
                         />
                         <div class="flex justify-end">
                           <UButton
@@ -479,7 +503,7 @@
                               }
                             "
                           >
-                            Remove
+                            {{ t('pp_remove') }}
                           </UButton>
                         </div>
                       </div>
@@ -487,14 +511,14 @@
                         v-if="!profile.testimonials.length"
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Add your first testimonial to strengthen trust.
+                        {{ t('pp_testimonials_editor_empty') }}
                       </div>
                     </div>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'gallery'">
                     <div class="space-y-4">
-                      <UFormField label="Gallery image URL" :error="galleryUrlInputError">
+                      <UFormField :label="t('pp_gallery_url')" :error="galleryUrlInputError">
                         <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
                           <UInput
                             v-model="galleryUrlInput"
@@ -510,7 +534,7 @@
                                   void addGalleryFromUrl()
                                 }
                               "
-                              >Add image</UButton
+                              >{{ t('pp_add_image') }}</UButton
                             >
                             <label class="inline-flex">
                               <input
@@ -520,9 +544,9 @@
                                 @change="onGalleryUpload"
                               />
                               <span class="inline-flex">
-                                <UButton color="neutral" variant="outline" :loading="uploading"
-                                  >Upload image</UButton
-                                >
+                                <UButton color="neutral" variant="outline" :loading="uploading">{{
+                                  t('pp_upload_image')
+                                }}</UButton>
                               </span>
                             </label>
                           </div>
@@ -544,27 +568,28 @@
                               />
                               <img
                                 :src="element.url"
-                                :alt="element.alt || 'Gallery image'"
+                                :alt="element.alt || t('pp_gallery_image_alt')"
                                 class="h-20 w-20 rounded-2xl object-cover"
                               />
                               <div class="min-w-0 flex-1 space-y-3">
                                 <div class="grid gap-3 lg:grid-cols-2">
                                   <UInput
                                     v-model="element.alt"
-                                    placeholder="Alt text"
+                                    :placeholder="t('pp_alt_text')"
                                     class="w-full"
                                   />
                                   <UInput
                                     v-model="element.caption"
-                                    placeholder="Caption"
+                                    :placeholder="t('pp_caption')"
                                     class="w-full"
                                   />
                                 </div>
                                 <div class="text-xs text-muted">
-                                  Image {{ index + 1 }} in the gallery order.
+                                  {{ t('pp_image_order', { number: index + 1 }) }}
                                 </div>
                               </div>
                               <UButton
+                                :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                                 color="error"
                                 variant="ghost"
                                 icon="i-heroicons-trash"
@@ -583,14 +608,17 @@
                         v-if="!galleryImages.length"
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Add a few polished images that make the page feel alive.
+                        {{ t('pp_gallery_editor_empty') }}
                       </div>
                     </div>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'videoIntro'">
                     <div class="space-y-4">
-                      <UFormField label="YouTube URL" :error="fieldError(videoIntroFieldPath)">
+                      <UFormField
+                        :label="t('pp_youtube_url')"
+                        :error="fieldError(videoIntroFieldPath)"
+                      >
                         <UInput
                           v-model="videoIntroContent.videoUrl"
                           class="w-full"
@@ -598,12 +626,12 @@
                           @blur="normalizeVideoIntroUrl"
                         />
                       </UFormField>
-                      <UFormField label="Caption">
+                      <UFormField :label="t('pp_caption')">
                         <UTextarea
                           v-model="videoIntroContent.caption"
                           :rows="3"
                           class="w-full"
-                          placeholder="Add a short note about what viewers should take away from this introduction."
+                          :placeholder="t('pp_video_caption_placeholder')"
                         />
                       </UFormField>
                       <div
@@ -613,7 +641,7 @@
                         <div class="aspect-video w-full">
                           <iframe
                             :src="videoIntroEmbedUrl"
-                            title="Video introduction preview"
+                            :title="t('pp_video_preview_title')"
                             class="h-full w-full"
                             allow="
                               accelerometer;
@@ -632,8 +660,7 @@
                         v-else
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Paste a YouTube link to embed a polished video introduction on the public
-                        page.
+                        {{ t('pp_video_editor_empty') }}
                       </div>
                     </div>
                   </template>
@@ -643,21 +670,20 @@
                       <div
                         class="rounded-2xl border border-default/70 bg-muted/15 px-4 py-3 text-sm text-muted"
                       >
-                        Choose the plans that best represent how you coach, then add a short note or
-                        set the sample week you want visitors to see first.
+                        {{ t('pp_featured_editor_hint') }}
                       </div>
 
-                      <UFormField label="Search plans">
+                      <UFormField :label="t('pp_search_plans')">
                         <UInput
                           v-model="planSearchQuery"
                           class="w-full"
-                          placeholder="Search by plan name, sport, level, or description"
+                          :placeholder="t('pp_search_plans_placeholder')"
                         />
                       </UFormField>
 
                       <div class="space-y-3">
                         <div class="text-xs font-black uppercase tracking-[0.18em] text-muted">
-                          Featured on the coach page
+                          {{ t('pp_featured_on_page') }}
                         </div>
                         <draggable
                           v-model="featuredPlanConfigsModel"
@@ -678,25 +704,27 @@
                                   >
                                     <div class="min-w-0 space-y-2">
                                       <div class="flex flex-wrap gap-2">
-                                        <UBadge color="primary" variant="soft" size="sm"
-                                          >Featured</UBadge
-                                        >
+                                        <UBadge color="primary" variant="soft" size="sm">{{
+                                          t('featured')
+                                        }}</UBadge>
                                         <UBadge color="neutral" variant="soft" size="sm">
                                           {{
                                             formatEnumLabel(
                                               planById(element.planId)?.primarySport
-                                            ) || 'Plan'
+                                            ) || t('pp_plan')
                                           }}
                                         </UBadge>
                                       </div>
                                       <div class="text-base font-semibold text-highlighted">
-                                        {{ planById(element.planId)?.name || 'Selected plan' }}
+                                        {{
+                                          planById(element.planId)?.name || t('pp_selected_plan')
+                                        }}
                                       </div>
                                       <div class="text-sm text-muted">
                                         {{
                                           planById(element.planId)?.publicHeadline ||
                                           planById(element.planId)?.publicDescription ||
-                                          'No public summary yet.'
+                                          t('pp_no_public_summary')
                                         }}
                                       </div>
                                     </div>
@@ -711,7 +739,7 @@
                                           }
                                         "
                                       >
-                                        Peek
+                                        {{ t('pp_peek') }}
                                       </UButton>
                                       <UButton
                                         color="error"
@@ -723,13 +751,13 @@
                                           }
                                         "
                                       >
-                                        Remove
+                                        {{ t('pp_remove') }}
                                       </UButton>
                                     </div>
                                   </div>
 
                                   <div class="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-                                    <UFormField label="Highlighted sample week">
+                                    <UFormField :label="t('pp_highlighted_week')">
                                       <USelect
                                         v-model="element.highlightWeekId"
                                         :items="sampleWeekOptions(planById(element.planId))"
@@ -738,11 +766,11 @@
                                     </UFormField>
                                     <div class="space-y-2">
                                       <div class="text-sm font-medium text-highlighted">
-                                        Coach note
+                                        {{ t('pp_coach_note') }}
                                       </div>
                                       <PublicRichTextEditor
                                         v-model="element.coachNote"
-                                        placeholder="Why is this plan worth featuring? Who is it best for?"
+                                        :placeholder="t('pp_coach_note_placeholder')"
                                       />
                                     </div>
                                   </div>
@@ -756,14 +784,13 @@
                           v-if="!featuredPlanConfigs.length"
                           class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                         >
-                          Choose 1-3 featured plans so visitors can quickly understand what you
-                          offer.
+                          {{ t('pp_featured_editor_empty') }}
                         </div>
                       </div>
 
                       <div class="space-y-3">
                         <div class="text-xs font-black uppercase tracking-[0.18em] text-muted">
-                          Browse public plans
+                          {{ t('pp_browse_public_plans') }}
                         </div>
                         <div v-if="filteredAvailablePlans.length" class="space-y-3">
                           <div
@@ -781,10 +808,12 @@
                                     variant="soft"
                                     size="sm"
                                   >
-                                    {{ isPlanFeatured(plan.id) ? 'Selected' : 'Available' }}
+                                    {{
+                                      isPlanFeatured(plan.id) ? t('pp_selected') : t('pp_available')
+                                    }}
                                   </UBadge>
                                   <UBadge color="neutral" variant="soft" size="sm">
-                                    {{ formatEnumLabel(plan.primarySport) || 'Plan' }}
+                                    {{ formatEnumLabel(plan.primarySport) || t('pp_plan') }}
                                   </UBadge>
                                 </div>
                                 <div class="text-base font-semibold text-highlighted">
@@ -794,18 +823,22 @@
                                   {{
                                     plan.publicHeadline ||
                                     plan.publicDescription ||
-                                    'No public summary yet.'
+                                    t('pp_no_public_summary')
                                   }}
                                 </div>
                                 <div class="flex flex-wrap gap-3 text-xs text-muted">
-                                  <span>{{ plan.lengthWeeks || 'Flexible' }} weeks</span>
                                   <span>{{
-                                    plan.daysPerWeek
-                                      ? `${plan.daysPerWeek} days/wk`
-                                      : 'Flexible rhythm'
+                                    plan.lengthWeeks
+                                      ? t('pp_weeks_count', { count: plan.lengthWeeks })
+                                      : t('pp_flexible_weeks')
                                   }}</span>
                                   <span>{{
-                                    formatEnumLabel(plan.skillLevel) || 'All levels'
+                                    plan.daysPerWeek
+                                      ? t('pp_days_per_week', { count: plan.daysPerWeek })
+                                      : t('pp_flexible_rhythm')
+                                  }}</span>
+                                  <span>{{
+                                    formatEnumLabel(plan.skillLevel) || t('pp_all_levels')
                                   }}</span>
                                 </div>
                               </div>
@@ -820,7 +853,7 @@
                                     }
                                   "
                                 >
-                                  Peek
+                                  {{ t('pp_peek') }}
                                 </UButton>
                                 <UButton
                                   :color="isPlanFeatured(plan.id) ? 'neutral' : 'primary'"
@@ -832,7 +865,7 @@
                                     }
                                   "
                                 >
-                                  {{ isPlanFeatured(plan.id) ? 'Selected' : 'Feature' }}
+                                  {{ isPlanFeatured(plan.id) ? t('pp_selected') : t('pp_feature') }}
                                 </UButton>
                               </div>
                             </div>
@@ -842,7 +875,7 @@
                           v-else
                           class="rounded-2xl border border-dashed border-default/70 bg-default px-4 py-8 text-center text-sm text-muted"
                         >
-                          No plans match that search yet.
+                          {{ t('pp_no_plans_match') }}
                         </div>
                       </div>
                     </div>
@@ -852,8 +885,7 @@
                     <div
                       class="rounded-2xl border border-default/70 bg-muted/15 px-4 py-4 text-sm leading-6 text-muted"
                     >
-                      This section is intentionally simple. Toggle it on if you want the rest of
-                      your catalog listed below the featured plans.
+                      {{ t('pp_all_plans_editor_hint') }}
                     </div>
                   </template>
 
@@ -863,19 +895,22 @@
                     "
                   >
                     <div class="space-y-3">
-                      <UFormField label="Website label">
+                      <UFormField :label="t('pp_website_label')">
                         <UInput
                           v-model="socialSectionContent.websiteLabel"
                           class="w-full"
-                          placeholder="Website"
+                          :placeholder="t('pp_website')"
                         />
                       </UFormField>
-                      <UFormField label="Website" :error="fieldError('settings.websiteUrl')">
+                      <UFormField
+                        :label="t('pp_website')"
+                        :error="fieldError('settings.websiteUrl')"
+                      >
                         <UInput v-model="profile.settings.websiteUrl" class="w-full" />
                       </UFormField>
                       <div class="flex items-center justify-between gap-3">
                         <div class="text-sm text-muted">
-                          Add the websites and social accounts visitors should actually use.
+                          {{ t('pp_links_editor_hint') }}
                         </div>
                         <UButton
                           color="neutral"
@@ -886,7 +921,7 @@
                               void addSocialLink()
                             }
                           "
-                          >Add link</UButton
+                          >{{ t('pp_add_link') }}</UButton
                         >
                       </div>
                       <div
@@ -903,6 +938,7 @@
                           />
                         </UFormField>
                         <UButton
+                          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                           color="error"
                           variant="ghost"
                           icon="i-heroicons-trash"
@@ -917,26 +953,28 @@
                         v-if="!profile.settings.socialLinks.length && !profile.settings.websiteUrl"
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Add your website, booking page, or social profiles so visitors can keep
-                        exploring you.
+                        {{ t('pp_links_editor_empty') }}
                       </div>
                     </div>
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'footerCta'">
                     <div class="space-y-3">
-                      <UFormField label="Primary CTA URL" :error="fieldError('settings.ctaUrl')">
+                      <UFormField
+                        :label="t('pp_primary_cta_url')"
+                        :error="fieldError('settings.ctaUrl')"
+                      >
                         <UInput
                           v-model="profile.settings.ctaUrl"
                           class="w-full"
-                          placeholder="Leave empty to hide the button"
+                          :placeholder="t('pp_cta_url_placeholder')"
                         />
                       </UFormField>
-                      <UFormField label="Button label">
+                      <UFormField :label="t('pp_button_label')">
                         <UInput
                           v-model="footerCtaContent.buttonLabel"
                           class="w-full"
-                          placeholder="Open link"
+                          :placeholder="t('pp_open_link')"
                         />
                       </UFormField>
                     </div>
@@ -946,7 +984,7 @@
                     <div class="space-y-4">
                       <div class="flex items-center justify-between gap-3">
                         <div class="text-sm text-muted">
-                          Mix direct contact methods with an optional email form.
+                          {{ t('pp_contact_editor_hint') }}
                         </div>
                         <UButton
                           color="neutral"
@@ -958,7 +996,7 @@
                             }
                           "
                         >
-                          Add method
+                          {{ t('pp_add_method') }}
                         </UButton>
                       </div>
 
@@ -974,13 +1012,17 @@
                             <USelect
                               v-model="method.type"
                               :items="[
-                                { label: 'Link', value: 'link' },
-                                { label: 'Email', value: 'email' },
-                                { label: 'Phone', value: 'phone' }
+                                { label: t('pp_link'), value: 'link' },
+                                { label: t('pp_email'), value: 'email' },
+                                { label: t('pp_phone'), value: 'phone' }
                               ]"
                               class="w-full"
                             />
-                            <UInput v-model="method.label" placeholder="Label" class="w-full" />
+                            <UInput
+                              v-model="method.label"
+                              :placeholder="t('pp_label')"
+                              class="w-full"
+                            />
                             <UFormField :error="fieldError(contactMethodFieldPath(method.id))">
                               <UInput
                                 v-model="method.value"
@@ -995,6 +1037,7 @@
                               />
                             </UFormField>
                             <UButton
+                              :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                               color="error"
                               variant="ghost"
                               icon="i-heroicons-trash"
@@ -1012,17 +1055,17 @@
                         v-if="!contactContent.methods.length"
                         class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
                       >
-                        Add a booking link, direct email, or phone number so visitors have an
-                        immediate next step.
+                        {{ t('pp_contact_editor_empty') }}
                       </div>
 
                       <div class="rounded-2xl border border-default/70 bg-muted/15 p-4">
                         <div class="flex items-center justify-between gap-3">
                           <div>
-                            <div class="text-sm font-semibold text-highlighted">Contact form</div>
+                            <div class="text-sm font-semibold text-highlighted">
+                              {{ t('pp_contact_form') }}
+                            </div>
                             <div class="text-xs text-muted">
-                              If enabled, visitors must provide their email and the message will be
-                              emailed to the page owner.
+                              {{ t('pp_contact_form_note') }}
                             </div>
                           </div>
                           <USwitch v-model="contactContent.formEnabled" />
@@ -1032,26 +1075,26 @@
                           v-if="contactContent.formEnabled"
                           class="mt-4 grid gap-4 lg:grid-cols-2"
                         >
-                          <UFormField label="Form title">
+                          <UFormField :label="t('pp_form_title')">
                             <UInput
                               v-model="contactContent.formTitle"
                               class="w-full"
-                              placeholder="Send a message"
+                              :placeholder="t('pp_send_a_message')"
                             />
                           </UFormField>
-                          <UFormField label="Submit label">
+                          <UFormField :label="t('pp_submit_label')">
                             <UInput
                               v-model="contactContent.submitLabel"
                               class="w-full"
-                              placeholder="Send message"
+                              :placeholder="t('pp_send_message')"
                             />
                           </UFormField>
-                          <UFormField label="Form intro" class="lg:col-span-2">
+                          <UFormField :label="t('pp_form_intro')" class="lg:col-span-2">
                             <UTextarea
                               v-model="contactContent.formIntro"
                               :rows="3"
                               class="w-full"
-                              placeholder="Invite visitors to share their goals, timeline, or what they need help with."
+                              :placeholder="t('pp_contact_intro_placeholder')"
                             />
                           </UFormField>
                         </div>
@@ -1062,7 +1105,7 @@
                   <template v-else-if="selectedSection?.type === 'highlights'">
                     <div class="flex items-center justify-between gap-3">
                       <div class="text-sm text-muted">
-                        Selected milestones, focus areas, or identity anchors.
+                        {{ t('pp_highlights_editor_hint') }}
                       </div>
                       <UButton
                         color="neutral"
@@ -1073,7 +1116,7 @@
                             void addHighlight()
                           }
                         "
-                        >Add highlight</UButton
+                        >{{ t('pp_add_highlight') }}</UButton
                       >
                     </div>
                     <div class="space-y-3">
@@ -1083,13 +1126,21 @@
                         class="space-y-3 rounded-2xl border border-default/70 p-4"
                       >
                         <div class="grid gap-3 lg:grid-cols-2">
-                          <UInput v-model="highlight.title" placeholder="Title" class="w-full" />
-                          <UInput v-model="highlight.value" placeholder="Value" class="w-full" />
+                          <UInput
+                            v-model="highlight.title"
+                            :placeholder="t('pp_title')"
+                            class="w-full"
+                          />
+                          <UInput
+                            v-model="highlight.value"
+                            :placeholder="t('pp_value')"
+                            class="w-full"
+                          />
                         </div>
                         <UTextarea
                           v-model="highlight.description"
                           :rows="2"
-                          placeholder="Short context"
+                          :placeholder="t('pp_short_context')"
                           class="w-full"
                         />
                         <div class="flex justify-end">
@@ -1102,7 +1153,7 @@
                                 void removeHighlight(highlight.id)
                               }
                             "
-                            >Remove</UButton
+                            >{{ t('pp_remove') }}</UButton
                           >
                         </div>
                       </div>
@@ -1112,7 +1163,7 @@
                   <template v-else-if="selectedSection?.type === 'achievements'">
                     <div class="flex items-center justify-between gap-3">
                       <div class="text-sm text-muted">
-                        Race results, milestones, and standout efforts.
+                        {{ t('pp_achievements_editor_hint') }}
                       </div>
                       <UButton
                         color="neutral"
@@ -1123,7 +1174,7 @@
                             void addAchievement()
                           }
                         "
-                        >Add achievement</UButton
+                        >{{ t('pp_add_achievement') }}</UButton
                       >
                     </div>
                     <div class="space-y-3">
@@ -1133,13 +1184,21 @@
                         class="space-y-3 rounded-2xl border border-default/70 p-4"
                       >
                         <div class="grid gap-3 lg:grid-cols-2">
-                          <UInput v-model="achievement.title" placeholder="Title" class="w-full" />
-                          <UInput v-model="achievement.year" placeholder="Year" class="w-full" />
+                          <UInput
+                            v-model="achievement.title"
+                            :placeholder="t('pp_title')"
+                            class="w-full"
+                          />
+                          <UInput
+                            v-model="achievement.year"
+                            :placeholder="t('pp_year')"
+                            class="w-full"
+                          />
                         </div>
                         <UTextarea
                           v-model="achievement.description"
                           :rows="2"
-                          placeholder="Short context"
+                          :placeholder="t('pp_short_context')"
                           class="w-full"
                         />
                         <div class="flex justify-end">
@@ -1152,7 +1211,7 @@
                                 void removeAchievement(achievement.id)
                               }
                             "
-                            >Remove</UButton
+                            >{{ t('pp_remove') }}</UButton
                           >
                         </div>
                       </div>
@@ -1174,7 +1233,7 @@
                   void emit('close')
                 }
               "
-              >Close</UButton
+              >{{ t('pp_close') }}</UButton
             >
             <UButton
               color="primary"
@@ -1184,7 +1243,7 @@
                   void emit('save')
                 }
               "
-              >Save changes</UButton
+              >{{ t('pp_save_changes') }}</UButton
             >
           </div>
         </div>
@@ -1202,10 +1261,10 @@
           target="_blank"
           trailing-icon="i-heroicons-arrow-top-right-on-square"
         >
-          Open public plan
+          {{ t('pp_open_public_plan') }}
         </UButton>
         <UButton
-          label="Close"
+          :label="t('pp_close')"
           color="neutral"
           variant="ghost"
           @click="
@@ -1220,11 +1279,14 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
   import { buildPublicPlanPath } from '#shared/public-plans'
   import { getYouTubeEmbedUrl, normalizeYouTubeUrl } from '~/utils/strengthExerciseLibrary'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import PublicRichTextEditor from './PublicRichTextEditor.vue'
+
+  const { t } = useTranslate('public-coach')
 
   const props = defineProps<{
     open: boolean
@@ -1279,7 +1341,7 @@
   })
 
   const selectedSectionTitle = computed(() => {
-    if (!selectedSection.value) return 'Section'
+    if (!selectedSection.value) return t.value('pp_section')
     const headline = selectedSection.value.headline?.trim()
     return headline || formatSectionLabel(selectedSection.value.type)
   })
@@ -1407,33 +1469,26 @@
 
   function sectionHelpText(type?: string) {
     const help: Record<string, string> = {
-      hero: 'This is the first impression. Keep the identity, headline, and cover image sharp and specific.',
-      credibility:
-        'Shape this like a trust section, not a stats dump: add a positioning note, specialties, credentials, and a few strong proof markers.',
-      about: 'Explain how you coach, what you believe in, and who you do your best work with.',
-      story: 'Tell the story visitors should understand about your athletic identity and journey.',
-      specialties:
-        'Keep these practical and searchable so athletes immediately understand your focus.',
-      credentials: 'A few real trust markers are better than a long generic list.',
-      faq: 'Answer the questions visitors usually have before they contact or buy from you.',
-      testimonials: 'Short, vivid quotes work best. One strong quote beats a wall of text.',
-      gallery:
-        'Use a small set of images that reinforce quality and credibility rather than filling space.',
-      videoIntro:
-        'Use a short YouTube introduction to make the page feel more personal and immediate.',
-      socials:
-        'Give visitors a dedicated place to find your website, booking page, or social accounts.',
-      featuredPlans:
-        'Lead with the plans that best capture your methodology and commercial positioning.',
-      allPlans: 'This section supports the featured offer stack. Keep it secondary.',
-      footerCta: 'Repeat the clearest next step for visitors who are ready to act.',
-      contact:
-        'Offer a direct way to reach you, whether that is a booking link, phone number, or email form.',
-      highlights: 'Use highlights to summarize identity, achievements, or current focus quickly.',
-      achievements: 'Feature meaningful milestones with just enough context to matter.',
-      links: 'Only include links that help visitors continue the relationship.'
+      hero: t.value('pp_help_hero'),
+      credibility: t.value('pp_help_credibility'),
+      about: t.value('pp_help_about'),
+      story: t.value('pp_help_story'),
+      specialties: t.value('pp_help_specialties'),
+      credentials: t.value('pp_help_credentials'),
+      faq: t.value('pp_help_faq'),
+      testimonials: t.value('pp_help_testimonials'),
+      gallery: t.value('pp_help_gallery'),
+      videoIntro: t.value('pp_help_video'),
+      socials: t.value('pp_help_socials'),
+      featuredPlans: t.value('pp_help_featured_plans'),
+      allPlans: t.value('pp_help_all_plans'),
+      footerCta: t.value('pp_help_footer'),
+      contact: t.value('pp_help_contact'),
+      highlights: t.value('pp_help_highlights'),
+      achievements: t.value('pp_help_achievements'),
+      links: t.value('pp_help_links')
     }
-    return help[type || 'hero'] || 'Edit this section and shape how it appears on the public page.'
+    return help[type || 'hero'] || t.value('pp_help_default')
   }
 
   function tokenizeList(value: string) {
@@ -1445,24 +1500,24 @@
 
   function formatSectionLabel(type: string) {
     const labelMap: Record<string, string> = {
-      hero: 'Hero',
-      credibility: 'Credibility',
-      about: 'About',
-      specialties: 'Specialties',
-      credentials: 'Credentials',
-      faq: 'FAQ',
-      testimonials: 'Testimonials',
-      gallery: 'Gallery',
-      videoIntro: 'Video Introduction',
-      socials: 'Socials',
-      featuredPlans: 'Featured Plans',
-      allPlans: 'All Plans',
-      footerCta: 'Footer CTA',
-      contact: 'Contact',
-      story: 'Story',
-      highlights: 'Highlights',
-      achievements: 'Achievements',
-      links: 'Links'
+      hero: t.value('pp_sec_hero'),
+      credibility: t.value('pp_sec_credibility'),
+      about: t.value('pp_sec_about'),
+      specialties: t.value('specialties'),
+      credentials: t.value('credentials'),
+      faq: t.value('faq'),
+      testimonials: t.value('pp_testimonials'),
+      gallery: t.value('pp_gallery'),
+      videoIntro: t.value('pp_video_intro'),
+      socials: t.value('pp_socials'),
+      featuredPlans: t.value('pp_featured_plans'),
+      allPlans: t.value('pp_all_plans'),
+      footerCta: t.value('pp_footer_cta'),
+      contact: t.value('pp_contact'),
+      story: t.value('pp_story'),
+      highlights: t.value('pp_highlights'),
+      achievements: t.value('pp_achievements'),
+      links: t.value('pp_links')
     }
     return labelMap[type] || type
   }
@@ -1496,7 +1551,7 @@
   function setCoverFromUrl() {
     if (!coverUrlInput.value.trim()) return
     if (!isValidHttpUrl(coverUrlInput.value.trim())) {
-      coverUrlInputError.value = 'Enter a valid http or https URL.'
+      coverUrlInputError.value = t.value('pp_invalid_http_url')
       return
     }
     coverUrlInputError.value = ''
@@ -1519,7 +1574,7 @@
   function addGalleryFromUrl() {
     if (!galleryUrlInput.value.trim()) return
     if (!isValidHttpUrl(galleryUrlInput.value.trim())) {
-      galleryUrlInputError.value = 'Enter a valid http or https URL.'
+      galleryUrlInputError.value = t.value('pp_invalid_http_url')
       return
     }
     galleryUrlInputError.value = ''
@@ -1727,10 +1782,10 @@
   function sampleWeekOptions(plan: any) {
     const weeks = plan?.sampleWeeks || []
     if (!weeks.length) {
-      return [{ label: 'Default sample week', value: null }]
+      return [{ label: t.value('pp_default_sample_week'), value: null }]
     }
     return weeks.map((week: any) => ({
-      label: `Week ${week.weekNumber}${week.focus ? ` • ${week.focus}` : ''}`,
+      label: `${t.value('pp_week_number', { number: week.weekNumber })}${week.focus ? ` • ${week.focus}` : ''}`,
       value: week.id
     }))
   }

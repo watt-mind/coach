@@ -1,5 +1,8 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('chat')
 
   interface SummaryStat {
     label: string
@@ -99,17 +102,14 @@
 
   const payload = computed(() => props.response || {})
 
-  const formatToolName = (name: string) =>
-    name
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
+  const { formatToolName } = useToolName()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const formatDateTime = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
     const parsed = new Date(value)
     if (Number.isNaN(parsed.getTime())) return value
-    return parsed.toLocaleString('en-US', {
+    return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
@@ -122,7 +122,7 @@
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
     const parsed = new Date(value)
     if (Number.isNaN(parsed.getTime())) return value
-    return parsed.toLocaleDateString('en-US', {
+    return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric'
     })
@@ -241,11 +241,11 @@
   })
 
   const summaryText = computed(() => {
-    if (props.status === 'loading') return 'Working on this request...'
+    if (props.status === 'loading') return t.value('card_working')
     if (isCancelled.value)
-      return payload.value?.error || payload.value?.message || 'Action cancelled'
+      return payload.value?.error || payload.value?.message || t.value('card_action_cancelled')
     if (hasError.value)
-      return payload.value?.error || payload.value?.message || 'Tool execution failed'
+      return payload.value?.error || payload.value?.message || t.value('card_tool_failed')
 
     if (typeof payload.value?.message === 'string' && payload.value.message.trim()) {
       return payload.value.message
@@ -253,46 +253,52 @@
 
     switch (props.toolName) {
       case 'get_recent_workouts':
-        return `Fetched ${payload.value?.count ?? 0} recent workout${payload.value?.count === 1 ? '' : 's'}.`
+        return t.value('card_fetched_workouts', { count: payload.value?.count ?? 0 })
       case 'search_workouts':
       case 'get_planned_workouts':
       case 'search_planned_workouts':
-        return `Found ${items.value.length} result${items.value.length === 1 ? '' : 's'}.`
+        return t.value('card_found_results', { count: items.value.length })
       case 'get_current_plan':
-        return payload.value?.plan?.summary || 'Current plan loaded.'
+        return payload.value?.plan?.summary || t.value('card_plan_loaded')
       case 'update_training_week':
-        return payload.value?.message || 'Training week updated.'
+        return payload.value?.message || t.value('card_week_updated')
       case 'recommend_workout':
-        return payload.value?.recommendation?.description || 'Recommendation ready.'
+        return payload.value?.recommendation?.description || t.value('card_recommendation_ready')
       case 'list_pending_recommendations':
-        return `Loaded ${payload.value?.count ?? items.value.length} active recommendation${items.value.length === 1 ? '' : 's'}.`
+        return t.value('card_loaded_recommendations', {
+          count: payload.value?.count ?? items.value.length
+        })
       case 'get_nutrition_log':
-        return `Loaded ${payload.value?.count ?? 0} nutrition day${payload.value?.count === 1 ? '' : 's'}.`
+        return t.value('card_loaded_nutrition_days', { count: payload.value?.count ?? 0 })
       case 'get_wellness_metrics':
-        return `Loaded ${payload.value?.count ?? 0} wellness entr${payload.value?.count === 1 ? 'y' : 'ies'}.`
+        return t.value('card_loaded_wellness_entries', { count: payload.value?.count ?? 0 })
       case 'get_wellness_events':
-        return `Loaded ${payload.value?.count ?? 0} wellness event${payload.value?.count === 1 ? '' : 's'}.`
+        return t.value('card_loaded_wellness_events', { count: payload.value?.count ?? 0 })
       case 'get_training_availability':
         return items.value.length > 0
-          ? `Loaded ${items.value.length} availability day${items.value.length === 1 ? '' : 's'}.`
-          : payload.value?.suggestion || 'Training availability loaded.'
+          ? t.value('card_loaded_availability_days', { count: items.value.length })
+          : payload.value?.suggestion || t.value('card_availability_loaded')
       case 'get_user_profile':
-        return 'Profile details loaded.'
+        return t.value('card_profile_loaded')
       case 'get_sport_settings':
-        return `Loaded ${payload.value?.count ?? 0} sport profile${payload.value?.count === 1 ? '' : 's'}.`
+        return t.value('card_loaded_sport_profiles', { count: payload.value?.count ?? 0 })
       case 'perform_calculation':
         return payload.value?.result !== undefined
-          ? `Result: ${payload.value.result}`
-          : 'Calculation completed.'
+          ? t.value('card_result_value', { value: String(payload.value.result) })
+          : t.value('card_calculation_done')
       case 'get_current_time':
         return (
-          payload.value?.context_hint || payload.value?.local_formatted || 'Current time loaded.'
+          payload.value?.context_hint ||
+          payload.value?.local_formatted ||
+          t.value('card_time_loaded')
         )
       default:
-        if (payload.value?.success) return 'Operation completed successfully.'
-        if (payload.value?.count !== undefined) return `${payload.value.count} item(s) returned.`
-        if (items.value.length > 0) return `${items.value.length} item(s) available.`
-        return 'Structured response available.'
+        if (payload.value?.success) return t.value('card_operation_done')
+        if (payload.value?.count !== undefined)
+          return t.value('card_items_returned', { count: payload.value.count })
+        if (items.value.length > 0)
+          return t.value('card_items_available', { count: items.value.length })
+        return t.value('card_structured_response')
     }
   })
 
@@ -303,75 +309,100 @@
     switch (props.toolName) {
       case 'get_nutrition_log':
         values.push(
-          { label: 'Days', value: response.count ?? 0 },
-          { label: 'Calories', value: Math.round(response.totals?.calories || 0) },
-          { label: 'Protein', value: `${Math.round(response.totals?.protein || 0)} g` },
-          { label: 'Carbs', value: `${Math.round(response.totals?.carbs || 0)} g` },
-          { label: 'Water', value: `${Math.round(response.totals?.water_ml || 0)} ml` }
+          { label: t.value('label_days'), value: response.count ?? 0 },
+          { label: t.value('label_calories'), value: Math.round(response.totals?.calories || 0) },
+          {
+            label: t.value('label_protein'),
+            value: `${Math.round(response.totals?.protein || 0)} g`
+          },
+          { label: t.value('label_carbs'), value: `${Math.round(response.totals?.carbs || 0)} g` },
+          {
+            label: t.value('label_water'),
+            value: `${Math.round(response.totals?.water_ml || 0)} ml`
+          }
         )
         break
       case 'log_nutrition_meal':
         values.push(
           {
-            label: 'Items',
+            label: t.value('label_items'),
             value: Array.isArray(response.current_meal_items)
               ? response.current_meal_items.length
               : 0
           },
-          { label: 'Calories', value: Math.round(response.totals?.calories || 0) },
-          { label: 'Protein', value: `${Math.round(response.totals?.protein || 0)} g` },
-          { label: 'Carbs', value: `${Math.round(response.totals?.carbs || 0)} g` }
+          { label: t.value('label_calories'), value: Math.round(response.totals?.calories || 0) },
+          {
+            label: t.value('label_protein'),
+            value: `${Math.round(response.totals?.protein || 0)} g`
+          },
+          { label: t.value('label_carbs'), value: `${Math.round(response.totals?.carbs || 0)} g` }
         )
         break
       case 'get_wellness_metrics':
       case 'get_wellness_events':
-        values.push({ label: 'Entries', value: response.count ?? items.value.length })
+        values.push({
+          label: t.value('label_entries'),
+          value: response.count ?? items.value.length
+        })
         break
       case 'get_recent_workouts':
       case 'get_planned_workouts':
-        values.push({ label: 'Count', value: response.count ?? items.value.length })
+        values.push({ label: t.value('label_count'), value: response.count ?? items.value.length })
         break
       case 'get_current_plan':
         values.push(
-          { label: 'Days', value: response.plan?.days_planned ?? response.plan?.days?.length ?? 0 },
-          { label: 'Workouts', value: response.plan?.workout_count ?? 0 },
+          {
+            label: t.value('label_days'),
+            value: response.plan?.days_planned ?? response.plan?.days?.length ?? 0
+          },
+          { label: t.value('label_workouts'), value: response.plan?.workout_count ?? 0 },
           { label: 'TSS', value: response.plan?.total_tss ?? 0 }
         )
         break
       case 'update_training_week':
         values.push(
-          { label: 'Week', value: response.week?.week_number ?? '--' },
+          { label: t.value('label_week'), value: response.week?.week_number ?? '--' },
           { label: 'TSS', value: response.week?.tss_target ?? '--' },
-          { label: 'Volume', value: response.week?.volume_target_minutes ?? '--' }
+          { label: t.value('label_volume'), value: response.week?.volume_target_minutes ?? '--' }
         )
         break
       case 'recommend_workout':
         values.push(
-          { label: 'Duration', value: `${response.recommendation?.duration_minutes ?? 0} min` },
+          {
+            label: t.value('label_duration'),
+            value: `${response.recommendation?.duration_minutes ?? 0} min`
+          },
           { label: 'TSS', value: response.recommendation?.tss ?? 0 }
         )
         break
       case 'list_pending_recommendations':
-        values.push({ label: 'Active', value: response.count ?? items.value.length })
+        values.push({ label: t.value('label_active'), value: response.count ?? items.value.length })
         break
       case 'get_sport_settings':
-        values.push({ label: 'Profiles', value: response.count ?? 0 })
+        values.push({ label: t.value('label_profiles'), value: response.count ?? 0 })
         break
       case 'get_current_time':
         values.push(
-          { label: 'Local time', value: response.local_time || '--:--' },
-          { label: 'Timezone', value: response.timezone || 'Unknown' },
-          { label: 'Context', value: response.time_of_day || 'n/a' }
+          { label: t.value('label_local_time'), value: response.local_time || '--:--' },
+          {
+            label: t.value('label_timezone'),
+            value: response.timezone || t.value('label_unknown')
+          },
+          { label: t.value('label_context'), value: response.time_of_day || 'n/a' }
         )
         break
       case 'perform_calculation':
         if (response.result !== undefined)
-          values.push({ label: 'Result', value: String(response.result) })
+          values.push({ label: t.value('label_result'), value: String(response.result) })
         break
       default:
-        if (response.count !== undefined) values.push({ label: 'Count', value: response.count })
+        if (response.count !== undefined)
+          values.push({ label: t.value('label_count'), value: response.count })
         if (response.success !== undefined)
-          values.push({ label: 'Success', value: response.success ? 'Yes' : 'No' })
+          values.push({
+            label: t.value('label_success'),
+            value: response.success ? t.value('label_yes') : t.value('label_no')
+          })
     }
 
     return values.filter(
@@ -385,7 +416,7 @@
     if (props.toolName === 'get_recent_workouts') {
       return asArray(response.workouts).map((workout: any) => ({
         id: workout.id,
-        title: workout.title || 'Workout',
+        title: workout.title || t.value('card_title_workout'),
         subtitle: [workout.date, workout.sport].filter(Boolean).join(' • '),
         badges: [
           formatDuration(workout.duration),
@@ -399,7 +430,7 @@
     if (props.toolName === 'search_workouts') {
       return asArray(response).map((workout: any) => ({
         id: workout.id,
-        title: workout.title || 'Workout',
+        title: workout.title || t.value('card_title_workout'),
         subtitle: [workout.date, workout.sport].filter(Boolean).join(' • '),
         badges: [formatDuration(workout.duration), formatBadgeValue('TSS', workout.tss)].filter(
           Boolean
@@ -411,13 +442,13 @@
       return [
         {
           id: response.id,
-          title: response.title || 'Workout details',
+          title: response.title || t.value('card_title_workout_details'),
           subtitle: [response.date, response.type].filter(Boolean).join(' • '),
           badges: [
             formatDuration(response.durationSec),
             formatBadgeValue('TSS', response.tss),
             formatBadgeValue('IF', response.intensityFactor),
-            formatBadgeValue('Score', response.overallScore)
+            formatBadgeValue(t.value('label_score'), response.overallScore)
           ].filter(Boolean) as string[],
           description: response.description || response.summary
         }
@@ -428,13 +459,13 @@
       return [
         {
           id: response.id,
-          title: response.title || 'Workout analysis',
+          title: response.title || t.value('card_title_workout_analysis'),
           subtitle: response.date,
           badges: [
-            formatBadgeValue('Overall', response.overallScore),
-            formatBadgeValue('Technical', response.technicalScore),
-            formatBadgeValue('Effort', response.effortScore),
-            formatBadgeValue('Pacing', response.pacingScore)
+            formatBadgeValue(t.value('label_overall'), response.overallScore),
+            formatBadgeValue(t.value('label_technical'), response.technicalScore),
+            formatBadgeValue(t.value('label_effort'), response.effortScore),
+            formatBadgeValue(t.value('label_pacing'), response.pacingScore)
           ].filter(Boolean) as string[],
           description:
             response.overallQualityExplanation ||
@@ -447,19 +478,23 @@
     if (props.toolName === 'get_workout_streams') {
       return [
         {
-          title: 'Workout streams',
+          title: t.value('card_title_workout_streams'),
           badges: [
-            response.avgPacePerKm ? `Avg pace ${response.avgPacePerKm}` : undefined,
-            response.paceVariability ? `Pace var ${response.paceVariability}` : undefined,
+            response.avgPacePerKm
+              ? t.value('card_badge_avg_pace', { value: response.avgPacePerKm })
+              : undefined,
+            response.paceVariability
+              ? t.value('card_badge_pace_var', { value: response.paceVariability })
+              : undefined,
             Array.isArray(response.hrZoneTimes)
-              ? `${response.hrZoneTimes.length} HR zones`
+              ? t.value('card_badge_hr_zones', { count: response.hrZoneTimes.length })
               : undefined,
             Array.isArray(response.powerZoneTimes)
-              ? `${response.powerZoneTimes.length} power zones`
+              ? t.value('card_badge_power_zones', { count: response.powerZoneTimes.length })
               : undefined
           ].filter(Boolean) as string[],
           description: response.pacingStrategy
-            ? `Pacing: ${JSON.stringify(response.pacingStrategy)}`
+            ? t.value('card_pacing_detail', { value: JSON.stringify(response.pacingStrategy) })
             : undefined
         }
       ]
@@ -468,7 +503,7 @@
     if (props.toolName === 'get_planned_workouts') {
       return asArray(response.workouts).map((workout: any) => ({
         id: workout.id,
-        title: workout.title || 'Planned workout',
+        title: workout.title || t.value('card_title_planned_workout'),
         subtitle: [workout.date, workout.time, workout.type].filter(Boolean).join(' • '),
         badges: [workout.duration, formatBadgeValue('TSS', workout.tss)].filter(
           Boolean
@@ -480,7 +515,7 @@
     if (props.toolName === 'search_planned_workouts') {
       return asArray(response).map((workout: any) => ({
         id: workout.id,
-        title: workout.title || 'Planned workout',
+        title: workout.title || t.value('card_title_planned_workout'),
         subtitle: [workout.date, workout.time, workout.type].filter(Boolean).join(' • '),
         badges: [workout.duration].filter(Boolean) as string[],
         description: workout.description
@@ -498,12 +533,12 @@
 
         return {
           id: `${day.date || day.day || index}`,
-          title: day.day || day.date || `Day ${index + 1}`,
+          title: day.day || day.date || t.value('card_day_number', { number: index + 1 }),
           subtitle: day.date,
           badges: [
             workouts.length > 0
-              ? `${workouts.length} workout${workouts.length === 1 ? '' : 's'}`
-              : 'Rest / open',
+              ? t.value('card_badge_workouts', { count: workouts.length })
+              : t.value('card_badge_rest_open'),
             formatBadgeValue('TSS', day.tss || day.totalTss)
           ].filter(Boolean) as string[],
           description: firstTitles || day.notes || day.summary
@@ -515,14 +550,16 @@
       return [
         {
           id: response.week.id,
-          title: response.week.plan_name || `Week ${response.week.week_number || ''}`.trim(),
+          title:
+            response.week.plan_name ||
+            t.value('card_week_number', { number: response.week.week_number || '' }).trim(),
           subtitle: [response.week.start_date, response.week.end_date].filter(Boolean).join(' • '),
           badges: [
             formatBadgeValue('TSS', response.week.tss_target),
             response.week.volume_target_minutes
               ? `${response.week.volume_target_minutes} min`
               : undefined,
-            response.week.is_recovery ? 'Recovery' : undefined
+            response.week.is_recovery ? t.value('card_badge_recovery_week') : undefined
           ].filter(Boolean) as string[],
           description: response.week.focus_label || response.week.focus_key || undefined
         }
@@ -533,7 +570,7 @@
       return response.recommendation
         ? [
             {
-              title: response.recommendation.title || 'Workout recommendation',
+              title: response.recommendation.title || t.value('card_title_workout_recommendation'),
               badges: [
                 response.recommendation.duration_minutes
                   ? `${response.recommendation.duration_minutes} min`
@@ -551,12 +588,13 @@
         ? [
             {
               id: response.id,
-              title: response.title || response.name || 'Recommendation details',
+              title:
+                response.title || response.name || t.value('card_title_recommendation_details'),
               subtitle: [response.status, response.priority].filter(Boolean).join(' • '),
               badges: [
                 response.metric || undefined,
                 response.kind || undefined,
-                formatBadgeValue('Score', response.score)
+                formatBadgeValue(t.value('label_score'), response.score)
               ].filter(Boolean) as string[],
               description: response.description || response.summary || response.rationale
             }
@@ -567,12 +605,12 @@
     if (props.toolName === 'list_pending_recommendations') {
       return asArray(response.recommendations).map((recommendation: any) => ({
         id: recommendation.id,
-        title: recommendation.title || recommendation.name || 'Recommendation',
+        title: recommendation.title || recommendation.name || t.value('card_title_recommendation'),
         subtitle: [recommendation.status, recommendation.priority].filter(Boolean).join(' • '),
         badges: [
           recommendation.metric || undefined,
           recommendation.kind || undefined,
-          formatBadgeValue('Score', recommendation.score)
+          formatBadgeValue(t.value('label_score'), recommendation.score)
         ].filter(Boolean) as string[],
         description:
           recommendation.description || recommendation.summary || recommendation.rationale
@@ -587,12 +625,12 @@
 
         return {
           id: entry.id,
-          title: entry.date || 'Nutrition day',
+          title: entry.date || t.value('card_title_nutrition_day'),
           badges: [
             formatBadgeValue('kcal', entry.macros?.calories),
             formatBadgeValue('P', entry.macros?.protein ? `${entry.macros.protein}g` : undefined),
             formatBadgeValue('C', entry.macros?.carbs ? `${entry.macros.carbs}g` : undefined),
-            mealCount > 0 ? `${mealCount} items` : undefined
+            mealCount > 0 ? t.value('card_badge_items', { count: mealCount }) : undefined
           ].filter(Boolean) as string[],
           description: entry.ai_analysis
         }
@@ -602,13 +640,13 @@
     if (props.toolName === 'log_nutrition_meal') {
       return asArray(response.current_meal_items).map((item: any) => ({
         id: item.id,
-        title: item.name || 'Meal item',
+        title: item.name || t.value('card_title_meal_item'),
         subtitle: formatDateTime(item.logged_at),
         badges: [
           formatBadgeValue('kcal', item.calories),
           formatBadgeValue('P', item.protein ? `${item.protein}g` : undefined),
           formatBadgeValue('C', item.carbs ? `${item.carbs}g` : undefined),
-          formatBadgeValue('Water', item.water_ml ? `${item.water_ml}ml` : undefined)
+          formatBadgeValue(t.value('label_water'), item.water_ml ? `${item.water_ml}ml` : undefined)
         ].filter(Boolean) as string[],
         description: item.quantity || item.absorptionType
       }))
@@ -618,10 +656,10 @@
       return response
         ? [
             {
-              title: 'Hydration updated',
+              title: t.value('card_title_hydration_updated'),
               badges: [
                 formatBadgeValue(
-                  'Water',
+                  t.value('label_water'),
                   `${response.total_water_ml || response.water_ml || response.volume_ml || 0} ml`
                 )
               ].filter(Boolean) as string[],
@@ -633,17 +671,20 @@
 
     if (props.toolName === 'get_wellness_metrics') {
       return asArray(response.metrics).map((metric: any) => ({
-        title: metric.date || 'Wellness entry',
+        title: metric.date || t.value('card_title_wellness_entry'),
         badges: [
-          formatBadgeValue('Recovery', metric.recovery?.recovery_score),
+          formatBadgeValue(t.value('label_recovery'), metric.recovery?.recovery_score),
           formatBadgeValue('HRV', metric.recovery?.hrv),
-          formatBadgeValue('Sleep', metric.sleep?.hours ? `${metric.sleep.hours}h` : undefined),
-          formatBadgeValue('Readiness', metric.recovery?.readiness)
+          formatBadgeValue(
+            t.value('label_sleep'),
+            metric.sleep?.hours ? `${metric.sleep.hours}h` : undefined
+          ),
+          formatBadgeValue(t.value('label_readiness'), metric.recovery?.readiness)
         ].filter(Boolean) as string[],
         description: [
-          formatBadgeValue('Fatigue', metric.subjective?.fatigue),
-          formatBadgeValue('Stress', metric.subjective?.stress),
-          formatBadgeValue('Mood', metric.subjective?.mood)
+          formatBadgeValue(t.value('label_fatigue'), metric.subjective?.fatigue),
+          formatBadgeValue(t.value('label_stress'), metric.subjective?.stress),
+          formatBadgeValue(t.value('label_mood'), metric.subjective?.mood)
         ]
           .filter(Boolean)
           .join(' • ')
@@ -655,9 +696,9 @@
         ? [
             {
               id: response.event.id,
-              title: response.event.category || 'Wellness event',
+              title: response.event.category || t.value('card_title_wellness_event'),
               subtitle: formatDateTime(response.event.timestamp),
-              badges: [formatBadgeValue('Severity', response.event.severity)].filter(
+              badges: [formatBadgeValue(t.value('label_severity'), response.event.severity)].filter(
                 Boolean
               ) as string[],
               description:
@@ -670,9 +711,11 @@
     if (props.toolName === 'get_wellness_events') {
       return asArray(response.events).map((event: any) => ({
         id: event.id,
-        title: event.category || 'Wellness event',
+        title: event.category || t.value('card_title_wellness_event'),
         subtitle: [event.event_type, formatDateTime(event.timestamp)].filter(Boolean).join(' • '),
-        badges: [formatBadgeValue('Severity', event.severity)].filter(Boolean) as string[],
+        badges: [formatBadgeValue(t.value('label_severity'), event.severity)].filter(
+          Boolean
+        ) as string[],
         description: event.description
       }))
     }
@@ -680,12 +723,14 @@
     if (props.toolName === 'get_training_availability') {
       return asArray(response.availability).map((day: any) => ({
         id: String(day.day_of_week ?? day.day),
-        title: day.day || 'Day',
+        title: day.day || t.value('card_title_day'),
         badges: [
-          day.morning ? 'Morning' : undefined,
-          day.afternoon ? 'Afternoon' : undefined,
-          day.evening ? 'Evening' : undefined,
-          Array.isArray(day.slots) ? `${day.slots.length} slots` : undefined
+          day.morning ? t.value('card_badge_morning') : undefined,
+          day.afternoon ? t.value('card_badge_afternoon') : undefined,
+          day.evening ? t.value('card_badge_evening') : undefined,
+          Array.isArray(day.slots)
+            ? t.value('card_badge_slots', { count: day.slots.length })
+            : undefined
         ].filter(Boolean) as string[],
         description: day.notes
       }))
@@ -695,13 +740,13 @@
       return response.availability
         ? [
             {
-              title: response.availability.day || 'Availability updated',
+              title: response.availability.day || t.value('card_title_availability_updated'),
               badges: [
-                response.availability.morning ? 'Morning' : undefined,
-                response.availability.afternoon ? 'Afternoon' : undefined,
-                response.availability.evening ? 'Evening' : undefined,
+                response.availability.morning ? t.value('card_badge_morning') : undefined,
+                response.availability.afternoon ? t.value('card_badge_afternoon') : undefined,
+                response.availability.evening ? t.value('card_badge_evening') : undefined,
                 Array.isArray(response.availability.slots)
-                  ? `${response.availability.slots.length} slots`
+                  ? t.value('card_badge_slots', { count: response.availability.slots.length })
                   : undefined
               ].filter(Boolean) as string[]
             }
@@ -712,13 +757,13 @@
     if (props.toolName === 'get_user_profile') {
       return [
         {
-          title: response.name || 'Athlete profile',
+          title: response.name || t.value('card_title_athlete_profile'),
           subtitle: [response.city, response.state, response.country].filter(Boolean).join(', '),
           badges: [
             formatBadgeValue('FTP', response.ftp),
-            formatBadgeValue('Max HR', response.maxHr),
+            formatBadgeValue(t.value('label_max_hr'), response.maxHr),
             formatBadgeValue(
-              'Weight',
+              t.value('label_weight'),
               response.weight
                 ? `${response.weight} ${response.weightUnits || ''}`.trim()
                 : undefined
@@ -734,12 +779,12 @@
     if (props.toolName === 'get_sport_settings') {
       return asArray(response.profiles).map((profile: any) => ({
         id: profile.id,
-        title: profile.name || 'Sport profile',
+        title: profile.name || t.value('card_title_sport_profile'),
         subtitle: Array.isArray(profile.sports) ? profile.sports.join(', ') : undefined,
         badges: [
-          profile.is_default ? 'Default' : undefined,
+          profile.is_default ? t.value('card_badge_default') : undefined,
           formatBadgeValue('FTP', profile.ftp),
-          formatBadgeValue('Max HR', profile.max_hr),
+          formatBadgeValue(t.value('label_max_hr'), profile.max_hr),
           formatBadgeValue('LTHR', profile.lthr)
         ].filter(Boolean) as string[],
         description: profile.source
@@ -751,10 +796,10 @@
         ? [
             {
               id: response.profile.id,
-              title: response.profile.name || 'Sport profile updated',
+              title: response.profile.name || t.value('card_title_sport_profile_updated'),
               badges: [
                 formatBadgeValue('FTP', response.profile.ftp),
-                formatBadgeValue('Max HR', response.profile.max_hr)
+                formatBadgeValue(t.value('label_max_hr'), response.profile.max_hr)
               ].filter(Boolean) as string[]
             }
           ]
@@ -765,15 +810,15 @@
       return [
         {
           id: payload.value.active_workout.id,
-          title: payload.value.active_workout.title || 'Active workout',
+          title: payload.value.active_workout.title || t.value('card_title_active_workout'),
           subtitle: payload.value.active_workout.type,
           badges: [
             payload.value.active_workout.startTime || undefined,
             payload.value.active_workout.endTime
-              ? `Ends ${payload.value.active_workout.endTime}`
+              ? t.value('card_badge_ends', { time: payload.value.active_workout.endTime })
               : undefined,
             formatBadgeValue(
-              'Left',
+              t.value('label_left'),
               payload.value.active_workout.remainingMinutes
                 ? `${payload.value.active_workout.remainingMinutes} min`
                 : undefined
@@ -786,7 +831,9 @@
     if (props.toolName === 'perform_calculation' && payload.value?.result !== undefined) {
       return [
         {
-          title: String(payload.value.expression || props.args?.expression || 'Expression'),
+          title: String(
+            payload.value.expression || props.args?.expression || t.value('card_title_expression')
+          ),
           badges: [`= ${payload.value.result}`]
         }
       ]
@@ -798,10 +845,14 @@
           title:
             payload.value?.resolved_date ||
             payload.value?.error ||
-            String(props.args?.reference || props.args?.base_date || 'Temporal resolution'),
+            String(
+              props.args?.reference || props.args?.base_date || t.value('card_title_temporal')
+            ),
           subtitle: props.args?.reference || undefined,
           badges: [
-            payload.value?.base_date ? `Base ${payload.value.base_date}` : undefined,
+            payload.value?.base_date
+              ? t.value('card_badge_base', { date: payload.value.base_date })
+              : undefined,
             payload.value?.assumed_time_of_day || undefined
           ].filter(Boolean) as string[],
           description: payload.value?.explanation
@@ -835,14 +886,19 @@
     if (props.toolName === 'get_user_profile') {
       return [
         response.height
-          ? { label: 'Height', value: `${response.height} ${response.heightUnits || ''}`.trim() }
+          ? {
+              label: t.value('label_height'),
+              value: `${response.height} ${response.heightUnits || ''}`.trim()
+            }
           : undefined,
         response.restingHr
-          ? { label: 'Resting HR', value: `${response.restingHr} bpm` }
+          ? { label: t.value('label_resting_hr'), value: `${response.restingHr} bpm` }
           : undefined,
-        response.distanceUnits ? { label: 'Distance', value: response.distanceUnits } : undefined,
+        response.distanceUnits
+          ? { label: t.value('label_distance'), value: response.distanceUnits }
+          : undefined,
         response.temperatureUnits
-          ? { label: 'Temperature', value: response.temperatureUnits }
+          ? { label: t.value('label_temperature'), value: response.temperatureUnits }
           : undefined
       ].filter(Boolean) as DetailRow[]
     }
@@ -850,39 +906,51 @@
     if (props.toolName === 'get_current_plan') {
       return [
         response.plan?.week_start
-          ? { label: 'Week start', value: response.plan.week_start }
+          ? { label: t.value('label_week_start'), value: response.plan.week_start }
           : undefined,
-        response.plan?.week_end ? { label: 'Week end', value: response.plan.week_end } : undefined,
-        response.plan?.status ? { label: 'Status', value: response.plan.status } : undefined,
+        response.plan?.week_end
+          ? { label: t.value('label_week_end'), value: response.plan.week_end }
+          : undefined,
+        response.plan?.status
+          ? { label: t.value('label_status'), value: response.plan.status }
+          : undefined,
         response.plan?.model_version
-          ? { label: 'Model', value: response.plan.model_version }
+          ? { label: t.value('label_model'), value: response.plan.model_version }
           : undefined
       ].filter(Boolean) as DetailRow[]
     }
 
     if (props.toolName === 'get_current_time') {
       return [
-        response.local_formatted ? { label: 'Local', value: response.local_formatted } : undefined,
-        response.local_date ? { label: 'Date', value: response.local_date } : undefined,
-        response.time_of_day ? { label: 'Time of day', value: response.time_of_day } : undefined
+        response.local_formatted
+          ? { label: t.value('label_local'), value: response.local_formatted }
+          : undefined,
+        response.local_date
+          ? { label: t.value('label_date'), value: response.local_date }
+          : undefined,
+        response.time_of_day
+          ? { label: t.value('label_time_of_day'), value: response.time_of_day }
+          : undefined
       ].filter(Boolean) as DetailRow[]
     }
 
     if (props.toolName === 'resolve_temporal_reference') {
       return [
-        response.base_date ? { label: 'Base date', value: response.base_date } : undefined,
+        response.base_date
+          ? { label: t.value('label_base_date'), value: response.base_date }
+          : undefined,
         response.resolved_date
-          ? { label: 'Resolved date', value: response.resolved_date }
+          ? { label: t.value('label_resolved_date'), value: response.resolved_date }
           : undefined,
         response.assumed_time_of_day
-          ? { label: 'Time hint', value: response.assumed_time_of_day }
+          ? { label: t.value('label_time_hint'), value: response.assumed_time_of_day }
           : undefined
       ].filter(Boolean) as DetailRow[]
     }
 
     if (props.toolName === 'update_user_profile' && Array.isArray(response.updated_fields)) {
       return response.updated_fields.map((field: string) => ({
-        label: 'Updated',
+        label: t.value('label_updated'),
         value: field
       }))
     }
@@ -917,13 +985,13 @@
         ? 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'
         : isCancelled
           ? 'border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20'
-          : 'border-gray-200 bg-white/70 dark:border-gray-800 dark:bg-gray-950/40'
+          : 'border-default bg-default/70'
     "
   >
     <button
       type="button"
-      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-gray-50/70 dark:hover:bg-gray-900/30"
-      :class="{ 'border-b border-gray-200 dark:border-gray-800': isExpanded }"
+      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted/70"
+      :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {
           isExpanded = !isExpanded
@@ -943,7 +1011,7 @@
           :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : accentClass"
         />
         <div class="min-w-0">
-          <p class="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <p class="truncate text-sm font-semibold text-highlighted">
             {{ formatToolName(toolName) }}
           </p>
           <p
@@ -953,7 +1021,7 @@
                 ? 'text-red-700 dark:text-red-300'
                 : isCancelled
                   ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-gray-600 dark:text-gray-300'
+                  : 'text-toned'
             "
           >
             {{ summaryText }}
@@ -977,11 +1045,11 @@
           size="sm"
           class="shrink-0"
         >
-          {{ isCancelled ? 'cancelled' : status }}
+          {{ t(`tool_status_${isCancelled ? 'cancelled' : status}`) }}
         </UBadge>
         <UIcon
           :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-          class="mt-0.5 size-4 shrink-0 text-gray-400"
+          class="mt-0.5 size-4 shrink-0 text-dimmed"
         />
       </div>
     </button>
@@ -995,12 +1063,12 @@
         <div
           v-for="stat in stats"
           :key="stat.label"
-          class="rounded-md border border-gray-200 bg-white/80 px-3 py-2 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-md border border-default bg-default/80 px-3 py-2"
         >
-          <p class="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          <p class="text-xs text-muted">
             {{ stat.label }}
           </p>
-          <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <p class="mt-1 text-sm font-semibold text-highlighted">
             {{ stat.value }}
           </p>
         </div>
@@ -1010,14 +1078,14 @@
         <div
           v-for="item in items.slice(0, 5)"
           :key="item.id || item.title"
-          class="rounded-md border border-gray-200 bg-white/80 px-3 py-3 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-md border border-default bg-default/80 px-3 py-3"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+              <p class="truncate text-sm font-medium text-highlighted">
                 {{ item.title }}
               </p>
-              <p v-if="item.subtitle" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              <p v-if="item.subtitle" class="mt-0.5 text-xs text-muted">
                 {{ item.subtitle }}
               </p>
             </div>
@@ -1037,48 +1105,48 @@
 
           <p
             v-if="item.description"
-            class="mt-2 text-xs whitespace-pre-wrap break-words text-gray-600 dark:text-gray-300"
+            class="mt-2 text-xs whitespace-pre-wrap break-words text-toned"
           >
             {{ item.description }}
           </p>
         </div>
 
-        <p v-if="items.length > 5" class="text-xs text-gray-500 dark:text-gray-400">
-          Showing 5 of {{ items.length }} items.
+        <p v-if="items.length > 5" class="text-xs text-muted">
+          {{ t('card_showing_items', { count: items.length }) }}
         </p>
       </div>
 
       <div
         v-if="detailRows.length > 0"
-        class="rounded-md border border-gray-200 bg-white/80 px-3 py-3 dark:border-gray-800 dark:bg-gray-900/60"
+        class="rounded-md border border-default bg-default/80 px-3 py-3"
       >
         <div
           v-for="row in detailRows"
           :key="`${row.label}-${row.value}`"
           class="flex items-center justify-between gap-3 py-1 text-sm"
         >
-          <span class="text-gray-500 dark:text-gray-400">{{ row.label }}</span>
-          <span class="text-right text-gray-900 dark:text-gray-100">{{ row.value }}</span>
+          <span class="text-muted">{{ row.label }}</span>
+          <span class="text-right text-highlighted">{{ row.value }}</span>
         </div>
       </div>
 
       <div class="flex items-center justify-end">
         <button
           type="button"
-          class="text-xs font-medium text-gray-500 transition hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          class="text-xs font-medium text-muted transition hover:text-default"
           @click="
             () => {
               showRaw = !showRaw
             }
           "
         >
-          {{ showRaw ? 'Hide raw response' : 'Show raw response' }}
+          {{ showRaw ? t('card_raw_hide') : t('card_raw_show') }}
         </button>
       </div>
 
       <pre
         v-if="showRaw"
-        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-gray-200 bg-gray-950 px-3 py-3 text-xs text-gray-100 dark:border-gray-800"
+        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-gray-950 px-3 py-3 text-xs text-gray-100"
       ><code>{{ rawJson }}</code></pre>
     </div>
   </div>

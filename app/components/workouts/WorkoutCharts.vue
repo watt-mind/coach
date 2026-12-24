@@ -1,12 +1,10 @@
 <template>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <!-- Activity Type Distribution -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
-          Activity Distribution
+        <h3 class="text-base font-semibold text-highlighted px-1">
+          {{ t('charts_activity_distribution') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px]">
@@ -20,12 +18,10 @@
     </UCard>
 
     <!-- Workout Scores Trend -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
-          Workout Scores (30d)
+        <h3 class="text-base font-semibold text-highlighted px-1">
+          {{ t('charts_scores_30d') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -39,12 +35,10 @@
     </UCard>
 
     <!-- Training Load Trend -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
-          Training Load (30d)
+        <h3 class="text-base font-semibold text-highlighted px-1">
+          {{ t('charts_load_30d') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -58,12 +52,10 @@
     </UCard>
 
     <!-- Weekly Training Volume -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
-          Weekly Volume (8w)
+        <h3 class="text-base font-semibold text-highlighted px-1">
+          {{ t('charts_volume_8w') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -79,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Doughnut, Line, Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -92,6 +85,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('workout')
 
   // Register Chart.js components
   ChartJS.register(

@@ -1,53 +1,54 @@
 {
   "badge": {
-    "best_value": "Legjobb ár-érték",
-    "current_plan": "Jelenlegi terv",
+    "best_value": "Legjobb ár-érték arány",
+    "current_plan": "Jelenlegi csomag",
     "most_popular": "Legnépszerűbb",
     "smart_start": "Okos kezdet"
   },
   "billing": {
     "annual": "Éves",
-    "billed_annually": "{price}/hó éves számlázással",
+    "billed_annually": "{price}/hó, éves számlázással",
     "billed_monthly": "Havi számlázás",
     "monthly": "Havi",
     "per_month": "/ hó",
     "per_year": "/ év",
-    "save_pct": "Spórolj {pct}%"
+    "save_pct": "Spórolj {pct}%",
+    "price_per_mo": "{price}/hó"
   },
   "btn": {
-    "choose_supporter": "Támogató választása",
-    "current_plan": "Jelenlegi terv",
-    "downgrade_free": "Visszaváltás Ingyenesre",
+    "choose_supporter": "Supporter választása",
+    "current_plan": "Jelenlegi csomag",
+    "downgrade_free": "Visszaváltás az ingyenesre",
     "get_pro": "Pro csomag",
-    "get_supporter": "Támogató csomag",
+    "get_supporter": "Supporter csomag",
     "sign_up": "Regisztráció",
     "start_free": "Kezdés ingyen",
-    "stay_free": "Maradok az ingyenes csomagnál",
-    "switch_pro": "Váltás Pro-ra",
-    "switch_supporter": "Váltás Támogatóra",
-    "unavailable": "Átmenetileg nem elérhető",
+    "stay_free": "Maradok az ingyenesnél",
+    "switch_pro": "Váltás Pro csomagra",
+    "switch_supporter": "Váltás Supporter csomagra",
+    "unavailable": "Átmenetileg nem érhető el",
     "upgrade_pro": "Váltás Pro csomagra"
   },
-  "cancel_anytime": "Bármikor lemondható. Azonnali visszaváltás Ingyenesre.",
-  "description": "Kezdd ingyen, 14 napos teljes hozzáféréssel, és csak akkor válts magasabb csomagra, amikor valóban szükséged van rá.",
-  "guarantee": "Minden terv tartalmaz 14 napos pénzvisszafizetési garanciát. Az ingyenes tervhez nincs szükség hitelkártyára.",
+  "cancel_anytime": "Bármikor lemondható. Azonnali visszaváltás az ingyenes csomagra.",
+  "description": "Kezdd ingyen, 14 napos teljes hozzáféréssel, és csak akkor válts magasabb csomagra, ha többre van szükséged.",
+  "guarantee": "A fizetős csomagokra 14 napos pénz-visszafizetési garancia jár. Az ingyenes kezdéshez nem kell bankkártya.",
   "headline": "Csomagok minden sportolónak",
   "label": "ÁRAZÁS",
   "modal": {
-    "cancel": "Cancel",
-    "confirm_change": "Változtatás megerősítése",
-    "description": "Az előfizetési terved változásainak áttekintése",
-    "keep_plan": "Megtartom a jelenlegi tervemet",
+    "cancel": "Mégse",
+    "confirm_change": "Módosítás megerősítése",
+    "description": "Tekintsd át az előfizetésed változásait",
+    "keep_plan": "Megtartom a jelenlegi csomagomat",
     "stripe_note": "A Stripe automatikusan kiszámítja a fel nem használt időre járó jóváírást, és levonja a következő számláid összegéből.",
     "switch_to": "Váltás erre: {name}?",
     "title": "Visszaváltás megerősítése",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "Alacsonyabb csomagra váltasz. A módosítás feldolgozása után egyes funkciók – például a részletes AI-elemzés – korlátozottá válnak.",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "upgrade_confirm": "Megerősítés és fizetés",
+    "upgrade_title": "Csomagváltás megerősítése",
+    "upgrade_warning": "Most a jelenlegi számlázási időszak hátralévő részére eső arányos különbözetet fizeted ki, ezután minden megújításkor ennyit: {price}.",
+    "warning": "Alacsonyabb csomagra váltasz. A módosítás feldolgozása után egyes funkciók (például a részletes AI-elemzés) csak korlátozottan lesznek elérhetők.",
+    "interval_confirm": "Módosítás megerősítése",
+    "interval_title": "Számlázás módosításának megerősítése",
+    "interval_warning": "Új számlázási időszak: {interval}, ára: {price}. Az arányos különbözetet a következő számládon számoljuk el, most nem terhelünk meg semmilyen összeggel."
   },
   "plan": {
     "free": {
@@ -55,36 +56,43 @@
       "feature_1": "Korlátlan adatelőzmény",
       "feature_2": "Kézi szinkronizálás",
       "feature_3": "Igény szerinti elemzés",
-      "feature_4": "Gyors AI elemzés",
+      "feature_4": "Gyors AI-elemzés",
       "name": "Ingyenes"
     },
     "pro": {
-      "description": "Teljes körű digitális iker és személyre szabott edzői útmutatás.",
+      "description": "A digitális ikertestvéred és edződ, teljes körű szolgáltatással.",
       "feature_1": "Adaptív versenystratégia és periodizált tervezés",
       "feature_2": "Átgondolt AI-edzői javaslatok forgatókönyv-elemzéssel",
-      "feature_3": "Proaktív figyelmeztetések a regenerációról és a túlterhelés veszélyéről",
+      "feature_3": "Proaktív figyelmeztetések a készenlétről és a túlterhelés veszélyéről",
       "feature_4": "Fejlett trendelemzés hosszú távú előrejelzésekkel",
       "feature_5": "Elsőbbségi feldolgozás és gyorsabb válaszidő",
       "name": "Pro"
     },
     "supporter": {
-      "description": "Automatikus elemzések az önállóan edző sportolóknak.",
-      "feature_1": "Automatikus szinkronizálás edzésekhez és egészségügyi mutatókhoz",
-      "feature_2": "Folyamatos AI elemzés új aktivitások után",
-      "feature_3": "Prioritásos feldolgozás csúcsidőben",
+      "description": "Automatikus elemzések az edző nélkül készülő sportolóknak.",
+      "feature_1": "Az edzések és egészségügyi mutatók automatikus szinkronizálása",
+      "feature_2": "Automatikus AI-elemzés minden új tevékenység után",
+      "feature_3": "Elsőbbségi feldolgozás csúcsidőben",
       "feature_4": "Megbízható trendkövetés és heti összefoglalók",
-      "name": "Támogató"
+      "name": "Supporter"
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+    "billing_details": "Számlázási adatok",
+    "close": "Bezárás",
+    "compare_plans": "Összes csomag összehasonlítása",
+    "default_title": "Váltás magasabb csomagra",
+    "eyebrow": "Megoldás a csúcsteljesítményhez",
+    "maintenance_body": "Az előfizetési rendszerünkön jelenleg karbantartást végzünk. Nézz vissza később!",
+    "maintenance_title": "Az előfizetés átmenetileg nem érhető el",
+    "maybe_later": "Talán később",
+    "reassurance": "Azonnali hozzáférés. Bármikor lemondhatod, vagy alacsonyabb csomagra válthatsz."
+  },
+  "plan_card_popular": "NÉPSZERŰ",
+  "plan_card_current": "JELENLEGI",
+  "plan_card_unavailable": "Nem elérhető",
+  "plan_card_current_plan": "Jelenlegi csomag",
+  "plan_card_upgrade": "Váltás magasabb csomagra",
+  "page_meta_title": "Árak",
+  "page_meta_description": "Válaszd ki az állóképességi edzésedhez illő csomagot, az ingyenes követéstől a profi AI-edzésig."
 }

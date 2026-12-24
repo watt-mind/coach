@@ -2,8 +2,8 @@
   <div class="space-y-6">
     <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
       <template #header>
-        <h2 class="text-xl font-bold uppercase tracking-tight">{{ t('ai_coach_header') }}</h2>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
+        <p class="text-sm text-muted">
           {{ t('ai_coach_description') }}
         </p>
       </template>
@@ -18,10 +18,10 @@
         <UIcon name="i-heroicons-sparkles" class="w-10 h-10 text-primary shrink-0 mt-1" />
         <div class="flex-1 flex justify-between items-start">
           <div>
-            <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('upgrade_banner_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 font-medium">
+            <p class="mt-1 text-sm text-muted font-medium">
               {{ t('upgrade_banner_desc') }}
             </p>
             <div class="mt-3">
@@ -36,6 +36,7 @@
             </div>
           </div>
           <UButton
+            :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
             icon="i-heroicons-x-mark"
             color="neutral"
             variant="ghost"
@@ -49,6 +50,25 @@
         </div>
       </div>
     </UCard>
+
+    <UAlert
+      v-if="aiConsent?.granted === false && !coachingStore.isCoachingMode"
+      color="warning"
+      variant="subtle"
+      icon="i-heroicons-shield-exclamation"
+      :title="t('ai_consent_withdrawn_title')"
+      :description="t('ai_consent_withdrawn_desc')"
+      :actions="[
+        {
+          label: t('ai_consent_allow_again'),
+          color: 'warning',
+          loading: allowingAi,
+          onClick: () => {
+            void allowAi()
+          }
+        }
+      ]"
+    />
 
     <!-- Three-column layout for settings, analytics, and charts -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -99,17 +119,20 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'AI Coach Settings',
-    meta: [
-      {
-        name: 'description',
-        content: 'Configure your AI coach preferences, personality, and data access.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('ai_coach_header'),
+      meta: [
+        {
+          name: 'description',
+          content: t.value('ai_coach_description')
+        }
+      ]
+    }))
+  )
 
   const userStore = useUserStore()
+  const coachingStore = useCoachingStore()
   const showUpgradeBanner = useLocalStorage('ai-settings-upgrade-banner', true)
   const hasSuccessBypass = computed(() => route.query.success === 'true')
 
@@ -118,6 +141,30 @@
     lazy: true,
     server: false
   })
+
+  // The mobile app asks for this permission and lets the athlete withdraw it.
+  const { data: aiConsent } = await useFetch('/api/user/ai-consent', { lazy: true, server: false })
+  const allowingAi = ref(false)
+
+  async function allowAi() {
+    if (!aiConsent.value?.version) return
+    allowingAi.value = true
+    try {
+      aiConsent.value = await $fetch('/api/user/ai-consent', {
+        method: 'PUT',
+        body: { granted: true, version: aiConsent.value.version }
+      })
+      toast.add({ title: t.value('ai_consent_allowed_toast'), color: 'success' })
+    } catch (error: any) {
+      toast.add({
+        title: t.value('toast_save_failed_title'),
+        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
+        color: 'error'
+      })
+    } finally {
+      allowingAi.value = false
+    }
+  }
 
   async function saveAiSettings(settings: any) {
     try {
@@ -137,7 +184,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_save_failed_title'),
-        description: error.data?.message || 'Failed to save AI settings',
+        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
         color: 'error'
       })
     }

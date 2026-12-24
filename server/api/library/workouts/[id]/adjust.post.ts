@@ -55,7 +55,8 @@ export default defineEventHandler(async (event) => {
     'adjust-structured-workout',
     {
       workoutTemplateId: template.id,
-      adjustments
+      adjustments,
+      requestedAt: new Date().toISOString()
     },
     {
       concurrencyKey: template.userId,

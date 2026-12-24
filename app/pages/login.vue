@@ -43,6 +43,16 @@
               {{ t('login.form_subtitle') }}
             </p>
 
+            <UAlert
+              v-if="accountNotLinked"
+              role="alert"
+              class="mt-6"
+              color="error"
+              variant="subtle"
+              icon="i-heroicons-exclamation-circle"
+              :description="t('login.error_account_not_linked')"
+            />
+
             <div class="mt-8 space-y-3">
               <UButton
                 v-if="appleSignInEnabled"
@@ -99,6 +109,7 @@
               </UButton>
 
               <UButton
+                v-if="intervalsOauthEnabled"
                 block
                 size="xl"
                 color="neutral"
@@ -139,8 +150,7 @@
               {{ t('login.and') }}
               <NuxtLink to="/privacy" class="underline underline-offset-2 hover:text-white">{{
                 t('login.privacy')
-              }}</NuxtLink
-              >.
+              }}</NuxtLink>.
             </p>
           </div>
 
@@ -174,13 +184,16 @@
   const { trackLogin } = useAnalytics()
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
+  const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   definePageMeta({
     layout: 'home',
+    colorMode: 'dark',
     middleware: ['guest'],
     auth: false
   })
 
+  const accountNotLinked = computed(() => route.query.error === 'OAuthAccountNotLinked')
   const callbackUrl = (route.query.callbackUrl as string) || '/dashboard'
 
   useSeoMeta({

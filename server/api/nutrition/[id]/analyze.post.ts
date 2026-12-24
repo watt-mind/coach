@@ -3,6 +3,7 @@ import { nutritionRepository } from '../../../utils/repositories/nutritionReposi
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
+import { isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -105,7 +106,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Check if already processing
-  if (nutrition.aiAnalysisStatus === 'PROCESSING') {
+  if (isAnalysisProcessing(nutrition.aiAnalysisStatus, nutrition.updatedAt)) {
     return {
       success: true,
       nutritionId,
@@ -114,10 +115,29 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  try {
-    // Update status to PENDING
-    await nutritionRepository.updateStatus(nutritionId, 'PENDING')
+  // Claim the entry so a double request queues one job. PENDING only blocks for a while, so that a
+  // request whose job was lost can be started again.
+  const pending = {
+    success: true,
+    nutritionId,
+    status: 'PENDING',
+    message: 'Nutrition analysis started'
+  }
+  const isPending = nutrition.aiAnalysisStatus === 'PENDING'
+  if (isPending && Date.now() - nutrition.updatedAt.getTime() < 5 * 60 * 1000) return pending
 
+  const isUnfinished = isPending || nutrition.aiAnalysisStatus === 'PROCESSING'
+  const claimed = await nutritionRepository.updateMany(
+    {
+      id: nutritionId,
+      aiAnalysisStatus: nutrition.aiAnalysisStatus,
+      ...(isUnfinished ? { updatedAt: nutrition.updatedAt } : {})
+    },
+    { aiAnalysisStatus: 'PENDING' }
+  )
+  if (claimed.count === 0) return pending
+
+  try {
     // Trigger background job with per-user concurrency
     const handle = await dispatchTask(
       'analyze-nutrition',
@@ -126,8 +146,8 @@ export default defineEventHandler(async (event) => {
       },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`],
-        id: nutritionId
+        // No fixed job id: a finished job kept under it would swallow this request.
+        tags: [`user:${userId}`]
       }
     )
 

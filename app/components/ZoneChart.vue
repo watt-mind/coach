@@ -1,21 +1,21 @@
 <template>
   <div
-    class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
       <div
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
-      <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-        Mapping Intensity Zones...
+      <p class="text-xs font-medium text-muted">
+        {{ t('zone_loading') }}
       </p>
     </div>
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-black text-red-600 dark:text-red-400 uppercase tracking-tight">
+      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
         {{ error }}
       </p>
     </div>
@@ -23,21 +23,17 @@
     <!-- No Data State -->
     <div
       v-else-if="!hasZoneData"
-      class="text-center py-12 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
+      class="text-center py-12 bg-muted rounded-xl border border-default"
     >
       <UIcon
         name="i-heroicons-chart-bar"
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
-      <p class="text-sm font-black text-gray-500 uppercase tracking-widest">Zone Data Pending</p>
-      <p
-        class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mt-2 max-w-xs mx-auto leading-relaxed"
-      >
-        {{
-          !hasStreamData
-            ? 'Intensity data streams were not detected for this session.'
-            : 'Insufficient data points found to generate distribution.'
-        }}
+      <p class="text-sm font-semibold text-muted">
+        {{ t('zone_pending') }}
+      </p>
+      <p class="text-xs text-muted font-medium mt-2 max-w-xs mx-auto leading-relaxed">
+        {{ !hasStreamData ? t('zone_no_streams') : t('zone_insufficient') }}
       </p>
     </div>
 
@@ -51,14 +47,14 @@
           :color="selectedZoneType === type ? 'primary' : 'neutral'"
           :variant="selectedZoneType === type ? 'solid' : 'ghost'"
           size="xs"
-          class="font-black uppercase tracking-widest text-[9px] px-3"
+          class="font-semibold text-xs px-3"
           @click="
             () => {
               selectedZoneType = type as 'hr' | 'power'
             }
           "
         >
-          {{ type === 'hr' ? 'Heart Rate' : 'Power Output' }}
+          {{ t(type === 'hr' ? 'zone_heart_rate' : 'zone_power_output') }}
         </UButton>
       </div>
 
@@ -67,8 +63,8 @@
         <!-- Stacked Bar Chart -->
         <div v-if="chartData.datasets.length > 0">
           <div class="mb-6">
-            <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-              {{ selectedZoneType === 'hr' ? 'Heart Rate' : 'Power' }} Intensity Timeline
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t(selectedZoneType === 'hr' ? 'zone_timeline_hr' : 'zone_timeline_power') }}
             </h3>
           </div>
           <div style="height: 120px; position: relative">
@@ -81,21 +77,19 @@
           <div
             v-for="(zone, index) in currentZones"
             :key="index"
-            class="p-3 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 flex items-center gap-3 group transition-all hover:border-primary-500/30"
+            class="p-3 bg-muted rounded-xl border border-default flex items-center gap-3 group transition-all hover:border-primary-500/30"
           >
             <div
               class="w-1.5 h-6 rounded-full shrink-0"
               :style="{ backgroundColor: getZoneColor(Number(index)) }"
             />
             <div class="min-w-0">
-              <div
-                class="text-[9px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest truncate"
-              >
+              <div class="text-xs font-medium text-muted truncate">
                 {{ zone.name }}
               </div>
-              <div class="text-[10px] font-bold text-gray-900 dark:text-white tabular-nums">
+              <div class="text-2xs font-semibold text-highlighted tabular-nums">
                 {{ zone.min }}-{{ zone.max
-                }}<span class="text-[8px] ml-0.5 text-gray-400 uppercase">{{
+                }}<span class="text-2xs ml-0.5 text-muted">{{
                   selectedZoneType === 'hr' ? 'bpm' : 'W'
                 }}</span>
               </div>
@@ -104,9 +98,9 @@
         </div>
 
         <!-- Training Distribution Profile -->
-        <div v-if="trainingProfile" class="pt-8 border-t border-gray-100 dark:border-gray-800">
-          <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
-            Zone Profile
+        <div v-if="trainingProfile" class="pt-8 border-t border-default">
+          <h3 class="text-base font-semibold text-highlighted mb-4">
+            {{ t('zone_profile_title') }}
           </h3>
           <div
             :class="getProfileBadgeClass(trainingProfile.type)"
@@ -116,21 +110,23 @@
               <UIcon :name="getProfileIcon(trainingProfile.type)" class="size-24" />
             </div>
             <div class="flex items-start gap-4 relative z-10">
-              <div class="p-3 bg-white/20 dark:bg-black/20 rounded-xl backdrop-blur-sm">
+              <div class="p-3 bg-default/20 rounded-xl backdrop-blur-sm">
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">
-                <h5 class="text-xl font-black uppercase tracking-tight mb-1">
-                  {{ trainingProfile.type }} Profile
+                <h5 class="text-xl font-bold tracking-tight mb-1">
+                  {{
+                    t('zone_profile_name', {
+                      type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)
+                    })
+                  }}
                 </h5>
                 <p class="text-sm font-medium opacity-90 leading-relaxed max-w-2xl">
                   {{ trainingProfile.description }}
                 </p>
-                <div
-                  class="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest opacity-80"
-                >
-                  <span class="i-heroicons-chart-pie size-3.5" />
-                  Distribution Breakdown: {{ trainingProfile.distribution }}
+                <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
+                  <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
+                  {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
               </div>
             </div>
@@ -138,22 +134,17 @@
         </div>
 
         <!-- Time in Zone Summary -->
-        <div
-          v-if="timeInZones.length > 0"
-          class="pt-8 border-t border-gray-100 dark:border-gray-800"
-        >
-          <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6">
-            Time in Zones
+        <div v-if="timeInZones.length > 0" class="pt-8 border-t border-default">
+          <h3 class="text-base font-semibold text-highlighted mb-6">
+            {{ t('zone_time_in_zones') }}
           </h3>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div v-for="(zone, index) in currentZones" :key="index" class="relative">
-              <div
-                class="flex justify-between text-[10px] font-black uppercase tracking-widest mb-2.5"
-              >
-                <span class="text-gray-500">{{ zone.name }}</span>
-                <span class="text-gray-900 dark:text-white tabular-nums">
+              <div class="flex justify-between text-xs font-semibold mb-2.5">
+                <span class="text-muted">{{ zone.name }}</span>
+                <span class="text-highlighted tabular-nums">
                   {{ formatDuration(timeInZones[Number(index)] || 0) }}
-                  <span class="text-gray-400 ml-1"
+                  <span class="text-muted ml-1"
                     >({{
                       totalTime > 0
                         ? (((timeInZones[Number(index)] || 0) / totalTime) * 100).toFixed(1)
@@ -162,9 +153,7 @@
                   >
                 </span>
               </div>
-              <div
-                class="h-1.5 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden shadow-inner"
-              >
+              <div class="h-1.5 w-full bg-elevated rounded-full overflow-hidden shadow-inner">
                 <div
                   class="h-full transition-all duration-1000 ease-out"
                   :style="{
@@ -184,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -197,6 +187,8 @@
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
+
+  const { t } = useTranslate('workout')
 
   ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
@@ -296,8 +288,12 @@
     if (z4z5 > 30 && z1z2 < 50) {
       profile = {
         type: 'HIIT',
-        description: 'High-intensity interval training with significant time at maximum effort',
-        distribution: `${z4z5.toFixed(0)}% high intensity, ${z3.toFixed(0)}% tempo, ${z1z2.toFixed(0)}% easy`,
+        description: t.value('zone_desc_hiit'),
+        distribution: t.value('zone_dist_hiit', {
+          high: z4z5.toFixed(0),
+          tempo: z3.toFixed(0),
+          easy: z1z2.toFixed(0)
+        }),
         confidence: Math.min(100, z4z5 * 2)
       }
     }
@@ -305,8 +301,12 @@
     else if (z3 + (percentages[3] || 0) > 40) {
       profile = {
         type: 'Threshold',
-        description: 'Sustained effort at or near lactate threshold, building race-pace endurance',
-        distribution: `${(z3 + (percentages[3] || 0)).toFixed(0)}% tempo/threshold, ${z1z2.toFixed(0)}% easy, ${(percentages[4] || 0).toFixed(0)}% hard`,
+        description: t.value('zone_desc_threshold'),
+        distribution: t.value('zone_dist_threshold', {
+          tempo: (z3 + (percentages[3] || 0)).toFixed(0),
+          easy: z1z2.toFixed(0),
+          hard: (percentages[4] || 0).toFixed(0)
+        }),
         confidence: Math.min(100, (z3 + (percentages[3] || 0)) * 1.5)
       }
     }
@@ -314,9 +314,12 @@
     else if (z1z2 > 70 && z4z5 > 15 && z3 < 15) {
       profile = {
         type: 'Polarized',
-        description:
-          'Optimal training distribution: easy base work with intense intervals, avoiding moderate zones',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_polarized'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: Math.min(100, (z1z2 + z4z5) / 2)
       }
     }
@@ -324,9 +327,12 @@
     else if (z1z2 > 80) {
       profile = {
         type: 'Base',
-        description:
-          'Aerobic base building with easy, sustainable effort for endurance development',
-        distribution: `${z1z2.toFixed(0)}% easy aerobic, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_base'),
+        distribution: t.value('zone_dist_base', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: Math.min(100, z1z2)
       }
     }
@@ -337,9 +343,12 @@
     ) {
       profile = {
         type: 'Pyramidal',
-        description:
-          'Traditional volume-based training with most time at moderate intensity, tapering to high intensity',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_pyramidal'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: 70
       }
     }
@@ -347,9 +356,12 @@
     else {
       profile = {
         type: 'Mixed',
-        description:
-          'Varied intensity distribution across multiple zones, typical of group rides or races',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_mixed'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: 60
       }
     }
@@ -460,7 +472,7 @@
         tooltip: {
           callbacks: {
             title: (context: any) => {
-              return `Time: ${context[0].label}`
+              return t.value('zone_tooltip_time', { time: context[0].label })
             },
             label: (context: any) => {
               if (context.parsed.y === 1) {
@@ -471,7 +483,7 @@
             footer: (contexts: any) => {
               const activeZones = contexts.filter((c: any) => c.parsed.y === 1)
               if (activeZones.length > 0) {
-                return `Active Zone: ${activeZones[0].dataset.label}`
+                return t.value('zone_tooltip_active', { zone: activeZones[0].dataset.label })
               }
               return ''
             }
@@ -620,34 +632,44 @@
       }
     } catch (e: any) {
       console.error('Error fetching zone data:', e)
-      error.value = e.data?.message || 'Failed to load zone data'
+      error.value = e.data?.message || t.value('zone_load_failed')
     } finally {
       loading.value = false
     }
   }
 
+  function defaultZone(key: string, min: number, max: number) {
+    return {
+      get name() {
+        return t.value(key)
+      },
+      min,
+      max
+    }
+  }
+
   function getDefaultHrZones() {
     return [
-      { name: 'Z1 Recovery', min: 0, max: 120 },
-      { name: 'Z2 Aerobic', min: 121, max: 145 },
-      { name: 'Z3 Tempo', min: 146, max: 160 },
-      { name: 'Z4 SubThreshold', min: 161, max: 175 },
-      { name: 'Z5 SuperThreshold', min: 176, max: 185 },
-      { name: 'Z6 Aerobic Capacity', min: 186, max: 200 },
-      { name: 'Z7 Anaerobic', min: 201, max: 220 }
+      defaultZone('zone_name_recovery', 0, 120),
+      defaultZone('zone_name_aerobic', 121, 145),
+      defaultZone('zone_name_tempo', 146, 160),
+      defaultZone('zone_name_sub_threshold', 161, 175),
+      defaultZone('zone_name_super_threshold', 176, 185),
+      defaultZone('zone_name_aerobic_capacity', 186, 200),
+      defaultZone('zone_name_anaerobic_hr', 201, 220)
     ]
   }
 
   function getDefaultPowerZones() {
     return [
-      { name: 'Z1 Active Recovery', min: 0, max: 137 },
-      { name: 'Z2 Endurance', min: 138, max: 187 },
-      { name: 'Z3 Tempo', min: 188, max: 225 },
-      { name: 'SS Sweet Spot', min: 226, max: 240 },
-      { name: 'Z4 Threshold', min: 241, max: 262 },
-      { name: 'Z5 VO2 Max', min: 263, max: 300 },
-      { name: 'Z6 Anaerobic', min: 301, max: 400 },
-      { name: 'Z7 Neuromuscular', min: 401, max: 999 }
+      defaultZone('zone_name_active_recovery', 0, 137),
+      defaultZone('zone_name_endurance', 138, 187),
+      defaultZone('zone_name_tempo', 188, 225),
+      defaultZone('zone_name_sweet_spot', 226, 240),
+      defaultZone('zone_name_threshold', 241, 262),
+      defaultZone('zone_name_vo2max', 263, 300),
+      defaultZone('zone_name_anaerobic_power', 301, 400),
+      defaultZone('zone_name_neuromuscular', 401, 999)
     ]
   }
 

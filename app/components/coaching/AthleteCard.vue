@@ -15,27 +15,19 @@
     <template #header>
       <div class="flex items-start justify-between">
         <div class="flex items-center gap-3 min-w-0">
-          <UAvatar
-            :src="athlete.image"
-            :alt="athlete.name"
-            size="lg"
-            class="ring-2 ring-gray-100 dark:ring-gray-800"
-          />
+          <UAvatar :src="athlete.image" :alt="athlete.name" size="lg" class="ring-2 ring-default" />
           <div class="min-w-0">
             <h4
-              class="font-bold text-gray-900 dark:text-white truncate transition-colors"
+              class="text-sm font-semibold text-highlighted truncate transition-colors"
               :class="{ 'group-hover:text-primary-600': canInteract }"
             >
               {{ athlete.name }}
             </h4>
-            <p v-if="!athlete.isMasked" class="text-xs text-neutral-500 truncate">
+            <p v-if="!athlete.isMasked" class="text-xs text-muted truncate">
               {{ athlete.email }}
             </p>
-            <p
-              v-else
-              class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mt-0.5"
-            >
-              Teammate
+            <p v-else class="text-xs font-medium text-muted mt-0.5">
+              {{ t('athlete_card_teammate') }}
             </p>
           </div>
         </div>
@@ -46,16 +38,16 @@
             :color="getRecommendationColor(athlete.recommendations[0].recommendation)"
             size="xs"
             variant="subtle"
-            class="font-bold uppercase tracking-wider"
+            class="font-semibold"
           >
             {{ getRecommendationLabel(athlete.recommendations[0].recommendation) }}
           </UBadge>
-          <p v-if="athlete.profileLastUpdated" class="text-[10px] text-neutral-400 font-medium">
+          <p v-if="athlete.profileLastUpdated" class="text-2xs text-muted font-medium">
             {{ formatRelativeTime(athlete.profileLastUpdated) }}
           </p>
         </div>
         <div v-else>
-          <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-neutral-300" />
+          <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-dimmed" />
         </div>
       </div>
     </template>
@@ -63,52 +55,52 @@
     <div class="space-y-4">
       <!-- 1. Primary Metrics Grid -->
       <div class="grid grid-cols-3 gap-2">
-        <div
-          class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
-        >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">Fitness</p>
+        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+          <p class="text-xs text-muted font-medium mb-0.5">
+            {{ t('athlete_card_fitness') }}
+          </p>
           <p
             v-if="!athlete.isMasked"
-            class="text-lg font-black text-blue-600 dark:text-blue-400 leading-tight"
+            class="text-lg font-semibold text-blue-600 dark:text-blue-400 leading-tight"
           >
             {{ currentCTL !== undefined && currentCTL !== null ? Math.round(currentCTL) : '--' }}
           </p>
-          <p v-else class="text-lg font-black text-neutral-300 leading-tight">--</p>
-          <p class="text-[9px] text-neutral-400">CTL</p>
+          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
+          <p class="text-2xs text-muted">CTL</p>
         </div>
-        <div
-          class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
-        >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">Form</p>
+        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+          <p class="text-xs text-muted font-medium mb-0.5">
+            {{ t('athlete_card_form') }}
+          </p>
           <p
             v-if="!athlete.isMasked"
-            class="text-lg font-black leading-tight"
+            class="text-lg font-semibold leading-tight"
             :class="getTSBColor(currentTSB)"
           >
             {{ currentTSB !== null ? Math.round(currentTSB) : '--' }}
           </p>
-          <p v-else class="text-lg font-black text-neutral-300 leading-tight">--</p>
-          <p class="text-[9px] text-neutral-400">TSB</p>
+          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
+          <p class="text-2xs text-muted">TSB</p>
         </div>
-        <div
-          class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
-        >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">7d Comp.</p>
+        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+          <p class="text-xs text-muted font-medium mb-0.5">
+            {{ t('athlete_card_compliance') }}
+          </p>
           <p
             v-if="canInteract"
-            class="text-lg font-black leading-tight"
+            class="text-lg font-semibold leading-tight"
             :class="
               adherence7d !== null && adherence7d !== undefined
                 ? adherence7d >= 80
                   ? 'text-green-600'
                   : 'text-orange-500'
-                : 'text-neutral-400'
+                : 'text-muted'
             "
           >
             {{ adherence7d != null ? `${adherence7d}%` : '--' }}
           </p>
-          <p v-else class="text-lg font-black text-neutral-300 leading-tight">--%</p>
-          <p class="text-[9px] text-neutral-400">
+          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--%</p>
+          <p class="text-2xs text-muted">
             {{ athlete.stats?.completedCount ?? 0 }}/{{ athlete.stats?.plannedCount ?? 0 }}
           </p>
         </div>
@@ -117,44 +109,43 @@
       <!-- 2. Sparkline (Fitness Trend) -->
       <div v-if="!athlete.isMasked" class="h-16 w-full px-1 relative">
         <LineChart v-if="chartData" :data="chartData" :options="chartOptions" />
-        <div
-          v-else
-          class="h-full flex items-center justify-center text-[10px] text-neutral-400 italic"
-        >
-          Insufficient trend data
+        <div v-else class="h-full flex items-center justify-center text-2xs text-muted">
+          {{ t('athlete_card_no_trend') }}
         </div>
         <!-- Alert Pulse -->
         <div
           v-if="isOvertrained || isSlacking"
           class="absolute top-0 right-0 w-2 h-2 rounded-full bg-red-500 animate-ping"
-          :title="isOvertrained ? 'High Fatigue Alert' : 'Low Compliance Alert'"
+          :title="
+            isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
+          "
         />
       </div>
       <div
         v-else
-        class="h-16 w-full bg-neutral-50 dark:bg-neutral-900/50 rounded-lg border border-dashed border-neutral-200 dark:border-neutral-800 flex items-center justify-center"
+        class="h-16 w-full bg-muted/50 rounded-lg border border-dashed border-default flex items-center justify-center"
       >
         <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 text-neutral-200" />
       </div>
 
       <!-- 3. Training Preview -->
-      <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+      <div class="space-y-2 pt-2 border-t border-default">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-neutral-400 uppercase tracking-tighter">Next Session</span>
-          <span v-if="nextWorkout && !athlete.isMasked" class="text-neutral-500 font-medium">{{
+          <span class="font-semibold text-muted">{{ t('athlete_card_next_session') }}</span>
+          <span v-if="nextWorkout && !athlete.isMasked" class="text-muted font-medium">{{
             formatDate(nextWorkout.date)
           }}</span>
         </div>
 
         <div
           v-if="nextWorkout && !athlete.isMasked"
-          class="flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800/30 p-2 rounded border border-dashed border-gray-200 dark:border-gray-700"
+          class="flex items-center gap-2 bg-muted/30 p-2 rounded border border-dashed border-default"
         >
           <UIcon
             :name="getWorkoutIcon(nextWorkout.type)"
             class="w-4 h-4 text-primary-500 shrink-0"
           />
-          <span class="text-xs font-bold truncate text-gray-700 dark:text-gray-300">
+          <span class="text-xs font-semibold truncate text-default">
             {{ nextWorkout.title }}
           </span>
           <UBadge
@@ -162,20 +153,17 @@
             size="xs"
             color="neutral"
             variant="soft"
-            class="ml-auto text-[9px]"
+            class="ml-auto text-2xs"
           >
             {{ Math.round(nextWorkout.tss) }} TSS
           </UBadge>
         </div>
-        <div
-          v-else-if="athlete.isMasked"
-          class="text-[11px] text-neutral-400 italic py-1 flex items-center gap-1"
-        >
+        <div v-else-if="athlete.isMasked" class="text-2xs text-muted py-1 flex items-center gap-1">
           <UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />
-          Private Profile
+          {{ t('athlete_card_private') }}
         </div>
-        <div v-else class="text-[11px] text-neutral-400 italic py-1">
-          No upcoming workouts planned.
+        <div v-else class="text-2xs text-muted py-1">
+          {{ t('athlete_card_no_upcoming') }}
         </div>
 
         <!-- Next Major Event -->
@@ -184,8 +172,8 @@
           class="flex items-center gap-2 mt-2 px-1 text-orange-600 dark:text-orange-400"
         >
           <UIcon name="i-heroicons-flag" class="w-3.5 h-3.5" />
-          <span class="text-[11px] font-black uppercase tracking-tight">
-            {{ daysToEvent }} DAYS TO {{ nextEvent.title }}
+          <span class="text-xs font-semibold">
+            {{ t('athlete_card_days_to', { count: daysToEvent, title: nextEvent.title }) }}
           </span>
         </div>
       </div>
@@ -194,13 +182,13 @@
     <template #footer>
       <div class="flex gap-2">
         <UButton
-          class="flex-1 font-bold"
+          class="flex-1 font-semibold min-h-11 sm:min-h-0"
           :label="
             athlete.isMasked
-              ? 'Private Profile'
+              ? t('athlete_card_private')
               : athlete.canViewDetails === false
-                ? 'Not Your Athlete'
-                : 'Analyze Athlete'
+                ? t('athlete_card_not_yours')
+                : t('athlete_card_analyze')
           "
           :icon="
             athlete.isMasked || athlete.canViewDetails === false
@@ -217,12 +205,14 @@
             }
           "
         />
-        <UTooltip v-if="canInteract" text="Ask AI about athlete">
+        <UTooltip v-if="canInteract" :text="t('athlete_card_ask_ai')">
           <UButton
+            :aria-label="t('athlete_card_ask_ai')"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-chat-bubble-left-right"
             size="sm"
+            class="min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0"
             @click.stop="$emit('message', athlete)"
           />
         </UTooltip>
@@ -232,6 +222,7 @@
             variant="ghost"
             icon="i-heroicons-eye"
             size="sm"
+            class="min-h-11 sm:min-h-0"
             :label="t('athlete_card_act_as')"
             :aria-label="actAsLabel"
             :title="actAsLabel"
@@ -241,9 +232,9 @@
       </div>
       <p
         v-if="athlete.canViewDetails === false && !athlete.isMasked"
-        class="mt-2 text-[10px] text-neutral-400 text-center leading-snug"
+        class="mt-2 text-2xs text-muted text-center leading-snug"
       >
-        Connect with their invite code to coach this athlete
+        {{ t('athlete_card_connect_hint') }}
       </p>
     </template>
   </UCard>
@@ -260,7 +251,6 @@
     Tooltip,
     Filler
   } from 'chart.js'
-  import { formatDistanceToNow } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -282,7 +272,7 @@
   // user cannot recover from.
   const actAsLabel = computed(() =>
     t.value('athlete_card_act_as_aria', {
-      name: props.athlete?.name || props.athlete?.email || 'Athlete'
+      name: props.athlete?.name || props.athlete?.email || t.value('team_role_athlete')
     })
   )
 
@@ -313,7 +303,7 @@
   const daysToEvent = computed(() => {
     if (!nextEvent.value) return 0
     const diff = new Date(nextEvent.value.date).getTime() - new Date().getTime()
-    return Math.ceil(diff / (1000 * 60 * 60 * 24))
+    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
   })
 
   // Alert Logic
@@ -324,10 +314,10 @@
   })
 
   const getTSBColor = (tsb: number | null) => {
-    if (tsb === null) return 'text-neutral-400'
+    if (tsb === null) return 'text-muted'
     if (tsb > 5) return 'text-green-500'
     if (tsb < -20) return 'text-red-500'
-    return 'text-gray-900 dark:text-white'
+    return 'text-highlighted'
   }
 
   const getRecommendationColor = (rec: string) => {
@@ -342,12 +332,12 @@
 
   const getRecommendationLabel = (rec: string) => {
     const labels: Record<string, string> = {
-      proceed: 'Optimal',
-      modify: 'Caution',
-      reduce_intensity: 'Overreach',
-      rest: 'Recover'
+      proceed: 'status_rec_optimal',
+      modify: 'status_rec_caution',
+      reduce_intensity: 'status_rec_overreach',
+      rest: 'status_rec_recover'
     }
-    return labels[rec] || rec
+    return labels[rec] ? t.value(labels[rec]) : rec
   }
 
   const getWorkoutIcon = (type: string) => {
@@ -359,20 +349,11 @@
     return 'i-heroicons-activity-diet'
   }
 
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric'
-    })
-  }
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatRelative: formatRelativeTime } = useCoachingRelativeTime()
 
-  const formatRelativeTime = (date: string) => {
-    try {
-      return formatDistanceToNow(new Date(date), { addSuffix: true })
-    } catch (e) {
-      return ''
-    }
-  }
+  const formatDate = (date: string) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   // Chart Logic
   const chartData = computed(() => {
@@ -385,7 +366,7 @@
       labels: history.map((w: any) => w.date),
       datasets: [
         {
-          label: 'Fitness',
+          label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
           borderColor: '#3b82f6',
           backgroundColor: 'rgba(59, 130, 246, 0.1)',
@@ -414,10 +395,10 @@
         titleFont: { size: 10 },
         bodyFont: { size: 12, weight: 'bold' as const },
         callbacks: {
-          label: (context: any) => `Fitness: ${Math.round(context.raw)} CTL`,
+          label: (context: any) =>
+            t.value('athlete_card_fitness_tooltip', { value: Math.round(context.raw) }),
           title: (context: any) => {
-            const date = new Date(context[0].label)
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            return formatDate(context[0].label)
           }
         }
       }

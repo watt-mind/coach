@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('settings')
   const toast = useToast()
   const open = defineModel<boolean>('open', { default: false })
   const geminiVoiceName = defineModel<string>('geminiVoiceName', { default: 'Kore' })
@@ -10,32 +13,32 @@
   })
   const autoReadMessages = defineModel<boolean>('autoReadMessages', { default: false })
 
-  const ttsPresets = [
+  const ttsPresets = computed(() => [
     {
       key: 'coach',
-      label: 'Coach voice',
+      label: t.value('voice_preset_coach'),
       icon: 'i-heroicons-speaker-wave',
-      description: 'Confident, supportive, steady.'
+      description: t.value('voice_preset_coach_desc')
     },
     {
       key: 'calm',
-      label: 'Calm voice',
+      label: t.value('voice_preset_calm'),
       icon: 'i-heroicons-heart',
-      description: 'Warm, relaxed, reassuring.'
+      description: t.value('voice_preset_calm_desc')
     },
     {
       key: 'direct',
-      label: 'Direct voice',
+      label: t.value('voice_preset_direct'),
       icon: 'i-heroicons-bolt',
-      description: 'Concise, clear, matter-of-fact.'
+      description: t.value('voice_preset_direct_desc')
     },
     {
       key: 'energetic',
-      label: 'Energetic voice',
+      label: t.value('voice_preset_energetic'),
       icon: 'i-heroicons-fire',
-      description: 'Upbeat, lively, motivating.'
+      description: t.value('voice_preset_energetic_desc')
     }
-  ] as const
+  ])
 
   const geminiVoices = [
     { name: 'Zephyr', descriptor: 'Bright' },
@@ -70,11 +73,23 @@
     { name: 'Sulafat', descriptor: 'Warm' }
   ] as const
 
-  const speedOptions = [
-    { key: 'slow', label: 'Slower', description: 'More relaxed pacing.' },
-    { key: 'normal', label: 'Normal', description: 'Balanced pacing.' },
-    { key: 'fast', label: 'Faster', description: 'More compact delivery.' }
-  ] as const
+  const speedOptions = computed(() => [
+    {
+      key: 'slow' as const,
+      label: t.value('voice_speed_slower'),
+      description: t.value('voice_speed_slower_desc')
+    },
+    {
+      key: 'normal' as const,
+      label: t.value('voice_speed_normal'),
+      description: t.value('voice_speed_normal_desc')
+    },
+    {
+      key: 'fast' as const,
+      label: t.value('voice_speed_faster'),
+      description: t.value('voice_speed_faster_desc')
+    }
+  ])
   const previewText =
     'Coach Watts here. This is a preview of your current voice settings for training guidance, nutrition feedback, and recovery advice.'
   const isPreviewLoading = ref(false)
@@ -84,14 +99,17 @@
   let previewRequestId = 0
   let previewAbortController: AbortController | null = null
 
+  const descriptorLabel = (descriptor: string) =>
+    t.value(`voice_descriptor_${descriptor.toLowerCase().replace('-', '_')}`)
+
   const geminiVoiceItems = computed(() =>
     geminiVoices.map((voice) => ({
       ...voice,
-      label: `${voice.name} (${voice.descriptor})`
+      label: `${voice.name} (${descriptorLabel(voice.descriptor)})`
     }))
   )
   const styleItems = computed(() =>
-    ttsPresets.map((preset) => ({
+    ttsPresets.value.map((preset) => ({
       ...preset,
       label: preset.label
     }))
@@ -102,7 +120,7 @@
   )
 
   const selectedVoicePreset = computed(
-    () => ttsPresets.find((preset) => preset.key === voiceStyle.value) || ttsPresets[0]
+    () => ttsPresets.value.find((preset) => preset.key === voiceStyle.value) || ttsPresets.value[0]!
   )
 
   const stopPreview = () => {
@@ -174,8 +192,8 @@
         () => {
           stopPreview()
           toast.add({
-            title: 'Voice preview failed',
-            description: 'Could not play the generated preview.',
+            title: t.value('voice_toast_preview_failed'),
+            description: t.value('voice_toast_play_failed'),
             color: 'error'
           })
         },
@@ -188,8 +206,9 @@
 
       stopPreview()
       toast.add({
-        title: 'Voice preview failed',
-        description: error?.data?.message || error?.message || 'Could not generate voice preview.',
+        title: t.value('voice_toast_preview_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('voice_toast_generate_failed'),
         color: 'error'
       })
     } finally {
@@ -212,18 +231,16 @@
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    title="Voice Settings"
-    description="Choose the default read-aloud voice and control automatic playback for new assistant messages."
-  >
+  <UModal v-model:open="open" :title="t('voice_title')" :description="t('voice_description')">
     <template #body>
       <div class="space-y-6">
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">Gemini voice</div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Choose the exact Gemini voice name used for read-aloud playback.
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('voice_gemini_title') }}
+            </div>
+            <div class="text-sm text-muted">
+              {{ t('voice_gemini_desc') }}
             </div>
           </div>
 
@@ -235,17 +252,24 @@
               class="w-full"
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Selected: {{ selectedGeminiVoice.name }} • {{ selectedGeminiVoice.descriptor }}
+            <div class="text-sm text-muted">
+              {{
+                t('voice_selected', {
+                  name: selectedGeminiVoice.name,
+                  description: descriptorLabel(selectedGeminiVoice.descriptor)
+                })
+              }}
             </div>
           </div>
         </div>
 
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">Delivery style</div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              This controls the speaking style layered on top of the selected Gemini voice.
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('voice_style_title') }}
+            </div>
+            <div class="text-sm text-muted">
+              {{ t('voice_style_desc') }}
             </div>
           </div>
 
@@ -257,17 +281,24 @@
               class="w-full"
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Selected: {{ selectedVoicePreset.label }} • {{ selectedVoicePreset.description }}
+            <div class="text-sm text-muted">
+              {{
+                t('voice_selected', {
+                  name: selectedVoicePreset.label,
+                  description: selectedVoicePreset.description
+                })
+              }}
             </div>
           </div>
         </div>
 
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">Reading speed</div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Adjust how quickly the default voice reads assistant messages.
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('voice_speed_title') }}
+            </div>
+            <div class="text-sm text-muted">
+              {{ t('voice_speed_desc') }}
             </div>
           </div>
 
@@ -276,11 +307,11 @@
               v-for="option in speedOptions"
               :key="option.key"
               type="button"
-              class="rounded-2xl border px-4 py-3 text-left transition"
+              class="rounded-xl border px-4 py-3 text-left transition"
               :class="
                 voiceSpeed === option.key
                   ? 'border-primary bg-primary/10'
-                  : 'border-gray-200 bg-white hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700'
+                  : 'border-default bg-default hover:border-accented'
               "
               @click="
                 () => {
@@ -288,33 +319,35 @@
                 }
               "
             >
-              <div class="font-medium text-gray-900 dark:text-gray-100">{{ option.label }}</div>
-              <div class="text-sm text-gray-500 dark:text-gray-400">{{ option.description }}</div>
+              <div class="font-medium text-highlighted">{{ option.label }}</div>
+              <div class="text-sm text-muted">{{ option.description }}</div>
             </button>
           </div>
         </div>
 
         <div
-          class="flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
+          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
         >
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
-              Automatically read new messages
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('voice_auto_read') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Start playback when a new assistant response finishes.
+            <div class="text-sm text-muted">
+              {{ t('voice_auto_read_desc') }}
             </div>
           </div>
           <USwitch v-model="autoReadMessages" />
         </div>
 
         <div
-          class="flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
+          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
         >
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">Test voice</div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              Preview the currently selected Gemini voice, delivery style, and reading speed.
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('voice_test') }}
+            </div>
+            <div class="text-sm text-muted">
+              {{ t('voice_test_desc') }}
             </div>
           </div>
           <UButton
@@ -322,7 +355,7 @@
             :variant="isPreviewPlaying ? 'solid' : 'soft'"
             :icon="isPreviewPlaying ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
             :loading="isPreviewLoading"
-            :label="isPreviewPlaying ? 'Stop preview' : 'Play preview'"
+            :label="isPreviewPlaying ? t('voice_preview_stop') : t('voice_preview_play')"
             @click="
               () => {
                 void testVoice()
@@ -335,13 +368,18 @@
 
     <template #footer>
       <div class="flex w-full items-center justify-between gap-3">
-        <div class="text-sm text-gray-500 dark:text-gray-400">
-          Current default: {{ selectedGeminiVoice.name }}, {{ selectedVoicePreset.label }},
-          {{ voiceSpeed }}
+        <div class="text-sm text-muted">
+          {{
+            t('voice_current_default', {
+              name: selectedGeminiVoice.name,
+              style: selectedVoicePreset.label,
+              speed: t(`voice_speed_value_${voiceSpeed}`)
+            })
+          }}
         </div>
         <UButton
           color="neutral"
-          label="Done"
+          :label="t('voice_done')"
           @click="
             () => {
               open = false

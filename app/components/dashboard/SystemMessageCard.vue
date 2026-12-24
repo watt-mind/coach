@@ -18,7 +18,7 @@
           ? '!bg-amber-50/40 lg:!bg-amber-50/20 dark:!bg-[#1c1a17] ring-1 !ring-amber-400/40 dark:!ring-amber-500/40'
           : isShare
             ? '!bg-sky-50/60 lg:!bg-sky-50/40 dark:!bg-sky-950/20 ring-1 !ring-sky-400/40 dark:!ring-sky-500/40'
-            : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'
+            : 'hover:bg-muted/50'
       ]"
       :ui="{
         root: 'rounded-none sm:rounded-lg',
@@ -28,7 +28,7 @@
             ? 'text-sky-600 dark:text-sky-400'
             : undefined,
         close: isAdvert
-          ? 'text-gray-400 dark:text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors'
+          ? 'text-muted hover:text-highlighted transition-colors'
           : isShare
             ? 'text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-200 transition-colors'
             : undefined,
@@ -48,28 +48,29 @@
           <div class="flex flex-col gap-2 lg:gap-1 flex-1 min-w-0">
             <h3
               v-if="message.title"
-              class="text-sm font-medium"
+              class="text-base font-semibold text-highlighted"
               :class="
                 isAdvert
-                  ? 'text-gray-900 dark:text-gray-100 font-bold lg:text-base'
+                  ? 'text-highlighted font-semibold lg:text-base'
                   : isShare
-                    ? 'text-sky-950 dark:text-sky-100 font-bold lg:text-base'
-                    : 'text-gray-900 dark:text-white'
+                    ? 'text-sky-950 dark:text-sky-100 font-semibold lg:text-base'
+                    : 'text-highlighted'
               "
             >
               {{ message.title }}
             </h3>
-            <!-- eslint-disable-next-line vue/no-v-html -->
+            <!-- eslint-disable vue/no-v-html -- system messages are written by admins -->
             <div
               class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
               :class="{
-                'prose-strong:text-amber-600 dark:prose-strong:text-amber-400 prose-strong:font-bold':
+                'prose-strong:text-amber-600 dark:prose-strong:text-amber-400 prose-strong:font-semibold':
                   isAdvert,
-                'prose-strong:text-sky-700 dark:prose-strong:text-sky-300 prose-strong:font-bold':
+                'prose-strong:text-sky-700 dark:prose-strong:text-sky-300 prose-strong:font-semibold':
                   isShare
               }"
               v-html="parsedContent"
             ></div>
+            <!-- eslint-enable vue/no-v-html -->
           </div>
 
           <div
@@ -93,13 +94,13 @@
             />
             <span
               v-if="isAdvert"
-              class="text-[10px] text-gray-500 dark:text-gray-400 font-medium ml-1 mt-0.5 whitespace-nowrap"
+              class="text-2xs text-muted font-medium ml-1 mt-0.5 whitespace-nowrap"
             >
               {{ t('system_message_no_commitment') }}
             </span>
             <span
               v-else-if="isShare"
-              class="text-[10px] text-sky-700/80 dark:text-sky-300/80 font-medium ml-1 mt-0.5 whitespace-nowrap"
+              class="text-2xs text-sky-700/80 dark:text-sky-300/80 font-medium ml-1 mt-0.5 whitespace-nowrap"
             >
               {{ t('system_message_reward') }}
             </span>

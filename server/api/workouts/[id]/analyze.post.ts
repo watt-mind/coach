@@ -2,6 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
+import { isAnalysisInProgress, isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -66,7 +67,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Check if already processing (prevent duplicate concurrent analyses)
-  if (workout.aiAnalysisStatus === 'PROCESSING') {
+  if (isAnalysisProcessing(workout.aiAnalysisStatus, workout.updatedAt)) {
     return {
       success: true,
       workoutId: id,
@@ -84,14 +85,15 @@ export default defineEventHandler(async (event) => {
     message: 'Workout analysis started'
   }
   const isPending = workout.aiAnalysisStatus === 'PENDING'
-  if (isPending && Date.now() - workout.updatedAt.getTime() < 5 * 60 * 1000) return pending
+  const isUnfinished = isPending || workout.aiAnalysisStatus === 'PROCESSING'
+  if (isAnalysisInProgress(workout.aiAnalysisStatus, workout.updatedAt)) return pending
 
   const claimed = await workoutRepository.updateMany(
     {
       id,
       userId,
       aiAnalysisStatus: workout.aiAnalysisStatus,
-      ...(isPending ? { updatedAt: workout.updatedAt } : {})
+      ...(isUnfinished ? { updatedAt: workout.updatedAt } : {})
     },
     { aiAnalysisStatus: 'PENDING' }
   )

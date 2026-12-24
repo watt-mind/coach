@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ChatPlannedWorkoutCard from '../../../app/components/chat/ChatPlannedWorkoutCard.vue'
 
+vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
+
 vi.mock('../../../app/composables/useFormat', () => ({
   useFormat: () => ({
     formatDateUTC: (date: string | Date) => String(date)

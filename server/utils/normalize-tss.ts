@@ -94,6 +94,17 @@ async function calculateHRSSFromHRStream(
 }
 
 /**
+ * Whether the TSS is only the rough estimate from duration and heart rate, which any other value
+ * beats. A TSS from elsewhere differs from the estimate, so writers don't have to reset anything.
+ */
+export function isEstimatedTSS(workout: {
+  tss?: number | null
+  tssEstimate?: number | null
+}): boolean {
+  return Boolean(workout.tss) && workout.tss === workout.tssEstimate
+}
+
+/**
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
  */
@@ -249,15 +260,21 @@ export async function normalizeTSS(
   }
 
   // 3. Try to calculate from power stream
-  if (workout.streams && user?.ftp) {
-    const wattsData = parseStreamData((workout.streams as any).watts)
-    if (wattsData && wattsData.length > 0) {
+  // The FTP of the workout's own day, so that the result does not depend on when it is imported.
+  const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
+  if (wattsData && wattsData.length > 0) {
+    const ftp =
+      workout.ftp && workout.ftp > 0
+        ? workout.ftp
+        : await userRepository.findFtpForDate(userId, workout.date)
+
+    if (ftp) {
       // Calculate Normalized Power with Altitude Adjustment
       // Altitude adjustment: Above 1500m, power output drops.
       // FTP effectively drops, so we should calculate Stress against a LOWER FTP for the same watts.
       // Rule of thumb: FTP drops ~1% per 100m above 1500m (simplified Bassett/Bassett model)
 
-      let effectiveFtp = user.ftp
+      let effectiveFtp = ftp
 
       // Get home altitude from user profile
       // TODO: Get altitude for workout location if available, otherwise use home altitude
@@ -273,23 +290,24 @@ export async function normalizeTSS(
         // 3000m: 85%
         // Linear approx for >1500m: 1% drop per 100m elevation gain
         const dropPercent = Math.max(0, (altitude - 1500) / 100)
-        effectiveFtp = Math.round(user.ftp * (1 - dropPercent / 100))
+        effectiveFtp = Math.round(ftp * (1 - dropPercent / 100))
 
-        console.log(
-          `[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${user.ftp} -> ${effectiveFtp}W`
-        )
+        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${ftp} -> ${effectiveFtp}W`)
       }
 
       const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss }
-      })
-      return {
-        tss,
-        source: 'calculated_power',
-        confidence: 'high',
-        method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+      // Only zeros mean that the sensor sent nothing.
+      if (tss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss }
+        })
+        return {
+          tss,
+          source: 'calculated_power',
+          confidence: 'high',
+          method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+        }
       }
     }
   }
@@ -304,15 +322,17 @@ export async function normalizeTSS(
         user.maxHr,
         user.restingHr
       )
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss: hrss }
-      })
-      return {
-        tss: hrss,
-        source: 'calculated_hr',
-        confidence: 'medium',
-        method: 'Calculated from HR stream (HRSS)'
+      if (hrss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss: hrss }
+        })
+        return {
+          tss: hrss,
+          source: 'calculated_hr',
+          confidence: 'medium',
+          method: 'Calculated from HR stream (HRSS)'
+        }
       }
     }
   }
@@ -344,7 +364,7 @@ export async function normalizeTSS(
     if (estimatedTSS > 0 && estimatedTSS < 500) {
       await prisma.workout.update({
         where: { id: workoutId },
-        data: { tss: estimatedTSS }
+        data: { tss: estimatedTSS, tssEstimate: estimatedTSS }
       })
       return {
         tss: estimatedTSS,

@@ -175,6 +175,13 @@ export default defineEventHandler(async (event) => {
 
   const { date, rawJson, ...data } = normalizeWellnessFields(result.data)
 
+  // Sleep is stored in both units and reads prefer hours, so a correction in one updates the other.
+  if (data.sleepHours === undefined && data.sleepSecs !== undefined) {
+    data.sleepHours = Math.round((data.sleepSecs / 3600) * 10) / 10
+  } else if (data.sleepHours !== undefined && data.sleepSecs === undefined) {
+    data.sleepSecs = Math.round(data.sleepHours * 3600)
+  }
+
   let writeSource =
     event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
   const platformSource =

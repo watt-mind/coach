@@ -8,18 +8,18 @@
       v-else-if="!chartData || !chartData.datasets[0] || chartData.datasets[0].data.length === 0"
       class="text-center py-12"
     >
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-      <p class="text-gray-600 dark:text-gray-400">No correlation data available for this period</p>
+      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <p class="text-toned">{{ t('correlation_empty') }}</p>
     </div>
 
     <div v-else class="space-y-6">
-      <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
+      <div class="bg-default rounded-lg shadow p-4">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-            Readiness vs Training Load
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('correlation_title') }}
           </h3>
-          <UTooltip text="Correlation between your daily Recovery Score (X) and Workout TSS (Y).">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-gray-400" />
+          <UTooltip :text="t('correlation_tooltip')">
+            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
           </UTooltip>
         </div>
         <div style="height: 300px">
@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Scatter } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -41,6 +42,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(LinearScale, PointElement, LineElement, Title, Tooltip, Legend)
 
@@ -81,7 +84,7 @@
     return {
       datasets: [
         {
-          label: 'Workouts',
+          label: t.value('correlation_workouts'),
           data: correlationData.value.points,
           backgroundColor: (context: any) => {
             const val = context.raw?.x
@@ -98,7 +101,7 @@
     }
   })
 
-  const chartOptions = {
+  const chartOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
@@ -109,7 +112,11 @@
         callbacks: {
           label: function (context: any) {
             const point = context.raw
-            return `${point.title || 'Workout'}: TSS ${Math.round(point.y)} (Rec: ${point.x})`
+            return t.value('correlation_point', {
+              title: point.title || t.value('correlation_workout'),
+              tss: Math.round(point.y),
+              recovery: point.x
+            })
           }
         }
       }
@@ -118,7 +125,7 @@
       x: {
         title: {
           display: true,
-          text: 'Recovery Score (0-100)',
+          text: t.value('correlation_axis_recovery'),
           color: 'rgb(107, 114, 128)'
         },
         min: 0,
@@ -133,7 +140,7 @@
       y: {
         title: {
           display: true,
-          text: 'Training Stress (TSS)',
+          text: t.value('correlation_axis_stress'),
           color: 'rgb(107, 114, 128)'
         },
         grid: {
@@ -145,7 +152,7 @@
         beginAtZero: true
       }
     }
-  }
+  }))
 
   onMounted(() => {
     fetchCorrelationData()

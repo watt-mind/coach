@@ -8,16 +8,17 @@ export const trainingPlanRepository = {
     options: {
       include?: T
       select?: Prisma.TrainingPlanSelect
-    } = {}
+    } = {},
+    tx: Prisma.TransactionClient = prisma
   ) {
     if (options.select) {
-      return prisma.trainingPlan.findFirst({
+      return tx.trainingPlan.findFirst({
         where: { id, userId },
         select: options.select
       })
     }
     // We cast the return to allow T to drive the result type, leveraging Prisma's automatic inference
-    return prisma.trainingPlan.findFirst({
+    return tx.trainingPlan.findFirst({
       where: { id, userId },
       include: options.include
     }) as unknown as Promise<Prisma.TrainingPlanGetPayload<{ include: T }> | null>
@@ -38,9 +39,10 @@ export const trainingPlanRepository = {
 
   async create<T extends Prisma.TrainingPlanInclude>(
     data: Prisma.TrainingPlanUncheckedCreateInput,
-    include?: T
+    include?: T,
+    client: Prisma.TransactionClient = prisma
   ) {
-    return prisma.trainingPlan.create({
+    return client.trainingPlan.create({
       data,
       include
     }) as unknown as Promise<Prisma.TrainingPlanGetPayload<{ include: T }>>
@@ -51,6 +53,15 @@ export const trainingPlanRepository = {
       where: { id, userId },
       data
     })
+  },
+
+  /** Returns false when the plan is no longer a draft, e.g. for the second of two requests. */
+  async activateDraft(id: string, userId: string, data: { startDate?: Date } = {}) {
+    const { count } = await prisma.trainingPlan.updateMany({
+      where: { id, userId, status: 'DRAFT' },
+      data: { ...data, status: 'ACTIVE' }
+    })
+    return count > 0
   },
 
   async delete(id: string, userId: string) {
@@ -65,9 +76,10 @@ export const trainingPlanRepository = {
       status?: string
       isTemplate?: boolean
       include?: T
-    } = {}
+    } = {},
+    client: Prisma.TransactionClient = prisma
   ) {
-    return prisma.trainingPlan.findMany({
+    return client.trainingPlan.findMany({
       where: {
         userId,
         status: options.status,
@@ -78,8 +90,12 @@ export const trainingPlanRepository = {
     }) as unknown as Promise<Array<Prisma.TrainingPlanGetPayload<{ include: T }>>>
   },
 
-  async archiveAllExcept(userId: string, exceptId: string) {
-    return prisma.trainingPlan.updateMany({
+  async archiveAllExcept(
+    userId: string,
+    exceptId: string,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    return client.trainingPlan.updateMany({
       where: {
         userId,
         status: 'ACTIVE',
@@ -88,38 +104,6 @@ export const trainingPlanRepository = {
       },
       data: {
         status: 'ARCHIVED'
-      }
-    })
-  },
-
-  async cleanupWorkouts(userId: string, planId: string, minDate: Date) {
-    const planScope = {
-      userId,
-      date: { gte: minDate },
-      trainingWeek: {
-        block: {
-          trainingPlanId: planId
-        }
-      },
-      completed: false
-    }
-
-    // A. Unlink User-Managed Workouts (preserve them)
-    await prisma.plannedWorkout.updateMany({
-      where: {
-        ...planScope,
-        managedBy: 'USER'
-      },
-      data: {
-        trainingWeekId: null
-      }
-    })
-
-    // B. Delete AI-Managed Workouts
-    return prisma.plannedWorkout.deleteMany({
-      where: {
-        ...planScope,
-        managedBy: { not: 'USER' }
       }
     })
   }

@@ -7,7 +7,7 @@
         <UDashboardNavbar>
           <template #leading>
             <UButton icon="i-heroicons-arrow-left" color="neutral" variant="ghost" to="/events">
-              Back
+              {{ t('page_detail_back') }}
             </UButton>
           </template>
 
@@ -18,16 +18,17 @@
                 color="primary"
                 variant="soft"
                 size="sm"
-                class="font-bold uppercase tracking-tight"
+                class="font-semibold"
                 @click="
                   () => {
                     void openEditModal()
                   }
                 "
               >
-                Edit
+                {{ $t({ key: 'a11y_edit', ns: 'common' }) }}
               </UButton>
               <UButton
+                :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                 icon="i-heroicons-trash"
                 color="error"
                 variant="ghost"
@@ -57,7 +58,7 @@
               icon="i-heroicons-exclamation-triangle"
               color="error"
               variant="soft"
-              title="Data Error"
+              :title="t('page_detail_data_error')"
               :description="error"
             />
           </div>
@@ -74,34 +75,30 @@
                 <div class="min-w-0 flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
                   <!-- Title Section -->
                   <div class="md:col-span-2">
-                    <div
-                      class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 italic mb-1"
-                    >
-                      {{ formatDateUTC(event.date, 'EEEE, MMMM do yyyy') }}
+                    <div class="text-xs font-medium text-muted mb-1">
+                      {{ formatLongDate(event) }}
                     </div>
-                    <h1
-                      class="text-xl sm:text-2xl font-black tracking-tight text-gray-900 dark:text-white uppercase truncate"
-                    >
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted truncate">
                       {{ event.title }}
                     </h1>
-                    <p
-                      class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-                    >
-                      {{ event.type || 'General Event' }}
-                      <span v-if="event.subType">/ {{ event.subType }}</span>
+                    <p class="text-xs font-medium text-muted mt-1">
+                      {{
+                        event.type ? eventTypeLabel(t, event.type) : t('page_detail_general_event')
+                      }}
+                      <span v-if="event.subType">/ {{ eventTypeLabel(t, event.subType) }}</span>
                     </p>
                   </div>
 
                   <!-- Priority Badge -->
                   <div
-                    class="hidden md:flex md:col-span-1 items-center justify-end pl-6 border-l border-gray-100 dark:border-gray-800"
+                    class="hidden md:flex md:col-span-1 items-center justify-end pl-6 border-l border-default"
                   >
                     <div class="space-y-1 text-right">
                       <span :class="getPriorityBadgeClass(event.priority)">
-                        Priority {{ event.priority }}
+                        {{ t('page_detail_priority', { priority: event.priority }) }}
                       </span>
-                      <p class="text-[9px] text-gray-400 font-bold uppercase tracking-widest mt-1">
-                        Target Event
+                      <p class="text-xs text-muted font-medium mt-1">
+                        {{ t('page_detail_target_event') }}
                       </p>
                     </div>
                   </div>
@@ -119,70 +116,31 @@
                   }"
                 >
                   <!-- Key Stats Grid -->
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <div
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                    <UiStatCard
                       v-if="event.distance"
-                      class="rounded-xl p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50"
-                    >
-                      <div
-                        class="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-1"
-                      >
-                        Distance
-                      </div>
-                      <div
-                        class="text-2xl font-black text-blue-900 dark:text-blue-100 tracking-tight"
-                      >
-                        {{ event.distance
-                        }}<span class="text-xs font-bold text-blue-500 uppercase ml-1">km</span>
-                      </div>
-                    </div>
-
-                    <div
+                      :label="t('page_detail_distance')"
+                      :value="eventDistanceValue(event.distance)"
+                      :unit="distanceUnit"
+                    />
+                    <UiStatCard
                       v-if="event.elevation"
-                      class="rounded-xl p-4 bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800/50"
-                    >
-                      <div
-                        class="text-[10px] font-black uppercase tracking-widest text-green-600 dark:text-green-400 mb-1"
-                      >
-                        Elevation
-                      </div>
-                      <div
-                        class="text-2xl font-black text-green-900 dark:text-green-100 tracking-tight"
-                      >
-                        {{ event.elevation
-                        }}<span class="text-xs font-bold text-green-500 uppercase ml-1">m</span>
-                      </div>
-                    </div>
-
-                    <div
+                      :label="t('page_detail_elevation')"
+                      :value="elevationValue(event.elevation)"
+                      :unit="elevationUnit"
+                    />
+                    <UiStatCard
                       v-if="event.expectedDuration"
-                      class="rounded-xl p-4 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/50"
-                    >
-                      <div
-                        class="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-400 mb-1"
-                      >
-                        Duration
+                      :label="t('page_detail_duration')"
+                      :value="event.expectedDuration"
+                      unit="h"
+                    />
+                    <div class="rounded-xl p-3 sm:p-4 border border-default shadow-xs">
+                      <div class="text-xs font-medium text-muted mb-1">
+                        {{ t('page_detail_location') }}
                       </div>
-                      <div
-                        class="text-2xl font-black text-purple-900 dark:text-purple-100 tracking-tight"
-                      >
-                        {{ event.expectedDuration
-                        }}<span class="text-xs font-bold text-purple-500 uppercase ml-1">h</span>
-                      </div>
-                    </div>
-
-                    <div
-                      class="rounded-xl p-4 bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700"
-                    >
-                      <div
-                        class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1"
-                      >
-                        Location
-                      </div>
-                      <div
-                        class="text-sm font-black text-gray-900 dark:text-white uppercase truncate tracking-tight"
-                      >
-                        {{ formatLocation(event) || 'TBD' }}
+                      <div class="text-sm font-semibold text-highlighted">
+                        {{ formatLocation(event) || t('page_detail_tbd') }}
                       </div>
                     </div>
                   </div>
@@ -190,41 +148,41 @@
                   <!-- Details & Description -->
                   <div
                     v-if="event.description || event.startTime || event.websiteUrl"
-                    class="mt-8 pt-8 border-t border-gray-100 dark:border-gray-800 space-y-6"
+                    class="mt-8 pt-8 border-t border-default space-y-6"
                   >
                     <div class="flex flex-wrap gap-6">
                       <div v-if="event.startTime" class="space-y-1">
-                        <div class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-                          Start Time
+                        <div class="text-xs font-medium text-muted">
+                          {{ t('page_detail_start_time') }}
                         </div>
                         <div
-                          class="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5"
+                          class="text-sm font-semibold text-highlighted flex items-center gap-1.5"
                         >
                           <UIcon name="i-heroicons-clock" class="w-4 h-4 text-primary-500" />
                           {{ event.startTime }}
                         </div>
                       </div>
                       <div v-if="event.websiteUrl" class="space-y-1">
-                        <div class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-                          Official Site
+                        <div class="text-xs font-medium text-muted">
+                          {{ t('page_detail_official_site') }}
                         </div>
                         <a
                           :href="event.websiteUrl"
                           target="_blank"
-                          class="text-sm font-bold text-primary-600 dark:text-primary-400 flex items-center gap-1.5 hover:underline transition-all"
+                          class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5 hover:underline transition-all"
                         >
                           <UIcon name="i-heroicons-link" class="w-4 h-4" />
-                          Visit Website
+                          {{ t('page_detail_visit_website') }}
                         </a>
                       </div>
                     </div>
 
                     <div v-if="event.description" class="space-y-2">
-                      <h3 class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-                        Description
+                      <h3 class="text-base font-semibold text-highlighted">
+                        {{ t('page_detail_description') }}
                       </h3>
                       <p
-                        class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed font-medium"
+                        class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium"
                       >
                         {{ event.description }}
                       </p>
@@ -240,16 +198,14 @@
                   v-if="event.goals && event.goals.length > 0"
                   :ui="{
                     root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
-                    header: 'border-b border-gray-100 dark:border-gray-800',
+                    header: 'border-b border-default',
                     body: 'p-4 sm:p-6'
                   }"
                 >
                   <template #header>
-                    <h2
-                      class="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
-                    >
+                    <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                       <UIcon name="i-heroicons-flag" class="w-4 h-4 text-primary-500" />
-                      Linked Goals
+                      {{ t('page_detail_linked_goals') }}
                     </h2>
                   </template>
 
@@ -257,28 +213,32 @@
                     <div
                       v-for="goal in event.goals"
                       :key="goal.id"
-                      class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-primary-500/50 transition-all group"
+                      class="p-4 bg-muted/50 rounded-xl border border-default hover:border-primary-500/50 transition-all group"
                     >
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
-                          <div
-                            class="text-xs font-black text-gray-900 dark:text-white uppercase tracking-tight truncate"
-                          >
+                          <div class="text-xs font-semibold text-highlighted truncate">
                             {{ goal.title }}
                           </div>
-                          <div
-                            class="text-[9px] text-gray-500 mt-1 font-bold uppercase tracking-widest italic"
-                          >
-                            Target: {{ formatStoredDay(goal.targetDate, timezone) }}
+                          <div class="text-xs text-muted mt-1 font-medium">
+                            {{
+                              t('page_detail_goal_target', {
+                                date: formatStoredDate(goal.targetDate)
+                              })
+                            }}
                           </div>
                         </div>
                         <UBadge
                           :color="goal.status === 'COMPLETED' ? 'success' : 'primary'"
                           variant="soft"
                           size="xs"
-                          class="font-black uppercase tracking-widest text-[8px]"
+                          class="font-semibold text-2xs"
                         >
-                          {{ goal.status === 'COMPLETED' ? 'Done' : 'Active' }}
+                          {{
+                            goal.status === 'COMPLETED'
+                              ? t('page_detail_status_done')
+                              : t('page_detail_status_active')
+                          }}
                         </UBadge>
                       </div>
                     </div>
@@ -288,16 +248,14 @@
                 <!-- Empty State for Sidebar -->
                 <div
                   v-else
-                  class="bg-gray-50 dark:bg-gray-900/50 rounded-none sm:rounded-xl p-8 text-center border-y sm:border border-gray-100 dark:border-gray-800"
+                  class="bg-muted/50 rounded-none sm:rounded-xl p-8 text-center border-y sm:border border-default"
                 >
-                  <UIcon name="i-heroicons-flag" class="w-8 h-8 text-gray-300 mx-auto mb-3" />
-                  <p class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-                    No Linked Goals
+                  <UIcon name="i-heroicons-flag" class="w-8 h-8 text-dimmed mx-auto mb-3" />
+                  <p class="text-xs font-medium text-muted">
+                    {{ t('page_detail_no_goals') }}
                   </p>
-                  <p
-                    class="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed mt-2 italic px-4"
-                  >
-                    Connect this event to a training goal to track specific progress.
+                  <p class="text-xs text-muted font-medium leading-relaxed mt-2 px-4">
+                    {{ t('page_detail_no_goals_hint') }}
                   </p>
                 </div>
               </div>
@@ -308,8 +266,8 @@
         <!-- Event Form Modal (Edit) -->
         <UModal
           v-model:open="isEventFormOpen"
-          title="Edit Event"
-          description="Update event details."
+          :title="t('page_edit_title')"
+          :description="t('page_edit_desc')"
         >
           <template #body>
             <EventForm
@@ -323,14 +281,14 @@
         <!-- Delete Confirmation Modal -->
         <UModal
           v-model:open="isDeleteModalOpen"
-          title="Delete Event"
-          description="Are you sure you want to delete this event? This action cannot be undone."
+          :title="t('page_delete_title')"
+          :description="t('page_delete_desc')"
         >
           <template #body>
             <div class="space-y-4">
               <p>
-                Are you sure you want to delete <strong>{{ event?.title }}</strong
-                >?
+                {{ deleteConfirmParts[0] }}<strong>{{ event?.title }}</strong
+                >{{ deleteConfirmParts[1] }}
               </p>
               <div class="flex justify-end gap-2">
                 <UButton
@@ -341,7 +299,7 @@
                       isDeleteModalOpen = false
                     }
                   "
-                  >Cancel</UButton
+                  >{{ t('page_cancel') }}</UButton
                 >
                 <UButton
                   color="error"
@@ -352,7 +310,7 @@
                       void deleteEvent()
                     }
                   "
-                  >Delete</UButton
+                  >{{ $t({ key: 'a11y_delete', ns: 'common' }) }}</UButton
                 >
               </div>
             </div>
@@ -364,8 +322,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import EventForm from '~/components/events/EventForm.vue'
   import PublicEventLanding from '~/components/events/PublicEventLanding.vue'
+  import { eventTypeLabel } from '~/utils/event-labels'
+
+  const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -378,7 +340,26 @@
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
-  const { formatDateUTC, timezone } = useFormat()
+  const { timezone } = useFormat()
+  const { t } = useTranslate('events')
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
+
+  // Event dates are calendar days at UTC midnight.
+  const formatLongDate = (event: any) =>
+    formatLocalizedDateRange(event.date, event.endDate, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  const formatStoredDate = (date: string) =>
+    formatLocalizedDate(formatStoredDay(date, timezone.value, 'yyyy-MM-dd'), {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
 
   const routeParam = computed(() => String(route.params.id || ''))
   const isUuid = computed(() => UUID_RE.test(routeParam.value))
@@ -401,11 +382,16 @@
       return {}
     }
     if (!event.value) {
-      return { title: 'Event Details' }
+      return { title: t.value('page_detail_title') }
     }
     return {
       title: `${event.value.title} | Coach Watts`,
-      meta: [{ name: 'description', content: `Details for ${event.value.title}` }]
+      meta: [
+        {
+          name: 'description',
+          content: t.value('page_detail_meta_description', { title: event.value.title })
+        }
+      ]
     }
   })
 
@@ -421,7 +407,7 @@
       const id = route.params.id
       event.value = await $fetch<any, string & {}>(`/api/events/${id}`)
     } catch (e: any) {
-      error.value = e.data?.message || e.message || 'Failed to load event'
+      error.value = e.data?.message || e.message || t.value('page_detail_load_failed')
       console.error('Error fetching event:', e)
     } finally {
       loading.value = false
@@ -436,11 +422,16 @@
     isEventFormOpen.value = false
     fetchEvent()
     toast.add({
-      title: 'Success',
-      description: 'Event updated successfully',
+      title: t.value('page_toast_success'),
+      description: t.value('page_toast_updated'),
       color: 'success'
     })
   }
+
+  // The title is rendered in bold, so split the sentence around it.
+  const deleteConfirmParts = computed(() =>
+    t.value('page_delete_confirm', { title: '\u0000' }).split('\u0000')
+  )
 
   function confirmDeleteEvent() {
     isDeleteModalOpen.value = true
@@ -456,16 +447,16 @@
       })
 
       toast.add({
-        title: 'Success',
-        description: 'Event deleted successfully',
+        title: t.value('page_toast_success'),
+        description: t.value('page_toast_deleted'),
         color: 'success'
       })
       router.push('/events')
     } catch (error) {
       console.error('Error deleting event:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to delete event',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -483,7 +474,7 @@
   }
 
   function getPriorityBadgeClass(priority: string) {
-    const baseClass = 'px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest'
+    const baseClass = 'px-3 py-1 rounded-lg text-xs font-semibold'
     switch (priority) {
       case 'A':
         return `${baseClass} bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 shadow-sm`

@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -37,6 +38,13 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import {
+  failReportAttempt,
+  startReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 // Athlete Profile schema for structured JSON output.
 //
@@ -47,36 +55,16 @@ import { registerTaskHandler } from '../server/utils/task-registry'
 // `AI_JSONParseError: Unterminated string in JSON`, discarding the entire
 // otherwise-complete analysis. Sentry COACH-WATTS-WEB-12.
 //
-// READ THIS BEFORE TRUSTING `maxLength` HERE.
-//
-// The `maxLength` keys below are **declarative intent only — nothing enforces
-// them at either end**:
-//
-//   1. `@ai-sdk/google` strips them before the request is sent.
-//      `convertJSONSchemaToOpenAPISchema` destructures a strict allowlist
-//      (`type, description, required, properties, items, allOf, anyOf, oneOf,
-//      format, const, minLength, enum`). Note `minLength` is forwarded and
-//      `maxLength` is not; `grep -c maxLength` over the provider's `dist/`
-//      returns 0. Gemini never sees these numbers.
-//   2. Nothing validates the response locally either. `generateStructuredAnalysis`
-//      (`server/utils/gemini.ts`) calls `generateObject` with
-//      `schema: jsonSchema(schema)` and no `validate` option, so there is no
-//      post-parse length check.
-//
-// **The `description` text is the entire working mitigation.** The provider
-// *does* forward `description`, so wording like "a heading, not a sentence or a
-// paragraph (max 80 characters)" is what actually steers the model. Treat those
-// strings as load-bearing prompt content: if you shorten or genericise them you
-// remove the only thing standing between this task and the crash above.
-//
-// The `maxLength` keys are kept deliberately, as machine-readable intent, as the
-// thing the schema-walk regression test pins, and so the bounds are already
-// correct if/when real enforcement lands (post-parse truncation or a `validate`
-// fn — tracked separately, since `generateStructuredAnalysis` is shared by ~45
-// call sites). Keep them accurate; just do not mistake them for a guarantee.
+// `simplifySchemaForGemini` strips `maxLength` before the request is sent, so the
+// `description` text is what steers the model. Treat those strings as
+// load-bearing prompt content. `generateStructuredAnalysis` shortens a field
+// that comes back far longer than its `maxLength` (`llm-text-limits.ts`), which
+// cannot rescue a response already cut off mid-JSON.
 //
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.
+
+const ATHLETE_PROFILE_AI_TIMEOUT_MS = 270_000
 
 /**
  * Local factory for the four `*_explanation_json` blocks under
@@ -461,10 +449,22 @@ export const athleteProfileSchema = {
   ]
 }
 
-export async function runGenerateAthleteProfile(payload: { userId: string; reportId: string }) {
+export async function runGenerateAthleteProfile(
+  payload: { userId: string; reportId: string; source?: 'AUTOMATIC' },
+  context?: TaskAttemptContext
+) {
   const { userId, reportId } = payload
 
   logger.log('Starting athlete profile generation', { userId, reportId })
+
+  if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(userId))) {
+    logger.log('Skipping athlete profile generation: AI permission withdrawn', { userId })
+    // The empty report that was created when this run was queued.
+    await prisma.report.deleteMany({
+      where: { id: reportId, userId, status: { in: ['QUEUED', 'PROCESSING'] } }
+    })
+    return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+  }
 
   // Check Quota
   try {
@@ -482,10 +482,7 @@ export async function runGenerateAthleteProfile(payload: { userId: string; repor
   }
 
   // Update report status
-  await prisma.report.update({
-    where: { id: reportId },
-    data: { status: 'PROCESSING' }
-  })
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)
@@ -610,7 +607,8 @@ export async function runGenerateAthleteProfile(payload: { userId: string; repor
         where: {
           userId,
           status: 'ACTIVE'
-        }
+        },
+        include: { events: multiDayGoalEvents(userId) }
       }),
       // Fetch current active plan
       prisma.weeklyTrainingPlan.findFirst({
@@ -752,6 +750,7 @@ Recent sleep: ${recentWellness
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
                 goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
+              goalInfo += describeMultiDayGoalEvents(g, '\n  ')
               if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
               return goalInfo
@@ -912,13 +911,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
-        entityId: reportId
+        entityId: reportId,
+        // Two of these must fit in the task's 600s limit.
+        timeoutMs: ATHLETE_PROFILE_AI_TIMEOUT_MS
       })
 
     // The model sometimes loops inside one string and returns truncated JSON. One more attempt
-    // only: each is bounded by the 240s request timeout and both must fit in `maxDuration`.
+    // only: each is bounded by its request timeout and both must fit in `maxDuration`.
     const profileJson = await generateProfile().catch((error) => {
-      if (!NoObjectGeneratedError.isInstance(error)) throw error
+      if (!NoObjectGeneratedError.isInstance(error) || error.finishReason === 'content-filter') {
+        throw error
+      }
       logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
       return generateProfile()
     })
@@ -992,10 +995,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
   } catch (error) {
     logger.error('Error generating athlete profile', { error })
 
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { status: 'FAILED' }
-    })
+    await failReportAttempt(reportId, error, context)
 
     throw error
   }
@@ -1005,9 +1005,10 @@ registerTaskHandler('generate-athlete-profile', runGenerateAthleteProfile)
 
 export const generateAthleteProfileTask = task({
   id: 'generate-athlete-profile',
+  retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }) => {
-    return runGenerateAthleteProfile(payload)
+  run: async (payload: { userId: string; reportId: string; source?: 'AUTOMATIC' }, context) => {
+    return runGenerateAthleteProfile(payload, context)
   }
 })

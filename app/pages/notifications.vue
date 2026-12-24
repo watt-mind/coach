@@ -43,6 +43,8 @@
   }
 
   const { formatDate } = useFormat()
+
+  useHead({ title: () => tr('navbar_notifications', 'Notifications') })
 </script>
 
 <template>
@@ -68,6 +70,7 @@
               "
             />
             <UButton
+              :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
               icon="i-heroicons-arrow-path"
               color="neutral"
               variant="ghost"
@@ -123,10 +126,10 @@
             name="i-heroicons-bell-slash"
             class="w-16 h-16 text-gray-200 dark:text-gray-800 mx-auto mb-4"
           />
-          <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+          <h2 class="text-lg font-semibold text-highlighted">
             {{ tr('notifications_empty_title', 'All caught up!') }}
           </h2>
-          <p class="text-gray-500 mt-2">
+          <p class="text-muted mt-2">
             {{ tr('notifications_empty_desc', "You don't have any notifications right now.") }}
           </p>
         </div>
@@ -152,7 +155,7 @@
                 class="flex items-center justify-center w-10 h-10 rounded-full shrink-0"
                 :class="
                   notification.read
-                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                    ? 'bg-elevated text-muted'
                     : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
                 "
               >
@@ -161,14 +164,14 @@
 
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2 mb-1">
-                  <h3 class="text-base font-bold text-gray-900 dark:text-white truncate">
+                  <h3 class="text-base font-semibold text-highlighted truncate">
                     {{ notification.title }}
                   </h3>
-                  <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">
-                    {{ formatDate(notification.createdAt, 'PPPP p') }}
+                  <span class="text-xs text-muted shrink-0">
+                    {{ formatDate(notification.createdAt, 'MMM d, p') }}
                   </span>
                 </div>
-                <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                <p class="text-sm text-toned leading-relaxed">
                   {{ notification.message }}
                 </p>
 
@@ -179,7 +182,7 @@
                     variant="link"
                     size="xs"
                     :padded="false"
-                    class="font-bold"
+                    class="font-semibold"
                   />
                   <UButton
                     v-if="!notification.read"

@@ -1,19 +1,19 @@
 <template>
   <div
-    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-2xl sm:border"
+    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-xl sm:border"
   >
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[860px] table-fixed text-[12px] text-left">
+      <table class="w-full min-w-[860px] table-fixed text-xs text-left">
         <thead class="bg-muted/20">
-          <tr class="text-left text-[9px] font-black uppercase tracking-[0.16em] text-muted">
-            <th class="px-3 py-2.5 w-[28%]">Block</th>
-            <th class="px-3 py-2.5 w-[10%]">Span</th>
-            <th class="px-3 py-2.5 w-[7%]">Wks</th>
-            <th class="px-3 py-2.5 w-[12%] text-primary">Tgt Min</th>
-            <th class="px-3 py-2.5 w-[12%]">Sch Min</th>
-            <th class="px-3 py-2.5 w-[10%] text-primary">Tgt TSS</th>
-            <th class="px-3 py-2.5 w-[12%]">Sch TSS</th>
-            <th class="px-3 py-2.5 w-[9%] text-right pr-4">Sessions</th>
+          <tr class="text-left text-xs font-medium text-muted">
+            <th class="px-3 py-2.5 w-[28%]">{{ t('architect_block') }}</th>
+            <th class="px-3 py-2.5 w-[10%]">{{ t('architect_span') }}</th>
+            <th class="px-3 py-2.5 w-[7%]">{{ t('architect_weeks_abbr') }}</th>
+            <th class="px-3 py-2.5 w-[12%] text-primary">{{ t('architect_target_min') }}</th>
+            <th class="px-3 py-2.5 w-[12%]">{{ t('architect_scheduled_min') }}</th>
+            <th class="px-3 py-2.5 w-[10%] text-primary">{{ t('architect_target_tss') }}</th>
+            <th class="px-3 py-2.5 w-[12%]">{{ t('architect_scheduled_tss') }}</th>
+            <th class="px-3 py-2.5 w-[9%] text-right pr-4">{{ t('architect_sessions') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -45,13 +45,14 @@
                     class="cursor-pointer"
                     @click.stop="$emit('edit-block', block.blockId)"
                   >
-                    {{ block.blockType || 'Block' }}
+                    {{ block.blockType ? blockTypeLabel(block.blockType) : t('architect_block') }}
                   </UBadge>
                   <div class="min-w-0 flex items-center gap-2">
-                    <div class="truncate text-[12px] font-semibold text-highlighted">
+                    <div class="truncate text-xs font-semibold text-highlighted">
                       {{ block.blockName }}
                     </div>
                     <UButton
+                      :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                       size="xs"
                       color="neutral"
                       variant="ghost"
@@ -62,27 +63,30 @@
                   </div>
                 </div>
               </td>
-              <td class="px-3 py-2.5 text-[11px] text-muted whitespace-nowrap">
-                W{{ block.startWeekNumber }}-W{{ block.endWeekNumber }}
+              <td class="px-3 py-2.5 text-2xs text-muted whitespace-nowrap">
+                {{
+                  t('architect_week_span', {
+                    start: block.startWeekNumber,
+                    end: block.endWeekNumber
+                  })
+                }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.weekCount }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ formatMinutes(block.targetMinutes) }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ formatMinutes(block.scheduledMinutes) }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.targetTss }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.scheduledTss }}
               </td>
-              <td
-                class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap text-right pr-4"
-              >
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap text-right pr-4">
                 {{ block.workoutCount }}
               </td>
             </tr>
@@ -91,18 +95,20 @@
             <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted/5">
               <td colspan="8" class="p-0 border-t border-default/40">
                 <div class="overflow-x-auto">
-                  <table class="w-full text-[11px]">
+                  <table class="w-full text-2xs">
                     <thead class="bg-muted/10">
-                      <tr
-                        class="text-left text-[8px] font-bold uppercase tracking-wider text-muted"
-                      >
-                        <th class="px-8 py-1.5 w-[28%]">Week</th>
-                        <th class="px-3 py-1.5 w-[20%]">Focus</th>
-                        <th class="px-3 py-1.5 text-primary w-[12%]">Tgt Min</th>
-                        <th class="px-3 py-1.5 w-[12%]">Sch Min</th>
-                        <th class="px-3 py-1.5 text-primary w-[10%]">Tgt TSS</th>
-                        <th class="px-3 py-1.5 w-[12%]">Sch TSS</th>
-                        <th class="px-3 py-1.5 text-right pr-4">Sessions</th>
+                      <tr class="text-left text-2xs font-medium text-muted">
+                        <th class="px-8 py-1.5 w-[28%]">{{ t('architect_week') }}</th>
+                        <th class="px-3 py-1.5 w-[20%]">{{ t('dashboard_focus') }}</th>
+                        <th class="px-3 py-1.5 text-primary w-[12%]">
+                          {{ t('architect_target_min') }}
+                        </th>
+                        <th class="px-3 py-1.5 w-[12%]">{{ t('architect_scheduled_min') }}</th>
+                        <th class="px-3 py-1.5 text-primary w-[10%]">
+                          {{ t('architect_target_tss') }}
+                        </th>
+                        <th class="px-3 py-1.5 w-[12%]">{{ t('architect_scheduled_tss') }}</th>
+                        <th class="px-3 py-1.5 text-right pr-4">{{ t('architect_sessions') }}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -132,7 +138,9 @@
                                 "
                                 class="h-3 w-3 shrink-0 text-muted"
                               />
-                              <span>Week {{ week.weekNumber }}</span>
+                              <span>{{
+                                t('dashboard_week_number', { number: week.weekNumber })
+                              }}</span>
                             </div>
                           </td>
                           <td class="px-3 py-2 text-muted truncate max-w-[12rem]">
@@ -144,7 +152,7 @@
                               type="number"
                               size="xs"
                               variant="none"
-                              class="w-16 font-bold -ml-2"
+                              class="w-16 font-semibold -ml-2"
                               @update:model-value="
                                 (val) =>
                                   $emit(
@@ -166,7 +174,7 @@
                               type="number"
                               size="xs"
                               variant="none"
-                              class="w-16 font-bold -ml-2"
+                              class="w-16 font-semibold -ml-2"
                               @update:model-value="
                                 (val) => $emit('update-week-target', week.weekId, 'tssTarget', val)
                               "
@@ -185,14 +193,12 @@
                           class="border-t border-default/20"
                         >
                           <td colspan="7" class="p-0">
-                            <table class="w-full text-[10px] bg-muted/10">
+                            <table class="w-full text-2xs bg-muted/10">
                               <thead>
-                                <tr
-                                  class="text-left text-[8px] font-black uppercase tracking-widest text-muted"
-                                >
-                                  <th class="px-12 py-1.5 w-[15%]">Day</th>
-                                  <th class="px-3 py-1.5">Workouts</th>
-                                  <th class="px-3 py-1.5 w-[12%]">Duration</th>
+                                <tr class="text-left text-2xs font-medium text-muted">
+                                  <th class="px-12 py-1.5 w-[15%]">{{ t('dashboard_day') }}</th>
+                                  <th class="px-3 py-1.5">{{ t('wizard_workouts') }}</th>
+                                  <th class="px-3 py-1.5 w-[12%]">{{ t('wizard_duration') }}</th>
                                   <th class="px-3 py-1.5 w-[10%]">TSS</th>
                                 </tr>
                               </thead>
@@ -213,7 +219,7 @@
                                   @drop.prevent="onDayDrop(week.weekId, dayIdx - 1, $event)"
                                 >
                                   <td
-                                    class="px-12 py-1.5 font-bold text-highlighted whitespace-nowrap"
+                                    class="px-12 py-1.5 font-semibold text-highlighted whitespace-nowrap"
                                   >
                                     {{ DAY_LABELS[dayIdx - 1] }}
                                   </td>
@@ -230,7 +236,7 @@
                                           )"
                                           :key="workout.id"
                                           draggable="true"
-                                          class="inline-flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-[9px] font-semibold text-highlighted select-none"
+                                          class="inline-flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-2xs font-semibold text-highlighted select-none"
                                           @dragstart="
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
@@ -239,16 +245,19 @@
                                             :name="getWorkoutIcon(workout)"
                                             class="h-2.5 w-2.5 shrink-0 text-primary/70"
                                           />
-                                          {{ workout.title || 'Workout' }}
+                                          {{ workout.title || t('dashboard_workout') }}
                                         </span>
                                       </div>
-                                      <span v-else class="italic text-muted/60">Rest</span>
+                                      <span v-else class="text-muted/60">{{
+                                        t('architect_rest')
+                                      }}</span>
 
                                       <UDropdownMenu
                                         :items="getAddMenuItems(week.weekId, dayIdx - 1)"
                                         :content="{ align: 'end', side: 'right' }"
                                       >
                                         <UButton
+                                          :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                                           size="xs"
                                           color="neutral"
                                           variant="ghost"
@@ -302,7 +311,7 @@
                             color="primary"
                             variant="ghost"
                             icon="i-heroicons-plus-circle"
-                            label="Add training week to this block"
+                            :label="t('architect_add_week')"
                             @click.stop="$emit('add-week', block.blockId)"
                           />
                         </td>
@@ -321,7 +330,7 @@
                 color="primary"
                 variant="soft"
                 icon="i-heroicons-plus"
-                label="Add Training Block"
+                :label="t('architect_add_block')"
                 block
                 @click="
                   () => {
@@ -338,7 +347,20 @@
 </template>
 
 <script setup lang="ts">
-  const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('plans')
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  // Monday first; 2024-01-01 was a Monday
+  const DAY_LABELS = computed(() =>
+    Array.from({ length: 7 }, (_, index) =>
+      formatLocalizedDate(new Date(Date.UTC(2024, 0, 1 + index)), {
+        weekday: 'short',
+        timeZone: 'UTC'
+      })
+    )
+  )
 
   const props = defineProps<{
     blockAnalytics: any[]
@@ -394,12 +416,12 @@
     return [
       [
         {
-          label: 'New workout',
+          label: t.value('architect_new_workout'),
           icon: 'i-tabler-bike',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'workout')
         },
         {
-          label: 'New note',
+          label: t.value('architect_new_note'),
           icon: 'i-heroicons-document-text',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'note')
         }
@@ -434,6 +456,12 @@
     if (f.includes('BRICK') || f.includes('TRIATHLON')) return 'i-tabler-trophy'
     if (f.includes('CLIMB') || f.includes('BOULDERING')) return 'i-tabler-mountain'
     return 'i-tabler-activity'
+  }
+
+  function blockTypeLabel(type: string) {
+    return ['PREP', 'BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION'].includes(type)
+      ? t.value(`wizard_block_type_${type.toLowerCase()}`)
+      : type
   }
 
   function blockChrome(type: string) {

@@ -24,7 +24,7 @@
           <div
             v-for="(col, index) in displayColumns"
             :key="col.id"
-            class="flex items-center justify-between group p-1.5 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800"
+            class="flex items-center justify-between group p-1.5 rounded-md hover:bg-muted"
           >
             <div class="flex items-center gap-2 overflow-hidden">
               <UCheckbox
@@ -42,6 +42,7 @@
               class="flex items-center opacity-0 group-hover:opacity-100 transition-opacity"
             >
               <UButton
+                :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
                 icon="i-heroicons-chevron-up"
                 variant="ghost"
                 color="neutral"
@@ -50,6 +51,7 @@
                 @click.stop="moveColumn(index, -1)"
               />
               <UButton
+                :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
                 icon="i-heroicons-chevron-down"
                 variant="ghost"
                 color="neutral"
@@ -61,7 +63,7 @@
           </div>
         </div>
 
-        <div class="pt-2 border-t border-gray-200 dark:border-gray-700 flex justify-between">
+        <div class="pt-2 border-t border-default flex justify-between">
           <UButton
             size="xs"
             variant="ghost"
@@ -73,7 +75,7 @@
               }
             "
           />
-          <span class="text-xs text-gray-500 self-center"> {{ selectedCount }} selected </span>
+          <span class="text-xs text-muted self-center"> {{ selectedCount }} selected </span>
         </div>
       </div>
     </template>

@@ -49,7 +49,9 @@ const auditPaths = isFull ? [...corePaths, ...extraPaths] : corePaths
 module.exports = {
   ci: {
     collect: {
-      url: process.env.LHCI_URL ? [process.env.LHCI_URL] : auditPaths.map((p) => `${targetBaseUrl}${p}`),
+      url: process.env.LHCI_URL
+        ? [process.env.LHCI_URL]
+        : auditPaths.map((p) => `${targetBaseUrl}${p}`),
       puppeteerScript: './e2e/scripts/lhci-auth.cjs',
       puppeteerLaunchOptions: {
         args: [
@@ -91,8 +93,8 @@ module.exports = {
     },
     assert: {
       assertions: {
-        'categories:accessibility': ['error', { minScore: 0.80 }],
-        'categories:performance': ['warn', { minScore: 0.40 }],
+        'categories:accessibility': ['error', { minScore: 0.8 }],
+        'categories:performance': ['warn', { minScore: 0.4 }],
         'categories:best-practices': ['warn', { minScore: 0.75 }],
         'categories:seo': ['warn', { minScore: 0.75 }]
       }

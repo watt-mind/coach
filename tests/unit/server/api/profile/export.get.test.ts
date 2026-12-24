@@ -86,7 +86,7 @@ describe('GET /api/profile/export', () => {
       email: 'athlete@example.com'
     })
 
-    const event = {}
+    const event = { context: {} }
     await handler(event as any)
 
     expect(requireAuthMock).toHaveBeenCalledWith(event, undefined, { allowOAuth: false })
@@ -107,9 +107,9 @@ describe('GET /api/profile/export', () => {
     collectAIMock.mockResolvedValue({ rooms: [{ id: 'room-1', messages: [{ id: 'message-1' }] }] })
     collectSystemMock.mockResolvedValue({ integrations: [{ id: 'integration-1' }] })
 
-    const event = {}
+    const event = { context: {} }
     const stream = await handler(event as any)
-    const payload = JSON.parse(await readStream(stream))
+    const payload = JSON.parse(await readStream(stream as any))
 
     expect(collectorConstructorMock).toHaveBeenCalledWith(prismaMock, 'user-1')
     expect(sendStreamMock).toHaveBeenCalledWith(event, expect.anything())

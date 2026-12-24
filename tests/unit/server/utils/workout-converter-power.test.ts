@@ -40,8 +40,8 @@ describe('download power units', () => {
         expect(WorkoutConverter.toERG(workout)).toContain(`0.00\t${range ? 100 : 200}\r\n1.00\t200`)
         WorkoutConverter.toFIT(workout)
         expect(messages.find((m) => m.name === 'workout_step')?.data).toMatchObject({
-          custom_target_value_low: range ? 100 : 190,
-          custom_target_value_high: range ? 200 : 210
+          custom_target_value_low: range ? 1100 : 1190,
+          custom_target_value_high: range ? 1200 : 1210
         })
         expect(workout).toEqual(original)
       })
@@ -64,6 +64,25 @@ describe('download power units', () => {
     })
   })
 
+  it.each([
+    [{ range: { start: 0, end: 150 }, ramp: true, units: 'w' }, 1001, 1150],
+    [{ range: { start: 200, end: 100 }, ramp: true, units: 'w' }, 1100, 1200],
+    [{ value: 5, units: 'w' }, 1001, 1015],
+    [{ range: { start: 0, end: 0 }, units: 'w' }, 0, 0],
+    [{ range: { start: 1100, end: 1200 }, units: 'w' }, 2100, 2200]
+  ])('keeps FIT power targets readable as watts (%o)', (power, low, high) => {
+    WorkoutConverter.toFIT({
+      title: 'Edge',
+      description: '',
+      steps: [{ type: 'Active', durationSeconds: 60, power }]
+    })
+    expect(messages.find((m) => m.name === 'workout_step')?.data).toMatchObject({
+      target_type: 'power',
+      custom_target_value_low: low,
+      custom_target_value_high: high
+    })
+  })
+
   it('uses supplied FTP for fractions while keeping absolute watts independent of FTP', () => {
     const workout = {
       title: 'FTP',
@@ -78,8 +97,8 @@ describe('download power units', () => {
     expect(WorkoutConverter.toERG(workout)).toContain('0.00\t200')
     WorkoutConverter.toFIT(workout)
     expect(messages.find((m) => m.name === 'workout_step')?.data).toMatchObject({
-      custom_target_value_low: 190,
-      custom_target_value_high: 210
+      custom_target_value_low: 1190,
+      custom_target_value_high: 1210
     })
   })
 

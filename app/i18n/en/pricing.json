@@ -12,7 +12,8 @@
     "monthly": "Monthly",
     "per_month": "/ month",
     "per_year": "/ year",
-    "save_pct": "Save {pct}%"
+    "save_pct": "Save {pct}%",
+    "price_per_mo": "{price}/mo"
   },
   "btn": {
     "choose_supporter": "Choose Supporter",
@@ -86,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "POPULAR",
+  "plan_card_current": "CURRENT",
+  "plan_card_unavailable": "Unavailable",
+  "plan_card_current_plan": "Current Plan",
+  "plan_card_upgrade": "Upgrade",
+  "page_meta_title": "Pricing",
+  "page_meta_description": "Choose the perfect plan for your endurance training journey. From free tracking to professional AI coaching."
 }

@@ -56,6 +56,17 @@ export const userIngestionQueue = queue({
 })
 
 /**
+ * Withings Ingestion Queue
+ *
+ * Withings meters requests per application, not per user, so this limit is global.
+ * Never dispatch to it with a concurrencyKey: that would give each key its own limit.
+ */
+export const withingsIngestionQueue = queue({
+  name: 'withings-ingestion',
+  concurrencyLimit: 2
+})
+
+/**
  * Email Queue
  *
  * This queue handles outbound email delivery.

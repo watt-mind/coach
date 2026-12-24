@@ -82,13 +82,15 @@ export default defineEventHandler(async (event) => {
         (setting: any) => !setting.isDefault && setting.types?.includes(sport)
       ) || defaultSettings
     : defaultSettings
-  const displayFtp = displaySettings?.ftp || user.ftp || 200
-  const displayLthr = displaySettings?.lthr || user.lthr || 160
-  const displayMaxHr = displaySettings?.maxHr || user.maxHr || 190
+  const displayFtp = displaySettings?.ftp || user.ftp || null
+  const displayLthr = displaySettings?.lthr || user.lthr || null
+  const displayMaxHr = displaySettings?.maxHr || user.maxHr || null
   const powerZones =
     (displaySettings?.powerZones as any[])?.length > 0
       ? (displaySettings.powerZones as any[])
-      : calculatePowerZones(displayFtp)
+      : displayFtp
+        ? calculatePowerZones(displayFtp)
+        : []
   const hrZones =
     (displaySettings?.hrZones as any[])?.length > 0
       ? (displaySettings.hrZones as any[])

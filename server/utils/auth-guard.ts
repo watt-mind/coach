@@ -97,10 +97,12 @@ export async function requireAuth(
     })
     if (user) {
       ensureActiveUser(user)
-      event.context.user = user
+      // Admin rights belong to the signed-in account, never to an act-as session.
+      const effectiveUser = session?.user?.isCoaching ? { ...user, isAdmin: false } : user
+      event.context.user = effectiveUser
       event.context.session = session
       event.context.authType = 'session'
-      return user
+      return effectiveUser
     }
   }
 

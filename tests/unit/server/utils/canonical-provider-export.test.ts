@@ -110,14 +110,16 @@ describe('canonical absolute power downloads', () => {
     expect(serializeCanonicalDownload({ ...options, format: 'erg' })).toContain(
       '0.00\t200\r\n1.00\t200'
     )
-    const writer = vi.spyOn(FitWriter.prototype, 'writeMessage')
+    const writer = vi.spyOn(FitWriter.prototype as any, 'writeMessage')
     try {
       expect(serializeCanonicalDownload({ ...options, format: 'fit' })).toBeInstanceOf(Uint8Array)
-      const steps = writer.mock.calls.filter(([name]) => name === 'workout_step')
+      const steps = (writer.mock.calls as [string, unknown][]).filter(
+        ([name]) => name === 'workout_step'
+      )
       expect(steps.map(([, data]) => data)).toMatchObject([
-        { custom_target_value_low: 190, custom_target_value_high: 210 },
-        { custom_target_value_low: 190, custom_target_value_high: 210 },
-        { custom_target_value_low: 100, custom_target_value_high: 200 }
+        { custom_target_value_low: 1190, custom_target_value_high: 1210 },
+        { custom_target_value_low: 1190, custom_target_value_high: 1210 },
+        { custom_target_value_low: 1100, custom_target_value_high: 1200 }
       ])
     } finally {
       writer.mockRestore()

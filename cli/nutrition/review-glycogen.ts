@@ -193,8 +193,8 @@ const reviewGlycogenCommand = new Command('review-glycogen')
         )
         const workoutsForSimulation = [...completedWorkouts, ...remainingPlanned]
         const qualityWorkoutCount = workoutsForSimulation.filter((w) => {
-          const durationMin = Number((w.duration || 0) / 60)
-          const intensity = Number(w.workIntensity || 0)
+          const durationMin = (w.durationSec || 0) / 60
+          const intensity = Number(('workIntensity' in w ? w.workIntensity : w.intensity) || 0)
           return durationMin > 0 && intensity > 0
         }).length
 
@@ -203,8 +203,10 @@ const reviewGlycogenCommand = new Command('review-glycogen')
             ? Number(nutrition.startingGlycogenPercentage)
             : null
 
-        const dayStartPct = Number(rawChainStart ?? previousDayEnd ?? metabolicFloorPct)
-        const dayStartFluid = Number(nutrition?.startingFluidDeficit ?? previousDayFluidEnd ?? 0)
+        const dayStartPct: number = Number(rawChainStart ?? previousDayEnd ?? metabolicFloorPct)
+        const dayStartFluid: number = Number(
+          nutrition?.startingFluidDeficit ?? previousDayFluidEnd ?? 0
+        )
 
         const nutritionForSimulation =
           nutrition ||
@@ -230,7 +232,8 @@ const reviewGlycogenCommand = new Command('review-glycogen')
         )
 
         const minPct = timeline.length > 0 ? Math.min(...timeline.map((p) => p.level)) : dayStartPct
-        const endPct = timeline.length > 0 ? timeline[timeline.length - 1]!.level : dayStartPct
+        const endPct: number =
+          timeline.length > 0 ? timeline[timeline.length - 1]!.level : dayStartPct
 
         const breakfastItems = asItemArray(nutrition?.breakfast)
         const lunchItems = asItemArray(nutrition?.lunch)

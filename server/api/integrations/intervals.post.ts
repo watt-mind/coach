@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchIntervalsAthlete } from '../../utils/intervals'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { isExternalAccountConflict } from '../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -45,7 +47,8 @@ defineRouteMeta({
         }
       },
       400: { description: 'Invalid API key or athlete ID' },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      409: { description: 'Intervals.icu account is connected to another account' }
     }
   }
 })
@@ -59,6 +62,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const body = await readBody(event)
   const { apiKey, athleteId } = body
@@ -110,6 +114,10 @@ export default defineEventHandler(async (event) => {
         where: { id: existing.id },
         data: {
           accessToken: apiKey,
+          // These two mark an OAuth connection, and this one now uses an API key.
+          refreshToken: null,
+          scope: null,
+          expiresAt: null,
           externalUserId: finalAthleteId,
           lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
@@ -153,6 +161,15 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     console.error('Failed to connect Intervals.icu:', error)
 
+    if (isExternalAccountConflict(error)) {
+      throw createError({
+        statusCode: 409,
+        message:
+          'This Intervals.icu account is connected to another Coach Watts account. Disconnect it there or contact support.'
+      })
+    }
+    if (error.statusCode) throw error
+
     // Provide more specific error messages
     let message = 'Failed to connect to Intervals.icu.'
 
@@ -163,8 +180,6 @@ export default defineEventHandler(async (event) => {
       message = 'Authentication failed. Please verify your API key.'
     } else if (error.message?.includes('404')) {
       message = 'Athlete not found. Please check your athlete ID.'
-    } else if (error.message) {
-      message = error.message
     }
 
     throw createError({

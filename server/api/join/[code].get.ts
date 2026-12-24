@@ -35,7 +35,8 @@ export default defineEventHandler(async (event) => {
     where: { code },
     include: {
       team: { select: { id: true, name: true, description: true } },
-      group: { select: { id: true, name: true } }
+      group: { select: { id: true, name: true } },
+      invitedBy: { select: { name: true } }
     }
   })
 
@@ -47,6 +48,7 @@ export default defineEventHandler(async (event) => {
       description: teamInvite.team.description,
       role: teamInvite.role,
       groupName: teamInvite.group?.name,
+      invitedByName: teamInvite.invitedBy?.name ?? null,
       teamId: teamInvite.teamId
     }
   }

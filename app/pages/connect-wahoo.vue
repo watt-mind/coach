@@ -25,16 +25,18 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/wahoo_logo_square.jpeg"
-                  alt="Wahoo Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Wahoo' })"
                   class="w-full h-full object-cover"
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Wahoo') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Wahoo') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Sync your workouts and training plans with Wahoo Cloud.') }}
                 </p>
@@ -44,12 +46,17 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What will be synced?</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ p('sync_title', 'What will be synced?') }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>✓ Completed workouts from your Wahoo devices</li>
-                <li>✓ High-resolution power and heart rate data</li>
-                <li>✓ Planned workouts automatically pushed to your head unit</li>
-                <li>✓ Training zones and profile metrics</li>
+                <li>✓ {{ p('sync_completed', 'Completed workouts from your Wahoo devices') }}</li>
+                <li>✓ {{ p('sync_data', 'High-resolution power and heart rate data') }}</li>
+                <li>
+                  ✓
+                  {{ p('sync_planned', 'Planned workouts automatically pushed to your head unit') }}
+                </li>
+                <li>✓ {{ p('sync_zones', 'Training zones and profile metrics') }}</li>
               </ul>
             </div>
 
@@ -62,8 +69,12 @@
                 <div class="text-sm text-blue-900 dark:text-blue-200">
                   <p class="font-medium mb-1">{{ oauthTitle() }}</p>
                   <p>
-                    You'll be redirected to Wahoo Cloud to authorize access. This enables
-                    bidirectional sync between Coach Watts and your Wahoo ELEMNT.
+                    {{
+                      p(
+                        'redirect',
+                        `You'll be redirected to Wahoo Cloud to authorize access. This enables bidirectional sync between Coach Watts and your Wahoo ELEMNT.`
+                      )
+                    }}
                   </p>
                 </div>
               </div>
@@ -95,7 +106,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, oauthTitle } = useConnectI18n('wahoo')
+  const { p, tr, back, cancel, failedTitle, oauthTitle } = useConnectI18n('wahoo')
 
   definePageMeta({
     middleware: 'auth'

@@ -1,6 +1,9 @@
+import { eventLastDay } from '../../../shared/event-dates'
 import { z } from 'zod/v3'
+import { eventRepository } from '../../utils/repositories/eventRepository'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
@@ -171,17 +174,13 @@ export default defineEventHandler(async (event) => {
       let newEventId: string
 
       if (externalId && source) {
+        const where = { userId_source_externalId: { userId: user.id, source, externalId } }
         const eventRecord = await prisma.event.upsert({
-          where: {
-            userId_source_externalId: {
-              userId: user.id,
-              source,
-              externalId
-            }
-          },
+          where,
           update: {
             title,
             date: new Date(date),
+            endDate: await eventRepository.endAfterMove(where, new Date(date)),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -237,15 +236,12 @@ export default defineEventHandler(async (event) => {
       const eventIds = eventsToConnect.map((e) => e.id)
       const linkedEvents = await prisma.event.findMany({
         where: { id: { in: eventIds } },
-        select: { date: true }
+        select: { date: true, endDate: true }
       })
 
-      if (linkedEvents.length > 0 && linkedEvents[0]) {
-        // Find max date
-        const firstDate = linkedEvents[0].date
-        const maxDate = linkedEvents.reduce((max, e) => (e.date > max ? e.date : max), firstDate)
+      if (linkedEvents.length > 0) {
         // Events store their local time as UTC, so their day is the UTC one
-        finalTargetDate = toStoredDay(maxDate, 'UTC')
+        finalTargetDate = new Date(linkedEvents.map(eventLastDay).sort().at(-1)!)
       }
     }
 
@@ -282,6 +278,15 @@ export default defineEventHandler(async (event) => {
         events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
       }
     })
+
+    if (isEventGoal && !data.eventData) {
+      await applyGoalRaceType({
+        userId: user.id,
+        raceType: data.eventType,
+        linkedEventIds: [...new Set(eventsToConnect.map((e) => e.id))],
+        eventId: data.eventId
+      })
+    }
 
     return {
       success: true,

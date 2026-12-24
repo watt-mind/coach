@@ -8,7 +8,7 @@
         class="mb-4 text-center text-sm font-semibold text-highlighted sm:hidden"
         aria-live="polite"
       >
-        Step {{ step }} of 6 — {{ wizardStepLabels[step - 1] }}
+        {{ t('wizard_step_of', { step, label: wizardStepLabels[step - 1] }) }}
       </p>
       <div
         v-if="step <= 5"
@@ -18,23 +18,16 @@
         <!-- Step 1 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 1 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 1 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             1
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 1 ? 'text-primary' : 'text-gray-500'"
-          >
-            Goal
+          <div class="text-xs font-medium ml-2" :class="step >= 1 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_goal') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 2 ? '100%' : '0%' }"
@@ -44,23 +37,16 @@
         <!-- Step 2 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 2 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 2 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             2
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 2 ? 'text-primary' : 'text-gray-500'"
-          >
-            Strategy
+          <div class="text-xs font-medium ml-2" :class="step >= 2 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_strategy') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 3 ? '100%' : '0%' }"
@@ -70,23 +56,16 @@
         <!-- Step 3 (NEW) -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 3 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 3 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             3
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 3 ? 'text-primary' : 'text-gray-500'"
-          >
-            Phases
+          <div class="text-xs font-medium ml-2" :class="step >= 3 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_phases') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 4 ? '100%' : '0%' }"
@@ -96,23 +75,16 @@
         <!-- Step 4 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 4 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 4 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             4
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 4 ? 'text-primary' : 'text-gray-500'"
-          >
-            Schedule
+          <div class="text-xs font-medium ml-2" :class="step >= 4 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_schedule') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 5 ? '100%' : '0%' }"
@@ -122,23 +94,16 @@
         <!-- Step 5 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 5 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 5 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             5
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 5 ? 'text-primary' : 'text-gray-500'"
-          >
-            Details
+          <div class="text-xs font-medium ml-2" :class="step >= 5 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_details') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 6 ? '100%' : '0%' }"
@@ -148,25 +113,20 @@
         <!-- Step 6 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 6 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 6 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             6
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 6 ? 'text-primary' : 'text-gray-500'"
-          >
-            Review
+          <div class="text-xs font-medium ml-2" :class="step >= 6 ? 'text-primary' : 'text-muted'">
+            {{ t('wizard_step_review') }}
           </div>
         </div>
       </div>
 
       <!-- Step 1: Select Goal -->
       <div v-if="step === 1" class="space-y-6">
-        <h3 class="text-xl font-semibold">Step 1: Choose your Goal</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_goal') }}</h3>
 
         <div v-if="loadingGoals" class="text-center py-8">
           <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
@@ -175,7 +135,7 @@
         <div v-else class="space-y-4">
           <!-- Create New Goal Option -->
           <button
-            class="w-full p-4 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
+            class="w-full p-4 rounded-lg border-2 border-dashed border-accented hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
             @click="
               () => {
                 showCreateGoal = true
@@ -183,7 +143,7 @@
             "
           >
             <UIcon name="i-heroicons-plus" class="w-5 h-5" />
-            <span class="font-medium">Create New Goal</span>
+            <span class="font-medium">{{ t('wizard_create_new_goal') }}</span>
           </button>
 
           <!-- Existing Goals -->
@@ -191,7 +151,7 @@
             v-if="goals.length > 0"
             class="space-y-3"
             role="radiogroup"
-            aria-label="Choose your goal"
+            :aria-label="t('wizard_choose_goal')"
           >
             <button
               v-for="goal in goals"
@@ -203,7 +163,7 @@
               :class="
                 selectedGoal?.id === goal.id
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-primary/50'
+                  : 'border-default hover:border-primary/50'
               "
               @click="
                 () => {
@@ -220,35 +180,37 @@
                     class="text-sm text-primary mt-2 flex items-center gap-1"
                   >
                     <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                    Target: {{ formatStoredDay(goal.eventDate || goal.targetDate, timezone) }}
+                    {{
+                      t('wizard_target', {
+                        date: formatGoalDate(goal.eventDate || goal.targetDate)
+                      })
+                    }}
                   </div>
 
                   <!-- Events List -->
                   <div v-if="goal.events?.length > 0" class="mt-3 space-y-1.5">
-                    <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
-                      Associated Events
+                    <div class="text-xs font-medium text-muted">
+                      {{ t('wizard_associated_events') }}
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <div
                         v-for="event in goal.events"
                         :key="event.id"
-                        class="flex items-center gap-1.5 px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                        class="flex items-center gap-1.5 px-2 py-1 rounded bg-elevated border border-default"
                       >
                         <UIcon
                           name="i-heroicons-flag"
                           class="w-3 h-3"
-                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-gray-400'"
+                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-dimmed'"
                         />
-                        <span class="text-[10px] font-medium">{{ event.title }}</span>
-                        <span class="text-[10px] text-muted"
-                          >• {{ formatDateUTC(event.date, 'MMM d') }}</span
-                        >
+                        <span class="text-2xs font-medium">{{ event.title }}</span>
+                        <span class="text-2xs text-muted">• {{ formatEventDays(event) }}</span>
                         <UBadge
                           v-if="event.priority"
                           size="xs"
                           variant="soft"
                           :color="event.priority === 'A' ? 'warning' : 'neutral'"
-                          class="text-[8px] px-1 py-0 h-3"
+                          class="text-2xs px-1 py-0 h-3"
                         >
                           {{ event.priority }}
                         </UBadge>
@@ -256,7 +218,9 @@
                     </div>
                   </div>
                 </div>
-                <UBadge :color="getPriorityColor(goal.priority)">{{ goal.priority }}</UBadge>
+                <UBadge :color="getPriorityColor(goal.priority)">{{
+                  priorityLabel(goal.priority)
+                }}</UBadge>
               </div>
             </button>
           </div>
@@ -267,6 +231,7 @@
       <div v-else-if="step === 2" class="space-y-8">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -276,12 +241,12 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Step 2: Training Strategy</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_strategy') }}</h3>
         </div>
 
         <!-- 1. Activity Types -->
         <div class="space-y-3">
-          <label class="block text-sm font-medium">Which activities should be included?</label>
+          <label class="block text-sm font-medium">{{ t('wizard_which_activities') }}</label>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div
               v-for="type in availableActivityTypes"
@@ -290,7 +255,7 @@
               :class="
                 selectedActivityTypes.includes(type.value)
                   ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary/50'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-600 opacity-70'
+                  : 'border-default hover:border-accented opacity-70'
               "
               @click="
                 () => {
@@ -301,16 +266,12 @@
               <UIcon
                 :name="type.icon"
                 class="w-6 h-6 mb-1"
-                :class="
-                  selectedActivityTypes.includes(type.value) ? 'text-primary' : 'text-gray-400'
-                "
+                :class="selectedActivityTypes.includes(type.value) ? 'text-primary' : 'text-dimmed'"
               />
               <div
                 class="text-sm font-medium"
                 :class="
-                  selectedActivityTypes.includes(type.value)
-                    ? 'text-gray-900 dark:text-white'
-                    : 'text-gray-500'
+                  selectedActivityTypes.includes(type.value) ? 'text-highlighted' : 'text-muted'
                 "
               >
                 {{ type.label }}
@@ -322,30 +283,33 @@
         <!-- 2. Volume -->
         <div class="space-y-4">
           <div class="flex justify-between items-end">
-            <label class="block text-sm font-medium">Weekly Volume Target</label>
+            <label class="block text-sm font-medium">{{ t('wizard_weekly_volume') }}</label>
             <span class="text-2xl font-bold text-primary tabular-nums"
-              >{{ volumeHours }} <span class="text-sm font-normal text-muted">hrs/week</span></span
+              >{{ volumeHours }}
+              <span class="text-sm font-normal text-muted">{{
+                t('wizard_hours_per_week')
+              }}</span></span
             >
           </div>
 
           <USlider v-model="volumeHours" :min="3" :max="20" :step="0.5" color="primary" />
 
           <div class="flex justify-between text-xs text-muted px-1">
-            <span>Low (3h)</span>
-            <span>Mid (8h)</span>
-            <span>High (15h+)</span>
+            <span>{{ t('wizard_volume_low') }}</span>
+            <span>{{ t('wizard_volume_mid') }}</span>
+            <span>{{ t('wizard_volume_high') }}</span>
           </div>
 
-          <div class="text-xs text-muted bg-gray-50 dark:bg-gray-800/50 p-2 rounded">
+          <div class="text-xs text-muted bg-muted/50 p-2 rounded">
             <UIcon name="i-heroicons-information-circle" class="w-3 h-3 inline mr-1" />
-            Roughly {{ Math.round(volumeHours / 1.5) }} workouts per week based on average duration.
+            {{ t('wizard_workouts_estimate', { count: Math.round(volumeHours / 1.5) }) }}
           </div>
         </div>
 
         <!-- 3. Strategy -->
         <div class="space-y-3">
           <div class="flex justify-between items-center">
-            <label class="block text-sm font-medium">Training Approach</label>
+            <label class="block text-sm font-medium">{{ t('wizard_training_approach') }}</label>
             <UButton
               variant="link"
               size="xs"
@@ -357,7 +321,7 @@
                 }
               "
             >
-              Help me choose
+              {{ t('wizard_help_me_choose') }}
             </UButton>
           </div>
 
@@ -369,7 +333,7 @@
               :class="
                 strategy === strat.value
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800'
+                  : 'border-default'
               "
               @click="
                 () => {
@@ -382,7 +346,7 @@
                 <UIcon name="i-heroicons-check-circle" class="w-5 h-5 text-primary" />
               </div>
 
-              <div class="font-bold mb-1">{{ strat.label }}</div>
+              <div class="font-semibold mb-1">{{ strat.label }}</div>
 
               <!-- Mini Visualization -->
               <div class="h-8 w-full mb-2 opacity-50 group-hover:opacity-100 transition-opacity">
@@ -458,15 +422,15 @@
         </div>
 
         <!-- 3.5 Recovery Rhythm (NEW) -->
-        <div class="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+        <div class="space-y-4 pt-4 border-t border-default">
           <div class="flex justify-between items-center">
             <div>
-              <label class="block text-sm font-bold">Recovery Cycle (Rhythm)</label>
-              <p class="text-xs text-muted">How often do you need a rest week?</p>
+              <label class="block text-sm font-semibold">{{ t('wizard_recovery_cycle') }}</label>
+              <p class="text-xs text-muted">{{ t('wizard_rest_week_question') }}</p>
             </div>
-            <UBadge v-if="userAge >= 45" color="primary" variant="soft" size="xs"
-              >Recommended for Masters</UBadge
-            >
+            <UBadge v-if="userAge >= 45" color="primary" variant="soft" size="xs">{{
+              t('wizard_recommended_masters')
+            }}</UBadge>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -475,7 +439,7 @@
               :class="
                 recoveryRhythm === 2
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -484,15 +448,14 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">1:1</span>
+                <span class="font-semibold text-lg">1:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">Return to Play</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
-                  1 week build, 1 week recovery. Best for injury recovery or extreme intensity
-                  blocks.
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_return') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
+                  {{ t('wizard_rhythm_return_desc') }}
                 </div>
               </div>
             </button>
@@ -502,7 +465,7 @@
               :class="
                 recoveryRhythm === 3
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -511,14 +474,14 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">2:1</span>
+                <span class="font-semibold text-lg">2:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">High Recovery</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
-                  2 weeks build, 1 week rest. Ideal for Masters (45+) and high-stress lifestyles.
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_high') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
+                  {{ t('wizard_rhythm_high_desc') }}
                 </div>
               </div>
             </button>
@@ -528,7 +491,7 @@
               :class="
                 recoveryRhythm === 4
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -537,14 +500,14 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">3:1</span>
+                <span class="font-semibold text-lg">3:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">Standard Build</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
-                  3 weeks build, 1 week rest. The classic standard for most healthy athletes.
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_standard') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
+                  {{ t('wizard_rhythm_standard_desc') }}
                 </div>
               </div>
             </button>
@@ -554,7 +517,7 @@
               :class="
                 recoveryRhythm === 5
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -563,14 +526,14 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">4:1</span>
+                <span class="font-semibold text-lg">4:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">Professional</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
-                  4 weeks build, 1 week rest. Advanced pattern for high-volume, full-time athletes.
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_pro') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
+                  {{ t('wizard_rhythm_pro_desc') }}
                 </div>
               </div>
             </button>
@@ -578,10 +541,10 @@
         </div>
 
         <!-- 3.6 Starting Readiness (NEW) -->
-        <div class="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+        <div class="space-y-4 pt-4 border-t border-default">
           <div>
-            <label class="block text-sm font-bold">Starting Point</label>
-            <p class="text-xs text-muted">What is your current fitness readiness?</p>
+            <label class="block text-sm font-semibold">{{ t('wizard_starting_point') }}</label>
+            <p class="text-xs text-muted">{{ t('wizard_readiness_question') }}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -590,7 +553,7 @@
               :class="
                 startingPhase === 'BASE'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -600,10 +563,10 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-green-500" />
-                <span class="font-bold text-sm">Fresh Start</span>
+                <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
-                Start from the beginning with Base training. Best for building aerobic foundation.
+                {{ t('wizard_fresh_start_desc') }}
               </div>
             </button>
 
@@ -612,7 +575,7 @@
               :class="
                 startingPhase === 'BUILD'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -622,10 +585,10 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5 text-amber-500" />
-                <span class="font-bold text-sm">Development Ready</span>
+                <span class="font-semibold text-sm">{{ t('wizard_development_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
-                Skip Base phase. Jump straight into Build (Threshold/VO2) work. For active athletes.
+                {{ t('wizard_development_ready_desc') }}
               </div>
             </button>
 
@@ -634,7 +597,7 @@
               :class="
                 startingPhase === 'PEAK'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -644,50 +607,58 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-red-500" />
-                <span class="font-bold text-sm">Competition Ready</span>
+                <span class="font-semibold text-sm">{{ t('wizard_competition_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
-                Final preparation only. Focus on race specificity and tapering.
+                {{ t('wizard_competition_ready_desc') }}
               </div>
             </button>
           </div>
         </div>
 
         <!-- 4. Timeline -->
-        <div class="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg space-y-4">
+        <div class="bg-muted/50 p-4 rounded-lg space-y-4">
           <div class="flex items-center justify-between">
-            <label class="block text-sm font-medium">Timeline Mode</label>
+            <label class="block text-sm font-medium">{{ t('wizard_timeline_mode') }}</label>
             <div class="flex items-center gap-2">
               <span
                 class="text-xs text-muted"
                 :class="{ 'text-primary font-medium': !isEventBased }"
-                >Duration</span
+                >{{ t('wizard_duration') }}</span
               >
               <USwitch v-model="isEventBased" size="lg" />
-              <span class="text-xs text-muted" :class="{ 'text-primary font-medium': isEventBased }"
-                >Event Date</span
+              <span
+                class="text-xs text-muted"
+                :class="{ 'text-primary font-medium': isEventBased }"
+                >{{ t('wizard_event_date') }}</span
               >
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div v-if="isEventBased">
-              <label class="block text-xs font-medium text-muted uppercase mb-1"
-                >Target Event Date</label
-              >
-              <div class="font-bold text-lg">
-                {{ endDate ? formatDateUTC(endDate) : 'Select Goal Event' }}
+              <label class="block text-xs font-medium text-muted mb-1">{{
+                t('wizard_target_event_date')
+              }}</label>
+              <div class="font-semibold text-lg">
+                {{
+                  endDate ? formatDay(endDate, { year: 'numeric' }) : t('wizard_select_goal_event')
+                }}
               </div>
-              <div class="text-xs text-muted mt-1">AI will backwards plan from this date.</div>
+              <div class="text-xs text-muted mt-1">{{ t('wizard_backwards_plan') }}</div>
             </div>
 
             <div v-else>
-              <label class="block text-xs font-medium text-muted uppercase mb-1">Duration</label>
+              <label class="block text-xs font-medium text-muted mb-1">{{
+                t('wizard_duration')
+              }}</label>
               <USelect v-model="durationWeeks" :items="durationOptions" value-key="value" />
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-muted uppercase mb-1">Start Date</label>
+              <label class="block text-xs font-medium text-muted mb-1">{{
+                t('wizard_start_date')
+              }}</label>
               <UInput v-model="startDate" type="date" />
             </div>
           </div>
@@ -698,6 +669,7 @@
       <div v-else-if="step === 3" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -707,7 +679,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Step 3: Review Timeline</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_timeline') }}</h3>
         </div>
 
         <div v-if="generatedPlan" class="space-y-6">
@@ -717,21 +689,20 @@
             class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
           >
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 italic leading-relaxed">
+            <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
 
           <p class="text-sm text-muted">
-            Based on your starting point ({{ startingPhase }}) and timeline, we've designed this
-            schedule.
+            {{ t('wizard_based_on_start', { phase: blockTypeLabel(startingPhase) }) }}
           </p>
 
           <div class="space-y-4">
             <div
               v-for="block in generatedPlan.blocks"
               :key="block.id"
-              class="w-full border-2 border-gray-200 dark:border-gray-800 rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center bg-white dark:bg-gray-900"
+              class="w-full border-2 border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center bg-default"
             >
               <div class="flex items-center gap-3 w-full">
                 <div
@@ -741,35 +712,35 @@
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex justify-between items-center">
-                    <h4 class="font-bold truncate text-gray-900 dark:text-white">
+                    <h4 class="text-sm font-semibold text-highlighted truncate">
                       {{ block.name.split('[')[0].trim() }}
                     </h4>
-                    <UBadge size="xs" color="neutral" variant="soft">{{ block.type }}</UBadge>
+                    <UBadge size="xs" color="neutral" variant="soft">{{
+                      blockTypeLabel(block.type)
+                    }}</UBadge>
                   </div>
                   <div class="text-xs text-muted mt-1">{{ getBlockDescription(block.type) }}</div>
                   <div class="flex items-center gap-2 mt-2">
-                    <span
-                      class="text-xs font-medium px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
-                    >
-                      {{ block.durationWeeks }} Weeks
+                    <span class="text-xs font-medium px-2 py-0.5 rounded bg-elevated">
+                      {{ t('wizard_block_weeks', { count: block.durationWeeks }) }}
                     </span>
                     <span class="text-xs text-muted">
-                      Starts: {{ formatDateUTC(block.startDate, 'MMM d') }}
+                      {{ t('wizard_starts', { date: formatDay(block.startDate) }) }}
                     </span>
                   </div>
 
                   <!-- Events in this Block -->
                   <div
                     v-if="getEventsInBlock(block).length > 0"
-                    class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-2"
+                    class="mt-3 pt-3 border-t border-default space-y-2"
                   >
-                    <div class="text-[10px] font-bold uppercase text-muted tracking-wider">
-                      Key Events
+                    <div class="text-xs font-medium text-muted">
+                      {{ t('wizard_key_events') }}
                     </div>
                     <div
                       v-for="event in getEventsInBlock(block)"
                       :key="event.id"
-                      class="flex items-center gap-2 bg-gray-50 dark:bg-gray-800/50 p-2 rounded border border-gray-100 dark:border-gray-800"
+                      class="flex items-center gap-2 bg-muted/50 p-2 rounded border border-default"
                     >
                       <UBadge
                         :color="event.priority === 'A' ? 'primary' : 'neutral'"
@@ -780,9 +751,9 @@
                         {{ event.priority }}
                       </UBadge>
                       <div class="flex-1 min-w-0">
-                        <div class="text-xs font-bold truncate">{{ event.title }}</div>
-                        <div class="text-[10px] text-muted">
-                          {{ formatDateUTC(event.date, 'EEE, MMM d') }}
+                        <div class="text-xs font-semibold truncate">{{ event.title }}</div>
+                        <div class="text-2xs text-muted">
+                          {{ formatEventDays(event, { weekday: 'short' }) }}
                         </div>
                       </div>
                     </div>
@@ -798,6 +769,7 @@
       <div v-else-if="step === 4" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -807,7 +779,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Step 4: Review Schedule</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_schedule') }}</h3>
         </div>
 
         <div class="space-y-4">
@@ -816,7 +788,7 @@
             class="flex flex-col items-center justify-center py-8 space-y-3"
           >
             <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
-            <p class="text-sm text-muted">Checking for existing workouts...</p>
+            <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 
           <div v-else-if="independentWorkouts.length > 0" class="space-y-4">
@@ -824,20 +796,32 @@
               class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
             >
               <p>
-                We found <strong>{{ independentWorkouts.length }} planned workouts</strong> during
-                this period.
+                <template
+                  v-for="(part, index) in boldParts(
+                    t('wizard_found_workouts', { count: independentWorkouts.length })
+                  )"
+                  :key="index"
+                >
+                  <strong v-if="part.bold">{{ part.text }}</strong>
+                  <template v-else>{{ part.text }}</template>
+                </template>
               </p>
               <p class="mt-1">
-                Select the ones you want to <strong>keep and incorporate</strong> into your new
-                plan. The AI will build the schedule around them.
+                <template
+                  v-for="(part, index) in boldParts(t('wizard_keep_workouts'))"
+                  :key="index"
+                >
+                  <strong v-if="part.bold">{{ part.text }}</strong>
+                  <template v-else>{{ part.text }}</template>
+                </template>
               </p>
             </div>
 
-            <div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+            <div class="border border-default rounded-lg overflow-hidden">
               <div
-                class="bg-gray-50 dark:bg-gray-800/50 p-2 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
+                class="bg-muted/50 p-2 border-b border-default flex justify-between items-center"
               >
-                <span class="text-xs font-medium uppercase text-muted ml-2">Workouts</span>
+                <span class="text-xs font-medium text-muted ml-2">{{ t('wizard_workouts') }}</span>
                 <UButton
                   size="xs"
                   color="neutral"
@@ -850,8 +834,8 @@
                 >
                   {{
                     anchorWorkoutIds.length === independentWorkouts.length
-                      ? 'Unselect All'
-                      : 'Select All'
+                      ? t('wizard_unselect_all')
+                      : t('wizard_select_all')
                   }}
                 </UButton>
               </div>
@@ -859,7 +843,7 @@
                 <div
                   v-for="workout in independentWorkouts"
                   :key="workout.id"
-                  class="flex items-center gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800 rounded cursor-pointer transition-colors"
+                  class="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer transition-colors"
                   :class="anchorWorkoutIds.includes(workout.id) ? 'bg-primary/5' : ''"
                   @click="
                     () => {
@@ -880,7 +864,7 @@
                         >{{ workout.title }}</span
                       >
                       <span class="text-xs text-muted font-mono">{{
-                        formatDateUTC(workout.date)
+                        formatDay(workout.date, { year: 'numeric' })
                       }}</span>
                     </div>
                     <div class="flex items-center gap-2 mt-0.5">
@@ -902,11 +886,13 @@
 
           <div
             v-else
-            class="text-center py-12 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-dashed border-gray-300 dark:border-gray-700"
+            class="text-center py-12 bg-muted/50 rounded-lg border border-dashed border-accented"
           >
-            <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-gray-300 mb-3 mx-auto" />
-            <h4 class="font-medium text-gray-900 dark:text-gray-100">No conflicts found</h4>
-            <p class="text-sm text-gray-500 mt-1">Your schedule is clear for this period.</p>
+            <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('wizard_no_conflicts') }}
+            </h4>
+            <p class="text-sm text-muted mt-1">{{ t('wizard_schedule_clear') }}</p>
           </div>
         </div>
       </div>
@@ -915,6 +901,7 @@
       <div v-else-if="step === 5" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -924,19 +911,18 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Step 5: Custom Details</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_details') }}</h3>
         </div>
 
         <div class="space-y-4">
           <p class="text-sm text-muted">
-            Add any specific requirements, availability constraints, or personal preferences you'd
-            like the AI to consider when building your plan.
+            {{ t('wizard_details_intro') }}
           </p>
 
-          <UFormField label="Custom Instructions (Optional)">
+          <UFormField :label="t('wizard_custom_instructions')">
             <UTextarea
               v-model="customInstructions"
-              placeholder="e.g. 'Plan with interval sessions on Tuesday and Thursday, long rides on the weekend, gym sessions on Monday and Friday, and keep Wednesday as a rest day.'"
+              :placeholder="t('wizard_instructions_placeholder')"
               :rows="6"
               class="w-full"
             />
@@ -945,8 +931,7 @@
           <div class="bg-primary/5 p-4 rounded-lg flex items-start gap-3">
             <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary mt-0.5" />
             <div class="text-xs text-primary/80 leading-relaxed">
-              <strong>Tip:</strong> Mentioning things like "No training on Fridays" or "Focus more
-              on climbing power" helps the AI tailor the plan to your lifestyle and goals.
+              <strong>{{ t('wizard_tip_label') }}</strong> {{ t('wizard_tip_text') }}
             </div>
           </div>
         </div>
@@ -956,6 +941,7 @@
       <div v-else-if="step === 6" class="space-y-6">
         <div class="flex items-center gap-3 mb-2">
           <UButton
+            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
             icon="i-heroicons-arrow-left"
             variant="ghost"
             size="sm"
@@ -965,7 +951,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">Step 6: Review Your Plan</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_review') }}</h3>
         </div>
 
         <div v-if="generatedPlan" class="space-y-6">
@@ -975,7 +961,7 @@
             class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
           >
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 italic leading-relaxed">
+            <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
@@ -983,11 +969,20 @@
           <div
             class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
           >
-            We've designed a <strong>{{ generatedPlan.strategy }}</strong> plan focusing on your
-            goal <strong>{{ selectedGoal.title }}</strong
-            >. It consists of {{ filteredBlocks.length }} training blocks starting from
-            <strong>{{ selectedBlock?.name.split('[')[0].trim() }}</strong
-            >.
+            <template
+              v-for="(part, index) in boldParts(
+                t('wizard_summary', {
+                  strategy: strategyLabel(generatedPlan.strategy),
+                  goal: selectedGoal.title,
+                  block: selectedBlock?.name.split('[')[0].trim() || '',
+                  count: filteredBlocks.length
+                })
+              )"
+              :key="index"
+            >
+              <strong v-if="part.bold">{{ part.text }}</strong>
+              <template v-else>{{ part.text }}</template>
+            </template>
           </div>
 
           <!-- Add a note about background generation -->
@@ -996,8 +991,7 @@
           >
             <UIcon name="i-heroicons-information-circle" class="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div>
-              <strong>Note:</strong> Once you click "Start Training", the AI will begin generating
-              detailed workouts for your first block in the background. This may take a minute.
+              <strong>{{ t('wizard_note_label') }}</strong> {{ t('wizard_note_text') }}
             </div>
           </div>
 
@@ -1006,30 +1000,34 @@
             <div
               v-for="block in filteredBlocks"
               :key="block.order"
-              class="border border-gray-200 dark:border-gray-700 rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
+              class="border border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
             >
               <div
-                class="p-3 rounded-lg bg-gray-100 dark:bg-gray-800 text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
+                class="p-3 rounded-lg bg-elevated text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
               >
-                <div class="text-xs text-muted">WEEKS</div>
-                <div class="font-bold text-lg">{{ block.durationWeeks }}</div>
+                <div class="text-xs text-muted">{{ t('wizard_weeks_heading') }}</div>
+                <div class="font-semibold text-lg">{{ block.durationWeeks }}</div>
               </div>
 
               <div class="flex-1 w-full">
                 <div
                   class="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-1 gap-1"
                 >
-                  <h4 class="font-bold">{{ block.name.split('[')[0].trim() }}</h4>
-                  <span class="text-xs px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 w-fit">{{
-                    formatDateUTC(block.startDate, 'MMM d')
+                  <h4 class="text-sm font-semibold text-highlighted">
+                    {{ block.name.split('[')[0].trim() }}
+                  </h4>
+                  <span class="text-xs px-2 py-1 rounded bg-elevated w-fit">{{
+                    formatDay(block.startDate)
                   }}</span>
                 </div>
                 <div class="text-sm text-muted mb-2">{{ getBlockDescription(block.type) }}</div>
                 <div class="flex flex-wrap gap-2">
-                  <UBadge size="xs" color="primary" variant="subtle"
-                    >Focus: {{ formatFocus(block.primaryFocus) }}</UBadge
-                  >
-                  <UBadge size="xs" color="neutral" variant="subtle">{{ block.type }}</UBadge>
+                  <UBadge size="xs" color="primary" variant="subtle">{{
+                    t('wizard_block_focus', { focus: formatFocus(block.primaryFocus) })
+                  }}</UBadge>
+                  <UBadge size="xs" color="neutral" variant="subtle">{{
+                    blockTypeLabel(block.type)
+                  }}</UBadge>
                   <UBadge
                     v-if="block.name.includes('[Race:')"
                     size="xs"
@@ -1037,7 +1035,7 @@
                     variant="soft"
                     icon="i-heroicons-flag"
                   >
-                    {{ block.name.match(/\[Race: (.*?)\]/)?.[1] || 'Race' }}
+                    {{ block.name.match(/\[Race: (.*?)\]/)?.[1] || t('wizard_race') }}
                   </UBadge>
                 </div>
               </div>
@@ -1050,8 +1048,8 @@
     <!-- Create Goal Modal (Nested) -->
     <UModal
       v-model:open="showCreateGoal"
-      title="Create Goal"
-      description="Define a new training goal to focus your plan."
+      :title="t('wizard_create_goal_title')"
+      :description="t('wizard_create_goal_description')"
     >
       <template #body>
         <EventGoalWizard @created="onGoalCreated" @close="showCreateGoal = false" />
@@ -1059,9 +1057,7 @@
     </UModal>
 
     <!-- Sticky Footer Actions -->
-    <div
-      class="pt-4 border-t mt-auto flex justify-end bg-white dark:bg-gray-900 sticky bottom-0 z-10 gap-3"
-    >
+    <div class="pt-4 border-t mt-auto flex justify-end bg-default sticky bottom-0 z-10 gap-3">
       <template v-if="step === 1">
         <UButton
           v-if="selectedGoal"
@@ -1074,7 +1070,7 @@
             }
           "
         >
-          Next: Plan Strategy
+          {{ t('wizard_next_strategy') }}
         </UButton>
       </template>
 
@@ -1091,7 +1087,7 @@
             }
           "
         >
-          Generate Phases
+          {{ t('wizard_generate_phases') }}
         </UButton>
       </template>
 
@@ -1106,7 +1102,7 @@
             }
           "
         >
-          Next: Schedule Review
+          {{ t('wizard_next_schedule') }}
         </UButton>
       </template>
 
@@ -1121,7 +1117,7 @@
             }
           "
         >
-          Next: Custom Details
+          {{ t('wizard_next_details') }}
         </UButton>
       </template>
 
@@ -1136,7 +1132,7 @@
             }
           "
         >
-          Review Plan
+          {{ t('wizard_review_plan') }}
         </UButton>
       </template>
 
@@ -1148,7 +1144,7 @@
               step = 5
             }
           "
-          >Back</UButton
+          >{{ t('wizard_back') }}</UButton
         >
         <UButton
           size="xl"
@@ -1161,7 +1157,7 @@
             }
           "
         >
-          Start Training
+          {{ t('wizard_start_training') }}
         </UButton>
       </template>
     </div>
@@ -1169,19 +1165,28 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { eventLastDay } from '#shared/event-dates'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
+  import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+
+  const { t } = useTranslate('plans')
 
   const emit = defineEmits(['close', 'plan-created'])
   const toast = useToast()
   const upgradeModal = useUpgradeModal()
-  const { formatDateUTC, getUserLocalDate, timezone, calculateAge } = useFormat()
+  const { getUserLocalDate, timezone, calculateAge } = useFormat()
   const userStore = useUserStore()
 
   // State
   const step = ref(1)
   const wizardProgressRef = ref<HTMLElement | null>(null)
-  const wizardStepLabels = ['Goal', 'Strategy', 'Phases', 'Schedule', 'Details', 'Review']
+  const wizardStepLabels = computed(() =>
+    ['goal', 'strategy', 'phases', 'schedule', 'details', 'review'].map((key) =>
+      t.value(`wizard_step_${key}`)
+    )
+  )
 
   watch(step, async () => {
     await nextTick()
@@ -1203,9 +1208,8 @@
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation,
-          title: 'Training Strategy Limit',
+          title: t.value('wizard_quota_title'),
           featureTitle,
-          featureDescription: error.data?.message || featureDescription,
           reason: 'quota_exceeded'
         })
       })()
@@ -1214,15 +1218,15 @@
 
     if (error.statusCode === 403 || error.message?.toLowerCase().includes('upgrade to pro')) {
       upgradeModal.show({
-        title: 'Pro Feature',
+        title: t.value('dashboard_pro_feature'),
         featureTitle,
-        featureDescription: error.data?.message || featureDescription,
+        featureDescription,
         recommendedTier: 'pro',
         bullets: [
-          '2 AI weekly plans per week on Supporter',
-          'Advanced training block generation',
-          'Strategic race planning',
-          'Deep-context performance analysis'
+          t.value('dashboard_bullet_weekly_plans'),
+          t.value('dashboard_bullet_blocks'),
+          t.value('dashboard_bullet_race'),
+          t.value('dashboard_bullet_analysis')
         ]
       })
       return true
@@ -1259,22 +1263,24 @@
   const durationWeeks = ref(12)
   const aiRecommendation = ref('')
 
-  const durationOptions = [
-    { label: '4 Weeks (Sprint)', value: 4 },
-    { label: '8 Weeks (Short)', value: 8 },
-    { label: '12 Weeks (Standard)', value: 12 },
-    { label: '16 Weeks (Long)', value: 16 },
-    { label: '24 Weeks (Season)', value: 24 },
-    { label: '52 Weeks (Year)', value: 52 }
-  ]
+  const durationOptions = computed(() =>
+    [4, 8, 12, 16, 24, 52].map((value) => ({
+      label: t.value(`wizard_duration_${value}`),
+      value
+    }))
+  )
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
-  const availableActivityTypes = [
-    { value: 'Ride', label: 'Cycling', icon: 'i-heroicons-bolt' },
-    { value: 'Run', label: 'Running', icon: 'i-heroicons-fire' },
-    { value: 'Swim', label: 'Swimming', icon: 'i-material-symbols-water-drop' },
-    { value: 'Gym', label: 'Strength', icon: 'i-heroicons-trophy' }
-  ]
+  const availableActivityTypes = computed(() => [
+    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: 'i-heroicons-bolt' },
+    { value: 'Run', label: t.value('wizard_activity_running'), icon: 'i-heroicons-fire' },
+    {
+      value: 'Swim',
+      label: t.value('wizard_activity_swimming'),
+      icon: 'i-material-symbols-water-drop'
+    },
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: 'i-heroicons-trophy' }
+  ])
 
   // Step 3 State (NEW)
   const selectedBlock = computed(() => {
@@ -1340,26 +1346,13 @@
   const activating = ref(false)
   const shouldAbandonDraftOnUnmount = ref(true)
 
-  const strategyOptions = [
-    { value: 'LINEAR', label: 'Linear', description: 'Steady progression. Classic approach.' },
-    { value: 'POLARIZED', label: 'Polarized', description: '80% Easy, 20% Hard. Max freshness.' },
-    { value: 'BLOCK', label: 'Block', description: 'Concentrated intensity weeks. Advanced.' },
-    {
-      value: 'UNDULATING',
-      label: 'Undulating',
-      description: 'Varied daily focus. Prevents plateaus.'
-    },
-    {
-      value: 'REVERSE',
-      label: 'Reverse',
-      description: 'Intense first, then long. Ideal for Ironman/Ultras.'
-    },
-    {
-      value: 'MAINTENANCE',
-      label: 'Maintenance',
-      description: 'Steady load, no peak. Stay fit between goals.'
-    }
-  ]
+  const strategyOptions = computed(() =>
+    ['LINEAR', 'POLARIZED', 'BLOCK', 'UNDULATING', 'REVERSE', 'MAINTENANCE'].map((value) => ({
+      value,
+      label: t.value(`wizard_strategy_${value.toLowerCase()}`),
+      description: t.value(`wizard_strategy_${value.toLowerCase()}_desc`)
+    }))
+  )
 
   const totalWeeks = computed(() => {
     if (!filteredBlocks.value) return 0
@@ -1383,7 +1376,9 @@
     selectedGoal.value = goal
     const targetDate = goal.eventDate || goal.targetDate
     if (targetDate) {
-      endDate.value = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
+      const day = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
+      const event = goal.events?.find((e: any) => String(e.date).slice(0, 10) === day)
+      endDate.value = event ? eventLastDay(event) : day
       isEventBased.value = true
     } else {
       // Default to 12 weeks if no event date
@@ -1397,7 +1392,7 @@
   function onGoalCreated() {
     showCreateGoal.value = false
     fetchGoals() // Refresh list
-    toast.add({ title: 'Goal Created', color: 'success' })
+    toast.add({ title: t.value('wizard_goal_created'), color: 'success' })
   }
 
   function getPriorityColor(p: string) {
@@ -1407,17 +1402,67 @@
   }
 
   function getBlockDescription(type: string) {
-    const map: Record<string, string> = {
-      BASE: 'Building aerobic endurance and muscular efficiency.',
-      BUILD: 'Increasing threshold power and VO2 max capacity.',
-      PEAK: 'Sharpening race-specific skills and tapering fatigue.',
-      RACE: 'Race week preparation and execution.',
-      TRANSITION: 'Recovery and unstructured riding.'
-    }
-    return map[type] || 'Training block.'
+    const known = ['BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION']
+    return known.includes(type)
+      ? t.value(`wizard_block_desc_${type.toLowerCase()}`)
+      : t.value('wizard_block_desc_default')
+  }
+
+  function blockTypeLabel(type: string) {
+    const known = ['PREP', 'BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION']
+    return known.includes(type) ? t.value(`wizard_block_type_${type.toLowerCase()}`) : type
+  }
+
+  function strategyLabel(value: string) {
+    return strategyOptions.value.find((option) => option.value === value)?.label || value
+  }
+
+  function priorityLabel(priority: string) {
+    return ['HIGH', 'MEDIUM', 'LOW'].includes(priority)
+      ? t.value(`wizard_priority_${priority.toLowerCase()}`)
+      : priority
+  }
+
+  // Text between ** markers in a translation is shown in bold
+  function boldParts(text: string) {
+    return text.split('**').map((part, index) => ({ text: part, bold: index % 2 === 1 }))
+  }
+
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
+
+  // Plan days are stored at UTC midnight
+  function formatEventDays(event: any, options: Intl.DateTimeFormatOptions = {}) {
+    return formatLocalizedDateRange(event.date, event.endDate, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+      ...options
+    })
+  }
+
+  function formatDay(date: string | Date, options: Intl.DateTimeFormatOptions = {}) {
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+      ...options
+    })
+  }
+
+  function formatGoalDate(date: string) {
+    const isUtcMidnight = new Date(date).getTime() % (24 * 60 * 60 * 1000) === 0
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: isUtcMidnight ? 'UTC' : timezone.value
+    })
   }
 
   function formatFocus(focus: string) {
+    if (TRAINING_BLOCK_FOCUSES.some((option) => option.value === focus)) {
+      return t.value(`dashboard_focus_option_${focus.toLowerCase()}`)
+    }
     return focus
       .split('_')
       .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
@@ -1468,8 +1513,7 @@
   function recommendStrategy() {
     // Simple logic for now, could be LLM powered later
     if (volumeHours.value > 10) {
-      aiRecommendation.value =
-        'With high volume (>10h), Polarized is excellent for avoiding burnout while building huge aerobic capacity.'
+      aiRecommendation.value = t.value('wizard_rec_high_volume')
       strategy.value = 'POLARIZED'
     } else if (isEventBased.value && selectedGoal.value?.eventDate) {
       // Check time to event
@@ -1477,16 +1521,14 @@
         (new Date(selectedGoal.value.eventDate).getTime() - getUserLocalDate().getTime()) /
         (1000 * 60 * 60 * 24 * 7)
       if (weeks < 8) {
-        aiRecommendation.value =
-          'With limited time (<8 weeks), Block periodization can provide a rapid fitness boost.'
+        aiRecommendation.value = t.value('wizard_rec_block')
         strategy.value = 'BLOCK'
       } else {
-        aiRecommendation.value =
-          'Linear periodization is the safest and most reliable way to peak for your event.'
+        aiRecommendation.value = t.value('wizard_rec_linear_event')
         strategy.value = 'LINEAR'
       }
     } else {
-      aiRecommendation.value = 'Linear periodization is the best starting point for most athletes.'
+      aiRecommendation.value = t.value('wizard_rec_linear')
       strategy.value = 'LINEAR'
     }
   }
@@ -1495,7 +1537,7 @@
     initializing.value = true
 
     if (!startDate.value) {
-      toast.add({ title: 'Please select a start date', color: 'error' })
+      toast.add({ title: t.value('wizard_select_start_date'), color: 'error' })
       initializing.value = false
       return
     }
@@ -1521,7 +1563,7 @@
         method: 'POST',
         body: {
           goalId: selectedGoal.value.id,
-          startDate: new Date(startDate.value + 'T00:00:00').toISOString(),
+          startDate: startDate.value,
           endDate: finalEndDate ? new Date(finalEndDate).toISOString() : undefined,
           volumePreference: volumeBucket,
           volumeHours: volumeHours.value,
@@ -1541,16 +1583,16 @@
       if (
         handleQuotaError(
           error,
-          'Plan Initialization',
-          'Upgrade to Pro for more AI-powered training plan generation.'
+          t.value('wizard_plan_initialization'),
+          t.value('wizard_initialization_upgrade')
         )
       ) {
         return
       }
 
       toast.add({
-        title: 'Failed to generate plan',
-        description: error.data?.message || 'Unknown error',
+        title: t.value('wizard_generate_failed'),
+        description: error.data?.message || t.value('wizard_unknown_error'),
         color: 'error'
       })
     } finally {
@@ -1580,16 +1622,16 @@
       if (
         handleQuotaError(
           error,
-          'Plan Activation',
-          'Upgrade to Pro for more AI-powered training plan activation.'
+          t.value('wizard_plan_activation'),
+          t.value('wizard_activation_upgrade')
         )
       ) {
         return
       }
 
       toast.add({
-        title: 'Activation Failed',
-        description: 'Could not activate the plan.',
+        title: t.value('wizard_activation_failed'),
+        description: t.value('wizard_activation_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1602,10 +1644,13 @@
   })
 
   onBeforeUnmount(() => {
-    if (!shouldAbandonDraftOnUnmount.value || !generatedPlan.value?.id) return
+    // An activation still under way is what the athlete asked for, so it keeps its draft.
+    if (!shouldAbandonDraftOnUnmount.value || activating.value || !generatedPlan.value?.id) return
 
     void $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/abandon`, {
-      method: 'POST'
+      method: 'POST',
+      // The activation may have succeeded without its response arriving: the server decides.
+      body: { draftOnly: true }
     }).catch((error: unknown) => {
       console.error('[PlanWizard] Failed to abandon draft plan on close:', error)
     })

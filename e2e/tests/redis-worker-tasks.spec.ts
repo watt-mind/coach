@@ -133,8 +133,7 @@ test.describe('Redis Task Driver & Flat-File LLM Mocking E2E', () => {
         title: 'Redis E2E Structured Ride',
         type: 'Ride',
         durationSec: 3600,
-        tss: 60,
-        structuredWorkout: null
+        tss: 60
       }
     })
 

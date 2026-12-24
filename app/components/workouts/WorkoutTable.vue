@@ -1,60 +1,39 @@
 <template>
-  <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+  <div class="bg-default rounded-lg shadow overflow-hidden">
     <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-        <thead class="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+      <table class="min-w-full divide-y divide-default">
+        <thead class="bg-muted border-b border-default">
           <tr>
-            <th
-              class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Date
+            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_date') }}
             </th>
-            <th
-              class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Activity
+            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_activity') }}
             </th>
-            <th
-              class="hidden sm:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Type
+            <th class="hidden sm:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_type') }}
             </th>
-            <th
-              class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Duration
+            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_duration') }}
             </th>
-            <th
-              class="hidden md:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Load
+            <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_load') }}
             </th>
-            <th
-              class="px-3 sm:px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Score
+            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_score') }}
             </th>
-            <th
-              class="hidden lg:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              AI Analysis
+            <th class="hidden lg:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_ai_analysis') }}
             </th>
-            <th
-              class="hidden lg:table-cell px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Source
+            <th class="hidden lg:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
+              {{ t('table_source') }}
             </th>
-            <th
-              class="px-3 sm:px-6 py-3 text-right text-[10px] font-black text-gray-400 uppercase tracking-widest"
-            >
-              Actions
+            <th class="px-3 sm:px-6 py-3 text-right text-xs font-medium text-muted">
+              {{ t('table_actions') }}
             </th>
           </tr>
         </thead>
-        <tbody
-          v-if="loading"
-          class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-        >
+        <tbody v-if="loading" class="bg-default divide-y divide-default">
           <tr v-for="i in 10" :key="i">
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap"><USkeleton class="h-4 w-24" /></td>
             <td class="px-3 sm:px-6 py-4"><USkeleton class="h-4 w-full max-w-[200px]" /></td>
@@ -76,61 +55,58 @@
             </td>
           </tr>
         </tbody>
-        <tbody v-else-if="workouts.length === 0" class="bg-white dark:bg-gray-800">
+        <tbody v-else-if="workouts.length === 0" class="bg-default">
           <tr>
-            <td colspan="8" class="p-8 text-center text-gray-600 dark:text-gray-400">
-              No workouts found. Sync your data to get started.
+            <td colspan="8" class="p-8 text-center text-toned">
+              {{ t('table_empty') }}
             </td>
           </tr>
         </tbody>
-        <tbody
-          v-else
-          class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-        >
+        <tbody v-else class="bg-default divide-y divide-default">
           <tr
             v-for="workout in workouts"
             :key="workout.id"
-            class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            class="cursor-pointer hover:bg-muted transition-colors"
             @click="
               () => {
                 void $emit('navigate', workout.id)
               }
             "
           >
-            <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+            <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-highlighted">
               <div class="flex flex-col">
-                <span class="sm:hidden">{{ formatDateTime(workout.date, 'MMM d') }}</span>
+                <span class="sm:hidden">{{
+                  formatLocalizedDate(workout.date, {
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: timezone
+                  })
+                }}</span>
                 <span class="hidden sm:inline">{{ formatDate(workout.date) }}</span>
-                <span class="text-xs text-gray-500 dark:text-gray-400">
+                <span class="text-xs text-muted">
                   {{ formatTime(workout.date) }}
                 </span>
               </div>
             </td>
             <td
-              class="px-3 sm:px-6 py-4 text-sm text-gray-900 dark:text-white max-w-[150px] sm:max-w-none truncate"
+              class="px-3 sm:px-6 py-4 text-sm text-highlighted max-w-[150px] sm:max-w-none truncate"
             >
               {{ workout.title }}
             </td>
-            <td
-              class="hidden sm:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400"
-            >
+            <td class="hidden sm:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
               {{ workout.type }}
             </td>
-            <td
-              class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400"
-            >
+            <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-toned">
               {{ formatDuration(workout.durationSec) }}
             </td>
-            <td
-              class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400"
-            >
+            <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
               {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
             </td>
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-sm">
               <span v-if="workout.overallScore" :class="getScoreBadgeClass(workout.overallScore)">
                 {{ workout.overallScore }}<span class="hidden sm:inline">/10</span>
               </span>
-              <span v-else class="text-gray-400">-</span>
+              <span v-else class="text-muted">-</span>
             </td>
             <td class="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-sm">
               <span :class="getAnalysisStatusBadgeClass(workout.aiAnalysisStatus)">
@@ -144,6 +120,7 @@
             </td>
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-right text-sm">
               <UButton
+                :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                 icon="i-lucide-git-compare-arrows"
                 color="neutral"
                 :variant="isWorkoutInComparison(workout.id) ? 'soft' : 'ghost'"
@@ -153,6 +130,7 @@
               />
               <UButton
                 v-if="workout.source !== 'coach_watts'"
+                :aria-label="$t({ key: 'a11y_save_library', ns: 'common' })"
                 icon="i-heroicons-bookmark"
                 color="neutral"
                 variant="ghost"
@@ -167,18 +145,16 @@
     </div>
 
     <!-- Pagination -->
-    <div
-      v-if="totalWorkouts > itemsPerPage"
-      class="px-6 py-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-950/30"
-    >
+    <div v-if="totalWorkouts > itemsPerPage" class="px-6 py-4 border-t border-default bg-muted/30">
       <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
-        <div
-          class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
-        >
-          Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-            Math.min(currentPage * itemsPerPage, totalWorkouts)
+        <div class="text-xs font-medium text-muted text-center sm:text-left">
+          {{
+            t('table_showing', {
+              from: (currentPage - 1) * itemsPerPage + 1,
+              to: Math.min(currentPage * itemsPerPage, totalWorkouts),
+              total: totalWorkouts
+            })
           }}
-          of {{ totalWorkouts }} entries
         </div>
         <UPagination
           :page="currentPage"
@@ -192,7 +168,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     workouts: any[]
@@ -203,7 +182,8 @@
 
   defineEmits(['update:currentPage', 'navigate'])
 
-  const { formatDate, formatDateTime, formatTime } = useFormat()
+  const { formatDate, formatTime, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const toast = useToast()
   const comparisonStore = useWorkoutComparisonStore()
   const savingId = ref<string | null>(null)
@@ -222,14 +202,14 @@
         }
       })
       toast.add({
-        title: 'Saved to Library',
-        description: 'Workout structure captured for future use.',
+        title: t.value('table_saved'),
+        description: t.value('table_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Could not save workout.',
+        title: t.value('table_save_failed'),
+        description: error.data?.message || t.value('table_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -244,10 +224,10 @@
   function toggleWorkoutComparison(workout: any) {
     comparisonStore.toggleWorkout({
       id: workout.id,
-      title: workout.title || 'Workout',
+      title: workout.title || t.value('table_fallback_title'),
       type: workout.type || null,
       date: workout.date || null,
-      athleteName: workout.user?.name || workout.user?.email || 'Athlete'
+      athleteName: workout.user?.name || workout.user?.email || t.value('table_fallback_athlete')
     })
   }
 
@@ -287,12 +267,12 @@
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
-    if (status === 'COMPLETED') return '✓ Complete'
-    if (status === 'PROCESSING') return '⟳ Processing'
-    if (status === 'PENDING') return '⋯ Pending'
-    if (status === 'FAILED') return '✗ Failed'
-    if (status === 'SKIPPED_EMPTY') return '− Empty'
-    return '− Not Started'
+    if (status === 'COMPLETED') return t.value('table_status_completed')
+    if (status === 'PROCESSING') return t.value('table_status_processing')
+    if (status === 'PENDING') return t.value('table_status_pending')
+    if (status === 'FAILED') return t.value('table_status_failed')
+    if (status === 'SKIPPED_EMPTY') return t.value('table_status_empty')
+    return t.value('table_status_not_started')
   }
 
   function getSourceBadgeClass(source: string) {

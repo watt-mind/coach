@@ -1,19 +1,19 @@
 {
   "adapted": "AANGEPAST (SLECHTE SLAAP)",
-  "feat1_desc": "Schema's die zich aanpassen aan je slaapscore. Als je 4 uur geslapen hebt, vragen we niet om een VO2 max-sessie.",
+  "feat1_desc": "Plannen die zich aanpassen aan je slaapscore. Als je 4 uur hebt geslapen, vragen we niet om een VO2 Max-sessie.",
   "feat1_title": "Plannen die zich aanpassen aan het leven",
-  "feat2_desc": "Elke dag begint met een gereedheidscheck. We passen de focus van de sessie aan op basis van vermoeidheid, herstel en recente belasting, zodat je op de juiste dagen hard traint.",
-  "feat2_title": "Gereedheidsbewuste coaching",
+  "feat2_desc": "Elke dag begint met een paraatheidscheck. We passen de focus van de sessie aan op basis van vermoeidheid, herstel en recente belasting, zodat je op de juiste dagen hard traint.",
+  "feat2_title": "Coaching op basis van paraatheid",
   "feat3_badge": "BRANDSTOF LIVE",
-  "feat3_desc": "Volg glycogeentrends, zie metabole horizonrisico's en ontvang concrete voedingsdoelen voor en na belangrijke sessies.",
+  "feat3_desc": "Volg glycogeentrends, zie risico's op je metabole horizon en krijg concrete voedingsdoelen voor en na belangrijke sessies.",
   "feat3_title": "Ken je brandstofstatus",
   "feat4_desc": "Vraag alles.",
-  "feat4_title": "24/7 Coaching Brein",
+  "feat4_title": "24/7 coachingbrein",
   "headline": "Waarom onze atleten consequent hun vroegere zelf overtreffen.",
-  "label": "ONEERLIJK VOORDEEL",
+  "label": "OVERMACHT",
   "session1_detail": "1u 30m • 140-160W",
   "session1_title": "Duurrit (Z2)",
   "session2_cancelled": "Geannuleerd vanwege herstel",
   "session2_title": "VO2 Max-intervallen",
-  "today_plan": "PLAN VAN VANDAAG"
+  "today_plan": "PLAN VOOR VANDAAG"
 }
