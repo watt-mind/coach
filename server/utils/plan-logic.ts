@@ -44,12 +44,11 @@ export async function shiftUpcomingWorkouts(
   }
 
   const ids = workouts.map((w) => w.id)
-  await tx.$executeRawUnsafe(
-    `UPDATE "PlannedWorkout"
-     SET "date" = "date" + interval '${daysDelta} days'
-     WHERE "id" = ANY($1)`,
-    ids
-  )
+  await tx.$executeRaw`
+    UPDATE "PlannedWorkout"
+    SET "date" = "date" + ${daysDelta}::int * interval '1 day'
+    WHERE "id" = ANY(${ids})
+  `
   return ids
 }
 
@@ -79,16 +78,12 @@ export async function shiftPlanDates(
     )
   }
 
-  const interval = `${daysDelta} days`
-
   // 1. Shift subsequent TrainingBlocks
-  await tx.$executeRawUnsafe(
-    `UPDATE "TrainingBlock" 
-     SET "startDate" = "startDate" + interval '${interval}'
-     WHERE "trainingPlanId" = $1 AND "order" > $2`,
-    planId,
-    fromOrder
-  )
+  await tx.$executeRaw`
+    UPDATE "TrainingBlock"
+    SET "startDate" = "startDate" + ${daysDelta}::int * interval '1 day'
+    WHERE "trainingPlanId" = ${planId} AND "order" > ${fromOrder}
+  `
 
   // 2. Shift weeks within those blocks
   // First get the IDs of the blocks being shifted
@@ -102,13 +97,12 @@ export async function shiftPlanDates(
   const shiftedBlockIds = shiftedBlocks.map((b) => b.id)
 
   if (shiftedBlockIds.length > 0) {
-    await tx.$executeRawUnsafe(
-      `UPDATE "TrainingWeek"
-       SET "startDate" = "startDate" + interval '${interval}',
-           "endDate" = "endDate" + interval '${interval}'
-       WHERE "blockId" = ANY($1)`,
-      shiftedBlockIds
-    )
+    await tx.$executeRaw`
+      UPDATE "TrainingWeek"
+      SET "startDate" = "startDate" + ${daysDelta}::int * interval '1 day',
+          "endDate" = "endDate" + ${daysDelta}::int * interval '1 day'
+      WHERE "blockId" = ANY(${shiftedBlockIds})
+    `
 
     // 3. Shift workouts within those weeks
     const shiftedWeeks = await tx.trainingWeek.findMany({

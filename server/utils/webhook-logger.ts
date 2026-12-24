@@ -7,6 +7,40 @@ export const oauthWebhookAppSuffix = (appId: string) => `:${appId}`
 export const oauthWebhookEventType = (app: { id: string; name: string }) =>
   `oauth:${app.name}${oauthWebhookAppSuffix(app.id)}`
 
+const REDACTED = '[REDACTED]'
+
+// Every other header may carry a signature, token, cookie or address, so its value is hidden.
+const VISIBLE_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-encoding',
+  'content-length',
+  'content-type',
+  'date',
+  'user-agent'
+])
+
+/** Keeps the names, and the values of the visible ones only. */
+function redactValues(values: unknown, visible?: Set<string>) {
+  if (!values || typeof values !== 'object') return null
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      visible?.has(name.toLowerCase()) ? value : REDACTED
+    ])
+  )
+}
+
+/** The headers and query of a request to an app's webhook, without values that may be secret. */
+export function redactWebhookRequest(request: { headers: unknown; query: unknown }) {
+  return {
+    headers: redactValues(request.headers, VISIBLE_HEADERS),
+    // Apps choose their own query parameters, and the webhook secret can be one of them.
+    query: redactValues(request.query)
+  }
+}
+
 export async function logWebhookRequest(data: {
   provider: string
   eventType?: string

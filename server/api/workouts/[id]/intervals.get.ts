@@ -3,7 +3,6 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { calculateRollingNormalizedPower } from '../../../utils/power-metrics'
 import {
   type Interval,
   findPeakEfforts,
@@ -13,6 +12,7 @@ import {
   detectSurgesAndFades,
   calculateRecoveryRateTrend,
   resolveProviderIntervalTypes,
+  smoothData,
   toInclusiveProviderEndIndex
 } from '../../../utils/interval-detection'
 import {
@@ -20,11 +20,14 @@ import {
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
   calculateFatigueSensitivity,
-  calculateStabilityMetrics
+  calculateStabilityMetrics,
+  MOVING_SPEED
 } from '../../../utils/performance-metrics'
 import {
+  POWER_SMOOTHING_SAMPLES,
   buildDetectedIntervalCandidate,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  speedShowsEffort
 } from '../../../utils/workout-analysis-facts'
 
 defineRouteMeta({
@@ -232,7 +235,8 @@ export default defineEventHandler(async (event) => {
         intensity: Number(i.intensity),
         avgPower: Number(i.average_watts),
         avgSpeed: Number(i.average_speed)
-      }))
+      })),
+      { speedShowsEffort: speedShowsEffort(workout.type) }
     )
     return intervals.map((i: any, index: number) => ({
       start_index: i.start_index,
@@ -280,7 +284,7 @@ export default defineEventHandler(async (event) => {
     workout.plannedWorkout,
     analysisRefs
   )
-  const detectedEngineIntervals: any[] = detectionCandidate.intervals
+  const detectedEngineIntervals = detectionCandidate.intervals
   // The metric the shared builder actually segmented on, not a guess re-derived here.
   const autoDetectionMetric = detectionCandidate.metric ?? ''
 
@@ -319,7 +323,7 @@ export default defineEventHandler(async (event) => {
   const useDetectedIntervals =
     arbitratedSource === null ? syncedIntervals.length === 0 : arbitratedSource === 'detected'
 
-  const finalIntervals: typeof syncedIntervals = useDetectedIntervals
+  const finalIntervals: Interval[] = useDetectedIntervals
     ? detectedEngineIntervals
     : syncedIntervals
   // Keep the reported metric meaningful for existing consumers: the provider name when its
@@ -376,7 +380,7 @@ export default defineEventHandler(async (event) => {
   const powerStability = hasWatts ? calculateStabilityMetrics(wattsStream!, finalIntervals) : null
   const paceStability =
     velocityStream && velocityStream.length > 0
-      ? calculateStabilityMetrics(velocityStream!, finalIntervals)
+      ? calculateStabilityMetrics(velocityStream!, finalIntervals, { activeAbove: MOVING_SPEED })
       : null
   const recoveryTrend = hasHr ? calculateRecoveryRateTrend(time, hrStream!, finalIntervals) : []
 
@@ -427,7 +431,8 @@ export default defineEventHandler(async (event) => {
   } = {
     time: sample(time),
     power: hasWatts ? sample(wattsStream!) : [],
-    smoothedPower: hasWatts ? sample(calculateRollingNormalizedPower(wattsStream!)) : [],
+    // The same line the interval detection works on
+    smoothedPower: hasWatts ? sample(smoothData(wattsStream!, POWER_SMOOTHING_SAMPLES)) : [],
     heartrate: hasHr ? sample(hrStream!) : [],
     pace: velocityStream ? sample(velocityStream!) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],

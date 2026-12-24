@@ -32,8 +32,10 @@ const tx = vi.hoisted(() => {
       )
     },
     // Applies the reflow UPDATEs to the in-memory rows, whichever column selects them.
-    $executeRawUnsafe: vi.fn(async (sql: string, param: any) => {
-      const days = Number(/interval '(-?\d+) days'/.exec(sql)![1])
+    $executeRaw: vi.fn(async (strings: TemplateStringsArray, ...values: any[]) => {
+      const sql = strings.join('?')
+      const days = values[0]
+      const param = values.at(-1)
       if (sql.includes('UPDATE "PlannedWorkout"')) {
         for (const workout of db.workouts) {
           if (param.includes(workout.id)) workout.date = addDays(workout.date, days)
@@ -41,7 +43,7 @@ const tx = vi.hoisted(() => {
         return
       }
       for (const week of db.weeks) {
-        const matches = sql.includes('"blockId" = $1')
+        const matches = sql.includes('"blockId" = ?')
           ? week.blockId === param
           : param.includes(week.id)
         if (!matches) continue
@@ -283,7 +285,7 @@ describe('planService.replanStructure', () => {
 
     await replan(['a', 3])
 
-    expect(tx.$executeRawUnsafe).not.toHaveBeenCalled()
+    expect(tx.$executeRaw).not.toHaveBeenCalled()
     expect(markMovedPlannedWorkouts).not.toHaveBeenCalled()
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(3)

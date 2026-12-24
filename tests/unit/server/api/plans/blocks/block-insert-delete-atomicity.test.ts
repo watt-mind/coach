@@ -21,7 +21,7 @@ const { state, tx, globalClient } = vi.hoisted(() => {
         blocks: [{ id: 'block-b', order: 1, durationWeeks: 1, weeks: [] }]
       })
     },
-    $executeRawUnsafe: async (sql: string) => log(sql.match(/UPDATE "(\w+)"/)![1]!),
+    $executeRaw: async (sql: TemplateStringsArray) => log(sql.join().match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: {
       findMany: async () => [{ id: 'block-b' }],
       updateMany: async () => log('reorder'),

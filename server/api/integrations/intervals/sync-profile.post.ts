@@ -65,6 +65,7 @@ export default defineEventHandler(async (event) => {
       message: 'Profile sync started in background'
     }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error triggering profile sync:', error)
     throw createError({
       statusCode: 500,

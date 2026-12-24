@@ -1,5 +1,5 @@
-import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
+import { oauthRepository } from '../../utils/repositories/oauthRepository'
 
 defineRouteMeta({
   openAPI: {
@@ -45,19 +45,5 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const { id: userId } = await requireAuth(event, undefined, { allowOAuth: false })
 
-  return await prisma.oAuthConsent.findMany({
-    where: { userId },
-    include: {
-      app: {
-        select: {
-          id: true,
-          name: true,
-          logoUrl: true,
-          description: true,
-          homepageUrl: true
-        }
-      }
-    },
-    orderBy: { createdAt: 'desc' }
-  })
+  return await oauthRepository.listConsents(userId)
 })

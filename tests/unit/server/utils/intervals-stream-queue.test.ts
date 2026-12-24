@@ -29,7 +29,22 @@ describe('intervals stream queue', () => {
         workoutId: 'workout-1',
         activityId: 'i123'
       },
-      { deduplication: { id: 'intervals-stream-i123', keepLastIfActive: true } }
+      expect.objectContaining({
+        deduplication: { id: 'intervals-stream-i123', keepLastIfActive: true }
+      })
     )
+  })
+
+  it('tries again when Intervals.icu could not be read (CW-378)', async () => {
+    await enqueueIntervalsStreamSync({
+      userId: 'user-1',
+      workoutId: 'workout-1',
+      activityId: 'i123'
+    })
+
+    const options = vi.mocked(streamsQueue.add).mock.calls[0]![2]!
+    expect(options.jobId).toBeUndefined()
+    expect(options.attempts).toBeGreaterThan(1)
+    expect(options.backoff).toEqual({ type: 'exponential', delay: 60_000 })
   })
 })

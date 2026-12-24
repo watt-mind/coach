@@ -25,7 +25,7 @@ vi.mock('../../../server/utils/db', () => ({
         title: 'Endurance ride',
         durationSec: 1800,
         structuredWorkout: null,
-        user: { ftp: null }
+        user: { ftp: null, name: 'Alex Example', nickname: 'Lex' }
       })),
       update: mocks.templateUpdate
     }
@@ -143,6 +143,7 @@ describe('adjust structured workout FTP handling', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(prompts()).toHaveLength(1)
+    expect(prompts()[0]).toContain('- Name: Alex Example\n- Nickname: Lex\n')
     expect(prompts()[0]).toContain('FTP is unknown')
     expect(prompts()[0]).toContain('percent of threshold')
     expect(prompts()[0]).toContain('RPE')

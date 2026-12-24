@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
@@ -384,6 +385,7 @@ CURRENT CONTEXT:
 - Timezone: ${timezone}
 
 ATHLETE PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}

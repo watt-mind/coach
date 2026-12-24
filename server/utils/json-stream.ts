@@ -3,29 +3,16 @@ function isPlainObject(value: object): boolean {
   return prototype === Object.prototype || prototype === null
 }
 
-function* serializeBufferJson(value: Buffer): Generator<string> {
+const BYTES_PER_CHUNK = 16 * 1024
+const OUTPUT_CHUNK_LENGTH = 64 * 1024
+
+/** The `Buffer.toJSON()` shape, written without first copying the bytes into an array. */
+function* serializeBytesJson(value: Uint8Array): Generator<string> {
   yield '{"type":"Buffer","data":['
 
-  for (let index = 0; index < value.length; index++) {
-    if (index > 0) {
-      yield ','
-    }
-
-    yield String(value[index])
-  }
-
-  yield ']}'
-}
-
-function* serializeUint8ArrayJson(value: Uint8Array): Generator<string> {
-  yield '{"type":"Buffer","data":['
-
-  for (let index = 0; index < value.length; index++) {
-    if (index > 0) {
-      yield ','
-    }
-
-    yield String(value[index])
+  for (let start = 0; start < value.length; start += BYTES_PER_CHUNK) {
+    const part = value.subarray(start, start + BYTES_PER_CHUNK).join(',')
+    yield start > 0 ? `,${part}` : part
   }
 
   yield ']}'
@@ -45,13 +32,8 @@ export function* serializeJsonChunks(value: unknown, inArray = false): Generator
     return
   }
 
-  if (Buffer.isBuffer(value)) {
-    yield* serializeBufferJson(value)
-    return
-  }
-
   if (value instanceof Uint8Array) {
-    yield* serializeUint8ArrayJson(value)
+    yield* serializeBytesJson(value)
     return
   }
 
@@ -104,20 +86,65 @@ export function* serializeJsonChunks(value: unknown, inArray = false): Generator
   yield '}'
 }
 
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown[]> {
+  return typeof value === 'object' && value !== null && Symbol.asyncIterator in value
+}
+
+/**
+ * Like serializeJsonChunks, but an async iterable of batches, at the top, as a property of a
+ * plain object or of a row in such a batch, is written as one array while only one batch of it is
+ * held in memory.
+ */
+async function* serializeBatchedChunks(value: unknown, inArray = false): AsyncGenerator<string> {
+  if (isAsyncIterable(value)) {
+    yield '['
+    let separator = ''
+    for await (const batch of value) {
+      for (const item of batch) {
+        yield separator
+        separator = ','
+        yield* serializeBatchedChunks(item, true)
+      }
+    }
+    yield ']'
+    return
+  }
+
+  if (!value || typeof value !== 'object' || !Object.values(value).some(isAsyncIterable)) {
+    yield* serializeJsonChunks(value, inArray)
+    return
+  }
+
+  yield '{'
+  let separator = ''
+  for (const [key, propertyValue] of Object.entries(value)) {
+    if (propertyValue === undefined) continue
+    yield `${separator}${JSON.stringify(key)}:`
+    separator = ','
+    yield* serializeBatchedChunks(propertyValue)
+  }
+  yield '}'
+}
+
 export async function* createJsonStreamFromSections(
   sections: Array<{ key: string; collect: () => Promise<unknown> }>
 ): AsyncGenerator<string> {
-  yield '{'
+  let output = '{'
 
   for (const [index, section] of sections.entries()) {
-    if (index > 0) {
-      yield ','
-    }
+    output += `${index > 0 ? ',' : ''}${JSON.stringify(section.key)}:`
+    // Send what is ready, as collecting a section can take a while.
+    yield output
+    output = ''
 
-    yield JSON.stringify(section.key)
-    yield ':'
-    yield* serializeJsonChunks(await section.collect())
+    for await (const chunk of serializeBatchedChunks(await section.collect())) {
+      output += chunk
+      if (output.length >= OUTPUT_CHUNK_LENGTH) {
+        yield output
+        output = ''
+      }
+    }
   }
 
-  yield '}'
+  yield `${output}}`
 }

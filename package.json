@@ -146,6 +146,7 @@
     "test": "vitest",
     "test:unit": "vitest run",
     "test:mcp": "vitest run --config vitest.mcp.config.ts",
+    "test:db": "bash bin/test-db.sh",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
@@ -216,7 +217,7 @@
     "prepare": "husky || true"
   },
   "type": "module",
-  "version": "0.5.27",
+  "version": "0.5.28",
   "lint-staged": {
     "*.{js,jsx,mjs,ts,tsx,vue}": [
       "eslint --fix",

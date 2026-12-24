@@ -1,3 +1,4 @@
+import { getPreferredAthleteName } from '../athlete-identity'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -734,7 +735,7 @@ export async function buildAthleteContext(
   // Dynamic content (Date, Activity history) is at the BOTTOM.
 
   const persona = userProfile?.aiPersona || 'Supportive'
-  const preferredName = userProfile?.nickname || userProfile?.name?.split(' ')[0] || 'Athlete'
+  const preferredName = getPreferredAthleteName(userProfile)
 
   // Stabilize date for caching (Day precision only)
   const todayDateForContext = getUserLocalDate(userTimezone)

@@ -96,6 +96,7 @@
 <script setup lang="ts">
   import type { ComponentPublicInstance } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { takeAccountChangedNotice } from '~/utils/account-changed'
 
   const { t: tCommon } = useTranslate('common')
   const { t } = useTranslate('coaching')
@@ -104,6 +105,16 @@
   const impersonationMeta = useCookie('auth.impersonation_meta')
 
   const pendingName = computed(() => coachingStore.pendingActAs?.userName ?? '')
+
+  const toast = useToast()
+  onMounted(() => {
+    if (!takeAccountChangedNotice()) return
+    toast.add({
+      title: tCommon.value('account_changed_title'),
+      description: tCommon.value('account_changed_description'),
+      color: 'warning'
+    })
+  })
 
   const cancelButton = useTemplateRef<ComponentPublicInstance>('cancelButton')
 

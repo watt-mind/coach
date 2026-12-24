@@ -143,10 +143,6 @@ export default defineEventHandler(async (event) => {
             content: lastMessage.content,
             senderId: lastMessage.senderId,
             username: lastMessage.senderId === 'ai_agent' ? 'Coach Watts' : 'Me',
-            timestamp: new Date(lastMessage.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit'
-            }),
             saved: true,
             distributed: true,
             seen: true,

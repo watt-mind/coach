@@ -1,3 +1,4 @@
+import { getStressScore } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 
 export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
@@ -11,7 +12,7 @@ export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
         if (act.source === 'completed') {
           acc.duration += act.duration || 0
           acc.distance += act.distance || 0
-          acc.tss += act.tss ?? act.trimp ?? 0
+          acc.tss += getStressScore(act)
           if (act.ctl !== null && act.ctl !== undefined) lastCTL = act.ctl
           if (act.atl !== null && act.atl !== undefined) lastATL = act.atl
         } else if (act.source === 'planned' && act.status !== 'completed_plan') {

@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
@@ -52,6 +53,7 @@ function buildAnalysisPrompt(workouts: any[], user: any, timezone: string, sport
   let prompt = `You are a friendly, supportive cycling coach analyzing your athlete's recent training progression.
 
 USER PROFILE:
+${formatAthleteIdentity(user)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${user?.sex || 'Unknown'}
 - FTP: ${user?.ftp || 'Unknown'} watts
@@ -230,6 +232,8 @@ export const analyzeLast3WorkoutsTask = task({
           dob: true,
           sex: true,
           language: true,
+          name: true,
+          nickname: true,
           distanceUnits: true
         }
       })

@@ -15,6 +15,7 @@ import {
   toCanonicalCadence,
   toIntervalIntensityFactor
 } from './workout-analysis-facts'
+import { buildAnalysisFactsPromptBlock } from './services/workout-analysis-prompt'
 import type { ActualIntervalForAnalysis } from './workout-analysis-facts'
 
 function makeWorkout(overrides: Record<string, unknown> = {}) {
@@ -2012,6 +2013,18 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.applicability.executionStability.applicable).toBe(true)
   })
 
+  it('scores execution stability the same without laps and without a plan (CW-451)', () => {
+    const stability = (rawJson: unknown) =>
+      buildWorkoutAnalysisFactsV2({
+        workout: { ...buildThresholdWorkout(), rawJson },
+        sportSettings: { ftp: THRESHOLD_FIXTURE_FTP }
+      }).performanceSignals.durability.executionStabilityScore
+
+    // 22.8 while the edges of detected reps were 11-17 s late
+    expect(stability({})).toBeGreaterThan(95)
+    expect(stability({})).toBeCloseTo(stability((buildThresholdWorkout() as any).rawJson)!, 0)
+  })
+
   it('does not manufacture a cadence-drift claim out of the cooldown', () => {
     const facts = buildWorkoutAnalysisFactsV2({
       workout: buildThresholdWorkout(),
@@ -2039,6 +2052,71 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.applicability.cadenceStability).toEqual({
       applicable: true,
       reason: null
+    })
+  })
+
+  describe('cadence with gaps and coasting (CW-535)', () => {
+    // 92 rpm reps with natural variation, plus whatever `change` does to a sample
+    function factsFor(change: (rpm: number, secondsIntoRep: number | null) => number | null) {
+      const workout: any = buildThresholdWorkout()
+      const reps = [600, 1080, 1560]
+      workout.streams.cadence = workout.streams.cadence.map((rpm: number, index: number) => {
+        const start = reps.find((rep) => index >= rep && index < rep + 240)
+        const varied = Math.round(rpm + 2 * Math.sin(index / 7) + ((index * 7) % 5) - 2)
+        return change(varied, start === undefined ? null : index - start)
+      })
+      return buildWorkoutAnalysisFactsV2({
+        workout,
+        plannedWorkout: thresholdPlan,
+        sportSettings: { ftp: THRESHOLD_FIXTURE_FTP }
+      }).performanceSignals
+    }
+    const undisturbed = factsFor((rpm) => rpm).sportSpecific.cadenceStabilityScore!
+
+    it('does not count coasting inside a rep as unsteady cadence', () => {
+      expect(undisturbed).toBeGreaterThan(85)
+      expect(undisturbed).toBeLessThan(95)
+      const coasting = factsFor((rpm, second) =>
+        second !== null && second >= 100 && second < 105 ? 0 : rpm
+      )
+
+      // 26 before
+      expect(coasting.sportSpecific.cadenceStabilityScore).toBeCloseTo(undisturbed, 0)
+    })
+
+    it('keeps the reps in place after a gap earlier in the ride', () => {
+      let sample = 0
+      // Dropping these 100 samples would measure each rep 100 s late, partly on the recovery
+      const gap = factsFor((rpm) => (sample++ < 100 ? null : rpm))
+
+      expect(gap.sportSpecific.cadenceStabilityScore).toBe(undisturbed)
+    })
+
+    it.each([0, null])('withholds the score of a sensor that only sent %s', (value) => {
+      const signals = factsFor(() => value)
+
+      expect(signals.sportSpecific.cadenceStabilityScore).toBeNull()
+      expect(signals.applicability.cadenceStability).toEqual({
+        applicable: false,
+        reason:
+          'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
+      })
+    })
+
+    it('withholds the scores of a steady ride whose sensors only sent zeros', () => {
+      const zeros = new Array(3600).fill(0)
+      const { performanceSignals } = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({
+          durationSec: 3600,
+          variabilityIndex: 1.02,
+          streams: { time: zeros.map((_, index) => index), watts: zeros, cadence: zeros }
+        })
+      })
+
+      expect(performanceSignals.sportSpecific.cadenceStabilityScore).toBeNull()
+      expect(performanceSignals.applicability.cadenceStability.applicable).toBe(false)
+      expect(performanceSignals.durability.executionStabilityScore).toBeNull()
+      expect(performanceSignals.applicability.executionStability.applicable).toBe(false)
     })
   })
 
@@ -2292,6 +2370,101 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.durability.executionStabilityScore).toBeNull()
     expect(facts.performanceSignals.durability.repeatabilityScore).toBeNull()
     expect(facts.performanceSignals.sportSpecific.cadenceDriftPct).toBeNull()
+  })
+
+  describe('pace of runs with GPS noise (CW-535)', () => {
+    /** Speeds with noise of 5% that carries over between samples, like a watch records them. */
+    const recordRun = (blocks: Array<[seconds: number, speed: number]>, hills = 0) => {
+      let seed = 7
+      const random = () => (seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32
+      let noise = 0
+      const velocity = blocks
+        .flatMap(([seconds, speed]) => Array<number>(seconds).fill(speed))
+        .map((speed, index) => {
+          const gaussian = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
+          noise = 0.7 * noise + 0.05 * Math.sqrt(1 - 0.7 ** 2) * gaussian
+          return speed * (1 + noise + hills * Math.sin(index / 60))
+        })
+      return makeWorkout({
+        type: 'Run',
+        durationSec: velocity.length,
+        averageSpeed: 3,
+        streams: {
+          time: velocity.map((_, index) => index),
+          velocity,
+          heartrate: velocity.map(() => 145)
+        }
+      })
+    }
+
+    it.each([
+      ['an even run', recordRun([[3600, 3]])],
+      ['rolling hills', recordRun([[3600, 3]], 0.1)],
+      [
+        'a tempo block',
+        recordRun([
+          [1200, 2.8],
+          [1200, 3.8],
+          [1200, 2.8]
+        ])
+      ],
+      [
+        'a stop at a traffic light',
+        recordRun([
+          [1500, 3],
+          [40, 0],
+          [2000, 3]
+        ])
+      ]
+    ])('withholds the score for %s', (_name, workout) => {
+      const facts = buildWorkoutAnalysisFactsV2({ workout })
+      const { applicability, durability } = facts.performanceSignals
+
+      expect(facts.guardrails.archetype.sessionSteadiness).toBe('steady')
+      expect(durability.executionStabilityScore).toBeNull()
+      expect(applicability.executionStability).toEqual({
+        applicable: false,
+        reason: expect.stringContaining('measured within work reps for runs')
+      })
+      // The pace was measured, so the analysis is not less certain
+      expect(facts.confidence.performanceSignals).toBe('high')
+
+      const prompt = buildAnalysisFactsPromptBlock(facts)
+      expect(prompt).toContain('Execution Stability Applicable: No')
+      expect(prompt).not.toContain('Execution Stability Score')
+    })
+
+    it('scores the pace within the reps of an interval run', () => {
+      const workout = recordRun([
+        [900, 2.7],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [600, 2.6]
+      ])
+      const facts = buildWorkoutAnalysisFactsV2({
+        workout,
+        sportSettings: { thresholdPace: 4 }
+      })
+
+      expect(facts.guardrails.archetype.sessionSteadiness).toBe('intervalled')
+      expect(facts.performanceSignals.applicability.executionStability.applicable).toBe(true)
+      // Only the noise, not the jogs between the reps
+      expect(facts.performanceSignals.durability.executionStabilityScore).toBeGreaterThan(50)
+    })
+
+    it('says that the pace is missing when a run has no speeds', () => {
+      const facts = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({ type: 'Run', durationSec: 3600, streams: {} })
+      })
+      expect(facts.performanceSignals.applicability.executionStability.reason).toContain(
+        'missing or too sparse'
+      )
+    })
   })
 
   it('leaves a steady endurance ride on its session-wide values and applicability', () => {
@@ -2662,6 +2835,61 @@ describe('analysis mode for estimated-power rides (CW-437)', () => {
     expect(facts.guardrails.telemetry.powerSourceType).toBe('estimated')
     expect(facts.guardrails.telemetry.paceUsable).toBe(true)
     expect(modes(workout)).toEqual({ v1: 'mixed', v2: 'mixed' })
+  })
+
+  // Every endurance rule needs intensity or variability, and both come from power. Without a
+  // power meter there is nothing to base "endurance" on, so the archetype has to stay open.
+  it.each([
+    ['heart rate', { averageHr: 138 }, 'hr'],
+    ['neither heart rate nor RPE', {}, 'mixed'],
+    ['RPE only', { rpe: 4 }, 'subjective']
+  ])(
+    'calls a long estimated-power ride with %s mixed (CW-525)',
+    (_name, overrides, primaryMetric) => {
+      const workout = outdoorRide({
+        durationSec: 7200,
+        intensity: null,
+        variabilityIndex: null,
+        rawJson: { device_watts: false },
+        ...overrides
+      })
+      const { archetype } = buildWorkoutAnalysisFactsV2({ workout }).guardrails
+
+      expect(modes(workout)).toEqual({ v1: 'mixed', v2: 'mixed' })
+      expect(archetype).toMatchObject({
+        primaryArchetype: 'mixed',
+        primaryMetric,
+        // 3 of 4 signals without heart rate and RPE, which still rates as high
+        confidence: 'high'
+      })
+    }
+  )
+
+  it('does not call a run recovery because its intensity is missing (CW-525)', () => {
+    const workout = makeWorkout({
+      type: 'Run',
+      durationSec: 3600,
+      averageHr: 172,
+      averageSpeed: 3.9,
+      intensity: null,
+      variabilityIndex: null
+    })
+
+    expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.archetype.primaryArchetype).toBe(
+      'endurance'
+    )
+  })
+
+  it('still calls an estimated-power ride with a low intensity endurance (CW-525)', () => {
+    const workout = outdoorRide({
+      averageHr: 138,
+      intensity: 0.8,
+      rawJson: { device_watts: false }
+    })
+
+    expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.archetype.primaryArchetype).toBe(
+      'endurance'
+    )
   })
 
   it('leaves measured-power rides on their existing modes', () => {
@@ -3372,6 +3600,90 @@ describe('actual-interval source arbitration and hard-repeat scale (CW-408)', ()
           .every((interval) => (interval.avgPower ?? 0) >= ARBITRATION_FIXTURE_FTP * 0.95)
       ).toBe(true)
     })
+  })
+})
+
+describe('provider lap types when a metric is missing (CW-577)', () => {
+  type Lap = { seconds: number; speed: number; watts?: number | null; intensity?: unknown }
+
+  // Intervals.icu labels every lap of this 4 x 4 min session WORK
+  const LAPS: Lap[] = [
+    { seconds: 900, speed: 2.71 },
+    { seconds: 240, speed: 4.12 },
+    { seconds: 120, speed: 2.38 },
+    { seconds: 240, speed: 4.08 },
+    { seconds: 120, speed: 2.44 },
+    { seconds: 240, speed: 4.05 },
+    { seconds: 120, speed: 2.36 },
+    { seconds: 240, speed: 4.1 },
+    { seconds: 600, speed: 2.58 }
+  ]
+  const EXPECTED = [
+    'WARMUP',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'COOLDOWN'
+  ]
+
+  const typesOf = (type: string, laps: Lap[]) =>
+    getActualIntervalsForAnalysis({
+      type,
+      rawJson: {
+        icu_intervals: laps.map((lap) => ({
+          type: 'WORK',
+          moving_time: lap.seconds,
+          average_speed: lap.speed,
+          average_watts: lap.watts,
+          intensity: lap.intensity
+        }))
+      }
+    }).map((interval) => interval.type)
+
+  it.each([null, undefined, '', 0])(
+    'finds the recoveries by speed when the intensity is %j and there is no power',
+    (missing) => {
+      const laps = LAPS.map((lap) => ({ ...lap, intensity: missing, watts: null }))
+      expect(typesOf('Run', laps)).toEqual(EXPECTED)
+    }
+  )
+
+  it('finds the recoveries of a swim by speed', () => {
+    expect(typesOf('OpenWaterSwim', LAPS)).toEqual(EXPECTED)
+  })
+
+  it('does not take the slow climbs of a ride without power for recoveries', () => {
+    const hillRepeats: Lap[] = [
+      { seconds: 900, speed: 7.5 },
+      ...Array.from({ length: 4 }, () => [
+        { seconds: 300, speed: 3.6, watts: null, intensity: null },
+        { seconds: 150, speed: 12.5, watts: null, intensity: null }
+      ]).flat(),
+      { seconds: 600, speed: 7.8 }
+    ]
+    expect(typesOf('Ride', hillRepeats)).toEqual(hillRepeats.map(() => 'WORK'))
+  })
+
+  it('finds the recoveries by power when no lap has an intensity', () => {
+    const laps = LAPS.map((lap) => ({
+      ...lap,
+      intensity: null,
+      watts: Math.round(lap.speed * 70)
+    }))
+    expect(typesOf('Ride', laps)).toEqual(EXPECTED)
+  })
+
+  it('keeps a hard lap without an intensity as work', () => {
+    const laps = LAPS.map((lap, index) => ({
+      ...lap,
+      watts: Math.round(lap.speed * 70),
+      intensity: index === 3 ? null : Math.round(lap.speed * 25)
+    }))
+    expect(typesOf('Ride', laps)).toEqual(EXPECTED)
   })
 })
 

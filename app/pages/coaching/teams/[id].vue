@@ -77,7 +77,7 @@
                 icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
-                :loading="retryingRoster"
+                :loading="retryingRoster || refreshing"
                 @click="
                   () => {
                     void retryRoster()
@@ -108,7 +108,7 @@
                 icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
-                :loading="retryingInvites"
+                :loading="retryingInvites || refreshing"
                 @click="
                   () => {
                     void retryInvites()
@@ -887,6 +887,7 @@
   const invitesError = ref(false)
   const retryingRoster = ref(false)
   const retryingInvites = ref(false)
+  const refreshing = ref(false)
   const myCoachedAthletes = ref<any[]>([])
   const loading = ref(true)
   const creatingInvite = ref(false)
@@ -1193,6 +1194,7 @@
 
   async function refreshTeam() {
     const teamId = route.params.id as string
+    refreshing.value = true
     try {
       team.value = await $fetch<any, string & {}>(`/api/coaching/teams/${teamId}`)
 
@@ -1203,6 +1205,8 @@
         title: t.value('team_detail_toast_team_load_failed', 'Failed to load team data'),
         color: 'error'
       })
+    } finally {
+      refreshing.value = false
     }
   }
 

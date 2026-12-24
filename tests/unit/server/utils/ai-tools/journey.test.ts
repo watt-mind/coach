@@ -37,7 +37,7 @@ describe('journeyTools', () => {
       vi.useFakeTimers()
       vi.setSystemTime(now)
 
-      const tools = journeyTools(userId, 'UTC')
+      const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
       vi.mocked(journeyService.recordEvent).mockResolvedValue({
         event: { id: 'e1', timestamp: now, category: 'FATIGUE', severity: 5 },
         rca: null,
@@ -59,7 +59,9 @@ describe('journeyTools', () => {
     })
 
     it('passes through an absolute ISO timestamp unchanged', async () => {
-      const tools = journeyTools(userId, 'America/Los_Angeles')
+      const tools = journeyTools(userId, 'America/Los_Angeles', {
+        aiRequireToolApproval: false
+      } as any)
       vi.mocked(journeyService.recordEvent).mockResolvedValue({
         event: { id: 'e1', timestamp: new Date(), category: 'FATIGUE', severity: 5 },
         rca: null,
@@ -89,7 +91,9 @@ describe('journeyTools', () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-07-28T03:00:00Z'))
 
-      const tools = journeyTools(userId, 'America/Los_Angeles')
+      const tools = journeyTools(userId, 'America/Los_Angeles', {
+        aiRequireToolApproval: false
+      } as any)
       vi.mocked(journeyService.recordEvent).mockResolvedValue({
         event: { id: 'e1', timestamp: new Date(), category: 'SLEEP', severity: 3 },
         rca: null,
@@ -115,7 +119,7 @@ describe('journeyTools', () => {
 
   describe('get_wellness_events', () => {
     it('should search across the full local day (UTC timezone) for a single date', async () => {
-      const tools = journeyTools(userId, 'UTC')
+      const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
       vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([])
 
       await tools.get_wellness_events.execute(
@@ -141,7 +145,9 @@ describe('journeyTools', () => {
       // late on the LA calendar day 2025-07-29 lands on 2025-07-30 in UTC, so
       // the query window must extend past raw UTC midnight of 2025-07-29 to
       // capture it.
-      const tools = journeyTools(userId, 'America/Los_Angeles')
+      const tools = journeyTools(userId, 'America/Los_Angeles', {
+        aiRequireToolApproval: false
+      } as any)
       vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([])
 
       await tools.get_wellness_events.execute(
@@ -164,7 +170,7 @@ describe('journeyTools', () => {
 
   describe('update_wellness_event', () => {
     it('returns an error when the event is not found', async () => {
-      const tools = journeyTools(userId, 'UTC')
+      const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
       vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(null)
 
       const result = await tools.update_wellness_event.execute(
@@ -180,7 +186,9 @@ describe('journeyTools', () => {
       // in America/Los_Angeles (PDT, UTC-7) -- i.e. already "the 16th" in
       // UTC but still "the 15th" locally. Updating the time-of-day must
       // preserve the athlete's local day (the 15th), not the server/UTC day.
-      const tools = journeyTools(userId, 'America/Los_Angeles')
+      const tools = journeyTools(userId, 'America/Los_Angeles', {
+        aiRequireToolApproval: false
+      } as any)
       const existing = {
         id: 'evt-1',
         userId,
@@ -213,7 +221,7 @@ describe('journeyTools', () => {
 
   describe('delete_wellness_event', () => {
     it('deletes an existing event', async () => {
-      const tools = journeyTools(userId, 'UTC')
+      const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
       vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue({
         id: 'evt-1',
         userId
@@ -228,5 +236,12 @@ describe('journeyTools', () => {
       expect(prisma.athleteJourneyEvent.delete).toHaveBeenCalledWith({ where: { id: 'evt-1' } })
       expect(result).toEqual({ message: 'Successfully deleted wellness event.' })
     })
+  })
+
+  it.each([true, false])('asks before it changes or deletes an event: %s', async (required) => {
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: required } as any)
+    for (const tool of [tools.update_wellness_event, tools.delete_wellness_event]) {
+      expect(await (tool as any).needsApproval()).toBe(required)
+    }
   })
 })

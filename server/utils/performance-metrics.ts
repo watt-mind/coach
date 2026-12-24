@@ -7,6 +7,8 @@
  * 3. Cadence/Power Profiling (Quadrants)
  */
 
+import type { Interval } from './interval-detection'
+
 interface WPrimeBalanceResult {
   wPrimeBalance: number[]
   minWPrimeBalance: number
@@ -95,49 +97,59 @@ export function calculateFatigueSensitivity(
  *
  * Deliberately NOT the full `Interval` from `./interval-detection`: callers pass
  * a mix of detected `Interval` objects and ad-hoc rep bounds built inline (see
- * `repScopedStabilityCoV` in `workout-analysis-facts.ts`), whose `type` widens to
- * `string`. Keeping this a structural subset means every existing caller
- * type-checks unchanged while a missing `start_index` / `end_index` — the fields
- * actually read below — becomes a compile error instead of a silent `NaN`.
+ * `repScopedStabilityCoV` in `workout-analysis-facts.ts`). A missing
+ * `start_index` / `end_index` or a misspelled `type` is a compile error instead
+ * of a silent `NaN` or an empty result.
  */
 export interface StabilityInterval {
-  type?: string
+  type?: Interval['type']
   start_index: number
   end_index: number
 }
 
+/** Slower than this (m/s) is standing still. The default below is for watts and rpm. */
+export const MOVING_SPEED = 0.5
+
 /**
  * Calculate Stability Metrics (Consistency)
  * Uses Coefficient of Variation (StdDev / Mean)
+ *
+ * `overallCoV` leaves out samples of `activeAbove` or less: coasting and stops. Set
+ * `skipInactiveInIntervals` to leave them out of the intervals too. Returns null when
+ * nothing is left, for example for a sensor that only sent zeros.
  */
 export function calculateStabilityMetrics(
   stream: number[],
-  intervals: StabilityInterval[] = []
+  intervals: StabilityInterval[] = [],
+  {
+    activeAbove = 10,
+    skipInactiveInIntervals = false
+  }: { activeAbove?: number; skipInactiveInIntervals?: boolean } = {}
 ): StabilityMetrics | null {
   if (!stream || stream.length === 0) return null
 
   const getCoV = (data: number[]) => {
-    if (data.length < 2) return 0
+    if (data.length < 2) return null
     const mean = data.reduce((a, b) => a + b, 0) / data.length
-    if (mean === 0) return 0
+    if (mean === 0) return null
     const variance = data.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / data.length
     return (Math.sqrt(variance) / mean) * 100
   }
 
-  const overallCoV = getCoV(stream.filter((v) => v > 10))
+  const active = (samples: number[]) => samples.filter((v) => v > activeAbove)
+
+  const overallCoV = getCoV(active(stream))
+  if (overallCoV === null) return null
 
   const intervalStability = intervals
     // STEADY is the whole-session block emitted for a continuous ride/run
     // (CW-383). Its coefficient of variation is exactly the number a steady
     // session cares about, so it belongs here alongside WORK reps.
     .filter((interval) => interval.type === 'WORK' || interval.type === 'STEADY')
-    .map((interval, idx) => {
+    .flatMap((interval, idx) => {
       const segment = stream.slice(interval.start_index, interval.end_index + 1)
-      return {
-        index: idx,
-        cov: getCoV(segment),
-        label: `Interval ${idx + 1}`
-      }
+      const cov = getCoV(skipInactiveInIntervals ? active(segment) : segment)
+      return cov === null ? [] : [{ index: idx, cov, label: `Interval ${idx + 1}` }]
     })
 
   return {

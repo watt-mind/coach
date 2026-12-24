@@ -180,7 +180,7 @@
     type ChartOptions
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
-  import { getPreferredMetric } from '~/utils/sportSettings'
+  import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
 
@@ -600,14 +600,10 @@
           const profile = await $fetch<any, string & {}>('/api/profile').catch(() => null)
           if (profile?.profile) {
             const sportSettings = profile.profile.sportSettings || []
-            let activeProfile = sportSettings.find((s: any) => s.isDefault)
-
-            if (props.activityType) {
-              const match = sportSettings.find(
-                (s: any) => !s.isDefault && s.types && s.types.includes(props.activityType)
-              )
-              if (match) activeProfile = match
-            }
+            const activeProfile = getSportSettingsForActivity(
+              sportSettings,
+              props.activityType || ''
+            )
 
             userZones.value = {
               hrZones: activeProfile?.hrZones || getDefaultHrZones(),

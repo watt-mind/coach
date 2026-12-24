@@ -104,6 +104,11 @@ describe.each([
 })
 
 describe('GET /api/monitoring/worker', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
   it('keeps the 503 of a critical status in the summary', async () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('MONITORING_SECRET', '')
@@ -114,7 +119,5 @@ describe('GET /api/monitoring/worker', () => {
 
     expect(await (handler as any)(event)).toEqual({ status: 'critical', timestamp: 'now' })
     expect(event.status).toBe(503)
-    vi.unstubAllEnvs()
-    vi.restoreAllMocks()
   })
 })

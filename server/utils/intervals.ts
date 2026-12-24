@@ -736,7 +736,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
   for (let i = 0; i < 7; i++) {
     // Use the user's timezone to calculate "7 days ago" correctly relative to their day
     const date = new Date(today)
-    date.setUTCDate(date.getDate() - i)
+    date.setUTCDate(date.getUTCDate() - i)
     // Format in user's timezone to ensure we ask for the correct calendar day
     const dateStr = formatUserDate(date, timezone, 'yyyy-MM-dd')
 

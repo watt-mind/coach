@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
+import { recordedActivityTypes } from '../../../../../shared/ski-types'
 
 const LOOKBACK_DAYS_DEFAULT = 56
 const LOOKBACK_DAYS_MAX = 180
@@ -163,7 +164,9 @@ export default defineEventHandler(async (event) => {
       userId: user.id,
       isDuplicate: false,
       date: { gte: fromDate },
-      ...(workoutTypeFilter ? { type: { in: sportSetting.types } } : {})
+      ...(workoutTypeFilter
+        ? { type: { in: [...new Set(sportSetting.types.flatMap(recordedActivityTypes))] } }
+        : {})
     },
     orderBy: { date: 'desc' },
     select: {

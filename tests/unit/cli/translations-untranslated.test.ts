@@ -25,4 +25,12 @@ describe('translations untranslated', () => {
     })
     expect([...findUntranslated(root, 'de', 'goals').keys()]).toEqual(['goals'])
   })
+
+  it('leaves out the English-only admin texts unless asked for them', () => {
+    root = mkdtempSync(join(tmpdir(), 'i18n-'))
+    write('en', 'admin-stats', { title: 'Stats' })
+
+    expect([...findUntranslated(root, 'de')]).toEqual([])
+    expect([...findUntranslated(root, 'de', 'admin-stats').keys()]).toEqual(['admin-stats'])
+  })
 })

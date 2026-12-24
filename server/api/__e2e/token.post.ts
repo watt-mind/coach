@@ -4,7 +4,7 @@ import { prisma } from '../../utils/db'
 import { assertE2eMode } from '../../utils/e2e-guard'
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
 
-/** Default companion scopes for E2E Bearer tokens. */
+/** Every scope the mobile companion asks for, plus the ones that the E2E specs need. */
 export const E2E_DEFAULT_SCOPES = [
   'profile:read',
   'profile:write',
@@ -12,11 +12,18 @@ export const E2E_DEFAULT_SCOPES = [
   'workout:write',
   'health:read',
   'health:write',
+  'nutrition:read',
+  'nutrition:write',
   'recommendation:read',
+  'plan:read',
+  'plan:write',
   'chat:read',
   'chat:write',
   'goal:read',
   'goal:write',
+  'availability:read',
+  'availability:write',
+  'performance:read',
   'issue:read',
   'issue:write',
   'analytics:read',

@@ -160,6 +160,10 @@ function toTriggerOptions(options?: TaskDispatchOptions) {
     ...(options.id ? { idempotencyKey: options.id } : {})
   }
   delete triggerOptions.id
+  // Trigger.dev reads a bare number as a date in 1970 and starts the run at once.
+  if (typeof options.delay === 'number') {
+    triggerOptions.delay = new Date(Date.now() + options.delay)
+  }
   if (options.debounce) {
     triggerOptions.debounce = {
       key: options.debounce.key,

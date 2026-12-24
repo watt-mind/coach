@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from './auth-guard'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
+import { isUniqueConflict } from './unique-conflict'
 import { WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
@@ -241,13 +242,7 @@ export async function handleWellnessPatch(event: H3Event) {
       wellness: updated
     }
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002' &&
-      Array.isArray(error.meta?.target) &&
-      error.meta.target.includes('userId') &&
-      error.meta.target.includes('date')
-    ) {
+    if (isUniqueConflict(error, 'Wellness_userId_date_key', ['userId', 'date'])) {
       throw createError({
         statusCode: 409,
         message: 'A wellness record already exists for that date.'

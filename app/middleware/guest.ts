@@ -53,6 +53,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (callbackUrl) {
       return navigateTo({ path: '/oauth/login', query: { ...to.query, callbackUrl } })
     }
+    // A refused attempt to link a login method: show why where the methods are linked.
+    if (to.query.error === 'OAuthAccountNotLinked') {
+      return navigateTo({ path: '/profile/settings', query: { error: 'OAuthAccountNotLinked' } })
+    }
     return navigateTo('/dashboard')
   }
 })

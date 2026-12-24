@@ -47,12 +47,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const protectedPlanError = createError({
-    statusCode: 400,
-    statusMessage:
-      'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
-  })
-
   try {
     // Check if goal belongs to user
     const goal = await prisma.goal.findUnique({
@@ -68,7 +62,11 @@ export default defineEventHandler(async (event) => {
     }
 
     if (goal.trainingPlans.some((plan) => plan.status !== 'DRAFT' && !plan.isTemplate)) {
-      throw protectedPlanError
+      throw createError({
+        statusCode: 400,
+        statusMessage:
+          'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
+      })
     }
 
     await prisma.goal.delete({
@@ -78,9 +76,8 @@ export default defineEventHandler(async (event) => {
     return {
       success: true
     }
-  } catch (error) {
-    // Preserve this deliberate rejection without changing legacy ownership error handling (CW-690).
-    if (error === protectedPlanError) throw error
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error deleting goal:', error)
     throw createError({
       statusCode: 500,

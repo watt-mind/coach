@@ -20,18 +20,6 @@ export default defineEventHandler(async (event) => {
   const session = event.context.session
   const userId = user.id
 
-  try {
-    await checkQuota(userId, 'chat')
-  } catch (error: any) {
-    if (error.statusCode === 429) {
-      throw createError({
-        statusCode: 429,
-        message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.'
-      })
-    }
-    throw error
-  }
-
   const body = await readBody(event)
   const { roomId, messages, files, replyMessage } = body
   const clientMessages = sanitizeChatMessagesForToolApprovals(
@@ -85,6 +73,27 @@ export default defineEventHandler(async (event) => {
   const isLastToolApprovalResponse =
     lastMessage?.role === 'tool' &&
     messageParts.some((part: any) => part?.type === 'tool-approval-response')
+
+  // The request that prepared an action already used an allowance. Approving it is checked again
+  // when the turn runs.
+  const isApproval =
+    isLastToolApprovalResponse &&
+    messageParts.every(
+      (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
+    )
+  if (!isApproval) {
+    try {
+      await checkQuota(userId, 'chat')
+    } catch (error: any) {
+      if (error.statusCode === 429) {
+        throw createError({
+          statusCode: 429,
+          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.'
+        })
+      }
+      throw error
+    }
+  }
 
   const isAssistantApprovalContinuation =
     lastMessage?.role === 'assistant' &&

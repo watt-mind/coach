@@ -121,18 +121,51 @@ describe('GET /api/performance/pmc', () => {
   }
 
   it("ends the chart on today's summary", async () => {
-    const summary = { ctl: 58, atl: 72, tsb: -14, lastUpdated: new Date('2026-03-09T00:00:00Z') }
+    const summary = { ctl: 58, atl: 72, tsb: -14, day: new Date('2026-03-09T00:00:00Z') }
     expect(await lastPointFor(summary)).toMatchObject({ ctl: 58, atl: 72, tsb: -14 })
   })
 
   it.each([
-    ['nothing is stored', { ctl: 0, atl: 0, tsb: 0, lastUpdated: null }],
+    ['nothing is stored', { ctl: 0, atl: 0, tsb: 0, lastUpdated: null, day: null }],
     [
       'the last record is four days old',
-      { ctl: 70, atl: 90, tsb: -20, lastUpdated: new Date('2026-03-05T00:00:00Z') }
+      { ctl: 70, atl: 90, tsb: -20, day: new Date('2026-03-05T00:00:00Z') }
     ]
   ])('keeps the calculated last point when %s', async (_case, summary) => {
     expect(await lastPointFor(summary)).toMatchObject({ ctl: 57, atl: 62, tsb: -5 })
+  })
+
+  it('ends the chart with the values of the summary', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    const point = (day: string, ctl: number, atl: number) => ({
+      date: new Date(day),
+      ctl,
+      atl,
+      tsb: ctl - atl,
+      tss: 0
+    })
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({
+      ctl: 41,
+      atl: 60,
+      tsb: -19,
+      formStatus: {},
+      day: new Date('2026-03-09')
+    } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    // Today's stored loads include a planned workout.
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      point('2026-03-08', 42, 70),
+      point('2026-03-09', 45, 90)
+    ])
+
+    const { data } = await handler({ query: { days: '7' } } as any)
+
+    expect(data).toMatchObject([
+      { ctl: 42, atl: 70, tsb: -28 },
+      { ctl: 41, atl: 60, tsb: -19 }
+    ])
   })
 
   const requestedStartDate = async (query: Record<string, unknown>) => {

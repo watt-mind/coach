@@ -87,19 +87,16 @@ export default defineEventHandler(async (event) => {
       )
 
       if (deltaDays !== 0) {
-        const interval = `${deltaDays} days`
-
         // Update block start date
         await trainingBlockRepository.update(block.id, { startDate: newStartDate }, tx)
 
         // Update weeks
-        await tx.$executeRawUnsafe(
-          `UPDATE "TrainingWeek"
-           SET "startDate" = "startDate" + interval '${interval}',
-               "endDate" = "endDate" + interval '${interval}'
-           WHERE "blockId" = $1`,
-          block.id
-        )
+        await tx.$executeRaw`
+          UPDATE "TrainingWeek"
+          SET "startDate" = "startDate" + ${deltaDays}::int * interval '1 day',
+              "endDate" = "endDate" + ${deltaDays}::int * interval '1 day'
+          WHERE "blockId" = ${block.id}
+        `
 
         // Update workouts. Completed and past ones keep the date they had.
         movedIds.push(

@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -460,6 +461,7 @@ Adapt your review tone and feedback style to match your **${aiSettings.aiPersona
 Preferred Language: ${user.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - FTP: ${user.ftp || 'Unknown'} watts
 - Weight: ${
         effectiveWeight.value

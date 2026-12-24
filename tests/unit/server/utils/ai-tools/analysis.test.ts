@@ -162,7 +162,8 @@ describe('analysisTools', () => {
     it('should include completed workouts before future planned projection windows', async () => {
       vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
-        { date: new Date('2026-03-01T00:00:00Z'), tss: 80, durationSec: 3600, type: 'Run' }
+        { date: new Date('2026-03-01T00:00:00Z'), tss: 80, durationSec: 3600, type: 'Run' },
+        { date: new Date('2026-03-02T00:00:00Z'), tss: null, hrLoad: 65, durationSec: 3600 }
       ] as any)
       vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
         { date: new Date('2026-03-03T00:00:00Z'), tss: 50, durationSec: 3600, type: 'Run' }
@@ -195,6 +196,9 @@ describe('analysisTools', () => {
         select: {
           date: true,
           tss: true,
+          trainingLoad: true,
+          hrLoad: true,
+          trimp: true,
           durationSec: true,
           type: true
         },
@@ -207,6 +211,7 @@ describe('analysisTools', () => {
         0,
         [
           { date: new Date('2026-03-01T00:00:00Z'), tss: 80 },
+          { date: new Date('2026-03-02T00:00:00Z'), tss: 65 },
           { date: new Date('2026-03-03T00:00:00Z'), tss: 50 }
         ]
       )
@@ -248,6 +253,9 @@ describe('analysisTools', () => {
         select: {
           date: true,
           tss: true,
+          trainingLoad: true,
+          hrLoad: true,
+          trimp: true,
           durationSec: true,
           type: true
         },
@@ -264,13 +272,13 @@ describe('analysisTools', () => {
       // training-load calculation.
       //
       // America/Los_Angeles is UTC-8 (PST) in early March 2026. An athlete
-      // completes a workout at 09:00 local on 2026-03-03 (17:00 UTC) and
+      // completes a workout at 18:00 local on 2026-03-03 (02:00 UTC the next day) and
       // requests a same-day forecast. The historical query's `lte` bound
       // must extend through end-of-day local time (2026-03-04T07:59:59.999Z)
       // so the workout is included, not truncated at start-of-day
       // (2026-03-03T08:00:00.000Z).
       const workoutAfterLocalMidnight = {
-        date: new Date('2026-03-03T17:00:00.000Z'),
+        date: new Date('2026-03-04T02:00:00.000Z'),
         tss: 65,
         durationSec: 3600,
         type: 'Ride'
@@ -296,8 +304,8 @@ describe('analysisTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      // The query window must reach end-of-local-day so the 17:00Z workout
-      // (09:00 local) falls within the `lte` bound.
+      // The query window must reach end-of-local-day so the 02:00Z workout
+      // (18:00 local) falls within the `lte` bound.
       expect(prisma.workout.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
@@ -318,7 +326,7 @@ describe('analysisTools', () => {
         10,
         12,
         expect.arrayContaining([
-          expect.objectContaining({ date: workoutAfterLocalMidnight.date, tss: 65 })
+          expect.objectContaining({ date: new Date('2026-03-03T00:00:00.000Z'), tss: 65 })
         ])
       )
     })

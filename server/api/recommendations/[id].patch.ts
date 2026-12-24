@@ -1,6 +1,7 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
+import { toRecommendationResponse } from '../../utils/recommendation-response'
 import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { z } from 'zod/v3'
 
@@ -47,5 +48,5 @@ export default defineEventHandler(async (event) => {
 
   const updated = await recommendationRepository.update(id!, user.id, data)
 
-  return updated
+  return toRecommendationResponse(updated)
 })

@@ -2,6 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
+import { normalizeSnowSport } from './activity-mapping'
 
 interface OuraTokenResponse {
   access_token: string
@@ -575,5 +576,5 @@ function mapOuraActivityType(ouraType: string): string {
     yoga: 'Yoga'
     // Add more as needed
   }
-  return map[ouraType.toLowerCase()] || 'Other'
+  return map[ouraType.toLowerCase()] || normalizeSnowSport(ouraType) || 'Other'
 }

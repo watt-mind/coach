@@ -164,6 +164,11 @@ export class Release {
       (health) => health.ok && !isColor(health.release),
       this.timing.switchMs
     )
+    if (back === 'blocked') {
+      throw new Error(
+        'ATTENTION: visitors were moved to the version from before the conversion, but Cloudflare stopped the check of that. Look at the site.'
+      )
+    }
     if (back !== 'right') {
       throw new Error('ATTENTION: the version from before the conversion does not answer.')
     }
@@ -186,8 +191,14 @@ export class Release {
     const before = this.publicHost
       ? await checkSitePatiently(this.ask, this.publicHost, this.timing.retryMs)
       : undefined
+    // A rollback can find the previous copy running, after an unconfirmed switch. A failed check
+    // is no reason to stop it then: it may well be healthy.
+    const keep = !strict && settings[key(target, 'REPLICAS')] === '1'
     // After a failure the copy gets its old version back, so a rollback never picks the broken one.
-    const giveUp = () => this.stop(target, { [key(target, 'TAG')]: settings[key(target, 'TAG')]! })
+    const giveUp = async () => {
+      if (keep) return this.log(`${target} keeps running, as before the rollback.`)
+      await this.stop(target, { [key(target, 'TAG')]: settings[key(target, 'TAG')]! })
+    }
     this.log(`Visitors get ${active}. Starting ${commit} as ${target}.`)
     try {
       await this.dokploy.apply(
@@ -275,8 +286,14 @@ export class Release {
       this.timing.startMs,
       color
     )
+    if (ready === 'blocked') throw new Error(`Cloudflare stopped the checks of ${color}.`)
     if (ready !== 'right') throw new Error(`${color} did not become healthy with commit ${commit}.`)
-    const page = await this.ask('/login', color)
+    let page = await this.ask('/login', color)
+    for (let retry = 1; retry <= 5 && page.blocked; retry++) {
+      await sleep(this.timing.retryMs)
+      page = await this.ask('/login', color)
+    }
+    if (page.blocked) throw new Error(`Cloudflare stopped the check of the login page of ${color}.`)
     if (page.status !== 200 || !page.body.includes('__nuxt')) {
       throw new Error(`The login page of ${color} does not work (HTTP ${page.status}).`)
     }
@@ -354,7 +371,8 @@ export class Release {
   /**
    * Right once three answers in a row are. With `failFast`, wrong once three in a row
    * fail: right after the switch the old version still answers, but an error is final.
-   * Blocked when Cloudflare kept it from finding out.
+   * Blocked when Cloudflare kept it from finding out: it stopped questions, and the last fifth
+   * of the time did not bring three bad answers in a row. One can be a hiccup.
    */
   private async until(
     right: (health: ReturnType<typeof parseHealth>) => boolean,
@@ -363,26 +381,29 @@ export class Release {
     failFast = false
   ): Promise<Outcome> {
     const deadline = Date.now() + timeoutMs
+    const lateFrom = deadline - timeoutMs / 5
     let inARow = 0
     let failed = 0
-    let lastBlocked = false
-    let everBlocked = false
+    let lateBad = 0
+    let blocked = false
     while (Date.now() < deadline) {
       const answer = await this.ask('/api/health', color).catch(() => null)
-      lastBlocked = !!answer?.blocked
-      if (lastBlocked) {
-        everBlocked = true
+      if (answer?.blocked) {
+        blocked = true
         await sleep(this.timing.pollMs)
         continue
       }
       const health = answer && parseHealth(answer)
-      inARow = health && right(health) ? inARow + 1 : 0
+      const isRight = Boolean(health && right(health))
+      inARow = isRight ? inARow + 1 : 0
+      // A timeout is no answer: after a long block it says nothing about the site.
+      if (answer) lateBad = !isRight && Date.now() >= lateFrom ? lateBad + 1 : 0
       failed = health?.ok ? 0 : failed + 1
       if (inARow === 3) return 'right'
       if (failFast && failed === 3) return 'wrong'
       await sleep(this.timing.pollMs)
     }
-    return lastBlocked || (everBlocked && inARow > 0) ? 'blocked' : 'wrong'
+    return blocked && lateBad < 3 ? 'blocked' : 'wrong'
   }
 
   /** One slow answer is no reason to go back, three in a row are. */

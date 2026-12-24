@@ -62,7 +62,7 @@
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
-                :loading="retryingList"
+                :loading="retryingList || loading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
                   () => {
@@ -93,7 +93,7 @@
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
-                :loading="retryingRequests"
+                :loading="retryingRequests || loading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
                   () => {
@@ -124,7 +124,7 @@
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
-                :loading="retryingInvites"
+                :loading="retryingInvites || loading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="
                   () => {

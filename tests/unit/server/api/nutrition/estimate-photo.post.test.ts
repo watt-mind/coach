@@ -94,7 +94,7 @@ describe('POST /api/nutrition/estimate-photo', () => {
     expect(generateObject).not.toHaveBeenCalled()
   })
 
-  it('rejects an empty image', async () => {
-    await expect(post({ imageBase64: '' })).rejects.toMatchObject({ statusCode: 400 })
+  it.each(['', 'data:image/jpeg;base64,'])('rejects an empty image (%j)', async (imageBase64) => {
+    await expect(post({ imageBase64 })).rejects.toMatchObject({ statusCode: 400 })
   })
 })
