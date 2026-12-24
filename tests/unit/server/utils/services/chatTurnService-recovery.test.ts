@@ -230,6 +230,38 @@ describe('chat turn restart recovery', () => {
     )
   })
 
+  it('does not replay a turn that saved one change and failed at the next', async () => {
+    const turn = buildTurn()
+    turn.toolExecutions = [
+      { status: 'COMPLETED', toolName: 'update_planned_workout' },
+      { status: 'FAILED', toolName: 'delete_planned_workout' }
+    ]
+    mocks.findMany.mockResolvedValue([turn])
+
+    await expect(chatTurnService.recoverStaleTurns(now)).resolves.toBe(1)
+
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'INTERRUPTED',
+          failureReason: 'Turn interrupted after some of its changes were saved.'
+        })
+      })
+    )
+  })
+
+  it('runs a turn again that only synced data', async () => {
+    const turn = buildTurn()
+    turn.toolExecutions = [{ status: 'COMPLETED', toolName: 'sync_data' }]
+    mocks.findMany.mockResolvedValue([turn])
+
+    await expect(chatTurnService.recoverStaleTurns(now)).resolves.toBe(1)
+
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'QUEUED' }) })
+    )
+  })
+
   it('completes from a persisted successful mutation instead of replaying the turn', async () => {
     const turn = buildTurn()
     turn.messages[0].content = ' '
@@ -259,7 +291,8 @@ describe('chat turn restart recovery', () => {
     expect(mocks.messageUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          content: 'Successfully logged fatigue event.',
+          content:
+            'Successfully logged fatigue event.\n\nThe answer stopped early, so check that everything you asked for was saved.',
           metadata: expect.objectContaining({ turnStatus: 'COMPLETED', isDraft: false })
         })
       })
