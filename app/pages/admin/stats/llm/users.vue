@@ -107,13 +107,13 @@
             class="w-40"
           >
             <template #leading>
-              <UIcon name="i-lucide-calendar" class="w-4 h-4 text-gray-500" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-gray-500" />
             </template>
           </USelectMenu>
         </div>
 
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>

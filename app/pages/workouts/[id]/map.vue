@@ -1,12 +1,12 @@
 <template>
-  <UDashboardPanel id="workout-map-detail">
+  <UDashboardPanel id="workout-map-detail" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar
         :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
       >
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             :aria-label="t('intervals_back')"
@@ -20,20 +20,21 @@
           </UButton>
         </template>
         <template #right>
-          <div v-if="workout" class="flex items-center gap-4">
+          <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
             <UButton
-              icon="i-heroicons-document-arrow-down"
+              icon="i-ph-file-arrow-down-bold"
               color="neutral"
               variant="outline"
               size="xs"
               :loading="isExporting"
+              :aria-label="t('map_download_gpx')"
               @click="
                 () => {
                   void downloadGPX()
                 }
               "
             >
-              {{ t('map_download_gpx') }}
+              <span class="hidden sm:inline">{{ t('map_download_gpx') }}</span>
             </UButton>
             <div class="hidden sm:flex flex-col items-end">
               <span class="text-xs font-medium text-muted">{{
@@ -49,16 +50,11 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center h-full">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-8">
-        <UAlert
-          icon="i-heroicons-exclamation-triangle"
-          color="error"
-          variant="soft"
-          :title="error"
-        />
+        <UAlert icon="i-ph-warning-bold" color="error" variant="soft" :title="error" />
       </div>
 
       <div
@@ -74,13 +70,13 @@
             </span>
             <div class="min-w-0 flex-1 overflow-x-auto pb-1">
               <div
-                class="inline-flex min-w-max items-center rounded-xl border border-default bg-elevated/80 p-1 shadow-sm"
+                class="inline-flex min-w-max items-center rounded-xl border border-default bg-muted p-1"
               >
                 <UButton
                   size="xs"
                   color="neutral"
                   :variant="layoutMode === 'default' ? 'soft' : 'ghost'"
-                  icon="i-heroicons-rectangle-group"
+                  icon="i-ph-squares-four-bold"
                   class="whitespace-nowrap"
                   @click="
                     () => {
@@ -94,7 +90,7 @@
                   size="xs"
                   color="neutral"
                   :variant="layoutMode === 'chart-focus' ? 'soft' : 'ghost'"
-                  icon="i-heroicons-chart-bar-square"
+                  icon="i-ph-chart-bar-bold"
                   class="whitespace-nowrap"
                   @click="
                     () => {
@@ -131,7 +127,7 @@
           </div>
 
           <div :class="splitsCardClass">
-            <div class="border-b border-default bg-muted/50">
+            <div class="border-b border-default bg-muted">
               <div class="px-3 pt-3 flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('map_segment_analysis') }}
@@ -141,15 +137,15 @@
                 <UTabs
                   v-model="segmentTab"
                   :items="[
-                    { label: t('map_laps'), value: 'laps', icon: 'i-heroicons-flag' },
-                    { label: t('map_intervals'), value: 'intervals', icon: 'i-heroicons-bolt' },
-                    { label: t('map_peaks'), value: 'peaks', icon: 'i-heroicons-chart-bar-square' },
+                    { label: t('map_laps'), value: 'laps', icon: 'i-ph-flag-bold' },
+                    { label: t('map_intervals'), value: 'intervals', icon: 'i-ph-timer-bold' },
+                    { label: t('map_peaks'), value: 'peaks', icon: 'i-ph-chart-bar-bold' },
                     {
                       label: t('map_climbs'),
                       value: 'climbs',
-                      icon: 'i-heroicons-arrow-trending-up'
+                      icon: 'i-ph-trend-up-bold'
                     },
-                    { label: t('map_zones'), value: 'zones', icon: 'i-heroicons-heart' }
+                    { label: t('map_zones'), value: 'zones', icon: 'i-ph-heart-bold' }
                   ]"
                   variant="link"
                   class="min-w-max"
@@ -160,7 +156,7 @@
             <div class="flex-1 overflow-y-auto">
               <!-- LAPS TABLE -->
               <table v-if="segmentTab === 'laps'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_lap') }}
@@ -177,7 +173,7 @@
                   <tr
                     v-for="split in lapSplits"
                     :key="split.lap"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(split)"
                     @mouseleave="onSplitLeave"
                   >
@@ -199,7 +195,7 @@
                 v-else-if="segmentTab === 'intervals'"
                 class="min-w-full divide-y divide-default"
               >
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_type') }}
@@ -216,7 +212,7 @@
                   <tr
                     v-for="(interval, idx) in detectedIntervals"
                     :key="idx"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(interval)"
                     @mouseleave="onSplitLeave"
                   >
@@ -224,9 +220,9 @@
                       <span
                         :class="
                           interval.type === 'WORK'
-                            ? 'text-primary-600'
+                            ? 'text-primary'
                             : interval.type === 'STEADY'
-                              ? 'text-cyan-700 dark:text-cyan-400'
+                              ? 'text-default'
                               : 'text-muted'
                         "
                       >
@@ -256,7 +252,7 @@
 
               <!-- PEAKS TABLE -->
               <table v-else-if="segmentTab === 'peaks'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_window') }}
@@ -274,10 +270,10 @@
                     v-for="peak in peakPowerWindows"
                     :key="peak.duration"
                     :class="[
-                      'hover:bg-muted/50 transition-colors cursor-pointer',
+                      'hover:bg-muted transition-colors cursor-pointer',
                       selectedSegmentSource?.type === 'peak' &&
                       selectedSegmentSource.duration === peak.duration
-                        ? 'bg-primary-50/80 dark:bg-primary-950/30'
+                        ? 'bg-primary/10'
                         : ''
                     ]"
                     @click="
@@ -311,7 +307,7 @@
 
               <!-- CLIMBS TABLE -->
               <table v-else-if="segmentTab === 'climbs'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('detail_gain') }}
@@ -328,7 +324,7 @@
                   <tr
                     v-for="(climb, idx) in detectedClimbs"
                     :key="idx"
-                    class="hover:bg-muted/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @mouseenter="onSplitHover(climb)"
                     @mouseleave="onSplitLeave"
                   >
@@ -352,7 +348,7 @@
 
               <!-- ZONES TABLE -->
               <table v-else-if="segmentTab === 'zones'" class="min-w-full divide-y divide-default">
-                <thead class="bg-muted/30 sticky top-0 z-10 backdrop-blur-sm">
+                <thead class="bg-muted sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_zone') }}
@@ -397,7 +393,7 @@
 
           <div :class="chartsCardClass">
             <div
-              class="flex flex-col gap-3 border-b border-default bg-muted/50 p-3 lg:flex-row lg:items-center lg:justify-between"
+              class="flex flex-col gap-3 border-b border-default bg-muted p-3 lg:flex-row lg:items-center lg:justify-between"
             >
               <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -406,7 +402,7 @@
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <UButton
                     v-if="zoomRange"
-                    icon="i-heroicons-magnifying-glass-minus"
+                    icon="i-ph-magnifying-glass-minus-bold"
                     size="xs"
                     color="neutral"
                     variant="outline"
@@ -420,7 +416,7 @@
                   </UButton>
                   <UButton
                     v-if="selectedSegmentRange"
-                    icon="i-heroicons-x-mark"
+                    icon="i-ph-x-bold"
                     size="xs"
                     color="neutral"
                     variant="outline"
@@ -444,7 +440,7 @@
                       class="min-w-0 flex-1 sm:w-48 sm:flex-none"
                     >
                       <template #leading>
-                        <UIcon name="i-heroicons-plus-circle" class="w-3.5 h-3.5" />
+                        <UIcon name="i-ph-plus-circle-bold" class="w-3.5 h-3.5" />
                       </template>
                     </USelectMenu>
                   </client-only>
@@ -452,7 +448,7 @@
               </div>
               <div
                 v-if="hoverIndex !== null && workout?.streams?.time"
-                class="max-w-full text-xs font-semibold text-primary-500"
+                class="max-w-full text-xs font-semibold text-primary"
               >
                 T: {{ formatTime(workout.streams.time[hoverIndex]) }} |
                 <span v-if="workout.streams.heartrate"
@@ -491,10 +487,10 @@
                   </div>
                 </div>
               </div>
-              <p v-if="selectedSegmentLoading" class="mt-2 text-xs font-semibold text-primary-500">
+              <p v-if="selectedSegmentLoading" class="mt-2 text-xs font-semibold text-primary">
                 {{ t('map_calculating') }}
               </p>
-              <p v-else-if="selectedSegmentError" class="mt-2 text-xs font-semibold text-red-500">
+              <p v-else-if="selectedSegmentError" class="mt-2 text-xs font-semibold text-error">
                 {{ selectedSegmentError }}
               </p>
             </div>
@@ -511,7 +507,7 @@
                 v-if="selectedStreamObjects.length === 0"
                 class="flex flex-col items-center justify-center h-full text-muted space-y-2 py-12"
               >
-                <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
+                <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-semibold">
                   {{ t('map_select_streams') }}
                 </p>
@@ -521,7 +517,7 @@
                 v-else-if="layoutMode === 'default' && !zoomedStreams?.time?.length"
                 class="flex flex-col items-center justify-center min-h-[280px] flex-1 text-muted space-y-2 py-12"
               >
-                <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
+                <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-semibold">
                   {{ t('map_no_timing') }}
                 </p>
@@ -575,11 +571,11 @@
                       <div
                         class="drag-handle cursor-grab active:cursor-grabbing p-1 text-muted hover:text-toned"
                       >
-                        <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+                        <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
                       </div>
                       <UButton
                         :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                        icon="i-heroicons-x-mark"
+                        icon="i-ph-x-bold"
                         size="xs"
                         color="neutral"
                         variant="ghost"
@@ -635,6 +631,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -877,7 +874,7 @@
 
   const mapCardClass = computed(() => {
     const base =
-      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border-y border-gray-100 bg-gray-50 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:h-[320px] sm:max-h-none sm:rounded-xl sm:border'
+      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border border-default bg-muted shadow-sm sm:h-[320px] sm:max-h-none sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-2 lg:h-auto lg:min-h-0`
     }
@@ -886,7 +883,7 @@
 
   const splitsCardClass = computed(() => {
     const base =
-      'flex min-h-[240px] flex-col overflow-hidden rounded-none border-y border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:min-h-[220px] sm:rounded-xl sm:border'
+      'flex min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[220px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-1 lg:min-h-0`
     }
@@ -895,7 +892,7 @@
 
   const chartsCardClass = computed(() => {
     const base =
-      'flex min-h-[320px] flex-col overflow-hidden rounded-none border-y border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:min-h-[380px] sm:rounded-xl sm:border'
+      'flex min-h-[320px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[380px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-1 lg:col-span-2 lg:row-span-2 lg:min-h-0`
     }
@@ -904,19 +901,23 @@
 
   function getStreamMetadataMap() {
     return {
-      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: ' bpm' },
-      altitude: { label: t.value('detail_altitude'), color: '#10b981', unit: 'm' },
-      watts: { label: t.value('detail_power'), color: '#8b5cf6', unit: 'W' },
-      velocity: { label: t.value('map_pace'), color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: ' rpm' },
-      temp: { label: t.value('map_temperature'), color: '#06b6d4', unit: '°C' },
-      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
-      distance: { label: t.value('metrics_distance'), color: '#6366f1', unit: 'm' }
+      heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: ' bpm' },
+      altitude: { label: t.value('detail_altitude'), color: chartColors.green, unit: 'm' },
+      watts: { label: t.value('detail_power'), color: chartColors.purple, unit: 'W' },
+      velocity: { label: t.value('map_pace'), color: chartColors.blue, unit: '' }, // Pace is complex to add as suffix
+      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: ' rpm' },
+      temp: { label: t.value('map_temperature'), color: chartColors.cyan, unit: '°C' },
+      grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
+      distance: { label: t.value('metrics_distance'), color: chartColors.indigo, unit: 'm' }
     } as Record<string, { label: string; color: string; unit: string }>
   }
 
   function getStreamMetadata(key: string) {
-    const metadata = getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const metadata = getStreamMetadataMap()[key] || {
+      label: key,
+      color: chartColors.gray,
+      unit: ''
+    }
     const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
     return { ...metadata, unit }
   }

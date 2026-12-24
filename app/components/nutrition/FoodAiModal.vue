@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
           {{ t('ai_logger_title') }}
         </h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -48,11 +48,8 @@
           <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
         </div>
 
-        <div
-          v-if="error"
-          class="p-3 bg-error-50 dark:bg-error-950/20 rounded-lg border border-error-100 dark:border-error-900/50"
-        >
-          <p class="text-xs text-error-600 dark:text-error-400 font-semibold">{{ error }}</p>
+        <div v-if="error" class="p-3 bg-error/5 rounded-lg">
+          <p class="text-xs text-error font-semibold">{{ error }}</p>
         </div>
       </div>
     </template>
@@ -61,7 +58,7 @@
       <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -72,7 +69,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-heroicons-sparkles"
+          icon="i-ph-sparkle-bold"
           :loading="loading"
           :disabled="!query.trim()"
           @click="

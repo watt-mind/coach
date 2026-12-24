@@ -2,14 +2,11 @@
   <div v-if="status" class="space-y-8">
     <div class="text-center space-y-4 py-4 sm:py-8">
       <div
-        class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900/30 mb-4"
+        class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
       >
-        <UIcon
-          name="i-heroicons-rocket-launch"
-          class="w-8 h-8 text-primary-600 dark:text-primary-400"
-        />
+        <UIcon name="i-ph-rocket-launch-bold" class="w-8 h-8 text-muted" />
       </div>
-      <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
         {{ heroTitle }}
       </h1>
       <p class="max-w-2xl mx-auto text-sm text-muted">
@@ -19,23 +16,23 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
       <div class="lg:col-span-2 space-y-6">
-        <UCard v-if="showImportPanel" class="border-2 border-primary-500/20 shadow-sm">
+        <UCard v-if="showImportPanel" class="border-2 border-primary/25">
           <div class="space-y-4">
             <div class="flex items-start gap-3">
               <UIcon
                 v-if="status.importState === 'importing'"
-                name="i-heroicons-arrow-path"
-                class="w-6 h-6 text-primary-500 animate-spin shrink-0 mt-1"
+                name="i-ph-circle-notch-bold"
+                class="w-6 h-6 text-muted animate-spin shrink-0 mt-1"
               />
               <UIcon
                 v-else-if="status.importState === 'failed'"
-                name="i-heroicons-exclamation-triangle"
-                class="w-6 h-6 text-red-500 shrink-0 mt-1"
+                name="i-ph-warning-bold"
+                class="w-6 h-6 text-error shrink-0 mt-1"
               />
               <UIcon
                 v-else
-                name="i-heroicons-check-circle"
-                class="w-6 h-6 text-green-500 shrink-0 mt-1"
+                name="i-ph-check-circle-bold"
+                class="w-6 h-6 text-success shrink-0 mt-1"
               />
               <div>
                 <h3 class="text-base font-semibold text-highlighted">
@@ -51,7 +48,7 @@
               <UButton
                 v-if="status.importState === 'failed'"
                 color="primary"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 @click="emit('sync')"
               >
                 {{ t('setup_progress_retry_sync') }}
@@ -66,12 +63,12 @@
         <template v-else>
           <UCard
             v-if="showPrimaryProviderCard"
-            class="border-2 border-primary-500/20 shadow-sm relative overflow-hidden"
+            class="border-2 border-primary/25 relative overflow-hidden"
           >
             <div class="relative z-10 space-y-6">
               <div class="flex items-start gap-4">
                 <div
-                  class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
+                  class="w-12 h-12 bg-elevated rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
                 >
                   <img
                     :src="primaryProviderLogo"
@@ -94,7 +91,7 @@
                   size="lg"
                   color="primary"
                   class="font-semibold px-8"
-                  icon="i-heroicons-link"
+                  icon="i-ph-link-bold"
                   @click="connectPrimaryProvider"
                 >
                   {{ t('connect_now') }}
@@ -127,7 +124,7 @@
                       :alt="provider.label"
                       class="w-5 h-5 object-contain"
                     />
-                    <span v-else class="text-2xs font-semibold text-emerald-700">
+                    <span v-else class="text-2xs font-semibold text-success">
                       {{ provider.label }}
                     </span>
                   </div>
@@ -136,10 +133,7 @@
                 <p class="text-xs text-muted mb-2 min-h-10">
                   {{ t(provider.descriptionKey) }}
                 </p>
-                <p
-                  v-if="provider.disabledReason"
-                  class="text-xs text-amber-600 dark:text-amber-400 mb-3"
-                >
+                <p v-if="provider.disabledReason" class="text-xs text-warning mb-3">
                   {{ provider.disabledReason }}
                 </p>
                 <UButton
@@ -147,7 +141,7 @@
                   :color="provider.color"
                   size="xs"
                   block
-                  icon="i-heroicons-plus"
+                  icon="i-ph-plus-bold"
                   :disabled="provider.disabled"
                   @click="connectSecondaryProvider(provider)"
                 >
@@ -158,7 +152,7 @@
           </div>
         </template>
 
-        <UCard class="bg-muted/40">
+        <UCard>
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h3>
@@ -169,7 +163,7 @@
                 to="/workouts/upload"
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-cloud-arrow-up"
+                icon="i-ph-upload-simple-bold"
               >
                 {{ t('fallback_upload_fit') }}
               </UButton>
@@ -182,7 +176,7 @@
       </div>
 
       <div class="lg:col-span-1">
-        <UCard class="bg-muted/50 sticky top-4">
+        <UCard class="sticky top-4">
           <template #header>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('getting_started_header') }}

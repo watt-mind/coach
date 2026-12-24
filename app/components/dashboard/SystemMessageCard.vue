@@ -6,31 +6,20 @@
       :variant="variant"
       :icon="icon"
       :close="{
-        icon: 'i-heroicons-x-mark-20-solid',
+        icon: 'i-ph-x-bold',
         color: 'neutral',
         variant: 'link',
         onClick: (e: Event) => e.stopPropagation()
       }"
-      class="mb-6 w-full shadow-sm transition-all duration-200"
-      :class="[
-        { 'cursor-pointer': isShare || !!message.targetUrl },
-        isAdvert
-          ? '!bg-amber-50/40 lg:!bg-amber-50/20 dark:!bg-[#1c1a17] ring-1 !ring-amber-400/40 dark:!ring-amber-500/40'
-          : isShare
-            ? '!bg-sky-50/60 lg:!bg-sky-50/40 dark:!bg-sky-950/20 ring-1 !ring-sky-400/40 dark:!ring-sky-500/40'
-            : 'hover:bg-muted/50'
-      ]"
+      class="w-full bg-default ring-default"
+      :class="[{ 'cursor-pointer': isShare || !!message.targetUrl }]"
       :ui="{
-        root: 'rounded-none sm:rounded-lg',
-        icon: isAdvert
-          ? 'text-amber-500 dark:text-amber-500'
-          : isShare
-            ? 'text-sky-600 dark:text-sky-400'
-            : undefined,
+        root: 'rounded-xl p-4 sm:px-5',
+        icon: isAdvert ? 'text-warning' : isShare ? 'text-primary' : undefined,
         close: isAdvert
           ? 'text-muted hover:text-highlighted transition-colors'
           : isShare
-            ? 'text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-200 transition-colors'
+            ? 'text-muted hover:text-highlighted transition-colors'
             : undefined,
         description: 'w-full'
       }"
@@ -46,27 +35,15 @@
           class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-8 relative z-10"
         >
           <div class="flex flex-col gap-2 lg:gap-1 flex-1 min-w-0">
-            <h3
-              v-if="message.title"
-              class="text-base font-semibold text-highlighted"
-              :class="
-                isAdvert
-                  ? 'text-highlighted font-semibold lg:text-base'
-                  : isShare
-                    ? 'text-sky-950 dark:text-sky-100 font-semibold lg:text-base'
-                    : 'text-highlighted'
-              "
-            >
+            <h3 v-if="message.title" class="text-base font-semibold text-highlighted">
               {{ message.title }}
             </h3>
             <!-- eslint-disable vue/no-v-html -- system messages are written by admins -->
             <div
               class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
               :class="{
-                'prose-strong:text-amber-600 dark:prose-strong:text-amber-400 prose-strong:font-semibold':
-                  isAdvert,
-                'prose-strong:text-sky-700 dark:prose-strong:text-sky-300 prose-strong:font-semibold':
-                  isShare
+                'prose-strong:text-warning prose-strong:font-semibold': isAdvert,
+                'prose-strong:text-default prose-strong:font-semibold': isShare
               }"
               v-html="parsedContent"
             ></div>
@@ -80,16 +57,8 @@
             <UButton
               :label="message.actionLabel"
               size="xs"
-              :color="isAdvert ? 'warning' : isShare ? 'primary' : color"
+              :color="isAdvert || isShare ? 'primary' : color"
               variant="solid"
-              class="font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 lg:brightness-105 lg:px-6 lg:py-2"
-              :class="
-                isAdvert
-                  ? 'shadow-lg shadow-amber-500/20 hover:shadow-amber-500/35'
-                  : isShare
-                    ? 'shadow-lg shadow-sky-500/20 hover:shadow-sky-500/35'
-                    : ''
-              "
               @click.stop="handleAction"
             />
             <span
@@ -100,7 +69,7 @@
             </span>
             <span
               v-else-if="isShare"
-              class="text-2xs text-sky-700/80 dark:text-sky-300/80 font-medium ml-1 mt-0.5 whitespace-nowrap"
+              class="text-2xs text-default font-medium ml-1 mt-0.5 whitespace-nowrap"
             >
               {{ t('system_message_reward') }}
             </span>
@@ -143,18 +112,16 @@
   })
 
   const typeConfig: Record<string, { color: string; icon: string }> = {
-    INFO: { color: 'info', icon: 'i-heroicons-information-circle' },
-    WARNING: { color: 'warning', icon: 'i-heroicons-exclamation-triangle' },
-    ERROR: { color: 'error', icon: 'i-heroicons-exclamation-circle' },
-    SUCCESS: { color: 'success', icon: 'i-heroicons-check-circle' },
-    ADVERT: { color: 'warning', icon: 'i-heroicons-sparkles' },
-    SHARE: { color: 'primary', icon: 'i-heroicons-share' }
+    INFO: { color: 'info', icon: 'i-ph-info-bold' },
+    WARNING: { color: 'warning', icon: 'i-ph-warning-bold' },
+    ERROR: { color: 'error', icon: 'i-ph-warning-circle-bold' },
+    SUCCESS: { color: 'success', icon: 'i-ph-check-circle-bold' },
+    ADVERT: { color: 'warning', icon: 'i-ph-megaphone-bold' },
+    SHARE: { color: 'primary', icon: 'i-ph-share-network-bold' }
   }
 
   const color = computed(() => (typeConfig[message.value?.type || '']?.color || 'primary') as any)
-  const icon = computed(
-    () => typeConfig[message.value?.type || '']?.icon || 'i-heroicons-information-circle'
-  )
+  const icon = computed(() => typeConfig[message.value?.type || '']?.icon || 'i-ph-info-bold')
   const isAdvert = computed(() => message.value?.type === 'ADVERT')
   const isShare = computed(() => message.value?.type === 'SHARE')
   const variant = 'subtle'

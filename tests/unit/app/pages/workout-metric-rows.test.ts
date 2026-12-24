@@ -56,6 +56,7 @@ describe('workout metric rows (CW-1165)', () => {
       global: { stubs: { ClientOnly: true, UTooltip: { template: '<div><slot /></div>' } } }
     })
     await flushPromises()
+    await wrapper.get('#metrics button').trigger('click')
 
     // One mount for all rows, because this page takes seconds to render.
     for (const [labelKey, metricKey] of [
@@ -64,17 +65,9 @@ describe('workout metric rows (CW-1165)', () => {
       ['metrics_avg_power', 'Avg Power'],
       ['metrics_np', 'Norm Power']
     ]) {
-      // The metrics section renders after the first paint.
-      const row = await vi.waitFor(
-        () => {
-          const found = wrapper
-            .findAll('div.cursor-pointer')
-            .find((element) => element.text().startsWith(`translated:${labelKey}`))
-          expect(found).toBeDefined()
-          return found!
-        },
-        { timeout: 4000 }
-      )
+      const row = wrapper
+        .findAll('#metrics div.cursor-pointer')
+        .find((element) => element.text().startsWith(`translated:${labelKey}`))!
       await row.trigger('click')
       await flushPromises()
 

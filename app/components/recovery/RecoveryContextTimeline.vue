@@ -1,34 +1,20 @@
 <template>
-  <UCard
-    :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-5' }"
-    class="overflow-hidden border border-rose-100/80 bg-gradient-to-br from-white via-rose-50/50 to-amber-50/40 dark:border-rose-950/40 dark:from-gray-950 dark:via-rose-950/10 dark:to-amber-950/10"
+  <component
+    :is="bare ? 'div' : 'section'"
+    :class="!bare && 'rounded-xl border border-default bg-default p-4 sm:p-5'"
   >
-    <div class="flex items-center justify-between gap-4">
-      <div class="max-w-2xl">
-        <div class="flex items-center gap-2">
-          <div
-            class="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300"
-          >
-            <UIcon name="i-lucide-waypoints" class="size-4.5" />
-          </div>
-          <p class="text-xs font-semibold text-amber-500/80">
-            {{ t('recovery_context_timeline_label') }}
-          </p>
-        </div>
-        <h3 class="text-base font-semibold text-highlighted mt-3">
-          {{ t('recovery_context_timeline_title') }}
-        </h3>
-        <p class="mt-1 text-sm leading-relaxed text-toned">
-          {{ t('recovery_context_timeline_description') }}
-        </p>
-      </div>
+    <div v-if="!bare || showViewAll" class="flex items-center justify-between gap-4">
+      <h2 v-if="!bare" class="text-base font-semibold text-highlighted">
+        {{ t('recovery_context_timeline_label') }}
+      </h2>
       <UButton
         v-if="showViewAll"
         to="/recovery"
         color="neutral"
         variant="ghost"
         size="xs"
-        trailing-icon="i-lucide-arrow-right"
+        class="ml-auto"
+        trailing-icon="i-ph-arrow-right-bold"
       >
         {{ t('recovery_context_view_history') }}
       </UButton>
@@ -36,14 +22,10 @@
 
     <div
       v-if="groupedItems.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-amber-200/80 bg-amber-50/70 px-4 py-5 text-sm text-toned dark:border-amber-950/40 dark:bg-amber-950/10"
+      class="mt-4 border-t border-default pt-4 text-sm text-toned"
     >
       <div class="flex items-start gap-3">
-        <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-amber-500 dark:text-amber-300"
-        >
-          <UIcon name="i-lucide-archive" class="size-4" />
-        </div>
+        <UIcon name="i-ph-archive-bold" class="mt-0.5 size-5 shrink-0 text-muted" />
         <div>
           <p class="font-medium text-highlighted">
             {{ t('recovery_context_timeline_empty_title') }}
@@ -59,9 +41,7 @@
       <div v-for="group in groupedItems" :key="group.dateKey">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3">
-            <div class="flex size-8 items-center justify-center rounded-full bg-elevated">
-              <UIcon name="i-lucide-calendar-days" class="size-4 text-muted" />
-            </div>
+            <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
             <div>
               <p class="text-sm font-semibold text-highlighted">
                 {{
@@ -98,15 +78,12 @@
         </div>
 
         <div class="relative space-y-2 pl-4">
-          <div
-            class="absolute bottom-0 left-3 top-0 w-px bg-gradient-to-b from-rose-200 via-amber-200 to-transparent dark:from-rose-950/60 dark:via-amber-950/60"
-          />
+          <div class="absolute bottom-0 left-3 top-0 w-px bg-default" />
           <button
             v-for="item in visibleItems(group)"
             :key="item.id"
             type="button"
-            class="relative flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition shadow-sm"
-            :class="rowClass(item.sourceType)"
+            class="relative flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-elevated"
             @click="
               () => {
                 void $emit('select', item)
@@ -114,12 +91,12 @@
             "
           >
             <div
-              class="absolute left-0 top-5 h-2.5 w-2.5 -translate-x-[21px] rounded-full border-2 border-white dark:border-gray-950"
+              class="absolute left-0 top-5 h-2.5 w-2.5 -translate-x-[21px] rounded-full border-2 border-(--ui-bg)"
               :style="{ backgroundColor: item.color }"
             />
             <div class="flex min-w-0 items-start gap-3">
               <div
-                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-white/60 dark:ring-gray-900/70"
+                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl"
                 :style="{ backgroundColor: item.color }"
               >
                 <UIcon :name="item.icon" class="size-4 text-highlighted" />
@@ -160,7 +137,7 @@
         </div>
       </div>
     </div>
-  </UCard>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -172,9 +149,12 @@
     defineProps<{
       items: RecoveryContextItem[]
       showViewAll?: boolean
+      /** Without its own surface and title, inside a section that has them. */
+      bare?: boolean
     }>(),
     {
-      showViewAll: true
+      showViewAll: true,
+      bare: false
     }
   )
 
@@ -227,15 +207,5 @@
     if (sourceType === 'imported') return 'info'
     if (sourceType === 'manual_event') return 'warning'
     return 'success'
-  }
-
-  function rowClass(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') {
-      return 'border-sky-100 bg-sky-50/40 hover:border-sky-300 hover:bg-sky-50/80 dark:border-sky-950/40 dark:bg-sky-950/10 dark:hover:bg-sky-950/20'
-    }
-    if (sourceType === 'manual_event') {
-      return 'border-amber-100 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80 dark:border-amber-950/40 dark:bg-amber-950/10 dark:hover:bg-amber-950/20'
-    }
-    return 'border-teal-100 bg-teal-50/40 hover:border-teal-300 hover:bg-teal-50/80 dark:border-teal-950/40 dark:bg-teal-950/10 dark:hover:bg-teal-950/20'
   }
 </script>

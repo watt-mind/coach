@@ -1,9 +1,13 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     toolName: string
@@ -623,7 +627,7 @@
 <template>
   <div
     v-if="shouldRenderCard"
-    class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden"
+    class="my-3 rounded-lg border border-default bg-muted overflow-hidden"
   >
     <button
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
@@ -635,8 +639,8 @@
       "
     >
       <UIcon
-        :name="hasVisualization ? 'i-heroicons-calendar-days' : 'i-heroicons-wrench-screwdriver'"
-        class="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-500"
+        :name="hasVisualization ? 'i-ph-calendar-dots-bold' : 'i-ph-wrench-bold'"
+        class="w-5 h-5 flex-shrink-0 mt-0.5 text-info"
       />
 
       <div class="flex-1 min-w-0 text-left">
@@ -646,7 +650,7 @@
         <div class="text-xs text-muted mt-0.5 flex flex-wrap gap-2">
           <span v-if="displayDate">{{ displayDate }}</span>
           <span v-if="displayStartTime">{{ displayStartTime }}</span>
-          <span v-if="plannedWorkout?.type">{{ plannedWorkout.type }}</span>
+          <span v-if="plannedWorkout?.type">{{ activityTypeLabel(plannedWorkout.type) }}</span>
           <span v-if="plannedWorkout?.durationSec">{{
             formatDuration(plannedWorkout?.durationSec)
           }}</span>
@@ -657,12 +661,12 @@
           class="text-xs mt-1"
           :class="
             props.response?.success === false || structureEnqueueFailed
-              ? 'text-red-500'
-              : 'text-emerald-600 dark:text-emerald-400'
+              ? 'text-error'
+              : 'text-success'
           "
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
-            <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin" />
             {{ operationStatusText || t('planned_job_running') }}
           </span>
           <span v-else>
@@ -680,7 +684,7 @@
       />
 
       <UIcon
-        :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+        :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
         class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
@@ -691,8 +695,8 @@
           v-if="flattenedSteps.length"
           size="xs"
           color="neutral"
-          variant="soft"
-          icon="i-heroicons-list-bullet"
+          variant="outline"
+          icon="i-ph-list-bullets-bold"
           @click="
             () => {
               showSteps = !showSteps
@@ -705,8 +709,8 @@
           v-if="plannedWorkout?.structuredWorkout?.messages?.length"
           size="xs"
           color="neutral"
-          variant="soft"
-          icon="i-heroicons-chat-bubble-left-right"
+          variant="outline"
+          icon="i-ph-chat-circle-dots-bold"
           @click="
             () => {
               showMessages = !showMessages
@@ -718,8 +722,8 @@
         <UButton
           size="xs"
           color="neutral"
-          variant="soft"
-          icon="i-heroicons-code-bracket-square"
+          variant="outline"
+          icon="i-ph-code-block-bold"
           @click="
             () => {
               showRaw = !showRaw
@@ -733,23 +737,20 @@
           :to="plannedWorkoutLink"
           size="xs"
           color="neutral"
-          variant="soft"
-          icon="i-heroicons-arrow-top-right-on-square"
+          variant="outline"
+          icon="i-ph-arrow-square-out-bold"
         >
           {{ t('planned_open') }}
         </UButton>
       </div>
 
-      <div
-        v-if="pollError"
-        class="rounded border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/20 p-2 text-xs text-red-700 dark:text-red-300"
-      >
+      <div v-if="pollError" class="rounded bg-error/10 p-2 text-xs text-error">
         {{ pollError }}
       </div>
 
       <div
         v-if="generationWarningIssues.length"
-        class="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
+        class="rounded bg-warning/5 p-3 text-xs text-warning space-y-2"
       >
         <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>
@@ -758,11 +759,11 @@
         </p>
       </div>
 
-      <div v-if="showSteps && flattenedSteps.length" class="space-y-2">
+      <div v-if="showSteps && flattenedSteps.length" class="divide-y divide-default">
         <div
           v-for="(step, index) in flattenedSteps"
           :key="`step-${index}`"
-          class="rounded border border-default p-2 bg-default"
+          class="py-3 first:pt-0 last:pb-0"
         >
           <div class="text-sm font-medium" :style="{ paddingLeft: `${(step._depth || 0) * 10}px` }">
             {{ step.name || step.type || t('planned_step_number', { number: index + 1 }) }}
@@ -779,10 +780,7 @@
         :workout="plannedWorkout.structuredWorkout"
       />
 
-      <div
-        v-if="showRaw"
-        class="rounded border border-default bg-default p-3 max-h-80 overflow-y-auto"
-      >
+      <div v-if="showRaw" class="max-h-80 overflow-y-auto">
         <pre
           class="text-xs text-toned overflow-x-auto whitespace-pre-wrap break-words"
         ><code>{{ formatJson(rawPayload) }}</code></pre>

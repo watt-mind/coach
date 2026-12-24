@@ -33,7 +33,7 @@
                   <UButton
                     v-if="showViewDetails"
                     :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
-                    icon="i-heroicons-arrow-top-right-on-square"
+                    icon="i-ph-arrow-square-out-bold"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -50,10 +50,7 @@
               <div class="px-5 py-3.5 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
-                  <UIcon
-                    :name="getActivityIcon(plannedWorkout.type)"
-                    class="w-4 h-4 text-primary-500"
-                  />
+                  <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
                     plannedWorkout.type || t('modal_activity')
                   }}</span>
@@ -61,7 +58,7 @@
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
                     void openTimeModal()
@@ -71,8 +68,8 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_scheduled_date') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-heroicons-pencil"
-                    class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    name="i-ph-pencil-simple-bold"
+                    class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted">{{
                     formatScheduledDate(plannedWorkout.date)
@@ -81,7 +78,7 @@
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
                     void openTimeModal()
@@ -91,8 +88,8 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_start_time') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-heroicons-pencil"
-                    class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    name="i-ph-pencil-simple-bold"
+                    class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted tabular-nums">{{
                     plannedWorkout.startTime || t('modal_set_time')
@@ -128,10 +125,9 @@
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
                 <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
-                <span
-                  class="text-sm font-semibold text-green-600 dark:text-green-400 tabular-nums"
-                  >{{ Math.round(plannedWorkout.tss) }}</span
-                >
+                <span class="text-sm font-semibold text-success tabular-nums">{{
+                  Math.round(plannedWorkout.tss)
+                }}</span>
               </div>
 
               <div class="px-5 py-3 flex justify-between items-center group">
@@ -146,7 +142,7 @@
                   variant="none"
                   class="min-w-[120px] text-right"
                   :ui="{
-                    base: 'text-primary-600 dark:text-primary-400 font-semibold text-xs hover:bg-elevated rounded-md px-2 py-1.5 transition-colors'
+                    base: 'text-primary font-semibold text-xs hover:bg-elevated rounded-md px-2 py-1.5 transition-colors'
                   }"
                   :loading="updatingStrategy"
                 />
@@ -171,20 +167,17 @@
         <!-- Coach Instructions -->
         <div
           v-if="plannedWorkout.structuredWorkout?.coachInstructions"
-          class="bg-blue-50 dark:bg-blue-900/10 rounded-xl p-5 border border-blue-100 dark:border-blue-900/30"
+          class="bg-elevated rounded-xl p-5 border border-default"
         >
           <div class="flex items-start gap-4">
-            <div class="p-3 bg-default/50 rounded-xl">
-              <UIcon
-                name="i-heroicons-chat-bubble-bottom-center-text"
-                class="w-6 h-6 text-blue-600 dark:text-blue-400"
-              />
+            <div>
+              <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted" />
             </div>
             <div>
-              <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
+              <h4 class="text-sm font-semibold text-default mb-1">
                 {{ t('modal_coach_notes') }}
               </h4>
-              <p class="text-sm text-blue-800 dark:text-blue-200 font-medium leading-relaxed">
+              <p class="text-sm text-default font-medium leading-relaxed">
                 "{{ plannedWorkout.structuredWorkout.coachInstructions }}"
               </p>
             </div>
@@ -202,7 +195,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               class="font-semibold text-xs"
               :loading="generating"
               @click="
@@ -259,7 +252,7 @@
                 <div class="border-b border-default bg-muted px-4 py-3">
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <div class="text-xs font-semibold text-primary-500">
+                      <div class="text-xs font-semibold text-primary">
                         {{ strengthBlockTypeLabel(block.type) }}
                       </div>
                       <div class="text-sm font-semibold text-highlighted">
@@ -331,7 +324,7 @@
         <!-- Status Badge -->
         <div v-if="plannedWorkout.completed" class="flex items-center gap-2 pt-4">
           <UBadge color="success" variant="soft" size="md" class="font-semibold text-xs px-3">
-            <UIcon name="i-heroicons-check-circle" class="w-4 h-4 mr-1.5" />
+            <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
         </div>
@@ -342,7 +335,7 @@
           class="flex flex-col gap-3 pt-4"
         >
           <UButton
-            color="success"
+            color="primary"
             block
             class="font-semibold text-xs py-2.5"
             :loading="loading"
@@ -352,13 +345,13 @@
               }
             "
           >
-            <UIcon name="i-heroicons-check" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-check-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_mark_done_no_activity') }}
           </UButton>
 
           <UButton
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             block
             class="font-semibold text-xs py-2.5"
             :loading="loading"
@@ -368,7 +361,7 @@
               }
             "
           >
-            <UIcon name="i-heroicons-link" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-link-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_link_activity') }}
           </UButton>
         </div>
@@ -389,7 +382,7 @@
 
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
-            <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
@@ -412,7 +405,7 @@
               </UButton>
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 @click="
                   () => {
@@ -434,7 +427,7 @@
               class="w-full text-left p-3 rounded-lg border-2 transition-colors"
               :class="[
                 selectedWorkoutId === workout.id
-                  ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
+                  ? 'border-success bg-success/10'
                   : 'border-default hover:border-accented',
                 loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
               ]"
@@ -447,7 +440,7 @@
               <div class="flex items-start justify-between">
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2 mb-1">
-                    <UIcon :name="getActivityIcon(workout.type)" class="w-4 h-4 flex-shrink-0" />
+                    <UiSportIcon :type="workout.type" size="sm" />
                     <span class="text-sm font-medium truncate">{{ workout.title }}</span>
                     <UBadge
                       v-if="workout.plannedWorkoutId"
@@ -469,7 +462,7 @@
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-5 h-5 text-green-500" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-5 h-5 text-success" />
                 </div>
               </div>
             </button>
@@ -478,7 +471,7 @@
           <!-- Action Buttons -->
           <div v-if="availableWorkouts.length > 0" class="flex gap-2 pt-2">
             <UButton
-              color="success"
+              color="primary"
               :disabled="!selectedWorkoutId"
               :loading="loading"
               class="flex-1"
@@ -492,7 +485,7 @@
             </UButton>
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               :disabled="loading"
               @click="
                 () => {
@@ -553,14 +546,14 @@
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
-              {{ t('modal_field_title') }} <span class="text-red-500">*</span>
+              {{ t('modal_field_title') }} <span class="text-error">*</span>
             </label>
             <UInput v-model="manualWorkout.title" :placeholder="t('modal_title_placeholder')" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
-              {{ t('detail_duration_minutes') }} <span class="text-red-500">*</span>
+              {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
             </label>
             <UInput v-model="manualWorkout.durationMinutes" type="number" placeholder="60" />
           </div>
@@ -604,7 +597,7 @@
 
           <div class="flex gap-2 pt-2">
             <UButton
-              color="success"
+              color="primary"
               :disabled="!isManualWorkoutValid"
               :loading="loading"
               class="flex-1"
@@ -618,7 +611,7 @@
             </UButton>
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               :disabled="loading"
               @click="
                 () => {
@@ -646,15 +639,27 @@
             }
           "
         >
-          <UIcon name="i-heroicons-trash" class="w-4 h-4" />
+          <UIcon name="i-ph-trash-bold" class="w-4 h-4" />
           {{ t('detail_menu_delete') }}
         </UButton>
         <div class="flex-1" />
-        <div class="flex gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            :disabled="loading"
+            @click="
+              () => {
+                void closeModal()
+              }
+            "
+          >
+            {{ t('detail_close') }}
+          </UButton>
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
             color="neutral"
-            variant="soft"
+            variant="outline"
             :loading="savingToLibrary"
             @click="
               () => {
@@ -675,18 +680,6 @@
           >
             {{ t('modal_view_details') }}
           </UButton>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            :disabled="loading"
-            @click="
-              () => {
-                void closeModal()
-              }
-            "
-          >
-            {{ t('detail_close') }}
-          </UButton>
         </div>
       </div>
     </template>
@@ -702,7 +695,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showMarkCompleteConfirm = false
@@ -712,7 +705,7 @@
           {{ t('detail_cancel') }}
         </UButton>
         <UButton
-          color="success"
+          color="primary"
           :loading="loading"
           @click="
             () => {
@@ -736,7 +729,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showDeleteConfirm = false
@@ -768,7 +761,7 @@
     :description="t('modal_schedule_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
@@ -785,7 +778,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showTimeModal = false
@@ -1323,14 +1317,5 @@
     if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
   }
 </script>

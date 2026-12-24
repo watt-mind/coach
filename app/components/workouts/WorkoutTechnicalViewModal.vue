@@ -6,7 +6,7 @@
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UTabs v-model="viewTab" :items="viewTabs" />
 
         <div v-if="viewTab === 'intervals'" class="space-y-3">
@@ -20,7 +20,7 @@
             color="error"
             variant="soft"
             :title="error"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
           />
           <pre
             v-else
@@ -30,8 +30,8 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
-              icon="i-heroicons-clipboard-document"
+              variant="outline"
+              icon="i-ph-clipboard-bold"
               :disabled="!intervalsPreviewText"
               @click="
                 () => {
@@ -52,8 +52,8 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
-              icon="i-heroicons-clipboard-document"
+              variant="outline"
+              icon="i-ph-clipboard-bold"
               @click="
                 () => {
                   void copyViewContent('raw')

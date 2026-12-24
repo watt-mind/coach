@@ -99,25 +99,25 @@
     {
       key: 'coach',
       label: 'voice_style_coach',
-      icon: 'i-heroicons-speaker-wave',
+      icon: 'i-ph-speaker-high-bold',
       description: 'Confident, supportive, steady.'
     },
     {
       key: 'calm',
       label: 'voice_style_calm',
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       description: 'Warm, relaxed, reassuring.'
     },
     {
       key: 'direct',
       label: 'voice_style_direct',
-      icon: 'i-heroicons-bolt',
+      icon: 'i-ph-target-bold',
       description: 'Concise, clear, matter-of-fact.'
     },
     {
       key: 'energetic',
       label: 'voice_style_energetic',
-      icon: 'i-heroicons-fire',
+      icon: 'i-ph-fire-bold',
       description: 'Upbeat, lively, motivating.'
     }
   ] as const
@@ -292,57 +292,57 @@
   const skillIndicators = {
     support: {
       label: 'skill_support',
-      icon: 'i-heroicons-lifebuoy',
+      icon: 'i-ph-lifebuoy-bold',
       tooltip: 'skill_support_tooltip'
     },
     planning_read: {
       label: 'skill_planning',
-      icon: 'i-heroicons-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       tooltip: 'skill_planning_tooltip'
     },
     planning_write: {
       label: 'skill_planning_write',
-      icon: 'i-heroicons-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       tooltip: 'skill_planning_write_tooltip'
     },
     workout_read: {
       label: 'skill_workouts',
-      icon: 'i-heroicons-bolt',
+      icon: 'i-ph-person-simple-bike-bold',
       tooltip: 'skill_workouts_tooltip'
     },
     workout_update: {
       label: 'skill_workout_update',
-      icon: 'i-heroicons-pencil-square',
+      icon: 'i-ph-note-pencil-bold',
       tooltip: 'skill_workout_update_tooltip'
     },
     profile: {
       label: 'skill_profile',
-      icon: 'i-heroicons-user-circle',
+      icon: 'i-ph-user-circle-bold',
       tooltip: 'skill_profile_tooltip'
     },
     availability: {
       label: 'skill_availability',
-      icon: 'i-heroicons-clock',
+      icon: 'i-ph-clock-bold',
       tooltip: 'skill_availability_tooltip'
     },
     recommendations: {
       label: 'skill_recommendations',
-      icon: 'i-heroicons-sparkles',
+      icon: 'i-ph-sparkle-bold',
       tooltip: 'skill_recommendations_tooltip'
     },
     wellness: {
       label: 'skill_wellness',
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       tooltip: 'skill_wellness_tooltip'
     },
     analysis: {
       label: 'skill_analysis',
-      icon: 'i-heroicons-chart-bar',
+      icon: 'i-ph-chart-bar-bold',
       tooltip: 'skill_analysis_tooltip'
     },
     nutrition: {
       label: 'skill_nutrition',
-      icon: 'i-heroicons-beaker',
+      icon: 'i-ph-flask-bold',
       tooltip: 'skill_nutrition_tooltip'
     }
   } as const
@@ -373,7 +373,7 @@
     return skillIds.map((skillId: string, index: number) => {
       const indicator = skillIndicators[skillId as keyof typeof skillIndicators] || {
         label: 'skill_tools',
-        icon: 'i-heroicons-wrench-screwdriver',
+        icon: 'i-ph-wrench-bold',
         tooltip: 'skill_tools_tooltip'
       }
 
@@ -620,7 +620,7 @@
     [
       {
         label: t.value('msg_voice_settings'),
-        icon: 'i-heroicons-adjustments-horizontal',
+        icon: 'i-ph-sliders-horizontal-bold',
         disabled: isTtsLoading(message),
         onSelect: () => openVoiceSettings()
       }
@@ -811,7 +811,7 @@
 
 <template>
   <div ref="messageListRef" class="flex-1 overflow-y-auto">
-    <UContainer class="h-full">
+    <UContainer class="h-full max-w-[47.5rem]">
       <div v-if="loading" class="space-y-6 py-8">
         <div v-for="i in 3" :key="i" class="flex flex-col space-y-4">
           <div class="flex items-start gap-3">
@@ -826,7 +826,7 @@
       </div>
 
       <div v-else-if="loadError" class="text-center py-24 px-4">
-        <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto" />
         <h3 class="text-base font-semibold text-highlighted mt-4">
           {{ t('msg_load_error_title') }}
         </h3>
@@ -834,7 +834,7 @@
           {{ loadError }}
         </p>
         <UButton
-          color="primary"
+          color="neutral"
           variant="outline"
           class="mt-4"
           @click="
@@ -857,7 +857,7 @@
             side: 'right',
             variant: 'soft',
             ui: {
-              content: 'min-h-0 bg-transparent p-0 text-white shadow-none dark:text-gray-50',
+              content: 'min-h-0 bg-transparent p-0 text-highlighted shadow-none',
               container:
                 'relative w-fit flex items-center ltr:justify-end ms-auto max-w-[75%] gap-2 !pb-0',
               actions:
@@ -890,7 +890,7 @@
                 <UButton
                   :label="t('action_cancel')"
                   color="neutral"
-                  variant="ghost"
+                  variant="outline"
                   :disabled="savingEditedMessage"
                   @click="
                     () => {
@@ -915,19 +915,29 @@
               :class="
                 message.role === 'user'
                   ? isQueuedUserMessage(message)
-                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
+                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-warning/10 px-4 py-2 text-highlighted ring-1 ring-inset ring-warning/25'
                     : isFailedQueuedUserMessage(message)
-                      ? 'rounded-xl rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
-                      : 'rounded-xl rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
+                      ? 'rounded-xl rounded-tr-lg bg-error/10 px-4 py-2 text-highlighted ring-1 ring-inset ring-error/25'
+                      : 'rounded-xl rounded-tr-lg bg-accented px-4 py-2 text-highlighted'
                   : ''
               "
             >
+              <ChatMessageContent
+                :message="message"
+                :all-messages="messages"
+                @click="
+                  () => {
+                    void handleMessageTap(message)
+                  }
+                "
+                @tool-approval="handleToolApproval"
+              />
               <div
                 v-if="
                   message.role === 'assistant' &&
                   (getSkillIndicators(message).length || canSpeakMessage(message))
                 "
-                class="mb-2 flex flex-wrap items-start justify-between gap-2"
+                class="mt-2 flex flex-wrap items-center justify-between gap-2"
               >
                 <div
                   v-if="getSkillIndicators(message).length"
@@ -957,7 +967,7 @@
                     size="xs"
                     square
                     :aria-label="t('msg_remember')"
-                    icon="i-heroicons-bookmark"
+                    icon="i-ph-bookmark-simple-bold"
                     @click="
                       () => {
                         void rememberMessage(message)
@@ -970,7 +980,7 @@
                     size="xs"
                     square
                     :aria-label="t('msg_forget')"
-                    icon="i-heroicons-bookmark-slash"
+                    icon="i-ph-eraser-bold"
                     @click="
                       () => {
                         void forgetMessage(message)
@@ -992,7 +1002,7 @@
                             speed: t(`voice_speed_${voiceSpeed}`)
                           })
                     "
-                    :icon="isTtsPlaying(message) ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
+                    :icon="isTtsPlaying(message) ? 'i-ph-square-bold' : 'i-ph-speaker-high-bold'"
                     @click="
                       () => {
                         void playAssistantMessage(message, defaultVoicePreset)
@@ -1009,22 +1019,12 @@
                       size="xs"
                       square
                       :aria-label="t('msg_voice_choose')"
-                      icon="i-heroicons-chevron-down"
+                      icon="i-ph-caret-down-bold"
                       :disabled="isTtsLoading(message)"
                     />
                   </UDropdownMenu>
                 </div>
               </div>
-              <ChatMessageContent
-                :message="message"
-                :all-messages="messages"
-                @click="
-                  () => {
-                    void handleMessageTap(message)
-                  }
-                "
-                @tool-approval="handleToolApproval"
-              />
             </div>
             <div
               v-if="canShowTurnStatus(message)"
@@ -1086,7 +1086,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_copy')"
-                  icon="i-heroicons-clipboard-document"
+                  icon="i-ph-clipboard-bold"
                   @click="
                     () => {
                       void copyMessage(message)
@@ -1099,7 +1099,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_remember')"
-                  icon="i-heroicons-bookmark"
+                  icon="i-ph-bookmark-simple-bold"
                   @click="
                     () => {
                       void rememberMessage(message)
@@ -1112,7 +1112,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_forget')"
-                  icon="i-heroicons-bookmark-slash"
+                  icon="i-ph-eraser-bold"
                   @click="
                     () => {
                       void forgetMessage(message)
@@ -1125,7 +1125,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_edit')"
-                  icon="i-heroicons-pencil-square"
+                  icon="i-ph-note-pencil-bold"
                   @click="
                     () => {
                       void handleEditMessage(message)

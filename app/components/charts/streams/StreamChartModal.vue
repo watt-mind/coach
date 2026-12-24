@@ -7,9 +7,9 @@
   >
     <template #body>
       <div v-if="loading" class="flex justify-center items-center h-64">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
       </div>
-      <div v-else-if="error" class="text-center text-red-500 py-8">
+      <div v-else-if="error" class="text-center text-error py-8">
         {{ error }}
       </div>
       <div v-else-if="isGpsStream && gpsCoordinates.length > 1" class="space-y-4">
@@ -38,7 +38,7 @@
             v-if="workoutId"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-document-arrow-down"
+            icon="i-ph-file-arrow-down-bold"
             :loading="isExporting"
             @click="
               () => {
@@ -50,8 +50,8 @@
           <UButton
             v-if="workoutId"
             color="neutral"
-            variant="soft"
-            icon="i-heroicons-map"
+            variant="outline"
+            icon="i-ph-map-trifold-bold"
             :to="`/workouts/${workoutId}/map`"
             >{{ t('stream_modal_open_map') }}</UButton
           >
@@ -89,7 +89,7 @@
       <div class="flex justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :label="t('stream_modal_close')"
           @click="
             () => {
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
     convertElevation,
@@ -135,7 +136,7 @@
   const workoutStreams = ref<Record<string, any> | null>(null)
   const timeData = ref<number[]>([])
 
-  const chartColor = computed(() => props.color || '#3b82f6')
+  const chartColor = computed(() => props.color || chartColors.blue)
   const yAxisLabel = computed(() => props.unit || '')
   const workoutId = computed(() => props.workoutId)
   const isGpsStream = computed(() => props.streamKey === 'latlng')

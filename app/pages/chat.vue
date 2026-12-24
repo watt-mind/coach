@@ -1642,21 +1642,11 @@
   const isShareModalOpen = ref(false)
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
-  const chatOverflowItems = computed(() => [
+  const chatMenuItems = computed(() => [
     [
       {
-        label: t.value('menu_tasks'),
-        icon: 'i-heroicons-cpu-chip',
-        onSelect: () => toggleTriggerMonitor()
-      },
-      {
-        label: t.value('menu_notifications'),
-        icon: 'i-heroicons-bell',
-        to: '/notifications'
-      },
-      {
         label: t.value('memory_label'),
-        icon: 'i-heroicons-bookmark',
+        icon: 'i-ph-bookmark-simple-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           void openMemoryPanel()
@@ -1664,7 +1654,7 @@
       },
       {
         label: t.value('nav_share'),
-        icon: 'i-heroicons-share',
+        icon: 'i-ph-share-network-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           isShareModalOpen.value = true
@@ -1672,9 +1662,26 @@
       },
       {
         label: t.value('nav_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         to: '/settings/ai'
       }
+    ]
+  ])
+
+  /** Phones also keep what the desktop bar shows as buttons. */
+  const chatOverflowItems = computed(() => [
+    [
+      {
+        label: t.value('menu_tasks'),
+        icon: 'i-ph-queue-bold',
+        onSelect: () => toggleTriggerMonitor()
+      },
+      {
+        label: t.value('menu_notifications'),
+        icon: 'i-ph-bell-bold',
+        to: '/notifications'
+      },
+      ...chatMenuItems.value[0]!
     ]
   ])
 
@@ -2246,13 +2253,13 @@
   >
     <template #header>
       <div class="sticky top-0 z-20">
-        <UDashboardNavbar :title="currentRoomName">
+        <UDashboardNavbar :title="t('chat_title')">
           <template #leading>
             <UDashboardSidebarCollapse />
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-clock"
+              icon="i-ph-clock-bold"
               :aria-label="t('memory_open_history')"
               @click="
                 () => {
@@ -2267,53 +2274,19 @@
                 <DashboardTriggerMonitorButton />
                 <NotificationDropdown />
               </ClientOnly>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-heroicons-bookmark"
-                :aria-label="t('memory_manage')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    void openMemoryPanel()
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('memory_label') }}</span>
-              </UButton>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-heroicons-share"
-                :aria-label="t('page_share_chat')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    isShareModalOpen = true
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('nav_share') }}</span>
-              </UButton>
-              <UButton
-                to="/settings/ai"
-                icon="i-heroicons-cog-6-tooth"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                class="font-semibold"
-                :aria-label="t('page_ai_settings')"
-              >
-                <span class="hidden md:inline">{{ t('nav_settings') }}</span>
-              </UButton>
+              <UDropdownMenu :items="chatMenuItems" :content="{ align: 'end' }">
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-ph-dots-three-bold"
+                  size="sm"
+                  :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+                />
+              </UDropdownMenu>
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2329,7 +2302,7 @@
 
               <template #mobile>
                 <LayoutNavbarIconButton
-                  icon="i-heroicons-chat-bubble-left-right"
+                  icon="i-ph-chat-circle-dots-bold"
                   :label="t('nav_new_chat')"
                   color="primary"
                   variant="solid"
@@ -2362,20 +2335,17 @@
         <!-- Chat Area -->
         <div class="flex-1 flex min-w-0 min-h-0 flex-col overflow-hidden">
           <!-- Read-only Banner -->
-          <div
-            v-if="isCurrentRoomReadOnly"
-            class="p-2 sm:p-4 border-b border-warning-200 bg-warning-50 dark:border-warning-900/50 dark:bg-warning-950/20"
-          >
+          <div v-if="isCurrentRoomReadOnly" class="p-2 sm:p-4 border-b bg-warning/5">
             <UAlert
               color="warning"
               variant="subtle"
-              icon="i-heroicons-information-circle"
+              icon="i-ph-info-bold"
               :title="t('legacy_banner_title')"
               :description="t('legacy_banner_desc')"
             >
               <template #actions>
                 <UButton
-                  color="warning"
+                  color="neutral"
                   variant="outline"
                   size="xs"
                   :label="t('legacy_banner_action')"
@@ -2485,14 +2455,14 @@
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <UInput
               v-model="memorySearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
               class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
-              color="primary"
-              variant="soft"
-              icon="i-heroicons-plus"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void beginCreateMemory()
@@ -2527,7 +2497,7 @@
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
-                class="mb-4 rounded-xl border border-default bg-muted/80 p-4"
+                class="mb-4 rounded-xl border border-default bg-muted p-4"
               >
                 <div class="mb-2 flex items-center justify-between gap-3">
                   <div class="text-sm font-semibold">{{ t('memory_room_summary') }}</div>
@@ -2544,11 +2514,11 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
-                  class="cursor-pointer rounded-xl border p-4 shadow-sm transition-colors"
+                  class="cursor-pointer rounded-xl border p-4 transition-colors"
                   :class="
                     selectedMemoryId === memory.id
-                      ? 'border-primary bg-primary/5 dark:border-primary'
-                      : 'border-default bg-default/90'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-default bg-default'
                   "
                   @click="
                     () => {
@@ -2589,7 +2559,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default/90 p-5 shadow-sm">
+              <div class="rounded-xl border border-default bg-default p-5">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -2643,7 +2613,7 @@
                       >
                       <UButton
                         color="neutral"
-                        variant="ghost"
+                        variant="outline"
                         @click="
                           () => {
                             void cancelEditingMemory()
@@ -2695,7 +2665,7 @@
                         </div>
                       </div>
                       <div
-                        class="flex items-center gap-1.5 rounded-full border border-default bg-default/60 px-2 py-1"
+                        class="flex items-center gap-1.5 rounded-full border border-default bg-default px-2 py-1"
                       >
                         <UButton
                           :aria-label="
@@ -2706,9 +2676,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          :icon="
-                            selectedMemory.pinned ? 'i-heroicons-star-solid' : 'i-heroicons-star'
-                          "
+                          :icon="selectedMemory.pinned ? 'i-ph-star-fill' : 'i-ph-star-bold'"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2721,7 +2689,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-arrow-right-circle"
+                          icon="i-ph-arrow-circle-right-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2737,7 +2705,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-pencil-square"
+                          icon="i-ph-note-pencil-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2750,7 +2718,7 @@
                           size="sm"
                           color="error"
                           variant="ghost"
-                          icon="i-heroicons-trash"
+                          icon="i-ph-trash-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2853,7 +2821,7 @@
               >
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isMemoryPanelOpen = false
@@ -2887,9 +2855,9 @@
     </template>
     <template #footer>
       <UButton
-        :label="t('banner_exit')"
+        :label="t('action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false

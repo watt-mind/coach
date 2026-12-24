@@ -1,3 +1,17 @@
+import { getGarminCredit } from '#shared/garmin'
+
+/**
+ * Source label for lists and shared pages, which show no other credit. Garmin is named with the
+ * device model, also when its data came through another service.
+ */
+export function getWorkoutCredit(
+  workout: (Parameters<typeof getWorkoutSourceLabel>[0] & { deviceName?: string | null }) | null
+) {
+  const garmin = getGarminCredit(workout)
+  if (workout?.source === 'garmin' && garmin) return garmin
+  return [getWorkoutSourceLabel(workout), garmin].filter(Boolean).join(' · ')
+}
+
 export function getWorkoutSourceLabel(
   workout:
     | {

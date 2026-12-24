@@ -80,9 +80,6 @@
   const isMobileUi = computed(() =>
     hasHydratedClientCapabilities.value ? isLikelyMobileClient.value : false
   )
-  const placeholderText = computed(() =>
-    isMobileUi.value ? t.value('input_placeholder_mobile') : t.value('input_placeholder_desktop')
-  )
   const canUseDesktopWebcam = computed(() => {
     if (!hasHydratedClientCapabilities.value) return false
     return !isLikelyMobileClient.value && !!navigator.mediaDevices?.getUserMedia
@@ -99,13 +96,13 @@
         ? [
             {
               label: t.value('input_action_take_photo'),
-              icon: 'i-heroicons-camera',
+              icon: 'i-ph-camera-bold',
               disabled: composerDisabled.value,
               onSelect: () => openDesktopWebcam('photo')
             },
             {
               label: t.value('input_action_record_video'),
-              icon: 'i-heroicons-film',
+              icon: 'i-ph-film-strip-bold',
               disabled: composerDisabled.value,
               onSelect: () => openDesktopWebcam('video')
             }
@@ -115,7 +112,7 @@
         label: canUseDesktopWebcam.value
           ? t.value('input_action_add_files')
           : t.value('input_action_take_photo'),
-        icon: canUseDesktopWebcam.value ? 'i-heroicons-folder-open' : 'i-heroicons-camera',
+        icon: canUseDesktopWebcam.value ? 'i-ph-folder-open-bold' : 'i-ph-camera-bold',
         disabled: composerDisabled.value,
         onSelect: () => (canUseDesktopWebcam.value ? openLibrary() : openCamera())
       },
@@ -124,13 +121,13 @@
         : [
             {
               label: t.value('input_action_record_video'),
-              icon: 'i-heroicons-film',
+              icon: 'i-ph-film-strip-bold',
               disabled: composerDisabled.value,
               onSelect: () => openMobileVideo()
             },
             {
               label: t.value('input_action_add_files'),
-              icon: 'i-heroicons-folder-open',
+              icon: 'i-ph-folder-open-bold',
               disabled: composerDisabled.value,
               onSelect: () => openLibrary()
             }
@@ -753,7 +750,7 @@
 <template>
   <div class="flex-shrink-0 border-t border-default">
     <UContainer
-      class="space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
+      class="max-w-[47.5rem] space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
     >
       <input
         ref="imageInputRef"
@@ -803,7 +800,7 @@
             playsinline
           />
           <div v-else class="flex h-24 w-full items-center justify-center bg-elevated text-muted">
-            <UIcon name="i-heroicons-paper-clip" class="h-6 w-6" />
+            <UIcon name="i-ph-paperclip-bold" class="h-6 w-6" />
           </div>
           <button
             type="button"
@@ -815,7 +812,7 @@
               }
             "
           >
-            <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
+            <UIcon name="i-ph-x-bold" class="h-3.5 w-3.5" />
           </button>
           <div class="border-t border-default px-2 py-1 text-2xs">
             <div class="truncate">{{ attachment.filename || t('input_image_fallback') }}</div>
@@ -842,7 +839,7 @@
         :model-value="modelValue"
         :error="error"
         :disabled="composerDisabled"
-        :placeholder="placeholderText"
+        :placeholder="t('input_placeholder')"
         :ui="{
           root: 'w-full',
           base: 'max-h-[min(400px,40vh)] overflow-hidden flex flex-col ps-9',
@@ -858,7 +855,7 @@
               variant="ghost"
               size="md"
               square
-              icon="i-heroicons-plus"
+              icon="i-ph-plus-bold"
               class="text-muted hover:text-default"
               :disabled="composerDisabled"
               :aria-label="t('input_add_attachment')"
@@ -871,7 +868,7 @@
           :variant="isRecording ? 'solid' : showInlineMic ? 'solid' : 'ghost'"
           size="md"
           square
-          :icon="isRecording ? 'i-heroicons-stop-circle' : 'i-heroicons-microphone'"
+          :icon="isRecording ? 'i-ph-stop-circle-bold' : 'i-ph-microphone-bold'"
           class="shrink-0"
           :disabled="props.disabled || isTranscribing"
           :aria-label="isRecording ? t('input_stop_dictation') : t('input_start_dictation')"
@@ -905,7 +902,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="overflow-hidden rounded-xl border border-default bg-gray-950">
+        <div class="overflow-hidden rounded-xl border border-default bg-black">
           <video
             ref="webcamVideoRef"
             autoplay
@@ -931,8 +928,8 @@
       <div class="flex w-full items-center justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
-          :label="t('banner_exit')"
+          variant="outline"
+          :label="t('action_cancel')"
           :disabled="isCapturingWebcam || isRecordingWebcamVideo"
           @click="
             () => {
@@ -944,7 +941,7 @@
           v-if="webcamMode === 'photo'"
           color="primary"
           variant="solid"
-          icon="i-heroicons-camera"
+          icon="i-ph-camera-bold"
           :label="t('modal_webcam_capture')"
           :loading="isCapturingWebcam || isOpeningWebcam"
           :disabled="isOpeningWebcam"
@@ -958,7 +955,7 @@
           v-else-if="!isRecordingWebcamVideo"
           color="primary"
           variant="solid"
-          icon="i-heroicons-video-camera"
+          icon="i-ph-video-camera-bold"
           :label="t('modal_webcam_start_recording')"
           :loading="isOpeningWebcam"
           :disabled="isOpeningWebcam"
@@ -972,7 +969,7 @@
           v-else
           color="error"
           variant="solid"
-          icon="i-heroicons-stop-circle"
+          icon="i-ph-stop-circle-bold"
           :label="t('modal_webcam_stop_recording')"
           @click="
             () => {

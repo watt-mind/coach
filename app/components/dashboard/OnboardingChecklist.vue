@@ -4,22 +4,22 @@
 
     <div v-for="(step, index) in steps" :key="step.id" class="relative flex items-start gap-4">
       <div
-        class="relative z-10 w-7 h-7 rounded-full flex items-center justify-center border-2 border-white dark:border-gray-900"
+        class="relative z-10 w-7 h-7 rounded-full flex items-center justify-center border-2 border-(--ui-bg)"
         :class="stepIndicatorClass(step.status)"
       >
         <UIcon
           v-if="step.status === 'complete'"
-          name="i-heroicons-check"
-          class="w-4 h-4 text-green-600 dark:text-green-400"
+          name="i-ph-check-bold"
+          class="w-4 h-4 text-success"
         />
         <UIcon
           v-else-if="step.status === 'failed'"
-          name="i-heroicons-exclamation-triangle"
-          class="w-4 h-4 text-red-600 dark:text-red-400"
+          name="i-ph-warning-bold"
+          class="w-4 h-4 text-error"
         />
         <div
           v-else-if="step.status === 'active'"
-          class="w-2.5 h-2.5 rounded-full bg-primary-500 animate-pulse"
+          class="w-2.5 h-2.5 rounded-full bg-primary animate-pulse"
         />
         <span v-else class="text-2xs font-semibold text-muted">{{ index + 1 }}</span>
       </div>
@@ -67,13 +67,13 @@
 
   function stepIndicatorClass(status: OnboardingStep['status']) {
     if (status === 'complete') {
-      return 'bg-green-100 dark:bg-green-900'
+      return 'bg-success/10'
     }
     if (status === 'failed') {
-      return 'bg-red-100 dark:bg-red-900 border-red-300 dark:border-red-700'
+      return 'bg-error/10 border-error/25'
     }
     if (status === 'active') {
-      return 'bg-default border-primary-500'
+      return 'bg-default border-primary'
     }
     return 'bg-elevated border-accented'
   }

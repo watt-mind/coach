@@ -27,7 +27,6 @@
   "plans_new": "新規プラン",
   "plans_new_folder": "新規フォルダ",
   "plans_no_description": "説明はありません。",
-  "plans_subtitle": "シーズンの設計図",
   "plans_search": "プランを検索...",
   "plans_selected": "{count, plural, other {#件のプランを選択中}}",
   "plans_select": "プランを選択",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "更新が新しい順",
   "workouts_sort_title": "タイトル",
   "workouts_sort_duration": "時間",
-  "workouts_subtitle": "再利用できる構造化セッションのライブラリ",
   "workouts_toast_folder_save_failed": "フォルダの保存に失敗しました",
   "workouts_toast_folder_save_desc": "フォルダを保存できませんでした。",
   "workouts_toast_folder_delete_failed": "フォルダの削除に失敗しました",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "タイトル",
   "exercises_sort_updated": "更新が新しい順",
   "exercises_sort_pattern": "動作パターン",
-  "exercises_subtitle": "再利用できる筋力エクササイズのライブラリ",
   "exercises_search": "エクササイズを検索...",
   "exercises_select_muscles": "対象の筋群を選択",
   "exercises_set_count": "{count, plural, other {#セット}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "動画には有効な YouTube の URL のみ使用できます",
   "scope_modal_source": "ライブラリのソース",
   "scope_modal_folder": "フォルダの範囲",
-  "scope_modal_close": "閉じる"
+  "scope_modal_close": "閉じる",
+  "overview_block_weeks": "{count, plural, other {#週}}"
 }

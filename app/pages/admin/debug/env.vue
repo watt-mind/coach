@@ -91,7 +91,7 @@
         <template #right>
           <UButton
             aria-label="Refresh"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="ghost"
             :loading="pending"
@@ -108,7 +108,7 @@
             <div class="px-4 py-3">
               <UInput
                 v-model="searchQuery"
-                icon="i-heroicons-magnifying-glass-20-solid"
+                icon="i-ph-magnifying-glass-bold"
                 placeholder="Search variables and config..."
                 class="max-w-md w-full"
               />

@@ -21,11 +21,11 @@
           </p>
           <ul class="mt-8 space-y-3 text-sm text-gray-400">
             <li class="flex items-center gap-2">
-              <UIcon name="i-heroicons-check-circle-solid" class="h-4 w-4 text-primary-400" />
+              <UIcon name="i-ph-check-circle-bold" class="h-4 w-4 text-primary-400" />
               {{ t('login.benefit_readiness') }}
             </li>
             <li class="flex items-center gap-2">
-              <UIcon name="i-heroicons-check-circle-solid" class="h-4 w-4 text-primary-400" />
+              <UIcon name="i-ph-check-circle-bold" class="h-4 w-4 text-primary-400" />
               {{ t('login.benefit_connected') }}
             </li>
           </ul>
@@ -49,7 +49,7 @@
               class="mt-6"
               color="error"
               variant="subtle"
-              icon="i-heroicons-exclamation-circle"
+              icon="i-ph-warning-circle-bold"
               :description="t('login.error_account_not_linked')"
             />
 
@@ -160,7 +160,7 @@
           >
             <div class="text-center">
               <UIcon
-                name="i-heroicons-arrow-path"
+                name="i-ph-circle-notch-bold"
                 class="mx-auto h-8 w-8 animate-spin text-primary-400"
               />
               <p class="font-athletic mt-4 text-lg font-bold uppercase tracking-wide text-white">

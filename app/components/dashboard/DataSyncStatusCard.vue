@@ -1,5 +1,5 @@
 <template>
-  <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
+  <UCard :ui="{ root: 'rounded-xl ' }">
     <template #header>
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-highlighted">{{ t('data_sync_header') }}</h3>
@@ -7,7 +7,7 @@
           size="xs"
           variant="ghost"
           color="neutral"
-          icon="i-heroicons-arrow-path"
+          icon="i-ph-arrows-clockwise-bold"
           :loading="integrationStore.syncingData"
           @click="
             () => {
@@ -22,10 +22,10 @@
 
     <div v-if="integrationStore.dataSyncStatus" class="space-y-3">
       <!-- Workouts -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-person-simple-bike-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_workouts') }}</span>
           </div>
           <UBadge
@@ -53,7 +53,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -61,10 +61,10 @@
       </div>
 
       <!-- Nutrition -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cake" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-fork-knife-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_nutrition') }}</span>
           </div>
           <UBadge
@@ -92,7 +92,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -100,10 +100,10 @@
       </div>
 
       <!-- Wellness -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-heart" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_wellness') }}</span>
           </div>
           <UBadge
@@ -131,7 +131,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -139,10 +139,10 @@
       </div>
 
       <!-- Authorized Apps -->
-      <div v-if="integrationStore.oauthAppCount > 0" class="p-3 rounded-lg bg-muted/50">
+      <div v-if="integrationStore.oauthAppCount > 0">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-shield-check" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-shield-check-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_authorized_apps') }}</span>
           </div>
           <UBadge color="success" variant="subtle" size="sm">
@@ -161,7 +161,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase()"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -180,7 +180,7 @@
     </div>
 
     <template #footer>
-      <UButton to="/settings" block variant="outline" size="sm">
+      <UButton color="neutral" to="/settings" block variant="outline" size="sm">
         {{ t('data_sync_manage_connections') }}
       </UButton>
     </template>

@@ -28,7 +28,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -41,7 +41,7 @@
           variant="solid"
           class="font-semibold px-6"
           :loading="loading"
-          icon="i-heroicons-arrow-path"
+          icon="i-ph-arrows-clockwise-bold"
           @click="
             () => {
               void submit()

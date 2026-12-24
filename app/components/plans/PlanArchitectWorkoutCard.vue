@@ -1,61 +1,21 @@
 <template>
   <div
-    class="group/workout relative rounded-xl border bg-default p-3 shadow-sm transition-colors hover:bg-muted/10"
+    class="group/workout relative rounded-lg border bg-default p-2 transition-colors hover:bg-muted"
     :class="workoutCardTone(workout)"
   >
-    <button
-      class="block min-w-0 max-w-full pr-12 text-left"
-      @click="
-        () => {
-          void $emit('edit', workout)
-        }
-      "
-    >
-      <div class="min-w-0">
-        <div class="break-words text-sm font-semibold leading-[1.2] text-highlighted">
-          {{ workout.title }}
-        </div>
-        <div
-          v-if="workout.description"
-          class="mt-3 text-2xs leading-5 text-muted"
-          :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-3'"
-        >
-          {{ displayDescription }}
-        </div>
-
-        <MiniWorkoutChart
-          v-if="workout.structuredWorkout && !isNote"
-          :workout="workout"
-          class="mt-2 h-8 w-16 opacity-80"
-        />
-        <div
-          v-if="!isNote"
-          class="mt-3 flex items-center justify-between gap-3 text-2xs font-medium text-muted"
-        >
-          <span class="whitespace-nowrap">{{
-            formatMinutes(Math.round((workout.durationSec || 0) / 60))
-          }}</span>
-          <span class="whitespace-nowrap text-right">{{ Math.round(workout.tss || 0) }} TSS</span>
-        </div>
-      </div>
-    </button>
-
-    <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
+    <!-- The icon and actions have their own row, so the title gets the full width of a narrow day. -->
+    <div class="mb-1 flex h-6 items-center justify-between gap-1">
+      <UiSportIcon :type="isNote ? 'Note' : workout.type" size="sm" />
       <div
-        class="flex h-8 w-8 items-center justify-center rounded-xl"
-        :class="isNote ? 'bg-amber-500/10 text-amber-300' : 'bg-muted/40 text-primary'"
-      >
-        <UIcon :name="cardIcon" class="h-4 w-4" />
-      </div>
-
-      <div
-        class="flex items-center gap-0.5 rounded-lg bg-default/95 backdrop-blur-sm opacity-100 transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100"
+        class="flex items-center transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100 lg:group-focus-within/workout:opacity-100"
       >
         <UButton
+          :aria-label="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-document-plus"
+          class="p-1"
+          icon="i-ph-file-plus-bold"
           :disabled="inLibrary"
           :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
@@ -65,7 +25,8 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-pencil-square"
+          class="p-1"
+          icon="i-ph-note-pencil-bold"
           @click.stop="$emit('edit', workout)"
         />
         <UButton
@@ -73,11 +34,47 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-trash"
+          class="p-1"
+          icon="i-ph-trash-bold"
           @click.stop="$emit('remove', workout.id)"
         />
       </div>
     </div>
+
+    <button
+      class="block w-full min-w-0 text-left"
+      @click="
+        () => {
+          void $emit('edit', workout)
+        }
+      "
+    >
+      <div class="break-words text-xs font-semibold leading-snug text-highlighted">
+        {{ workout.title }}
+      </div>
+      <div
+        v-if="workout.description"
+        class="mt-1.5 text-2xs text-muted"
+        :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-2'"
+      >
+        {{ displayDescription }}
+      </div>
+
+      <MiniWorkoutChart
+        v-if="workout.structuredWorkout && !isNote"
+        :workout="workout"
+        class="mt-2 h-8 w-full"
+      />
+      <div
+        v-if="!isNote"
+        class="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-2xs font-medium text-muted"
+      >
+        <span class="whitespace-nowrap">{{
+          formatMinutes(Math.round((workout.durationSec || 0) / 60))
+        }}</span>
+        <span class="whitespace-nowrap">{{ Math.round(workout.tss || 0) }} TSS</span>
+      </div>
+    </button>
   </div>
 </template>
 
@@ -85,7 +82,6 @@
   import { useTranslate } from '@tolgee/vue'
   import { computed, toRefs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
@@ -112,8 +108,6 @@
       .trim()
   )
 
-  const cardIcon = computed(() => getWorkoutIcon(isNote.value ? 'Note' : workout.value?.type))
-
   function formatMinutes(minutes: number) {
     const safeMinutes = Math.max(0, Math.round(minutes || 0))
     const hours = Math.floor(safeMinutes / 60)
@@ -124,13 +118,13 @@
   }
 
   function workoutCardTone(workout: any) {
-    if (workout.category === 'Note' || workout.type === 'Note') return 'border-amber-500/25'
+    if (workout.category === 'Note' || workout.type === 'Note') return 'border-warning/25'
     const type = String(workout.type || '').toUpperCase()
-    if (type.includes('RUN')) return 'border-emerald-500/25'
+    if (type.includes('RUN')) return 'border-success/25'
     if (type.includes('RIDE') || type.includes('BIKE') || type.includes('CYCLE'))
-      return 'border-sky-500/25'
-    if (type.includes('REST') || type.includes('RECOVERY')) return 'border-amber-500/25'
-    if (type.includes('GYM') || type.includes('STRENGTH')) return 'border-fuchsia-500/25'
+      return 'border-default'
+    if (type.includes('REST') || type.includes('RECOVERY')) return 'border-warning/25'
+    if (type.includes('GYM') || type.includes('STRENGTH')) return 'border-default'
     return 'border-default'
   }
 </script>

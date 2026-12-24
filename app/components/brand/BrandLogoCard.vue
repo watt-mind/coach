@@ -61,7 +61,7 @@
             :to="link.url"
             target="_blank"
             download
-            :icon="link.icon || 'i-heroicons-arrow-down-tray'"
+            :icon="link.icon || 'i-ph-download-simple-bold'"
             variant="soft"
             color="primary"
             size="sm"

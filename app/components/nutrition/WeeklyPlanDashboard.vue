@@ -3,9 +3,7 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <div class="rounded-lg bg-primary-100 p-1.5 dark:bg-primary-900">
-            <UIcon name="i-lucide-calendar-range" class="h-5 w-5 text-primary-500" />
-          </div>
+          <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-highlighted">
@@ -17,7 +15,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   @click="
                     () => {
                       void emit('prev-week')
@@ -29,7 +27,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   @click="
                     () => {
                       void emit('next-week')
@@ -50,7 +48,7 @@
             color="primary"
             variant="solid"
             size="xs"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             :loading="generating"
             @click="
               () => {
@@ -62,9 +60,9 @@
           </UButton>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="xs"
-            icon="i-lucide-shopping-cart"
+            icon="i-ph-shopping-cart-bold"
             @click="
               () => {
                 void emit('open-grocery')
@@ -77,7 +75,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="loading"
             @click="
               () => {
@@ -91,8 +89,8 @@
       </div>
     </template>
 
-    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted/70 p-3 sm:grid-cols-4">
-      <div class="rounded-lg border border-default bg-default p-2">
+    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted p-3 sm:grid-cols-4">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_complete') }}
         </p>
@@ -100,13 +98,13 @@
           {{ weeklyStats.daysComplete }}
         </p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_gaps') }}
         </p>
-        <p class="text-lg font-semibold text-warning-600">{{ weeklyStats.daysWithGaps }}</p>
+        <p class="text-lg font-semibold text-warning">{{ weeklyStats.daysWithGaps }}</p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('planned_target') }}
         </p>
@@ -114,18 +112,18 @@
           {{ weeklyStats.plannedCarbs }}g / {{ weeklyStats.targetCarbs }}g
         </p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('sync_age') }}
         </p>
         <p
           data-testid="plan-sync-age"
           class="text-lg font-semibold"
-          :class="planSyncStale ? 'text-warning-600' : ''"
+          :class="planSyncStale ? 'text-warning' : ''"
         >
           {{ planSyncAgeLabel }}
         </p>
-        <p v-if="planSyncStale" class="text-2xs font-semibold text-warning-600">
+        <p v-if="planSyncStale" class="text-2xs font-semibold text-warning">
           {{ t('resync') }}
         </p>
       </div>
@@ -133,10 +131,16 @@
 
     <div
       v-if="loadError"
-      class="m-3 flex items-center justify-between gap-3 rounded-lg border border-error-200 bg-error-50 p-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300"
+      class="m-3 flex items-center justify-between gap-3 rounded-lg bg-error/5 p-3 text-sm text-error"
     >
       <span>{{ t('week_load_error') }}</span>
-      <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">
+      <UButton
+        size="xs"
+        color="error"
+        variant="soft"
+        icon="i-ph-arrows-clockwise-bold"
+        @click="refresh"
+      >
         {{ $t({ key: 'retry', ns: 'common' }) }}
       </UButton>
     </div>
@@ -144,7 +148,7 @@
     <div class="overflow-x-auto">
       <table class="w-full border-collapse text-left">
         <thead>
-          <tr class="border-b border-default bg-muted/50">
+          <tr class="border-b border-default bg-muted">
             <th class="w-28 p-3 text-xs font-medium text-muted">
               {{ t('col_day') }}
             </th>
@@ -168,7 +172,7 @@
             :data-state="day.state"
             :data-total-carbs="day.totalCarbs"
             :data-loaded="planLoaded ? 'true' : 'false'"
-            class="cursor-pointer transition-colors hover:bg-muted/50"
+            class="cursor-pointer transition-colors hover:bg-muted"
             @click="
               () => {
                 void openDayDrawer(day)
@@ -220,13 +224,13 @@
               </div>
               <div
                 v-else-if="day.hasWorkoutWindows"
-                class="flex items-center gap-1.5 text-xs text-warning-600"
+                class="flex items-center gap-1.5 text-xs text-warning"
               >
-                <UIcon name="i-lucide-alert-triangle" class="size-3" />
+                <UIcon name="i-ph-warning-bold" class="size-3" />
                 <span>{{ t('no_workout_found') }}</span>
               </div>
               <div v-else class="flex items-center gap-1.5 text-xs text-muted">
-                <UIcon name="i-lucide-coffee" class="size-3" />
+                <UIcon name="i-ph-coffee-bold" class="size-3" />
                 <span>{{ t('rest_day') }}</span>
               </div>
             </td>
@@ -342,11 +346,11 @@
           <p class="mb-2 text-xs font-medium text-muted">
             {{ t('col_training') }}
           </p>
-          <div v-if="activeDay.workouts.length" class="space-y-2">
+          <div v-if="activeDay.workouts.length" class="divide-y divide-default">
             <div
               v-for="workout in activeDay.workouts"
               :key="workout.id"
-              class="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2"
+              class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
             >
               <p class="max-w-[220px] truncate text-sm font-semibold">{{ workout.title }}</p>
               <p class="text-xs text-muted">
@@ -355,7 +359,7 @@
               </p>
             </div>
           </div>
-          <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning-600">
+          <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning">
             {{ t('no_workout_day') }}
           </p>
           <p v-else class="text-sm text-muted">{{ t('rest_baseline') }}</p>
@@ -386,7 +390,7 @@
               :data-window-start="win.startTime || ''"
               :data-window-status="win.status"
               class="rounded-lg border border-default p-2"
-              :class="{ 'ring-2 ring-primary-300': selectedWindowKey === windowKey(win, idx) }"
+              :class="{ 'ring-2 ring-primary/25': selectedWindowKey === windowKey(win, idx) }"
             >
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -418,7 +422,7 @@
                   color="neutral"
                   variant="ghost"
                   class="mt-1"
-                  :icon="isMealExpanded(win, idx) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                  :icon="isMealExpanded(win, idx) ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
                   @click="
                     () => {
                       void toggleMealDetails(win, idx)
@@ -427,10 +431,7 @@
                 >
                   {{ isMealExpanded(win, idx) ? t('hide_meal_details') : t('view_meal_details') }}
                 </UButton>
-                <div
-                  v-if="hasMealDetails(win) && isMealExpanded(win, idx)"
-                  class="mt-2 rounded-md border border-default bg-muted/40 p-2"
-                >
+                <div v-if="hasMealDetails(win) && isMealExpanded(win, idx)" class="mt-2">
                   <div class="grid grid-cols-3 gap-2 text-xs font-medium text-muted">
                     <span>{{
                       t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
@@ -477,9 +478,9 @@
                   <UButton
                     v-if="win.status === 'planned'"
                     size="xs"
-                    color="success"
-                    variant="soft"
-                    icon="i-lucide-check"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-check-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'complete')
@@ -491,9 +492,9 @@
                   <UButton
                     v-if="win.status === 'planned'"
                     size="xs"
-                    color="warning"
-                    variant="soft"
-                    icon="i-lucide-skip-forward"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-skip-forward-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'skip')
@@ -507,7 +508,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-refresh-cw"
+                    icon="i-ph-arrows-clockwise-bold"
                     @click="
                       () => {
                         if (activeDay) void emitSuggestWindow(activeDay.date, win)
@@ -521,7 +522,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-unlock"
+                    icon="i-ph-lock-simple-open-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'unlock')
@@ -554,7 +555,7 @@
           <UButton
             size="sm"
             color="primary"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             @click="
               () => {
                 void emit('generate-draft')
@@ -566,8 +567,8 @@
           <UButton
             size="sm"
             color="neutral"
-            variant="soft"
-            icon="i-lucide-shopping-cart"
+            variant="outline"
+            icon="i-ph-shopping-cart-bold"
             @click="
               () => {
                 void emit('open-grocery')
@@ -580,7 +581,7 @@
             size="sm"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-external-link"
+            icon="i-ph-arrow-square-out-bold"
             :to="`/nutrition/${activeDay.date}`"
           >
             {{ t('open_day_planner') }}
@@ -1046,18 +1047,16 @@
   }
 
   function pipClass(status: WindowStatus) {
-    if (status === 'done') return 'size-4 border-success-600 bg-success-100 dark:bg-success-900/30'
-    if (status === 'skipped')
-      return 'size-4 border-warning-600 bg-warning-100 dark:bg-warning-900/30'
-    if (status === 'planned')
-      return 'size-4 border-primary-600 bg-primary-100 dark:bg-primary-900/40'
-    return 'size-4 border-gray-300 bg-transparent dark:border-gray-600'
+    if (status === 'done') return 'size-4 border-success bg-success/10'
+    if (status === 'skipped') return 'size-4 border-warning bg-warning/10'
+    if (status === 'planned') return 'size-4 border-primary bg-primary/10'
+    return 'size-4 border-accented bg-transparent'
   }
 
   function pipInnerClass(status: WindowStatus) {
-    if (status === 'done') return 'bg-success-600'
-    if (status === 'skipped') return 'bg-warning-600'
-    if (status === 'planned') return 'bg-primary-600'
+    if (status === 'done') return 'bg-success'
+    if (status === 'skipped') return 'bg-warning'
+    if (status === 'planned') return 'bg-primary'
     return 'bg-transparent'
   }
 

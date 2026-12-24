@@ -140,7 +140,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_axis_min') }}
               </div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ settings.yMin || 0 }}{{ unit }}</span
               >
             </div>

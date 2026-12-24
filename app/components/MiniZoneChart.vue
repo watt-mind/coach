@@ -1,5 +1,5 @@
 <template>
-  <div v-if="hasData" class="w-full h-6 flex gap-[1px] rounded overflow-hidden shadow-sm">
+  <div v-if="hasData" class="w-full h-6 flex gap-[1px] rounded overflow-hidden">
     <UTooltip
       v-for="(segment, index) in zoneSegments"
       :key="index"

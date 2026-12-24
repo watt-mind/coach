@@ -261,7 +261,7 @@
         </template>
         <template #right>
           <UButton
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             label="Refresh"
             color="neutral"
             variant="outline"
@@ -275,7 +275,7 @@
     <template #body>
       <div class="p-4 sm:p-6 flex-1 overflow-y-auto max-w-7xl mx-auto w-full">
         <div v-if="pending && !settings?.length" class="flex items-center justify-center py-12">
-          <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
         </div>
 
         <div v-else class="space-y-12 pb-24">
@@ -301,7 +301,7 @@
                     <span class="font-semibold text-sm uppercase tracking-wider text-gray-500"
                       >Level Defaults</span
                     >
-                    <UIcon name="i-lucide-settings-2" class="size-4 text-primary-500" />
+                    <UIcon name="i-ph-sliders-horizontal-bold" class="size-4 text-primary-500" />
                   </div>
                 </template>
 
@@ -382,7 +382,7 @@
                       >Operation Overrides</span
                     >
                     <UButton
-                      icon="i-lucide-plus"
+                      icon="i-ph-plus-bold"
                       label="Add Override"
                       size="xs"
                       color="neutral"
@@ -401,7 +401,7 @@
                     v-if="!level.overrides?.length"
                     class="flex flex-col items-center justify-center py-12 text-gray-400"
                   >
-                    <UIcon name="i-lucide-layers" class="size-8 mb-2 opacity-20" />
+                    <UIcon name="i-ph-stack-bold" class="size-8 mb-2 opacity-20" />
                     <p class="text-sm">No operation overrides for this level.</p>
                     <p class="text-xs">Using level defaults for all operations.</p>
                   </div>
@@ -507,7 +507,7 @@
                             >
                               <UButton
                                 aria-label="Edit"
-                                icon="i-lucide-pencil"
+                                icon="i-ph-pencil-simple-bold"
                                 size="xs"
                                 color="neutral"
                                 variant="ghost"
@@ -519,7 +519,7 @@
                               />
                               <UButton
                                 aria-label="Delete"
-                                icon="i-lucide-trash-2"
+                                icon="i-ph-trash-bold"
                                 size="xs"
                                 color="error"
                                 variant="ghost"
@@ -544,7 +544,7 @@
         <!-- Info Footer -->
         <UAlert
           title="Override Logic"
-          icon="i-lucide-info"
+          icon="i-ph-info-bold"
           color="neutral"
           variant="subtle"
           class="mt-8"

@@ -18,25 +18,25 @@
     {
       key: 'coach',
       label: t.value('voice_preset_coach'),
-      icon: 'i-heroicons-speaker-wave',
+      icon: 'i-ph-speaker-high-bold',
       description: t.value('voice_preset_coach_desc')
     },
     {
       key: 'calm',
       label: t.value('voice_preset_calm'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       description: t.value('voice_preset_calm_desc')
     },
     {
       key: 'direct',
       label: t.value('voice_preset_direct'),
-      icon: 'i-heroicons-bolt',
+      icon: 'i-ph-target-bold',
       description: t.value('voice_preset_direct_desc')
     },
     {
       key: 'energetic',
       label: t.value('voice_preset_energetic'),
-      icon: 'i-heroicons-fire',
+      icon: 'i-ph-fire-bold',
       description: t.value('voice_preset_energetic_desc')
     }
   ])
@@ -358,7 +358,7 @@
           <UButton
             color="neutral"
             :variant="isPreviewPlaying ? 'solid' : 'soft'"
-            :icon="isPreviewPlaying ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
+            :icon="isPreviewPlaying ? 'i-ph-square-bold' : 'i-ph-speaker-high-bold'"
             :loading="isPreviewLoading"
             :label="isPreviewPlaying ? t('voice_preview_stop') : t('voice_preview_play')"
             @click="
@@ -383,7 +383,7 @@
           }}
         </div>
         <UButton
-          color="neutral"
+          color="primary"
           :label="t('voice_done')"
           @click="
             () => {

@@ -83,7 +83,7 @@
         </div>
 
         <div class="flex items-center gap-2 text-xs text-muted font-medium">
-          <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5" />
+          <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5" />
           <span>{{ t('milestone_recorded', { date: recordedDate }) }}</span>
         </div>
       </div>
@@ -96,7 +96,7 @@
         </div>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="font-semibold text-xs"
           @click="
             () => {
@@ -129,18 +129,16 @@
   const { formatDateUTC } = useFormat()
 
   const typeIcon = computed(() => {
-    if (!props.milestone) return 'i-heroicons-flag'
+    if (!props.milestone) return 'i-ph-flag-bold'
     switch (props.milestone.source) {
       case 'goal':
-        return props.milestone.priority === 'HIGH'
-          ? 'i-heroicons-star-solid'
-          : 'i-heroicons-flag-solid'
+        return props.milestone.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'
       case 'threshold':
-        return 'i-heroicons-arrow-trending-up'
+        return 'i-ph-trend-up-bold'
       case 'pb':
-        return 'i-heroicons-trophy-solid'
+        return 'i-ph-trophy-bold'
       default:
-        return 'i-heroicons-flag'
+        return 'i-ph-flag-bold'
     }
   })
 
@@ -162,11 +160,11 @@
     if (!props.milestone) return ''
     switch (props.milestone.source) {
       case 'goal':
-        return 'bg-yellow-50 text-yellow-600 ring-yellow-500/10 dark:bg-yellow-900/20 dark:text-yellow-400 dark:ring-yellow-400/20'
+        return 'bg-warning/10 text-warning ring-warning/25'
       case 'threshold':
-        return 'bg-purple-50 text-purple-600 ring-purple-500/10 dark:bg-purple-900/20 dark:text-purple-400 dark:ring-purple-400/20'
+        return 'bg-elevated text-muted ring-default'
       case 'pb':
-        return 'bg-teal-50 text-teal-600 ring-teal-500/10 dark:bg-teal-900/20 dark:text-teal-400 dark:ring-teal-400/20'
+        return 'bg-success/10 text-success ring-success/25'
       default:
         return ''
     }

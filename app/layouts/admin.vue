@@ -22,7 +22,7 @@
   const links = computed(() => [
     {
       label: 'Admin Home',
-      icon: 'i-lucide-layout-dashboard',
+      icon: 'i-ph-squares-four-bold',
       to: '/admin',
       onSelect: () => {
         isOpen.value = false
@@ -30,7 +30,7 @@
     },
     {
       label: 'Users Management',
-      icon: 'i-lucide-users',
+      icon: 'i-ph-users-bold',
       to: '/admin/users',
       onSelect: () => {
         isOpen.value = false
@@ -38,7 +38,7 @@
     },
     {
       label: 'Subscriptions',
-      icon: 'i-heroicons-banknotes',
+      icon: 'i-ph-money-bold',
       to: '/admin/subscriptions',
       onSelect: () => {
         isOpen.value = false
@@ -46,7 +46,7 @@
     },
     {
       label: 'Statistics',
-      icon: 'i-lucide-bar-chart-3',
+      icon: 'i-ph-chart-bar-bold',
       to: '/admin/stats',
       defaultOpen: route.path.includes('stats') && !route.path.includes('llm'),
       onSelect: () => {
@@ -55,7 +55,7 @@
       children: [
         {
           label: 'Users',
-          icon: 'i-lucide-users',
+          icon: 'i-ph-users-bold',
           to: '/admin/stats/users',
           onSelect: () => {
             isOpen.value = false
@@ -63,7 +63,7 @@
         },
         {
           label: 'Workouts',
-          icon: 'i-lucide-activity',
+          icon: 'i-ph-pulse-bold',
           to: '/admin/stats/workouts',
           onSelect: () => {
             isOpen.value = false
@@ -71,7 +71,7 @@
         },
         {
           label: 'Messaging',
-          icon: 'i-lucide-message-circle',
+          icon: 'i-ph-chat-circle-dots-bold',
           to: '/admin/stats/messaging',
           onSelect: () => {
             isOpen.value = false
@@ -79,7 +79,7 @@
         },
         {
           label: 'Webhooks',
-          icon: 'i-lucide-webhook',
+          icon: 'i-ph-webhooks-logo-bold',
           to: '/admin/stats/webhooks',
           onSelect: () => {
             isOpen.value = false
@@ -87,7 +87,7 @@
         },
         {
           label: 'Developers',
-          icon: 'i-lucide-code',
+          icon: 'i-ph-code-bold',
           to: '/admin/stats/developers',
           onSelect: () => {
             isOpen.value = false
@@ -95,7 +95,7 @@
         },
         {
           label: 'Emails',
-          icon: 'i-lucide-mail',
+          icon: 'i-ph-envelope-simple-bold',
           to: '/admin/stats/email',
           onSelect: () => {
             isOpen.value = false
@@ -103,7 +103,7 @@
         },
         {
           label: 'Tickets',
-          icon: 'i-heroicons-ticket',
+          icon: 'i-ph-ticket-bold',
           to: '/admin/stats/tickets',
           onSelect: () => {
             isOpen.value = false
@@ -113,12 +113,12 @@
     },
     {
       label: 'LLM Intelligence',
-      icon: 'i-lucide-brain',
+      icon: 'i-ph-brain-bold',
       defaultOpen: route.path.includes('llm'),
       children: [
         {
           label: 'Overview',
-          icon: 'i-lucide-layout-grid',
+          icon: 'i-ph-squares-four-bold',
           to: '/admin/stats/llm',
           exact: true,
           onSelect: () => {
@@ -127,7 +127,7 @@
         },
         {
           label: 'Operations',
-          icon: 'i-lucide-cpu',
+          icon: 'i-ph-cpu-bold',
           to: '/admin/stats/llm/operations',
           onSelect: () => {
             isOpen.value = false
@@ -135,7 +135,7 @@
         },
         {
           label: 'User Economics',
-          icon: 'i-lucide-coins',
+          icon: 'i-ph-coins-bold',
           to: '/admin/stats/llm/users',
           onSelect: () => {
             isOpen.value = false
@@ -143,7 +143,7 @@
         },
         {
           label: 'Caching',
-          icon: 'i-lucide-hard-drive',
+          icon: 'i-ph-hard-drives-bold',
           to: '/admin/stats/llm/caching',
           onSelect: () => {
             isOpen.value = false
@@ -151,7 +151,7 @@
         },
         {
           label: 'Quotas',
-          icon: 'i-lucide-gauge',
+          icon: 'i-ph-gauge-bold',
           to: '/admin/stats/llm/quotas',
           onSelect: () => {
             isOpen.value = false
@@ -159,7 +159,7 @@
         },
         {
           label: 'LLM Tuning',
-          icon: 'i-lucide-sliders',
+          icon: 'i-ph-sliders-bold',
           to: '/admin/llm/settings',
           onSelect: () => {
             isOpen.value = false
@@ -169,12 +169,12 @@
     },
     {
       label: 'Logs',
-      icon: 'i-lucide-scroll-text',
+      icon: 'i-ph-scroll-bold',
       defaultOpen: route.path.includes('logs') || route.path.includes('webhooks'),
       children: [
         {
           label: 'Audit Logs',
-          icon: 'i-lucide-scroll-text',
+          icon: 'i-ph-scroll-bold',
           to: '/admin/audit-logs',
           onSelect: () => {
             isOpen.value = false
@@ -182,7 +182,7 @@
         },
         {
           label: 'AI Logs',
-          icon: 'i-lucide-brain-circuit',
+          icon: 'i-ph-brain-bold',
           to: '/admin/ai/logs',
           onSelect: () => {
             isOpen.value = false
@@ -190,7 +190,7 @@
         },
         {
           label: 'AI Failed Requests',
-          icon: 'i-lucide-alert-octagon',
+          icon: 'i-ph-warning-octagon-bold',
           to: '/admin/ai/failed-requests',
           onSelect: () => {
             isOpen.value = false
@@ -198,7 +198,7 @@
         },
         {
           label: 'Webhook Logs',
-          icon: 'i-lucide-webhook',
+          icon: 'i-ph-webhooks-logo-bold',
           to: '/admin/webhooks',
           onSelect: () => {
             isOpen.value = false
@@ -208,12 +208,12 @@
     },
     {
       label: 'Debug',
-      icon: 'i-lucide-bug',
+      icon: 'i-ph-bug-bold',
       defaultOpen: route.path.includes('debug'),
       children: [
         {
           label: 'Environment',
-          icon: 'i-lucide-terminal',
+          icon: 'i-ph-terminal-bold',
           to: '/admin/debug/env',
           onSelect: () => {
             isOpen.value = false
@@ -221,7 +221,7 @@
         },
         {
           label: 'Trigger.dev',
-          icon: 'i-lucide-zap',
+          icon: 'i-ph-lightning-bold',
           to: '/admin/debug/trigger',
           onSelect: () => {
             isOpen.value = false
@@ -229,7 +229,7 @@
         },
         {
           label: 'Network Ping',
-          icon: 'i-heroicons-globe-alt',
+          icon: 'i-ph-globe-bold',
           to: '/admin/debug/ping',
           onSelect: () => {
             isOpen.value = false
@@ -237,7 +237,7 @@
         },
         {
           label: 'Database Health',
-          icon: 'i-lucide-database',
+          icon: 'i-ph-database-bold',
           to: '/admin/debug/database',
           onSelect: () => {
             isOpen.value = false
@@ -245,7 +245,7 @@
         },
         {
           label: 'Queues',
-          icon: 'i-heroicons-queue-list',
+          icon: 'i-ph-queue-bold',
           to: '/admin/queues',
           onSelect: () => {
             isOpen.value = false
@@ -255,7 +255,7 @@
     },
     {
       label: 'Emails',
-      icon: 'i-heroicons-envelope',
+      icon: 'i-ph-envelope-simple-bold',
       to: '/admin/emails',
       onSelect: () => {
         isOpen.value = false
@@ -263,7 +263,7 @@
     },
     {
       label: 'System Messages',
-      icon: 'i-heroicons-megaphone',
+      icon: 'i-ph-megaphone-bold',
       to: '/admin/system-messages',
       onSelect: () => {
         isOpen.value = false
@@ -271,7 +271,7 @@
     },
     {
       label: 'Tickets',
-      icon: 'i-heroicons-ticket',
+      icon: 'i-ph-ticket-bold',
       to: '/admin/issues',
       onSelect: () => {
         isOpen.value = false
@@ -279,7 +279,7 @@
     },
     {
       label: 'Back to Site',
-      icon: 'i-lucide-arrow-left',
+      icon: 'i-ph-arrow-left-bold',
       to: '/dashboard',
       onSelect: () => {
         isOpen.value = false
@@ -304,16 +304,7 @@
           class="flex items-center w-full overflow-hidden shrink-0"
           :class="collapsed ? 'p-1 justify-center' : 'p-4 justify-start lg:justify-center'"
         >
-          <img
-            v-if="!collapsed"
-            src="/media/coach_watts_text_cropped.webp"
-            alt="Coach Watts"
-            width="702"
-            height="135"
-            loading="eager"
-            decoding="async"
-            class="h-8 lg:h-10 w-auto object-contain"
-          />
+          <BrandLettering v-if="!collapsed" on-dark size-class="h-4 lg:h-5" />
           <img
             v-else
             src="/media/logo.webp"

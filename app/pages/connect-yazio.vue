@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Yazio')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
@@ -45,21 +45,21 @@
           </template>
 
           <div class="space-y-6">
-            <div v-if="error" class="p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p class="text-sm text-red-600">{{ error }}</p>
+            <div v-if="error" class="p-4 bg-error/5 rounded-lg">
+              <p class="text-sm text-error">{{ error }}</p>
             </div>
 
-            <div v-if="success" class="p-4 bg-green-50 border border-green-200 rounded-lg">
-              <p class="text-sm text-green-600">
+            <div v-if="success" class="p-4 bg-muted rounded-lg">
+              <p class="text-sm text-success">
                 {{ p('success', 'Successfully connected to Yazio!') }}
               </p>
             </div>
 
-            <div class="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-lg">
-              <h3 class="text-base font-semibold text-blue-900 dark:text-blue-200 mb-2">
+            <div>
+              <h3 class="text-base font-semibold text-default mb-2">
                 {{ p('access_title', `What we'll access:`) }}
               </h3>
-              <ul class="text-sm text-blue-700 dark:text-blue-300 space-y-1">
+              <ul class="text-sm text-default space-y-1">
                 <li>• {{ p('access_macros', 'Daily calorie and macro tracking') }}</li>
                 <li>
                   • {{ p('access_meals', 'Meal breakdowns (breakfast, lunch, dinner, snacks)') }}
@@ -115,7 +115,7 @@
               <UButton
                 :loading="loading"
                 :disabled="!username || !password"
-                color="success"
+                color="primary"
                 @click="
                   () => {
                     void handleConnect()

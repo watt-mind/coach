@@ -15,11 +15,11 @@
 
     <div v-if="pending" class="py-8 text-center text-muted">{{ t('changelog_loading') }}</div>
 
-    <div v-else-if="error" class="py-8 text-center text-red-500">
+    <div v-else-if="error" class="py-8 text-center text-error">
       {{ t('changelog_load_failed') }}
     </div>
 
-    <div v-else class="max-w-none">
+    <div v-else class="max-w-none [&_h1]:hidden">
       <MDC :value="data?.content || ''" :components="{}" />
     </div>
   </UCard>

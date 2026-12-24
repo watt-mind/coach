@@ -1,33 +1,33 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('apps_header') }}</h2>
-            <p class="text-sm text-muted">
-              {{ t('apps_header_desc') }}
-            </p>
-          </div>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-heroicons-adjustments-horizontal"
-            @click="
-              () => {
-                void openIngestionSettingsModal()
-              }
-            "
-          >
-            {{ tr('apps_ingestion_settings', 'Ingestion Settings') }}
-          </UButton>
+    <header class="px-1 sm:px-0">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('apps_header') }}
+          </h1>
+          <p class="text-sm text-muted">
+            {{ t('apps_header_desc') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-ph-sliders-horizontal-bold"
+          @click="
+            () => {
+              void openIngestionSettingsModal()
+            }
+          "
+        >
+          {{ tr('apps_ingestion_settings', 'Ingestion Settings') }}
+        </UButton>
+      </div>
+    </header>
     <UAlert
       v-if="intervalsConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :close="{ color: 'warning', variant: 'link' }"
@@ -42,7 +42,7 @@
           provider: getProviderName(integration.provider)
         })
       "
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :description="
@@ -114,16 +114,13 @@
         v-else-if="mergedApps.length === 0"
         class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
       >
-        <UIcon
-          name="i-heroicons-cube"
-          class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
-        />
+        <UIcon name="i-ph-package-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted font-medium">
           {{ tr('apps_empty', 'No applications are available yet.') }}
         </p>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4 mt-6">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 mt-6">
         <UCard
           v-for="app in mergedApps"
           :key="app.id"
@@ -137,7 +134,7 @@
               :src="app.logoUrl || undefined"
               :alt="app.name"
               size="lg"
-              icon="i-heroicons-cube"
+              icon="i-ph-package-bold"
             />
             <div class="min-w-0 flex-1">
               <h3 class="text-base font-semibold text-highlighted break-words whitespace-normal">
@@ -179,11 +176,11 @@
               <UButton
                 v-if="app.homepageUrl"
                 :label="tr('apps_website', 'Website')"
-                color="success"
+                color="primary"
                 variant="solid"
                 size="sm"
                 class="font-semibold"
-                icon="i-heroicons-arrow-top-right-on-square"
+                icon="i-ph-arrow-square-out-bold"
                 :to="app.homepageUrl"
                 target="_blank"
               />
@@ -191,7 +188,7 @@
                 :label="tr('apps_disconnect', 'Disconnect')"
                 color="error"
                 variant="outline"
-                icon="i-heroicons-trash"
+                icon="i-ph-trash-bold"
                 size="sm"
                 class="font-semibold flex-shrink-0"
                 @click="
@@ -206,7 +203,7 @@
               :label="tr('apps_visit_website', 'Visit Website')"
               color="neutral"
               variant="outline"
-              icon="i-heroicons-arrow-top-right-on-square"
+              icon="i-ph-arrow-square-out-bold"
               :to="app.homepageUrl"
               target="_blank"
             />
@@ -240,7 +237,7 @@
           <UButton
             :label="t('banner_exit')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isRevokeModalOpen = false
@@ -289,7 +286,7 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             :disabled="savingIngestionSettings"
             @click="
               () => {

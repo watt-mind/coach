@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Doughnut } from 'vue-chartjs'
   import { Chart as ChartJS, ArcElement, Tooltip, Legend, type ChartOptions } from 'chart.js'
@@ -24,11 +25,11 @@
   }>()
 
   function activityColor(label: string) {
-    if (label === 'Run') return 'rgba(16, 185, 129, 0.7)'
-    if (label === 'Ride') return 'rgba(14, 165, 233, 0.7)'
-    if (label === 'Gym') return 'rgba(217, 70, 239, 0.7)'
-    if (label === 'Rest/Recovery') return 'rgba(245, 158, 11, 0.7)'
-    return 'rgba(148, 163, 184, 0.7)'
+    if (label === 'Run') return chartColors.orange
+    if (label === 'Ride') return chartColors.green
+    if (label === 'Gym') return chartColors.purple
+    if (label === 'Rest/Recovery') return chartColors.amber
+    return chartColors.gray
   }
 
   function activityLabel(label: string) {
@@ -63,10 +64,6 @@
   })
 
   const chartOptions = computed<ChartOptions<'doughnut'>>(() => {
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-    const textColor = isDark ? '#94a3b8' : '#64748b'
-
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -75,15 +72,6 @@
         legend: {
           position: 'right' as const,
           labels: {
-            color: textColor,
-            usePointStyle: true,
-            pointStyle: 'circle',
-            boxWidth: 6,
-            boxHeight: 6,
-            font: {
-              size: 10,
-              weight: 'bold'
-            },
             padding: 10
           }
         },

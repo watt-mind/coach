@@ -27,7 +27,6 @@
   "plans_new": "Új terv",
   "plans_new_folder": "Új mappa",
   "plans_no_description": "Nincs leírás.",
-  "plans_subtitle": "A szezonod tervrajza",
   "plans_search": "Tervek keresése...",
   "plans_selected": "{count, plural, other {# terv kijelölve}}",
   "plans_select": "Terv kijelölése",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Nemrég frissített",
   "workouts_sort_title": "Cím",
   "workouts_sort_duration": "Időtartam",
-  "workouts_subtitle": "Újrahasználható strukturált edzéseid tára",
   "workouts_toast_folder_save_failed": "A mappa mentése sikertelen",
   "workouts_toast_folder_save_desc": "Nem sikerült menteni a mappát.",
   "workouts_toast_folder_delete_failed": "A mappa törlése sikertelen",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Cím",
   "exercises_sort_updated": "Nemrég frissített",
   "exercises_sort_pattern": "Mozgásminta",
-  "exercises_subtitle": "Újrahasználható erősítő gyakorlataid tára",
   "exercises_search": "Gyakorlatok keresése...",
   "exercises_select_muscles": "Válaszd ki a célizmokat",
   "exercises_set_count": "{count, plural, other {# sorozat}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "A gyakorlatvideókhoz csak érvényes YouTube-URL használható",
   "scope_modal_source": "Könyvtár forrása",
   "scope_modal_folder": "Mappák köre",
-  "scope_modal_close": "Bezárás"
+  "scope_modal_close": "Bezárás",
+  "overview_block_weeks": "{count, plural, one {# hét} other {# hét}}"
 }

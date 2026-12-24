@@ -18,13 +18,13 @@
               {{ t('state_analysis_title', { state: t(`history_table_${label.toLowerCase()}`) }) }}
             </h3>
           </div>
-          <div class="text-2xl font-bold" :class="macroInfo.iconColor">
+          <div class="text-2xl font-semibold" :class="macroInfo.iconColor">
             {{ Math.round(actual) }}{{ unit }}
           </div>
         </div>
 
         <!-- Target Summary -->
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs font-medium text-muted">{{ t('total_daily_target') }}</span>
             <span class="text-sm font-semibold text-highlighted"
@@ -33,7 +33,7 @@
           </div>
           <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
-              class="h-full bg-primary-500 rounded-full"
+              class="h-full bg-primary rounded-full"
               :style="{ width: `${Math.min((actual / target) * 100, 100)}%` }"
             />
           </div>
@@ -42,7 +42,7 @@
         <!-- Logic Breakdown -->
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
+            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
             {{ t('calc_logic') }}
           </h4>
 
@@ -76,23 +76,19 @@
         </div>
 
         <!-- Coach Tip -->
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p
-            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
-          >
-            <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
+        <div class="bg-muted p-4 rounded-xl">
+          <p class="text-sm font-semibold text-primary flex items-center gap-2">
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('coach_insight') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
+          <p class="text-xs text-primary mt-1 leading-relaxed">
             {{ coachTip }}
           </p>
         </div>
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="
@@ -136,13 +132,13 @@
   const macroInfo = computed(() => {
     switch (props.label) {
       case 'Carbs':
-        return { icon: 'i-tabler-bread', iconColor: 'text-yellow-500' }
+        return { icon: 'i-ph-bread-bold', iconColor: 'text-warning' }
       case 'Protein':
-        return { icon: 'i-tabler-egg', iconColor: 'text-blue-500' }
+        return { icon: 'i-ph-egg-bold', iconColor: 'text-info' }
       case 'Fat':
-        return { icon: 'i-tabler-droplet', iconColor: 'text-green-500' }
+        return { icon: 'i-ph-drop-bold', iconColor: 'text-success' }
       default:
-        return { icon: 'i-tabler-flame', iconColor: 'text-orange-500' }
+        return { icon: 'i-ph-fire-bold', iconColor: 'text-warning' }
     }
   })
 

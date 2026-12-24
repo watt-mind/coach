@@ -432,12 +432,12 @@ export function mapNutritionToTimeline(
     }
   })
 
-  // Synthetic logs from plan (if no real logs)
+  // Nothing logged yet: carry the plan's amounts, marked as planned and without a name of their own
   if (fuelingPlan?.windows && allLoggedItems.length === 0) {
     fuelingPlan.windows.forEach((w: any) => {
       if (w.targetCarbs > 0) {
         allLoggedItems.push({
-          name: `Synthetic ${w.type}`,
+          name: w.slotName || '',
           carbs: w.targetCarbs,
           logged_at: w.startTime,
           isSynthetic: true
@@ -455,7 +455,7 @@ export function mapNutritionToTimeline(
           ]
     pattern.forEach((p: any) => {
       allLoggedItems.push({
-        name: `Synthetic ${p.name}`,
+        name: p.name,
         carbs: Math.round((nutritionRecord.carbsGoal || 300) / pattern.length),
         logged_at: fromZonedTime(`${dateStr}T${p.time}:00`, options.timezone).toISOString(),
         isSynthetic: true
@@ -515,4 +515,28 @@ export function mapNutritionToTimeline(
   })
 
   return finalTimeline
+}
+
+/** Only what the athlete logged. Planned amounts share the item list when nothing is logged yet. */
+export const loggedItems = (items: any[] = []) => items.filter((item) => !item.isSynthetic)
+
+const sumCarbs = (items: any[]) => items.reduce((sum, item) => sum + (Number(item.carbs) || 0), 0)
+
+export const loggedCarbs = (window: { items?: any[] }) => sumCarbs(loggedItems(window.items))
+
+/** The carbs planned for a window: its target, or its share of the day where it has none. */
+export const plannedCarbs = (window: { targetCarbs?: number; items?: any[] }) =>
+  window.targetCarbs || sumCarbs((window.items || []).filter((item) => item.isSynthetic))
+
+const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snacks']
+
+/** The meal a new entry goes under when it is added from a fueling window. */
+export function mealTypeForWindow(window: { type?: string; meals?: string[] }) {
+  if (window.meals?.length) {
+    const meal = window.meals[0]!.toLowerCase()
+    return MEAL_TYPES.includes(meal) ? meal : 'snacks'
+  }
+  if (window.type === 'PRE_WORKOUT') return 'breakfast'
+  if (window.type === 'POST_WORKOUT') return 'lunch'
+  return 'snacks'
 }

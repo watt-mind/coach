@@ -29,7 +29,7 @@
       class="p-0 group"
       color="neutral"
       variant="link"
-      trailing-icon="i-lucide-chevron-down"
+      trailing-icon="i-ph-caret-down-bold"
       :ui="{
         trailingIcon:
           text.length > 0
