@@ -258,6 +258,7 @@ describe('runDeleteUserAccount and Stripe', () => {
     mocks.list.mockImplementation(() => {
       throw missing()
     })
+    mocks.sessions.mockRejectedValue(missing())
     mocks.retrieve.mockRejectedValue(missing())
     await run()
 

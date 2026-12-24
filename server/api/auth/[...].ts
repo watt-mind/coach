@@ -470,6 +470,19 @@ const authHandler = NuxtAuthHandler({
         await syncStravaIntegration(user, account)
       }
 
+      // Whoever stopped the app in their Apple settings gets a new token at the next sign-in, and
+      // only that one can be revoked when the account is deleted.
+      if (account?.provider === 'apple' && account.refresh_token) {
+        try {
+          await prisma.account.updateMany({
+            where: { provider: 'apple', providerAccountId: account.providerAccountId },
+            data: { refresh_token: account.refresh_token }
+          })
+        } catch (error) {
+          console.error('Failed to store the Apple token:', error)
+        }
+      }
+
       // Capture login info
       try {
         // Update User model
