@@ -18,6 +18,8 @@ const AREAS = [
   ['dashboard', 'hydration_card_'],
   ['dashboard', 'nutrition_fueling_'],
   ['dashboard', 'performance_scores_'],
+  ['performance', 'pmc_'],
+  ['performance', 'ftp_'],
   ['dashboard', 'recommendation_modal_'],
   ['dashboard', 'training_recommendation_'],
   ['dashboard', 'analysis_progress_'],
