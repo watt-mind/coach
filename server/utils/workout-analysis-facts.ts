@@ -3051,7 +3051,8 @@ function classifyArchetype(params: {
   )
   const intervalCount = actualWorkIntervals.length
   const vi = Number(workout?.variabilityIndex || 0)
-  const intensity = Number.isFinite(Number(workout?.intensity)) ? Number(workout.intensity) : null
+  // null means there was no power or threshold to calculate it from, not an easy session
+  const intensity = positiveOrNull(workout?.intensity)
   const isRace = detectRaceContext(titleContext)
 
   // Evidence for the "repeated reps" vo2 arm (CW-396). The arm used to fire on

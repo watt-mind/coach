@@ -2763,6 +2763,61 @@ describe('analysis mode for estimated-power rides (CW-437)', () => {
     expect(modes(workout)).toEqual({ v1: 'mixed', v2: 'mixed' })
   })
 
+  // Every endurance rule needs intensity or variability, and both come from power. Without a
+  // power meter there is nothing to base "endurance" on, so the archetype has to stay open.
+  it.each([
+    ['heart rate', { averageHr: 138 }, 'hr'],
+    ['neither heart rate nor RPE', {}, 'mixed'],
+    ['RPE only', { rpe: 4 }, 'subjective']
+  ])(
+    'calls a long estimated-power ride with %s mixed (CW-525)',
+    (_name, overrides, primaryMetric) => {
+      const workout = outdoorRide({
+        durationSec: 7200,
+        intensity: null,
+        variabilityIndex: null,
+        rawJson: { device_watts: false },
+        ...overrides
+      })
+      const { archetype } = buildWorkoutAnalysisFactsV2({ workout }).guardrails
+
+      expect(modes(workout)).toEqual({ v1: 'mixed', v2: 'mixed' })
+      expect(archetype).toMatchObject({
+        primaryArchetype: 'mixed',
+        primaryMetric,
+        // 3 of 4 signals without heart rate and RPE, which still rates as high
+        confidence: 'high'
+      })
+    }
+  )
+
+  it('does not call a run recovery because its intensity is missing (CW-525)', () => {
+    const workout = makeWorkout({
+      type: 'Run',
+      durationSec: 3600,
+      averageHr: 172,
+      averageSpeed: 3.9,
+      intensity: null,
+      variabilityIndex: null
+    })
+
+    expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.archetype.primaryArchetype).toBe(
+      'endurance'
+    )
+  })
+
+  it('still calls an estimated-power ride with a low intensity endurance (CW-525)', () => {
+    const workout = outdoorRide({
+      averageHr: 138,
+      intensity: 0.8,
+      rawJson: { device_watts: false }
+    })
+
+    expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.archetype.primaryArchetype).toBe(
+      'endurance'
+    )
+  })
+
   it('leaves measured-power rides on their existing modes', () => {
     const withoutHr = outdoorRide({ rawJson: { device_watts: true } })
     const withHr = outdoorRide({ averageHr: 145, rawJson: { device_watts: true } })
