@@ -152,6 +152,39 @@ describe('ensureLegacyStripeSubscription', () => {
     ])
   })
 
+  it.each([
+    ['without a row', []],
+    [
+      'with a copied row',
+      [
+        stripeRow({
+          productId: 'legacy:pro',
+          tier: 'PRO',
+          lastEventAt: null,
+          entitlementEnd: new Date(0)
+        })
+      ]
+    ]
+  ])('keeps an active plan whose stored end has passed, %s', async (_name, rows) => {
+    db.seed({ ...legacyUser, subscriptionPeriodEnd: new Date(0) }, rows)
+
+    await ensureLegacyStripeSubscription('user_1')
+    await recomputeCanonicalSubscription('user_1')
+
+    expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
+  })
+
+  it.each([
+    ['a canceled plan', { subscriptionStatus: 'CANCELED' }, []],
+    ['a row that Stripe reported', {}, [stripeRow({ tier: 'PRO', entitlementEnd: new Date(0) })]]
+  ])('leaves the passed end of %s', async (_name, overrides, rows) => {
+    db.seed({ ...legacyUser, subscriptionPeriodEnd: new Date(0), ...overrides }, rows)
+
+    await ensureLegacyStripeSubscription('user_1')
+
+    expect(db.rows[0]!.entitlementEnd).toEqual(new Date(0))
+  })
+
   it('backfills a Stripe plan that differs from an old store plan', async () => {
     db.seed(legacyUser, [storeRow({ status: 'EXPIRED', entitlementEnd: new Date(0) })])
 

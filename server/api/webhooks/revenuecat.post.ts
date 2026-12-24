@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { isUniqueConstraintError } from '../../utils/invite-code'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import {
+  ensureLegacyStripeSubscription,
   findRecordedTier,
   normalizeRevenueCatStatus,
   pickStripeSubscriptionId,
@@ -208,6 +209,9 @@ export default defineEventHandler(async (h3Event) => {
           : null
       if (!tier) throw error
     }
+
+    // A store row recomputes the plan, which would drop a Stripe plan that has no row yet.
+    if (provider !== 'STRIPE') await ensureLegacyStripeSubscription(user.id)
 
     const result = await recordRevenueCatSubscription(
       {

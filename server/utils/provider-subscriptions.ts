@@ -417,6 +417,22 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       skipDuplicates: true
     })
   }
+  if (user.subscriptionStatus === 'ACTIVE') {
+    // An active user has access whatever the stored end date. A copied row must say the same, or
+    // the next recompute ends a plan that Stripe never reported as over.
+    await prisma.providerSubscription.updateMany({
+      where: {
+        userId,
+        provider: 'STRIPE',
+        externalId: user.stripeSubscriptionId,
+        productId: { startsWith: 'legacy:' },
+        status: 'ACTIVE',
+        lastEventAt: null,
+        entitlementEnd: { lt: new Date() }
+      },
+      data: { entitlementEnd: null }
+    })
+  }
 
   // The user's id can lag behind a newer subscription, which an ended row must not displace.
   const liveRow = await prisma.providerSubscription.findFirst({
