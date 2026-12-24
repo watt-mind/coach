@@ -318,7 +318,7 @@
   const editedSteps = ref<any[]>([])
 
   function generateUid() {
-    return Math.random().toString(36).substring(7)
+    return crypto.getRandomValues(new Uint32Array(2)).join('-')
   }
 
   function resolveIntensityPct(target: any, metric: 'power' | 'hr' | 'pace'): number {
