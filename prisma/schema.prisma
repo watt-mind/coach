@@ -175,6 +175,7 @@ model User {
   trainingPlanFolders                TrainingPlanFolder[]
   favoriteTrainingPlans              FavoriteTrainingPlan[]
   bodyMeasurementEntries             BodyMeasurementEntry[]
+  intervalsNutritionExports          IntervalsNutritionExport[]
   personalBests                      PersonalBest[]
   workoutTemplates                   WorkoutTemplate[]
   workoutTemplateFolders             WorkoutTemplateFolder[]
@@ -2485,6 +2486,22 @@ model MetricHistory {
   @@index([userId])
   @@index([type])
   @@index([date])
+}
+
+/// What Coach Watts last sent to the Intervals.icu wellness record of a day, so that
+/// changes are sent once and values from other sources are left alone.
+model IntervalsNutritionExport {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  /// The logged totals this row was last checked with.
+  logged    Json
+  /// The values in Intervals.icu that came from Coach Watts.
+  sent      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
 }
 
 model BodyMeasurementEntry {

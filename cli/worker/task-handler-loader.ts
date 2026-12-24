@@ -120,6 +120,7 @@ async function loadTriggerModules() {
     import('../../trigger/deduplicate-workouts'),
     import('../../trigger/delete-user-account'),
     import('../../trigger/execute-chat-turn'),
+    import('../../trigger/export-intervals-nutrition'),
     import('../../trigger/finalize-daily-nutrition'),
     import('../../trigger/garmin-backfill'),
     import('../../trigger/generate-ad-hoc-workout'),
