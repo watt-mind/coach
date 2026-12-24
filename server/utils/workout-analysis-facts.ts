@@ -369,7 +369,7 @@ export function toCanonicalCadence(
  */
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
 /** Smoothing window for finding intervals in a power stream. */
-const POWER_SMOOTHING_SAMPLES = 30
+export const POWER_SMOOTHING_SAMPLES = 30
 
 /** `spm` for running-family workouts, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
@@ -2196,9 +2196,9 @@ export type DetectedIntervalCandidate = {
  * and `Treadmill` are runs here exactly as they are everywhere else.
  *
  * Power is smoothed over 30 seconds, more than the engine's default, because it is
- * the noisiest metric. The window has to be centred: the rolling normalized power
- * used here before averages the PREVIOUS 30 seconds, so each rep was found 7-20
- * seconds late and its average included the recovery after it (CW-587).
+ * the noisiest metric. The window has to be centred: with an average of the PREVIOUS
+ * 30 seconds each rep was found 7-20 seconds late and its average included the
+ * recovery after it (CW-587).
  */
 export function buildDetectedIntervalCandidate(
   workout: any,

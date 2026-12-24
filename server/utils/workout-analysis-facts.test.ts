@@ -2012,6 +2012,18 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.applicability.executionStability.applicable).toBe(true)
   })
 
+  it('scores execution stability the same without laps and without a plan (CW-451)', () => {
+    const stability = (rawJson: unknown) =>
+      buildWorkoutAnalysisFactsV2({
+        workout: { ...buildThresholdWorkout(), rawJson },
+        sportSettings: { ftp: THRESHOLD_FIXTURE_FTP }
+      }).performanceSignals.durability.executionStabilityScore
+
+    // 22.8 while the edges of detected reps were 11-17 s late
+    expect(stability({})).toBeGreaterThan(95)
+    expect(stability({})).toBeCloseTo(stability((buildThresholdWorkout() as any).rawJson)!, 0)
+  })
+
   it('does not manufacture a cadence-drift claim out of the cooldown', () => {
     const facts = buildWorkoutAnalysisFactsV2({
       workout: buildThresholdWorkout(),

@@ -3,7 +3,6 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { calculateRollingNormalizedPower } from '../../../utils/power-metrics'
 import {
   type Interval,
   findPeakEfforts,
@@ -13,6 +12,7 @@ import {
   detectSurgesAndFades,
   calculateRecoveryRateTrend,
   resolveProviderIntervalTypes,
+  smoothData,
   toInclusiveProviderEndIndex
 } from '../../../utils/interval-detection'
 import {
@@ -23,6 +23,7 @@ import {
   calculateStabilityMetrics
 } from '../../../utils/performance-metrics'
 import {
+  POWER_SMOOTHING_SAMPLES,
   buildDetectedIntervalCandidate,
   getActualIntervalsSourceForAnalysis
 } from '../../../utils/workout-analysis-facts'
@@ -427,7 +428,8 @@ export default defineEventHandler(async (event) => {
   } = {
     time: sample(time),
     power: hasWatts ? sample(wattsStream!) : [],
-    smoothedPower: hasWatts ? sample(calculateRollingNormalizedPower(wattsStream!)) : [],
+    // The same line the interval detection works on
+    smoothedPower: hasWatts ? sample(smoothData(wattsStream!, POWER_SMOOTHING_SAMPLES)) : [],
     heartrate: hasHr ? sample(hrStream!) : [],
     pace: velocityStream ? sample(velocityStream!) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],

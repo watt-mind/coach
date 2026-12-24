@@ -263,6 +263,19 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     })
   })
 
+  it('draws the smoothed power in step with the recorded power (CW-451)', async () => {
+    mockWorkout({ laps: trueProviderLaps() })
+
+    const { chartData, sampleRate } = await (await getHandler())(event() as any)
+
+    // First rep: 263 W from 600 to 780 s, between a 138 W warmup and a 125 W recovery
+    const above = chartData!.time.filter(
+      (time: number, index: number) => time < 960 && chartData!.smoothedPower[index]! > 200
+    )
+    expect(Math.abs(above[0]! - 600)).toBeLessThanOrEqual(sampleRate!)
+    expect(Math.abs(above.at(-1)! - 780)).toBeLessThanOrEqual(sampleRate!)
+  })
+
   it('never exposes the interval provenance outside the debug audit block', async () => {
     mockWorkout({ laps: autoLaps(totalPlannedSeconds) })
 
