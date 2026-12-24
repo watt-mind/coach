@@ -122,6 +122,15 @@ To maximize usable space and provide a premium "app-like" feel on mobile, follow
 
 ---
 
+## Icons
+
+- **One set:** Phosphor in its bold weight, `i-ph-<name>-bold`. The filled weight (`-fill`) means "active", as in the menu, or a rating star that is set. Don't add icons from Lucide, Tabler or Heroicons. Those packages stay installed only because stored notifications can still name them.
+- **Sports:** use `<UiSportIcon :type="workout.type" />`, sizes `xs` to `lg`. It draws the figure, the color and the indoor or trail badge. Where a component needs a plain icon name, call `getWorkoutIcon(type)` from `~/utils/activity-types`. Don't write another sport-to-icon function and don't put a colored stripe next to the tile.
+- **One meaning each:** `sparkle` only for AI, `lightning` only for power in watts, `circle-notch` (spinning) for loading, `arrows-clockwise` for reload and sync, `fork-knife` for meals.
+- **Leave it out** when the label already says it. An icon has to help somebody find or recognize something.
+
+---
+
 ## Forms & Inputs
 
 Follow these standards to create consistent, high-density, and user-friendly forms across the application.
@@ -135,7 +144,7 @@ Follow these standards to create consistent, high-density, and user-friendly for
     ```vue
     <section class="space-y-4">
       <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-        <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
+        <UIcon name="i-ph-sliders-horizontal-bold" class="w-4 h-4 text-primary" />
         <h4 class="text-sm font-semibold text-highlighted">
           Section Title
         </h4>
