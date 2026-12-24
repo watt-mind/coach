@@ -3,12 +3,12 @@
     <!-- Report Type Selection -->
     <div>
       <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-        What would you like to analyze?
+        {{ t('config_question') }}
       </label>
       <USelect
         v-model="config.dataType"
         :items="dataTypeOptions"
-        placeholder="Select data type"
+        :placeholder="t('config_select_data_type')"
         value-key="value"
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
@@ -21,7 +21,7 @@
     <!-- Timeframe Selection -->
     <div>
       <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-        Timeframe
+        {{ t('config_timeframe') }}
       </label>
       <URadioGroup v-model="config.timeframeType" :items="timeframeTypeOptions" class="mb-3" />
 
@@ -32,14 +32,14 @@
           type="number"
           min="1"
           max="90"
-          placeholder="Number of days"
+          :placeholder="t('config_number_of_days')"
         >
           <template #trailing>
-            <span class="text-gray-400 text-sm">days</span>
+            <span class="text-gray-400 text-sm">{{ t('config_unit_days') }}</span>
           </template>
         </UInput>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Analyze the last {{ config.days || 0 }} days of data
+          {{ t('config_analyze_days', { count: config.days || 0 }) }}
         </p>
       </div>
 
@@ -50,17 +50,26 @@
           type="number"
           min="1"
           max="50"
-          :placeholder="`Number of ${config.dataType === 'workouts' ? 'workouts' : 'nutrition days'}`"
+          :placeholder="
+            config.dataType === 'workouts'
+              ? t('config_number_of_workouts')
+              : t('config_number_of_nutrition_days')
+          "
         >
           <template #trailing>
             <span class="text-gray-400 text-sm">
-              {{ config.dataType === 'workouts' ? 'workouts' : 'days' }}
+              {{
+                config.dataType === 'workouts' ? t('config_unit_workouts') : t('config_unit_days')
+              }}
             </span>
           </template>
         </UInput>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Analyze the last {{ config.count || 0 }}
-          {{ config.dataType === 'workouts' ? 'workouts' : 'nutrition days' }}
+          {{
+            config.dataType === 'workouts'
+              ? t('config_analyze_workouts', { count: config.count || 0 })
+              : t('config_analyze_nutrition_days', { count: config.count || 0 })
+          }}
         </p>
       </div>
 
@@ -68,11 +77,15 @@
       <div v-else-if="config.timeframeType === 'range'">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">From</label>
+            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">{{
+              t('config_from')
+            }}</label>
             <UInput v-model="config.startDate" type="date" :max="config.endDate || todayDate" />
           </div>
           <div>
-            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">To</label>
+            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">{{
+              t('config_to')
+            }}</label>
             <UInput v-model="config.endDate" type="date" :min="config.startDate" :max="todayDate" />
           </div>
         </div>
@@ -82,31 +95,31 @@
     <!-- Workout Type Filter (only for workouts) -->
     <div v-if="config.dataType === 'workouts' || config.dataType === 'both'">
       <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-        Workout Types (Optional)
+        {{ t('config_workout_types') }}
       </label>
       <USelect
         v-model="config.workoutTypes"
         :items="workoutTypeOptions"
         multiple
-        placeholder="All workout types"
+        :placeholder="t('config_all_workout_types')"
         value-key="value"
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
       />
       <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-        Leave empty to include all workout types
+        {{ t('config_workout_types_help') }}
       </p>
     </div>
 
     <!-- Report Focus -->
     <div>
       <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-        Report Focus
+        {{ t('config_focus') }}
       </label>
       <USelect
         v-model="config.focusArea"
         :items="focusAreaOptions"
-        placeholder="General Analysis"
+        :placeholder="t('config_focus_general')"
         value-key="value"
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
@@ -136,7 +149,7 @@
           }
         "
       >
-        Cancel
+        {{ t('select_cancel') }}
       </UButton>
       <UButton
         color="primary"
@@ -148,13 +161,16 @@
         "
       >
         <UIcon name="i-heroicons-sparkles" class="w-4 h-4 mr-2" />
-        Generate Report
+        {{ t('config_generate') }}
       </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('report')
   const { formatDate, getUserLocalDate } = useFormat()
 
   interface ReportConfig {
@@ -189,119 +205,123 @@
     focusArea: 'general'
   })
 
-  const dataTypeOptions = [
+  const dataTypeOptions = computed(() => [
     {
       value: 'workouts',
-      label: 'Workouts Only',
+      label: t.value('config_data_workouts'),
       icon: 'i-heroicons-chart-bar',
-      description: 'Analyze training sessions and performance'
+      description: t.value('config_data_workouts_desc')
     },
     {
       value: 'nutrition',
-      label: 'Nutrition Only',
+      label: t.value('config_data_nutrition'),
       icon: 'i-heroicons-cake',
-      description: 'Analyze dietary intake and nutrition patterns'
+      description: t.value('config_data_nutrition_desc')
     },
     {
       value: 'both',
-      label: 'Workouts & Nutrition',
+      label: t.value('config_data_both'),
       icon: 'i-heroicons-squares-2x2',
-      description: 'Comprehensive analysis of training and nutrition'
+      description: t.value('config_data_both_desc')
     }
-  ]
+  ])
 
-  const timeframeTypeOptions = [
-    { value: 'days', label: 'Last N Days' },
-    { value: 'count', label: 'Last N Items' },
-    { value: 'range', label: 'Date Range' },
-    { value: 'ytd', label: 'Year to Date' }
-  ]
+  const timeframeTypeOptions = computed(() => [
+    { value: 'days', label: t.value('config_timeframe_days') },
+    { value: 'count', label: t.value('config_timeframe_count') },
+    { value: 'range', label: t.value('config_timeframe_range') },
+    { value: 'ytd', label: t.value('config_timeframe_ytd') }
+  ])
 
-  const workoutTypeOptions = [
-    { value: 'Ride', label: 'Ride (Cycling)' },
-    { value: 'Run', label: 'Run' },
-    { value: 'Swim', label: 'Swim' },
-    { value: 'WeightTraining', label: 'Weight Training' },
-    { value: 'Walk', label: 'Walk' },
-    { value: 'VirtualRide', label: 'Virtual Ride' },
-    { value: 'Hike', label: 'Hike' },
-    { value: 'Yoga', label: 'Yoga' },
-    { value: 'Other', label: 'Other' }
-  ]
+  const workoutTypeOptions = computed(() => [
+    { value: 'Ride', label: t.value('config_sport_ride') },
+    { value: 'Run', label: t.value('config_sport_run') },
+    { value: 'Swim', label: t.value('config_sport_swim') },
+    { value: 'WeightTraining', label: t.value('config_sport_weights') },
+    { value: 'Walk', label: t.value('config_sport_walk') },
+    { value: 'VirtualRide', label: t.value('config_sport_virtual_ride') },
+    { value: 'Hike', label: t.value('config_sport_hike') },
+    { value: 'Yoga', label: t.value('config_sport_yoga') },
+    { value: 'Other', label: t.value('config_sport_other') }
+  ])
 
-  const focusAreaOptions = [
+  // English uses the stored sport value in the summary; other languages use the option label.
+  const workoutTypeNames = computed<Record<string, string>>(() => ({
+    Ride: t.value('config_summary_sport_ride'),
+    Run: t.value('config_sport_run'),
+    Swim: t.value('config_sport_swim'),
+    WeightTraining: t.value('config_summary_sport_weights'),
+    Walk: t.value('config_sport_walk'),
+    VirtualRide: t.value('config_summary_sport_virtual_ride'),
+    Hike: t.value('config_sport_hike'),
+    Yoga: t.value('config_sport_yoga'),
+    Other: t.value('config_sport_other')
+  }))
+
+  const focusAreaOptions = computed(() => [
     {
       value: 'general',
-      label: 'General Analysis',
+      label: t.value('config_focus_general'),
       icon: 'i-heroicons-document-text',
-      description: 'Comprehensive overview and insights'
+      description: t.value('config_focus_general_desc')
     },
     {
       value: 'performance',
-      label: 'Performance Trends',
+      label: t.value('config_focus_performance'),
       icon: 'i-heroicons-arrow-trending-up',
-      description: 'Focus on progress and performance metrics'
+      description: t.value('config_focus_performance_desc')
     },
     {
       value: 'recovery',
-      label: 'Recovery & Fatigue',
+      label: t.value('config_focus_recovery'),
       icon: 'i-heroicons-heart',
-      description: 'Analyze recovery patterns and training load'
+      description: t.value('config_focus_recovery_desc')
     },
     {
       value: 'consistency',
-      label: 'Training Consistency',
+      label: t.value('config_focus_consistency'),
       icon: 'i-heroicons-calendar',
-      description: 'Evaluate adherence and consistency'
+      description: t.value('config_focus_consistency_desc')
     },
     {
       value: 'nutrition',
-      label: 'Nutrition Quality',
+      label: t.value('config_focus_nutrition'),
       icon: 'i-heroicons-beaker',
-      description: 'Deep dive into dietary patterns'
+      description: t.value('config_focus_nutrition_desc')
     }
-  ]
+  ])
 
   const selectedDataTypeDescription = computed(() => {
-    const option = dataTypeOptions.find((opt) => opt.value === config.value.dataType)
+    const option = dataTypeOptions.value.find((opt) => opt.value === config.value.dataType)
     return option?.description || ''
   })
 
   const selectedFocusDescription = computed(() => {
-    const option = focusAreaOptions.find((opt) => opt.value === config.value.focusArea)
+    const option = focusAreaOptions.value.find((opt) => opt.value === config.value.focusArea)
     return option?.description || ''
   })
 
   const configSummary = computed(() => {
-    let summary = 'Report will analyze '
+    const { dataType, timeframeType, days, count, startDate, endDate, workoutTypes } = config.value
+    const prefix = `config_summary_${dataType}`
+    let summary = t.value(prefix)
 
-    // Data type
-    if (config.value.dataType === 'workouts') {
-      summary += 'workouts '
-    } else if (config.value.dataType === 'nutrition') {
-      summary += 'nutrition '
-    } else {
-      summary += 'workouts & nutrition '
+    if (timeframeType === 'days' && days) {
+      summary = t.value(`${prefix}_days`, { count: days })
+    } else if (timeframeType === 'ytd') {
+      summary = t.value(`${prefix}_ytd`)
+    } else if (timeframeType === 'count' && count) {
+      summary = t.value(`${prefix}_count`, { count })
+    } else if (timeframeType === 'range' && startDate && endDate) {
+      summary = t.value(`${prefix}_range`, {
+        from: formatDate(startDate),
+        to: formatDate(endDate)
+      })
     }
 
-    // Timeframe
-    if (config.value.timeframeType === 'days' && config.value.days) {
-      summary += `from the last ${config.value.days} days`
-    } else if (config.value.timeframeType === 'ytd') {
-      summary += `from the beginning of the year`
-    } else if (config.value.timeframeType === 'count' && config.value.count) {
-      summary += `for the last ${config.value.count} ${config.value.dataType === 'workouts' ? 'workouts' : 'nutrition days'}`
-    } else if (
-      config.value.timeframeType === 'range' &&
-      config.value.startDate &&
-      config.value.endDate
-    ) {
-      summary += `from ${formatDate(config.value.startDate)} to ${formatDate(config.value.endDate)}`
-    }
-
-    // Workout types
-    if (config.value.workoutTypes.length > 0) {
-      summary += `, filtered to: ${config.value.workoutTypes.join(', ')}`
+    if (workoutTypes.length > 0) {
+      const types = workoutTypes.map((type) => workoutTypeNames.value[type] || type).join(', ')
+      summary = t.value('config_summary_filtered', { summary: summary.trimEnd(), types })
     }
 
     return summary
