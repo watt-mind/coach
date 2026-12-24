@@ -9,12 +9,7 @@ export type StrengthPrescriptionMode =
   | 'distance_miles'
 
 export type StrengthLoadMode =
-  | 'none'
-  | 'generic'
-  | 'weight_lb'
-  | 'weight_kg'
-  | 'weight_per_side_lb'
-  | 'weight_per_side_kg'
+  'none' | 'generic' | 'weight_lb' | 'weight_kg' | 'weight_per_side_lb' | 'weight_per_side_kg'
 
 export type StrengthSetRow = {
   id: string

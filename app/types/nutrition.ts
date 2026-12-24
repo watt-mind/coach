@@ -40,14 +40,7 @@ export interface EnergyPoint {
 
 export type JourneyEventType = 'SYMPTOM' | 'WELLNESS_CHECK' | 'RECOVERY_NOTE'
 export type JourneyEventCategory =
-  | 'GI_DISTRESS'
-  | 'MUSCLE_PAIN'
-  | 'FATIGUE'
-  | 'SLEEP'
-  | 'MOOD'
-  | 'CRAMPING'
-  | 'DIZZINESS'
-  | 'HUNGER'
+  'GI_DISTRESS' | 'MUSCLE_PAIN' | 'FATIGUE' | 'SLEEP' | 'MOOD' | 'CRAMPING' | 'DIZZINESS' | 'HUNGER'
 
 export interface AthleteJourneyEvent {
   id: string

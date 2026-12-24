@@ -78,7 +78,11 @@ whoopStatsCommand
             Event: log.eventType || 'UNKNOWN',
             Status: log.status,
             User: payload.user_id || 'N/A',
-            Error: log.error ? (log.error.length > 30 ? log.error.substring(0, 27) + '...' : log.error) : ''
+            Error: log.error
+              ? log.error.length > 30
+                ? log.error.substring(0, 27) + '...'
+                : log.error
+              : ''
           }
         })
         console.table(tableData)

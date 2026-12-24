@@ -1388,8 +1388,7 @@
         <template #body>
           <div class="space-y-3">
             <p class="text-sm text-gray-600 dark:text-gray-300">
-              Are you sure you want to delete <strong>{{ report?.title }}</strong
-              >?
+              Are you sure you want to delete <strong>{{ report?.title }}</strong>?
             </p>
             <div class="flex justify-end gap-2">
               <UButton
