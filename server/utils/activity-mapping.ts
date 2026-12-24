@@ -205,6 +205,9 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
 
   if (exactMap[type]) return exactMap[type]
 
+  // The change between two sports of a triathlon, such as SWIM_TO_BIKE_TRANSITION.
+  if (type.includes('TRANSITION')) return 'Other'
+
   if (type.includes('BIK') || type.includes('CYCL')) {
     if (type.includes('MOUNTAIN')) return 'MountainBikeRide'
     if (type.includes('INDOOR') || type.includes('VIRTUAL')) return 'VirtualRide'

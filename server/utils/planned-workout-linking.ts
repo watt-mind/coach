@@ -59,6 +59,7 @@ async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, wor
       id: true,
       source: true,
       externalId: true,
+      rawJson: true,
       title: true,
       type: true,
       date: true,

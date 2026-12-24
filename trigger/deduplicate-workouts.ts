@@ -6,6 +6,7 @@ import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStr
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
 import { userBackgroundQueue } from './queues'
 import { deduplicationService } from '../server/utils/services/deduplicationService'
+import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
 
 export const deduplicateWorkoutsTask = task({
@@ -42,6 +43,11 @@ export const deduplicateWorkoutsTask = task({
 
         actualUserId = user.id
         logger.log('Resolved user ID', { email: userId, actualUserId })
+      }
+
+      // Before the whole of a triathlon can get hidden, its parts need their share of its file.
+      if (!dryRun) {
+        await GarminService.splitWholeFiles(actualUserId)
       }
 
       // Here we explicitly want ALL workouts, including potential duplicates, to analyze them.

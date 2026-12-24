@@ -76,10 +76,45 @@ function fitFileId(workout: any): string {
   return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
 }
 
-/** Sessions of one multisession FIT file (swim, bike, run) are separate workouts, however close. */
+/**
+ * What the parts of one multisport activity have in common: the FIT file they were split from, or
+ * the Garmin activity that Garmin sends next to its parts.
+ */
+function splitActivityId(workout: any): string {
+  if (workout.source === 'fit_file') return fitFileId(workout)
+  const parentId = workout.source === 'garmin' && workout.rawJson?.parentSummaryId
+  return parentId ? `garmin:${parentId}` : ''
+}
+
+/** Whether Garmin names the workout as the whole of this multisport activity. */
+function isGarminParent(workout: any, activityId: string): boolean {
+  return workout.source === 'garmin' && activityId === `garmin:${workout.externalId}`
+}
+
+/** Parts of one multisport activity (swim, bike, run) are separate workouts, however close. */
+function areSameActivityParts(w1: any, w2: any): boolean {
+  const activityId = splitActivityId(w1)
+  return activityId !== '' && activityId === splitActivityId(w2) && w1.externalId !== w2.externalId
+}
+
+/** Whether two workouts are the whole of a multisport activity and one of its parts, as Garmin says. */
+function areGarminWholeAndPart(w1: any, w2: any): boolean {
+  return isGarminParent(w1, splitActivityId(w2)) || isGarminParent(w2, splitActivityId(w1))
+}
+
+/** Sessions of one FIT file, which no version merged with each other. */
 function isSameFitFile(w1: any, w2: any): boolean {
-  if (w1.source !== 'fit_file' || w2.source !== 'fit_file') return false
-  return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
+  return w1.source === 'fit_file' && areSameActivityParts(w1, w2)
+}
+
+/** The multisport activities that at least one of the workouts is a part of. */
+function findSplitActivities(workouts: any[]): Set<string> {
+  return new Set(
+    workouts
+      .filter((w) => w.source === 'garmin' || FIT_SESSION_SUFFIX.test(w.externalId || ''))
+      .map(splitActivityId)
+      .filter(Boolean)
+  )
 }
 
 /**
@@ -180,7 +215,7 @@ export const deduplicationService = {
         const otherLeg = legs.get(other.id)
         const isOtherLeg = duplicates.some((member) => {
           const memberLeg = legs.get(member.id)
-          return otherLeg && memberLeg && isSameFitFile(otherLeg, memberLeg)
+          return otherLeg && memberLeg && areSameActivityParts(otherLeg, memberLeg)
         })
         if (isOtherLeg) continue
         if (duplicates.some((member) => areSeparated(member, other))) continue
@@ -364,14 +399,12 @@ export const deduplicationService = {
   },
 
   /**
-   * Maps each session of a multisession FIT file to itself, and each workout that resembles some
-   * of those sessions to the best match: the same sport first, then the closest start.
+   * Maps each part of a multisport activity to itself, and each workout that resembles some
+   * of those parts to the best match: the same sport first, then the closest start.
    */
   assignFitLegs(workouts: any[]): Map<string, any> {
-    const splitFiles = new Set(
-      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
-    )
-    const legs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const splitActivities = findSplitActivities(workouts)
+    const legs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
     const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
     if (legs.length === 0) return assigned
 
@@ -441,7 +474,7 @@ export const deduplicationService = {
   },
 
   /**
-   * Finds workouts that cover all legs of a split FIT file at once. `copiesByLeg` attaches them to
+   * Finds workouts that cover all legs of a multisport activity at once. `copiesByLeg` attaches them to
    * the first leg, so that they get hidden while the legs stay. `legsToShow` lists, under the same
    * leg, the legs that are hidden behind one of those copies. It has no entry for a file whose legs
    * were all merged into one visible workout, because each part then counts once already.
@@ -455,20 +488,22 @@ export const deduplicationService = {
     const copiesByLeg = new Map<string, any[]>()
     const legsToShow = new Map<string, string[]>()
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const splitFiles = new Set(
-      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
-    )
-    const allLegs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const splitActivities = findSplitActivities(workouts)
+    const allLegs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
     const allLegIds = new Set(allLegs.map((leg) => leg.id))
 
-    for (const fileId of splitFiles) {
+    for (const activityId of splitActivities) {
       const legs = allLegs
-        .filter((leg) => fitFileId(leg) === fileId)
+        .filter((leg) => splitActivityId(leg) === activityId)
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       if (legs.length < 2) continue
 
+      const parent = workouts.find((w) => isGarminParent(w, activityId))
       const wholeCopies = workouts.filter(
-        (w) => !allLegIds.has(w.id) && !wholeCopyIds.has(w.id) && this.coversAllLegs(w, legs)
+        (w) =>
+          !allLegIds.has(w.id) &&
+          !wholeCopyIds.has(w.id) &&
+          (w === parent || this.isCopyOfWhole(w, parent, legs) || this.coversAllLegs(w, legs))
       )
       for (const copy of wholeCopies) wholeCopyIds.add(copy.id)
       const copies = wholeCopies.filter((copy) => !legs.some((leg) => areSeparated(copy, leg)))
@@ -498,6 +533,17 @@ export const deduplicationService = {
     }
 
     return { wholeCopyIds, copiesByLeg, legsToShow }
+  },
+
+  /** Whether a workout is another provider's copy of the activity that Garmin sent as the whole. */
+  isCopyOfWhole(workout: any, parent: any, legs: any[]): boolean {
+    if (!parent || workout.source === 'garmin') return false
+    const durationGap = Math.abs(workout.durationSec - parent.durationSec)
+    return (
+      durationGap <= Math.max(3 * 60, parent.durationSec * 0.05) &&
+      legs.every((leg) => durationGap < Math.abs(workout.durationSec - leg.durationSec)) &&
+      this.areDuplicates(parent, workout)
+    )
   },
 
   /** Whether a workout matches the whole of a split file, and not just one of its legs. */
@@ -585,6 +631,7 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
+    if (areSameActivityParts(w1, w2) || areGarminWholeAndPart(w1, w2)) return false
     return !areSeparateRecordings(w1, w2) && this.lookAlike(w1, w2)
   },
 
