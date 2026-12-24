@@ -414,7 +414,7 @@
   "detail_fact_tip_ergDetected": "Észleltünk-e ERG módot a metaadatokból vagy egyértelmű görgővezérlési mintából.",
   "detail_fact_tip_executionEnvironment": "A környezet határozza meg, hogy a tempót a sportoló, a görgő vagy a futópad diktálja.",
   "detail_fact_tip_executionClassification": "Átfogó besorolás arról, hogyan valósult meg az edzés a tervhez képest.",
-  "detail_fact_tip_executionStabilityScore": "Normalizált pontszám arról, mennyire egyenletesen teljesült az edzés.",
+  "detail_fact_tip_executionStabilityScore": "Normalizált pontszám arról, mennyire egyenletesen teljesült az edzés. A futások csak akkor kapnak pontszámot, ha ismételt intervallumok vannak bennük. A tempóingadozás minden futásnál megmutatja, mennyit változott a tempó.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Az első és utolsó kemény intervallum közti változás, az ismételhetőség jele.",
   "detail_fact_tip_gpsConfidence": "A tempó- és GPS-adatok értelmezésének megbízhatósága, főleg futásnál.",
   "detail_fact_tip_hrUsable": "Elég megbízható-e a pulzusadat élettani következtetésekhez.",

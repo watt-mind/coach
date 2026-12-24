@@ -414,7 +414,7 @@
   "detail_fact_tip_ergDetected": "Si se detectó el modo ERG por metadatos o por un patrón claro de control del rodillo.",
   "detail_fact_tip_executionEnvironment": "El entorno determina si el ritmo lo marca el atleta, el rodillo o la cinta.",
   "detail_fact_tip_executionClassification": "Clasificación general de cómo se ejecutó la sesión frente al plan.",
-  "detail_fact_tip_executionStabilityScore": "Puntuación normalizada de la constancia al ejecutar la sesión.",
+  "detail_fact_tip_executionStabilityScore": "Puntuación normalizada de la constancia al ejecutar la sesión. Las carreras solo reciben puntuación si tienen intervalos repetidos. La variación de ritmo muestra cuánto cambió el ritmo en cualquier carrera.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Cambio entre el primer y el último intervalo duro, como señal de repetibilidad.",
   "detail_fact_tip_gpsConfidence": "Fiabilidad del ritmo/GPS, sobre todo en sesiones de carrera.",
   "detail_fact_tip_hrUsable": "Si los datos de FC son lo bastante fiables para sacar conclusiones fisiológicas.",

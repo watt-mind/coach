@@ -3759,6 +3759,16 @@ type SignalGate = { applicable: boolean; reason: string | null }
 
 const OPEN_GATE: SignalGate = { applicable: true, reason: null }
 
+/**
+ * An evenly paced run varies by about 5% from GPS noise alone, and by more on hills, with
+ * strides or with a tempo block. A score from that would call good runs unstable.
+ */
+const CONTINUOUS_RUN_STABILITY_GATE: SignalGate = {
+  applicable: false,
+  reason:
+    'Execution stability is measured within work reps for runs, and this run has no set of repeated intervals. Pace changes over a whole run mostly come from GPS noise, hills and planned changes of pace, not from poor execution.'
+}
+
 type DurabilityGates = {
   lateSessionFade: SignalGate
   executionStability: SignalGate
@@ -3882,10 +3892,8 @@ function deriveDurabilitySignals(params: {
     const stability = calculateStabilityMetrics(power, [])
     executionStabilityScore =
       stability !== null ? round(clamp(100 - stability.overallCoV * 6, 0, 100), 1) : null
-  } else if (family === 'run' && speed.length >= 120) {
-    const stability = calculateStabilityMetrics(speed, [], { activeAbove: MOVING_SPEED })
-    executionStabilityScore =
-      stability !== null ? round(clamp(100 - stability.overallCoV * 8, 0, 100), 1) : null
+  } else if (family === 'run' && hasStabilitySignal) {
+    gates.executionStability = CONTINUOUS_RUN_STABILITY_GATE
   }
 
   let repeatabilityScore: number | null = null
@@ -4708,7 +4716,8 @@ function buildPromptDecisionsV2(facts: WorkoutAnalysisFactsV2): Record<string, P
   set(
     'performanceSignals.durability.executionStabilityScore',
     facts.performanceSignals.durability.executionStabilityScore !== null,
-    'Execution stability adds high-signal pacing consistency context.'
+    facts.performanceSignals.applicability.executionStability.reason ??
+      'Execution stability adds high-signal pacing consistency context.'
   )
   set(
     'performanceSignals.durability.repeatabilityScore',
@@ -5015,7 +5024,9 @@ export function buildWorkoutAnalysisFactsV2({
     [
       performanceSignals.decoupling.interpretable,
       performanceSignals.durability.lateSessionFadePct !== null,
-      performanceSignals.durability.executionStabilityScore !== null,
+      // Not scoring a continuous run is a choice, not missing data
+      performanceSignals.durability.executionStabilityScore !== null ||
+        durabilityGates.executionStability === CONTINUOUS_RUN_STABILITY_GATE,
       performanceSignals.durability.repeatabilityScore !== null
     ].filter(Boolean).length / 4
   )

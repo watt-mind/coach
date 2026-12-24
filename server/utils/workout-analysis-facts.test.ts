@@ -15,6 +15,7 @@ import {
   toCanonicalCadence,
   toIntervalIntensityFactor
 } from './workout-analysis-facts'
+import { buildAnalysisFactsPromptBlock } from './services/workout-analysis-prompt'
 import type { ActualIntervalForAnalysis } from './workout-analysis-facts'
 
 function makeWorkout(overrides: Record<string, unknown> = {}) {
@@ -2371,26 +2372,99 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.sportSpecific.cadenceDriftPct).toBeNull()
   })
 
-  it.each([
-    ['even', 0.01, 94.3],
-    ['uneven', 0.06, 66]
-  ])('scores the pace of an %s steady run (CW-535)', (_name, swing, expected) => {
-    const velocity = Array.from({ length: 3600 }, (_, index) =>
-      // One stop at a traffic light
-      index >= 1500 && index < 1540 ? 0 : 3.2 * (1 + swing * Math.sin(index / 40))
-    )
-    const facts = buildWorkoutAnalysisFactsV2({
-      workout: makeWorkout({
+  describe('pace of runs with GPS noise (CW-535)', () => {
+    /** Speeds with noise of 5% that carries over between samples, like a watch records them. */
+    const recordRun = (blocks: Array<[seconds: number, speed: number]>, hills = 0) => {
+      let seed = 7
+      const random = () => (seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32
+      let noise = 0
+      const velocity = blocks
+        .flatMap(([seconds, speed]) => Array<number>(seconds).fill(speed))
+        .map((speed, index) => {
+          const gaussian = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
+          noise = 0.7 * noise + 0.05 * Math.sqrt(1 - 0.7 ** 2) * gaussian
+          return speed * (1 + noise + hills * Math.sin(index / 60))
+        })
+      return makeWorkout({
         type: 'Run',
-        durationSec: 3600,
-        averageSpeed: 3.2,
-        streams: { time: velocity.map((_, index) => index), velocity }
+        durationSec: velocity.length,
+        averageSpeed: 3,
+        streams: {
+          time: velocity.map((_, index) => index),
+          velocity,
+          heartrate: velocity.map(() => 145)
+        }
       })
+    }
+
+    it.each([
+      ['an even run', recordRun([[3600, 3]])],
+      ['rolling hills', recordRun([[3600, 3]], 0.1)],
+      [
+        'a tempo block',
+        recordRun([
+          [1200, 2.8],
+          [1200, 3.8],
+          [1200, 2.8]
+        ])
+      ],
+      [
+        'a stop at a traffic light',
+        recordRun([
+          [1500, 3],
+          [40, 0],
+          [2000, 3]
+        ])
+      ]
+    ])('withholds the score for %s', (_name, workout) => {
+      const facts = buildWorkoutAnalysisFactsV2({ workout })
+      const { applicability, durability } = facts.performanceSignals
+
+      expect(facts.guardrails.archetype.sessionSteadiness).toBe('steady')
+      expect(durability.executionStabilityScore).toBeNull()
+      expect(applicability.executionStability).toEqual({
+        applicable: false,
+        reason: expect.stringContaining('measured within work reps for runs')
+      })
+      // The pace was measured, so the analysis is not less certain
+      expect(facts.confidence.performanceSignals).toBe('high')
+
+      const prompt = buildAnalysisFactsPromptBlock(facts)
+      expect(prompt).toContain('Execution Stability Applicable: No')
+      expect(prompt).not.toContain('Execution Stability Score')
     })
 
-    expect(facts.guardrails.archetype.sessionSteadiness).toBe('steady')
-    // Every steady run used to score 100: only speeds above 10 m/s were counted
-    expect(facts.performanceSignals.durability.executionStabilityScore).toBeCloseTo(expected, 0)
+    it('scores the pace within the reps of an interval run', () => {
+      const workout = recordRun([
+        [900, 2.7],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [120, 2.4],
+        [240, 4.1],
+        [600, 2.6]
+      ])
+      const facts = buildWorkoutAnalysisFactsV2({
+        workout,
+        sportSettings: { thresholdPace: 4 }
+      })
+
+      expect(facts.guardrails.archetype.sessionSteadiness).toBe('intervalled')
+      expect(facts.performanceSignals.applicability.executionStability.applicable).toBe(true)
+      // Only the noise, not the jogs between the reps
+      expect(facts.performanceSignals.durability.executionStabilityScore).toBeGreaterThan(50)
+    })
+
+    it('says that the pace is missing when a run has no speeds', () => {
+      const facts = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({ type: 'Run', durationSec: 3600, streams: {} })
+      })
+      expect(facts.performanceSignals.applicability.executionStability.reason).toContain(
+        'missing or too sparse'
+      )
+    })
   })
 
   it('leaves a steady endurance ride on its session-wide values and applicability', () => {

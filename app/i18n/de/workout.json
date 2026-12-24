@@ -414,7 +414,7 @@
   "detail_fact_tip_ergDetected": "Ob der ERG-Modus aus Metadaten oder einem klaren Trainer-Steuermuster erkannt wurde.",
   "detail_fact_tip_executionEnvironment": "Die Umgebung bestimmt, ob der Athlet, der Rollentrainer oder das Laufband das Tempo vorgibt.",
   "detail_fact_tip_executionClassification": "Grobe Einordnung, wie die Einheit im Vergleich zum Plan ausgeführt wurde.",
-  "detail_fact_tip_executionStabilityScore": "Normalisierter Wert dafür, wie konstant die Einheit ausgeführt wurde.",
+  "detail_fact_tip_executionStabilityScore": "Normalisierter Wert dafür, wie konstant die Einheit ausgeführt wurde. Läufe erhalten nur dann einen Wert, wenn sie wiederholte Intervalle enthalten. Die Pace-Schwankung zeigt für jeden Lauf, wie stark sich die Pace verändert hat.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Änderung zwischen erstem und letztem harten Intervall; Maß für Wiederholbarkeit.",
   "detail_fact_tip_gpsConfidence": "Verlässlichkeit von Pace/GPS, vor allem bei Laufeinheiten.",
   "detail_fact_tip_hrUsable": "Ob die Herzfrequenzdaten verlässlich genug für physiologische Schlüsse sind.",

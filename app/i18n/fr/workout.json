@@ -414,7 +414,7 @@
   "detail_fact_tip_ergDetected": "Si le mode ERG a été détecté via les métadonnées ou une signature nette de pilotage du home trainer.",
   "detail_fact_tip_executionEnvironment": "L'environnement détermine si l'allure est pilotée par l'athlète, le home trainer ou le tapis.",
   "detail_fact_tip_executionClassification": "Classification générale de l'exécution par rapport au plan.",
-  "detail_fact_tip_executionStabilityScore": "Score normalisé de la régularité d'exécution de la séance.",
+  "detail_fact_tip_executionStabilityScore": "Score normalisé de la régularité d'exécution de la séance. Les courses à pied ne sont notées que si elles comportent des intervalles répétés. La variation d’allure indique pour chaque course à quel point l’allure a changé.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Écart entre le premier et le dernier intervalle intense, signe de répétabilité.",
   "detail_fact_tip_gpsConfidence": "Fiabilité de l'allure/GPS, surtout pour la course.",
   "detail_fact_tip_hrUsable": "Si les données FC sont assez fiables pour des conclusions physiologiques.",

@@ -414,7 +414,7 @@
   "detail_fact_tip_ergDetected": "Se la modalità ERG è stata rilevata da metadati o da un chiaro schema di controllo del rullo.",
   "detail_fact_tip_executionEnvironment": "L'ambiente stabilisce se il ritmo è dettato dall'atleta, dal rullo o dal tapis roulant.",
   "detail_fact_tip_executionClassification": "Classificazione generale dell'esecuzione rispetto al piano.",
-  "detail_fact_tip_executionStabilityScore": "Punteggio normalizzato della costanza di esecuzione.",
+  "detail_fact_tip_executionStabilityScore": "Punteggio normalizzato della costanza di esecuzione. Le corse ricevono un punteggio solo se contengono intervalli ripetuti. La variazione di passo mostra quanto è cambiato il passo in qualsiasi corsa.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Variazione tra primo e ultimo intervallo intenso, indice di ripetibilità.",
   "detail_fact_tip_gpsConfidence": "Affidabilità di passo/GPS, soprattutto nella corsa.",
   "detail_fact_tip_hrUsable": "Se i dati FC sono abbastanza affidabili per conclusioni fisiologiche.",
