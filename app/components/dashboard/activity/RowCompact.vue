@@ -25,14 +25,13 @@
           <span class="block text-xs font-medium text-muted">
             {{ dateLabel }}
           </span>
-          <span v-if="sourceLabel" class="mt-0.5 block text-2xs font-medium text-muted">
-            {{ sourceLabel }}
-          </span>
         </div>
       </div>
 
       <!-- Inline Metrics -->
-      <div class="flex items-center gap-2.5 text-xs text-muted truncate leading-none mt-1">
+      <div
+        class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs leading-none text-muted"
+      >
         <template v-for="(detail, i) in compactDetails" :key="i">
           <div class="flex items-center gap-1">
             <span v-if="detail.shortLabel" class="text-xs font-medium text-muted">{{
@@ -41,6 +40,7 @@
             <span class="text-xs text-muted">{{ detail.value }}</span>
           </div>
         </template>
+        <span v-if="sourceLabel" class="ms-auto text-2xs">{{ sourceLabel }}</span>
       </div>
     </div>
 

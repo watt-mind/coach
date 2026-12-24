@@ -37,7 +37,7 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
                 class="shrink-0 rounded-xl px-3"
                 @click="
                   () => {
@@ -94,7 +94,7 @@
               size="xs"
               :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedPattern === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
               @click="
                 () => {
@@ -110,7 +110,7 @@
               size="xs"
               :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
-              :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
+              :variant="selectedPattern === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedPattern = option.value
@@ -130,7 +130,7 @@
               size="xs"
               :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
-              :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
+              :variant="selectedIntent === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedIntent = option.value
@@ -297,12 +297,6 @@
             <div class="flex h-full flex-col space-y-3">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                 <span>{{ t('exercises_set_count', { count: getSetCount(exercise) }) }}</span>
-                <span class="text-dimmed" aria-hidden="true">•</span>
-                <span>{{ prescriptionColumnLabel(exercise.prescriptionMode) }}</span>
-                <template v-if="exercise.loadMode && exercise.loadMode !== 'none'">
-                  <span class="text-dimmed" aria-hidden="true">•</span>
-                  <span>{{ loadModeLabel(exercise.loadMode) }}</span>
-                </template>
                 <template v-if="exercise.defaultRest || exercise.rest">
                   <span class="text-dimmed" aria-hidden="true">•</span>
                   <span>{{
@@ -366,16 +360,16 @@
                     v-if="exercise.loadMode && exercise.loadMode !== 'none'"
                     class="border-b border-default px-3 py-3 text-highlighted"
                   >
-                    {{ row.loadValue || '--' }}
+                    {{ row.loadValue || '–' }}
                   </div>
                   <div class="border-b border-default px-3 py-3 text-highlighted">
-                    {{ row.value || '--' }}
+                    {{ row.value || '–' }}
                   </div>
                   <div
                     v-if="exercise.showRestColumn"
                     class="border-b border-default px-3 py-3 text-highlighted"
                   >
-                    {{ row.restOverride || exercise.defaultRest || '--' }}
+                    {{ row.restOverride || exercise.defaultRest || '–' }}
                   </div>
                 </div>
 
@@ -397,7 +391,12 @@
                     t('exercises_updated', {
                       date: formatLocalizedDate(
                         exercise.updatedAt || exercise.createdAt || new Date(),
-                        { month: 'short', day: 'numeric', year: 'numeric' }
+                        {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                          timeZone: timezone
+                        }
                       )
                     })
                   }}
@@ -437,7 +436,7 @@
               size="xs"
               :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedPattern === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
               @click="
                 () => {
@@ -453,7 +452,7 @@
               size="xs"
               :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
-              :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
+              :variant="selectedPattern === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedPattern = option.value
@@ -476,7 +475,7 @@
               size="xs"
               :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
-              :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
+              :variant="selectedIntent === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedIntent = option.value
@@ -554,14 +553,14 @@
             <UBadge v-if="previewItem?.movementPattern" color="neutral" variant="soft" size="xs">
               {{ formatTokenLabel(previewItem.movementPattern) }}
             </UBadge>
-            <UBadge v-if="previewItem?.intent" color="primary" variant="soft" size="xs">
+            <UBadge v-if="previewItem?.intent" color="neutral" variant="soft" size="xs">
               {{ formatTokenLabel(previewItem.intent) }}
             </UBadge>
             <UBadge
               v-for="muscle in previewItem?.targetMuscleGroups || []"
               :key="muscle"
-              color="warning"
-              variant="subtle"
+              color="neutral"
+              variant="soft"
               size="xs"
             >
               {{ formatTokenLabel(muscle) }}
@@ -574,7 +573,6 @@
               variant="ghost"
               size="sm"
               icon="i-ph-youtube-logo-bold"
-              class="text-error"
               @click.stop="openYouTubeSearch(previewItem?.title || '')"
             />
             <UButton
@@ -592,36 +590,13 @@
           </div>
         </div>
 
-        <div v-if="previewItem" class="grid gap-3 rounded-lg bg-muted p-4 sm:grid-cols-3">
-          <div>
-            <div class="text-xs font-medium text-muted">
-              {{ t('exercises_sets') }}
-            </div>
-            <div class="mt-1 text-lg font-semibold text-highlighted">
-              {{ getSetCount(previewItem) }}
-            </div>
-          </div>
-          <div>
-            <div class="text-xs font-medium text-muted">
-              {{ t('exercises_primary_metric') }}
-            </div>
-            <div class="mt-1 text-sm font-medium text-highlighted">
-              {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
-            </div>
-          </div>
-          <div>
-            <div class="text-xs font-medium text-muted">
-              {{ t('exercises_load') }}
-            </div>
-            <div class="mt-1 text-sm font-medium text-highlighted">
-              {{
-                previewItem.loadMode && previewItem.loadMode !== 'none'
-                  ? loadModeLabel(previewItem.loadMode)
-                  : t('exercises_none')
-              }}
-            </div>
-          </div>
-        </div>
+        <p v-if="previewItem" class="text-base text-highlighted">
+          {{ t('exercises_set_count', { count: getSetCount(previewItem) }) }}
+          <template v-if="previewItem.defaultRest || previewItem.rest">
+            •
+            {{ t('exercises_rest_value', { value: previewItem.defaultRest || previewItem.rest }) }}
+          </template>
+        </p>
 
         <div v-if="previewEmbedUrl" class="space-y-2">
           <div class="text-xs font-medium text-muted">
@@ -645,7 +620,7 @@
           </div>
         </div>
 
-        <div v-if="previewItem" class="overflow-hidden rounded-xl border border-default bg-default">
+        <div v-if="previewItem && hasPreviewValues(previewItem)" class="overflow-hidden">
           <div
             class="grid text-xs font-medium text-muted"
             :style="gridTemplateColumns(previewItem)"
@@ -678,16 +653,16 @@
               v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
               class="border-b border-default px-3 py-3 text-highlighted"
             >
-              {{ row.loadValue || '--' }}
+              {{ row.loadValue || '–' }}
             </div>
             <div class="border-b border-default px-3 py-3 text-highlighted">
-              {{ row.value || '--' }}
+              {{ row.value || '–' }}
             </div>
             <div
               v-if="previewItem.showRestColumn"
               class="border-b border-default px-3 py-3 text-highlighted"
             >
-              {{ row.restOverride || previewItem.defaultRest || '--' }}
+              {{ row.restOverride || previewItem.defaultRest || '–' }}
             </div>
           </div>
         </div>
@@ -696,7 +671,7 @@
           <div class="text-xs font-medium text-muted">
             {{ t('exercises_notes') }}
           </div>
-          <div class="rounded-lg bg-muted p-4 text-sm text-muted">
+          <div class="text-sm whitespace-pre-wrap">
             {{ previewItem.notes }}
           </div>
         </div>
@@ -1072,6 +1047,7 @@
 
   const { t } = useTranslate('library')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   useHead(computed(() => ({ title: t.value('exercises_title') })))
 

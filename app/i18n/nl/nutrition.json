@@ -558,7 +558,6 @@
   "tip_fat_high": "Je vetinname is vandaag al hoog. Houd volgende maaltijden vetarm voor betere vertering en ruimte voor koolhydraten.",
   "tip_fat_quality": "Kies goede vetten (olijfolie, noten, avocado) en vermijd zwaar vet rond de training.",
   "tip_default": "Deze doelen zijn dynamisch en passen zich aan als je plan of intensiteit verandert.",
-  "prep_title": "Voedingsvoorbereiding",
   "prep_default_note": "Voeding om je energie op peil te houden",
   "why_fuel_state": "Waarom brandstofstatus {state}?",
   "gut_session": "Darmtrainingssessie",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Wat extra voeding is nodig. Probeer 1 kom havermout met honing.",
   "fueling_suggestion_moderate_generic": "Wat extra voeding is nodig. Kies een koolhydraatrijke maaltijd.",
   "fueling_suggestion_light": "Een beetje is genoeg: een stuk fruit of 1 energiegel.",
-  "fueling_suggestion_light_generic": "Een beetje is genoeg: een kleine koolhydraatsnack."
+  "fueling_suggestion_light_generic": "Een beetje is genoeg: een kleine koolhydraatsnack.",
+  "prep_carbs": "{grams} g koolhydraten",
+  "prep_protein": "{grams} g eiwit"
 }
