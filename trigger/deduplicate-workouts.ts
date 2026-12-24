@@ -16,12 +16,11 @@ export const deduplicateWorkoutsTask = task({
   run: async (payload: { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] }) => {
     const { userId, dryRun = false, targetBestWorkoutIds } = payload
 
+    // The task can be started with an email in place of the id
     logger.log('Starting workout deduplication', {
-      userId,
+      userId: userId.includes('@') ? undefined : userId,
       dryRun,
-      targetBestWorkoutIdsCount: targetBestWorkoutIds?.length,
-      userIdType: typeof userId,
-      payloadReceived: payload
+      targetBestWorkoutIdsCount: targetBestWorkoutIds?.length
     })
 
     try {
@@ -37,12 +36,12 @@ export const deduplicateWorkoutsTask = task({
         })
 
         if (!user) {
-          logger.error('User not found with email', { email: userId })
-          throw new Error(`User not found with email: ${userId}`)
+          logger.error('User not found with the given email')
+          throw new Error('User not found with the given email')
         }
 
         actualUserId = user.id
-        logger.log('Resolved user ID', { email: userId, actualUserId })
+        logger.log('Resolved user ID', { actualUserId })
       }
 
       // Before the whole of a triathlon can get hidden, its parts need their share of its file.
@@ -82,7 +81,6 @@ export const deduplicateWorkoutsTask = task({
         sampleWorkout: workouts[0]
           ? {
               id: workouts[0].id,
-              title: workouts[0].title,
               source: workouts[0].source,
               date: workouts[0].date,
               plannedWorkoutId: workouts[0].plannedWorkoutId

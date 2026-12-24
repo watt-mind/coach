@@ -345,7 +345,10 @@ CRITICAL INSTRUCTIONS:
       }
     )
 
-    logger.log('Suggestion generated', { suggestion })
+    logger.log('Suggestion generated', {
+      action: suggestion.action,
+      reasonChars: suggestion.reason?.length ?? 0
+    })
 
     // Save suggestion as report
     const report = await prisma.report.create({

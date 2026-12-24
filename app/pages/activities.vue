@@ -74,13 +74,6 @@
                   }
                 "
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-ph-chat-circle-dots-bold"
-                :label="t('header_new_chat')"
-                color="primary"
-                variant="solid"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>
@@ -381,7 +374,9 @@
                       >
                         <span class="text-muted">{{ t('page_summary_distance') }}</span>
                         <span class="font-semibold text-muted text-right">{{
-                          formatWeekDistance(summary.distance + summary.plannedDistance)
+                          formatWeekDistance(summary.distance + summary.plannedDistance).split(
+                            ' '
+                          )[0]
                         }}</span>
                         <span class="font-semibold text-right">{{
                           formatWeekDistance(summary.distance)
@@ -644,7 +639,7 @@
 
                         <!-- Notes, personal bests and thresholds are remarks, not sessions. -->
                         <button
-                          v-for="marker in day.activities.filter((a) => a.id && markerIcon(a))"
+                          v-for="marker in dayMarkers(day)"
                           :key="marker.id"
                           type="button"
                           class="flex min-h-8 w-full items-center gap-2 px-1 text-left text-xs text-toned"
@@ -657,6 +652,32 @@
                           <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
                           <span class="truncate">{{ marker.title }}</span>
                         </button>
+                        <details
+                          v-if="dayBests(day).length > 1"
+                          class="group px-1 text-xs text-toned"
+                        >
+                          <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2">
+                            <UIcon name="i-ph-trophy-bold" class="size-4 shrink-0 text-muted" />
+                            {{ t('page_personal_bests', { count: dayBests(day).length }) }}
+                            <UIcon
+                              name="i-ph-caret-down-bold"
+                              class="size-3 text-muted transition-transform group-open:rotate-180"
+                            />
+                          </summary>
+                          <button
+                            v-for="best in dayBests(day)"
+                            :key="best.id"
+                            type="button"
+                            class="block min-h-8 w-full truncate pl-6 text-left"
+                            @click="
+                              () => {
+                                void openActivity(best)
+                              }
+                            "
+                          >
+                            {{ best.title }}
+                          </button>
+                        </details>
 
                         <div
                           v-if="day.activities.some((a) => a.wellness || a.nutrition)"
@@ -2735,6 +2756,18 @@
   }
 
   /** Entries that are no workout: a goal, a new threshold, a personal best or a note. */
+  function dayBests(day: { activities: CalendarActivity[] }) {
+    return day.activities.filter((activity) => activity.id && activity.source === 'pb')
+  }
+
+  /** Several personal bests of a day share one line, the other remarks have one each. */
+  function dayMarkers(day: { activities: CalendarActivity[] }) {
+    const isGrouped = dayBests(day).length > 1
+    return day.activities.filter(
+      (activity) => activity.id && markerIcon(activity) && !(isGrouped && activity.source === 'pb')
+    )
+  }
+
   function markerIcon(activity: { source?: string; type?: string | null }) {
     if (activity.source === 'goal') return 'i-ph-flag-bold'
     if (activity.source === 'threshold') return 'i-ph-trend-up-bold'

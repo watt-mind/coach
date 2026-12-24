@@ -88,13 +88,18 @@ export default defineEventHandler(async (event) => {
   }
 
   // 3. Log Receipt - set status to PENDING for the worker to pick up
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: 'polar',
     eventType: eventType || 'UNKNOWN',
     payload: body,
     headers,
     status: 'PENDING'
   })
+
+  // Only acknowledge a stored event, so that Polar sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   return 'OK'
 })

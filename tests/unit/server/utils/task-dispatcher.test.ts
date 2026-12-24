@@ -295,6 +295,43 @@ describe('Task Dispatcher Framework', () => {
       await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(false)
       expect(runs.list).toHaveBeenCalledTimes(1)
     })
+
+    it('reads only unfinished Redis jobs, in one call, and only the state of matching ones', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const other = [
+        redisJob({ data: { options: { tags: ['user:u2'] } }, getState: vi.fn() }),
+        redisJob({ name: 'ingest-whoop', getState: vi.fn() })
+      ]
+      const own = redisJob({ getState: vi.fn().mockResolvedValue('delayed') })
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([...other, own] as any)
+
+      await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(true)
+      expect(mainTaskQueue.getJobs).toHaveBeenCalledTimes(1)
+      expect(mainTaskQueue.getJobs).toHaveBeenCalledWith(
+        ['active', 'waiting', 'delayed'],
+        0,
+        999,
+        false
+      )
+      for (const job of other) expect(job.getState).not.toHaveBeenCalled()
+    })
+
+    it('reports a Redis job that finished meanwhile as not running', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const done = redisJob({ getState: vi.fn().mockResolvedValue('completed') })
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([done] as any)
+
+      await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(false)
+    })
+
+    it('fails closed when Redis cannot be read', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.getJobs).mockRejectedValue(new Error('ECONNRESET'))
+
+      await expect(isTaskRunningForUser('ingest-strava', 'u1')).rejects.toThrow(
+        /Unable to determine run status/
+      )
+    })
   })
 
   describe('Redis run management', () => {
@@ -321,6 +358,37 @@ describe('Task Dispatcher Framework', () => {
         tags: ['user:u1']
       })
       expect(runs.list).not.toHaveBeenCalled()
+    })
+
+    it('keeps running jobs in a short list when many others wait for a slot', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const now = Date.now()
+      const running = redisJob({
+        id: 'running',
+        timestamp: now - 60_000,
+        processedOn: now - 30_000
+      })
+      const deferred = [1, 2, 3].map((n) =>
+        redisJob({
+          id: `deferred-${n}`,
+          timestamp: now - 60_000,
+          processedOn: now - n,
+          getState: vi.fn().mockResolvedValue('delayed')
+        })
+      )
+      vi.mocked(mainTaskQueue.getJobs).mockImplementation(async (states: any) =>
+        states.includes('active')
+          ? ([running] as any)
+          : states.includes('delayed')
+            ? (deferred as any)
+            : []
+      )
+
+      const result = await listTaskRunsForUser('u1', 2)
+
+      expect(result).toHaveLength(2)
+      expect(result[0]).toMatchObject({ id: 'redis:running', status: 'EXECUTING' })
+      expect(result[1]!.startedAt).toBe(new Date(now - 60_000).toISOString())
     })
 
     it('returns the result of a job that finishes while its state is read', async () => {

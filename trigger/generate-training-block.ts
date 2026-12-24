@@ -27,7 +27,7 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   processSyncQueueItem
 } from '../server/utils/intervals-sync'
-import { isIntervalsEventId } from '../server/utils/intervals'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
@@ -192,7 +192,7 @@ export async function runGenerateTrainingBlock(
 
   const userAge = calculateAge(user?.dob)
   logger.log('[GenerateBlock] Block fetched', {
-    name: block.name,
+    blockId,
     durationWeeks: block.durationWeeks,
     startDate: block.startDate
   })
@@ -550,7 +550,7 @@ Return valid JSON matching the schema provided.`
   if (volumeViolations.length > 0) {
     logger.warn('[GenerateBlock] Generated weeks violate volume budgets, retrying with feedback', {
       blockId,
-      violations: volumeViolations.map((v) => v.message)
+      violations: volumeViolations.map((v) => v.kind)
     })
 
     const retry = await generateWeeks(`${prompt}\n\n${formatViolationsFeedback(volumeViolations)}`)
@@ -567,7 +567,7 @@ Return valid JSON matching the schema provided.`
       result.weeks = clampedWeeks
       logger.warn('[GenerateBlock] Retry still over budget - clamped weeks deterministically', {
         blockId,
-        adjustments
+        adjustmentCount: adjustments.length
       })
     }
   }
@@ -656,22 +656,14 @@ Return valid JSON matching the schema provided.`
               userId: true,
               externalId: true,
               managedBy: true,
-              publishTargets: {
-                where: { provider: 'intervals' },
-                select: { externalId: true }
-              }
+              publishTargets: PUBLISHED_EVENT_TARGETS
             }
           })
 
           // Keep remote identities durable before deleting rows and cascading targets.
           for (const workout of replacedWorkouts) {
-            const targetExternalId = workout.publishTargets[0]?.externalId ?? null
-            const externalId = isIntervalsEventId(targetExternalId)
-              ? targetExternalId
-              : workout.managedBy === 'COACH_WATTS'
-                ? workout.externalId
-                : null
-            if (!isIntervalsEventId(externalId)) continue
+            const externalId = getPublishedEventId(workout)
+            if (!externalId) continue
 
             const queued = await tx.syncQueue.create({
               data: {

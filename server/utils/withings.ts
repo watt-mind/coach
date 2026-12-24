@@ -476,7 +476,7 @@ export async function refreshWithingsToken(integration: Integration): Promise<In
   const data = await response.json()
 
   if (data.status !== 0) {
-    console.error('Withings token refresh failed:', data)
+    console.error('Withings token refresh failed:', { status: data.status })
 
     // CW-334: 601 used to be bundled in with 401 below, which marked a perfectly healthy
     // integration FAILED and told the user to reconnect Withings — for a rate limit. It is

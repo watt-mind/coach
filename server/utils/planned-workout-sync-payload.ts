@@ -1,0 +1,48 @@
+import { prisma } from './db'
+import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
+import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
+import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
+
+export async function buildWorkoutDoc(userId: string, workout: any, body: any) {
+  const structuredWorkout = body?.structuredWorkout ?? workout?.structuredWorkout
+  if (!structuredWorkout) return ''
+
+  const intervalsType = normalizeIntervalsSportType(body?.type || workout?.type || 'Ride')
+  const sportSettings = await sportSettingsRepository.getForActivityType(userId, intervalsType)
+
+  return serializeCanonicalForIntervals({
+    ...buildExportOptionsFromPlannedWorkout(
+      {
+        title: body?.title || workout?.title || 'Workout',
+        description: body?.description ?? workout?.description ?? '',
+        type: intervalsType,
+        structuredWorkout,
+        lastGenerationSettingsSnapshot: workout?.lastGenerationSettingsSnapshot,
+        createdFromSettingsSnapshot: workout?.createdFromSettingsSnapshot,
+        user: {
+          ftp: (await prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } }))?.ftp
+        }
+      },
+      sportSettings
+    ),
+    structure: structuredWorkout
+  })
+}
+
+/** Everything Intervals.icu shows of a planned workout. `body` is an edit that comes first. */
+export async function buildIntervalsSyncPayload(userId: string, workout: any, body: any = {}) {
+  return {
+    id: workout.id,
+    externalId: workout.externalId,
+    date: workout.date,
+    startTime: workout.startTime,
+    title: workout.title,
+    description: cleanIntervalsDescription(workout.description || ''),
+    type: workout.type,
+    durationSec: workout.durationSec,
+    tss: workout.tss,
+    workout_doc: await buildWorkoutDoc(userId, workout, body),
+    managedBy: workout.managedBy
+  }
+}

@@ -16,7 +16,9 @@
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
           <h3 class="text-sm font-semibold text-highlighted">{{ title }}</h3>
-          <p class="text-sm tabular-nums text-muted">{{ timeRange }} · {{ statusText }}</p>
+          <p class="text-sm tabular-nums text-muted">
+            {{ untimed ? statusText : `${timeRange} · ${statusText}` }}
+          </p>
         </div>
 
         <component
@@ -244,6 +246,8 @@
     type: string
     title: string
     startTime: Date | string
+    /** The workout has no start time yet, so the times are assumed and not shown. */
+    untimed?: boolean
     endTime: Date | string
     targetCarbs: number
     targetProtein: number
@@ -416,7 +420,9 @@
   const statusText = computed(() => {
     if (isDone.value) return t.value('window_logged')
     if (hasLogged.value) return t.value('window_partly_logged')
-    return t.value(end.value < new Date() ? 'window_not_logged' : 'status_planned')
+    return t.value(
+      !props.untimed && end.value < new Date() ? 'window_not_logged' : 'status_planned'
+    )
   })
 
   // Named foods are only suggested when the athlete's constraints are known and none conflict -

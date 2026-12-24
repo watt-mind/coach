@@ -782,7 +782,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       : 'No recent check-ins'
 
     if (checkinHistory) {
-      logger.log('Check-ins Summary for Profile Prompt', { checkinHistory })
+      logger.log('Check-ins Summary for Profile Prompt', { checkinChars: checkinHistory.length })
     }
 
     // Calculate training stats
@@ -928,9 +928,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       return generateProfile()
     })
 
-    logger.log('Athlete profile generated successfully', {
-      scores: profileJson.athlete_scores
-    })
+    logger.log('Athlete profile generated successfully', { reportId })
 
     // Save profile as a report and update user scores
     await prisma.$transaction(async (tx) => {

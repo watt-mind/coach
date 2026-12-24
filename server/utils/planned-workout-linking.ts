@@ -177,7 +177,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
     if (bestMatch) {
       console.log(
-        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.title} (Diff: ${bestMatch.diff}s)`
+        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.id} (Diff: ${bestMatch.diff}s)`
       )
       return bestMatch.plannedWorkout
     }

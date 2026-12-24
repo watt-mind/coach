@@ -237,6 +237,26 @@
             {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
           </p>
           <p class="text-sm tabular-nums text-muted">{{ weekLoad }}</p>
+          <div
+            v-if="weekExcess"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-warning py-1 pl-3"
+          >
+            <div class="min-w-0">
+              <p class="flex items-center gap-2 text-base font-semibold text-highlighted">
+                <UIcon name="i-ph-warning-bold" class="size-5 shrink-0 text-warning" />
+                {{ weekExcess.title }}
+              </p>
+              <p class="text-sm tabular-nums text-muted">{{ weekExcess.detail }}</p>
+            </div>
+            <UButton
+              :to="{ path: '/chat', query: { initialMessage: weekExcess.message } }"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-chat-circle-dots-bold"
+            >
+              {{ t('dashboard_review_week') }}
+            </UButton>
+          </div>
         </template>
         <h2 v-else class="text-2xl font-semibold text-highlighted">{{ selectedBlock.name }}</h2>
         <UTabs
@@ -806,21 +826,55 @@
     )
   })
 
+  const weekTotals = computed(() => {
+    const week = selectedWeek.value
+    const workouts = (week?.workouts ?? []).filter((w: any) => w.type !== 'Rest')
+    const sum = (key: string) =>
+      workouts.reduce((total: number, w: any) => total + (w[key] || 0), 0)
+    return {
+      tss: Math.round(sum('tss')),
+      seconds: sum('durationSec'),
+      targetTss: week?.tssTarget || 0,
+      targetSeconds: (week?.volumeTargetMinutes || 0) * 60
+    }
+  })
+
   /** What is scheduled for the week, next to what the plan asks of it. */
   const weekLoad = computed(() => {
     const week = selectedWeek.value
-    const workouts = (week.workouts ?? []).filter((w: any) => w.type !== 'Rest')
-    const sum = (key: string) =>
-      workouts.reduce((total: number, w: any) => total + (w[key] || 0), 0)
-    const tss = Math.round(sum('tss'))
+    const { tss, seconds, targetSeconds } = weekTotals.value
     const volume = t.value('dashboard_planned_of_target', {
-      planned: formatDuration(sum('durationSec')),
-      target: formatDuration((week.volumeTargetMinutes || 0) * 60)
+      planned: formatDuration(seconds),
+      target: formatDuration(targetSeconds)
     })
     const load = tss
       ? t.value('dashboard_tss_of_target', { planned: tss, target: week.tssTarget })
       : t.value('dashboard_tss_target_only', { target: week.tssTarget })
     return `${volume} · ${load}`
+  })
+
+  /** A week that asks for clearly more than its own target, as long as it can still be changed. */
+  const weekExcess = computed(() => {
+    const week = selectedWeek.value
+    if (!week || new Date(week.endDate) < getUserLocalDate()) return null
+    const { tss, seconds, targetTss, targetSeconds } = weekTotals.value
+    const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
+    const amount = [
+      isOver(seconds, targetSeconds) && formatDuration(seconds - targetSeconds),
+      isOver(tss, targetTss) && `${Math.round(tss - targetTss)} TSS`
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    if (!amount) return null
+    return {
+      title: t.value(week.isRecovery ? 'dashboard_over_recovery_target' : 'dashboard_over_target'),
+      detail: t.value('dashboard_over_by', { amount }),
+      message: t.value('dashboard_review_week_message', {
+        start: formatShortDay(week.startDate),
+        end: formatShortDay(week.endDate),
+        amount
+      })
+    }
   })
 
   const planMenu = computed(() => {

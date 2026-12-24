@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "{count, plural, one {# séance planifiée à venir supprimée.} other {# séances planifiées à venir supprimées.}}",
   "danger_toast_future_failed": "Impossible d'effacer les séances à venir.",
   "danger_toast_past_cleared_desc": "{count, plural, one {# séance planifiée passée supprimée.} other {# séances planifiées passées supprimées.}}",
+  "danger_toast_removal_pending": "Certaines seront bientôt supprimées d’Intervals.icu.",
   "danger_toast_past_failed": "Impossible d'effacer les séances passées.",
   "danger_toast_orphaned_cleared_title": "Séances orphelines effacées",
   "danger_toast_orphaned_cleared_desc": "Séances planifiées orphelines supprimées : {local} locales et {remote} distantes.",

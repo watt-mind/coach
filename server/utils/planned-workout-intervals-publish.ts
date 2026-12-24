@@ -89,7 +89,8 @@ async function markIntervalsPublishSuccess(
   provider: string,
   externalId: string,
   structuredWorkout: unknown,
-  structureRevision?: number | null
+  structureRevision: number | null | undefined,
+  created: boolean
 ) {
   const syncedAt = new Date()
   const publishFields = buildStructurePublishFields(structuredWorkout, syncedAt)
@@ -109,8 +110,13 @@ async function markIntervalsPublishSuccess(
     await plannedWorkoutRepository.update(workoutId, userId, data)
   }
 
+  if (!created) {
+    await plannedWorkoutPublishRepository.markUpdated(workoutId, provider, externalId)
+    return
+  }
   await plannedWorkoutPublishRepository.upsert(workoutId, provider, {
     externalId,
+    createdByCoachWatts: true,
     status: 'SYNCED',
     error: null,
     lastSyncedAt: syncedAt
@@ -194,7 +200,8 @@ export async function publishPlannedWorkoutToIntervals(
         provider,
         createdEventId,
         workout.structuredWorkout,
-        workout.structureRevision
+        workout.structureRevision,
+        true
       )
     } else {
       try {
@@ -207,7 +214,8 @@ export async function publishPlannedWorkoutToIntervals(
           provider,
           existingExternalId!,
           workout.structuredWorkout,
-          workout.structureRevision
+          workout.structureRevision,
+          false
         )
       } catch (updateError: any) {
         if (!isIntervalsNotFoundError(updateError)) throw updateError
@@ -222,7 +230,8 @@ export async function publishPlannedWorkoutToIntervals(
           provider,
           createdEventId,
           workout.structuredWorkout,
-          workout.structureRevision
+          workout.structureRevision,
+          true
         )
       }
     }

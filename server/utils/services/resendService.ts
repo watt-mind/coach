@@ -80,7 +80,7 @@ export const ResendService = {
     const emailId = data?.email_id
 
     if (!emailId) {
-      console.warn('Webhook payload missing email_id', { type, data })
+      console.warn('Webhook payload missing email_id', { type, fields: Object.keys(data ?? {}) })
       return { handled: false, message: 'Missing email_id' }
     }
 

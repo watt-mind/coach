@@ -142,6 +142,38 @@ export function extractGarminPushList(payload: unknown, ...keys: string[]): any[
   return []
 }
 
+// Garmin Push API sends lists of records. Health API keys come first, legacy aliases after them.
+const GARMIN_PUSH_KEYS = {
+  dailies: ['dailies'],
+  sleeps: ['sleeps'],
+  hrv: ['hrv'],
+  activities: ['activities', 'manuallyUpdatedActivities'],
+  activityFiles: ['activityFiles'],
+  bodyComps: ['bodyComps', 'bodyComposition'],
+  pulseOx: ['pulseox', 'pulseOx'],
+  respiration: ['allDayRespiration', 'respiration'],
+  stress: ['stressDetails', 'stress'],
+  userMetrics: ['userMetrics'],
+  moveIQ: ['moveIQActivities', 'moveiq']
+}
+const GARMIN_PUSH_LISTS = Object.values(GARMIN_PUSH_KEYS)
+
+/** The summary lists of a push, separated by Garmin user. Records without a user are left out. */
+function splitGarminPushByUser(payload: any): Map<string, Record<string, any[]>> {
+  const deliveries = new Map<string, Record<string, any[]>>()
+  for (const key of GARMIN_PUSH_LISTS.flat()) {
+    if (!Array.isArray(payload?.[key])) continue
+    for (const record of payload[key]) {
+      const externalUserId = typeof record?.userId === 'string' ? record.userId.trim() : ''
+      if (!externalUserId) continue
+      const delivery = deliveries.get(externalUserId) ?? {}
+      deliveries.set(externalUserId, delivery)
+      ;(delivery[key] ??= []).push(record)
+    }
+  }
+  return deliveries
+}
+
 export function extractGarminSpO2Percentage(record: Record<string, unknown> | null | undefined) {
   if (!record || typeof record !== 'object') return null
 
@@ -419,30 +451,11 @@ export const GarminService = {
       ? payload.userPermissionsChange
       : []
 
-    // Garmin Push API sends lists of records. Prefer Health API keys, keep legacy aliases.
-    const dailies = extractGarminPushList(payload, 'dailies')
-    const sleeps = extractGarminPushList(payload, 'sleeps')
-    const hrv = extractGarminPushList(payload, 'hrv')
-    const activities = extractGarminPushList(payload, 'activities', 'manuallyUpdatedActivities')
-    const activityFiles = extractGarminPushList(payload, 'activityFiles')
-    const bodyComps = extractGarminPushList(payload, 'bodyComps', 'bodyComposition')
-    const pulseOx = extractGarminPushList(payload, 'pulseox', 'pulseOx')
-    const respiration = extractGarminPushList(payload, 'allDayRespiration', 'respiration')
-    const stress = extractGarminPushList(payload, 'stressDetails', 'stress')
-    const userMetrics = extractGarminPushList(payload, 'userMetrics')
-    const moveIQ = extractGarminPushList(payload, 'moveIQActivities', 'moveiq')
-    const hasSummaryData =
-      dailies.length > 0 ||
-      sleeps.length > 0 ||
-      hrv.length > 0 ||
-      activities.length > 0 ||
-      activityFiles.length > 0 ||
-      bodyComps.length > 0 ||
-      pulseOx.length > 0 ||
-      respiration.length > 0 ||
-      stress.length > 0 ||
-      userMetrics.length > 0 ||
-      moveIQ.length > 0
+    // One delivery can hold records of several athletes.
+    const deliveries = splitGarminPushByUser(payload)
+    const hasSummaryData = GARMIN_PUSH_LISTS.some(
+      (keys) => extractGarminPushList(payload, ...keys).length > 0
+    )
 
     const { deleted, ignored, ...deregistration } =
       await this.processDeregistrations(deregistrations)
@@ -475,32 +488,51 @@ export const GarminService = {
       return { handled: false, message: 'No recognized Garmin summary/admin event in payload' }
     }
 
-    // Resolve User ID from the first record that has one
-    const externalUserId =
-      dailies[0]?.userId ||
-      sleeps[0]?.userId ||
-      hrv[0]?.userId ||
-      activities[0]?.userId ||
-      activityFiles[0]?.userId ||
-      bodyComps[0]?.userId ||
-      pulseOx[0]?.userId ||
-      respiration[0]?.userId ||
-      stress[0]?.userId ||
-      userMetrics[0]?.userId
-
-    if (!externalUserId) {
+    if (deliveries.size === 0) {
+      if (adminError) throw adminError
       return { handled: false, message: 'No userId found in payload' }
     }
 
+    // One athlete's failure is thrown only after the records of the others are stored.
+    const messages: string[] = []
+    const unknownIds: string[] = []
+    const summaryErrors: unknown[] = []
+    for (const [externalUserId, delivery] of deliveries) {
+      try {
+        const message = await this.processUserSummaries(externalUserId, delivery, pullToken)
+        if (message) messages.push(message)
+        else unknownIds.push(externalUserId)
+      } catch (error) {
+        console.error('[GarminService] Error processing webhook:', error)
+        summaryErrors.push(error)
+      }
+    }
+
+    const errors = adminError ? [...summaryErrors, adminError] : summaryErrors
+    if (errors.length === 1) throw errors[0]
+    if (errors.length > 1) {
+      throw new AggregateError(errors, errors.map(errorText).join('; '))
+    }
+
+    if (messages.length === 0) {
+      return {
+        handled: false,
+        message: `No integration found for Garmin ID: ${unknownIds.join(', ')}`
+      }
+    }
+    return {
+      handled: true,
+      message:
+        messages.join('; ') +
+        (unknownIds.length > 0 ? ` (${unknownIds.length} athletes without a connection)` : '')
+    }
+  },
+
+  /** Stores the summaries of one Garmin user. Returns null when no connection matches the user. */
+  async processUserSummaries(externalUserId: string, payload: any, pullToken: string | null) {
     const integrations = await prisma.integration.findMany({
       where: { externalUserId, provider: 'garmin' }
     })
-
-    const [integration] = integrations
-    if (!integration) {
-      return { handled: false, message: `No integration found for Garmin ID: ${externalUserId}` }
-    }
-
     if (integrations.length > 1) {
       const mappedUserIds = integrations.map((integration) => integration.userId)
       console.error('[GarminService] Duplicate Garmin external user mapping detected', {
@@ -512,39 +544,38 @@ export const GarminService = {
       )
     }
 
+    const integration = integrations[0]
+    if (!integration) return null
+
+    const dailies = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.dailies)
+    const sleeps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.sleeps)
+    const hrv = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.hrv)
+    const activities = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activities)
+    const activityFiles = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activityFiles)
+    const bodyComps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.bodyComps)
+    const stress = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.stress)
+    const userMetrics = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.userMetrics)
     const userId = integration.userId
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
     const activitiesEnabled = shouldIngestActivities('garmin', integration.ingestWorkouts, settings)
 
-    // Process all metrics immediately in the worker
-    try {
-      if (wellnessEnabled && dailies.length > 0) await this.processWellness(userId, dailies)
-      if (wellnessEnabled && sleeps.length > 0) await this.processSleep(userId, sleeps)
-      if (wellnessEnabled && hrv.length > 0) await this.processHRV(userId, hrv)
-      if (wellnessEnabled && stress.length > 0) await this.processStressDetails(userId, stress)
-      if (activitiesEnabled && activities.length > 0)
-        await this.processActivities(userId, activities, integration, pullToken)
-      if (activitiesEnabled && activityFiles.length > 0) {
-        await this.processActivityFiles(userId, activityFiles, integration)
-      }
-
-      // Handle additional health types
-      if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
-      if (wellnessEnabled && userMetrics.length > 0) {
-        await this.processUserMetrics(userId, userMetrics)
-      }
-
-      if (adminError) throw adminError
-
-      return {
-        handled: true,
-        message: `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`
-      }
-    } catch (error: any) {
-      console.error('[GarminService] Error processing webhook:', error)
-      throw error
+    if (wellnessEnabled && dailies.length > 0) await this.processWellness(userId, dailies)
+    if (wellnessEnabled && sleeps.length > 0) await this.processSleep(userId, sleeps)
+    if (wellnessEnabled && hrv.length > 0) await this.processHRV(userId, hrv)
+    if (wellnessEnabled && stress.length > 0) await this.processStressDetails(userId, stress)
+    if (activitiesEnabled && activities.length > 0) {
+      await this.processActivities(userId, activities, integration, pullToken)
     }
+    if (activitiesEnabled && activityFiles.length > 0) {
+      await this.processActivityFiles(userId, activityFiles, integration)
+    }
+    if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
+    if (wellnessEnabled && userMetrics.length > 0) {
+      await this.processUserMetrics(userId, userMetrics)
+    }
+
+    return `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`
   },
 
   /**
@@ -869,7 +900,7 @@ export const GarminService = {
       if (!externalId) {
         console.warn('[GarminService] Skipping activity without summaryId/activityId', {
           userId,
-          record
+          recordFields: Object.keys(record)
         })
         continue
       }

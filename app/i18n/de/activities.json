@@ -155,6 +155,7 @@
   "page_summary_plan": "Plan",
   "page_summary_actual": "Ist",
   "page_summary_distance": "Dist.:",
+  "page_personal_bests": "Bestwerte: {count}",
   "page_summary_fitness": "Fitness:",
   "page_summary_form": "Form:",
   "page_summary_time": "Zeit:",

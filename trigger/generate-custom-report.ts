@@ -166,7 +166,11 @@ export const generateCustomReportTask = task({
   run: async (payload: { userId: string; reportId: string; config: any }, context) => {
     const { userId, reportId, config } = payload
 
-    logger.log('Starting custom report generation', { userId, reportId, config })
+    logger.log('Starting custom report generation', {
+      userId,
+      reportId,
+      configFields: Object.keys(config ?? {})
+    })
 
     // Update report status
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT

@@ -17,8 +17,8 @@ export default defineEventHandler(async (event) => {
   const expectedCode = process.env.FITBIT_SUBSCRIBER_VERIFICATION_CODE
 
   console.log('[Fitbit Webhook] Verification request:', {
-    received: verifyCode,
-    expected: expectedCode ? '***' + expectedCode.slice(-4) : 'NOT_SET'
+    matches: verifyCode === expectedCode,
+    configured: Boolean(expectedCode)
   })
 
   if (!expectedCode) {

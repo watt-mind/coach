@@ -218,7 +218,7 @@ export const analyzeLast3WorkoutsTask = task({
 
       logger.log('Workouts fetched', {
         count: workouts.length,
-        titles: workouts.map((w) => w.title)
+        ids: workouts.map((w) => w.id)
       })
 
       // Fetch user profile for context

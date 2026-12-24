@@ -99,7 +99,7 @@ export const ingestUltrahumanTask = task({
           wellnessSkippedCount++
         } else {
           logger.log(
-            `[Ultrahuman Ingest] Normalization success for ${utcDate.toISOString().split('T')[0]}. HRV: ${wellness.hrv}, SleepScore: ${wellness.sleepScore}`
+            `[Ultrahuman Ingest] Normalization success for ${utcDate.toISOString().split('T')[0]}. HRV: ${wellness.hrv != null}, SleepScore: ${wellness.sleepScore != null}`
           )
           await wellnessRepository.upsert(
             userId,

@@ -52,28 +52,35 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const { secret: _, ...payload } = body
+
   try {
     // Enqueue the entire bulk request for the worker to handle logging and splitting
     await webhookQueue.add('intervals-webhook-bulk', {
       provider: 'intervals-bulk',
-      payload: body,
+      payload,
       headers
     })
   } catch (error: unknown) {
-    const events = body?.events || []
+    const events = payload.events || []
     console.error(
       `[Intervals Webhook Async] Failed to queue bulk request (${events.length} events): ${formatErrorMessage(error)}`
     )
 
     // When Redis is full or unavailable, persist to SQL so the worker poller can retry later.
-    await logWebhookRequest({
+    const logged = await logWebhookRequest({
       provider: 'intervals',
       eventType: events[0]?.type || 'UNKNOWN',
-      payload: body,
+      payload,
       headers,
       status: 'PENDING',
       error: error instanceof Error ? error.message : String(error)
     })
+
+    // Only acknowledge a stored event, so that Intervals.icu sends the others again
+    if (!logged) {
+      throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+    }
   }
 
   return 'OK'

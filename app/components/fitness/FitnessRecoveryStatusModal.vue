@@ -157,6 +157,6 @@
     if (props.status === 'Strained') {
       return t.value('status_guide_explain_strained', values)
     }
-    return t.value('status_guide_explain_balanced')
+    return t.value('status_guide_explain_balanced', values)
   })
 </script>

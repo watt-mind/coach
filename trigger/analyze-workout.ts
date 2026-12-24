@@ -223,7 +223,6 @@ export const analyzeWorkoutTask = task({
 
       logger.log('Workout data fetched', {
         workoutId,
-        title: workout.title,
         date: workout.date,
         plannedWorkoutId: workout.plannedWorkoutId
       })
@@ -312,8 +311,7 @@ export const analyzeWorkoutTask = task({
 
       logger.log('Analysis generated successfully', {
         sections: structuredAnalysis.sections?.length || 0,
-        recommendations: structuredAnalysis.recommendations?.length || 0,
-        scores: structuredAnalysis.scores
+        recommendations: structuredAnalysis.recommendations?.length || 0
       })
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.

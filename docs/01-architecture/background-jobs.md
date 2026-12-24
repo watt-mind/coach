@@ -20,6 +20,7 @@ Start a worker locally with `pnpm dev:worker`.
 - Pass `concurrencyKey: userId` for every job that belongs to a user, so one user cannot block the others.
 - Do not pass it for queues that protect a provider's or the app's global limit (`withings-ingestion`, `email-queue`).
 - `CW_WORKER_QUEUE_TASK_CONCURRENCY` sets how many jobs one worker runs at once.
+- A job over its limit goes back to Redis as delayed and asks again after some seconds, so it holds no worker slot. Newer jobs of the same user can overtake it.
 - Pass an `idempotencyKey` (the entity id) for analysis jobs that can be requested twice.
 - Tag jobs with `user:{userId}`; `server/utils/trigger-run-tags.ts` has helpers.
 

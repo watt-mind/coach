@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq'
 import {
   calculateWorkoutStress,
   recalculateStressAfterDate
@@ -46,6 +47,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
+    syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
     event: { deleteMany: vi.fn() }
   }
@@ -66,6 +68,7 @@ vi.mock('../../../../../server/utils/intervals', () => ({
     type: activity.type || 'Other',
     durationSec: activity.moving_time || 0
   })),
+  buildIntervalsWorkoutUpdate: vi.fn(() => ({ update: 'only what was sent' })),
   normalizeIntervalsWellness: vi.fn(),
   normalizeIntervalsPlannedWorkout: vi.fn(),
   normalizeIntervalsCalendarNote: vi.fn(),
@@ -150,7 +153,26 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      externalUserId: 'i1',
+      ingestWorkouts: true,
+      settings: null
+    } as any)
+    vi.mocked(fetchIntervalsActivity).mockRejectedValue(new Error('not available'))
     vi.mocked(deduplicateWorkoutsTask.trigger).mockResolvedValue(undefined as any)
+  })
+
+  it.each([
+    ['disconnected', null],
+    ['connected another account', { externalUserId: 'i2', ingestWorkouts: true, settings: null }]
+  ])('stores nothing after the athlete %s (CW-1222)', async (_case, integration) => {
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue(integration as any)
+    const result = await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      athlete_id: 'i1',
+      activity: { id: 'i123', name: 'Tempo Run', type: 'Run', start_date: '2026-01-21T19:11:43Z' }
+    })
+    expect(result.handled).toBe(false)
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
   })
 
   it('uses payload-first upsert when ACTIVITY_UPDATED includes full activity date', async () => {
@@ -191,6 +213,17 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     streamSpy.mockRestore()
   })
 
+  it('changes only the values that were sent for a stored workout (CW-1222)', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValueOnce({ id: 'w-1' } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w-1' } } as any)
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i123', type: 'Run', start_date: '2026-01-21T19:11:43Z' }
+    })
+    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({
+      update: 'only what was sent'
+    })
+  })
+
   it('does not sync activity streams inline on webhook when stream_types are present', async () => {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(null as any)
     vi.mocked(workoutRepository.upsert).mockResolvedValue({
@@ -222,6 +255,34 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     })
 
     streamSpy.mockRestore()
+  })
+
+  it('fetches the details when a payload leaves out stream_types (CW-1222)', async () => {
+    const activity = { id: 'i123', name: 'Tempo Run', start_date: '2026-01-21T19:11:43Z' }
+    vi.mocked(fetchIntervalsActivity).mockResolvedValueOnce({
+      ...activity,
+      stream_types: ['time']
+    } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w-1' } } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', { activity })
+
+    expect(enqueueIntervalsStreamSync).toHaveBeenCalledWith({
+      userId,
+      workoutId: 'w-1',
+      activityId: 'i123'
+    })
+  })
+
+  it('keeps the payload when the fetched activity has no usable date (CW-1222)', async () => {
+    const activity = { id: 'i123', name: 'Tempo Run', start_date: '2026-01-21T19:11:43Z' }
+    vi.mocked(fetchIntervalsActivity).mockResolvedValueOnce({ id: 'i123' } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w-1' } } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', { activity })
+
+    expect(normalizeIntervalsWorkout).toHaveBeenCalledWith(activity, userId)
+    expect(workoutRepository.upsert).toHaveBeenCalledTimes(1)
   })
 
   it('applies delta update without sync when payload is thin but workout exists', async () => {
@@ -365,6 +426,27 @@ describe('IntervalsService syncActivities batch filtering', () => {
       userId
     )
     expect(workoutRepository.upsert).toHaveBeenCalledTimes(1)
+  })
+
+  it('queues the streams again when reading them fails (CW-1222)', async () => {
+    vi.mocked(fetchIntervalsWorkouts).mockResolvedValue([{ id: 'i1', type: 'Ride' } as any])
+    vi.mocked(fetchIntervalsActivity).mockResolvedValueOnce({
+      id: 'i1',
+      start_date: '2026-04-27T17:41:56Z',
+      stream_types: ['time']
+    } as any)
+    const streamSpy = vi
+      .spyOn(IntervalsService, 'syncActivityStream')
+      .mockRejectedValueOnce(new Error('timeout'))
+
+    await IntervalsService._syncActivitiesBatch(userId, {}, new Date(), new Date())
+
+    expect(enqueueIntervalsStreamSync).toHaveBeenCalledWith({
+      userId,
+      workoutId: 'w-sync',
+      activityId: 'i1'
+    })
+    streamSpy.mockRestore()
   })
 
   it('skips mirrored Strava activities from Intervals when Strava is still connected', async () => {
@@ -585,6 +667,21 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     vi.clearAllMocks()
     mockStreamPersistence()
   })
+
+  it.each(['integration', 'workout'])(
+    'gives up without reading the streams when the %s is gone',
+    async (gone) => {
+      mockStreams([130], [100])
+      mockStoredWorkoutType('Run')
+      if (gone === 'integration') vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
+      else vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+
+      await expect(
+        IntervalsService.syncActivityStream(userId, workoutId, activityId)
+      ).rejects.toBeInstanceOf(UnrecoverableError)
+      expect(fetchIntervalsActivityStreams).not.toHaveBeenCalled()
+    }
+  )
 
   it.each([true, false])(
     'uses the real resolver with a distinct default profile (specific=%s)',
@@ -852,6 +949,17 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
         else events.push(create)
       })
     }
+  })
+
+  it.each(imports)('%s does not restore a workout deleted here (CW-1222)', async (_, run) => {
+    vi.mocked(prisma.syncQueue.findMany).mockResolvedValueOnce([
+      { payload: { externalId: '12345' } }
+    ] as any)
+    await run('WORKOUT')
+    expect(prisma.plannedWorkout.upsert).not.toHaveBeenCalled()
+
+    await run('WORKOUT')
+    expect(prisma.plannedWorkout.upsert).toHaveBeenCalledTimes(1)
   })
 
   it.each(imports)('%s removes only the matching race and keeps the workout', async (_, run) => {

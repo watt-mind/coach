@@ -742,6 +742,12 @@
     }
   }
 
+  function withPendingRemovals(description: string, result: { pendingCount?: number }) {
+    return result.pendingCount
+      ? `${description} ${t.value('danger_toast_removal_pending')}`
+      : description
+  }
+
   async function executeClearSchedule() {
     clearingSchedule.value = true
     try {
@@ -751,7 +757,10 @@
 
       toast.add({
         title: t.value('danger_toast_schedule_cleared_title'),
-        description: t.value('danger_toast_future_cleared_desc', { count: result.count }),
+        description: withPendingRemovals(
+          t.value('danger_toast_future_cleared_desc', { count: result.count }),
+          result
+        ),
         color: 'success'
       })
       isClearScheduleModalOpen.value = false
@@ -776,7 +785,10 @@
 
       toast.add({
         title: t.value('danger_toast_schedule_cleared_title'),
-        description: t.value('danger_toast_past_cleared_desc', { count: result.count }),
+        description: withPendingRemovals(
+          t.value('danger_toast_past_cleared_desc', { count: result.count }),
+          result
+        ),
         color: 'success'
       })
       isClearPastScheduleModalOpen.value = false
@@ -801,10 +813,13 @@
 
       toast.add({
         title: t.value('danger_toast_orphaned_cleared_title'),
-        description: t.value('danger_toast_orphaned_cleared_desc', {
-          local: result.localCount,
-          remote: result.remoteCount
-        }),
+        description: withPendingRemovals(
+          t.value('danger_toast_orphaned_cleared_desc', {
+            local: result.localCount,
+            remote: result.remoteCount
+          }),
+          result
+        ),
         color: 'success'
       })
       isClearOrphanedScheduleModalOpen.value = false

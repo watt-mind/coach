@@ -228,6 +228,73 @@ describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
   })
 })
 
+describe('A Garmin delivery with records of several athletes (CW-1222)', () => {
+  const { integration } = prismaMock
+  const hrv = (userId: unknown, value: number) => ({ userId, lastNightAvg: value })
+  const stored = () => processHRV.mock.calls.map(([userId, [record]]: any) => [userId, record])
+  let processHRV: any
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    processHRV = vi.spyOn(GarminService, 'processHRV').mockResolvedValue(undefined as any)
+    integration.findMany
+      .mockReset()
+      .mockImplementation(async ({ where }: any) =>
+        ['garmin-1', 'garmin-2']
+          .filter((id) => id === where.externalUserId)
+          .map((externalUserId) =>
+            garminRow({ externalUserId, userId: externalUserId.replace('garmin', 'user') })
+          )
+      )
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('stores every record for the athlete it belongs to', async () => {
+    const [one, two] = [hrv('garmin-1', 45), hrv('garmin-2', 83)]
+    await expect(GarminService.processWebhookEvent({ hrv: [one, two] })).resolves.toMatchObject({
+      handled: true
+    })
+    expect(stored()).toEqual([
+      ['user-1', one],
+      ['user-2', two]
+    ])
+  })
+
+  it('applies the settings of each athlete', async () => {
+    const lookup = integration.findMany.getMockImplementation()!
+    integration.findMany.mockImplementation(async (args: any) =>
+      (await lookup(args)).map((row: any) =>
+        row.userId === 'user-1' ? { ...row, settings: { ingestWellness: false } } : row
+      )
+    )
+    const two = hrv('garmin-2', 83)
+    await GarminService.processWebhookEvent({ hrv: [hrv('garmin-1', 45), two] })
+    expect(stored()).toEqual([['user-2', two]])
+  })
+
+  it('ignores records without a user or without a known connection', async () => {
+    const known = hrv('garmin-2', 83)
+    const records = [hrv(undefined, 1), hrv({ not: '' }, 2), hrv('unknown', 3), known]
+    await expect(GarminService.processWebhookEvent({ hrv: records })).resolves.toMatchObject({
+      handled: true
+    })
+    expect(stored()).toEqual([['user-2', known]])
+    await expect(
+      GarminService.processWebhookEvent({ hrv: records.slice(0, 3) })
+    ).resolves.toMatchObject({ handled: false })
+  })
+
+  it('stores the records of the others before it reports a failure', async () => {
+    processHRV.mockRejectedValueOnce(new Error('database down'))
+    const two = hrv('garmin-2', 83)
+    await expect(
+      GarminService.processWebhookEvent({ hrv: [hrv('garmin-1', 45), two] })
+    ).rejects.toThrow('database down')
+    expect(stored()).toContainEqual(['user-2', two])
+  })
+})
+
 describe('GarminService.extractPullToken', () => {
   it('prefers the webhook query token', () => {
     const token = GarminService.extractPullToken(

@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 export interface UltrahumanSettings {
   autoSync: boolean
@@ -62,7 +63,7 @@ export async function refreshUltrahumanToken(integration: Integration): Promise<
   if (!response.ok) {
     // A connection dropped mid-body must not hide the status
     const errorText = await response.text().catch(() => '')
-    console.error('Ultrahuman token refresh failed:', errorText)
+    console.error('Ultrahuman token refresh failed:', excerptUpstreamBody(errorText))
 
     if (response.status === 400 || response.status === 401) {
       const { prisma: db } = await import('./db')
@@ -179,7 +180,7 @@ export async function fetchUltrahumanDaily(integration: Integration, date: Date)
     console.error(`[Ultrahuman] API Error (daily):`, {
       status: response.status,
       statusText: response.statusText,
-      error: errorText
+      error: excerptUpstreamBody(errorText)
     })
     throw ultrahumanApiError(response, integration.id)
   }

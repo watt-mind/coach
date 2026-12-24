@@ -110,7 +110,9 @@ export async function runGenerateAdHocWorkout(
   logger.log('Generating ad-hoc workout', {
     userId,
     date: today,
-    preferences,
+    type: preferences?.type,
+    durationMinutes: preferences?.durationMinutes,
+    notesChars: preferences?.notes?.length ?? 0,
     timezone,
     localTime
   })
