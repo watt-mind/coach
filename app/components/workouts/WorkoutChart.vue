@@ -1044,7 +1044,7 @@
       height: `${height}%`,
       bottom: `${bottom}%`,
       backgroundColor: getStepColor(step),
-      opacity: 0.2 // Default opacity for ranges
+      opacity: 0.3 // Default opacity for ranges
     }
   }
 

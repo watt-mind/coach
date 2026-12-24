@@ -67,7 +67,22 @@
 
 /* Page background behind the cards. Text on the primary colour stays readable in both themes. */
 :root {
-  --ui-canvas: var(--ui-color-neutral-50);
+  /*
+   * Light mode has to hold up next to dark mode: white cards on a clearly tinted page, visible
+   * hairlines, and secondary text one step darker than Nuxt UI's defaults.
+   */
+  --ui-canvas: #e7efea;
+  --ui-border: #cdd5cf;
+  --ui-border-muted: #dde3de;
+  --ui-border-accented: #aab5ad;
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-text-toned: var(--ui-color-neutral-700);
+  --ui-text: var(--ui-color-neutral-800);
+  --ui-text-highlighted: var(--ui-color-neutral-950);
+  --ui-bg-muted: #f1f5f2;
+  --ui-bg-elevated: #dfe6e1;
+  --ui-bg-accented: #cbd5ce;
   --ui-primary: var(--ui-color-primary-700);
   /* The mid greens are too pale on white, so the shades used for text and fills go darker. */
   --ui-color-primary-500: var(--color-green-700);
@@ -78,8 +93,20 @@
   --ui-info: var(--color-blue-600);
 }
 
+/* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */
 .dark {
   --ui-canvas: var(--ui-color-neutral-950);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-muted: var(--ui-color-neutral-700);
+  --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--ui-color-neutral-400);
+  --ui-text-toned: var(--ui-color-neutral-300);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-text-highlighted: white;
+  --ui-bg-muted: var(--ui-color-neutral-800);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-bg-accented: var(--ui-color-neutral-700);
   --ui-primary: var(--ui-color-primary-400);
   --ui-color-primary-500: var(--color-green-400);
   --ui-color-primary-600: var(--color-green-500);

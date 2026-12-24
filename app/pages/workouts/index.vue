@@ -184,7 +184,7 @@
             >
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
+                  <UIcon name="i-lucide-swatch-book" class="size-4 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
                   </h3>
@@ -213,7 +213,7 @@
             <!-- Scoreboard (Stacked) -->
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
-                <UIcon name="i-lucide-chart-line" class="size-4 text-muted" />
+                <UIcon name="i-lucide-chart-line" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
                 </h3>
@@ -584,7 +584,7 @@
 
         const ctx = chart.ctx
         ctx.save()
-        ctx.strokeStyle = pluginOptions?.color || '#8c6fd1'
+        ctx.strokeStyle = pluginOptions?.color || '#7c4ddb'
         ctx.lineWidth = pluginOptions?.width || 2
         ctx.beginPath()
         ctx.moveTo(x, yScale.top)
@@ -1241,20 +1241,20 @@
         {
           data,
           backgroundColor: [
-            'rgba(63, 127, 217, 0.8)', // blue for Run
-            'rgba(31, 157, 104, 0.8)', // green for Ride
-            'rgba(223, 165, 45, 0.8)', // yellow for Swim
-            'rgba(140, 111, 209, 0.8)', // purple for Other
-            'rgba(217, 83, 79, 0.8)', // red
-            'rgba(42, 163, 176, 0.8)' // cyan
+            'rgba(31, 111, 235, 0.8)', // blue for Run
+            'rgba(10, 145, 80, 0.8)', // green for Ride
+            'rgba(242, 162, 12, 0.8)', // yellow for Swim
+            'rgba(124, 77, 219, 0.8)', // purple for Other
+            'rgba(224, 54, 44, 0.8)', // red
+            'rgba(12, 157, 176, 0.8)' // cyan
           ],
           borderColor: [
-            'rgb(63, 127, 217)',
-            'rgb(31, 157, 104)',
-            'rgb(223, 165, 45)',
-            'rgb(140, 111, 209)',
-            'rgb(217, 83, 79)',
-            'rgb(42, 163, 176)'
+            'rgb(31, 111, 235)',
+            'rgb(10, 145, 80)',
+            'rgb(242, 162, 12)',
+            'rgb(124, 77, 219)',
+            'rgb(224, 54, 44)',
+            'rgb(12, 157, 176)'
           ],
           borderWidth: 2
         }
@@ -1408,8 +1408,8 @@
         type: 'bar',
         label: t.value('index_daily_load'),
         data: dailyLoadSeries.value.values,
-        backgroundColor: 'rgba(31, 157, 104, 0.65)',
-        borderColor: 'rgba(31, 157, 104, 1)',
+        backgroundColor: 'rgba(10, 145, 80, 0.65)',
+        borderColor: 'rgba(10, 145, 80, 1)',
         borderWidth: 1.5,
         borderRadius: 4
       },
@@ -1417,8 +1417,8 @@
         type: 'line',
         label: t.value('index_7d_average'),
         data: dailyLoadSeries.value.average,
-        borderColor: 'rgba(31, 157, 104, 1)',
-        backgroundColor: 'rgba(31, 157, 104, 0.2)',
+        borderColor: 'rgba(10, 145, 80, 1)',
+        backgroundColor: 'rgba(10, 145, 80, 0.2)',
         borderWidth: 2,
         pointRadius: 0,
         pointHoverRadius: 4,
@@ -1439,8 +1439,8 @@
           type: 'bar',
           label: t.value('index_weekly_hours'),
           data: hours,
-          backgroundColor: 'rgba(101, 119, 214, 0.65)',
-          borderColor: 'rgba(101, 119, 214, 1)',
+          backgroundColor: 'rgba(79, 95, 224, 0.65)',
+          borderColor: 'rgba(79, 95, 224, 1)',
           borderWidth: 1.5,
           borderRadius: 4
         },
@@ -1448,11 +1448,11 @@
           type: 'line',
           label: t.value('index_4w_average'),
           data: avg,
-          borderColor: 'rgba(101, 119, 214, 1)',
+          borderColor: 'rgba(79, 95, 224, 1)',
           borderWidth: 2,
           pointRadius: 3,
           pointBackgroundColor: '#ffffff',
-          pointBorderColor: 'rgba(101, 119, 214, 1)',
+          pointBorderColor: 'rgba(79, 95, 224, 1)',
           tension: 0.3
         }
       ]
@@ -1612,11 +1612,9 @@
           pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
-            context.dataIndex === currentIndex
-              ? 'rgba(140, 111, 209, 1)'
-              : 'rgba(17, 24, 39, 0.85)',
+            context.dataIndex === currentIndex ? 'rgba(124, 77, 219, 1)' : 'rgba(17, 24, 39, 0.85)',
           pointBackgroundColor: (context: any) =>
-            context.dataIndex === currentIndex ? 'rgba(140, 111, 209, 0.65)' : '#ffffff',
+            context.dataIndex === currentIndex ? 'rgba(124, 77, 219, 0.65)' : '#ffffff',
           tension: 0.2
         }
       ]
@@ -1845,7 +1843,7 @@
       },
       currentWeekMarker: {
         index: weeklySeries.value.length - 1,
-        color: 'rgba(140, 111, 209, 0.9)',
+        color: 'rgba(124, 77, 219, 0.9)',
         width: 2
       }
     },

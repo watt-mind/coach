@@ -253,7 +253,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-chart-line" class="size-4 text-muted" />
+                      <UIcon name="i-lucide-chart-line" class="size-4 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('fueling_trajectory') }}
                       </h3>
@@ -275,7 +275,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
+                      <UIcon name="i-lucide-swatch-book" class="size-4 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('metabolic_balance') }}
                       </h3>
@@ -320,7 +320,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-flame" class="size-4 text-muted" />
+                <UIcon name="i-lucide-flame" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('calorie_tracking') }}
                 </h3>
@@ -340,7 +340,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-scale" class="size-4 text-muted" />
+                <UIcon name="i-lucide-scale" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('macro_distribution') }}
                 </h3>
@@ -360,7 +360,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
+                <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('nutrition_scores') }}
                 </h3>
@@ -380,7 +380,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-flask-conical" class="size-4 text-muted" />
+                <UIcon name="i-lucide-flask-conical" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('hydration_tracking') }}
                 </h3>
@@ -568,7 +568,7 @@
         >
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
+              <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('ai_recs_title') }}
               </h3>
@@ -1103,18 +1103,18 @@
         {
           label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
-          borderColor: colorMode.value === 'dark' ? 'rgb(63, 127, 217)' : 'rgb(63, 127, 217)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(31, 111, 235)' : 'rgb(31, 111, 235)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(63, 127, 217, 0.1)' : 'rgba(63, 127, 217, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(31, 111, 235, 0.1)' : 'rgba(31, 111, 235, 0.1)',
           fill: true,
           tension: 0.4
         },
         {
           label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
-          borderColor: colorMode.value === 'dark' ? 'rgb(229, 129, 58)' : 'rgb(229, 129, 58)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(240, 100, 30)' : 'rgb(240, 100, 30)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(229, 129, 58, 0.1)' : 'rgba(229, 129, 58, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(240, 100, 30, 0.1)' : 'rgba(240, 100, 30, 0.1)',
           borderDash: [5, 5],
           fill: false,
           tension: 0.4
@@ -1155,14 +1155,14 @@
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
           backgroundColor: [
-            colorMode.value === 'dark' ? 'rgba(31, 157, 104, 0.8)' : 'rgba(31, 157, 104, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(63, 127, 217, 0.8)' : 'rgba(63, 127, 217, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(229, 129, 58, 0.8)' : 'rgba(229, 129, 58, 0.8)'
+            colorMode.value === 'dark' ? 'rgba(10, 145, 80, 0.8)' : 'rgba(10, 145, 80, 0.8)',
+            colorMode.value === 'dark' ? 'rgba(31, 111, 235, 0.8)' : 'rgba(31, 111, 235, 0.8)',
+            colorMode.value === 'dark' ? 'rgba(240, 100, 30, 0.8)' : 'rgba(240, 100, 30, 0.8)'
           ],
           borderColor: [
-            colorMode.value === 'dark' ? 'rgb(31, 157, 104)' : 'rgb(31, 157, 104)',
-            colorMode.value === 'dark' ? 'rgb(63, 127, 217)' : 'rgb(63, 127, 217)',
-            colorMode.value === 'dark' ? 'rgb(229, 129, 58)' : 'rgb(229, 129, 58)'
+            colorMode.value === 'dark' ? 'rgb(10, 145, 80)' : 'rgb(10, 145, 80)',
+            colorMode.value === 'dark' ? 'rgb(31, 111, 235)' : 'rgb(31, 111, 235)',
+            colorMode.value === 'dark' ? 'rgb(240, 100, 30)' : 'rgb(240, 100, 30)'
           ],
           borderWidth: 2
         }
@@ -1182,9 +1182,9 @@
         {
           label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
-          borderColor: colorMode.value === 'dark' ? 'rgb(140, 111, 209)' : 'rgb(140, 111, 209)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(124, 77, 219)' : 'rgb(124, 77, 219)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(140, 111, 209, 0.1)' : 'rgba(140, 111, 209, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(124, 77, 219, 0.1)' : 'rgba(124, 77, 219, 0.1)',
           fill: true,
           tension: 0.4
         }
@@ -1205,8 +1205,8 @@
           label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(42, 163, 176, 0.8)' : 'rgba(42, 163, 176, 0.8)',
-          borderColor: colorMode.value === 'dark' ? 'rgb(42, 163, 176)' : 'rgb(42, 163, 176)',
+            colorMode.value === 'dark' ? 'rgba(12, 157, 176, 0.8)' : 'rgba(12, 157, 176, 0.8)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(12, 157, 176)' : 'rgb(12, 157, 176)',
           borderWidth: 2
         }
       ]

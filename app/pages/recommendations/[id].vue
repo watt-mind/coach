@@ -149,7 +149,7 @@
                 <h3
                   class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-muted" />
+                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
                 </h3>
 
@@ -157,7 +157,7 @@
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                     <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted" />
+                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
                     </h4>
                     <p class="text-default leading-relaxed">
@@ -171,7 +171,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-muted" />
+                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-primary" />
                         {{ t('detail_key_actions') }}
                       </h4>
                       <ul class="space-y-2">
@@ -190,7 +190,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
                         {{ t('detail_pro_tips') }}
                       </h4>
                       <ul class="space-y-2">
@@ -234,7 +234,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-muted" />
+                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-primary" />
                         {{ t('detail_success_indicators') }}
                       </h4>
                       <ul class="space-y-2">

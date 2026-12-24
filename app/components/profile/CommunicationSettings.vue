@@ -208,7 +208,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-ban" class="w-5 h-5 text-muted" />
+              <UIcon name="i-lucide-ban" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
               </h3>
@@ -229,7 +229,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-muted" />
+              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
               </h3>
@@ -326,7 +326,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
@@ -364,7 +364,7 @@
         <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-credit-card" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-lucide-credit-card" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
               </h3>

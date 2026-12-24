@@ -75,7 +75,7 @@
     heightClass: 'h-64',
     label: '',
     dataPoints: () => [],
-    color: '#3f7fd9',
+    color: '#1f6feb',
     yAxisLabel: '',
     xAxisLabel: '',
     highlightIndex: null,
@@ -111,9 +111,9 @@
         const endX = chart.scales.x.getPixelForValue(safeLabels.value[selectionEnd.value])
 
         ctx.save()
-        ctx.fillStyle = 'rgba(63, 127, 217, 0.2)' // blue-500 with low opacity
+        ctx.fillStyle = 'rgba(31, 111, 235, 0.2)' // blue-500 with low opacity
         ctx.fillRect(startX, topY, endX - startX, bottomY - topY)
-        ctx.strokeStyle = 'rgba(63, 127, 217, 0.5)'
+        ctx.strokeStyle = 'rgba(31, 111, 235, 0.5)'
         ctx.lineWidth = 1
         ctx.strokeRect(startX, topY, endX - startX, bottomY - topY)
         ctx.restore()
@@ -143,7 +143,7 @@
           const endX = chart.scales.x.getPixelForValue(safeLabels.value[endIdx])
 
           ctx.save()
-          ctx.fillStyle = 'rgba(223, 165, 45, 0.15)' // amber-400 with low opacity
+          ctx.fillStyle = 'rgba(242, 162, 12, 0.15)' // amber-400 with low opacity
           ctx.fillRect(startX, topY, endX - startX, bottomY - topY)
           ctx.restore()
         }
@@ -152,7 +152,7 @@
       // Draw multiple persistent highlight ranges (e.g. from HR zone hover)
       if (props.highlightRanges && props.highlightRanges.length > 0) {
         ctx.save()
-        ctx.fillStyle = 'rgba(217, 83, 79, 0.1)' // red-500 with very low opacity
+        ctx.fillStyle = 'rgba(224, 54, 44, 0.1)' // red-500 with very low opacity
 
         props.highlightRanges.forEach(([startIdx, endIdx]) => {
           if (startIdx >= 0 && endIdx < safeLabels.value.length) {
@@ -248,8 +248,8 @@
         {
           label: props.label,
           data: props.dataPoints || [],
-          borderColor: props.color || '#3f7fd9', // blue-500 default
-          backgroundColor: (props.color || '#3f7fd9') + '20', // transparent fill
+          borderColor: props.color || '#1f6feb', // blue-500 default
+          backgroundColor: (props.color || '#1f6feb') + '20', // transparent fill
           borderWidth: 2,
           pointRadius: 0,
           pointHoverRadius: 4,

@@ -39,7 +39,7 @@
         <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-lucide-box" class="w-6 h-6 text-muted" />
+              <UIcon name="i-lucide-box" class="w-6 h-6 text-primary" />
               {{ block.name }}
             </h2>
             <UBadge color="neutral" variant="soft">{{

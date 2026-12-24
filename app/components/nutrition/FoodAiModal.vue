@@ -11,7 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
           {{ t('ai_logger_title') }}
         </h3>
         <UButton

@@ -715,8 +715,8 @@
         {
           label: t.value('advanced_wprime_balance'),
           data: values,
-          borderColor: 'rgb(140, 111, 209)', // Purple
-          backgroundColor: 'rgba(140, 111, 209, 0.1)',
+          borderColor: 'rgb(124, 77, 219)', // Purple
+          backgroundColor: 'rgba(124, 77, 219, 0.1)',
           fill: true,
           tension: 0.1
         }
@@ -736,8 +736,8 @@
         {
           label: t.value('advanced_ef'),
           data: values,
-          borderColor: 'rgb(31, 157, 104)', // Green
-          backgroundColor: 'rgba(31, 157, 104, 0.1)',
+          borderColor: 'rgb(10, 145, 80)', // Green
+          backgroundColor: 'rgba(10, 145, 80, 0.1)',
           fill: false,
           tension: 0.4
         }
@@ -760,8 +760,8 @@
         {
           label: t.value('advanced_recovery_drop'),
           data: drops,
-          borderColor: 'rgb(31, 157, 104)',
-          backgroundColor: 'rgba(31, 157, 104, 0.1)',
+          borderColor: 'rgb(10, 145, 80)',
+          backgroundColor: 'rgba(10, 145, 80, 0.1)',
           fill: true,
           tension: 0.3,
           pointRadius: 4,

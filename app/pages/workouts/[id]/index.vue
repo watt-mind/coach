@@ -538,7 +538,7 @@
                 <!-- Left: Content & Context -->
                 <div class="flex-1 space-y-4">
                   <div class="flex items-center gap-3">
-                    <UIcon name="i-lucide-sparkles" class="size-5 shrink-0 text-muted" />
+                    <UIcon name="i-lucide-sparkles" class="size-5 shrink-0 text-primary" />
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('level_up_detected', { sport: detection.sportName }) }}
                     </h3>
@@ -3585,28 +3585,28 @@
         color: '#6b7280',
         unit: userStore.distanceUnitLabel
       },
-      velocity: { label: velocityLabel, color: '#3f7fd9', unit: velocityUnit },
-      heartrate: { label: t.value('detail_heart_rate'), color: '#d9534f', unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: '#dfa52d', unit: 'rpm' },
-      watts: { label: t.value('metrics_avg_power'), color: '#8c6fd1', unit: 'W' },
+      velocity: { label: velocityLabel, color: '#1f6feb', unit: velocityUnit },
+      heartrate: { label: t.value('detail_heart_rate'), color: '#e0362c', unit: 'bpm' },
+      cadence: { label: t.value('detail_cadence'), color: '#f2a20c', unit: 'rpm' },
+      watts: { label: t.value('metrics_avg_power'), color: '#7c4ddb', unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
-        color: '#1f9d68',
+        color: '#0a9150',
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
       },
-      latlng: { label: 'GPS', color: '#6577d6', unit: '' },
-      grade: { label: t.value('detail_grade'), color: '#2aa3b0', unit: '%' },
+      latlng: { label: 'GPS', color: '#4f5fe0', unit: '' },
+      grade: { label: t.value('detail_grade'), color: '#0c9db0', unit: '%' },
       moving: { label: t.value('detail_moving'), color: '#9ca3af', unit: '' },
-      torque: { label: t.value('detail_torque'), color: '#e5813a', unit: 'N-m' },
+      torque: { label: t.value('detail_torque'), color: '#f0641e', unit: 'N-m' },
       temp: {
         label: t.value('metrics_temp'),
-        color: '#2aa3b0',
+        color: '#0c9db0',
         unit: userStore.temperatureUnitLabel
       },
-      respiration: { label: t.value('detail_respiration'), color: '#d1619b', unit: 'brpm' },
+      respiration: { label: t.value('detail_respiration'), color: '#d63a8a', unit: 'brpm' },
       hrv: { label: 'HRV', color: '#84cc16', unit: 'ms' },
       leftRightBalance: { label: t.value('detail_fact_group_lr'), color: '#d946ef', unit: '%' },
-      targetPower: { label: t.value('detail_target_power'), color: '#1f9d68', unit: 'W' }
+      targetPower: { label: t.value('detail_target_power'), color: '#0a9150', unit: 'W' }
     }
 
     const streamKeys = Object.keys(streamMetadata)

@@ -359,7 +359,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -370,7 +370,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -381,7 +381,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -392,7 +392,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -403,7 +403,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -412,7 +412,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -421,7 +421,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.15,
+      opacity: 0.22,
       yScale: 'dynamic',
       yMin: 0
     }
@@ -732,8 +732,8 @@
         type: settings.type || 'line',
         label: t.value('overview_recovery_score'),
         data: recentWellness.map((w) => w.recoveryScore),
-        borderColor: 'rgb(31, 157, 104)',
-        backgroundColor: `rgba(31, 157, 104, ${settings.opacity ?? 0.15})`,
+        borderColor: 'rgb(10, 145, 80)',
+        backgroundColor: `rgba(10, 145, 80, ${settings.opacity ?? 0.22})`,
         tension: settings.smooth ? 0.4 : 0,
         borderWidth: 2,
         pointRadius: settings.showPoints ? 3 : 0,
@@ -756,7 +756,7 @@
         type: 'line',
         label: t.value('overview_avg_7d'),
         data: avgData,
-        borderColor: 'rgba(31, 157, 104, 0.4)',
+        borderColor: 'rgba(10, 145, 80, 0.4)',
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         borderWidth: 2,
@@ -781,7 +781,7 @@
           type: 'line',
           label: t.value('overview_avg_30d'),
           data: avgData,
-          borderColor: 'rgba(31, 157, 104, 0.3)',
+          borderColor: 'rgba(10, 145, 80, 0.3)',
           backgroundColor: 'transparent',
           borderDash: [2, 2],
           borderWidth: 1.5,
@@ -811,7 +811,7 @@
           label: t.value('overview_range_upper'),
           data: upperBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(31, 157, 104, 0.2)',
+          backgroundColor: 'rgba(10, 145, 80, 0.2)',
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: false,
@@ -823,7 +823,7 @@
           label: t.value('overview_normal_range'),
           data: lowerBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(31, 157, 104, 0.2)',
+          backgroundColor: 'rgba(10, 145, 80, 0.2)',
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: '-1',
@@ -889,7 +889,7 @@
       datasets: getChartDataset(
         'readinessEstimate',
         estimates,
-        'rgb(31, 157, 104)',
+        'rgb(10, 145, 80)',
         t.value('chart_label_readiness')
       )
     }
@@ -906,7 +906,7 @@
         borderColor: color,
         backgroundColor: color
           .replace('rgb', 'rgba')
-          .replace(')', `, ${settings.opacity ?? 0.15})`),
+          .replace(')', `, ${settings.opacity ?? 0.22})`),
         tension: settings.smooth ? 0.4 : 0,
         borderWidth: 2,
         pointRadius: settings.showPoints ? 3 : 0,
@@ -1046,7 +1046,7 @@
       datasets: getChartDataset(
         'sleep',
         recentWellness.map((w) => w.sleepHours),
-        'rgb(63, 127, 217)',
+        'rgb(31, 111, 235)',
         t.value('overview_hours')
       )
     }
@@ -1067,7 +1067,7 @@
       datasets: getChartDataset(
         'hrv',
         recentWellness.map((w) => w.hrv),
-        'rgb(140, 111, 209)',
+        'rgb(124, 77, 219)',
         'HRV (rMSSD)'
       )
     }
@@ -1088,7 +1088,7 @@
       datasets: getChartDataset(
         'restingHr',
         recentWellness.map((w) => w.restingHr),
-        'rgb(217, 83, 79)',
+        'rgb(224, 54, 44)',
         t.value('overview_rhr_bpm')
       )
     }
@@ -1116,7 +1116,7 @@
       datasets: getChartDataset(
         'weight',
         weights,
-        'rgb(229, 129, 58)',
+        'rgb(240, 100, 30)',
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })
       )
     }
@@ -1138,8 +1138,8 @@
       type: settings.type || 'line',
       label: t.value('overview_systolic'),
       data: recentWellness.map((w) => w.systolic),
-      borderColor: 'rgb(209, 97, 155)',
-      backgroundColor: `rgba(209, 97, 155, ${settings.opacity ?? 0.15})`,
+      borderColor: 'rgb(214, 58, 138)',
+      backgroundColor: `rgba(214, 58, 138, ${settings.opacity ?? 0.22})`,
       tension: settings.smooth ? 0.4 : 0,
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
@@ -1152,8 +1152,8 @@
       type: settings.type || 'line',
       label: t.value('overview_diastolic'),
       data: recentWellness.map((w) => w.diastolic),
-      borderColor: 'rgb(42, 163, 176)',
-      backgroundColor: `rgba(42, 163, 176, ${settings.opacity ?? 0.15})`,
+      borderColor: 'rgb(12, 157, 176)',
+      backgroundColor: `rgba(12, 157, 176, ${settings.opacity ?? 0.22})`,
       tension: settings.smooth ? 0.4 : 0,
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,

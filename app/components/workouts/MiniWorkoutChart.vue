@@ -361,15 +361,15 @@
   function getStrengthBlockColor(type: StrengthBlockType): string {
     switch (type) {
       case 'warmup':
-        return '#dfa52d'
+        return '#f2a20c'
       case 'cooldown':
-        return '#3f7fd9'
+        return '#1f6feb'
       case 'superset':
-        return '#d9534f'
+        return '#e0362c'
       case 'circuit':
-        return '#8c6fd1'
+        return '#7c4ddb'
       default:
-        return '#1f9d68'
+        return '#0a9150'
     }
   }
 

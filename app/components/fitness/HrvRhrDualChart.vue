@@ -193,7 +193,7 @@
     const pointColors = data.map((w, i) => {
       const s = stats[i]
       if (!s) return 'transparent'
-      if (w.hrv < s.mean - s.stdDev) return 'rgb(217, 83, 79)' // Red (Strained)
+      if (w.hrv < s.mean - s.stdDev) return 'rgb(224, 54, 44)' // Red (Strained)
       return 'transparent'
     })
 
@@ -203,8 +203,8 @@
         label: t.value('chart_sleep_title'),
         data: data.map((w) => w.sleepHours || 0),
         backgroundColor: theme.isDark.value
-          ? 'rgba(63, 127, 217, 0.1)'
-          : 'rgba(63, 127, 217, 0.05)',
+          ? 'rgba(31, 111, 235, 0.1)'
+          : 'rgba(31, 111, 235, 0.05)',
         borderColor: 'transparent',
         borderWidth: 0,
         yAxisID: 'y2',
@@ -217,8 +217,8 @@
         type: settings.value.type || 'line',
         label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
-        borderColor: 'rgb(63, 127, 217)',
-        backgroundColor: `rgba(63, 127, 217, ${settings.value.opacity ?? 0.05})`,
+        borderColor: 'rgb(31, 111, 235)',
+        backgroundColor: `rgba(31, 111, 235, ${settings.value.opacity ?? 0.05})`,
         fill: settings.value.type === 'line' ? 'origin' : false,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y',

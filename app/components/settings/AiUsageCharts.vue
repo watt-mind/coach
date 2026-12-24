@@ -249,15 +249,15 @@
 
   function getColor(index: number): string {
     const colors = [
-      '#3f7fd9', // blue
-      '#8c6fd1', // purple
-      '#d1619b', // pink
-      '#dfa52d', // amber
-      '#1f9d68', // emerald
-      '#2aa3b0', // cyan
-      '#e5813a' // orange
+      '#1f6feb', // blue
+      '#7c4ddb', // purple
+      '#d63a8a', // pink
+      '#f2a20c', // amber
+      '#0a9150', // emerald
+      '#0c9db0', // cyan
+      '#f0641e' // orange
     ]
-    return colors[index % colors.length] || '#3f7fd9'
+    return colors[index % colors.length] || '#1f6feb'
   }
 
   function formatDateLabel(dateStr: string): string {

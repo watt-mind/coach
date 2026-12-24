@@ -231,7 +231,7 @@
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-cpu" class="size-4 text-muted" />
+                <UIcon name="i-lucide-cpu" class="size-4 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('detail_ai_title') }}
                 </h2>

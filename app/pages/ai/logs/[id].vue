@@ -135,7 +135,7 @@
           <UCard v-if="data.promptFull || data.promptPreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-message-square" class="w-5 h-5 text-muted" />
+                <UIcon name="i-lucide-message-square" class="w-5 h-5 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_prompt') }}</h2>
               </div>
             </template>
@@ -154,7 +154,7 @@
           <UCard v-if="data.responseFull || data.responsePreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-messages-square" class="w-5 h-5 text-muted" />
+                <UIcon name="i-lucide-messages-square" class="w-5 h-5 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_response') }}</h2>
               </div>
             </template>

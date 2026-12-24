@@ -60,7 +60,7 @@
         <!-- Pinned / Focus Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-muted" />
+            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
@@ -98,7 +98,7 @@
         <!-- Current Advices Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
@@ -134,7 +134,7 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('page_history') }}
               </h2>

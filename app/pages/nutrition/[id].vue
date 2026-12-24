@@ -256,7 +256,7 @@
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-muted" />
+                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-primary" />
                   {{ t('live_energy') }}
                 </h4>
               </div>
@@ -448,7 +448,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                   <UButton
@@ -509,7 +509,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                 </div>

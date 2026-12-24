@@ -591,16 +591,7 @@
           class="flex min-w-0 items-center"
           :class="collapsed ? 'justify-center' : 'px-2.5'"
         >
-          <img
-            v-if="!collapsed"
-            src="/media/coach_watts_text_cropped.webp"
-            alt="Coach Watts"
-            width="702"
-            height="135"
-            loading="eager"
-            decoding="async"
-            class="h-7 w-auto object-contain"
-          />
+          <BrandLettering v-if="!collapsed" light-class="h-3.5" dark-class="h-7" />
           <img
             v-else
             src="/media/logo.svg"

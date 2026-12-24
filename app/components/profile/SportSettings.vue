@@ -517,7 +517,7 @@
                 <h4
                   class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -741,7 +741,7 @@
                 <h4
                   class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1270,7 +1270,7 @@
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
                 </h4>
               </div>
@@ -1326,7 +1326,7 @@
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
                 </h4>
               </div>

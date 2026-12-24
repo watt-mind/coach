@@ -324,7 +324,7 @@
       <div class="p-6 space-y-5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-tabler-bread" class="w-5 h-5 text-muted" />
+            <UIcon name="i-tabler-bread" class="w-5 h-5 text-primary" />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('carb_breakdown') }}
             </h3>

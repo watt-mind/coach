@@ -1043,7 +1043,7 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2 drag-handle cursor-move">
-                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-dimmed" />
+                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-primary" />
                         <h3 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
                           {{ presetText(element.name) }}
                         </h3>

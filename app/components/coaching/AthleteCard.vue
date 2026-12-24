@@ -359,8 +359,8 @@
         {
           label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
-          borderColor: '#3f7fd9',
-          backgroundColor: 'rgba(63, 127, 217, 0.1)',
+          borderColor: '#1f6feb',
+          backgroundColor: 'rgba(31, 111, 235, 0.1)',
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.4,

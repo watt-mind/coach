@@ -37,77 +37,77 @@ export default defineAppConfig({
         {
           color: 'primary',
           variant: 'soft',
-          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
         },
         {
           color: 'primary',
           variant: 'subtle',
-          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
         },
         {
           color: 'primary',
           variant: 'outline',
-          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
         },
         {
           color: 'success',
           variant: 'soft',
-          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
         },
         {
           color: 'success',
           variant: 'subtle',
-          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
         },
         {
           color: 'success',
           variant: 'outline',
-          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
         },
         {
           color: 'info',
           variant: 'soft',
-          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
         },
         {
           color: 'info',
           variant: 'subtle',
-          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
         },
         {
           color: 'info',
           variant: 'outline',
-          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
         },
         {
           color: 'warning',
           variant: 'soft',
-          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
         },
         {
           color: 'warning',
           variant: 'subtle',
-          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
         },
         {
           color: 'warning',
           variant: 'outline',
-          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
         },
         {
           color: 'error',
           variant: 'soft',
-          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
         },
         {
           color: 'error',
           variant: 'subtle',
-          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
         },
         {
           color: 'error',
           variant: 'outline',
-          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
         },
         {
           color: 'neutral',
@@ -153,7 +153,7 @@ export default defineAppConfig({
       }
     },
     dashboardSidebar: {
-      slots: { root: 'bg-canvas' }
+      slots: { root: 'bg-default dark:bg-canvas' }
     },
     modal: {
       slots: {

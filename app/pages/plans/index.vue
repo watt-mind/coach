@@ -107,7 +107,7 @@
         <div>
           <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
             <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-muted" />
+              <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
               {{ t('index_history') }}
             </h3>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">

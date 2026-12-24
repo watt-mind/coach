@@ -8,7 +8,7 @@
     <template #header>
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-chart-pie" class="size-4 text-muted" />
+          <UIcon name="i-lucide-chart-pie" class="size-4 text-primary" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_volume_distribution') }}
           </h3>

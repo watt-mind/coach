@@ -479,7 +479,7 @@
     if (prefersReducedMotion.value) return
     celebrationPlayed.value = true
 
-    const colors = ['#3f7fd9', '#1f9d68', '#dfa52d', '#d9534f', '#8c6fd1', '#2aa3b0']
+    const colors = ['#1f6feb', '#0a9150', '#f2a20c', '#e0362c', '#7c4ddb', '#0c9db0']
     confettiPieces.value = Array.from({ length: 42 }, (_, index) => ({
       id: index,
       left: index % 2 === 0 ? Math.random() * 26 : 74 + Math.random() * 26,
@@ -1181,7 +1181,7 @@
     --duration: 1400ms;
     --rotation: 0deg;
     --scale: 1;
-    --color: #3f7fd9;
+    --color: #1f6feb;
     position: absolute;
     bottom: -1rem;
     width: 0.52rem;

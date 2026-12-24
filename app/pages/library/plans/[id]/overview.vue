@@ -605,15 +605,15 @@
         {
           label: t.value('overview_duration_h'),
           data: durationData,
-          backgroundColor: '#3f7fd9', // blue-500
+          backgroundColor: '#1f6feb', // blue-500
           borderRadius: 4,
           yAxisID: 'y'
         },
         {
           label: 'TSS',
           data: tssData,
-          borderColor: '#dfa52d', // warning-500
-          backgroundColor: '#dfa52d',
+          borderColor: '#f2a20c', // warning-500
+          backgroundColor: '#f2a20c',
           type: 'line' as const,
           tension: 0.3,
           pointRadius: 4,
@@ -682,14 +682,14 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Ride: '#d9534f',
-      VirtualRide: '#e5813a',
-      Run: '#3f7fd9',
-      Swim: '#2aa3b0',
-      WeightTraining: '#dfa52d',
-      Gym: '#dfa52d',
-      Walk: '#1f9d68',
-      Yoga: '#8c6fd1',
+      Ride: '#e0362c',
+      VirtualRide: '#f0641e',
+      Run: '#1f6feb',
+      Swim: '#0c9db0',
+      WeightTraining: '#f2a20c',
+      Gym: '#f2a20c',
+      Walk: '#0a9150',
+      Yoga: '#7c4ddb',
       Other: '#9ca3af'
     }
 
@@ -700,7 +700,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#6577d6'),
+          backgroundColor: labels.map((l) => colors[l] || '#4f5fe0'),
           borderWidth: 0,
           hoverOffset: 10
         }
@@ -725,13 +725,13 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Endurance: '#1f9d68', // emerald-500
-      Recovery: '#1f9d68', // emerald-400
-      Threshold: '#dfa52d', // warning-500
-      VO2Max: '#d9534f', // error-500
-      Anaerobic: '#d1619b', // pink-500
-      SweetSpot: '#dfa52d', // amber-400
-      Sprint: '#8c6fd1', // purple-500
+      Endurance: '#0a9150', // emerald-500
+      Recovery: '#0a9150', // emerald-400
+      Threshold: '#f2a20c', // warning-500
+      VO2Max: '#e0362c', // error-500
+      Anaerobic: '#d63a8a', // pink-500
+      SweetSpot: '#f2a20c', // amber-400
+      Sprint: '#7c4ddb', // purple-500
       Other: '#9ca3af'
     }
 
@@ -740,7 +740,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#6577d6'),
+          backgroundColor: labels.map((l) => colors[l] || '#4f5fe0'),
           borderWidth: 0,
           hoverOffset: 10
         }

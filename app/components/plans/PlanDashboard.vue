@@ -340,8 +340,8 @@
                       : 6 + (w % (block.recoveryWeekIndex || 4)) * 2 + 'px',
                   backgroundColor:
                     w % (block.recoveryWeekIndex || 4) === 0
-                      ? 'rgba(31, 157, 104, 0.6)'
-                      : 'rgba(63, 127, 217, 0.5)'
+                      ? 'rgba(10, 145, 80, 0.6)'
+                      : 'rgba(31, 111, 235, 0.5)'
                 }"
               />
             </div>
@@ -374,7 +374,7 @@
               left: `${event.position}%`,
               top: '30px',
               backgroundColor:
-                event.priority === 'A' ? '#dfa52d' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
+                event.priority === 'A' ? '#f2a20c' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
             }"
           >
             <div
@@ -382,7 +382,7 @@
               :style="{
                 backgroundColor:
                   event.priority === 'A'
-                    ? '#dfa52d'
+                    ? '#f2a20c'
                     : event.priority === 'B'
                       ? '#94a3b8'
                       : '#cd7f32'
@@ -397,7 +397,7 @@
                 :style="{
                   backgroundColor:
                     event.priority === 'A'
-                      ? '#dfa52d'
+                      ? '#f2a20c'
                       : event.priority === 'B'
                         ? '#94a3b8'
                         : '#cd7f32'
@@ -1604,11 +1604,11 @@
   function getBlockTypeColor(type: string) {
     const colors: Record<string, string> = {
       PREP: 'rgb(148, 163, 184)', // Slate 400
-      BASE: 'rgb(63, 127, 217)', // Blue
-      BUILD: 'rgb(223, 165, 45)', // Amber
-      PEAK: 'rgb(217, 83, 79)', // Red
-      RACE: 'rgb(140, 111, 209)', // Purple
-      TRANSITION: 'rgb(31, 157, 104)' // Green
+      BASE: 'rgb(31, 111, 235)', // Blue
+      BUILD: 'rgb(242, 162, 12)', // Amber
+      PEAK: 'rgb(224, 54, 44)', // Red
+      RACE: 'rgb(124, 77, 219)', // Purple
+      TRANSITION: 'rgb(10, 145, 80)' // Green
     }
     return colors[type] || 'rgb(0, 220, 130)' // Brand Green
   }

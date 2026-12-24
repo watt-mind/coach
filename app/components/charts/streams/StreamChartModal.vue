@@ -135,7 +135,7 @@
   const workoutStreams = ref<Record<string, any> | null>(null)
   const timeData = ref<number[]>([])
 
-  const chartColor = computed(() => props.color || '#3f7fd9')
+  const chartColor = computed(() => props.color || '#1f6feb')
   const yAxisLabel = computed(() => props.unit || '')
   const workoutId = computed(() => props.workoutId)
   const isGpsStream = computed(() => props.streamKey === 'latlng')

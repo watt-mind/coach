@@ -11,7 +11,7 @@
     <div class="mb-1 flex items-center justify-between gap-2">
       <span class="min-w-0 text-sm text-muted">{{ label }}</span>
       <slot name="icon">
-        <UIcon v-if="icon" :name="icon" class="size-4 shrink-0 text-dimmed" />
+        <UIcon v-if="icon" :name="icon" class="size-4 shrink-0 text-primary" />
       </slot>
     </div>
     <USkeleton v-if="loading" class="h-8 w-16" />

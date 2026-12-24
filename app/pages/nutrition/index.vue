@@ -295,7 +295,7 @@
                 <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-sparkles" class="size-5 text-muted" />
+                      <UIcon name="i-lucide-sparkles" class="size-5 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('summary_header') }}
                       </h3>
@@ -315,7 +315,7 @@
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
-                        <UIcon name="i-lucide-heart-handshake" class="size-5 text-muted" />
+                        <UIcon name="i-lucide-heart-handshake" class="size-5 text-primary" />
                         <h3 class="text-base font-semibold text-highlighted">
                           {{ t('recovery_context') }}
                         </h3>
@@ -372,7 +372,7 @@
                 <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-droplets" class="size-5 text-muted" />
+                      <UIcon name="i-lucide-droplets" class="size-5 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('hydration_header') }}
                       </h3>
@@ -798,7 +798,7 @@
       isRange: false,
       editable: true,
       deletable: true,
-      color: 'rgba(229, 129, 58, 0.18)',
+      color: 'rgba(240, 100, 30, 0.18)',
       icon: 'i-lucide-heart-pulse',
       overlayStyle: 'marker',
       origin: t.value('logged_manually'),

@@ -2,7 +2,7 @@
   <div class="bg-default rounded-xl p-6 border border-default">
     <div class="flex items-center justify-between mb-8">
       <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-muted" />
+        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-primary" />
         {{ t('notes_title') }}
       </h2>
       <UButton

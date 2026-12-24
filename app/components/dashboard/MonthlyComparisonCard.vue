@@ -476,7 +476,7 @@
           value: `${formatValue(targetValue)}${unitLabel.value}`
         }),
         data: labels.map(() => targetValue),
-        borderColor: theme.isDark.value ? '#dfa52d' : '#dfa52d', // amber
+        borderColor: theme.isDark.value ? '#f2a20c' : '#f2a20c', // amber
         borderWidth: 1,
         borderDash: [10, 5],
         pointRadius: 0,

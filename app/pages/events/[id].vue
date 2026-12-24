@@ -207,7 +207,7 @@
                 >
                   <template #header>
                     <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                      <UIcon name="i-lucide-flag" class="w-4 h-4 text-muted" />
+                      <UIcon name="i-lucide-flag" class="w-4 h-4 text-primary" />
                       {{ t('page_detail_linked_goals') }}
                     </h2>
                   </template>

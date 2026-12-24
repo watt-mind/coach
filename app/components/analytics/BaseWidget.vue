@@ -79,14 +79,14 @@
   const activeRequestId = ref(0)
 
   const chartColors = [
-    '#3f7fd9',
-    '#d9534f',
-    '#1f9d68',
-    '#dfa52d',
-    '#8c6fd1',
-    '#d1619b',
-    '#2aa3b0',
-    '#e5813a'
+    '#1f6feb',
+    '#e0362c',
+    '#0a9150',
+    '#f2a20c',
+    '#7c4ddb',
+    '#d63a8a',
+    '#0c9db0',
+    '#f0641e'
   ]
 
   const metricUnits: Record<string, string> = {
@@ -308,7 +308,7 @@
         type: 'line',
         scaleID: overlay.axis || 'y',
         value: overlay.value,
-        borderColor: overlay.color || '#1f9d68',
+        borderColor: overlay.color || '#0a9150',
         borderDash: [6, 6],
         borderWidth: 1.5,
         label: {
@@ -502,8 +502,8 @@
               data: average,
               type: 'line',
               pointRadius: 0,
-              color: '#dfa52d',
-              borderColor: '#dfa52d',
+              color: '#f2a20c',
+              borderColor: '#f2a20c',
               backgroundColor: 'transparent',
               overlayMeta: { unit: primaryDatasets[0]?.unit }
             } as any,

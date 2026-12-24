@@ -1,7 +1,7 @@
 <template>
   <div class="efficiency-metrics-card bg-default rounded-xl p-6 border border-default">
     <h3 class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2">
-      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-muted" />
+      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-primary" />
       {{ t('efficiency_title') }}
     </h3>
 

@@ -88,9 +88,9 @@
           data: correlationData.value.points,
           backgroundColor: (context: any) => {
             const val = context.raw?.x
-            if (val >= 67) return '#1f9d68' // Green
-            if (val >= 34) return '#dfa52d' // Yellow
-            return '#d9534f' // Red
+            if (val >= 67) return '#0a9150' // Green
+            if (val >= 34) return '#f2a20c' // Yellow
+            return '#e0362c' // Red
           },
           borderColor: 'rgba(0,0,0,0.1)',
           borderWidth: 1,

@@ -1,12 +1,12 @@
 // Standard zone colors for consistency across the application
 export const ZONE_COLORS = [
-  'rgb(31, 157, 104)', // Z1 - Emerald Green (Recovery)
-  'rgb(63, 127, 217)', // Z2 - Royal Blue (Endurance)
-  'rgb(223, 165, 45)', // Z3 - Amber/Gold (Tempo)
-  'rgb(229, 129, 58)', // Z4 - Deep Orange (Threshold)
-  'rgb(217, 83, 79)', // Z5 - Bright Red (VO2 Max)
-  'rgb(140, 111, 209)', // Z6 - Electric Purple (Anaerobic)
-  'rgb(209, 97, 155)', // Z7 - Pink (Neuromuscular)
+  'rgb(10, 145, 80)', // Z1 - Emerald Green (Recovery)
+  'rgb(31, 111, 235)', // Z2 - Royal Blue (Endurance)
+  'rgb(242, 162, 12)', // Z3 - Amber/Gold (Tempo)
+  'rgb(240, 100, 30)', // Z4 - Deep Orange (Threshold)
+  'rgb(224, 54, 44)', // Z5 - Bright Red (VO2 Max)
+  'rgb(124, 77, 219)', // Z6 - Electric Purple (Anaerobic)
+  'rgb(214, 58, 138)', // Z7 - Pink (Neuromuscular)
   'rgb(88, 28, 135)' // Z8 - Dark Purple (Anaerobic Capacity / Extra)
 ] as const
 

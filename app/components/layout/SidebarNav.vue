@@ -61,7 +61,7 @@
             class="flex size-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             :class="
               isActiveSection(section)
-                ? 'bg-primary/10 text-primary'
+                ? 'bg-primary text-inverted'
                 : 'text-muted hover:bg-elevated hover:text-highlighted'
             "
             @click="onNavigate(section.pages[0]!)"
@@ -82,7 +82,7 @@
                     class="flex h-8 items-center rounded-md px-2.5 text-sm transition-colors"
                     :class="
                       isActivePage(page)
-                        ? 'bg-primary/10 font-medium text-primary'
+                        ? 'bg-primary font-medium text-inverted'
                         : 'text-toned hover:bg-elevated hover:text-highlighted'
                     "
                     @click="onNavigate(page)"
@@ -103,7 +103,7 @@
           class="flex items-center rounded-lg transition-colors"
           :class="
             section.pages.length === 1 && isActiveSection(section)
-              ? 'bg-primary/10'
+              ? 'bg-primary'
               : 'hover:bg-elevated'
           "
         >
@@ -116,7 +116,7 @@
             :class="
               isActiveSection(section)
                 ? section.pages.length === 1
-                  ? 'text-primary'
+                  ? 'text-inverted'
                   : 'text-highlighted'
                 : 'text-toned'
             "
@@ -125,7 +125,13 @@
             <UIcon
               :name="section.icon"
               class="size-5 shrink-0"
-              :class="isActiveSection(section) ? 'text-primary' : 'text-dimmed'"
+              :class="
+                isActiveSection(section)
+                  ? section.pages.length === 1
+                    ? 'text-inverted'
+                    : 'text-primary'
+                  : 'text-muted'
+              "
             />
             <span class="truncate">{{ label(section.labelKey, section.label) }}</span>
           </NuxtLink>
@@ -159,7 +165,7 @@
               class="flex items-center rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary max-lg:min-h-11 lg:h-8"
               :class="
                 isActivePage(page)
-                  ? 'bg-primary/10 font-medium text-primary'
+                  ? 'bg-primary font-medium text-inverted'
                   : 'text-muted hover:bg-elevated hover:text-highlighted'
               "
               @click="onNavigate(page)"

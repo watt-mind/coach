@@ -2800,7 +2800,7 @@
 
   /* Success Shimmer for active week */
   .active-week-indicator {
-    background: linear-gradient(90deg, transparent, rgba(31, 157, 104, 0.05), transparent);
+    background: linear-gradient(90deg, transparent, rgba(10, 145, 80, 0.05), transparent);
     background-size: 200% 100%;
     animation: shimmer 3s infinite;
   }

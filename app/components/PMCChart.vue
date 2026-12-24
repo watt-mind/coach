@@ -138,11 +138,11 @@
           <span class="text-xs font-medium text-muted">{{ t('pmc_fitness') }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#e5813a]" />
+          <div class="w-1.5 h-1.5 rounded-full bg-[#f0641e]" />
           <span class="text-xs font-medium text-muted">{{ t('pmc_fatigue') }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#dfa52d]" />
+          <div class="w-1.5 h-1.5 rounded-full bg-[#f2a20c]" />
           <span class="text-xs font-medium text-muted">{{ t('pmc_form') }}</span>
         </div>
       </div>

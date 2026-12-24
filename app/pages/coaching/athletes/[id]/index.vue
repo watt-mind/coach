@@ -991,8 +991,8 @@
         {
           label: t.value('athlete_detail_fitness_ctl'),
           data: history.map((entry: any) => entry.ctl),
-          borderColor: '#3f7fd9',
-          backgroundColor: 'rgba(63, 127, 217, 0.1)',
+          borderColor: '#1f6feb',
+          backgroundColor: 'rgba(31, 111, 235, 0.1)',
           borderWidth: 3,
           pointRadius: 0,
           tension: 0.35,
@@ -1001,7 +1001,7 @@
         {
           label: t.value('athlete_detail_fatigue_atl'),
           data: history.map((entry: any) => entry.atl),
-          borderColor: '#d9534f',
+          borderColor: '#e0362c',
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.35,

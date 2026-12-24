@@ -204,7 +204,7 @@
           <UCard :ui="mobileListCardUi" class="md:col-span-2">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-lightbulb" class="size-5 text-muted" />
+                <UIcon name="i-lucide-lightbulb" class="size-5 text-primary" />
                 <h2 class="text-lg font-semibold text-primary">
                   {{ t('help_ai_assistant_title') }}
                 </h2>
@@ -322,7 +322,7 @@
               </UCard>
               <UCard v-else :ui="mobileListCardUi" class="opacity-60 cursor-not-allowed">
                 <div class="space-y-2">
-                  <UIcon :name="link.icon" class="size-5 text-dimmed" />
+                  <UIcon :name="link.icon" class="size-5 text-primary" />
                   <h4 class="text-sm font-semibold text-highlighted">{{ link.title }}</h4>
                   <p class="text-xs text-muted leading-relaxed">{{ link.description }}</p>
                 </div>
@@ -353,7 +353,7 @@
                 <div class="space-y-2">
                   <UIcon
                     name="i-lucide-id-card"
-                    class="size-5 text-muted group-hover:scale-110 transition-transform"
+                    class="size-5 text-primary group-hover:scale-110 transition-transform"
                   />
                   <h4
                     class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
