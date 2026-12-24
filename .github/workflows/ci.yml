@@ -122,12 +122,12 @@ jobs:
       - name: Lint the workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
-      # This repository is public, so a pull request can run any code it likes. That
-      # must never reach our own machines (CW-645).
+      # Catches a job that is routed to our own machines by mistake (CW-645). It can't
+      # stop a pull request that means to: that takes the runner settings on GitHub.
       - name: Only use GitHub-hosted runners
         if: ${{ !cancelled() }}
         run: |
-          if grep -rnE '(^|[{,])[[:space:]]*["'\'']?runs-on["'\'']?:' .github/workflows | grep -vE 'runs-on: ubuntu-latest$'; then
+          if grep -rnE '(^|[{,])[[:space:]]*["'\'']?runs-on["'\'']?[[:space:]]*:' .github/workflows | grep -vE ':[[:space:]]+runs-on: ubuntu-latest$'; then
             echo '::error::The jobs above must run on ubuntu-latest.'
             exit 1
           fi
