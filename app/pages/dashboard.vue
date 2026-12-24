@@ -315,17 +315,6 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Dashboard',
-    meta: [
-      {
-        name: 'description',
-        content:
-          "Your daily athlete dashboard. Monitor your recovery, check today's training recommendation, and review your performance trends."
-      }
-    ]
-  })
-
   const config = useRuntimeConfig()
   const route = useRoute()
   const { formatLocalizedDate } = useLocalizedDate()
@@ -718,7 +707,7 @@
   })
 
   useHead({
-    title: 'Dashboard',
+    title: computed(() => t.value('dashboard_title')),
     meta: [
       {
         name: 'description',

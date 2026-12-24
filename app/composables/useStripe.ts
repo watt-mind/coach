@@ -1,17 +1,18 @@
 import { useTranslate } from '@tolgee/vue'
 
-/** Prefer server body message (e.g. store-subscriber 409) over ofetch's generic status text. */
-function stripeFetchErrorMessage(
-  error: { data?: { message?: string }; message?: string } | null | undefined,
-  fallback: string
-) {
-  return error?.data?.message || error?.message || fallback
-}
-
 export function useStripe() {
   const toast = useToast()
   const { t } = useTranslate('settings')
+  const { errorText } = useServerMessage()
   const fetchAny = useFetch as any
+
+  /** Prefer the server's reason (e.g. store-subscriber 409) over ofetch's generic status text. */
+  function stripeFetchErrorMessage(
+    error: { message?: string } | null | undefined,
+    fallback: string
+  ) {
+    return errorText(error) || fallback
+  }
 
   /**
    * Create a checkout session and redirect to Stripe
@@ -34,20 +35,22 @@ export function useStripe() {
       })
 
       if (error.value) {
-        throw new Error(stripeFetchErrorMessage(error.value, 'Failed to create checkout session'))
+        throw new Error(
+          stripeFetchErrorMessage(error.value, t.value('stripe_checkout_failed_desc'))
+        )
       }
 
       if (data.value?.url) {
         // Redirect to Stripe Checkout
         window.location.href = data.value.url
       } else {
-        throw new Error('No checkout URL returned')
+        throw new Error(t.value('stripe_checkout_failed_desc'))
       }
     } catch (err: any) {
       console.error('Checkout error:', err)
       toast.add({
-        title: 'Checkout Failed',
-        description: err.message || 'Unable to start checkout process',
+        title: t.value('stripe_checkout_failed'),
+        description: err.message || t.value('stripe_checkout_failed_desc'),
         color: 'error'
       })
     }
@@ -74,20 +77,20 @@ export function useStripe() {
         return
       }
       if (error.value) {
-        throw new Error(stripeFetchErrorMessage(error.value, 'Failed to create portal session'))
+        throw new Error(stripeFetchErrorMessage(error.value, t.value('stripe_portal_failed_desc')))
       }
 
       if (data.value?.url) {
         // Redirect to Stripe Customer Portal
         window.location.href = data.value.url
       } else {
-        throw new Error('No portal URL returned')
+        throw new Error(t.value('stripe_portal_failed_desc'))
       }
     } catch (err: any) {
       console.error('Portal error:', err)
       toast.add({
-        title: 'Portal Access Failed',
-        description: err.message || 'Unable to access customer portal',
+        title: t.value('stripe_portal_failed'),
+        description: err.message || t.value('stripe_portal_failed_desc'),
         color: 'error'
       })
     }
@@ -107,14 +110,13 @@ export function useStripe() {
       })
 
       if (error.value) {
-        throw new Error(stripeFetchErrorMessage(error.value, `Failed to ${direction} subscription`))
+        throw new Error(stripeFetchErrorMessage(error.value, t.value('stripe_change_failed_desc')))
       }
 
       if (data.value?.status === 'requires_action') {
         toast.add({
-          title: 'Payment Not Finished',
-          description:
-            'Your plan changes once this payment goes through. We are taking you to a secure page where you can confirm it or use another card.',
+          title: t.value('stripe_payment_open'),
+          description: t.value('stripe_payment_open_desc'),
           color: 'info'
         })
 
@@ -138,10 +140,8 @@ export function useStripe() {
 
       if (data.value?.status === 'payment_failed') {
         toast.add({
-          title: 'Payment Declined',
-          description:
-            data.value.message ||
-            'Your bank declined the charge, so your plan is unchanged. Update your payment method and try again.',
+          title: t.value('stripe_declined'),
+          description: data.value.message || t.value('stripe_declined_desc'),
           color: 'error'
         })
         return false
@@ -149,9 +149,8 @@ export function useStripe() {
 
       if (data.value?.status === 'checkout_required') {
         toast.add({
-          title: 'Billing Profile Refreshed',
-          description:
-            'We could not use the saved subscription record, so we are starting a fresh secure checkout.',
+          title: t.value('stripe_refreshed'),
+          description: t.value('stripe_refreshed_desc'),
           color: 'info'
         })
 
@@ -164,11 +163,10 @@ export function useStripe() {
 
       if (data.value?.status === 'success') {
         toast.add({
-          title: direction === 'upgrade' ? 'Upgrade Successful' : 'Plan Changed',
-          description:
-            direction === 'upgrade'
-              ? 'Your subscription has been upgraded! Enjoy your new features.'
-              : 'Your plan has been changed. Credits will be applied to your next bill.',
+          title: t.value(direction === 'upgrade' ? 'stripe_upgraded' : 'stripe_plan_changed'),
+          description: t.value(
+            direction === 'upgrade' ? 'stripe_upgraded_desc' : 'stripe_plan_changed_desc'
+          ),
           color: 'success'
         })
         // Return true to indicate success so caller can trigger UI refresh
@@ -177,8 +175,10 @@ export function useStripe() {
     } catch (err: any) {
       console.error(`${direction} error:`, err)
       toast.add({
-        title: `${direction.charAt(0).toUpperCase() + direction.slice(1)} Failed`,
-        description: err.message || `Unable to ${direction} subscription. Try using the portal.`,
+        title: t.value(
+          direction === 'upgrade' ? 'stripe_upgrade_failed' : 'stripe_downgrade_failed'
+        ),
+        description: err.message || t.value('stripe_change_failed_desc'),
         color: 'error'
       })
     }

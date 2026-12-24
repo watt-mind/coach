@@ -811,6 +811,8 @@
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
   import { useLibrarySource } from '~/composables/useLibrarySource'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('library')
 
   const route = useRoute()
@@ -895,7 +897,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('architect_toast_add_failed'),
-        description: error?.data?.message || t.value('architect_try_again'),
+        description: serverError(error) || t.value('architect_try_again'),
         color: 'error'
       })
     } finally {

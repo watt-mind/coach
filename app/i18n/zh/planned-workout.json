@@ -399,7 +399,7 @@
   "strength_value_miles": "{value} 英里",
   "strength_youtube_aria": "在 YouTube 上搜索此动作",
   "editor_title": "编辑力量训练计划",
-  "editor_title_required": "必须填写动作标题",
+  "editor_title_required": "必须填写动作名称",
   "editor_tss_override": "手动 TSS",
   "editor_table_options": "组表选项",
   "editor_subtitle": "按组块构建训练，再逐组设定每个动作。",
@@ -450,7 +450,7 @@
   "editor_custom_created": "自定义动作已创建",
   "editor_custom_created_desc": "{title}已保存并添加到训练。",
   "editor_exercise": "动作",
-  "editor_exercise_title": "动作标题",
+  "editor_exercise_title": "动作名称",
   "editor_exercise_name": "动作名称",
   "editor_fix_details": "请修正动作详情",
   "editor_fix_details_desc": "请检查力量训练计划后重试。",
@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / 负荷",
   "modal_view_details": "查看详情",
   "modal_value_side": "{value}/侧",
-  "view_more": "更多操作"
+  "view_more": "更多操作",
+  "steps_default_new": "新步骤",
+  "steps_default_interval": "间歇"
 }

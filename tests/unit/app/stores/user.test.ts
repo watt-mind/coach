@@ -6,6 +6,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useUserStore } from '../../../../app/stores/user'
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 const taskFailed = vi.hoisted(() => new Map<string, (run: any) => Promise<void>>())
 mockNuxtImport('useUserRunsState', () => () => ({

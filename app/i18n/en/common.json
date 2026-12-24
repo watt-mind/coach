@@ -552,5 +552,10 @@
   "enum_note": "Note",
   "enum_holiday": "Holiday",
   "enum_sick": "Sick",
-  "enum_injured": "Injured"
+  "enum_injured": "Injured",
+  "share_link_failed": "The share link could not be created. Please try again.",
+  "quick_capture_error_desc": "Could not connect to the coach. Please try again.",
+  "share_generated_by": "Created with",
+  "share_tagline": "Adaptive endurance coaching",
+  "please_try_again": "Please try again."
 }

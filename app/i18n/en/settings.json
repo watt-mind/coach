@@ -658,5 +658,22 @@
   "ai_consent_withdrawn_desc": "You withdrew the permission to share your data with Google Gemini, our AI provider. Automatic analyses are paused. If you start an AI feature yourself, your data is still sent.",
   "ai_consent_allow_again": "Allow again",
   "ai_consent_allowed_toast": "AI permission given",
-  "danger_modal_delete_account_email": "You are deleting the account {email}."
+  "danger_modal_delete_account_email": "You are deleting the account {email}.",
+  "stripe_checkout_failed": "Checkout failed",
+  "stripe_checkout_failed_desc": "The checkout could not be started.",
+  "stripe_portal_failed": "Billing page not available",
+  "stripe_portal_failed_desc": "The billing page could not be opened.",
+  "stripe_payment_open": "Payment not finished",
+  "stripe_payment_open_desc": "Your plan changes once this payment goes through. We are taking you to a secure page where you can confirm it or use another card.",
+  "stripe_declined": "Payment declined",
+  "stripe_declined_desc": "Your bank declined the charge, so your plan is unchanged. Update your payment method and try again.",
+  "stripe_refreshed": "New checkout needed",
+  "stripe_refreshed_desc": "We could not use the saved subscription record, so we are starting a fresh secure checkout.",
+  "stripe_upgraded": "Upgrade successful",
+  "stripe_upgraded_desc": "Your subscription has been upgraded! Enjoy your new features.",
+  "stripe_plan_changed": "Plan changed",
+  "stripe_plan_changed_desc": "Your plan has been changed. Credits will be applied to your next bill.",
+  "stripe_upgrade_failed": "Upgrade failed",
+  "stripe_downgrade_failed": "Plan change failed",
+  "stripe_change_failed_desc": "Your plan could not be changed. Try again on the billing page."
 }

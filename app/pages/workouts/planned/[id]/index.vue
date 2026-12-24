@@ -1259,6 +1259,8 @@
   import { downloadFile } from '~/utils/download-file'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError, errorText } = useServerMessage()
+  const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -2260,7 +2262,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_delete_failed'),
-        description: error.data?.message || t.value('detail_toast_delete_failed_desc'),
+        description: serverError(error) || t.value('detail_toast_delete_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -2298,7 +2300,7 @@
       console.error('Failed to publish workout:', error)
       toast.add({
         title: t.value('detail_toast_publish_failed'),
-        description: error.data?.message || t.value('detail_toast_publish_intervals_failed'),
+        description: serverError(error) || t.value('detail_toast_publish_intervals_failed'),
         color: 'error'
       })
     } finally {
@@ -2350,7 +2352,7 @@
       console.error('Failed to publish workout to ROUVY:', error)
       toast.add({
         title: t.value('detail_toast_publish_failed'),
-        description: error.data?.message || t.value('detail_toast_publish_rouvy_failed'),
+        description: serverError(error) || t.value('detail_toast_publish_rouvy_failed'),
         color: 'error'
       })
     } finally {
@@ -2391,7 +2393,7 @@
       console.error('Failed to publish workout to Garmin:', error)
       toast.add({
         title: t.value('detail_toast_publish_failed'),
-        description: error.data?.message || t.value('detail_toast_publish_garmin_failed'),
+        description: serverError(error) || t.value('detail_toast_publish_garmin_failed'),
         color: 'error'
       })
     } finally {
@@ -2421,7 +2423,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_eject_failed'),
-        description: error.data?.message || t.value('detail_toast_eject_error'),
+        description: serverError(error) || t.value('detail_toast_eject_error'),
         color: 'error'
       })
     } finally {
@@ -2454,7 +2456,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_preview_failed'),
-        description: error?.data?.message || t.value('detail_toast_preview_failed_desc'),
+        description: serverError(error) || t.value('detail_toast_preview_failed_desc'),
         color: 'error'
       })
       // Fallback to the existing structured text if preview fails
@@ -2481,7 +2483,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: error.data?.message || t.value('detail_toast_structure_update_failed'),
+        description: serverError(error) || t.value('detail_toast_structure_update_failed'),
         color: 'error'
       })
     } finally {
@@ -2508,7 +2510,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_save_failed'),
-        description: error.data?.message || t.value('detail_toast_save_failed_desc'),
+        description: serverError(error) || t.value('detail_toast_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -2600,7 +2602,7 @@
       console.error('Failed to fetch workout', error)
       workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
-      const message = (error as any)?.data?.message || (error as any)?.message
+      const message = errorText(error)
       loadError.value = { statusCode, message }
     } finally {
       if (!options.silent) {
@@ -2649,7 +2651,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_conflict_failed'),
-        description: error?.data?.message || error?.message,
+        description: errorText(error) || tCommon.value('please_try_again'),
         color: 'error'
       })
     }
@@ -2673,7 +2675,7 @@
       )) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (error: any) {
-      viewPreviewError.value = error?.data?.message || t.value('detail_preview_load_failed')
+      viewPreviewError.value = serverError(error) || t.value('detail_preview_load_failed')
     } finally {
       loadingViewPreview.value = false
     }
@@ -2734,7 +2736,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: error.data?.message || t.value('detail_toast_schedule_failed'),
+        description: serverError(error) || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
     } finally {
@@ -2772,7 +2774,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: error.data?.message || t.value('detail_toast_tss_failed'),
+        description: serverError(error) || t.value('detail_toast_tss_failed'),
         color: 'error'
       })
     } finally {
@@ -2805,7 +2807,7 @@
       generatingMessages.value = false
       toast.add({
         title: t.value('detail_generation_failed'),
-        description: error.data?.message || t.value('detail_toast_messages_failed'),
+        description: serverError(error) || t.value('detail_toast_messages_failed'),
         color: 'error'
       })
     }
@@ -2922,7 +2924,7 @@
 
       toast.add({
         title: t.value('detail_generation_failed'),
-        description: error.data?.message || t.value('detail_toast_generate_failed'),
+        description: serverError(error) || t.value('detail_toast_generate_failed'),
         color: 'error',
         duration: 6000
       })
@@ -2954,7 +2956,7 @@
       adjusting.value = false
       toast.add({
         title: t.value('detail_adjust_failed'),
-        description: error.data?.message || t.value('detail_toast_adjust_submit_failed'),
+        description: serverError(error) || t.value('detail_toast_adjust_submit_failed'),
         color: 'error'
       })
     } finally {
@@ -3004,7 +3006,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_save_failed'),
-        description: error.data?.message || t.value('detail_toast_save_library_failed'),
+        description: serverError(error) || t.value('detail_toast_save_library_failed'),
         color: 'error'
       })
     } finally {
@@ -3033,7 +3035,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: error?.data?.message || t.value('detail_toast_strategy_failed'),
+        description: serverError(error) || t.value('detail_toast_strategy_failed'),
         color: 'error'
       })
     } finally {

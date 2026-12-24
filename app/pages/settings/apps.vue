@@ -320,6 +320,8 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   import { INTERVALS_CONNECT_ERROR_COOKIE } from '~~/shared/integration-errors'
+
+  const { serverError } = useServerMessage()
   const { t, tr } = useResolvedTranslate('settings')
   const { p: intervalsConnectText } = useConnectI18n('intervals')
   const intervalsConnectError = useCookie<string | null>(INTERVALS_CONNECT_ERROR_COOKIE)
@@ -601,7 +603,7 @@
       toast.add({
         title: tr('apps_toast_update_failed', 'Update Failed'),
         description:
-          error?.data?.message ||
+          serverError(error) ||
           tr('apps_toast_ingestion_failed', 'Failed to save ingestion settings.'),
         color: 'error'
       })
@@ -629,7 +631,7 @@
       toast.add({
         title: tr('apps_toast_error', 'Error'),
         description:
-          error.data?.message || tr('apps_toast_revoke_failed', 'Failed to revoke access'),
+          serverError(error) || tr('apps_toast_revoke_failed', 'Failed to revoke access'),
         color: 'error'
       })
     } finally {
@@ -663,7 +665,7 @@
       toast.add({
         title: tr('apps_toast_connection_failed', 'Connection Failed'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr('apps_toast_telegram_failed', 'Failed to generate Telegram link'),
         color: 'error'
       })
@@ -692,7 +694,7 @@
       toast.add({
         title: tr('apps_toast_sync_failed', 'Sync Failed'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr('apps_toast_profile_sync_failed', 'Failed to trigger profile sync'),
         color: 'error'
       })
@@ -770,7 +772,7 @@
           ? tr('apps_toast_sync_in_progress', 'Sync already in progress')
           : tr('apps_toast_sync_failed', 'Sync Failed'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           (conflict
             ? tr(
                 'apps_toast_sync_in_progress_desc',
@@ -819,7 +821,7 @@
       toast.add({
         title: tr('apps_toast_disconnect_failed', 'Disconnect Failed'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr('apps_toast_disconnect_failed_desc', `Failed to disconnect from ${provider}`, {
             provider
           }),
@@ -866,7 +868,7 @@
       toast.add({
         title: tr('apps_toast_update_failed', 'Update Failed'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr('apps_toast_provider_update_failed_desc', `Failed to update ${provider} settings`, {
             provider
           }),

@@ -2,6 +2,8 @@
   import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('chat')
 
   type ChatAttachment = {
@@ -313,7 +315,7 @@
         toast.add({
           title: t.value('input_upload_failed'),
           description:
-            error?.data?.message || t.value('input_upload_failed_desc', { name: file.name }),
+            serverError(error) || t.value('input_upload_failed_desc', { name: file.name }),
           color: 'error'
         })
       } finally {
@@ -627,7 +629,7 @@
           }
           toast.add({
             title: t.value('input_transcription_failed'),
-            description: error?.data?.message || t.value('input_transcription_failed_desc'),
+            description: serverError(error) || t.value('input_transcription_failed_desc'),
             color: 'error'
           })
         } finally {

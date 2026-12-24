@@ -109,6 +109,8 @@
 <script setup lang="ts">
   import { z } from 'zod'
 
+  const { serverError } = useServerMessage()
+
   const toast = useToast()
   const { p, tr, back, cancel, failedTitle } = useConnectI18n('liftosaur')
 
@@ -168,7 +170,7 @@
     } catch (error: any) {
       toast.add({
         title: failedTitle(),
-        description: error.data?.message || p('failed_desc', 'Failed to connect to Liftosaur'),
+        description: serverError(error) || p('failed_desc', 'Failed to connect to Liftosaur'),
         color: 'error'
       })
     } finally {

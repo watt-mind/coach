@@ -15,7 +15,7 @@
   "payment_value": "Aucune carte de paiement requise",
   "billing_label": "Facturation",
   "billing_value": "Aucun prélèvement automatique",
-  "after_days": "Après {days} jours, votre compte passe à l'offre FREE permanente, sauf si vous choisissez une offre supérieure.",
+  "after_days": "Après {days} jours, votre compte passe au forfait FREE permanent, sauf si vous choisissez un forfait supérieur.",
   "capacity": "Cette offre pilote est limitée à {max} membres ({count} déjà utilisées).",
   "status_disabled": "Cette offre partenaire n'est pas disponible actuellement.",
   "status_not_started": "Cette offre partenaire n'est pas encore ouverte.",

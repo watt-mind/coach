@@ -7,7 +7,12 @@ import { useResourceShare } from '../../../../app/composables/useResourceShare'
 
 const { toastAdd } = vi.hoisted(() => ({ toastAdd: vi.fn() }))
 
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslate: () => ({ t: { value: (key: string) => key } })
+}))
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
+mockNuxtImport('useServerMessage', () => () => ({ serverError: () => undefined }))
 
 function deferred() {
   let resolve!: (value: { url: string }) => void

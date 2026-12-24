@@ -14,7 +14,7 @@
   "not_found": "Report non trovato",
   "back_to_reports": "Torna ai report",
   "quick_take": "In breve",
-  "current_fitness": "Forma attuale",
+  "current_fitness": "Fitness attuale",
   "training_characteristics": "Caratteristiche dell'allenamento",
   "training_style": "Stile di allenamento",
   "strengths": "Punti di forza",
@@ -164,5 +164,12 @@
   "config_focus_nutrition_desc": "Analisi approfondita delle abitudini alimentari",
   "config_generate": "Genera report",
   "config_workout_types": "Tipi di allenamento (facoltativo)",
-  "config_workout_types_help": "Lascia vuoto per includere tutti i tipi"
+  "config_workout_types_help": "Lascia vuoto per includere tutti i tipi",
+  "store_ready": "Report pronto",
+  "store_ready_desc": "Il tuo report è stato creato.",
+  "store_failed": "Report non creato",
+  "store_failed_desc": "Impossibile creare il report.",
+  "store_started": "Creazione del report in corso",
+  "store_started_desc": "Stiamo creando il tuo report. Potrebbe volerci un minuto.",
+  "store_start_failed_desc": "Impossibile avviare la creazione del report. Riprova."
 }

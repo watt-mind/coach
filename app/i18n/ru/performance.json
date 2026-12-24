@@ -219,13 +219,13 @@
   "ftp_message_aging": "Оценка FTP устаревает; скоро стоит подтвердить её пороговым усилием.",
   "ftp_message_stale": "Оценка FTP, возможно, устарела (более 90 дней без подтверждающего усилия).",
   "ftp_message_unknown": "Нет продолжительных усилий по мощности, подтверждающих FTP.",
-  "pmc_statement_up": "Фитнес {value}, +{change} {window}",
-  "pmc_statement_down": "Фитнес {value}, −{change} {window}",
-  "pmc_statement_flat": "Фитнес {value}, без изменений {window}",
+  "pmc_statement_up": "Тренированность {value}, +{change} {window}",
+  "pmc_statement_down": "Тренированность {value}, −{change} {window}",
+  "pmc_statement_flat": "Тренированность {value}, без изменений {window}",
   "pmc_window_days": "за {days} дн.",
   "pmc_window_ytd": "за этот год",
   "pmc_window_all": "за всё время",
-  "pmc_empty": "Пока нет тренировочной нагрузки. Подключите тренировочное приложение или загрузите тренировку, чтобы увидеть фитнес, усталость и форму.",
+  "pmc_empty": "Пока нет тренировочной нагрузки. Подключите тренировочное приложение или загрузите тренировку, чтобы увидеть тренированность, усталость и форму.",
   "pmc_empty_action": "Подключить приложение",
   "period_label": "Период",
   "fold_lowest_score": "Слабее всего: {name} {score}/10",
@@ -236,5 +236,9 @@
   "ftp_statement_down": "{ftp} Вт, −{change}% за период",
   "ftp_statement_same": "{ftp} Вт, за период без изменений",
   "ftp_show_history": "Показать историю",
-  "power_curve_difference": "Разница"
+  "power_curve_difference": "Разница",
+  "scope_sports": "Виды спорта",
+  "scope_tags": "Теги",
+  "generation_failed": "Не удалось создать",
+  "zones_empty": "За этот период нет данных о тренировках."
 }

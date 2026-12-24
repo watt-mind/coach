@@ -91,6 +91,8 @@
   import { useTranslate } from '@tolgee/vue'
   import AvailabilitySettings from '~/components/settings/AvailabilitySettings.vue'
 
+  const { serverError } = useServerMessage()
+
   const props = defineProps<{ plan: any; canRegenerate?: boolean }>()
   const emit = defineEmits<{ saved: [regenerate: boolean] }>()
 
@@ -176,7 +178,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('settings_save_failed'),
-        description: error.data?.message,
+        description: serverError(error),
         color: 'error'
       })
     } finally {
@@ -200,7 +202,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('settings_availability_load_failed'),
-        description: error.data?.message,
+        description: serverError(error),
         color: 'error'
       })
     } finally {
@@ -221,7 +223,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('settings_save_failed'),
-        description: error.data?.message,
+        description: serverError(error),
         color: 'error'
       })
       return false

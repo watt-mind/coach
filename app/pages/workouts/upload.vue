@@ -239,6 +239,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   definePageMeta({
@@ -364,7 +366,7 @@
     } catch (error: any) {
       uploadResult.value = {
         success: false,
-        message: error.data?.message || t.value('upload_failed', 'Upload failed')
+        message: serverError(error) || t.value('upload_failed', 'Upload failed')
       }
     } finally {
       uploading.value = false

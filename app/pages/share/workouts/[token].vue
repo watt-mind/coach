@@ -565,6 +565,8 @@
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('share')
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -589,7 +591,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return fetchError.value.data?.message || t.value('workout_load_failed')
+      return serverError(fetchError.value) || t.value('workout_load_failed')
     }
     return null
   })

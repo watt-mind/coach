@@ -72,6 +72,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
   const props = defineProps<{
     workout: any
@@ -115,7 +117,7 @@
       })) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (e: any) {
-      error.value = e?.data?.message || t.value('technical_load_failed')
+      error.value = serverError(e) || t.value('technical_load_failed')
     } finally {
       loading.value = false
     }
