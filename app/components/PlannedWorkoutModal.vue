@@ -173,7 +173,7 @@
           class="bg-elevated rounded-xl p-5 border border-default"
         >
           <div class="flex items-start gap-4">
-            <div class="p-3 bg-default/50 rounded-xl">
+            <div>
               <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
             </div>
             <div>

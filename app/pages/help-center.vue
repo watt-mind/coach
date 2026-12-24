@@ -210,7 +210,7 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-          <UCard :ui="mobileListCardUi" class="md:col-span-2 border-primary/25 bg-primary/10">
+          <UCard :ui="mobileListCardUi" class="md:col-span-2 bg-primary/10">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
                 <UIcon name="i-lucide-lightbulb" class="size-5 text-muted" />
@@ -369,9 +369,7 @@
                   >
                     {{ t('help_diagnostics_id_title') }}
                   </h4>
-                  <div
-                    class="text-2xs font-mono text-toned break-all bg-elevated/50 p-2 rounded border border-default"
-                  >
+                  <div class="text-2xs font-mono text-toned break-all">
                     {{ userStore.user?.id || trCommon('help_loading', 'Loading...') }}
                   </div>
                   <p class="text-2xs text-muted">

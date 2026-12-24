@@ -2566,7 +2566,7 @@
                   class="cursor-pointer rounded-xl border p-4 transition-colors"
                   :class="
                     selectedMemoryId === memory.id
-                      ? 'border-primary bg-primary/5 dark:border-primary'
+                      ? 'border-primary bg-primary/5'
                       : 'border-default bg-default/90'
                   "
                   @click="

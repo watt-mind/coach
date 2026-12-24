@@ -401,7 +401,7 @@
             root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
             body: 'p-3'
           }"
-          class="bg-muted/50 border-dashed border-default"
+          class="bg-muted/50 border-dashed"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="flex items-center gap-3">

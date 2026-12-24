@@ -103,7 +103,7 @@
                 :key="idx"
                 class="flex items-start gap-4 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
               >
-                <div class="p-2 rounded-lg bg-default ring-1 ring-default">
+                <div>
                   <UIcon
                     :name="getPriorityIcon(rec.priority)"
                     :class="['w-6 h-6 flex-shrink-0', getPriorityColor(rec.priority)]"

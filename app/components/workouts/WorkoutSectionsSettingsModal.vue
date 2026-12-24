@@ -28,7 +28,7 @@
         <div class="p-4 sm:p-0 space-y-4 overflow-y-auto max-h-[70vh]">
           <p class="text-sm text-muted">{{ t('sections_modal_hint') }}</p>
 
-          <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
+          <div class="divide-y overflow-hidden">
             <draggable
               v-model="items"
               item-key="key"

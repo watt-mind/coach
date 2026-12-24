@@ -20,7 +20,7 @@
       </div>
 
       <div v-else-if="feed?.nextWindow" class="space-y-4">
-        <div class="p-3 bg-default rounded-lg border border-primary/25">
+        <div>
           <div class="flex justify-between items-start mb-2">
             <div>
               <span class="text-xs font-medium text-muted">{{
@@ -68,10 +68,7 @@
         </div>
 
         <!-- Locked / Planned Meal Display -->
-        <div
-          v-if="feed.nextWindow.lockedMeal"
-          class="p-3 bg-success/10 rounded-lg border border-success/25"
-        >
+        <div v-if="feed.nextWindow.lockedMeal" class="p-3 bg-success/10 rounded-lg">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
               <UIcon name="i-lucide-lock" class="size-4 text-success" />
@@ -116,10 +113,7 @@
           </div>
         </div>
 
-        <div
-          v-else-if="displayRecommendation"
-          class="p-3 bg-primary/10 rounded-lg border border-dashed border-primary/25"
-        >
+        <div v-else-if="displayRecommendation" class="p-3 bg-primary/10 rounded-lg">
           <div class="flex items-center gap-2 mb-2">
             <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
             <span class="text-xs font-semibold text-primary">{{ t('ai_suggestion') }}</span>
@@ -173,7 +167,7 @@
 
         <div
           v-else-if="isTimingOnlyWindow || dailyCarbReached"
-          class="p-3 bg-warning/10 rounded-lg border border-dashed border-warning/25"
+          class="p-3 bg-warning/10 rounded-lg"
         >
           <div class="flex items-center gap-2 mb-1">
             <UIcon name="i-lucide-info" class="size-4 text-muted" />

@@ -194,7 +194,7 @@
               <UCard
                 v-for="plan in filteredPlans"
                 :key="plan.id"
-                class="group relative flex cursor-pointer flex-col transition-all hover:border-primary/50"
+                class="group relative flex cursor-pointer flex-col transition-all hover:"
                 :ui="mobileListCardUi"
                 :draggable="selectedTab === 'my'"
                 @click="

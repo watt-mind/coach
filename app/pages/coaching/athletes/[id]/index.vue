@@ -278,7 +278,7 @@
 
                   <div class="space-y-4">
                     <div class="grid grid-cols-2 gap-3">
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_sleep_score') }}
                         </p>
@@ -286,13 +286,13 @@
                           {{ readinessSummary?.sleepScore ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">HRV</p>
                         <p class="text-xl font-bold">
                           {{ readinessSummary?.hrv ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_resting_hr') }}
                         </p>
@@ -300,7 +300,7 @@
                           {{ readinessSummary?.restingHr ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_weight') }}
                         </p>
@@ -310,7 +310,7 @@
                       </div>
                     </div>
 
-                    <div class="rounded-lg bg-muted/50 p-3">
+                    <div>
                       <p class="text-xs font-medium text-muted mb-1">
                         {{ t('athlete_detail_coach_take') }}
                       </p>
@@ -490,7 +490,7 @@
                     <div
                       v-for="event in athlete.events"
                       :key="event.id"
-                      class="rounded-lg border border-warning/25 bg-warning/10 p-4"
+                      class="rounded-lg bg-warning/10 p-4"
                     >
                       <p class="text-xs font-semibold text-warning">
                         {{ t('athlete_detail_days_out', { count: getDaysUntil(event.date) }) }}
@@ -620,11 +620,11 @@
                       {{ t('athlete_detail_power_zones') }}
                     </h3>
                   </template>
-                  <div v-if="athlete.zones?.power?.length" class="space-y-2">
+                  <div v-if="athlete.zones?.power?.length" class="divide-y divide-default">
                     <div
                       v-for="zone in athlete.zones.power"
                       :key="zone.name"
-                      class="flex items-center justify-between rounded-lg border border-default px-3 py-2"
+                      class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="font-semibold">{{ zone.name }}</span>
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} W</span>
@@ -641,11 +641,11 @@
                       {{ t('athlete_detail_hr_zones') }}
                     </h3>
                   </template>
-                  <div v-if="athlete.zones?.hr?.length" class="space-y-2">
+                  <div v-if="athlete.zones?.hr?.length" class="divide-y divide-default">
                     <div
                       v-for="zone in athlete.zones.hr"
                       :key="zone.name"
-                      class="flex items-center justify-between rounded-lg border border-default px-3 py-2"
+                      class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="font-semibold">{{ zone.name }}</span>
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} bpm</span>

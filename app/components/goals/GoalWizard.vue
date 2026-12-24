@@ -8,11 +8,7 @@
           v-for="type in goalTypes"
           :key="type.id"
           class="p-4 rounded-lg border-2 text-left transition-all hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10"
-          :class="
-            selectedType === type.id
-              ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-default'
-          "
+          :class="selectedType === type.id ? 'border-primary bg-primary/5' : 'border-default'"
           @click="
             () => {
               void selectType(type.id)

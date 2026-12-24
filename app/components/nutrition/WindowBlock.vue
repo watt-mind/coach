@@ -154,12 +154,12 @@
           <!-- Fueling Checklist -->
           <div
             v-if="intraScriptItems.length > 0"
-            class="mt-4 space-y-3 border-t border-warning/25 pt-4"
+            class="mt-4 border-t border-warning/25 pt-4 divide-y divide-default"
           >
             <div
               v-for="item in intraScriptItems"
               :key="item.time"
-              class="flex items-center gap-3 p-2 rounded-lg bg-default/50 border border-warning/25"
+              class="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
             >
               <UCheckbox
                 :label="item.label"

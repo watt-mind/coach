@@ -239,7 +239,7 @@
                 </h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <!-- Warmup -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_warmup')"
@@ -268,7 +268,7 @@
                   </div>
 
                   <!-- Cooldown -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_cooldown')"
@@ -297,7 +297,7 @@
                   </div>
 
                   <!-- Load Priority -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_load_priority')"
@@ -326,7 +326,7 @@
                   </div>
 
                   <!-- Target Policy -->
-                  <div class="p-3 bg-muted/50 rounded-lg md:col-span-3">
+                  <div class="md:col-span-3">
                     <template v-if="editingIndex === index">
                       <div class="space-y-3">
                         <UFormField
@@ -522,7 +522,7 @@
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- FTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_ftp')" :help="t('sports_form_ftp_help')">
                         <UInput
@@ -549,7 +549,7 @@
                   </div>
 
                   <!-- eFTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_eftp')" :help="t('sports_form_eftp_help')">
                         <UInput
@@ -575,7 +575,7 @@
                   </div>
 
                   <!-- Indoor FTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_indoor_ftp')"
@@ -604,7 +604,7 @@
                   </div>
 
                   <!-- W' -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_wprime')"
@@ -631,10 +631,7 @@
                   </div>
 
                   <!-- Pmax -->
-                  <div
-                    v-if="editingIndex === index || item.content.pMax"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.pMax">
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_pmax')" :help="t('sports_form_pmax_help')">
                         <UInput
@@ -660,10 +657,7 @@
                   </div>
 
                   <!-- Power Spikes -->
-                  <div
-                    v-if="editingIndex === index || item.content.powerSpikeThreshold"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.powerSpikeThreshold">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_spikes')"
@@ -717,15 +711,15 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div v-else-if="item.content.powerZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                <div v-else-if="item.content.powerZones?.length">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('zones_title_power') }}
                   </div>
-                  <div class="space-y-2">
+                  <div class="divide-y divide-default">
                     <div
                       v-for="(zone, zIdx) in item.content.powerZones"
                       :key="zIdx"
-                      class="p-2 border rounded text-xs flex justify-between bg-default"
+                      class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold"
@@ -751,7 +745,7 @@
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- LTHR -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_lthr')" :help="t('sports_form_lthr_help')">
                         <UInput
@@ -778,7 +772,7 @@
                   </div>
 
                   <!-- Max HR -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_max_hr')"
@@ -808,10 +802,7 @@
                   </div>
 
                   <!-- Resting HR -->
-                  <div
-                    v-if="editingIndex === index || item.content.restingHr"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.restingHr">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_resting_hr')"
@@ -840,7 +831,7 @@
                   </div>
 
                   <!-- HR Load Type -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_hr_load_type')"
@@ -895,15 +886,15 @@
                       >
                     </template>
                   </ProfileZoneEditor>
-                  <div v-else-if="item.content.hrZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                  <div v-else-if="item.content.hrZones?.length">
                     <div class="text-xs font-medium text-muted mb-3">
                       {{ t('zones_title_hr') }}
                     </div>
-                    <div class="space-y-2">
+                    <div class="divide-y divide-default">
                       <div
                         v-for="(zone, zIdx) in item.content.hrZones"
                         :key="zIdx"
-                        class="p-2 border rounded text-xs flex justify-between bg-default"
+                        class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                       >
                         <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                         <span class="tabular-nums font-semibold"
@@ -913,10 +904,7 @@
                       </div>
                     </div>
                   </div>
-                  <div
-                    v-else
-                    class="rounded-xl border border-dashed border-accented p-4 text-sm text-muted"
-                  >
+                  <div v-else class="text-sm text-muted">
                     {{ t('zones_empty') }}
                   </div>
                 </div>
@@ -928,7 +916,7 @@
                   {{ t('sports_form_threshold_pace') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_threshold_pace')"
@@ -1009,18 +997,18 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div v-else-if="item.content.paceZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                <div v-else-if="item.content.paceZones?.length">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('sports_pace_zones') }}
                     <span class="normal-case tracking-normal">
                       ({{ formatPaceUnitSuffix(getPaceUnitForForm(item.content)) }})
                     </span>
                   </div>
-                  <div class="space-y-2">
+                  <div class="divide-y divide-default">
                     <div
                       v-for="(zone, zIdx) in item.content.paceZones"
                       :key="zIdx"
-                      class="p-2 border rounded text-xs flex justify-between bg-default"
+                      class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold">{{

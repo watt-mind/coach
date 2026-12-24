@@ -45,7 +45,7 @@
           </template>
 
           <div class="space-y-6">
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ p('sync_title', 'What will be synced?') }}
               </h3>
@@ -60,7 +60,7 @@
               </ul>
             </div>
 
-            <div class="bg-elevated p-4 rounded-lg">
+            <div>
               <div class="flex items-start gap-3">
                 <UIcon name="i-lucide-info" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm text-default">

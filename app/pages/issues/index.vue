@@ -166,7 +166,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-elevated rounded-lg">
+              <div>
                 <UIcon name="i-lucide-ticket" class="size-5 text-muted" />
               </div>
               <div>

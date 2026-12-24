@@ -80,12 +80,12 @@
       </div>
 
       <div v-if="!isCollapsed(block.id)" class="p-0 sm:p-6">
-        <div class="space-y-0 lg:hidden sm:space-y-4">
+        <div class="lg:hidden divide-y divide-default">
           <article
             v-for="week in orderedWeeks(block)"
             :id="`architect-week-${week.id}`"
             :key="`${block.id}-${week.id}-mobile`"
-            class="relative overflow-hidden rounded-none border-y border-default/80 bg-default sm:rounded-xl sm:border"
+            class="relative overflow-hidden border-y border-default/80 py-3 first:pt-0 last:pb-0"
             :class="getWeekRowSurface(week)"
           >
             <div
@@ -132,7 +132,7 @@
               </div>
 
               <div class="mt-4 grid grid-cols-2 gap-2">
-                <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
+                <div class="">
                   <div class="text-xs font-medium text-muted">
                     {{ t('architect_minutes') }}
                   </div>
@@ -140,7 +140,7 @@
                     {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }}
                   </div>
                 </div>
-                <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
+                <div class="">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <div class="mt-1 text-sm font-semibold text-highlighted">
                     {{ getWeekSummary(week).scheduledTss }}
@@ -190,7 +190,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 px-3 py-3 text-center text-2xs text-muted/60"
+                    class="text-center text-2xs text-muted/60"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -217,7 +217,7 @@
 
         <div class="hidden overflow-x-auto lg:block">
           <div
-            class="min-w-[1540px] overflow-hidden rounded-xl border border-default/80 bg-default lg:grid"
+            class="min-w-[1540px] overflow-hidden lg:grid"
             style="grid-template-columns: 190px repeat(7, minmax(148px, 1fr)) 200px"
           >
             <div
@@ -348,7 +348,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 bg-transparent px-3 py-3 text-2xs text-muted/60 text-center"
+                    class="text-2xs text-muted/60 text-center"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -377,11 +377,11 @@
                 <div class="text-xs font-medium text-muted">
                   {{ t('architect_summary') }}
                 </div>
-                <div class="mt-3 space-y-3">
+                <div class="mt-3 divide-y divide-default">
                   <div
                     v-for="metric in ['minutes', 'tss'] as const"
                     :key="metric"
-                    class="rounded-xl border border-default/70 bg-default px-3 py-2"
+                    class="py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center justify-between gap-2">
                       <div class="text-xs font-medium text-muted">

@@ -147,11 +147,7 @@
                   <div class="flex w-full flex-col gap-4 lg:w-auto lg:gap-5">
                     <!-- Headline metrics -->
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:hidden xl:grid-cols-4">
-                      <div
-                        v-for="metric in headlineMetrics"
-                        :key="metric.label"
-                        class="rounded-xl border border-default/70 bg-muted/20 px-3 py-2.5"
-                      >
+                      <div v-for="metric in headlineMetrics" :key="metric.label" class="">
                         <div class="min-w-0">
                           <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
@@ -330,7 +326,7 @@
                       </div>
 
                       <div class="mt-6 grid grid-cols-2 gap-3">
-                        <div class="rounded-xl border border-default/60 bg-default p-3">
+                        <div class="">
                           <div class="text-xs font-medium text-muted">
                             {{ t('architect_minutes') }}
                           </div>
@@ -339,7 +335,7 @@
                             {{ formatMinutes(selectedWeekAnalytics.targetMinutes) }}
                           </div>
                         </div>
-                        <div class="rounded-xl border border-default/60 bg-default p-3">
+                        <div class="">
                           <div class="text-xs font-medium text-muted">TSS</div>
                           <div class="mt-1 text-sm font-semibold text-highlighted">
                             {{ selectedWeekAnalytics.scheduledTss }} /
@@ -593,7 +589,7 @@
       <div v-if="editingWorkout" class="space-y-6">
         <div
           class="-mx-4 flex items-start gap-3 rounded-none border-y border-default/70 bg-muted/15 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:p-4"
-          :class="isEditingNote ? 'border-warning/25 bg-warning/10' : ''"
+          :class="isEditingNote ? ' bg-warning/10' : ''"
         >
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"

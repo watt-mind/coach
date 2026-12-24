@@ -62,7 +62,7 @@
 
     <!-- Hydration & Sodium Grid -->
     <div class="grid grid-cols-2 gap-4">
-      <div class="bg-default/50 p-3 rounded-lg border border-warning/25">
+      <div class="">
         <div class="text-xs font-semibold text-warning mb-1">
           {{ t('target_fluid') }}
         </div>
@@ -70,7 +70,7 @@
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
         </div>
       </div>
-      <div class="bg-default/50 p-3 rounded-lg border border-warning/25">
+      <div class="">
         <div class="text-xs font-semibold text-warning mb-1">
           {{ t('target_sodium') }}
         </div>
@@ -96,7 +96,7 @@
           {{ strategyLabel }}
         </UBadge>
       </div>
-      <div class="bg-default/50 rounded-lg p-3 text-sm text-warning leading-relaxed">
+      <div class="text-sm text-warning leading-relaxed">
         {{ intraWindow.description }}
       </div>
 

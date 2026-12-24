@@ -25,7 +25,7 @@
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('intervals_card_chart_title') }}
         </h3>
-        <div class="h-64 relative bg-default rounded-xl border border-default p-4">
+        <div class="h-64 relative">
           <Line
             v-if="isChartActive"
             :data="chartConfig.data"
@@ -39,9 +39,7 @@
       <!-- Metrics Overview Cards -->
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         <!-- Intervals Count -->
-        <div
-          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
-        >
+        <div class="group transition-all">
           <div
             class="text-xs font-semibold mb-4"
             :class="isSteadySession ? 'text-default' : 'text-primary'"
@@ -63,10 +61,7 @@
         </div>
 
         <!-- Best Effort (Context Aware) -->
-        <div
-          v-if="bestEffort"
-          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
-        >
+        <div v-if="bestEffort" class="group transition-all">
           <div class="text-xs font-semibold text-warning mb-4">
             {{ t('intervals_card_peak_5min') }}
           </div>
@@ -82,10 +77,7 @@
         </div>
 
         <!-- HR Recovery -->
-        <div
-          v-if="data.recovery"
-          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
-        >
+        <div v-if="data.recovery" class="group transition-all">
           <div class="text-xs font-semibold text-success mb-4">
             {{ t('intervals_card_recovery') }}
           </div>
@@ -127,7 +119,7 @@
           </div>
         </div>
 
-        <div v-if="showTable" class="overflow-hidden rounded-xl border border-default">
+        <div v-if="showTable" class="overflow-hidden">
           <table class="min-w-full divide-y divide-default">
             <thead class="bg-default">
               <tr>
@@ -217,11 +209,7 @@
           {{ t('intervals_card_peaks') }}
         </h3>
         <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-          <div
-            v-for="peak in peakEfforts"
-            :key="peak.duration"
-            class="p-5 bg-default border border-default rounded-xl transition-all hover:bg-elevated/50 group"
-          >
+          <div v-for="peak in peakEfforts" :key="peak.duration" class="transition-all group">
             <div
               class="text-2xs font-medium text-muted mb-3 group-hover:text-primary transition-colors"
             >

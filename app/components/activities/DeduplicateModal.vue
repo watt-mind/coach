@@ -92,9 +92,7 @@
                   <UIcon name="i-lucide-star" class="w-3 h-3" />
                   {{ t('dedup_keeping') }}
                 </div>
-                <div
-                  class="bg-default p-2 rounded border border-success/25 flex items-center justify-between gap-4"
-                >
+                <div class="flex items-center justify-between gap-4">
                   <div class="flex items-center gap-2 flex-1 min-w-0">
                     <UIcon
                       :name="getWorkoutIcon(group.bestWorkout.type)"
@@ -185,11 +183,11 @@
                   <UIcon name="i-lucide-link" class="w-3 h-3" />
                   {{ t('dedup_merging_linking') }}
                 </div>
-                <div class="space-y-2">
+                <div class="divide-y divide-default">
                   <div
                     v-for="dup in group.others"
                     :key="dup.id"
-                    class="bg-default p-2 rounded border border-warning/25 opacity-75 flex items-center justify-between gap-4"
+                    class="opacity-75 flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
                       <UIcon

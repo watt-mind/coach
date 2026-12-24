@@ -1241,10 +1241,7 @@
                 </div>
               </div>
 
-              <div
-                v-if="showAdvanced"
-                class="mt-5 rounded-xl border border-default bg-muted/15 p-4"
-              >
+              <div v-if="showAdvanced" class="mt-5">
                 <div class="mb-3 text-xs font-medium text-muted">
                   {{ t('advanced') }}
                 </div>
@@ -1350,7 +1347,7 @@
             <div class="rounded-xl border border-default bg-default p-4">
               <div
                 v-if="workoutIds.length < 2"
-                class="flex h-[28rem] items-center justify-center rounded-xl border border-dashed border-default/70 bg-muted/10 p-8 text-center"
+                class="flex h-[28rem] items-center justify-center text-center py-6"
               >
                 <div class="max-w-md space-y-3">
                   <div

@@ -32,10 +32,7 @@
       <!-- Summary Cards -->
       <div v-if="!loading && data" class="space-y-3">
         <!-- Total Cost Card -->
-        <div
-          v-if="false"
-          class="relative overflow-hidden rounded-xl border border-success/25 p-5 bg-default"
-        >
+        <div v-if="false" class="relative overflow-hidden">
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-success text-sm font-medium mb-2">
@@ -56,7 +53,7 @@
         </div>
 
         <!-- Success Rate Card -->
-        <div class="relative overflow-hidden rounded-xl border border-default p-5 bg-default">
+        <div class="relative overflow-hidden">
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-default text-sm font-medium mb-2">
@@ -82,7 +79,7 @@
         </div>
 
         <!-- Response Time Card -->
-        <div class="relative overflow-hidden rounded-xl border border-default p-5 bg-default">
+        <div class="relative overflow-hidden">
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-muted text-sm font-medium mb-2">

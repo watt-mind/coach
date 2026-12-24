@@ -162,7 +162,7 @@
               class="w-full rounded-lg border-2 p-4 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               :class="
                 selectedGoal?.id === goal.id
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-primary/50'
               "
               @click="
@@ -254,7 +254,7 @@
               class="p-3 rounded-lg border-2 text-center cursor-pointer transition-all select-none"
               :class="
                 selectedActivityTypes.includes(type.value)
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary/50'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary/50'
                   : 'border-default hover:border-accented opacity-70'
               "
               @click="
@@ -330,11 +330,7 @@
               v-for="strat in strategyOptions"
               :key="strat.value"
               class="relative p-4 rounded-lg border-2 text-left transition-all group overflow-hidden"
-              :class="
-                strategy === strat.value
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-default'
-              "
+              :class="strategy === strat.value ? 'border-primary bg-primary/5' : 'border-default'"
               @click="
                 () => {
                   strategy = strat.value
@@ -438,7 +434,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
               :class="
                 recoveryRhythm === 2
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -464,7 +460,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
               :class="
                 recoveryRhythm === 3
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -490,7 +486,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
               :class="
                 recoveryRhythm === 4
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -516,7 +512,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
               :class="
                 recoveryRhythm === 5
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -552,7 +548,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
               :class="
                 startingPhase === 'BASE'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -574,7 +570,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
               :class="
                 startingPhase === 'BUILD'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -596,7 +592,7 @@
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
               :class="
                 startingPhase === 'PEAK'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -732,7 +728,7 @@
                   <!-- Events in this Block -->
                   <div
                     v-if="getEventsInBlock(block).length > 0"
-                    class="mt-3 pt-3 border-t border-default space-y-2"
+                    class="mt-3 pt-3 border-t border-default divide-y divide-default"
                   >
                     <div class="text-xs font-medium text-muted">
                       {{ t('wizard_key_events') }}
@@ -740,7 +736,7 @@
                     <div
                       v-for="event in getEventsInBlock(block)"
                       :key="event.id"
-                      class="flex items-center gap-2 bg-muted/50 p-2 rounded border border-default"
+                      class="flex items-center gap-2 py-3 first:pt-0 last:pb-0"
                     >
                       <UBadge
                         :color="event.priority === 'A' ? 'primary' : 'neutral'"
@@ -997,7 +993,7 @@
               class="border border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
             >
               <div
-                class="p-3 rounded-lg bg-elevated text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
+                class="text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
               >
                 <div class="text-xs text-muted">{{ t('wizard_weeks_heading') }}</div>
                 <div class="font-semibold text-lg">{{ block.durationWeeks }}</div>

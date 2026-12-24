@@ -211,10 +211,7 @@
 
                   <!-- Pitfalls & Metrics -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
-                    <UCard
-                      :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-error/10 border-error/25"
-                    >
+                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="bg-error/10">
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -233,10 +230,7 @@
                       </ul>
                     </UCard>
 
-                    <UCard
-                      :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-success/10 border-success/25"
-                    >
+                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="bg-success/10">
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >

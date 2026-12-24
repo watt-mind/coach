@@ -730,16 +730,13 @@
         </UButton>
       </div>
 
-      <div
-        v-if="pollError"
-        class="rounded border border-error/25 bg-error/10 p-2 text-xs text-error"
-      >
+      <div v-if="pollError" class="rounded bg-error/10 p-2 text-xs text-error">
         {{ pollError }}
       </div>
 
       <div
         v-if="generationWarningIssues.length"
-        class="rounded border border-warning/25 bg-warning/10 p-3 text-xs text-warning space-y-2"
+        class="rounded bg-warning/10 p-3 text-xs text-warning space-y-2"
       >
         <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>
@@ -748,11 +745,11 @@
         </p>
       </div>
 
-      <div v-if="showSteps && flattenedSteps.length" class="space-y-2">
+      <div v-if="showSteps && flattenedSteps.length" class="divide-y divide-default">
         <div
           v-for="(step, index) in flattenedSteps"
           :key="`step-${index}`"
-          class="rounded border border-default p-2 bg-default"
+          class="py-3 first:pt-0 last:pb-0"
         >
           <div class="text-sm font-medium" :style="{ paddingLeft: `${(step._depth || 0) * 10}px` }">
             {{ step.name || step.type || t('planned_step_number', { number: index + 1 }) }}
@@ -769,10 +766,7 @@
         :workout="plannedWorkout.structuredWorkout"
       />
 
-      <div
-        v-if="showRaw"
-        class="rounded border border-default bg-default p-3 max-h-80 overflow-y-auto"
-      >
+      <div v-if="showRaw" class="max-h-80 overflow-y-auto">
         <pre
           class="text-xs text-toned overflow-x-auto whitespace-pre-wrap break-words"
         ><code>{{ formatJson(rawPayload) }}</code></pre>

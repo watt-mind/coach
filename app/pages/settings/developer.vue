@@ -15,7 +15,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-muted/20 rounded-lg shrink-0">
+          <div class="shrink-0">
             <UIcon name="i-lucide-list" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
@@ -156,7 +156,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-elevated rounded-lg shrink-0">
+          <div class="shrink-0">
             <UIcon name="i-lucide-code" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">

@@ -30,11 +30,11 @@
     </template>
 
     <!-- Loading skeleton -->
-    <div v-if="loadingScores" class="space-y-4 animate-pulse flex-grow">
+    <div v-if="loadingScores" class="animate-pulse flex-grow divide-y divide-default">
       <div
         v-for="i in 4"
         :key="i"
-        class="flex justify-between items-center p-3 rounded-lg bg-muted/40"
+        class="flex justify-between items-center py-3 first:pt-0 last:pb-0"
       >
         <div class="h-3 bg-accented rounded w-24" />
         <div class="h-6 bg-accented rounded w-12" />

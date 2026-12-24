@@ -108,10 +108,7 @@
           Session shapes whose distance splits are not comparable get an
           explanation in place of the verdict, never a missing tile (CW-436).
         -->
-        <div
-          v-else-if="streams.pacingStrategy"
-          class="p-5 bg-muted/40 rounded-xl border border-default md:col-span-2 lg:col-span-1"
-        >
+        <div v-else-if="streams.pacingStrategy" class="md:col-span-2 lg:col-span-1">
           <!--
             No magnifying-glass affordance here: every other tile opens a metric
             modal on click, so borrowing the icon on a tile that cannot would read
@@ -205,7 +202,7 @@
           {{ t('pacing_split_strategy') }}
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="p-4 bg-muted rounded-xl">
+          <div>
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_first_half')
             }}</span>
@@ -213,7 +210,7 @@
               formatHalfMetric(streams.pacingStrategy.firstHalfPace)
             }}</span>
           </div>
-          <div class="p-4 bg-muted rounded-xl">
+          <div>
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_second_half')
             }}</span>
@@ -258,7 +255,7 @@
         <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
-        <div class="p-5 bg-muted rounded-xl border border-default">
+        <div>
           <div class="flex items-start gap-3">
             <UIcon name="i-lucide-info" class="w-5 h-5 text-dimmed shrink-0 mt-0.5" />
             <div>
@@ -303,7 +300,7 @@
               .filter((s) => s && s.time !== undefined)
               .slice(0, 12)"
             :key="index"
-            class="p-3 bg-muted rounded-xl group"
+            class="group"
           >
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
@@ -338,7 +335,6 @@
               .filter((s) => s && s.time !== undefined)
               .slice(12)"
             :key="index + 12"
-            class="p-3 bg-muted rounded-xl"
           >
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}

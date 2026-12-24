@@ -34,7 +34,7 @@
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('status_guide_meaning') }}
             </h4>
-            <div class="p-3 rounded-lg border" :class="statusBgClass">
+            <div :class="statusBgClass">
               <p class="text-sm font-medium leading-relaxed">
                 {{ statusExplanation }}
               </p>
@@ -89,7 +89,7 @@
           </div>
 
           <!-- Pro Tip -->
-          <div class="bg-elevated p-3 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-1">
               <UIcon name="i-lucide-lightbulb" class="size-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{

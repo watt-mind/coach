@@ -10,7 +10,7 @@
   >
     <div class="flex items-start justify-between">
       <div class="flex items-start gap-3">
-        <div class="p-2 rounded-lg ring-1 ring-inset" :class="typeColorClasses">
+        <div :class="typeColorClasses">
           <UIcon :name="typeIcon" class="w-5 h-5" />
         </div>
         <div>

@@ -91,7 +91,7 @@
 
     <!-- Display Notes (not editing, has notes) - Rendered HTML -->
     <div v-if="!isEditing && hasNotes" class="space-y-4">
-      <div class="rounded-xl border border-default bg-muted p-6">
+      <div>
         <!-- eslint-disable vue/no-v-html -- markdown-rendered notes -->
         <div
           class="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed text-default"
@@ -110,7 +110,7 @@
 
     <!-- Editor (is editing) -->
     <div v-if="isEditing" class="space-y-4">
-      <div class="rounded-xl border border-default overflow-hidden bg-default">
+      <div class="overflow-hidden">
         <!-- Custom Toolbar -->
         <div
           v-if="editor"
@@ -230,7 +230,7 @@
         <!-- Editor Content -->
         <EditorContent :editor="editor" class="px-6 py-4 min-h-[250px]" />
       </div>
-      <div class="flex items-start gap-3 p-4 bg-elevated rounded-xl border border-default">
+      <div class="flex items-start gap-3">
         <UIcon name="i-lucide-info" class="w-4 h-4 mt-0.5 text-muted flex-shrink-0" />
         <div class="space-y-1">
           <p class="text-xs font-semibold text-default">

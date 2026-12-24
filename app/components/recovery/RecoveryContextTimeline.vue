@@ -36,7 +36,7 @@
 
     <div
       v-if="groupedItems.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-warning/25 bg-warning/10 px-4 py-5 text-sm text-toned"
+      class="mt-4 rounded-xl bg-warning/10 px-4 py-5 text-sm text-toned"
     >
       <div class="flex items-start gap-3">
         <div

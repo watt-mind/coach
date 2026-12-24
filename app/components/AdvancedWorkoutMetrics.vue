@@ -425,7 +425,7 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-default">
         <!-- 7. Stability Metrics -->
-        <div class="bg-muted rounded-xl p-6 border border-default border-l-4 border-success">
+        <div class="border-l-4 border-success">
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_stability_title') }}
@@ -483,7 +483,7 @@
         <!-- 8. Recovery Rate Trend -->
         <div
           v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0"
-          class="bg-muted rounded-xl p-6 border border-default border-l-4 border-success/25"
+          class="border-l-4 border-success/25"
         >
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
@@ -499,7 +499,7 @@
             </UPopover>
           </div>
 
-          <div class="h-40 bg-default/50 rounded-xl p-3 border border-default">
+          <div class="h-40">
             <Line
               v-if="isChartActive"
               :data="getRecoveryTrendChartData()"
@@ -532,7 +532,7 @@
           </div>
         </div>
 
-        <div v-if="showMatches" class="overflow-hidden rounded-xl border border-default">
+        <div v-if="showMatches" class="overflow-hidden">
           <table class="min-w-full divide-y divide-default">
             <thead class="bg-muted">
               <tr>

@@ -45,7 +45,7 @@
           </template>
 
           <div class="space-y-6">
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ tr('connect_instructions', 'Instructions') }}
               </h3>

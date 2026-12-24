@@ -22,7 +22,7 @@
 
     <div v-if="integrationStore.dataSyncStatus" class="space-y-3">
       <!-- Workouts -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
@@ -61,7 +61,7 @@
       </div>
 
       <!-- Nutrition -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-cake" class="w-4 h-4 text-primary" />
@@ -100,7 +100,7 @@
       </div>
 
       <!-- Wellness -->
-      <div class="p-3 rounded-lg bg-muted/50">
+      <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-heart" class="w-4 h-4 text-primary" />
@@ -139,7 +139,7 @@
       </div>
 
       <!-- Authorized Apps -->
-      <div v-if="integrationStore.oauthAppCount > 0" class="p-3 rounded-lg bg-muted/50">
+      <div v-if="integrationStore.oauthAppCount > 0">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-shield-check" class="w-4 h-4 text-primary" />

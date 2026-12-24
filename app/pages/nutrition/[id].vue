@@ -445,7 +445,7 @@
                 root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
                 body: 'p-4 sm:p-6'
               }"
-              class="mt-4 sm:mt-8 overflow-hidden border-primary/25"
+              class="mt-4 sm:mt-8 overflow-hidden"
             >
               <template #header>
                 <div class="flex items-center justify-between">
@@ -470,7 +470,7 @@
               </template>
 
               <div class="space-y-6">
-                <div class="bg-muted/50 p-4 rounded-xl">
+                <div>
                   <p class="text-sm leading-relaxed text-default">
                     {{ nutrition.aiAnalysisJson.executive_summary }}
                   </p>

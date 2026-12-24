@@ -506,7 +506,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-elevated border-default"
+                    class="rounded-lg bg-elevated"
                     @click="
                       () => {
                         void navigateDate(-1)
@@ -527,7 +527,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-elevated border-default"
+                    class="rounded-lg bg-elevated"
                     @click="
                       () => {
                         void navigateDate(1)
@@ -722,7 +722,7 @@
                 variant="subtle"
                 size="sm"
                 icon="i-lucide-hash"
-                class="bg-elevated border-default font-semibold text-xs py-2"
+                class="bg-elevated font-semibold text-xs py-2"
                 @click="
                   () => {
                     showTagEditor = !showTagEditor
@@ -1371,10 +1371,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="workout.description"
-                  class="mt-6 p-4 bg-muted rounded-xl border border-default"
-                >
+                <div v-if="workout.description" class="mt-6">
                   <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
                     {{ workout.description }}
                   </p>
@@ -1526,9 +1523,7 @@
 
                 <!-- Right: High-Contrast Visualization -->
                 <div class="flex items-center justify-center lg:justify-end shrink-0">
-                  <div
-                    class="flex items-center gap-4 sm:gap-8 bg-elevated/40 p-6 rounded-xl border border-default"
-                  >
+                  <div class="flex items-center gap-4 sm:gap-8">
                     <!-- Old Value -->
                     <div class="text-center">
                       <div class="text-xs font-medium text-muted mb-1">
@@ -1744,7 +1739,7 @@
                 <div class="flex items-center gap-3">
                   <div
                     v-if="workout.aiAnalysisStatus === 'QUOTA_EXCEEDED' && !workout.aiAnalysis"
-                    class="rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-left max-w-md"
+                    class="rounded-xl bg-warning/10 px-4 py-3 text-left max-w-md"
                   >
                     <p class="text-xs font-semibold text-warning">
                       {{ t('analysis_quota_skipped_title') }}
@@ -2335,10 +2330,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="!analysisFactsOpen"
-                  class="rounded-xl bg-warning/10 p-4 border border-warning/25"
-                >
+                <div v-if="!analysisFactsOpen" class="rounded-xl bg-warning/10 p-4">
                   <div class="text-xs font-semibold text-warning mb-2">
                     {{ t('detail_collapsed_summary') }}
                   </div>
@@ -2372,7 +2364,7 @@
                     <div
                       v-for="group in analysisFactsGroups"
                       :key="group.key"
-                      class="rounded-xl border border-default overflow-hidden"
+                      class="overflow-hidden"
                     >
                       <div class="px-4 py-3 bg-muted/70 border-b border-default">
                         <h4 class="text-sm font-semibold text-highlighted">
@@ -2484,10 +2476,7 @@
               class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
             >
               <!-- Case 1: This is a duplicate -->
-              <div
-                v-if="workout.isDuplicate"
-                class="bg-warning/10 p-4 rounded-lg border border-warning/25"
-              >
+              <div v-if="workout.isDuplicate" class="bg-warning/10 p-4 rounded-lg">
                 <div class="flex items-start gap-3">
                   <UIcon name="i-lucide-info" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
@@ -2502,7 +2491,7 @@
                       <p class="text-xs font-medium text-muted mb-2">
                         {{ t('version_original_ref') }}
                       </p>
-                      <div class="p-4 bg-muted rounded-xl border border-default">
+                      <div>
                         <div
                           class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                         >
@@ -2612,11 +2601,11 @@
                   </div>
                 </div>
 
-                <div class="space-y-2">
+                <div class="divide-y divide-default">
                   <div
                     v-for="dup in workout.duplicates"
                     :key="dup.id"
-                    class="p-3 bg-muted/50 rounded-xl border border-default"
+                    class="py-3 first:pt-0 last:pb-0"
                   >
                     <div
                       class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"

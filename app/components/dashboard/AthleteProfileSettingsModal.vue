@@ -34,7 +34,7 @@
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('athlete_profile_sections') }}
             </h4>
-            <div class="border rounded-lg border-default bg-default overflow-hidden">
+            <div class="overflow-hidden">
               <div
                 class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
               >
@@ -77,7 +77,7 @@
               </h4>
             </div>
 
-            <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
+            <div class="divide-y overflow-hidden">
               <draggable
                 v-model="settings[section.key].metrics"
                 item-key="key"

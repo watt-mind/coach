@@ -69,7 +69,7 @@
               :ui="{
                 root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x'
               }"
-              class="overflow-hidden border-primary/25"
+              class="overflow-hidden"
             >
               <div class="flex items-center gap-2 sm:justify-between relative z-10 px-4 py-2">
                 <div class="min-w-0 flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
@@ -135,7 +135,7 @@
                       :value="event.expectedDuration"
                       unit="h"
                     />
-                    <div class="rounded-xl p-3 sm:p-4 border border-default">
+                    <div>
                       <div class="text-xs font-medium text-muted mb-1">
                         {{ t('page_detail_location') }}
                       </div>
@@ -209,11 +209,11 @@
                     </h2>
                   </template>
 
-                  <div class="space-y-3">
+                  <div class="divide-y divide-default">
                     <div
                       v-for="goal in event.goals"
                       :key="goal.id"
-                      class="p-4 bg-muted/50 rounded-xl border border-default hover:border-primary/25 transition-all group"
+                      class="transition-all group py-3 first:pt-0 last:pb-0"
                     >
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">

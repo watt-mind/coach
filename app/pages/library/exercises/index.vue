@@ -202,7 +202,7 @@
           <UCard
             v-for="exercise in filteredExercises"
             :key="exercise.id"
-            class="group flex h-full cursor-pointer flex-col transition-all hover:border-primary/50"
+            class="group flex h-full cursor-pointer flex-col transition-all hover:"
             :ui="{
               ...mobileListCardUi,
               header: 'px-4 py-3 sm:px-4',
@@ -310,10 +310,7 @@
                 {{ exercise.notes }}
               </p>
 
-              <div
-                v-if="getYouTubeEmbedUrl(exercise.videoUrl)"
-                class="overflow-hidden rounded-xl border border-default/70 bg-default"
-              >
+              <div v-if="getYouTubeEmbedUrl(exercise.videoUrl)" class="overflow-hidden">
                 <iframe
                   :src="getYouTubeEmbedUrl(exercise.videoUrl) || undefined"
                   :title="t('exercises_video')"
@@ -330,7 +327,7 @@
                 />
               </div>
 
-              <div class="overflow-hidden rounded-xl border border-default/70 bg-default/30">
+              <div class="overflow-hidden">
                 <div
                   class="grid text-xs font-medium text-muted"
                   :style="gridTemplateColumns(exercise)"

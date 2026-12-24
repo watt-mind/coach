@@ -467,7 +467,7 @@
           <UCard
             v-if="showSuggestions && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-default"
+            class="overflow-hidden bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
@@ -502,10 +502,7 @@
             </div>
 
             <div v-else-if="suggestions" class="space-y-6">
-              <div
-                v-if="suggestions.executive_summary"
-                class="rounded-xl border border-primary/20 bg-default/80 p-4 backdrop-blur"
-              >
+              <div v-if="suggestions.executive_summary" class="backdrop-blur">
                 <div class="flex items-start gap-3">
                   <div
                     class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary"
@@ -537,7 +534,7 @@
                   <div
                     v-for="(suggestion, index) in visibleSuggestions"
                     :key="getSuggestionKey(suggestion, index)"
-                    class="group relative overflow-hidden rounded-xl border border-primary/15 bg-default/90 p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35"
+                    class="group relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:"
                   >
                     <div class="space-y-4">
                       <div class="flex items-start justify-between gap-4">
@@ -580,9 +577,7 @@
                         </UButton>
                       </div>
 
-                      <div
-                        class="rounded-xl border border-primary/10 bg-primary/5 p-4 dark:border-primary/20 dark:bg-primary/10"
-                      >
+                      <div class="rounded-xl bg-primary/5 p-4">
                         <p class="text-xs font-semibold text-primary/80">
                           {{ t('page_why_goal') }}
                         </p>
@@ -592,10 +587,7 @@
                       </div>
 
                       <div class="grid gap-3 sm:grid-cols-2">
-                        <div
-                          v-if="formatSuggestionTarget(suggestion)"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="formatSuggestionTarget(suggestion)">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_target') }}
                           </p>
@@ -604,10 +596,7 @@
                           </p>
                         </div>
 
-                        <div
-                          v-if="suggestion.timeframe_weeks"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="suggestion.timeframe_weeks">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_timeframe') }}
                           </p>
@@ -623,10 +612,7 @@
                         "
                         class="grid gap-3 lg:grid-cols-2"
                       >
-                        <div
-                          v-if="suggestion.prerequisites?.length"
-                          class="rounded-xl border border-dashed border-accented p-3"
-                        >
+                        <div v-if="suggestion.prerequisites?.length">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_prerequisites') }}
                           </p>
@@ -644,7 +630,7 @@
 
                         <div
                           v-if="suggestion.success_indicators?.length"
-                          class="rounded-xl border border-dashed border-success/25 bg-success/10 p-3"
+                          class="rounded-xl bg-success/10 p-3"
                         >
                           <p class="text-xs font-semibold text-success">
                             {{ t('page_on_track_signals') }}
@@ -681,7 +667,7 @@
           <UCard
             v-if="showReview && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-default"
+            class="overflow-hidden bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
@@ -735,7 +721,7 @@
                   </UBadge>
                 </div>
 
-                <div class="rounded-xl border border-primary/20 bg-default/85 p-4 backdrop-blur">
+                <div class="backdrop-blur">
                   <div class="flex items-start gap-3">
                     <div
                       class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success"
@@ -755,7 +741,7 @@
 
                 <div
                   v-if="review.overall_assessment.key_concerns?.length"
-                  class="rounded-xl border border-warning/25 bg-warning/10 p-4"
+                  class="rounded-xl bg-warning/10 p-4"
                 >
                   <p class="text-xs font-semibold text-warning">
                     {{ t('page_key_concerns') }}
@@ -787,7 +773,7 @@
                   <div
                     v-for="(goalReview, index) in review.goal_reviews"
                     :key="index"
-                    class="relative overflow-hidden rounded-xl border border-primary/10 bg-default/90 p-5"
+                    class="relative overflow-hidden"
                   >
                     <div class="space-y-4">
                       <div class="space-y-3">
@@ -817,10 +803,7 @@
                         </div>
                       </div>
 
-                      <div
-                        v-if="goalReview.progress_analysis"
-                        class="rounded-xl border border-default bg-elevated p-4"
-                      >
+                      <div v-if="goalReview.progress_analysis">
                         <p class="text-xs font-semibold text-default">
                           {{ t('page_progress_read') }}
                         </p>
@@ -837,10 +820,7 @@
                         "
                         class="grid gap-3 sm:grid-cols-2"
                       >
-                        <div
-                          v-if="goalReview.suggested_adjustments?.targetValue"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.targetValue">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_suggested_target') }}
                           </p>
@@ -848,10 +828,7 @@
                             {{ goalReview.suggested_adjustments.targetValue }}
                           </p>
                         </div>
-                        <div
-                          v-if="goalReview.suggested_adjustments?.targetDate"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.targetDate">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_suggested_date') }}
                           </p>
@@ -859,10 +836,7 @@
                             {{ goalReview.suggested_adjustments.targetDate }}
                           </p>
                         </div>
-                        <div
-                          v-if="goalReview.suggested_adjustments?.priority"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.priority">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_priority_shift') }}
                           </p>
@@ -872,7 +846,7 @@
                         </div>
                         <div
                           v-if="goalReview.suggested_adjustments?.reasoning"
-                          class="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-3 sm:col-span-2 dark:border-primary/20 dark:bg-primary/10"
+                          class="rounded-xl bg-primary/5 p-3 sm:col-span-2"
                         >
                           <p class="text-xs font-semibold text-primary/80">
                             {{ t('page_adjustment_reasoning') }}
@@ -893,7 +867,7 @@
                       >
                         <div
                           v-if="goalReview.recommendations?.length"
-                          class="rounded-xl border border-success/25 bg-success/10 p-4"
+                          class="rounded-xl bg-success/10 p-4"
                         >
                           <p class="text-xs font-semibold text-success">
                             {{ t('page_recommendations') }}
@@ -909,10 +883,7 @@
                           </div>
                         </div>
 
-                        <div
-                          v-if="goalReview.risks?.length"
-                          class="rounded-xl border border-warning/25 bg-warning/10 p-4"
-                        >
+                        <div v-if="goalReview.risks?.length" class="rounded-xl bg-warning/10 p-4">
                           <p class="text-xs font-semibold text-warning">
                             {{ t('page_risks') }}
                           </p>
@@ -928,10 +899,7 @@
                           </div>
                         </div>
 
-                        <div
-                          v-if="goalReview.support_needed?.length"
-                          class="rounded-xl border border-dashed border-accented p-4"
-                        >
+                        <div v-if="goalReview.support_needed?.length">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_support_needed') }}
                           </p>
@@ -952,10 +920,7 @@
                 </div>
               </div>
 
-              <div
-                v-if="review.action_plan"
-                class="rounded-xl border border-success/25 bg-success/10 p-5"
-              >
+              <div v-if="review.action_plan" class="rounded-xl bg-success/10 p-5">
                 <div class="flex items-center gap-3">
                   <div
                     class="flex h-10 w-10 items-center justify-center rounded-full bg-success/10 text-success"
@@ -973,10 +938,7 @@
                 </div>
 
                 <div class="mt-4 grid gap-3 lg:grid-cols-2">
-                  <div
-                    v-if="review.action_plan.immediate_actions?.length"
-                    class="rounded-xl border bg-default/70 p-4"
-                  >
+                  <div v-if="review.action_plan.immediate_actions?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_immediate_actions') }}
                     </p>
@@ -991,10 +953,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.goals_to_adjust?.length"
-                    class="rounded-xl border bg-default/70 p-4"
-                  >
+                  <div v-if="review.action_plan.goals_to_adjust?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_adjust') }}
                     </p>
@@ -1010,10 +969,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.goals_to_pause?.length"
-                    class="rounded-xl border bg-default/70 p-4"
-                  >
+                  <div v-if="review.action_plan.goals_to_pause?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_pause') }}
                     </p>
@@ -1029,10 +985,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.new_goals_to_consider?.length"
-                    class="rounded-xl border bg-default/70 p-4"
-                  >
+                  <div v-if="review.action_plan.new_goals_to_consider?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_new_goals') }}
                     </p>

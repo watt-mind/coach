@@ -45,17 +45,17 @@
           </template>
 
           <div class="space-y-6">
-            <div v-if="error" class="p-4 bg-error/10 border border-error/25 rounded-lg">
+            <div v-if="error" class="p-4 bg-error/10 rounded-lg">
               <p class="text-sm text-error">{{ error }}</p>
             </div>
 
-            <div v-if="success" class="p-4 bg-success/10 border border-success/25 rounded-lg">
+            <div v-if="success" class="p-4 bg-success/10 rounded-lg">
               <p class="text-sm text-success">
                 {{ p('success', 'Successfully connected to Yazio!') }}
               </p>
             </div>
 
-            <div class="bg-elevated p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-default mb-2">
                 {{ p('access_title', `What we'll access:`) }}
               </h3>

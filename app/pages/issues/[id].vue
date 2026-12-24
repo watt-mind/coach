@@ -342,7 +342,7 @@
 
         <div v-else-if="report" class="space-y-6">
           <!-- 0. Hero Header Card -->
-          <UCard class="border-primary/25 overflow-hidden">
+          <UCard class="overflow-hidden">
             <div class="flex flex-col gap-1">
               <div class="flex items-center gap-2 flex-wrap">
                 <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
@@ -667,7 +667,7 @@
               </div>
 
               <!-- Reply Area -->
-              <UCard v-if="report.status !== 'CLOSED'" class="bg-primary/10 border-primary/25">
+              <UCard v-if="report.status !== 'CLOSED'" class="bg-primary/10">
                 <div class="flex gap-3">
                   <UTextarea
                     v-model="newComment"

@@ -68,7 +68,7 @@
 
         <!-- Overlay Info -->
         <div class="absolute top-3 left-3 z-[1000] pointer-events-none">
-          <div class="rounded-xl border border-default bg-default/80 p-2 backdrop-blur-sm">
+          <div class="backdrop-blur-sm">
             <div class="text-xs font-medium text-muted">
               {{ config.name || t('map_view') }}
             </div>

@@ -193,7 +193,7 @@
 
           <!-- Calculated Macros Summary -->
           <div class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary/25">
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_calories') }}
               </div>
@@ -201,13 +201,13 @@
                 {{ calculatedPortion.calories }}
               </div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_carbs') }}
               </div>
               <div class="text-base font-semibold text-info">{{ calculatedPortion.carbs_g }}g</div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_protein') }}
               </div>
@@ -215,7 +215,7 @@
                 {{ calculatedPortion.protein_g }}g
               </div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_fat') }}
               </div>

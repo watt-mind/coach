@@ -13,7 +13,7 @@
             <div
               v-for="type in activityTypes"
               :key="type"
-              class="flex flex-col items-center justify-center p-4 rounded-xl border-2 hover:bg-muted/50 transition-colors"
+              class="flex flex-col items-center justify-center transition-colors"
               :class="getWorkoutBorderColorClass(type)"
             >
               <div class="p-3 rounded-full bg-elevated mb-3">

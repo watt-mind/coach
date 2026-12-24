@@ -27,11 +27,7 @@
           </div>
 
           <div class="grid grid-cols-2 gap-3">
-            <div
-              v-for="stat in enhancedStats"
-              :key="stat.label"
-              class="rounded-xl border border-default/70 bg-muted/25 px-4 py-3"
-            >
+            <div v-for="stat in enhancedStats" :key="stat.label" class="">
               <div class="text-xs font-medium text-muted">
                 {{ stat.label }}
               </div>

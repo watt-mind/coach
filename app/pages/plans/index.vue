@@ -32,7 +32,7 @@
               v-for="plan in templates"
               :key="plan.id"
               :ui="mobileListCardUi"
-              class="relative group hover:border-primary/50 transition-colors cursor-pointer"
+              class="relative group hover: transition-colors cursor-pointer"
               @click="
                 () => {
                   void viewPlan(plan.id)
@@ -127,7 +127,7 @@
               v-for="plan in paginatedHistory"
               :key="plan.id"
               :ui="{ ...mobileListCardUi, body: 'p-0' }"
-              class="cursor-pointer hover:border-primary/50 transition-colors"
+              class="cursor-pointer hover: transition-colors"
               @click="
                 () => {
                   void viewPlan(plan.id)

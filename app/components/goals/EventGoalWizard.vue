@@ -23,11 +23,7 @@
           v-for="type in goalTypes"
           :key="type.id"
           class="p-4 rounded-lg border-2 text-left transition-all hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10"
-          :class="
-            selectedType === type.id
-              ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-default'
-          "
+          :class="selectedType === type.id ? 'border-primary bg-primary/5' : 'border-default'"
           @click="
             () => {
               void selectType(type.id)
@@ -112,7 +108,7 @@
             class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
             :class="
               form.eventIds.includes(event.id)
-                ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary'
+                ? 'border-primary bg-primary/5 ring-1 ring-primary'
                 : 'border-default hover:border-primary/50'
             "
             @click="
@@ -256,9 +252,7 @@
         </div>
 
         <!-- Goal Type Specific Targets -->
-        <div
-          class="p-4 bg-primary/5 dark:bg-primary/10 rounded-xl border border-primary/10 space-y-6"
-        >
+        <div class="p-4 bg-primary/5 rounded-xl border border-primary/10 space-y-6">
           <div v-if="selectedType === 'EVENT'" class="space-y-6">
             <UFormField>
               <template #label>

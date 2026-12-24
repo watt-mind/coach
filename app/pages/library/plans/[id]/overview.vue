@@ -101,25 +101,25 @@
               </template>
 
               <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_blocks') }}
                   </div>
                   <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalBlocks }}</div>
                 </div>
-                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_weeks') }}
                   </div>
                   <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWeeks }}</div>
                 </div>
-                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_workouts') }}
                   </div>
                   <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWorkouts }}</div>
                 </div>
-                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                <div>
                   <div class="text-xs font-medium text-muted">
                     {{ t('overview_sample_weeks') }}
                   </div>
@@ -299,12 +299,8 @@
                 </div>
               </template>
 
-              <div class="space-y-4">
-                <div
-                  v-for="block in plan.blocks"
-                  :key="block.id"
-                  class="rounded-xl border border-default bg-default/90 p-4"
-                >
+              <div class="divide-y divide-default">
+                <div v-for="block in plan.blocks" :key="block.id" class="py-3 first:pt-0 last:pb-0">
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                       <div class="text-lg font-semibold text-highlighted">{{ block.name }}</div>
@@ -319,11 +315,7 @@
                   </div>
 
                   <div class="mt-4 grid gap-3 md:grid-cols-2">
-                    <div
-                      v-for="week in block.weeks"
-                      :key="week.id"
-                      class="rounded-xl border border-default bg-muted/20 p-4"
-                    >
+                    <div v-for="week in block.weeks" :key="week.id">
                       <div class="flex items-start justify-between gap-3">
                         <div>
                           <div class="font-semibold text-highlighted">

@@ -64,7 +64,7 @@
       </div>
 
       <!-- Error Display -->
-      <div v-if="errorMessage" class="mb-4 p-4 bg-error/10 border border-error/25 rounded-lg">
+      <div v-if="errorMessage" class="mb-4 p-4 bg-error/10 rounded-lg">
         <div class="flex items-start gap-2">
           <svg class="w-5 h-5 text-error mt-0.5" fill="currentColor" viewBox="0 0 20 20">
             <path
@@ -84,11 +84,11 @@
     </div>
 
     <!-- Task Groups by Category -->
-    <div class="space-y-6">
+    <div class="divide-y divide-default">
       <div
         v-for="category in categories"
         :key="category.id"
-        class="border border-default rounded-lg overflow-hidden"
+        class="overflow-hidden py-3 first:pt-0 last:pb-0"
       >
         <div class="bg-muted px-4 py-3 border-b border-default">
           <div class="flex items-center justify-between">
@@ -132,11 +132,11 @@
           </div>
         </div>
 
-        <div class="p-4 space-y-3">
+        <div class="p-4 divide-y divide-default">
           <div
             v-for="task in getTasksByCategory(category.id)"
             :key="task.id"
-            class="border border-default rounded-lg p-3 hover:border-accented transition-colors"
+            class="transition-colors py-3 first:pt-0 last:pb-0"
           >
             <div class="flex items-start gap-3">
               <!-- Status Icon (Clickable for pending tasks) -->

@@ -203,10 +203,7 @@
             />
           </UFormField>
 
-          <div
-            v-if="localSettings.goalProfile !== 'MAINTAIN'"
-            class="bg-muted/50 p-4 rounded-lg border border-default"
-          >
+          <div v-if="localSettings.goalProfile !== 'MAINTAIN'">
             <div class="flex justify-between mb-2">
               <label class="text-sm font-medium text-default">
                 {{
@@ -431,7 +428,7 @@
       </template>
 
       <div class="space-y-8">
-        <div class="bg-primary/10 p-4 rounded-lg border border-primary/25">
+        <div class="bg-primary/10 p-4 rounded-lg">
           <div class="flex justify-between items-center mb-2">
             <label class="text-sm font-semibold text-primary">
               {{
@@ -464,7 +461,7 @@
 
         <div class="grid grid-cols-1 gap-6">
           <!-- State 1 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
                 class="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center text-success font-semibold text-sm"
@@ -507,7 +504,7 @@
           </div>
 
           <!-- State 2 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
                 class="w-8 h-8 rounded-full bg-elevated flex items-center justify-center text-default font-semibold text-sm"
@@ -550,7 +547,7 @@
           </div>
 
           <!-- State 3 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
                 class="w-8 h-8 rounded-full bg-warning/10 flex items-center justify-center text-warning font-semibold text-sm"
@@ -615,7 +612,7 @@
         </div>
       </template>
 
-      <div class="mb-8 p-4 bg-muted/50 rounded-lg border border-default">
+      <div class="mb-8">
         <UFormField
           :label="t('nutrition_form_training_phase')"
           name="trainingPhase"

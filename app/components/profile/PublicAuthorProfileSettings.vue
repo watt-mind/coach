@@ -187,10 +187,7 @@
           </div>
         </div>
 
-        <div
-          v-if="!socialLinks.length"
-          class="rounded-lg border border-dashed border-default p-4 text-sm text-muted"
-        >
+        <div v-if="!socialLinks.length" class="text-sm text-muted">
           {{ t('public_author_no_links') }}
         </div>
       </div>

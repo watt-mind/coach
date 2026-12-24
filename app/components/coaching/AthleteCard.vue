@@ -55,7 +55,7 @@
     <div class="space-y-4">
       <!-- 1. Primary Metrics Grid -->
       <div class="grid grid-cols-3 gap-2">
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_fitness') }}
           </p>
@@ -65,7 +65,7 @@
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
           <p class="text-2xs text-muted">CTL</p>
         </div>
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_form') }}
           </p>
@@ -79,7 +79,7 @@
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
           <p class="text-2xs text-muted">TSB</p>
         </div>
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_compliance') }}
           </p>
@@ -134,10 +134,7 @@
           }}</span>
         </div>
 
-        <div
-          v-if="nextWorkout && !athlete.isMasked"
-          class="flex items-center gap-2 bg-muted/30 p-2 rounded border border-dashed border-default"
-        >
+        <div v-if="nextWorkout && !athlete.isMasked" class="flex items-center gap-2">
           <UIcon :name="getWorkoutIcon(nextWorkout.type)" class="w-4 h-4 text-primary shrink-0" />
           <span class="text-xs font-semibold truncate text-default">
             {{ nextWorkout.title }}

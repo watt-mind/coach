@@ -536,7 +536,7 @@
         icon="i-lucide-triangle-alert"
         color="error"
         variant="subtle"
-        class="border-error/25 animate-pulse-subtle"
+        class="animate-pulse-subtle"
         :ui="{
           title: 'text-error font-semibold',
           description: 'text-error'
@@ -563,11 +563,7 @@
         </template>
       </UAlert>
 
-      <UCard
-        v-if="showSuccessMessage"
-        :ui="profileSettingsCardUi"
-        class="relative overflow-hidden border-success/30"
-      >
+      <UCard v-if="showSuccessMessage" :ui="profileSettingsCardUi" class="relative overflow-hidden">
         <div class="absolute inset-0 pointer-events-none">
           <div
             v-for="piece in confettiPieces"
@@ -612,7 +608,7 @@
           </div>
 
           <div class="grid gap-2 sm:grid-cols-3">
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-success/5 p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_automations') }}
               </div>
@@ -620,7 +616,7 @@
                 {{ t('billing_success_card_automations_desc') }}
               </div>
             </div>
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-success/5 p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_models') }}
               </div>
@@ -628,7 +624,7 @@
                 {{ t('billing_success_card_models_desc') }}
               </div>
             </div>
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-success/5 p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_proactive') }}
               </div>

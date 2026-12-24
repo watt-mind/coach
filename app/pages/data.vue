@@ -138,7 +138,7 @@
           </h2>
 
           <div class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
-            <div class="text-center p-4 bg-muted/50 rounded-lg">
+            <div class="text-center">
               <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.workouts }}
               </div>
@@ -147,7 +147,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-muted/50 rounded-lg">
+            <div class="text-center">
               <div class="text-3xl font-bold text-success">
                 {{ dataSummary.wellness }}
               </div>
@@ -156,7 +156,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-muted/50 rounded-lg">
+            <div class="text-center">
               <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.plannedWorkouts }}
               </div>
@@ -165,7 +165,7 @@
               </div>
             </div>
 
-            <div class="text-center p-4 bg-muted/50 rounded-lg">
+            <div class="text-center">
               <div class="text-3xl font-bold text-warning">
                 {{ dataSummary.nutrition }}
               </div>

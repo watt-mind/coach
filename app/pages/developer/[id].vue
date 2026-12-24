@@ -110,9 +110,7 @@
                 name="isPublic"
                 :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
               >
-                <div
-                  class="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3"
-                >
+                <div class="flex items-center justify-between gap-4">
                   <div>
                     <p class="text-sm font-medium text-highlighted">
                       {{ t('show_publicly') }}
@@ -243,7 +241,7 @@
 
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-elevated rounded-xl">
+              <div>
                 <UIcon name="i-lucide-key-round" class="w-6 h-6 text-muted" />
               </div>
               <div>

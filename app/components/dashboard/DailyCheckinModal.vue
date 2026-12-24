@@ -159,10 +159,7 @@
             </div>
 
             <!-- Expanded Reasoning -->
-            <div
-              v-if="isExpanded(q.id)"
-              class="mt-3 text-sm text-toned bg-elevated/50 p-3 rounded-md flex gap-2.5 items-start border border-default"
-            >
+            <div v-if="isExpanded(q.id)" class="mt-3 text-sm text-toned flex gap-2.5 items-start">
               <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
                 <span class="font-medium text-highlighted block mb-0.5">

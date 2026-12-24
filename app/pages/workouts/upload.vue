@@ -94,11 +94,11 @@
                 <h3 class="text-base font-semibold text-highlighted mb-3">
                   {{ t('upload_queue_title', 'Pending Upload Queue') }}
                 </h3>
-                <div class="max-h-60 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
+                <div class="max-h-60 overflow-y-auto pr-2 custom-scrollbar divide-y divide-default">
                   <div
                     v-for="(file, index) in selectedFiles"
                     :key="index"
-                    class="flex items-center justify-between p-3 bg-muted rounded-xl border border-default group"
+                    class="flex items-center justify-between group py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center gap-3 min-w-0">
                       <div

@@ -167,7 +167,7 @@
 
           <div class="flex items-center justify-between mb-6 pr-8">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-default/50 rounded-lg">
+              <div>
                 <UIcon name="i-lucide-calendar" class="w-5 h-5 text-muted" />
               </div>
               <div class="flex flex-col">

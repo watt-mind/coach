@@ -133,7 +133,7 @@
           <div class="relative">
             <!-- Top Header: Icon + Badge -->
             <div class="flex items-start justify-between mb-6">
-              <div class="p-2.5 rounded-lg bg-elevated">
+              <div>
                 <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary" />
               </div>
 

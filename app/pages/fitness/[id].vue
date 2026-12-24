@@ -243,7 +243,7 @@
 
           <div v-if="wellness.aiAnalysisJson" class="space-y-6">
             <!-- Executive Summary -->
-            <div class="p-5 bg-primary/10 rounded-xl border border-primary/25">
+            <div class="p-5 bg-primary/10 rounded-xl">
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-2 text-primary">
                   <UIcon name="i-lucide-lightbulb" class="size-5" />
@@ -272,7 +272,7 @@
                 <div
                   v-for="(rec, index) in wellness.aiAnalysisJson.recommendations"
                   :key="index"
-                  class="p-4 rounded-xl border border-default bg-muted/40 border-l-4"
+                  class="border-l-4"
                   :class="getPriorityBorderClass(rec.priority)"
                 >
                   <div class="flex items-center justify-between mb-1">
@@ -316,7 +316,7 @@
                     {{ formatStatus(section.status || section.type) }}
                   </span>
                 </div>
-                <div class="p-4 bg-muted/50 rounded-xl border border-default">
+                <div>
                   <ul v-if="section.analysis_points?.length" class="space-y-2">
                     <li
                       v-for="(point, pIndex) in section.analysis_points"

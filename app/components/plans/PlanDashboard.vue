@@ -1075,7 +1075,7 @@
       <!-- Week Explanation / Coach's Note -->
       <div
         v-if="selectedWeek?.explanation"
-        class="mt-4 p-4 bg-primary/5 dark:bg-primary/10 rounded-lg border border-primary/20"
+        class="mt-4 p-4 bg-primary/5 rounded-lg border border-primary/20"
       >
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
           <UIcon name="i-lucide-messages-square" class="w-5 h-5" />

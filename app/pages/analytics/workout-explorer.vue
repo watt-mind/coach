@@ -1361,11 +1361,7 @@
                       v-if="workoutHeadlineStats.length"
                       class="grid gap-3 pt-2 sm:grid-cols-2 xl:grid-cols-3"
                     >
-                      <div
-                        v-for="stat in workoutHeadlineStats"
-                        :key="stat.label"
-                        class="rounded-xl border border-default/70 bg-muted/20 p-3"
-                      >
+                      <div v-for="stat in workoutHeadlineStats" :key="stat.label" class="">
                         <div class="flex items-center gap-2 text-xs font-medium text-muted">
                           <UIcon :name="stat.icon" class="h-3.5 w-3.5" />
                           {{ stat.label }}
@@ -1396,7 +1392,7 @@
                   </div>
                 </div>
 
-                <div class="max-w-sm rounded-xl border border-default/70 bg-muted/20 p-4">
+                <div class="max-w-sm">
                   <div class="text-xs font-medium text-muted">
                     {{ t('explorer_current_preset') }}
                   </div>
@@ -1665,10 +1661,7 @@
                 </UCard>
               </div>
 
-              <div
-                v-else
-                class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-6 text-sm text-muted"
-              >
+              <div v-else class="text-sm text-muted">
                 {{ t('explorer_pinned_empty') }}
               </div>
             </UCard>

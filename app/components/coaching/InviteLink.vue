@@ -134,7 +134,7 @@
           </div>
 
           <div
-            class="p-4 bg-white rounded-xl border-4 border-primary/25 transition-transform hover:scale-105 duration-300"
+            class="p-4 bg-white rounded-xl border-4 transition-transform hover:scale-105 duration-300"
           >
             <img
               v-if="qrCodeDataUrl"

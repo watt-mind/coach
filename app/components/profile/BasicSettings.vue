@@ -408,11 +408,11 @@
         </div>
       </template>
 
-      <div class="space-y-4">
+      <div class="divide-y divide-default">
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-default"
+          class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
         >
           <div class="flex items-center gap-4">
             <div

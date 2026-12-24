@@ -68,10 +68,7 @@
 
       <!-- Reasoning / Split Info -->
       <div v-if="option.splitRequired || option.reasoning" class="pt-1">
-        <div
-          v-if="option.splitRequired"
-          class="p-2 bg-warning/10 rounded border border-warning/25 flex items-start gap-2"
-        >
+        <div v-if="option.splitRequired" class="p-2 bg-warning/10 rounded flex items-start gap-2">
           <UIcon name="i-lucide-alert-triangle" class="size-3.5 text-muted mt-0.5 shrink-0" />
           <p class="text-2xs text-warning leading-tight">
             <strong>{{ t('target_exceeds') }}</strong>

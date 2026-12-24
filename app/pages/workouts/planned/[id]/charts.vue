@@ -111,9 +111,7 @@
                       }
                     "
                   />
-                  <div
-                    class="px-3 py-2 rounded-lg bg-muted border border-default text-center min-w-[132px]"
-                  >
+                  <div class="text-center min-w-[132px]">
                     <div class="text-xs font-semibold text-primary">
                       {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                     </div>
@@ -181,7 +179,7 @@
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div class="rounded-lg border border-default bg-default overflow-hidden">
+                <div class="overflow-hidden">
                   <div class="p-4 border-b border-default">
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted" />
@@ -192,7 +190,7 @@
                   </div>
 
                   <div class="p-4">
-                    <div class="bg-muted/50 p-3 rounded-lg border border-default">
+                    <div>
                       <div class="flex items-center justify-between mb-3">
                         <span class="text-xs font-medium text-muted">
                           {{ t('charts_todays_plan') }}
@@ -260,7 +258,7 @@
                   </div>
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_todays_plan') }}
                   </div>
@@ -275,7 +273,7 @@
                   </div>
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_calendar_size') }}
                   </div>
@@ -287,7 +285,7 @@
                   />
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_card_size') }}
                   </div>
@@ -299,7 +297,7 @@
                   />
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4 md:col-span-2">
+                <div class="md:col-span-2">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_wide') }}
                   </div>

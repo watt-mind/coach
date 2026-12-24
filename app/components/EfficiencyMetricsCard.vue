@@ -318,7 +318,7 @@
     </div>
 
     <!-- Info Section -->
-    <div v-if="hasMetrics" class="mt-8 p-6 bg-elevated rounded-xl border border-default">
+    <div v-if="hasMetrics" class="mt-8">
       <h4 class="text-sm font-semibold text-default mb-4">
         {{ t('efficiency_method') }}
       </h4>

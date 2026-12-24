@@ -122,11 +122,7 @@
       </template>
 
       <div v-if="latestEntries.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          v-for="entry in latestEntries"
-          :key="entry.id"
-          class="rounded-xl border border-default p-4"
-        >
+        <div v-for="entry in latestEntries" :key="entry.id">
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-sm font-medium text-highlighted">

@@ -228,7 +228,7 @@
                     </ul>
                   </div>
 
-                  <div class="bg-elevated p-4 rounded-lg">
+                  <div>
                     <h4 class="text-sm font-semibold text-default mb-2 flex items-center gap-2">
                       <UIcon name="i-lucide-trending-up" class="w-5 h-5" />
                       {{ t('athlete_development_areas') }}
@@ -399,7 +399,7 @@
               <div class="space-y-4">
                 <div
                   v-if="profile.analysisJson.recent_performance.notable_workouts?.length"
-                  class="space-y-3"
+                  class="divide-y divide-default"
                 >
                   <h4 class="text-sm font-semibold text-highlighted">
                     {{ t('athlete_notable_workouts') }}
@@ -407,7 +407,7 @@
                   <div
                     v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
                     :key="workout.date"
-                    class="bg-muted p-3 rounded-lg"
+                    class="py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex justify-between items-start mb-1">
                       <span class="font-medium">{{ workout.title }}</span>
@@ -508,7 +508,7 @@
               </template>
 
               <div class="space-y-4">
-                <div class="bg-elevated p-4 rounded-lg">
+                <div>
                   <h4 class="text-sm font-semibold text-default mb-2">
                     {{ t('athlete_current_focus') }}
                   </h4>

@@ -387,12 +387,12 @@
                     <h4 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('notable_workouts', 'Notable Workouts') }}
                     </h4>
-                    <div class="space-y-3">
+                    <div class="divide-y divide-default">
                       <div
                         v-for="(workout, idx) in report.analysisJson.recent_performance
                           .notable_workouts"
                         :key="idx"
-                        class="p-3 bg-muted rounded-lg"
+                        class="py-3 first:pt-0 last:pb-0"
                       >
                         <div class="flex items-center justify-between mb-1">
                           <span class="font-medium text-highlighted">{{ workout.title }}</span>
@@ -605,7 +605,7 @@
               <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div
                   v-if="report.analysisJson.metrics_summary.total_duration_minutes"
-                  class="text-center p-4 bg-muted rounded-lg"
+                  class="text-center"
                 >
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
@@ -615,10 +615,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_tss"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
+                <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
@@ -627,10 +624,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.avg_power"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
+                <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
                   </div>
@@ -639,10 +633,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.avg_heart_rate"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
+                <div v-if="report.analysisJson.metrics_summary.avg_heart_rate" class="text-center">
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
                   </div>
@@ -653,7 +644,7 @@
 
                 <div
                   v-if="report.analysisJson.metrics_summary.total_distance_km"
-                  class="text-center p-4 bg-muted rounded-lg"
+                  class="text-center"
                 >
                   <div class="text-2xl font-bold text-primary">
                     {{
@@ -825,7 +816,7 @@
                 <p class="text-default">{{ report.suggestions.reason }}</p>
               </div>
 
-              <div v-if="report.suggestions.modification" class="bg-elevated p-4 rounded-lg">
+              <div v-if="report.suggestions.modification">
                 <p class="text-sm font-medium text-default mb-1">
                   {{ tr('recommended_modification', 'Recommended Modification:') }}
                 </p>

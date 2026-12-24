@@ -88,11 +88,7 @@
           v-if="nutrition.upcomingFuelingPlan?.length"
           class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3"
         >
-          <div
-            v-for="day in nutrition.upcomingFuelingPlan"
-            :key="day.date"
-            class="rounded-lg border border-default p-3 text-center"
-          >
+          <div v-for="day in nutrition.upcomingFuelingPlan" :key="day.date" class="text-center">
             <p class="text-xs font-medium text-muted">
               {{ formatDayShort(day.date) }}
             </p>

@@ -519,10 +519,7 @@
                 </div>
               </div>
 
-              <div
-                v-if="template.structuredWorkout?.steps"
-                class="mt-auto overflow-hidden rounded-xl border border-default/60 bg-default pt-3.5 sm:pt-3"
-              >
+              <div v-if="template.structuredWorkout?.steps" class="mt-auto overflow-hidden">
                 <MiniWorkoutChart
                   :steps="template.structuredWorkout.steps"
                   class="h-14 w-full sm:h-12"

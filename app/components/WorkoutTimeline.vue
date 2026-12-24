@@ -54,11 +54,11 @@
       </div>
 
       <!-- Compact Stacked Charts -->
-      <div class="space-y-4">
+      <div class="divide-y divide-default">
         <div
           v-for="(metric, index) in selectedMetrics"
           :key="metric"
-          class="bg-muted rounded-xl border border-default overflow-hidden"
+          class="overflow-hidden py-3 first:pt-0 last:pb-0"
         >
           <div
             class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted/30"

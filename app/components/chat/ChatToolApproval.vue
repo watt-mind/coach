@@ -154,10 +154,7 @@
         </p>
 
         <!-- Arguments Preview -->
-        <div
-          v-if="toolCall.args && Object.keys(toolCall.args).length > 0"
-          class="bg-default rounded border border-warning/25 p-2 mb-3"
-        >
+        <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0" class="mb-3">
           <ChatTicketPreview
             v-if="isSupportTicketTool"
             :tool-name="toolCall.toolName"

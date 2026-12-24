@@ -72,7 +72,7 @@
           <div
             v-for="(zone, index) in currentZones"
             :key="index"
-            class="p-3 bg-muted rounded-xl border border-default flex items-center gap-3 group transition-all hover:border-primary/25"
+            class="flex items-center gap-3 group transition-all"
           >
             <div
               class="w-1.5 h-6 rounded-full shrink-0"
@@ -105,7 +105,7 @@
               <UIcon :name="getProfileIcon(trainingProfile.type)" class="size-24" />
             </div>
             <div class="flex items-start gap-4 relative z-10">
-              <div class="p-3 bg-default/20 rounded-xl backdrop-blur-sm">
+              <div class="backdrop-blur-sm">
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">

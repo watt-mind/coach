@@ -273,7 +273,7 @@
               <UCard
                 v-for="template in filteredTemplates"
                 :key="template.id"
-                class="group cursor-pointer transition-all hover:border-primary/50"
+                class="group cursor-pointer transition-all hover:"
                 :ui="{
                   ...mobileListCardUi,
                   header: 'px-4 py-3 sm:px-4',
@@ -455,7 +455,7 @@
                   <UCard
                     v-for="template in group.items"
                     :key="template.id"
-                    class="group cursor-pointer transition-all hover:border-primary/50"
+                    class="group cursor-pointer transition-all hover:"
                     :ui="{
                       ...mobileListCardUi,
                       header: 'px-4 py-3 sm:px-4',

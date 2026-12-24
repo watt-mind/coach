@@ -124,7 +124,7 @@
 
               <div v-if="data.errorMessage">
                 <div class="text-sm text-muted mb-1">{{ t('ai_logs_error_message') }}</div>
-                <div class="p-4 bg-error/10 border border-error/25 rounded-lg">
+                <div class="p-4 bg-error/10 rounded-lg">
                   <pre class="text-sm whitespace-pre-wrap font-mono">{{ data.errorMessage }}</pre>
                 </div>
               </div>
@@ -140,7 +140,7 @@
               </div>
             </template>
 
-            <div class="p-4 bg-elevated border border-default rounded-lg max-h-96 overflow-y-auto">
+            <div class="max-h-96 overflow-y-auto">
               <pre class="text-sm whitespace-pre-wrap">{{
                 data.promptFull || data.promptPreview
               }}</pre>
@@ -159,9 +159,7 @@
               </div>
             </template>
 
-            <div
-              class="p-4 bg-success/10 border border-success/25 rounded-lg max-h-96 overflow-y-auto"
-            >
+            <div class="p-4 bg-success/10 rounded-lg max-h-96 overflow-y-auto">
               <pre class="text-sm whitespace-pre-wrap">{{
                 data.responseFull || data.responsePreview
               }}</pre>

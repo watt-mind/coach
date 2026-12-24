@@ -242,7 +242,7 @@
         <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
           <UIcon name="i-lucide-circle-arrow-right" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
-        <div class="bg-default rounded border border-default p-3">
+        <div>
           <ChatTicketPreview
             v-if="isSupportTicketCall"
             :tool-name="toolCall.name"

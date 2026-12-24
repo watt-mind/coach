@@ -539,10 +539,7 @@
                 <h3 class="text-base font-semibold text-error mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h3>
-                <UCard
-                  class="border-error/25 bg-error/10"
-                  :ui="{ ...mobileListCardUi, body: 'p-4' }"
-                >
+                <UCard class="bg-error/10" :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between">
                     <div>
                       <p class="font-semibold text-sm">
@@ -732,10 +729,7 @@
               <div v-if="shareableAthleteInvite">
                 <CoachingInviteLink :code="shareableAthleteInvite.code" />
               </div>
-              <div
-                v-else
-                class="w-full rounded-xl border-2 border-dashed border-primary/25 bg-default/80 px-4 py-5 text-center text-xs font-semibold text-primary"
-              >
+              <div v-else class="w-full text-center text-xs font-semibold text-primary">
                 {{
                   t(
                     'team_quickadd_share_placeholder',

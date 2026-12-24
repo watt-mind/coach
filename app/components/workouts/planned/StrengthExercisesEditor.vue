@@ -17,13 +17,13 @@
         </div>
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_blocks') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.blockCount }}</div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_exercises') }}
             </div>
@@ -31,19 +31,19 @@
               {{ summary.exerciseCount }}
             </div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_sets') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.totalSets }}</div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('editor_duration_min') }}
             </div>
             <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="mt-2" />
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('editor_tss_override') }}
             </div>
@@ -291,14 +291,11 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="isDraggingExercises"
-                    class="rounded-xl border border-dashed border-default/70 bg-muted/10 px-4 py-3 text-sm text-muted"
-                  >
+                  <div v-if="isDraggingExercises" class="text-sm text-muted">
                     {{ t('editor_set_count', { count: step.setRows.length }) }}
                   </div>
 
-                  <div v-else class="overflow-x-auto rounded-xl border border-default/70">
+                  <div v-else class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-default/70 text-sm xl:table-fixed">
                       <colgroup>
                         <col style="width: 88px" />
@@ -354,10 +351,7 @@
                     </table>
                   </div>
 
-                  <div
-                    v-if="step.notes && !isDraggingExercises"
-                    class="rounded-lg bg-muted/15 px-3 py-2 text-sm text-muted"
-                  >
+                  <div v-if="step.notes && !isDraggingExercises" class="text-sm text-muted">
                     {{ step.notes }}
                   </div>
                 </div>
@@ -365,10 +359,7 @@
             </template>
           </draggable>
         </div>
-        <div
-          v-else
-          class="m-4 rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted sm:m-5"
-        >
+        <div v-else class="m-4 text-sm text-muted sm:m-5">
           {{ t('editor_no_exercises') }}
         </div>
       </div>

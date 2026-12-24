@@ -248,10 +248,7 @@
                 />
               </UFormField>
 
-              <div
-                v-if="state.dailyCoach && !state.globalUnsubscribe"
-                class="ml-7 space-y-4 p-4 bg-muted/50 rounded-xl border border-default"
-              >
+              <div v-if="state.dailyCoach && !state.globalUnsubscribe" class="ml-7 space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UFormField
                     :label="t('comm_label_daily_time')"

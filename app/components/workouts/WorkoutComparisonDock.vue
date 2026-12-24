@@ -132,11 +132,11 @@
             <div class="text-xs font-medium text-muted">
               {{ t('compare_selected') }}
             </div>
-            <div class="mt-2 space-y-2">
+            <div class="mt-2 divide-y divide-default">
               <div
                 v-for="workout in comparisonStore.selectedWorkouts"
                 :key="workout.id"
-                class="flex items-center justify-between gap-2 rounded-xl border border-default/60 bg-default px-3 py-2"
+                class="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
               >
                 <div class="min-w-0">
                   <div class="truncate text-sm font-semibold text-highlighted">

@@ -166,7 +166,7 @@
             >
               <div class="group relative space-y-4">
                 <div
-                  class="share-card-container relative overflow-hidden rounded-xl border border-default bg-elevated"
+                  class="share-card-container relative overflow-hidden"
                   :class="item.previewClass"
                 >
                   <img
@@ -179,8 +179,8 @@
                   <div
                     class="pointer-events-none absolute right-4 top-4 hidden rounded-xl border border-white/15 bg-black/70 p-2 shadow-2xl backdrop-blur-sm transition duration-200 group-hover:block"
                   >
-                    <div class="rounded-xl border border-white/10 bg-black p-2">
-                      <div class="overflow-hidden rounded-xl border border-white/10 bg-black">
+                    <div class="border-white/10">
+                      <div class="overflow-hidden border-white/10">
                         <img
                           :src="item.storyPreviewUrl"
                           :alt="t('share_story_preview')"

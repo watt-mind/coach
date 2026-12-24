@@ -341,10 +341,7 @@
               </div>
             </div>
 
-            <div
-              v-if="workout.description"
-              class="mb-6 p-4 bg-muted rounded-xl border border-default"
-            >
+            <div v-if="workout.description" class="mb-6">
               <p
                 class="text-sm break-words whitespace-pre-wrap text-default leading-relaxed font-medium"
                 :class="{ 'line-clamp-3': !showFullDescription }"
@@ -394,7 +391,7 @@
                 v-if="showTrainingContextDetails"
                 class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4"
               >
-                <div class="p-3 rounded-xl bg-muted border border-default">
+                <div>
                   <div class="text-xs font-medium text-muted mb-1">
                     {{ t('detail_strategy') }}
                   </div>
@@ -406,7 +403,7 @@
                     }}
                   </div>
                 </div>
-                <div class="p-3 rounded-xl bg-muted border border-default">
+                <div>
                   <div class="text-xs font-medium text-muted mb-1">
                     {{ t('detail_block') }}
                   </div>
@@ -414,7 +411,7 @@
                     {{ workout.trainingWeek.block.name }}
                   </div>
                 </div>
-                <div class="p-3 rounded-xl bg-muted border border-default">
+                <div>
                   <div class="text-xs font-medium text-muted mb-1">
                     {{ t('detail_week') }}
                   </div>
@@ -422,7 +419,7 @@
                     {{ t('detail_week_short', { week: workout.trainingWeek.weekNumber }) }}
                   </div>
                 </div>
-                <div class="p-3 rounded-xl bg-muted border border-default">
+                <div>
                   <div class="text-xs font-medium text-muted mb-1">
                     {{ t('detail_focus') }}
                   </div>
@@ -494,7 +491,7 @@
             <div class="flex flex-col gap-4">
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
-                  <div class="p-2 bg-elevated rounded-xl flex-shrink-0">
+                  <div class="flex-shrink-0">
                     <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
                   </div>
                   <h3 class="text-base font-semibold text-default">
@@ -639,11 +636,7 @@
                 </p>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div
-                    v-for="item in generationExplanation.details"
-                    :key="item.label"
-                    class="p-3 rounded-xl bg-muted border border-default"
-                  >
+                  <div v-for="item in generationExplanation.details" :key="item.label">
                     <div class="text-xs font-medium text-muted mb-1">
                       {{ item.label }}
                     </div>
@@ -657,7 +650,7 @@
                   {{ generationExplanation.note }}
                 </p>
 
-                <div class="rounded-xl border border-primary/25 bg-primary/10 p-4">
+                <div class="rounded-xl bg-primary/10 p-4">
                   <div
                     class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
                   >

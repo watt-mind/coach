@@ -370,10 +370,7 @@
                       </div>
                     </button>
                   </div>
-                  <div
-                    v-else
-                    class="rounded-xl border border-dashed border-default px-4 py-5 text-sm text-muted"
-                  >
+                  <div v-else class="text-sm text-muted">
                     {{ t('recovery_empty') }}
                   </div>
                 </UCard>

@@ -220,10 +220,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="getYouTubeEmbedUrl(step.videoUrl)"
-                  class="overflow-hidden rounded-xl border border-default/70 bg-default"
-                >
+                <div v-if="getYouTubeEmbedUrl(step.videoUrl)" class="overflow-hidden">
                   <iframe
                     :src="getYouTubeEmbedUrl(step.videoUrl) || undefined"
                     :title="t('strength_video')"
@@ -242,9 +239,7 @@
                 </div>
               </div>
 
-              <div
-                class="overflow-x-auto rounded-xl border border-default/70 bg-default xl:self-start"
-              >
+              <div class="overflow-x-auto xl:self-start">
                 <table class="min-w-full divide-y divide-default/70 text-sm xl:table-fixed">
                   <colgroup>
                     <col style="width: 56px" />

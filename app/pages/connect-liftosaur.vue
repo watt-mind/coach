@@ -54,7 +54,7 @@
               "
             />
 
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ p('create_title', 'Create an API key') }}
               </h3>

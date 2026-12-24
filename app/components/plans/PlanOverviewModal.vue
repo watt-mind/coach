@@ -64,7 +64,7 @@
                 </span>
               </div>
 
-              <div class="p-4 flex-1 space-y-3">
+              <div class="p-4 flex-1 divide-y divide-default">
                 <div v-if="week.focus" class="text-sm text-toned mb-2">
                   {{ t('wizard_block_focus', { focus: formatFocus(week.focus) }) }}
                 </div>
@@ -76,7 +76,7 @@
                 <div
                   v-for="workout in week.workouts"
                   :key="workout.id"
-                  class="block p-3 rounded-md border border-default bg-muted"
+                  class="block py-3 first:pt-0 last:pb-0"
                 >
                   <div class="flex items-center justify-between gap-4">
                     <div class="flex-1 min-w-0">

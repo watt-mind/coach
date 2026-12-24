@@ -173,11 +173,11 @@
             </UBadge>
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div
               v-for="request in pendingRequests"
               :key="request.id"
-              class="rounded-xl border border-default bg-default/80 p-4"
+              class="py-3 first:pt-0 last:pb-0"
             >
               <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div class="space-y-3 min-w-0 flex-1">
@@ -205,7 +205,7 @@
 
                   <div
                     v-if="request.athleteSnapshot?.activeCoaches?.length"
-                    class="rounded-xl border border-warning/25 bg-warning/10 px-3 py-2 text-sm text-warning"
+                    class="rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
                   >
                     {{ tr('athletes_already_coaching', 'Already coaching with:') }}
                     {{
@@ -215,10 +215,7 @@
                     }}
                   </div>
 
-                  <div
-                    v-if="request.answers?.length"
-                    class="space-y-2 rounded-xl border border-default bg-muted/80 p-3"
-                  >
+                  <div v-if="request.answers?.length" class="space-y-2">
                     <div
                       v-for="answer in request.answers"
                       :key="answer.fieldId"
@@ -453,11 +450,11 @@
             />
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div
               v-for="invite in pendingInvites"
               :key="invite.id"
-              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-default bg-default/80 p-4"
+              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
             >
               <div class="space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">

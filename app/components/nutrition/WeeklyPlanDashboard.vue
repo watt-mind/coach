@@ -92,7 +92,7 @@
     </template>
 
     <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted/70 p-3 sm:grid-cols-4">
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_complete') }}
         </p>
@@ -100,13 +100,13 @@
           {{ weeklyStats.daysComplete }}
         </p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_gaps') }}
         </p>
         <p class="text-lg font-semibold text-warning">{{ weeklyStats.daysWithGaps }}</p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('planned_target') }}
         </p>
@@ -114,7 +114,7 @@
           {{ weeklyStats.plannedCarbs }}g / {{ weeklyStats.targetCarbs }}g
         </p>
       </div>
-      <div class="rounded-lg border border-default bg-default p-2">
+      <div>
         <p class="text-xs font-medium text-muted">
           {{ t('sync_age') }}
         </p>
@@ -133,7 +133,7 @@
 
     <div
       v-if="loadError"
-      class="m-3 flex items-center justify-between gap-3 rounded-lg border border-error/25 bg-error/10 p-3 text-sm text-error"
+      class="m-3 flex items-center justify-between gap-3 rounded-lg bg-error/10 p-3 text-sm text-error"
     >
       <span>{{ t('week_load_error') }}</span>
       <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">
@@ -342,11 +342,11 @@
           <p class="mb-2 text-xs font-medium text-muted">
             {{ t('col_training') }}
           </p>
-          <div v-if="activeDay.workouts.length" class="space-y-2">
+          <div v-if="activeDay.workouts.length" class="divide-y divide-default">
             <div
               v-for="workout in activeDay.workouts"
               :key="workout.id"
-              class="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2"
+              class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
             >
               <p class="max-w-[220px] truncate text-sm font-semibold">{{ workout.title }}</p>
               <p class="text-xs text-muted">
@@ -427,10 +427,7 @@
                 >
                   {{ isMealExpanded(win, idx) ? t('hide_meal_details') : t('view_meal_details') }}
                 </UButton>
-                <div
-                  v-if="hasMealDetails(win) && isMealExpanded(win, idx)"
-                  class="mt-2 rounded-md border border-default bg-muted/40 p-2"
-                >
+                <div v-if="hasMealDetails(win) && isMealExpanded(win, idx)" class="mt-2">
                   <div class="grid grid-cols-3 gap-2 text-xs font-medium text-muted">
                     <span>{{
                       t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
