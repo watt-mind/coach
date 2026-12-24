@@ -155,6 +155,7 @@
   "page_summary_plan": "予定",
   "page_summary_actual": "実績",
   "page_summary_distance": "距離:",
+  "page_personal_bests": "自己ベスト：{count}",
   "page_summary_fitness": "フィットネス:",
   "page_summary_form": "フォーム (TSB):",
   "page_summary_time": "時間:",

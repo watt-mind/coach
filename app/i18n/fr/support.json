@@ -33,8 +33,6 @@
   "meta_description": "Obtenez de l'aide sur Coach Watts. Rejoignez notre communauté Discord ou contactez notre équipe d'assistance.",
   "toast": {
     "error": "Échec de l'envoi du message",
-    "missing_content": "Le sujet et le message sont obligatoires",
-    "missing_fields": "Le nom et l'e-mail sont requis",
     "success": "Message envoyé",
     "unknown_error": "Erreur inconnue"
   }

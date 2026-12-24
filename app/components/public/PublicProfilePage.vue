@@ -109,7 +109,9 @@
 
             <div
               v-if="
-                shows(section, 'showSpecialties') && (settings.specialties?.length || ownerMode)
+                shows(section, 'showSpecialties') &&
+                !hasOwnSection('specialties') &&
+                (settings.specialties?.length || ownerMode)
               "
             >
               <h3 class="mb-3 text-xl font-semibold text-highlighted">{{ t('specialties') }}</h3>
@@ -124,7 +126,9 @@
 
             <div
               v-if="
-                shows(section, 'showCredentials') && (settings.credentials?.length || ownerMode)
+                shows(section, 'showCredentials') &&
+                !hasOwnSection('credentials') &&
+                (settings.credentials?.length || ownerMode)
               "
             >
               <h3 class="mb-3 text-xl font-semibold text-highlighted">{{ t('credentials') }}</h3>
@@ -137,7 +141,7 @@
               />
             </div>
 
-            <template v-if="shows(section, 'showSocialProof')">
+            <template v-if="shows(section, 'showSocialProof') && !hasOwnSection('testimonials')">
               <PublicQuote
                 v-if="testimonials.length"
                 :quote="testimonials[0].quote"
@@ -635,6 +639,11 @@
 
   function shows(section: any, setting: string) {
     return section.content?.[setting] !== false
+  }
+
+  /** Visitors see each list once: in its own section, when the page has one. */
+  function hasOwnSection(type: string) {
+    return !ownerMode.value && visibleSections.value.some((section: any) => section.type === type)
   }
 
   function videoEmbedUrl(section: any) {

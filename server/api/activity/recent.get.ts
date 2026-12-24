@@ -236,7 +236,7 @@ export default defineEventHandler(async (event) => {
 
       // Use the first entry's date for the timeline
       const firstEntry = entries[0]
-      if (firstEntry) {
+      if (firstEntry && description.length > 0) {
         timelineItems.push({
           id: `nutrition-${dateKey}`,
           type: 'nutrition',
@@ -246,7 +246,7 @@ export default defineEventHandler(async (event) => {
           date: firstEntry.date,
           icon: 'i-ph-fork-knife-bold',
           color: 'green',
-          title: `Nutrition (${entries.length} ${entries.length === 1 ? 'meal' : 'meals'})`,
+          title: 'Nutrition',
           description: description.join(' • '),
           details,
           link: `/nutrition/${firstEntry.id}`

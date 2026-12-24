@@ -33,8 +33,6 @@
   "meta_description": "Krijg hulp bij Coach Watts. Word lid van onze Discord-community of neem contact op met ons supportteam.",
   "toast": {
     "error": "Bericht versturen mislukt",
-    "missing_content": "Onderwerp en bericht zijn verplicht",
-    "missing_fields": "Naam en e-mail zijn verplicht",
     "success": "Bericht verzonden",
     "unknown_error": "Onbekende fout"
   }

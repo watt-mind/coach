@@ -399,7 +399,8 @@
           // Only show for certain key durations or peaks to avoid clutter
           const duration = context.chart.data.labels[context.dataIndex]
           const keyDurations = ['1s', '5s', '30s', '1m', '5m', '20m', '1h']
-          return context.datasetIndex === 0 && keyDurations.includes(duration)
+          // 'auto' leaves out a label that would overlap another one.
+          return context.datasetIndex === 0 && keyDurations.includes(duration) ? 'auto' : false
         },
         // The first and last label point inwards, so the edges don't cut them.
         align: (context: any) => {

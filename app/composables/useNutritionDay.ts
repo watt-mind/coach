@@ -1,5 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
-import { getCalendarActivities } from '~/utils/calendar'
+import { getCalendarActivities, getCalendarActivityDateKey } from '~/utils/calendar'
 import {
   getPlannedWorkoutsWithMissingStartTime,
   mapNutritionToTimeline
@@ -43,6 +43,7 @@ export const useNutritionDay = (id: () => string) => {
     }
 
     const date = nutrition.value.date
+    const dayKey = new Date(date).toISOString().slice(0, 10)
     const [calendar, profile] = await Promise.allSettled([
       ($fetch as any)('/api/calendar', { query: { startDate: date, endDate: date } }),
       ($fetch as any)('/api/profile/nutrition')
@@ -55,7 +56,9 @@ export const useNutritionDay = (id: () => string) => {
             (activity: any) =>
               (activity.source === 'completed' || activity.source === 'planned') &&
               activity.type !== 'Rest' &&
-              activity.type !== 'Note'
+              activity.type !== 'Note' &&
+              // The calendar answers with a day of margin, for athletes far from UTC.
+              getCalendarActivityDateKey(activity, timezone.value) === dayKey
           )
         : []
     settings.value = profile.status === 'fulfilled' ? profile.value.settings : null

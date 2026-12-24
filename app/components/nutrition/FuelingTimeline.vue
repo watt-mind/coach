@@ -21,6 +21,7 @@
         :title="windowName(window)"
         :start-time="window.startTime"
         :end-time="window.endTime"
+        :untimed="isUntimed(window)"
         :target-carbs="window.targetCarbs"
         :target-protein="window.targetProtein"
         :target-fat="window.targetFat"
@@ -43,7 +44,10 @@
 </template>
 
 <script setup lang="ts">
-  import type { FuelingTimelineWindow } from '~/utils/nutrition-timeline'
+  import {
+    hasMissingPlannedWorkoutStartTime,
+    type FuelingTimelineWindow
+  } from '~/utils/nutrition-timeline'
 
   const { windowName } = useFuelingWindowName()
 
@@ -90,6 +94,13 @@
       return (a.startTime.getTime() - b.startTime.getTime()) * direction
     })
   })
+
+  function isUntimed(window: any): boolean {
+    return (
+      /^(PRE|INTRA|POST)_WORKOUT$/.test(window.type) &&
+      hasMissingPlannedWorkoutStartTime(window.workout)
+    )
+  }
 
   function getWorkoutFuelState(workout: any) {
     if (!workout) return 1

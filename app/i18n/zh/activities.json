@@ -155,6 +155,7 @@
   "page_summary_plan": "计划",
   "page_summary_actual": "实际",
   "page_summary_distance": "距离：",
+  "page_personal_bests": "个人最佳：{count}",
   "page_summary_fitness": "体能：",
   "page_summary_form": "状态：",
   "page_summary_time": "时间：",

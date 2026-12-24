@@ -15,7 +15,15 @@
       <h3 class="text-xl font-semibold break-words text-highlighted">{{ formTitle }}</h3>
       <p v-if="formIntro" class="mt-2 break-words text-muted">{{ formIntro }}</p>
 
-      <div class="mt-6 space-y-5">
+      <UForm
+        :state="formState"
+        :validate="validate"
+        :validate-on="['input']"
+        novalidate
+        class="mt-6 space-y-5"
+        @submit="submitForm"
+        @error="focusFirstError"
+      >
         <input
           v-model="formState.website"
           type="text"
@@ -36,7 +44,7 @@
               :placeholder="t('pp_your_name')"
             />
           </UFormField>
-          <UFormField :label="t('pp_email')" required>
+          <UFormField :label="t('pp_email')" name="email" required>
             <UInput
               v-model="formState.email"
               type="email"
@@ -59,7 +67,7 @@
           />
         </UFormField>
 
-        <UFormField :label="t('pp_message')" required>
+        <UFormField :label="t('pp_message')" name="message" required>
           <UTextarea
             v-model="formState.message"
             :rows="6"
@@ -71,20 +79,11 @@
 
         <div class="flex flex-wrap items-center justify-between gap-4">
           <p class="text-sm text-muted">{{ t('pp_email_required_note') }}</p>
-          <UButton
-            size="xl"
-            class="min-h-12 px-6"
-            :loading="sending"
-            @click="
-              () => {
-                void submitForm()
-              }
-            "
-          >
+          <UButton size="xl" class="min-h-12 px-6" type="submit" :loading="sending">
             {{ submitLabel }}
           </UButton>
         </div>
-      </div>
+      </UForm>
     </div>
     <PublicContactMethods v-else-if="contactMethods.length" :methods="contactMethods" />
     <p v-else class="text-muted">{{ t('pp_contact_owner_empty') }}</p>
@@ -148,16 +147,14 @@
     () => normalizedContent.value.submitLabel || t.value('pp_send_message')
   )
 
-  async function submitForm() {
-    if (!formState.email.trim() || !formState.message.trim()) {
-      toast.add({
-        title: t.value('pp_missing_fields'),
-        description: t.value('pp_contact_missing_desc'),
-        color: 'warning'
-      })
-      return
-    }
+  const { t: tCommon } = useTranslate('common')
+  const validate = () =>
+    requiredFieldErrors(formState, ['email', 'message'], {
+      required: tCommon.value('validation_required'),
+      email: tCommon.value('validation_email')
+    })
 
+  async function submitForm() {
     sending.value = true
     try {
       await $fetch<any, string & {}>('/api/public/contact', {

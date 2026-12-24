@@ -17,6 +17,12 @@ export const chartColors = {
 
 export type ChartColor = keyof typeof chartColors
 
+/** Purple and red are too dim for a thin line on a dark card. */
+const darkLines: Partial<Record<ChartColor, string>> = { purple: '#b49aff', red: '#ff8585' }
+
+export const chartLineColor = (color: ChartColor, isDark: boolean): string =>
+  (isDark && darkLines[color]) || chartColors[color]
+
 /** A data colour with transparency, for the area under a line or a band behind it. */
 export const chartAlpha = (color: ChartColor, alpha: number): string => {
   const hex = chartColors[color]

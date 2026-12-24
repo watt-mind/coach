@@ -83,7 +83,7 @@ export const formatDuration = (seconds: number) => {
   const mins = totalMinutes % 60
 
   if (hours > 0) {
-    return `${hours}h ${mins}m`
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
   }
   return `${mins}m`
 }

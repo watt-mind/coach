@@ -503,7 +503,7 @@
       const hasValue =
         typeof answer === 'boolean' ? true : typeof answer === 'string' && Boolean(answer.trim())
       if (!hasValue) {
-        errors[field.id] = t.value('field_required', { label: fieldText(field, 'label') })
+        errors[field.id] = tCommon.value('validation_required')
       }
     }
     return errors
@@ -612,11 +612,8 @@
 
     attemptedSubmit.value = true
     if (Object.keys(formValidationErrors.value).length) {
-      toast.add({
-        title: t.value('toast_check_form'),
-        description: Object.values(formValidationErrors.value)[0],
-        color: 'warning'
-      })
+      await nextTick()
+      document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
 

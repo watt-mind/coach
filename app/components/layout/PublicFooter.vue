@@ -26,7 +26,7 @@
     <div
       class="public-wrap flex flex-col gap-x-10 gap-y-4 py-7 text-[15px] lg:flex-row lg:items-center"
     >
-      <div class="flex items-center justify-between gap-4 lg:justify-start">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:justify-start">
         <span class="whitespace-nowrap text-muted"
           >© {{ new Date().getFullYear() }} Coach Watts</span
         >
@@ -34,13 +34,13 @@
       </div>
       <nav
         :aria-label="t('nav.more_pages')"
-        class="flex flex-wrap gap-x-6 lg:ms-auto lg:justify-end"
+        class="grid grid-cols-[repeat(2,auto)] gap-x-5 min-[360px]:grid-cols-[repeat(3,auto)] lg:ms-auto lg:grid-cols-[repeat(6,auto)] lg:gap-x-8"
       >
         <NuxtLink
           v-for="link in links"
           :key="link.to"
           :to="link.to"
-          class="inline-flex min-h-11 items-center whitespace-nowrap text-toned underline-offset-4 hover:underline"
+          class="inline-flex min-h-11 items-center text-toned underline-offset-4 hover:underline"
           >{{ link.label }}</NuxtLink
         >
         <button

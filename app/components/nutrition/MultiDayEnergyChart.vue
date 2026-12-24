@@ -78,6 +78,8 @@
       if (isMultiDay.value) {
         if (point.time === '12:00') labels.set(index, weekday(point))
       } else if (/^(00|06|12|18):00$/.test(point.time)) {
+        // One day ends and the next begins at midnight: only the new day gets the label.
+        if (point.time === '00:00') labels.delete(index - 1)
         labels.set(index, point.time === '00:00' ? weekday(point) : point.time)
       }
     })
