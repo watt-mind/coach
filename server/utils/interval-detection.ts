@@ -812,9 +812,11 @@ export function normalizePlannedStepType(
 const EASY_STEP_MIN_GAP = 0.15
 /** Easy steps up to this long are recovery, longer ones can be an endurance block. */
 const EASY_STEP_SHORT_SEC = 180
-/** Between two efforts a step up to this long is recovery too, if it is far easier than both. */
-const EASY_STEP_BETWEEN_MAX_SEC = 300
-const EASY_STEP_BETWEEN_MIN_GAP = 0.3
+/** After an effort a step up to this long is recovery too, if it is far easier. */
+const LONG_RECOVERY_MAX_SEC = 300
+const LONG_RECOVERY_MIN_GAP = 0.25
+/** Heart rate and pace differ less between effort and recovery than power does. */
+const LONG_RECOVERY_MIN_GAP_HR_PACE = 0.2
 /** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
 const EASY_STEP_ZONE_1_FACTOR = 0.55
 /** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
@@ -889,15 +891,24 @@ export function resolvePlannedStepTypes(
     return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
   }
 
-  const isBetween = steps.map((step, index) => {
-    const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
-    if (!isEasyNextTo(index, level)) return false
-    if (isCandidate(index, Infinity)) return true
+  const isLongRecovery = (index: number, level: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    const minGap =
+      metric === 'heartRate' || metric === 'pace'
+        ? LONG_RECOVERY_MIN_GAP_HR_PACE
+        : LONG_RECOVERY_MIN_GAP
     return (
       isWork(index) &&
-      !step.ramp &&
-      Number(step.durationSeconds) <= EASY_STEP_BETWEEN_MAX_SEC &&
-      isEasyNextTo(index, level, EASY_STEP_BETWEEN_MIN_GAP)
+      !ramp &&
+      Number(durationSeconds) <= LONG_RECOVERY_MAX_SEC &&
+      isEasyNextTo(index, level, minGap)
+    )
+  }
+
+  const isBetween = steps.map((_, index) => {
+    const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
+    return (
+      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) || isLongRecovery(index, level)
     )
   })
   isBetween.forEach((between, index) => {
@@ -905,19 +916,25 @@ export function resolvePlannedStepTypes(
   })
 
   // Before the first and after the last effort only an unbroken run of easy steps counts
-  const markEdge = (indexes: number[]) => {
+  const markEdge = (indexes: number[], isAfterEfforts: boolean) => {
     let level = 0
     for (const index of indexes) {
       if (hardLevels[index]) level = hardLevels[index]!
       else if (types[index] === 'RECOVERY') continue
-      else if (isEasyNextTo(index, level) && isCandidate(index, EASY_STEP_EDGE_MAX_SEC)) {
+      else if (
+        (isEasyNextTo(index, level) && isCandidate(index, EASY_STEP_EDGE_MAX_SEC)) ||
+        (isAfterEfforts && isLongRecovery(index, level))
+      ) {
         types[index] = 'RECOVERY'
       } else level = 0
     }
   }
   const indexes = steps.map((_, index) => index)
-  markEdge(indexes.filter((index) => !hardestAfter[index]))
-  markEdge(indexes.filter((index) => !hardestBefore[index]).reverse())
+  markEdge(
+    indexes.filter((index) => !hardestAfter[index]),
+    true
+  )
+  markEdge(indexes.filter((index) => !hardestBefore[index]).reverse(), false)
 
   return types
 }

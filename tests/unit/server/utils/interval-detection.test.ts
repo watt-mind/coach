@@ -1370,6 +1370,25 @@ describe('easy steps of a plan that are typed as work (CW-1182)', () => {
     expect(typesOf([240, 1.1], [300, 0.65], [240, 1.1])).toEqual(['WORK', 'RECOVERY', 'WORK'])
   })
 
+  it('treats every recovery of a set alike, including the last one', () => {
+    const set = (reps: number, effort: [number, number], easy: [number, number]) =>
+      typesOf(...Array.from({ length: reps }, () => [effort, easy]).flat(), [600, 0.5])
+    const expected = (reps: number) => [
+      ...Array(reps).fill(['WORK', 'RECOVERY']).flat(),
+      'RECOVERY'
+    ]
+    expect(set(4, [240, 1.08], [240, 0.6])).toEqual(expected(4))
+    expect(set(5, [300, 1.05], [300, 0.6])).toEqual(expected(5))
+    expect(set(3, [900, 0.9], [300, 0.65])).toEqual(expected(3))
+    const byHeartRate = [0.95, 0.7, 0.95, 0.7].map((intensityFactor) => ({
+      type: 'Active',
+      durationSeconds: 240,
+      intensityFactor,
+      metric: 'heartRate' as const
+    }))
+    expect(resolvePlannedStepTypes(byHeartRate)).toEqual(['WORK', 'RECOVERY', 'WORK', 'RECOVERY'])
+  })
+
   it('keeps every step of a ride without hard steps', () => {
     expect(typesOf([1200, 0.6], [2400, 0.7], [300, 0.5], [1200, 0.65])).toEqual(
       Array(4).fill('WORK')
