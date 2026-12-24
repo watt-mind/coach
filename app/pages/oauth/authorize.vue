@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
+  <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md">
       <div v-if="loading" class="py-12 flex flex-col items-center gap-4">
         <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
