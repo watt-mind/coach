@@ -638,7 +638,10 @@ export function usePlanArchitect(planId: string) {
         tss: isNote ? 0 : Number(editingWorkout.value.tss) || 0
       })
       closeWorkoutEditor()
-      toast.add({ title: isNote ? 'Note added' : 'Workout added', color: 'success' })
+      toast.add({
+        title: t.value(isNote ? 'architect_draft_note_added' : 'architect_draft_workout_added'),
+        color: 'success'
+      })
       return
     }
 

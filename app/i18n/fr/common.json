@@ -555,5 +555,6 @@
   "share_link_failed": "Impossible de créer le lien de partage. Veuillez réessayer.",
   "quick_capture_error_desc": "Impossible de joindre le coach. Veuillez réessayer.",
   "share_generated_by": "Créé avec",
-  "share_tagline": "Coaching d’endurance adaptatif"
+  "share_tagline": "Coaching d’endurance adaptatif",
+  "please_try_again": "Veuillez réessayer."
 }

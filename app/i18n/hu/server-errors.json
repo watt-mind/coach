@@ -158,5 +158,9 @@
   "recommendation_no_changes": "Nincs javasolt módosítás.",
   "metric_key_taken": "Ezzel a kulccsal már van mérőszám ebben a körben.",
   "time_range_too_long": "Az időszak túl hosszú.",
-  "start_after_end": "A kezdő dátum nem lehet a záró dátum után."
+  "start_after_end": "A kezdő dátum nem lehet a záró dátum után.",
+  "share_link_unknown": "A megosztó link nem található.",
+  "share_workout_invalid": "Az edzés nem található, vagy a link érvénytelen.",
+  "share_chat_invalid": "A csevegés nem található, vagy a link érvénytelen.",
+  "share_resource_gone": "A megosztott tartalom már nem létezik."
 }

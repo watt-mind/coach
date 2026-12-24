@@ -555,5 +555,6 @@
   "share_link_failed": "No se pudo crear el enlace para compartir. Inténtalo de nuevo.",
   "quick_capture_error_desc": "No se pudo conectar con el entrenador. Inténtalo de nuevo.",
   "share_generated_by": "Creado con",
-  "share_tagline": "Coaching de resistencia adaptativo"
+  "share_tagline": "Coaching de resistencia adaptativo",
+  "please_try_again": "Inténtalo de nuevo."
 }

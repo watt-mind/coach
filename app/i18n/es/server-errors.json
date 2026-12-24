@@ -158,5 +158,9 @@
   "recommendation_no_changes": "No hay cambios sugeridos.",
   "metric_key_taken": "Ya existe una métrica con esta clave en este ámbito.",
   "time_range_too_long": "El intervalo de tiempo es demasiado largo.",
-  "start_after_end": "La fecha de inicio no puede ser posterior a la de fin."
+  "start_after_end": "La fecha de inicio no puede ser posterior a la de fin.",
+  "share_link_unknown": "No se ha encontrado el enlace para compartir.",
+  "share_workout_invalid": "No se ha encontrado el entrenamiento o el enlace no es válido.",
+  "share_chat_invalid": "No se ha encontrado el chat o el enlace no es válido.",
+  "share_resource_gone": "El contenido compartido ya no existe."
 }

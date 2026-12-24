@@ -158,5 +158,9 @@
   "recommendation_no_changes": "没有建议的修改。",
   "metric_key_taken": "此范围内已存在使用该键的指标。",
   "time_range_too_long": "时间范围过长。",
-  "start_after_end": "开始日期不能晚于结束日期。"
+  "start_after_end": "开始日期不能晚于结束日期。",
+  "share_link_unknown": "未找到分享链接。",
+  "share_workout_invalid": "未找到训练，或链接无效。",
+  "share_chat_invalid": "未找到聊天，或链接无效。",
+  "share_resource_gone": "分享的内容已不存在。"
 }

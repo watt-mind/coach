@@ -555,5 +555,6 @@
   "share_link_failed": "Der Freigabelink konnte nicht erstellt werden. Bitte versuche es erneut.",
   "quick_capture_error_desc": "Keine Verbindung zum Coach möglich. Bitte versuche es erneut.",
   "share_generated_by": "Erstellt mit",
-  "share_tagline": "Adaptives Ausdauercoaching"
+  "share_tagline": "Adaptives Ausdauercoaching",
+  "please_try_again": "Bitte versuche es erneut."
 }

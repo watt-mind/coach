@@ -182,7 +182,11 @@ export const SERVER_MESSAGES = {
   recommendation_no_changes: 'No suggested modifications found',
   metric_key_taken: 'A metric with this key already exists for this scope',
   time_range_too_long: 'Time range is too long',
-  start_after_end: 'Start date must not be after end date'
+  start_after_end: 'Start date must not be after end date',
+  share_link_unknown: 'Share link not found',
+  share_workout_invalid: 'Workout not found or link is invalid',
+  share_chat_invalid: 'Chat not found or link is invalid',
+  share_resource_gone: 'Shared resource no longer exists'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

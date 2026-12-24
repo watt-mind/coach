@@ -266,6 +266,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('performance')
+  const { t: tCommon } = useTranslate('common')
 
   const userStore = useUserStore()
   const { formatDate } = useFormat()
@@ -730,7 +731,7 @@
       generatingExplanations.value = false
       toast.add({
         title: t.value('generation_failed'),
-        description: serverError(error) || error.message || 'Failed to start generation',
+        description: serverError(error) || tCommon.value('please_try_again'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -778,8 +779,8 @@
   onTaskFailed('generate-score-explanations', async (run) => {
     generatingExplanations.value = false
     toast.add({
-      title: t.value('toast_generation_failed_title') || 'Generation Failed',
-      description: run.error?.message || 'Failed to generate insights',
+      title: t.value('toast_generation_failed_title'),
+      description: run.error?.message || tCommon.value('please_try_again'),
       color: 'error',
       icon: 'i-ph-warning-circle-bold'
     })

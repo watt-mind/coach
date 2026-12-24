@@ -158,5 +158,9 @@
   "recommendation_no_changes": "Geen voorgestelde wijzigingen gevonden.",
   "metric_key_taken": "Er bestaat hier al een metriek met deze sleutel.",
   "time_range_too_long": "De periode is te lang.",
-  "start_after_end": "De startdatum mag niet na de einddatum liggen."
+  "start_after_end": "De startdatum mag niet na de einddatum liggen.",
+  "share_link_unknown": "De deellink is niet gevonden.",
+  "share_workout_invalid": "Workout niet gevonden of link ongeldig.",
+  "share_chat_invalid": "Chat niet gevonden of link ongeldig.",
+  "share_resource_gone": "De gedeelde inhoud bestaat niet meer."
 }

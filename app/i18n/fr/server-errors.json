@@ -158,5 +158,9 @@
   "recommendation_no_changes": "Aucune modification proposée.",
   "metric_key_taken": "Une métrique avec cette clé existe déjà ici.",
   "time_range_too_long": "La période est trop longue.",
-  "start_after_end": "La date de début ne doit pas être après la date de fin."
+  "start_after_end": "La date de début ne doit pas être après la date de fin.",
+  "share_link_unknown": "Le lien de partage est introuvable.",
+  "share_workout_invalid": "Séance introuvable ou lien non valide.",
+  "share_chat_invalid": "Discussion introuvable ou lien non valide.",
+  "share_resource_gone": "Le contenu partagé n’existe plus."
 }

@@ -158,5 +158,9 @@
   "recommendation_no_changes": "提案された変更はありません。",
   "metric_key_taken": "このキーの指標はすでにあります。",
   "time_range_too_long": "期間が長すぎます。",
-  "start_after_end": "開始日は終了日より後にできません。"
+  "start_after_end": "開始日は終了日より後にできません。",
+  "share_link_unknown": "共有リンクが見つかりません。",
+  "share_workout_invalid": "ワークアウトが見つからないか、リンクが無効です。",
+  "share_chat_invalid": "チャットが見つからないか、リンクが無効です。",
+  "share_resource_gone": "共有されたコンテンツはもう存在しません。"
 }

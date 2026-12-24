@@ -555,5 +555,6 @@
   "share_link_failed": "Nem sikerült létrehozni a megosztó linket. Próbáld újra.",
   "quick_capture_error_desc": "Nem sikerült kapcsolódni az edzőhöz. Próbáld újra.",
   "share_generated_by": "Készült ezzel:",
-  "share_tagline": "Alkalmazkodó állóképességi edzéstámogatás"
+  "share_tagline": "Alkalmazkodó állóképességi edzéstámogatás",
+  "please_try_again": "Próbáld újra."
 }

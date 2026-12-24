@@ -555,5 +555,6 @@
   "share_link_failed": "De deellink kon niet worden gemaakt. Probeer het opnieuw.",
   "quick_capture_error_desc": "Kan geen verbinding maken met de coach. Probeer het opnieuw.",
   "share_generated_by": "Gemaakt met",
-  "share_tagline": "Adaptieve duursportcoaching"
+  "share_tagline": "Adaptieve duursportcoaching",
+  "please_try_again": "Probeer het opnieuw."
 }

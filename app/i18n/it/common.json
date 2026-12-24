@@ -555,5 +555,6 @@
   "share_link_failed": "Impossibile creare il link di condivisione. Riprova.",
   "quick_capture_error_desc": "Impossibile connettersi al coach. Riprova.",
   "share_generated_by": "Creato con",
-  "share_tagline": "Coaching adattivo per l’endurance"
+  "share_tagline": "Coaching adattivo per l’endurance",
+  "please_try_again": "Riprova."
 }

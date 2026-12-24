@@ -555,5 +555,6 @@
   "share_link_failed": "共有リンクを作成できませんでした。もう一度お試しください。",
   "quick_capture_error_desc": "コーチに接続できませんでした。もう一度お試しください。",
   "share_generated_by": "作成：",
-  "share_tagline": "適応型の持久系コーチング"
+  "share_tagline": "適応型の持久系コーチング",
+  "please_try_again": "もう一度お試しください。"
 }

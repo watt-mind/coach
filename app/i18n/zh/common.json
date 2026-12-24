@@ -555,5 +555,6 @@
   "share_link_failed": "无法创建分享链接，请重试。",
   "quick_capture_error_desc": "无法连接到教练，请重试。",
   "share_generated_by": "内容生成自",
-  "share_tagline": "自适应耐力训练指导"
+  "share_tagline": "自适应耐力训练指导",
+  "please_try_again": "请重试。"
 }
