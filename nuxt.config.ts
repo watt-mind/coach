@@ -111,6 +111,14 @@ const authBypassUser =
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  hooks: {
+    // Only the visitor's language is needed, so browsers must not fetch the others ahead.
+    'build:manifest': (manifest) => {
+      for (const [key, file] of Object.entries(manifest)) {
+        if (/(^|\/)locale-messages\//.test(file.src ?? key)) file.prefetch = false
+      }
+    }
+  },
   ignore: ['examples/**', 'coverage/**', 'backups/**'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
