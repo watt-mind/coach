@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import { Chart } from 'vue-chartjs'
   import {
@@ -19,6 +20,8 @@
     PointElement,
     Tooltip
   } from 'chart.js'
+
+  const { t } = useTranslate('plans')
 
   ChartJS.register(
     CategoryScale,
@@ -123,15 +126,29 @@
     return 'rgba(148, 163, 184, 0.45)'
   }
 
+  const activityKeys: Record<string, string> = {
+    Run: 'activity_run',
+    Ride: 'activity_ride',
+    Gym: 'activity_gym',
+    'Rest/Recovery': 'activity_rest',
+    Other: 'activity_other'
+  }
+
+  const targetLabel = computed(() =>
+    props.metric === 'tss' ? t.value('dashboard_target_tss') : t.value('architect_target_minutes')
+  )
+
   const chartData = computed(() => {
-    const labels = props.weeks.map((week, index) => `W${week.displayWeekNumber ?? index + 1}`)
+    const labels = props.weeks.map((week, index) =>
+      t.value('architect_week_short', { number: week.displayWeekNumber ?? index + 1 })
+    )
     const targetData = props.weeks.map((week) =>
       props.metric === 'tss' ? week.targetTss : week.targetMinutes
     )
     const activityLabels = ['Run', 'Ride', 'Gym', 'Rest/Recovery', 'Other']
     const stackedDatasets = activityLabels.map((label) => ({
       type: 'bar' as const,
-      label,
+      label: t.value(activityKeys[label]!),
       stack: 'scheduled',
       data: props.weeks.map((week) => {
         const bucket = week.typeBreakdown?.find((entry) => entry.label === label)
@@ -156,7 +173,7 @@
         ...stackedDatasets,
         {
           type: 'line' as const,
-          label: props.metric === 'tss' ? 'Target TSS' : 'Target minutes',
+          label: targetLabel.value,
           data: targetData,
           borderColor: '#cbd5e1',
           backgroundColor: 'rgba(203, 213, 225, 0.18)',
@@ -230,7 +247,10 @@
             title: (items: any[]) => {
               const week = props.weeks[items[0]?.dataIndex]
               return week
-                ? `${week.blockName} • Week ${week.displayWeekNumber ?? week.weekNumber}`
+                ? t.value('architect_chart_title', {
+                    block: week.blockName,
+                    week: week.displayWeekNumber ?? week.weekNumber
+                  })
                 : ''
             },
             beforeBody: (items: any[]) => {
@@ -240,11 +260,7 @@
             label: (item: any) => {
               const label = item.dataset.label
               const value = item.raw
-              if (
-                value === 0 &&
-                label !== (props.metric === 'tss' ? 'Target TSS' : 'Target minutes')
-              )
-                return undefined
+              if (value === 0 && label !== targetLabel.value) return undefined
               const unit = props.metric === 'tss' ? ' TSS' : 'm'
               return `${label}: ${value}${unit}`
             },
@@ -252,16 +268,23 @@
               const week = props.weeks[items[0]?.dataIndex]
               if (!week) return ''
 
-              const metricLabel = props.metric === 'tss' ? 'TSS' : 'Min'
               const scheduled = props.metric === 'tss' ? week.scheduledTss : week.scheduledMinutes
               const target = props.metric === 'tss' ? week.targetTss : week.targetMinutes
               const diff = scheduled - target
-              const diffText = diff > 0 ? ` (+${diff})` : diff < 0 ? ` (${diff})` : ' (On target)'
+              const diffText =
+                diff > 0
+                  ? ` (+${diff})`
+                  : diff < 0
+                    ? ` (${diff})`
+                    : ` (${t.value('architect_on_target')})`
 
               return [
                 '',
-                `Total ${metricLabel}: ${scheduled} / ${target}${diffText}`,
-                `Total Sessions: ${week.workoutCount}`
+                `${t.value(props.metric === 'tss' ? 'architect_total_tss' : 'architect_total_min', {
+                  scheduled,
+                  target
+                })}${diffText}`,
+                t.value('architect_total_sessions', { count: week.workoutCount })
               ]
             }
           }

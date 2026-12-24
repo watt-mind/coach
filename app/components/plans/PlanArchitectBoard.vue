@@ -11,10 +11,10 @@
           <div class="space-y-3">
             <div class="flex flex-wrap items-center gap-2">
               <UBadge size="sm" variant="solid" :color="blockChrome(block).badgeColor">
-                {{ block.type || 'BLOCK' }}
+                {{ blockTypeLabel(block.type || 'BLOCK') }}
               </UBadge>
               <span class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                Season phase {{ block.order }}
+                {{ t('architect_season_phase', { number: block.order }) }}
               </span>
             </div>
 
@@ -40,9 +40,11 @@
                 }
               "
             >
-              <span class="sm:hidden">{{ isCollapsed(block.id) ? 'Open' : 'Close' }}</span>
+              <span class="sm:hidden">{{
+                isCollapsed(block.id) ? t('architect_open') : t('page_close')
+              }}</span>
               <span class="hidden sm:inline">{{
-                isCollapsed(block.id) ? 'Expand' : 'Collapse'
+                isCollapsed(block.id) ? t('architect_expand') : t('architect_collapse')
               }}</span>
             </UButton>
             <UButton
@@ -56,8 +58,8 @@
                 }
               "
             >
-              <span class="sm:hidden">Edit</span>
-              <span class="hidden sm:inline">Edit</span>
+              <span class="sm:hidden">{{ t('architect_edit') }}</span>
+              <span class="hidden sm:inline">{{ t('architect_edit') }}</span>
             </UButton>
             <UButton
               color="neutral"
@@ -70,8 +72,8 @@
                 }
               "
             >
-              <span class="sm:hidden">Delete</span>
-              <span class="hidden sm:inline">Remove</span>
+              <span class="sm:hidden">{{ t('index_delete') }}</span>
+              <span class="hidden sm:inline">{{ t('architect_remove') }}</span>
             </UButton>
           </div>
         </div>
@@ -102,12 +104,12 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                    Week {{ week.weekNumber }}
+                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
                   <div
                     class="mt-2 text-lg font-black leading-tight tracking-tight text-highlighted"
                   >
-                    {{ week.focus || 'Untitled week' }}
+                    {{ week.focus || t('architect_untitled_week') }}
                   </div>
                 </div>
 
@@ -134,7 +136,7 @@
               <div class="mt-4 grid grid-cols-2 gap-2">
                 <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
                   <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                    Minutes
+                    {{ t('architect_minutes') }}
                   </div>
                   <div class="mt-1 text-sm font-bold text-highlighted">
                     {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }}
@@ -194,7 +196,7 @@
                     v-if="!getWorkouts(week, dayIndex - 1).length"
                     class="rounded-xl border border-dashed border-default/80 px-3 py-3 text-center text-[11px] text-muted/60"
                   >
-                    Empty
+                    {{ t('architect_empty') }}
                   </div>
                 </div>
 
@@ -209,7 +211,7 @@
                     icon="i-heroicons-plus-circle"
                     class="mt-3 w-full justify-center"
                   >
-                    Add
+                    {{ t('architect_add') }}
                   </UButton>
                 </UDropdownMenu>
               </div>
@@ -225,7 +227,7 @@
             <div
               class="border-b border-r border-default bg-muted/40 p-3 text-xs font-black uppercase tracking-[0.2em] text-muted"
             >
-              Week
+              {{ t('architect_week') }}
             </div>
             <div
               v-for="dayName in days"
@@ -237,7 +239,7 @@
             <div
               class="border-b border-default bg-muted/40 p-3 text-xs font-black uppercase tracking-[0.2em] text-muted"
             >
-              Summary
+              {{ t('architect_summary') }}
             </div>
 
             <template v-for="week in orderedWeeks(block)" :key="week.id">
@@ -258,12 +260,12 @@
                 />
                 <div class="space-y-3">
                   <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                    Week {{ week.weekNumber }}
+                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
                   <div
                     class="text-[18px] font-black leading-[1.05] tracking-tight text-highlighted xl:text-[19px]"
                   >
-                    {{ week.focus || 'Untitled week' }}
+                    {{ week.focus || t('architect_untitled_week') }}
                   </div>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
@@ -272,7 +274,11 @@
                         <div
                           class="text-[9px] font-black uppercase tracking-[0.12em] text-muted/80"
                         >
-                          {{ type === 'power' ? 'Power' : 'HR' }} Distribution
+                          {{
+                            type === 'power'
+                              ? t('architect_power_distribution')
+                              : t('architect_hr_distribution')
+                          }}
                         </div>
                         <div class="mt-1.5 flex h-8 items-end gap-1">
                           <UTooltip
@@ -356,7 +362,7 @@
                     v-if="!getWorkouts(week, dayIndex - 1).length"
                     class="rounded-xl border border-dashed border-default/80 bg-transparent px-3 py-3 text-[11px] text-muted/60 text-center"
                   >
-                    Empty
+                    {{ t('architect_empty') }}
                   </div>
                 </div>
                 <UDropdownMenu
@@ -370,7 +376,7 @@
                     icon="i-heroicons-plus-circle"
                     class="mt-3 opacity-0 transition-opacity lg:group-hover/day:opacity-100"
                   >
-                    Add
+                    {{ t('architect_add') }}
                   </UButton>
                 </UDropdownMenu>
               </div>
@@ -381,7 +387,7 @@
                 :class="getWeekRowSurface(week)"
               >
                 <div class="text-[11px] font-black uppercase tracking-[0.22em] text-muted">
-                  Summary
+                  {{ t('architect_summary') }}
                 </div>
                 <div class="mt-3 space-y-3">
                   <div
@@ -390,7 +396,9 @@
                     class="rounded-xl border border-default/70 bg-default px-3 py-2"
                   >
                     <div class="flex items-center justify-between gap-2">
-                      <div class="text-[9px] font-black uppercase text-muted">{{ metric }}</div>
+                      <div class="text-[9px] font-black uppercase text-muted">
+                        {{ metric === 'minutes' ? t('architect_minutes') : 'TSS' }}
+                      </div>
                       <div class="text-[10px] font-bold text-highlighted">
                         {{
                           metric === 'minutes'
@@ -417,9 +425,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PlanArchitectWorkoutCard from './PlanArchitectWorkoutCard.vue'
   import { calculateWeekZoneDistribution } from '~/utils/workout-analytics'
   import { ZONE_COLORS } from '~/utils/zone-colors'
+
+  const { t } = useTranslate('plans')
 
   const props = defineProps<{
     sortedBlocks: any[]
@@ -467,7 +478,7 @@
       (sum: number, w: any) => sum + (w.workouts?.length || 0),
       0
     )
-    return `${weeks} week${weeks === 1 ? '' : 's'} • ${workouts} item${workouts === 1 ? '' : 's'}`
+    return t.value('architect_block_summary', { weeks, items: workouts || 0 })
   }
 
   function getWeekRowSurface(week: any) {
@@ -518,17 +529,23 @@
     return [
       [
         {
-          label: 'New workout',
+          label: t.value('architect_new_workout'),
           icon: 'i-tabler-bike',
           onSelect: () => emit('add-workout', weekId, dayIndex)
         },
         {
-          label: 'New note',
+          label: t.value('architect_new_note'),
           icon: 'i-heroicons-document-text',
           onSelect: () => emit('add-note', weekId, dayIndex)
         }
       ]
     ]
+  }
+
+  function blockTypeLabel(type: string) {
+    return ['PREP', 'BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION'].includes(type)
+      ? t.value(`wizard_block_type_${type.toLowerCase()}`)
+      : type
   }
 
   function blockChrome(block: any) {

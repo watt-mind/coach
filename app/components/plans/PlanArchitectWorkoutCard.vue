@@ -57,7 +57,7 @@
           size="xs"
           icon="i-heroicons-document-plus"
           :disabled="inLibrary"
-          :title="inLibrary ? 'Already in library' : 'Copy to library'"
+          :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
         />
         <UButton
@@ -82,9 +82,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed, toRefs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
+
+  const { t } = useTranslate('plans')
 
   defineEmits<{
     edit: [workout: any]
