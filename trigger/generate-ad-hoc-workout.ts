@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -127,6 +128,8 @@ export async function runGenerateAdHocWorkout(
       prisma.user.findUnique({
         where: { id: userId },
         select: {
+          name: true,
+          nickname: true,
           ftp: true,
           weight: true,
           maxHr: true,
@@ -166,7 +169,7 @@ export async function runGenerateAdHocWorkout(
   const ftpContext = ftp
     ? `FTP ${ftp}W`
     : 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
-  let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.`
+  let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.\n${formatAthleteIdentity(user)}`
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }

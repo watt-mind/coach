@@ -3,9 +3,12 @@ export interface AthleteIdentity {
   nickname?: string | null
 }
 
+/** A name on one line that cannot end the quotes it is put in below. */
+const cleanName = (name?: string | null) => name?.replaceAll('"', '').replace(/\s+/g, ' ').trim()
+
 /** What the coach calls the athlete: the nickname they chose, otherwise their first name. */
 export function getPreferredAthleteName(athlete?: AthleteIdentity | null): string {
-  return athlete?.nickname?.trim() || athlete?.name?.trim().split(/\s+/)[0] || 'Athlete'
+  return cleanName(athlete?.nickname) || cleanName(athlete?.name)?.split(' ')[0] || 'Athlete'
 }
 
 /**
@@ -13,8 +16,8 @@ export function getPreferredAthleteName(athlete?: AthleteIdentity | null): strin
  * reports. Without them the model has taken a village in a workout title for the athlete's name.
  */
 export function formatAthleteIdentity(athlete?: AthleteIdentity | null): string {
-  const name = athlete?.name?.trim()
-  const nickname = athlete?.nickname?.trim()
+  const name = cleanName(athlete?.name)
+  const nickname = cleanName(athlete?.nickname)
   const address =
     name || nickname
       ? `If you address the athlete by name, use only "${getPreferredAthleteName(athlete)}".`

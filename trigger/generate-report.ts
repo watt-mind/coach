@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -96,7 +97,11 @@ export async function runGenerateReport(
     }
 
     // 3. Render Prompt Template
-    const prompt = renderPrompt((template.outputConfig as any).promptTemplate, context)
+    // Templates are stored in the database, so the lines about the name are added here
+    const prompt = `${renderPrompt((template.outputConfig as any).promptTemplate, context)}
+
+ATHLETE:
+${formatAthleteIdentity(context.user)}`
     const schema = (template.outputConfig as any).schema
 
     const modelPreference = context.user?.aiModelPreference || 'flash'

@@ -28,6 +28,8 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
       where: { id: userId },
       select: {
         id: true,
+        name: true,
+        nickname: true,
         ftp: true,
         weight: true,
         maxHr: true,
