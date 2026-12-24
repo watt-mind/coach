@@ -3652,6 +3652,22 @@ describe('provider lap types when a metric is missing (CW-577)', () => {
     }
   )
 
+  it('finds the recoveries of a swim by speed', () => {
+    expect(typesOf('OpenWaterSwim', LAPS)).toEqual(EXPECTED)
+  })
+
+  it('does not take the slow climbs of a ride without power for recoveries', () => {
+    const hillRepeats: Lap[] = [
+      { seconds: 900, speed: 7.5 },
+      ...Array.from({ length: 4 }, () => [
+        { seconds: 300, speed: 3.6, watts: null, intensity: null },
+        { seconds: 150, speed: 12.5, watts: null, intensity: null }
+      ]).flat(),
+      { seconds: 600, speed: 7.8 }
+    ]
+    expect(typesOf('Ride', hillRepeats)).toEqual(hillRepeats.map(() => 'WORK'))
+  })
+
   it('finds the recoveries by power when no lap has an intensity', () => {
     const laps = LAPS.map((lap) => ({
       ...lap,

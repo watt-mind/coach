@@ -305,6 +305,16 @@ function getWorkoutFamily(workoutType: string | null | undefined) {
   return 'other'
 }
 
+/** Whether a faster lap is a harder one. On a ride, a slow lap is often a climb. */
+export function speedShowsEffort(workoutType: string | null | undefined): boolean {
+  return (
+    getWorkoutFamily(workoutType) === 'run' ||
+    String(workoutType || '')
+      .toLowerCase()
+      .includes('swim')
+  )
+}
+
 /* -------------------------------------------------------------------------- */
 /* Cadence convention (CW-387)                                                 */
 /* -------------------------------------------------------------------------- */
@@ -1882,14 +1892,18 @@ function getRawIntervals(workout: any): any[] {
  * nearly everything `WORK`), so re-derive them from the session's own intensity
  * profile before they reach adherence facts or the AI prompt.
  */
-function mapProviderIntervalsToActual(intervals: any[]): ActualInterval[] {
+function mapProviderIntervalsToActual(
+  intervals: any[],
+  workoutType: string | null | undefined
+): ActualInterval[] {
   const resolvedTypes = resolveProviderIntervalTypes(
     intervals.map((interval) => ({
       type: interval?.type,
       intensity: Number(interval?.intensity),
       avgPower: Number(interval?.average_watts ?? interval?.avg_power),
       avgSpeed: Number(interval?.average_speed ?? interval?.avg_pace)
-    }))
+    })),
+    { speedShowsEffort: speedShowsEffort(workoutType) }
   )
   return mapIntervalsToActual(
     intervals.map((interval, index) => ({ ...interval, type: resolvedTypes[index] }))
@@ -2710,7 +2724,7 @@ function extractActualIntervals(
 ): ActualInterval[] {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals)
+  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
   const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
 
   if (rawActual.length === 0) return detectedActual
@@ -2752,7 +2766,7 @@ export function getActualIntervalsSourceForAnalysis(
 ): 'raw' | 'detected' | 'none' {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals)
+  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
   const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
 
   if (rawActual.length === 0) return detectedActual.length > 0 ? 'detected' : 'none'

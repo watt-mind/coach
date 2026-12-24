@@ -249,6 +249,21 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     })
   })
 
+  it('shows the slow climbs of a ride without a power meter as work (CW-577)', async () => {
+    const speeds = [7.5, 3.6, 12.5, 3.6, 12.5, 3.6, 12.5, 3.6, 7.8]
+    const laps = autoLaps(speeds.length * 300).map((lap, index) => ({
+      ...lap,
+      average_watts: null,
+      intensity: null,
+      average_speed: speeds[index]
+    }))
+    mockWorkout({ laps, plan: false })
+
+    const result = await (await getHandler())(event() as any)
+
+    expect(result.intervals.map((interval: any) => interval.type)).toEqual(laps.map(() => 'WORK'))
+  })
+
   it('uses the engine segmentation when the provider sent no laps at all', async () => {
     mockWorkout({ laps: [] })
 

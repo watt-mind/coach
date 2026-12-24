@@ -26,7 +26,8 @@ import {
 import {
   POWER_SMOOTHING_SAMPLES,
   buildDetectedIntervalCandidate,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  speedShowsEffort
 } from '../../../utils/workout-analysis-facts'
 
 defineRouteMeta({
@@ -234,7 +235,8 @@ export default defineEventHandler(async (event) => {
         intensity: Number(i.intensity),
         avgPower: Number(i.average_watts),
         avgSpeed: Number(i.average_speed)
-      }))
+      })),
+      { speedShowsEffort: speedShowsEffort(workout.type) }
     )
     return intervals.map((i: any, index: number) => ({
       start_index: i.start_index,
