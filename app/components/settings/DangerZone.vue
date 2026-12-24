@@ -590,6 +590,9 @@
         </p>
         <template v-else>
           <p class="text-error font-semibold mb-2">{{ t('danger_modal_warning_irreversible') }}</p>
+          <p v-if="accountEmail" class="mb-2 break-words">
+            {{ t('danger_modal_delete_account_email', { email: accountEmail }) }}
+          </p>
           <p>{{ t('danger_modal_delete_account_body') }}</p>
           <p class="mt-2">
             {{ t('danger_modal_delete_account_billing') }}
@@ -635,6 +638,8 @@
   const toast = useToast()
   const { logout } = useAppLogout()
   const coachingStore = useCoachingStore()
+  const { data: session } = useAuth()
+  const accountEmail = computed(() => session.value?.user?.email)
   const clearingSchedule = ref(false)
   const clearingPastSchedule = ref(false)
   const clearingOrphanedSchedule = ref(false)

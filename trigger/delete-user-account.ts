@@ -16,6 +16,7 @@ export const deleteUserAccountTask = task({
   },
   run: async (payload: {
     userId: string
+    stripeSettled?: boolean
     notificationEmail?: {
       requestedAt: string
       initiatedBy: 'self' | 'admin'
