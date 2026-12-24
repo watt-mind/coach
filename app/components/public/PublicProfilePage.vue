@@ -121,6 +121,8 @@
   import PublicProfileEditorRail from './PublicProfileEditorRail.vue'
 
   const { t } = useTranslate('public-coach')
+  const { t: tCommon } = useTranslate('common')
+  const validationText = (key: string) => tCommon.value(key)
 
   const props = defineProps<{
     role: 'coach' | 'athlete'
@@ -143,7 +145,7 @@
   )
   const validationErrors = computed(() =>
     attemptedSave.value && editableProfile.value
-      ? validatePublicProfileDraft(editableProfile.value, props.role)
+      ? validatePublicProfileDraft(editableProfile.value, props.role, validationText)
       : {}
   )
 
@@ -1220,7 +1222,7 @@
     if (Object.keys(validationErrors.value).length) {
       toast.add({
         title: t.value('toast_check_form'),
-        description: getFirstValidationMessage(validationErrors.value),
+        description: getFirstValidationMessage(validationErrors.value, validationText),
         color: 'warning'
       })
       return

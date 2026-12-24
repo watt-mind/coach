@@ -344,7 +344,6 @@
   "quota_notice": "Limit für kostenlose Chats erreicht. Wird {time} zurückgesetzt.",
   "quota_paywall_feature": "KI-Coach-Chat",
   "quota_paywall_title": "Mehr Coach-Nachrichten freischalten",
-  "quota_resets": "Wird {time} zurückgesetzt",
   "quota_soon": "bald",
   "sidebar_copy_room_id": "Chat-ID kopieren",
   "sidebar_delete_room": "Chat löschen",

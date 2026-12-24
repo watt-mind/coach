@@ -417,7 +417,7 @@
   "score_desc_fitness": "根据近期表现数据得出的当前心肺与肌肉体能。",
   "score_desc_nutrition": "你的营养和补给习惯与你的训练需求有多契合。",
   "score_desc_recovery": "你的身体目前对训练压力的反应和恢复情况如何。",
-  "score_desc_tsb": "训练压力平衡 (TSB) 代表你的新鲜度。正值表示精力充沛，负值表示疲劳。-10 到 +5 是比赛的最佳区间。",
+  "score_desc_tsb": "训练压力平衡 (TSB) 代表你的新鲜度。正值表示精力充沛，负值表示疲劳。+5 到 +25 是比赛的最佳区间。",
   "score_label_atl": "ATL（疲劳）",
   "score_label_avg_tss": "平均 TSS",
   "score_label_consistency": "规律性",

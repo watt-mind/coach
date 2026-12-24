@@ -210,6 +210,8 @@
   import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
 
   const { t } = useTranslate('public-coach')
+  const { t: tCommon } = useTranslate('common')
+  const validationText = (key: string) => tCommon.value(key)
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
@@ -324,7 +326,7 @@
     'rounded-none border-y border-default/70 bg-[linear-gradient(135deg,#052e16,#14532d)] p-6 text-white shadow-sm sm:rounded-[2.2rem] sm:border sm:p-8'
   const validationErrors = computed(() =>
     attemptedSave.value && editableStartPage.value
-      ? validateCoachStartPageDraft(editableStartPage.value)
+      ? validateCoachStartPageDraft(editableStartPage.value, validationText)
       : {}
   )
 
@@ -364,7 +366,7 @@
     if (Object.keys(validationErrors.value).length) {
       toast.add({
         title: t.value('toast_check_form'),
-        description: getFirstValidationMessage(validationErrors.value),
+        description: getFirstValidationMessage(validationErrors.value, validationText),
         color: 'warning'
       })
       return

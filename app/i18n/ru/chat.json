@@ -344,7 +344,6 @@
   "quota_notice": "Достигнут лимит бесплатного чата. Сброс {time}.",
   "quota_paywall_feature": "Чат с ИИ-тренером",
   "quota_paywall_title": "Откройте больше сообщений тренеру",
-  "quota_resets": "Сброс {time}",
   "quota_soon": "скоро",
   "sidebar_copy_room_id": "Копировать ID чата",
   "sidebar_delete_room": "Удалить чат",

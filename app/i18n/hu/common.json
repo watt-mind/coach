@@ -475,5 +475,10 @@
   "ai_logs_list_title": "AI-használati naplók",
   "ai_logs_list_heading": "AI-tevékenység előzményei",
   "ai_logs_list_subtitle": "Az összes AI-művelet és költségeik részletes naplója.",
-  "ai_logs_list_description": "Korábbi AI-használati naplók, mutatók és költségek megtekintése."
+  "ai_logs_list_description": "Korábbi AI-használati naplók, mutatók és költségek megtekintése.",
+  "validation_url": "Adj meg egy érvényes http vagy https címet.",
+  "validation_youtube": "Adj meg egy érvényes YouTube-címet.",
+  "validation_email": "Adj meg egy érvényes e-mail-címet.",
+  "validation_phone": "Adj meg egy érvényes telefonszámot.",
+  "validation_review_fields": "Ellenőrizd a megjelölt mezőket."
 }

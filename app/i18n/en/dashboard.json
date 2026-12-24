@@ -340,7 +340,7 @@
   "score_desc_fitness": "Your current cardiovascular and muscular fitness based on recent performance data.",
   "score_desc_nutrition": "How closely your nutrition and fueling habits align with your training needs.",
   "score_desc_recovery": "How well your body is currently responding to and recovering from training stress.",
-  "score_desc_tsb": "Training Stress Balance (TSB) is your freshness. Positive means fresh, negative means fatigued. -10 to +5 is optimal for racing.",
+  "score_desc_tsb": "Training Stress Balance (TSB) is your freshness. Positive means fresh, negative means fatigued. +5 to +25 is optimal for racing.",
   "score_label_atl": "ATL (Fatigue)",
   "score_label_avg_tss": "Avg TSS",
   "score_label_consistency": "Consistency",

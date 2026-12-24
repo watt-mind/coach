@@ -39,7 +39,7 @@
   }>()
 
   const { t } = useTranslate('quotas')
-  const { formatRelativeTime } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
   const { formatQuotaWindow } = useQuotaWindow()
   const { quotaSummary, ensureQuotasLoaded, isQuotaExhausted, showQuotaPaywall } = useQuotaPaywall()
   const now = useNow({ interval: 30_000 })
@@ -84,7 +84,7 @@
     if (quota.value.window === 'calendar day') {
       return t.value('meter_resets_midnight')
     }
-    return t.value('meter_resets_at', { time: formatRelativeTime(quota.value.resetsAt) })
+    return t.value('meter_resets_at', { time: formatRelative(quota.value.resetsAt) })
   })
 
   const nextTierLabel = computed(() => {
@@ -100,8 +100,6 @@
   async function openUpgrade() {
     await showQuotaPaywall({
       operation: props.operation as any,
-      title: 'Usage Quota Reached',
-      featureTitle: props.operation.replace(/_/g, ' '),
       reason: 'proactive_quota_meter',
       quota: quota.value
     })

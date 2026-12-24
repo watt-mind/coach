@@ -475,5 +475,10 @@
   "ai_logs_list_title": "Journaux d'utilisation de l'IA",
   "ai_logs_list_heading": "Historique d'activité de l'IA",
   "ai_logs_list_subtitle": "Journal détaillé de toutes les opérations IA et de leurs coûts.",
-  "ai_logs_list_description": "Consultez l'historique d'utilisation de l'IA, les indicateurs et les coûts."
+  "ai_logs_list_description": "Consultez l'historique d'utilisation de l'IA, les indicateurs et les coûts.",
+  "validation_url": "Saisissez une URL http ou https valide.",
+  "validation_youtube": "Saisissez une URL YouTube valide.",
+  "validation_email": "Saisissez une adresse e-mail valide.",
+  "validation_phone": "Saisissez un numéro de téléphone valide.",
+  "validation_review_fields": "Vérifiez les champs signalés."
 }

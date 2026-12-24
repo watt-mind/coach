@@ -72,8 +72,7 @@ describe('useQuotaPaywall Composable', () => {
 
     expect(mockShowUpgradeModal).toHaveBeenCalledWith(
       expect.objectContaining({
-        featureTitle: 'AI Chat Advisor',
-        title: 'Upgrade Your Plan'
+        featureTitle: 'AI Chat Advisor'
       })
     )
   })

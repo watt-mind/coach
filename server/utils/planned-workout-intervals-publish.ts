@@ -6,6 +6,7 @@ import {
   isIntervalsEventId,
   normalizeIntervalsSportType
 } from './intervals'
+import { removeReplacedPlannedWorkoutsFromIntervals } from './intervals-sync'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
@@ -178,6 +179,7 @@ export async function publishPlannedWorkoutToIntervals(
   }
 
   const payload = buildIntervalsPayload(workout, workoutDoc)
+  let createdEventId: string | undefined
 
   try {
     let action: 'created' | 'updated' | 'recreated' = 'created'
@@ -185,11 +187,12 @@ export async function publishPlannedWorkoutToIntervals(
 
     if (isLocal) {
       const intervalsWorkout = await createIntervalsPlannedWorkout(integration, payload)
+      createdEventId = String(intervalsWorkout.id)
       await markIntervalsPublishSuccess(
         workoutId,
         userId,
         provider,
-        String(intervalsWorkout.id),
+        createdEventId,
         workout.structuredWorkout,
         workout.structureRevision
       )
@@ -210,13 +213,14 @@ export async function publishPlannedWorkoutToIntervals(
         if (!isIntervalsNotFoundError(updateError)) throw updateError
 
         const intervalsWorkout = await createIntervalsPlannedWorkout(integration, payload)
+        createdEventId = String(intervalsWorkout.id)
         action = 'recreated'
         message = 'Workout recreated on Intervals.icu.'
         await markIntervalsPublishSuccess(
           workoutId,
           userId,
           provider,
-          String(intervalsWorkout.id),
+          createdEventId,
           workout.structuredWorkout,
           workout.structureRevision
         )
@@ -226,6 +230,7 @@ export async function publishPlannedWorkoutToIntervals(
     message = appendPublishStalenessWarning(message, settingsStaleness)
 
     const updatedWorkout = await prisma.plannedWorkout.findUnique({ where: { id: workoutId } })
+    if (!updatedWorkout) throw new Error('Workout not found')
     const warnings = buildPublishWarnings(settingsStaleness)
 
     return {
@@ -236,6 +241,20 @@ export async function publishPlannedWorkoutToIntervals(
       ...(warnings ? { warnings } : {})
     }
   } catch (error: any) {
+    const remaining = await prisma.plannedWorkout.findUnique({
+      where: { id: workoutId },
+      select: { id: true }
+    })
+    if (!remaining) {
+      // The workout was deleted while it was being published: take the event back.
+      if (createdEventId) {
+        await removeReplacedPlannedWorkoutsFromIntervals(userId, [
+          { id: workoutId, externalId: createdEventId }
+        ])
+      }
+      return { success: false, code: 'not_found', error: 'Workout not found' }
+    }
+
     await plannedWorkoutPublishRepository.upsert(workoutId, provider, {
       status: 'FAILED',
       error: error?.message || 'Failed to publish to Intervals.icu.'

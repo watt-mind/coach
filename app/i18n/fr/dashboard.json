@@ -417,7 +417,7 @@
   "score_desc_fitness": "Votre condition cardiovasculaire et musculaire actuelle, d'après les données de performance récentes.",
   "score_desc_nutrition": "À quel point votre nutrition et vos habitudes de ravitaillement correspondent à vos besoins d'entraînement.",
   "score_desc_recovery": "La manière dont votre corps réagit et récupère actuellement du stress lié à l'entraînement.",
-  "score_desc_tsb": "Le Training Stress Balance (TSB) est votre forme. Positif : vous êtes frais ; négatif : vous êtes fatigué. -10 à +5 est l'idéal pour la compétition.",
+  "score_desc_tsb": "Le Training Stress Balance (TSB) est votre forme. Positif : vous êtes frais ; négatif : vous êtes fatigué. +5 à +25 est l'idéal pour la compétition.",
   "score_label_atl": "ATL (Fatigue)",
   "score_label_avg_tss": "TSS moy.",
   "score_label_consistency": "Régularité",

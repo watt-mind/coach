@@ -344,7 +344,6 @@
   "quota_notice": "Elérted az ingyenes csevegés korlátját. Megújul: {time}.",
   "quota_paywall_feature": "Csevegés az AI-edzővel",
   "quota_paywall_title": "Több edzőüzenet feloldása",
-  "quota_resets": "Megújul: {time}",
   "quota_soon": "hamarosan",
   "sidebar_copy_room_id": "Szobaazonosító másolása",
   "sidebar_delete_room": "Szoba törlése",

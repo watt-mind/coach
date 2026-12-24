@@ -128,7 +128,8 @@
   const { t } = useTranslate('settings')
   const { operationName } = useOperationName()
 
-  const { formatRelativeTime, formatUserDate, timezone } = useFormat()
+  const { formatUserDate, timezone } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
   const { formatQuotaWindow } = useQuotaWindow()
 
   const { data, pending } = (useFetch as any)('/api/profile/quotas', {
@@ -182,6 +183,6 @@
   function getQuotaResetLabel(quota: QuotaStatus) {
     if (!quota.resetsAt) return ''
     if (quota.window === 'calendar day') return t.value('quotas_resets_midnight')
-    return t.value('quotas_resets_oldest', { time: formatRelativeTime(quota.resetsAt) })
+    return t.value('quotas_resets_oldest', { time: formatRelative(quota.resetsAt) })
   }
 </script>

@@ -1,9 +1,8 @@
 import type { PricingTier } from '~/utils/pricing'
 import type { QuotaStatus } from '~/types/quotas'
 import type { SubscriptionTier } from '@prisma/client'
+import { useTranslate } from '@tolgee/vue'
 import {
-  buildQuotaFeatureDescription,
-  buildQuotaUpgradeBullets,
   hasQuotaResetPassed,
   resolveRecommendedUpgradeTier,
   type QuotaPaywallOperation
@@ -27,7 +26,8 @@ const LOW_ALLOWANCE_THRESHOLD = 2
 export interface QuotaPaywallOptions {
   operation?: QuotaPaywallOperation
   title?: string
-  featureTitle: string
+  /** Without it the upgrade window shows the name of the operation. */
+  featureTitle?: string
   featureDescription?: string
   recommendedTier?: PricingTier
   bullets?: string[]
@@ -107,36 +107,17 @@ export function useQuotaPaywall() {
     const quotaNextTier = quota?.nextTier?.toLowerCase() as PricingTier | undefined
     const recommendedTier =
       input.recommendedTier ?? quotaNextTier ?? resolveRecommendedUpgradeTier(effectiveTier)
-    const nextTierName = recommendedTier
-      ? recommendedTier === 'pro'
-        ? 'Pro'
-        : 'Supporter'
-      : undefined
 
     return {
-      title: input.title || 'Upgrade Your Plan',
+      title: input.title,
       featureTitle: input.featureTitle,
-      featureDescription:
-        input.featureDescription ||
-        buildQuotaFeatureDescription({
-          featureLabel: input.featureTitle,
-          quota,
-          nextTierName
-        }),
+      featureDescription: input.featureDescription,
       recommendedTier,
-      bullets:
-        input.bullets ||
-        (input.operation
-          ? buildQuotaUpgradeBullets(
-              input.operation,
-              quota?.nextTier || (recommendedTier === 'pro' ? 'PRO' : 'SUPPORTER'),
-              quota?.nextTierLimit,
-              quota?.window
-            )
-          : []),
+      bullets: input.bullets,
       reason: input.reason || 'quota_exceeded',
       quotaResetLabel: input.quotaResetLabel,
-      operation: input.operation
+      operation: input.operation,
+      quota
     }
   }
 
@@ -193,6 +174,7 @@ export function useQuotaPaywall() {
   }
 
   function useOperationLockState(operation: QuotaPaywallOperation) {
+    const { t } = useTranslate('quotas')
     const now = useNow({ interval: 30_000 })
     const locked = computed(() => isQuotaExhausted(getQuotaForOperation(operation), now.value))
 
@@ -223,8 +205,8 @@ export function useQuotaPaywall() {
     const remainingLabel = computed(() => {
       const left = remaining.value
       if (left === null || left > LOW_ALLOWANCE_THRESHOLD || locked.value) return null
-      if (left === 0) return 'None left'
-      return left === 1 ? '1 left' : `${left} left`
+      if (left === 0) return t.value('paywall_none_left')
+      return t.value('paywall_left', { count: left })
     })
 
     onMounted(() => {

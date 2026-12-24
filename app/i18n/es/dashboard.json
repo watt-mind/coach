@@ -417,7 +417,7 @@
   "score_desc_fitness": "Tu forma física cardiovascular y muscular actual según los datos de rendimiento recientes.",
   "score_desc_nutrition": "Hasta qué punto tus hábitos de nutrición se ajustan a las necesidades de tu entrenamiento.",
   "score_desc_recovery": "Cómo está respondiendo y recuperándose tu cuerpo del estrés del entrenamiento.",
-  "score_desc_tsb": "El balance de estrés de entrenamiento (TSB) es tu frescura. Positivo significa fresco; negativo, fatigado. Entre -10 y +5 es óptimo para competir.",
+  "score_desc_tsb": "El balance de estrés de entrenamiento (TSB) es tu frescura. Positivo significa fresco; negativo, fatigado. Entre +5 y +25 es óptimo para competir.",
   "score_label_atl": "ATL (Fatiga)",
   "score_label_avg_tss": "TSS medio",
   "score_label_consistency": "Constancia",

@@ -1209,7 +1209,6 @@
           operation,
           title: t.value('wizard_quota_title'),
           featureTitle,
-          featureDescription: error.data?.message || featureDescription,
           reason: 'quota_exceeded'
         })
       })()
@@ -1220,7 +1219,7 @@
       upgradeModal.show({
         title: t.value('dashboard_pro_feature'),
         featureTitle,
-        featureDescription: error.data?.message || featureDescription,
+        featureDescription,
         recommendedTier: 'pro',
         bullets: [
           t.value('dashboard_bullet_weekly_plans'),

@@ -475,5 +475,10 @@
   "ai_logs_list_title": "KI-Nutzungsprotokolle",
   "ai_logs_list_heading": "Verlauf der KI-Aktivität",
   "ai_logs_list_subtitle": "Detailliertes Protokoll aller KI-Vorgänge und ihrer Kosten.",
-  "ai_logs_list_description": "Historische KI-Nutzungsprotokolle, Leistungswerte und Kosten ansehen."
+  "ai_logs_list_description": "Historische KI-Nutzungsprotokolle, Leistungswerte und Kosten ansehen.",
+  "validation_url": "Gib eine gültige http- oder https-Adresse ein.",
+  "validation_youtube": "Gib eine gültige YouTube-Adresse ein.",
+  "validation_email": "Gib eine gültige E-Mail-Adresse ein.",
+  "validation_phone": "Gib eine gültige Telefonnummer ein.",
+  "validation_review_fields": "Bitte prüfe die markierten Felder."
 }

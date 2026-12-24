@@ -156,11 +156,11 @@
 
   const { refresh: refreshRuns } = useUserRuns()
   const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
-  const { formatRelativeTime } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
 
   async function handleChatQuotaExceeded() {
     const quota = await getOperationQuota('chat')
-    const resetLabel = quota?.resetsAt ? formatRelativeTime(quota.resetsAt) : t.value('quota_soon')
+    const resetLabel = quota?.resetsAt ? formatRelative(quota.resetsAt) : t.value('quota_soon')
 
     if (pendingComposerDraft.value) {
       input.value = pendingComposerDraft.value
@@ -186,8 +186,7 @@
       title: t.value('quota_paywall_title'),
       featureTitle: t.value('quota_paywall_feature'),
       reason: 'quota_exceeded',
-      quota,
-      quotaResetLabel: quota?.resetsAt ? t.value('quota_resets', { time: resetLabel }) : undefined
+      quota
     })
   }
   const userStore = useUserStore()

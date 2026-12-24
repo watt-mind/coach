@@ -613,6 +613,8 @@
 
   const toast = useToast()
   const { t } = useTranslate('profile')
+  const { t: tCommon } = useTranslate('common')
+  const validationText = (key: string) => tCommon.value(key)
   const emit = defineEmits<{ 'visibility-changed': [visibility: 'Public'] }>()
 
   const coachProfile = ref(buildDefaultCoachPublicProfile())
@@ -724,11 +726,13 @@
   )
 
   const coachErrors = computed(() =>
-    attemptedCoachSave.value ? validatePublicPresenceSettings(coachProfile.value, 'coach') : {}
+    attemptedCoachSave.value
+      ? validatePublicPresenceSettings(coachProfile.value, 'coach', validationText)
+      : {}
   )
   const athleteErrors = computed(() =>
     attemptedAthleteSave.value
-      ? validatePublicPresenceSettings(athleteProfile.value, 'athlete')
+      ? validatePublicPresenceSettings(athleteProfile.value, 'athlete', validationText)
       : {}
   )
 
@@ -799,7 +803,7 @@
     if (Object.keys(coachErrors.value).length) {
       toast.add({
         title: t.value('public_toast_check_form'),
-        description: getFirstValidationMessage(coachErrors.value),
+        description: getFirstValidationMessage(coachErrors.value, validationText),
         color: 'warning'
       })
       return
@@ -835,7 +839,7 @@
     if (Object.keys(athleteErrors.value).length) {
       toast.add({
         title: t.value('public_toast_check_form'),
-        description: getFirstValidationMessage(athleteErrors.value),
+        description: getFirstValidationMessage(athleteErrors.value, validationText),
         color: 'warning'
       })
       return
