@@ -19,7 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
-import { labelTargetUnits } from './step-target-units'
+import { labelTargetUnits, readTarget } from './step-target-units'
 import {
   getUserLocalDate,
   formatUserDate,
@@ -256,6 +256,26 @@ const targetingOverrideSchema = z
   })
   .optional()
 
+/** Names every field, because the model makes up its own names for fields it isn't told about. */
+const buildStepTargetSchema = (units: string) =>
+  z
+    .preprocess(
+      (value) => {
+        const target = readTarget(value)
+        if (!target) return value
+        return Object.fromEntries(Object.entries(target).filter(([, field]) => field != null))
+      },
+      z
+        .object({
+          value: z.number().optional(),
+          range: z.object({ start: z.number(), end: z.number() }).passthrough().optional(),
+          units: z.string().optional().describe(`Always set it. One of: ${units}`)
+        })
+        .passthrough()
+    )
+    .optional()
+    .describe(`{ value, units } or { range: { start, end }, units }`)
+
 function buildStructuredStepSchema(depth: number): z.ZodType<any> {
   return z
     .object({
@@ -273,18 +293,10 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
       repeat: z.number().int().positive().optional(),
       intervals: z.number().int().positive().optional(),
       primaryTarget: z.enum(PRIMARY_TARGET_VALUES).optional(),
-      power: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe(
-          '{ value } or { range: { start, end } }, always with units: "%" (of FTP), "w" or "power_zone"'
-        ),
-      heartRate: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe(
-          '{ value } or { range: { start, end } }, always with units: "LTHR" (% of threshold), "HR" (% of maximum), "bpm" or "hr_zone"'
-        ),
+      power: buildStepTargetSchema('"%" (of FTP), "w" or "power_zone"'),
+      heartRate: buildStepTargetSchema(
+        '"LTHR" (% of threshold), "HR" (% of maximum), "bpm" or "hr_zone"'
+      ),
       pace: z.record(z.string(), z.unknown()).optional(),
       rpe: z.number().optional(),
       cadence: z.number().optional(),

@@ -89,13 +89,14 @@ function unitFromText(metric: Metric, text: string, numbers: number[]): string |
   return found.size === 1 ? [...found][0]! : ''
 }
 
-/** Other ways to write `{ value }` and `{ range: { start, end } }`. */
-function readTarget(raw: unknown): Record<string, any> | null {
+/** Other ways to write `{ value, units }` and `{ range: { start, end }, units }`. */
+export function readTarget(raw: unknown): Record<string, any> | null {
   const input = toNumber(raw)
   if (typeof input === 'number') return { value: input }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
 
-  const { start, end, ...target } = input as Record<string, any>
+  const { start, end, unit, ...target } = input as Record<string, any>
+  if (unit !== undefined) target.units ??= unit
   const range = Array.isArray(target.range)
     ? { start: target.range[0], end: target.range[1] }
     : target.range || (start !== undefined && end !== undefined ? { start, end } : null)
