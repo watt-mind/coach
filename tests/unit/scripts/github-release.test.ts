@@ -4,19 +4,22 @@ import { nextTag, publishRelease, withoutTitle } from '../../../scripts/deploy/g
 const COMMIT = 'a'.repeat(40)
 const OTHER = 'b'.repeat(40)
 
-function setup(options: { version: string; tags: Record<string, string>; notes?: string }) {
+function setup(options: {
+  version: string
+  tags: Record<string, string>
+  notes?: string
+  head?: string
+}) {
   const api = vi.fn(async (method: string, path: string, _body?: any) => {
     if (method === 'POST') return { html_url: 'https://github.test/new' }
+    if (path.endsWith('/commits/master')) return { sha: options.head ?? COMMIT }
     if (path.includes('/releases')) {
       return Object.keys(options.tags).map((tag) => ({
         tag_name: tag,
         html_url: `https://github.test/${tag}`
       }))
     }
-    return Object.entries(options.tags).map(([tag, sha]) => ({
-      ref: `refs/tags/${tag}`,
-      object: { sha }
-    }))
+    return Object.entries(options.tags).map(([name, sha]) => ({ name, commit: { sha } }))
   })
   const run = () =>
     publishRelease({
@@ -81,6 +84,12 @@ describe('publishRelease', () => {
   it('publishes nothing for a commit that already has a release', async () => {
     const { run, posted } = setup({ version: '0.5.25', tags: { 'v0.5.25': COMMIT } })
     expect(await run()).toMatchObject({ tag: 'v0.5.25', created: false })
+    expect(posted()).toBeUndefined()
+  })
+
+  it('publishes nothing for a commit that master has left behind', async () => {
+    const { run, posted } = setup({ version: '0.5.26', tags: { 'v0.5.25': OTHER }, head: OTHER })
+    expect(await run()).toBeNull()
     expect(posted()).toBeUndefined()
   })
 })

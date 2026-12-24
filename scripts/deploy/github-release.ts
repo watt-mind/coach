@@ -40,33 +40,38 @@ export function nextTag(
 /** The notes without their title, which GitHub shows itself. */
 export const withoutTitle = (notes: string) => notes.replace(/^\s*# .*\n+/, '').trim()
 
+/** Null if master has moved on: the release of its newer commit covers this one. */
 export async function publishRelease(options: {
   api: Api
   repository: string
   commit: string
   packageVersion: string
   readNotes: (tag: string) => string | null
-}): Promise<{ tag: string; url: string; created: boolean }> {
+}): Promise<{ tag: string; url: string; created: boolean } | null> {
   const { api, repository, commit, packageVersion, readNotes } = options
+  const head: { sha: string } = await api('GET', `/repos/${repository}/commits/master`)
+  if (head.sha !== commit) return null
+
   const releases: Array<{ tag_name: string; html_url: string }> = await api(
     'GET',
     `/repos/${repository}/releases?per_page=100`
   )
-  const refs: Array<{ ref: string; object: { sha: string } }> = await api(
+  // Unlike the refs, this names the commit of an annotated tag too.
+  const tags: Array<{ name: string; commit: { sha: string } }> = await api(
     'GET',
-    `/repos/${repository}/git/matching-refs/tags/v`
+    `/repos/${repository}/tags?per_page=100`
   )
 
   // The same commit can be released again, for example after a rollback.
   const released = releases.find((release) =>
-    refs.some((ref) => ref.ref === `refs/tags/${release.tag_name}` && ref.object.sha === commit)
+    tags.some((tag) => tag.name === release.tag_name && tag.commit.sha === commit)
   )
   if (released) return { tag: released.tag_name, url: released.html_url, created: false }
 
-  const { tag, previous } = nextTag(
-    packageVersion,
-    refs.map((ref) => ref.ref.replace('refs/tags/', ''))
-  )
+  const { tag, previous } = nextTag(packageVersion, [
+    ...tags.map(({ name }) => name),
+    ...releases.map(({ tag_name }) => tag_name)
+  ])
   const notes = readNotes(tag)
   const changes =
     previous && `**All changes:** https://github.com/${repository}/compare/${previous}...${tag}`
@@ -107,7 +112,7 @@ async function main() {
     throw new Error('Needs a commit, GITHUB_REPOSITORY and GITHUB_TOKEN.')
   }
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-  const { tag, url, created } = await publishRelease({
+  const release = await publishRelease({
     api: githubApi(token),
     repository,
     commit,
@@ -117,6 +122,8 @@ async function main() {
       return existsSync(file) ? readFileSync(file, 'utf8') : null
     }
   })
+  if (!release) return console.log('Nothing published: master has a newer commit.')
+  const { tag, url, created } = release
   console.log(`${created ? 'Published' : 'Already published'}: ${tag} ${url}`)
 }
 
