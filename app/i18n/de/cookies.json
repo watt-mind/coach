@@ -1,0 +1,13 @@
+{
+  "accept": "Zustimmen",
+  "change": "Ändern",
+  "close": "Schließen",
+  "current_accepted": "Du hast Nutzungsstatistik und Aufzeichnungen zugestimmt.",
+  "current_rejected": "Du hast Nutzungsstatistik und Aufzeichnungen abgelehnt.",
+  "policy_link": "Cookie-Richtlinie",
+  "reject": "Ablehnen",
+  "settings": "Cookie-Einstellungen",
+  "settings_description": "Wähle, ob Coach Watts in diesem Browser Nutzungsstatistiken erheben und Sitzungen aufzeichnen darf.",
+  "text": "Dürfen wir Besuche mit Google Analytics zählen und einige Sitzungen aufzeichnen, um Fehler zu finden? Ohne funktioniert die Website genauso. Notwendige Cookies sind immer aktiv.",
+  "title": "Cookies"
+}

@@ -221,11 +221,26 @@ export default defineNuxtConfig({
   // `enabled` on the build-time env installed mocks forever and killed tracking.
   gtag: {
     enabled: true,
+    // Nothing loads before the visitor agrees: app/plugins/cookie-consent.client.ts starts it.
+    initMode: 'manual',
     id: process.env.NUXT_PUBLIC_GTAG_ID || '',
     tags: [
-      ...(process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID
-        ? [process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID]
-        : ['G-M3CJW4RW5S'])
+      {
+        id: process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID || 'G-M3CJW4RW5S',
+        // The visitor agrees to usage statistics, not to advertising.
+        initCommands: [
+          [
+            'consent',
+            'default',
+            {
+              analytics_storage: 'granted',
+              ad_storage: 'denied',
+              ad_user_data: 'denied',
+              ad_personalization: 'denied'
+            }
+          ]
+        ]
+      }
     ]
   },
 

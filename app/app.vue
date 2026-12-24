@@ -33,6 +33,7 @@
 
 <template>
   <UApp :locale="uiLocale">
+    <CookieConsent />
     <ImpersonationBanner />
     <ClientOnly>
       <CoachingBanner />

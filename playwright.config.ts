@@ -1,5 +1,6 @@
 import { loadE2eEnv } from './e2e/helpers/env.ts'
 import { getE2eBaseUrl } from './e2e/helpers/app.ts'
+import { COOKIE_CONSENT_NAME } from './shared/cookie-consent.ts'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
@@ -19,6 +20,22 @@ export default defineConfig({
   globalSetup: fileURLToPath(new URL('./e2e/global-setup.ts', import.meta.url)),
   use: {
     baseURL,
+    // The cookie banner is answered, except in cookie-consent.spec.ts.
+    storageState: {
+      cookies: [
+        {
+          name: COOKIE_CONSENT_NAME,
+          value: 'essential',
+          domain: new URL(baseURL).hostname,
+          path: '/',
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: 'Lax'
+        }
+      ],
+      origins: []
+    },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure'
   },

@@ -1,0 +1,13 @@
+{
+  "accept": "同意",
+  "change": "変更",
+  "close": "閉じる",
+  "current_accepted": "利用統計とセッションの記録に同意しています。",
+  "current_rejected": "利用統計とセッションの記録を拒否しています。",
+  "policy_link": "Cookieポリシー",
+  "reject": "拒否",
+  "settings": "Cookieの設定",
+  "settings_description": "このブラウザで、Coach Wattsによる利用統計の収集とセッションの記録を許可するかどうかを選べます。",
+  "text": "Google Analyticsで訪問数を計測し、エラーを見つけるために一部のセッションを記録してもよろしいですか？許可しなくてもサイトは同じように使えます。動作に必要なCookieは常に有効です。",
+  "title": "Cookie"
+}
