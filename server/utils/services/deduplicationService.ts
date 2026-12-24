@@ -14,6 +14,17 @@ export interface DuplicateGroup {
   toShow?: string[]
 }
 
+export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
+
+export interface DuplicateRepairPlan {
+  /** Hidden workouts that need a new state, and what is wrong with the current one. */
+  issues: Array<{ id: string; issue: HiddenWorkoutIssue }>
+  /** Groups for `mergeDuplicateGroup`. */
+  merges: DuplicateGroup[]
+  /** Workouts without any copy, which only have to become visible. */
+  toShow: string[]
+}
+
 export interface MergeDuplicateGroupResult {
   deletedCount: number
   keptCount: number
@@ -249,6 +260,88 @@ export const deduplicationService = {
     }
 
     return groups
+  },
+
+  /**
+   * Plans the repair of hidden workouts that no visible workout stands for, and of separate
+   * recordings that an earlier version of `areDuplicates` merged. Expects all workouts of one
+   * athlete. Links that no version would have made on its own are taken as made by hand and kept.
+   */
+  planDuplicateRepair(workouts: any[]): DuplicateRepairPlan {
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const families = new Map<string, any[]>()
+    for (const workout of workouts) {
+      if (!workout.isDuplicate) continue
+      const end = followDuplicateLinks(workout, workoutsById).at(-1)
+      // Every member of a cycle ends at another one, so name the cycle after its smallest id.
+      const key = followDuplicateLinks(end, workoutsById)
+        .map((w) => w.id)
+        .sort()[0]
+      families.set(key, [...(families.get(key) ?? []), workout])
+    }
+
+    const issues: DuplicateRepairPlan['issues'] = []
+    for (const members of families.values()) {
+      const end = followDuplicateLinks(members[0], workoutsById).at(-1)
+      const core = followDuplicateLinks(end, workoutsById)
+      const merged = [...core]
+      for (const known of merged) {
+        merged.push(...members.filter((w) => !merged.includes(w) && this.lookAlike(known, w)))
+      }
+
+      let issue: HiddenWorkoutIssue
+      if (end.isDuplicate) {
+        if (!end.duplicateOf) issue = 'no_link'
+        else issue = workoutsById.has(end.duplicateOf) ? 'cycle' : 'foreign_link'
+      } else {
+        const hasSeparateRecordings = merged.some((w1) =>
+          merged.some((w2) => !isSameFitFile(w1, w2) && areSeparateRecordings(w1, w2))
+        )
+        if (!hasSeparateRecordings) continue
+        issue = 'separate_recording'
+      }
+      issues.push(...merged.filter((w) => w.isDuplicate).map((w) => ({ id: w.id, issue })))
+    }
+    if (issues.length === 0) return { issues, merges: [], toShow: [] }
+
+    // Group again as if these had never been hidden.
+    const affectedIds = new Set(issues.map(({ id }) => id))
+    const reset = workouts.map((w) =>
+      affectedIds.has(w.id) ? { ...w, isDuplicate: false, duplicateOf: null } : w
+    )
+    const resetById = new Map(reset.map((w) => [w.id, w]))
+    const alone = new Set(affectedIds)
+    const merges: DuplicateGroup[] = []
+    for (const group of this.findDuplicateGroups(reset)) {
+      const affected = group.workouts.filter((w) => affectedIds.has(w.id))
+      if (affected.length === 0) continue
+      for (const w of affected) alone.delete(w.id)
+
+      // Copies that already have a visible workout keep it, and the others join them.
+      const settled = group.workouts.filter((w) => {
+        const primary = findVisiblePrimary(resetById.get(w.id), resetById)
+        return !affectedIds.has(w.id) && !affected.some((a) => a.id === primary?.id)
+      })
+      const target = settled.find((w) => !w.isDuplicate) ?? settled[0]
+      if (!target || group.wholeCopyIds) {
+        const isDone =
+          !group.toShow &&
+          !workoutsById.get(group.bestWorkoutId).isDuplicate &&
+          group.toDelete.every((id) => workoutsById.get(id).duplicateOf === group.bestWorkoutId)
+        if (!isDone) merges.push(group)
+        continue
+      }
+      const toLink = affected.filter((w) => workoutsById.get(w.id).duplicateOf !== target.id)
+      if (toLink.length === 0) continue
+      merges.push({
+        workouts: [target, ...toLink],
+        bestWorkoutId: target.id,
+        toDelete: toLink.map((w) => w.id),
+        ...(target.isDuplicate ? { keepWinnerHidden: true } : {})
+      })
+    }
+
+    return { issues, merges, toShow: [...alone] }
   },
 
   /**
@@ -492,7 +585,12 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
-    if (isSameFitFile(w1, w2) || areSeparateRecordings(w1, w2)) return false
+    return !areSeparateRecordings(w1, w2) && this.lookAlike(w1, w2)
+  },
+
+  /** Compares start, duration, sport and title, even of workouts known to be separate. */
+  lookAlike(w1: any, w2: any): boolean {
+    if (isSameFitFile(w1, w2)) return false
 
     // DEBUG: Check for specific problematic pair
     const debugIds = [
