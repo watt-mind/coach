@@ -64,13 +64,6 @@
                   }
                 "
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-ph-chat-circle-dots-bold"
-                :label="t('header_new_chat')"
-                color="primary"
-                variant="solid"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>
@@ -119,6 +112,7 @@
                     class="h-full"
                     @open-details="openRecommendationModal"
                     @open-checkin="openCheckinModal"
+                    @sync="handleSync"
                   />
                 </div>
                 <div
@@ -391,6 +385,7 @@
       // cache so the athlete card reflects post-sync values (CW-852).
       userStore.fetchProfile(true),
       recommendationStore.fetchTodayRecommendation(),
+      recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       checkinStore.fetchToday(),

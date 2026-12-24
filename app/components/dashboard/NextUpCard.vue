@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatCompactDuration } from '~/utils/duration'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{ workouts: any[]; loading: boolean; error: string | null }>()
@@ -89,7 +90,7 @@
   function meta(workout: any): string {
     return [
       formatDateUTC(workout.date, 'EEE d'),
-      workout.durationSec && `${Math.round(workout.durationSec / 60)}m`,
+      workout.durationSec && formatCompactDuration(Math.round(workout.durationSec / 60) * 60),
       workout.tss && `${Math.round(workout.tss)} TSS`
     ]
       .filter(Boolean)

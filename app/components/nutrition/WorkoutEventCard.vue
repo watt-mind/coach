@@ -54,7 +54,7 @@
 
   const { t } = useTranslate('nutrition')
 
-  const { formatDate } = useFormat()
+  const { formatDate, formatDuration } = useFormat()
   const userStore = useUserStore()
 
   const props = defineProps<{
@@ -128,12 +128,6 @@
   const hasChart = computed(() =>
     isCompleted(props.workout) ? props.workout.hasStreams : !!props.workout.structuredWorkout
   )
-
-  function formatDuration(seconds: number) {
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
-  }
 
   function getStatusLabel(workout: any) {
     if (

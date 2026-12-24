@@ -87,7 +87,10 @@
         <!-- Main 2:1 Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
           <!-- MAIN COLUMN (Left 2/3) -->
-          <div class="lg:col-span-2 space-y-4 sm:space-y-6">
+          <div
+            class="lg:col-span-2 space-y-4 sm:space-y-6"
+            :class="{ 'max-lg:hidden': !showStatistics }"
+          >
             <!-- Summary Stats (Mini) -->
             <WorkoutSummary
               :total-workouts="totalWorkouts"
@@ -175,7 +178,7 @@
           </div>
 
           <!-- SIDEBAR (Right 1/3) -->
-          <div class="space-y-4 sm:space-y-6">
+          <div class="space-y-4 sm:space-y-6" :class="{ 'max-lg:hidden': !showStatistics }">
             <!-- Biometric Integrity Radar -->
             <UCard
               :ui="{
@@ -304,9 +307,9 @@
             />
           </div>
 
-          <!-- Workout History Table Area (Moved to last for mobile, full width on desktop) -->
-          <div class="lg:col-span-3 space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <!-- The list comes first on small screens, the statistics follow on request -->
+          <div class="space-y-4 max-lg:order-first lg:col-span-3">
+            <div class="grid grid-cols-3 gap-2 md:grid-cols-4">
               <USelect
                 v-model="filterType"
                 :aria-label="t('index_filter_sport')"
@@ -358,6 +361,19 @@
               :total-workouts="filteredWorkouts.length"
               @navigate="navigateToWorkout"
             />
+            <UButton
+              class="lg:hidden"
+              color="neutral"
+              variant="outline"
+              size="lg"
+              block
+              icon="i-ph-chart-bar-bold"
+              :trailing-icon="showStatistics ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+              :aria-expanded="showStatistics"
+              @click="showStatistics = !showStatistics"
+            >
+              {{ t('index_show_statistics') }}
+            </UButton>
           </div>
         </div>
 
@@ -648,6 +664,8 @@
     },
     distribution: { showLabels: false }
   }
+
+  const showStatistics = ref(false)
 
   const chartSettings = computed(() => {
     const userSettings = userStore.user?.dashboardSettings?.workoutCharts || {}

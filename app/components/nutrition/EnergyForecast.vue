@@ -41,6 +41,11 @@
     return Number.isFinite(point?.level) ? Math.round(point.level) : null
   })
 
+  const isCalibrating = computed(() => props.intakeConfidence?.level === 'inferred')
+  // A guess stays closed until the athlete asks for it.
+  const showsGuess = ref(false)
+  const showsChart = computed(() => props.loading || !isCalibrating.value || showsGuess.value)
+
   /** Most days are inferred from the plan. An assumed curve must not read as a measured one. */
   const confidenceNote = computed(() => {
     const confidence = props.intakeConfidence
@@ -57,11 +62,22 @@
     <div class="flex items-start justify-between gap-3">
       <div>
         <h2 class="text-base font-semibold text-highlighted">{{ t('fuel_levels_title') }}</h2>
-        <p v-if="levelNow !== null" class="text-sm tabular-nums text-muted">
+        <p v-if="isCalibrating" class="text-sm text-muted">{{ t('fuel_level_calibrating') }}</p>
+        <p v-else-if="levelNow !== null" class="text-sm tabular-nums text-muted">
           {{ t('fuel_level_now', { percent: levelNow }) }}
         </p>
       </div>
-      <div class="flex shrink-0 items-center gap-1">
+      <UButton
+        v-if="!showsChart"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        class="shrink-0"
+        @click="showsGuess = true"
+      >
+        {{ t('fuel_level_show_estimate') }}
+      </UButton>
+      <div v-else class="flex shrink-0 items-center gap-1">
         <UTabs v-model="range" :items="ranges" :content="false" size="xs" class="w-auto" />
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
@@ -75,7 +91,7 @@
     </div>
 
     <USkeleton v-if="loading" class="mt-4 h-[200px] w-full sm:h-[240px]" />
-    <ClientOnly v-else-if="points.length">
+    <ClientOnly v-else-if="showsChart && points.length">
       <NutritionMultiDayEnergyChart
         :key="`${range}-${JSON.stringify(settings)}`"
         class="mt-4"
@@ -104,9 +120,13 @@
         </span>
       </div>
     </ClientOnly>
-    <p v-else class="mt-4 text-sm text-muted">{{ t('horizon_empty') }}</p>
+    <p v-else-if="showsChart" class="mt-4 text-sm text-muted">{{ t('horizon_empty') }}</p>
 
-    <p v-if="confidenceNote" class="mt-3 text-sm text-muted" data-testid="intake-confidence">
+    <p
+      v-if="showsChart && confidenceNote"
+      class="mt-3 text-sm text-muted"
+      data-testid="intake-confidence"
+    >
       {{ confidenceNote }}
     </p>
     <NutritionMissingStartTimes :workouts="workoutsWithoutStart" class="mt-2" />

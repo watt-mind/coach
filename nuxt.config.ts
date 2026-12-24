@@ -2,6 +2,11 @@ import pkg from './package.json'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { WORKOUT_ICONS } from './app/utils/activity-types'
+import { activeNavIcon, getAppNavigation } from './app/utils/app-navigation'
+
+const NAV_ICONS = getAppNavigation({ nutritionEnabled: true, isCoach: true }).flatMap(
+  ({ icon, pages }) => [icon, activeNavIcon(icon), ...pages.map((page) => page.icon)]
+)
 
 const TERMS = [
   'negative-split',
@@ -126,9 +131,9 @@ export default defineNuxtConfig({
 
   icon: {
     clientBundle: {
-      // The sport tiles would otherwise stand empty until their figure arrives.
-      icons: [...new Set(Object.values(WORKOUT_ICONS))].map((name) =>
-        name.replace(/^i-material-symbols-/, 'material-symbols:')
+      // The menu and the sport tiles would otherwise stand empty until their figures arrive.
+      icons: [...new Set([...Object.values(WORKOUT_ICONS), ...NAV_ICONS])].map((name) =>
+        name.replace(/^i-(material-symbols|ph)-/, '$1:')
       )
     }
   },
