@@ -20,6 +20,7 @@ export function buildResolvedCoachStartPage(profile: any) {
     settings: {
       // Left empty when the coach has not written their own, so the page can translate them.
       headline: startSettings.headline || null,
+      heroImageUrl: startSettings.heroImageUrl || null,
       intro: startSettings.intro || null,
       submitLabel: startSettings.submitLabel || null,
       loginLabel: startSettings.loginLabel || null,

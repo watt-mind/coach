@@ -82,6 +82,12 @@ describe('public start and join payloads (CW-1144)', () => {
     expect(join({ settings: { coachingBrand: 'Peak' } }).coach.headlineName).toBe('Peak')
   })
 
+  it('passes on the picture the coach chose for the start page', () => {
+    const heroImageUrl = 'https://example.com/coach.jpg'
+    const page = start({ startPage: { settings: { heroImageUrl } } })
+    expect(page.startPage.settings.heroImageUrl).toBe(heroImageUrl)
+  })
+
   it('shows proof for the combined credibility section', () => {
     const profile = { ...profileWith(false, true), sections: [section('credibility', true)] }
     expect(join(profile).proof).toEqual(full)
