@@ -765,7 +765,7 @@
   "index_load_tooltip": "Belasting: {value}",
   "index_loading_insights": "Inzichten laden...",
   "index_no_prior_baseline": "Geen eerdere referentie",
-  "index_no_insights": "Nog geen inzichten. Klik op ‘Inzichten’ om ze te maken.",
+  "index_no_insights": "Nog geen inzichten. Klik op ‘Inzichten genereren’ om ze te maken.",
   "index_no_baseline": "Geen referentie",
   "index_not_enough_data": "Nog niet genoeg gegevens",
   "index_na": "n.v.t.",

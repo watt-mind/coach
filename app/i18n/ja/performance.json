@@ -14,7 +14,7 @@
   "ftp_floor": "基準",
   "ftp_freshness": "FTPの鮮度: {state}",
   "ftp_info_title": "アスリートプロフィール: FTP",
-  "ftp_info_text": "機能的作業閾値パワー（FTP）は、約1時間維持できる最大の強度です。あなた専用のトレーニングゾーンの基準になります。",
+  "ftp_info_text": "機能的閾値パワー（FTP）は、約1時間維持できる最大の強度です。あなた専用のトレーニングゾーンの基準になります。",
   "ftp_last_validation": "（直近の検証走：{days}日前）",
   "ftp_load_error": "推移データを読み込めませんでした",
   "ftp_peak": "最高",

@@ -421,7 +421,7 @@
   "detail_fact_tip_hrUsable": "Elég megbízható-e a pulzusadat élettani következtetésekhez.",
   "detail_fact_tip_hrZeroRatio": "A pontosan nulla pulzusminták aránya; ezek érvénytelennek számítanak.",
   "detail_fact_tip_hrMissingRatio": "A hiányzó vagy érvénytelen pulzusminták aránya, ami megbízhatatlan lefedettséget jelez.",
-  "detail_fact_tip_hrArtifactFlag": "Igaz, ha a pulzusadatsorban annyi a helykitöltő vagy érvénytelen érték, hogy mérési hibásnak kell tekinteni.",
+  "detail_fact_tip_hrArtifactFlag": "Igaz, ha a pulzusadatsorban annyi a helykitöltő vagy érvénytelen érték, hogy mérési hibákkal terheltnek kell tekinteni.",
   "detail_fact_tip_hrArtifactSeverity": "A pulzusmérési hibák súlyossága, ha vannak.",
   "detail_fact_tip_lrBalanceUsable": "Biztonságosan értelmezhető-e a bal/jobb egyensúly a forrás és a csatornák ellenőrzése után.",
   "detail_fact_tip_lateSessionFadePct": "A fő terhelési jel változása az edzés végén, a fáradástűrés jelzője.",

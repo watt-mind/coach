@@ -699,7 +699,7 @@
   "analysis_not_started_label": "− 未开始",
   "loading_insights": "正在加载分析...",
   "generating_first": "首次生成分析中，请稍后再试。",
-  "no_insights": "暂无分析。点击“Insights”生成。",
+  "no_insights": "暂无洞察。点击“洞察”即可生成。",
   "explanation_failed": "无法加载说明，请重试。",
   "calories_consumed": "摄入热量",
   "calorie_goal": "热量目标",

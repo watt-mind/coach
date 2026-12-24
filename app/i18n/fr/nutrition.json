@@ -699,7 +699,7 @@
   "analysis_not_started_label": "− Non commencé",
   "loading_insights": "Chargement des analyses...",
   "generating_first": "Première génération des analyses. Veuillez réessayer dans un instant.",
-  "no_insights": "Aucune analyse. Cliquez sur « Insights » pour les créer.",
+  "no_insights": "Aucune analyse. Cliquez sur « Analyses » pour les créer.",
   "explanation_failed": "Impossible de charger l'explication. Veuillez réessayer.",
   "calories_consumed": "Calories consommées",
   "calorie_goal": "Objectif calorique",

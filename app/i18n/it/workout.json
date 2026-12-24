@@ -765,7 +765,7 @@
   "index_load_tooltip": "Carico: {value}",
   "index_loading_insights": "Caricamento analisi...",
   "index_no_prior_baseline": "Nessun riferimento precedente",
-  "index_no_insights": "Nessuna analisi disponibile. Clicca su «Analisi» per crearla.",
+  "index_no_insights": "Nessuna analisi disponibile. Clicca su «Genera analisi» per crearla.",
   "index_no_baseline": "Nessun riferimento",
   "index_not_enough_data": "Dati non ancora sufficienti",
   "index_na": "N/D",

@@ -765,7 +765,7 @@
   "index_load_tooltip": "负荷：{value}",
   "index_loading_insights": "正在加载洞察...",
   "index_no_prior_baseline": "无历史基准",
-  "index_no_insights": "暂无洞察。点击“洞察”即可生成。",
+  "index_no_insights": "暂无洞察。点击“生成洞察”即可生成。",
   "index_no_baseline": "无基准",
   "index_not_enough_data": "数据还不够",
   "index_na": "暂无",
