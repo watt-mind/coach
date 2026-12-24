@@ -6,6 +6,7 @@ import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
 import { deRegisterGarminUser } from '../garmin'
 import { getAppleTokens, revokeAppleTokens } from '../apple-revoke'
+import { deleteAllChatFiles } from '../chat-files'
 import { getEmailTemplateDefinition } from '../email-template-registry'
 import { revokeCredentials } from './accountDeactivationService'
 import { EmailDeliveryService } from './emailDeliveryService'
@@ -335,6 +336,9 @@ export async function runDeleteUserAccount(payload: {
         }
       }
     }
+
+    // Throws and is tried again, because nothing points to the files once the user is gone.
+    await deleteAllChatFiles(userId)
 
     // Invitations can have been sent to the address before the account existed.
     // The match without case is a LIKE pattern in Postgres, so its wildcards are escaped.

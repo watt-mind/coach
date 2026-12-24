@@ -4,6 +4,7 @@ import { chatService } from '../../../utils/services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from '../../../utils/telegram'
 import { generateText, isStepCount } from 'ai'
 import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../utils/chat/history'
+import { signChatMessages } from '../../../utils/chat-files'
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
@@ -162,6 +163,7 @@ export default defineEventHandler(async (event) => {
   const SESSION_TIMEOUT_MS = 6 * 60 * 60 * 1000 // 6 hours
   const existingRoom = await prisma.chatRoom.findFirst({
     where: {
+      deletedAt: null,
       users: { some: { userId } },
       name: { startsWith: 'Telegram Chat' }
     },
@@ -260,7 +262,10 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    const expandedHistory = expandStoredChatMessages(history.reverse())
+    const expandedHistory = await signChatMessages(
+      expandStoredChatMessages(history.reverse()),
+      userId
+    )
     // Parity with the main chat turn executor, which applies this same guard in this same
     // position. Malformed `tool-approval-response` parts crash `standardizePrompt` with
     // AI_TypeValidationError (CW-209 / CW-293); no history shape this handler can build
