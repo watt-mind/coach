@@ -453,6 +453,59 @@ describe('planningTools', () => {
       ])
     })
 
+    describe('units of the targets', () => {
+      const setTargets = async (step: any, user: any = { ftp: null, lthr: null, maxHr: null }) => {
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+        vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+          id: 'pw-1',
+          syncStatus: 'LOCAL_ONLY',
+          type: 'Ride',
+          durationSec: 3600,
+          structuredWorkout: null,
+          user
+        } as any)
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+          workout: { id: 'pw-1', type: 'Ride', structuredWorkout: {} }
+        } as any)
+        const steps = [{ reps: 4, steps: [{ type: 'Active', durationSeconds: 480, ...step }] }]
+        const result: any = await tools.set_planned_workout_structure.execute(
+          { workout_id: 'pw-1', structured_workout: { steps } },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+        return { result, step: (call?.[0] as any)?.structure?.steps[0].steps[0] }
+      }
+
+      it.each([
+        ['no FTP', null],
+        ['an FTP', 250]
+      ])('keeps 95 %% of FTP a percentage with %s', async (_name, ftp) => {
+        const { step } = await setTargets(
+          { power: { mode: 'percentFtp', value: 95 } },
+          { ftp, lthr: null, maxHr: null }
+        )
+
+        expect(step.power.units).toBe('%')
+        const { value, range } = step.power
+        expect(range ? (range.start + range.end) / 2 : value).toBeCloseTo(0.95, 2)
+      })
+
+      it('keeps watts', async () => {
+        const { step } = await setTargets({ power: { units: 'watts', value: 210 } })
+        expect(step.power).toMatchObject({ units: 'w', value: 210 })
+      })
+
+      it.each([{ power: { value: 95 } }, { heartRate: { range: { start: 80, end: 85 } } }])(
+        'saves nothing when the units are missing: %j',
+        async (target) => {
+          const { result, step } = await setTargets(target)
+          expect(result).toMatchObject({ success: false, error: expect.stringContaining('units') })
+          expect(step).toBeUndefined()
+        }
+      )
+    })
+
     describe('intervals sent as exercises', () => {
       const setStructure = async (type: string, exercises: any[]) => {
         vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
@@ -683,6 +736,34 @@ describe('planningTools', () => {
   })
 
   describe('patch_planned_workout_structure', () => {
+    it('keeps a patched percentage a percentage without an FTP', async () => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-1',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 3600,
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 480 }] },
+        user: { ftp: null, lthr: null, maxHr: null }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-1', type: 'Ride', structuredWorkout: {} }
+      } as any)
+
+      await tools.patch_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-1',
+          operations: [
+            { op: 'add', path: 'steps.0.power', value: { mode: 'percentFtp', value: 95 } }
+          ]
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+      expect((call?.[0] as any).structure.steps[0].power.units).toBe('%')
+    })
+
     it('replaces a nested step field', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
         id: 'pw-1',
