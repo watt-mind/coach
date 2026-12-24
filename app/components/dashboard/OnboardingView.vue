@@ -374,13 +374,17 @@
       connectFromSetupHub('strava', () => navigateTo('/connect-strava'))
       return
     }
-    connectFromSetupHub('intervals', () => signIn('intervals'))
+    connectFromSetupHub('intervals', () =>
+      signIn('intervals', { callbackUrl: window.location.href, link: true })
+    )
   }
 
   function connectSecondaryProvider(provider: SecondaryProvider) {
     if (provider.disabled) return
     if (provider.oauth === 'intervals') {
-      connectFromSetupHub('intervals', () => signIn('intervals'))
+      connectFromSetupHub('intervals', () =>
+        signIn('intervals', { callbackUrl: window.location.href, link: true })
+      )
       return
     }
     if (provider.path) {
