@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
 import { formatPromptDistanceUnitRule, formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { prisma } from '../server/utils/db'
 import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
@@ -357,7 +358,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const eventsList =
     goal.events && goal.events.length > 0
       ? goal.events
-          .map((e: any) => `- ${e.title}: ${formatDateUTC(e.date)} (${e.type || 'Race'})`)
+          .map((e: any) => `- ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`)
           .join('\n')
       : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
@@ -410,6 +411,7 @@ TRAINING GOAL:
 - Goal Title: ${goal.title}
 - Events:
 ${eventsList}
+${multiDayEventGuidance(goal.events)}
 - Strategy: ${block.plan.strategy}
 
 TRAINING PLAN OVERVIEW (Macrocycle):

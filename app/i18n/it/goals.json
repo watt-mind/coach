@@ -222,5 +222,6 @@
   "metric_pace_5k": "Passo 5 km (min/km)",
   "metric_pace_10k": "Passo 10 km (min/km)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "Allenamenti"
+  "metric_workouts": "Allenamenti",
+  "card_running": "In corso"
 }

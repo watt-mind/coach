@@ -567,6 +567,7 @@ model Event {
   title            String
   description      String?
   date             DateTime
+  endDate          DateTime? // last day of an event over several days
   type             String?
   subType          String?
   distance         Float?

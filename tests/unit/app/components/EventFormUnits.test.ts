@@ -24,9 +24,10 @@ vi.mock('@tolgee/vue', async () => {
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
-  formatUserDate: (date: string) => date.slice(0, 10),
   getUserLocalDate: () => new Date('2026-08-10T00:00:00.000Z'),
-  timezone: { value: 'UTC' }
+  // West of UTC, where the event's UTC midnight is still the day before.
+  timezone: { value: 'America/New_York' },
+  formatUserDate: () => '2026-10-14'
 }))
 mockNuxtImport('useUserStore', () => () => ({ profile: { distanceUnits: 'Miles' } }))
 
@@ -42,6 +43,7 @@ describe('EventForm with miles', () => {
           id: 'event-1',
           title: 'Autumn Fondo',
           date: '2026-10-15T00:00:00.000Z',
+          endDate: '2026-10-17T00:00:00.000Z',
           distance: 100,
           elevation: 1000
         }
@@ -67,7 +69,12 @@ describe('EventForm with miles', () => {
     await flushPromises()
 
     const body = fetchMock.mock.calls.find((call) => call[0] === '/api/events/event-1')?.[1].body
-    expect(body).toMatchObject({ distance: 100, elevation: 1000 })
+    expect(body).toMatchObject({
+      distance: 100,
+      elevation: 1000,
+      date: '2026-10-15T00:00:00.000Z',
+      endDate: '2026-10-17'
+    })
   })
   it('keeps decimals of the distance when the field loses focus', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))

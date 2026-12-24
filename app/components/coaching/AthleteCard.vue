@@ -303,7 +303,7 @@
   const daysToEvent = computed(() => {
     if (!nextEvent.value) return 0
     const diff = new Date(nextEvent.value.date).getTime() - new Date().getTime()
-    return Math.ceil(diff / (1000 * 60 * 60 * 24))
+    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
   })
 
   // Alert Logic

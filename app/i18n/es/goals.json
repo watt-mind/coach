@@ -222,5 +222,6 @@
   "metric_pace_5k": "Ritmo 5k (min/km)",
   "metric_pace_10k": "Ritmo 10k (min/km)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "Entrenamientos"
+  "metric_workouts": "Entrenamientos",
+  "card_running": "En curso"
 }

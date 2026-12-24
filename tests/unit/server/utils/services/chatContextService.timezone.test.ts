@@ -118,6 +118,7 @@ describe('chatContextService Timezone Handling', () => {
         title: 'Target Goal',
         type: 'STRENGTH',
         targetDate: goalDate,
+        events: [],
         createdAt: new Date('2026-01-01T12:00:00Z')
       }
     ] as any)

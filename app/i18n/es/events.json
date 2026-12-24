@@ -137,5 +137,9 @@
   "type_gran_fondo": "Gran Fondo",
   "type_gravel": "Gravel",
   "type_pool_race": "Prueba en piscina",
-  "type_aquathlon": "Acuatlón"
+  "type_aquathlon": "Acuatlón",
+  "form_end_date": "Último día",
+  "form_end_date_help": "Solo para eventos de varios días",
+  "form_end_date_early": "El último día no puede ser anterior al primero",
+  "table_running": "En curso"
 }

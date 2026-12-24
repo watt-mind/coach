@@ -767,6 +767,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
   import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
   import { normalizeStressScore } from '~/utils/wellness'
@@ -1167,7 +1168,10 @@
           if (Number.isNaN(eventDate.getTime())) return false
           const today = getUserLocalDate()
           today.setHours(0, 0, 0, 0)
-          return eventDate.getTime() >= today.getTime()
+          return (
+            eventDate.getTime() >= today.getTime() ||
+            isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+          )
         })
         .slice(0, 3)
     } catch (e) {

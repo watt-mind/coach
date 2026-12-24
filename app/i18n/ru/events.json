@@ -137,5 +137,9 @@
   "type_gran_fondo": "Гран Фондо",
   "type_gravel": "Гравел",
   "type_pool_race": "Заплыв в бассейне",
-  "type_aquathlon": "Акватлон"
+  "type_aquathlon": "Акватлон",
+  "form_end_date": "Последний день",
+  "form_end_date_help": "Только для событий на несколько дней",
+  "form_end_date_early": "Последний день не может быть раньше первого",
+  "table_running": "Идёт"
 }

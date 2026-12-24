@@ -137,5 +137,9 @@
   "terrain_rolling": "Rolling",
   "terrain_hilly": "Hilly",
   "terrain_mountainous": "Mountainous",
-  "terrain_technical": "Technical"
+  "terrain_technical": "Technical",
+  "form_end_date": "Last Day",
+  "form_end_date_help": "Only for events over several days",
+  "form_end_date_early": "The last day can't be before the first",
+  "table_running": "In progress"
 }
