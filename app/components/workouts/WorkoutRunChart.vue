@@ -4,7 +4,7 @@
       v-if="!workoutData || !workoutData.steps || workoutData.steps.length === 0"
       class="text-center py-8 text-muted text-sm"
     >
-      No structured workout data available.
+      {{ t('chart_no_data') }}
     </div>
 
     <div v-else class="space-y-4">
@@ -12,12 +12,16 @@
       <div class="flex items-center gap-4 text-xs">
         <div class="flex items-center gap-1.5">
           <div class="w-3 h-3 rounded-xs bg-blue-500" />
-          <span class="text-muted"
-            >Intensity (%
-            {{
-              chartPreference === 'hr' ? 'LTHR' : chartPreference === 'pace' ? 'Pace' : 'FTP'
-            }})</span
-          >
+          <span class="text-muted">{{
+            t('chart_intensity', {
+              unit:
+                chartPreference === 'hr'
+                  ? 'LTHR'
+                  : chartPreference === 'pace'
+                    ? t('chart_pace')
+                    : 'FTP'
+            })
+          }}</span>
         </div>
       </div>
 
@@ -64,7 +68,9 @@
                     <div class="text-[10px] opacity-80 mt-1">
                       {{ formatDuration(step.durationSeconds || step.duration || 0) }} @
                       {{ getStepIntensityLabel(step) }}
-                      <span v-if="!step.heartRate && !step.power && !step.pace"> (Inferred)</span>
+                      <span v-if="!step.heartRate && !step.power && !step.pace">
+                        {{ t('chart_inferred') }}</span
+                      >
                     </div>
                     <div v-if="hasRefValue" class="text-[10px] opacity-80">
                       <span>{{ getAvgValue(step) }} {{ absUnit }}</span>
@@ -128,13 +134,13 @@
         <div
           class="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2 mb-4"
         >
-          <h4 class="text-sm font-semibold text-muted">Workout Steps</h4>
+          <h4 class="text-sm font-semibold text-muted">{{ t('chart_steps_title') }}</h4>
           <UTabs
             v-if="allowEdit"
             v-model="activeStepsTab"
             :items="[
-              { label: 'View', value: 'view', icon: 'i-heroicons-list-bullet' },
-              { label: 'Edit', value: 'edit', icon: 'i-heroicons-pencil-square' }
+              { label: t('chart_view'), value: 'view', icon: 'i-heroicons-list-bullet' },
+              { label: t('chart_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
             ]"
             size="xs"
             :ui="{ list: 'w-auto' }"
@@ -147,7 +153,7 @@
             :style="{ gridTemplateColumns: stepTableGridTemplate }"
           >
             <div />
-            <div>Step</div>
+            <div>{{ t('chart_col_step') }}</div>
             <div
               v-for="column in stepTableColumns"
               :key="column.key"
@@ -312,7 +318,7 @@
 
       <!-- Zone Distribution -->
       <div class="pt-4 border-t border-gray-200 dark:border-gray-700">
-        <h4 class="text-sm font-semibold text-muted mb-3">Time in Zone</h4>
+        <h4 class="text-sm font-semibold text-muted mb-3">{{ t('chart_time_in_zone') }}</h4>
 
         <!-- Stacked Horizontal Bar -->
         <div
@@ -359,6 +365,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
@@ -368,6 +375,8 @@
   } from '~/utils/workoutChartContext'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
   import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
 
   const props = withDefaults(
     defineProps<{
@@ -803,13 +812,16 @@
 
   const stepTableColumns = computed(() => {
     const columns: Array<{ key: string; label: string; width: string; align?: 'left' | 'right' }> =
-      [{ key: 'duration', label: 'Duration', width: '72px' }]
+      [{ key: 'duration', label: t.value('chart_col_duration'), width: '72px' }]
     if (showDistanceColumn.value)
-      columns.push({ key: 'distance', label: 'Distance', width: '80px' })
-    if (showPowerColumn.value) columns.push({ key: 'power', label: 'Power', width: '120px' })
-    if (showHrColumn.value) columns.push({ key: 'hr', label: 'HR', width: '140px' })
-    if (showPaceColumn.value) columns.push({ key: 'pace', label: 'Pace', width: '120px' })
-    if (showCadenceColumn.value) columns.push({ key: 'cadence', label: 'Cadence', width: '90px' })
+      columns.push({ key: 'distance', label: t.value('chart_col_distance'), width: '80px' })
+    if (showPowerColumn.value)
+      columns.push({ key: 'power', label: t.value('chart_power'), width: '120px' })
+    if (showHrColumn.value) columns.push({ key: 'hr', label: t.value('chart_hr'), width: '140px' })
+    if (showPaceColumn.value)
+      columns.push({ key: 'pace', label: t.value('chart_pace'), width: '120px' })
+    if (showCadenceColumn.value)
+      columns.push({ key: 'cadence', label: t.value('chart_col_cadence'), width: '90px' })
     return columns
   })
 
@@ -861,7 +873,7 @@
       const lthr = effectiveSportSettings.value.lthr
       distribution = effectiveSportSettings.value.hrZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || `Zone ${i + 1}`,
+        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / lthr,
         max: z.max / lthr,
         duration: 0,
@@ -875,7 +887,7 @@
       const thresholdPace = effectiveSportSettings.value.thresholdPace
       distribution = effectiveSportSettings.value.paceZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || `Zone ${i + 1}`,
+        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / thresholdPace,
         max: z.max / thresholdPace,
         duration: 0,
@@ -901,7 +913,7 @@
   // Functions
   function getZoneSegmentTooltip(zone: any) {
     const percent = Math.round((zone.duration / totalDuration.value) * 100)
-    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${chartPreference.value === 'hr' ? 'HR' : 'Power'})`
+    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(chartPreference.value === 'hr' ? 'chart_hr' : 'chart_power')})`
   }
 
   function getHeartRateReference(): number {
@@ -1258,10 +1270,10 @@
         .toLowerCase()
       if (hrUnits === 'hr_zone' || hrUnits === 'zone') {
         if (typeof target.value === 'number') {
-          return `Z${Math.round(target.value)} HR`
+          return `Z${Math.round(target.value)} ${t.value('chart_hr')}`
         }
         if (target.range) {
-          return `Z${Math.round(target.range.start)}-Z${Math.round(target.range.end)} HR`
+          return `Z${Math.round(target.range.start)}-Z${Math.round(target.range.end)} ${t.value('chart_hr')}`
         }
       }
 
@@ -1288,7 +1300,7 @@
     }
 
     const paceZoneLabel = getPaceZoneLabel(target as any)
-    if (paceZoneLabel) return `${paceZoneLabel} Pace`
+    if (paceZoneLabel) return `${paceZoneLabel} ${t.value('chart_pace')}`
 
     const normalizedPace = normalizeMetricTarget(target as any, 'pace')
     if (!normalizedPace) return null
@@ -1303,10 +1315,10 @@
     }
 
     if (normalizedPace.range) {
-      return `${Math.round(normalizedPace.range.start * 100)}-${Math.round(normalizedPace.range.end * 100)}% Pace`
+      return `${Math.round(normalizedPace.range.start * 100)}-${Math.round(normalizedPace.range.end * 100)}% ${t.value('chart_pace')}`
     }
     if (typeof normalizedPace.value === 'number') {
-      return `${Math.round(normalizedPace.value * 100)}% Pace`
+      return `${Math.round(normalizedPace.value * 100)}% ${t.value('chart_pace')}`
     }
     return null
   }
@@ -1415,7 +1427,7 @@
     const normalized = normalizeMetricTarget(step.heartRate, 'hr')
     const value = getTargetValue(normalized)
     if (value === undefined) return '-'
-    return `${getZoneName(value)} HR`
+    return `${getZoneName(value)} ${t.value('chart_hr')}`
   }
 
   function getStepRange(step: any) {
@@ -1464,7 +1476,11 @@
     }
 
     const preferenceUnit =
-      chartPreference.value === 'hr' ? 'LTHR' : chartPreference.value === 'pace' ? 'Pace' : 'FTP'
+      chartPreference.value === 'hr'
+        ? 'LTHR'
+        : chartPreference.value === 'pace'
+          ? t.value('chart_pace')
+          : 'FTP'
     return `${Math.round(getInferredIntensity(step) * 100)}% ${preferenceUnit}`
   }
 

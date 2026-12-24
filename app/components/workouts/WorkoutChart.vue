@@ -4,12 +4,9 @@
       v-if="normalizedSteps.length === 0"
       class="rounded-xl border border-default/70 bg-muted/10 p-5"
     >
-      <div class="text-sm font-semibold text-highlighted">No interval steps available</div>
+      <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
-        {{
-          structureDescription ||
-          'This workout does not currently include structured interval steps that can be rendered here.'
-        }}
+        {{ structureDescription || t('chart_no_steps_desc') }}
       </p>
     </div>
 
@@ -18,20 +15,24 @@
       <div class="flex items-center gap-4 text-xs">
         <div class="flex items-center gap-2">
           <div class="w-3 h-3 rounded-xs bg-amber-500" />
-          <span class="text-xs text-muted"
-            >Planned Intensity (%
-            {{
-              chartPreference === 'hr' ? 'LTHR' : chartPreference === 'pace' ? 'Pace' : 'FTP'
-            }})</span
-          >
+          <span class="text-xs text-muted">{{
+            t('chart_planned_intensity', {
+              unit:
+                chartPreference === 'hr'
+                  ? 'LTHR'
+                  : chartPreference === 'pace'
+                    ? t('chart_pace')
+                    : 'FTP'
+            })
+          }}</span>
         </div>
         <div class="flex items-center gap-1.5">
           <div class="w-3 h-1 bg-blue-300 border border-blue-300 border-dashed" />
-          <span class="text-muted">Cadence (Inferred Baseline)</span>
+          <span class="text-muted">{{ t('chart_cadence_inferred') }}</span>
         </div>
         <div class="flex items-center gap-1.5">
           <div class="w-3 h-1 bg-white" />
-          <span class="text-muted">Cadence (Explicit)</span>
+          <span class="text-muted">{{ t('chart_cadence_explicit') }}</span>
         </div>
       </div>
 
@@ -170,13 +171,13 @@
         <div
           class="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2 mb-4"
         >
-          <h4 class="text-sm font-semibold text-muted">Workout Steps</h4>
+          <h4 class="text-sm font-semibold text-muted">{{ t('chart_steps_title') }}</h4>
           <UTabs
             v-if="allowEdit"
             v-model="activeStepsTab"
             :items="[
-              { label: 'View', value: 'view', icon: 'i-heroicons-list-bullet' },
-              { label: 'Edit', value: 'edit', icon: 'i-heroicons-pencil-square' }
+              { label: t('chart_view'), value: 'view', icon: 'i-heroicons-list-bullet' },
+              { label: t('chart_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
             ]"
             size="xs"
             :ui="{ list: 'w-auto' }"
@@ -296,7 +297,7 @@
                 <div class="text-sm font-bold text-primary">
                   {{ getAvgValue(step) }}<span class="text-[10px] ml-0.5">{{ absUnit }}</span>
                 </div>
-                <div class="text-[9px] text-muted uppercase">Avg</div>
+                <div class="text-[9px] text-muted uppercase">{{ t('chart_avg') }}</div>
               </div>
             </div>
           </div>
@@ -318,7 +319,7 @@
 
       <!-- Zone Distribution -->
       <div class="pt-4 border-t border-gray-200 dark:border-gray-700">
-        <h4 class="text-sm font-semibold text-muted mb-3">Time in Zone</h4>
+        <h4 class="text-sm font-semibold text-muted mb-3">{{ t('chart_time_in_zone') }}</h4>
 
         <!-- Stacked Horizontal Bar -->
         <div
@@ -366,21 +367,28 @@
         class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-gray-200 dark:border-gray-700"
       >
         <div class="text-center">
-          <div class="text-xs text-muted">Total Time</div>
+          <div class="text-xs text-muted">{{ t('chart_total_time') }}</div>
           <div class="text-lg font-bold">{{ formatDuration(totalDuration) }}</div>
         </div>
         <div class="text-center">
-          <div class="text-xs text-muted">Avg Power</div>
+          <div class="text-xs text-muted">{{ t('chart_avg_power') }}</div>
           <div class="text-lg font-bold">{{ Math.round(avgPower * 100) }}%</div>
         </div>
         <div class="text-center">
-          <div class="text-xs text-muted">Max Power</div>
+          <div class="text-xs text-muted">{{ t('chart_max_power') }}</div>
           <div class="text-lg font-bold">{{ Math.round(maxPower * 100) }}%</div>
         </div>
         <div v-if="hasRefValue" class="text-center">
           <div class="text-xs text-muted">
-            Avg
-            {{ chartPreference === 'hr' ? 'HR' : chartPreference === 'pace' ? 'Pace' : 'Watts' }}
+            {{
+              t(
+                chartPreference === 'hr'
+                  ? 'chart_avg_hr'
+                  : chartPreference === 'pace'
+                    ? 'chart_avg_pace'
+                    : 'chart_avg_watts'
+              )
+            }}
           </div>
           <div class="text-lg font-bold">
             {{
@@ -399,6 +407,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
@@ -408,6 +417,8 @@
   } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     workout: any // structuredWorkout JSON
@@ -709,7 +720,7 @@
       const ftp = effectiveSportSettings.value.ftp
       distribution = effectiveSportSettings.value.powerZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || `Zone ${i + 1}`,
+        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / ftp,
         max: z.max / ftp,
         duration: 0,
@@ -985,7 +996,7 @@
   }
 
   function getStepName(step: any): string {
-    return step?.name || (step?.type === 'Rest' ? 'Rest' : 'Step')
+    return step?.name || t.value(step?.type === 'Rest' ? 'chart_rest' : 'chart_col_step')
   }
 
   function getStepIndentStyle(step: any) {
@@ -1083,7 +1094,7 @@
       return `${zone.longName || zone.name}: ${formatDuration(zone.duration)}`
     }
     const percent = Math.round((zone.duration / totalDuration.value) * 100)
-    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (Power)`
+    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value('chart_power')})`
   }
 
   function getZone(power: number): string {
