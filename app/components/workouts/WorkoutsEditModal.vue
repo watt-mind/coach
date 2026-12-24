@@ -402,6 +402,8 @@
     elevationInputValue
   } from '~/utils/display-units'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   const props = defineProps<{
@@ -683,7 +685,7 @@
       console.error('Failed to update workout:', e)
       toast.add({
         title: t.value('editor_update_failed'),
-        description: e.data?.message || t.value('editor_update_failed_desc'),
+        description: serverError(e) || t.value('editor_update_failed_desc'),
         color: 'error'
       })
     } finally {

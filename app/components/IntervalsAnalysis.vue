@@ -250,6 +250,8 @@
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import { formatPace as formatPaceShared } from '~/utils/metrics'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   ChartJS.register(
@@ -304,7 +306,7 @@
       data.value = await $fetch<any, string & {}>(endpoint)
     } catch (e: any) {
       console.error('Error fetching intervals:', e)
-      error.value = e.data?.message || t.value('intervals_card_load_failed')
+      error.value = serverError(e) || t.value('intervals_card_load_failed')
     } finally {
       loading.value = false
     }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('auth')
 
   const route = useRoute()
@@ -37,7 +39,7 @@
       }
     } catch (err: any) {
       status.value = 'error'
-      message.value = err.data?.statusMessage || t.value('unsubscribe_error')
+      message.value = serverError(err) || t.value('unsubscribe_error')
     }
   }
 

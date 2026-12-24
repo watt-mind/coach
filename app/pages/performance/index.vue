@@ -264,7 +264,10 @@
   import PerformanceScoreSection from '~/components/performance/PerformanceScoreSection.vue'
   import PerformanceBestsSummary from '~/components/performance/PerformanceBestsSummary.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('performance')
+  const { t: tCommon } = useTranslate('common')
 
   const userStore = useUserStore()
   const { formatDate } = useFormat()
@@ -356,22 +359,16 @@
       userStore.user?.nutritionTrackingEnabled !== false
   )
 
-  useHead({
-    title: 'Performance Scores',
-    meta: [
-      {
-        name: 'description',
-        content:
-          'Detailed analysis of your athletic performance, including FTP evolution, training load, nutrition quality, and workout execution.'
-      },
-      { property: 'og:title', content: 'Performance Scores | Coach Watts' },
-      {
-        property: 'og:description',
-        content:
-          'Detailed analysis of your athletic performance, including FTP evolution, training load, nutrition quality, and workout execution.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('page_title'),
+      meta: [
+        { name: 'description', content: t.value('meta_description') },
+        { property: 'og:title', content: `${t.value('page_title')} | Coach Watts` },
+        { property: 'og:description', content: t.value('meta_description') }
+      ]
+    }))
+  )
 
   // One sport and one period for the whole page.
   const period = ref<number | string>(90)
@@ -440,14 +437,14 @@
   const scopeOptions = computed(() => {
     const groups: Array<Array<{ label: string; value?: string; type?: 'label' }>> = [
       [
-        { label: 'Sports', type: 'label' },
+        { label: t.value('scope_sports'), type: 'label' },
         ...sportOptions.value.map((option) => ({ label: option.label, value: option.value }))
       ]
     ]
 
     if (availableWorkoutTags.value.length > 0) {
       groups.push([
-        { label: 'Tags', type: 'label' },
+        { label: t.value('scope_tags'), type: 'label' },
         ...availableWorkoutTags.value.map((tag: any) => ({
           label: tag.label,
           value: `tag:${tag.value}`
@@ -734,8 +731,8 @@
     } catch (error: any) {
       generatingExplanations.value = false
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || error.message || 'Failed to start generation',
+        title: t.value('generation_failed'),
+        description: serverError(error) || tCommon.value('please_try_again'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -783,8 +780,8 @@
   onTaskFailed('generate-score-explanations', async (run) => {
     generatingExplanations.value = false
     toast.add({
-      title: t.value('toast_generation_failed_title') || 'Generation Failed',
-      description: run.error?.message || 'Failed to generate insights',
+      title: t.value('toast_generation_failed_title'),
+      description: run.error?.message || tCommon.value('please_try_again'),
       color: 'error',
       icon: 'i-ph-warning-circle-bold'
     })

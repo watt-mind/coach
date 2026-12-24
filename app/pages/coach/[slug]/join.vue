@@ -30,6 +30,8 @@
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
   import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     layout: 'public',
     startInPage: true
@@ -146,7 +148,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_failed', {
-          message: err.data?.message || t.value('unknown_error')
+          message: serverError(err) || t.value('unknown_error')
         }),
         color: 'error'
       })

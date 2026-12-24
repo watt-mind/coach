@@ -305,6 +305,8 @@
   import PublicEventLanding from '~/components/events/PublicEventLanding.vue'
   import { eventTypeLabel } from '~/utils/event-labels'
 
+  const { errorText } = useServerMessage()
+
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -385,7 +387,7 @@
       const id = route.params.id
       event.value = await $fetch<any, string & {}>(`/api/events/${id}`)
     } catch (e: any) {
-      error.value = e.data?.message || e.message || t.value('page_detail_load_failed')
+      error.value = errorText(e) || t.value('page_detail_load_failed')
       console.error('Error fetching event:', e)
     } finally {
       loading.value = false

@@ -247,6 +247,8 @@
   import { useTranslate } from '@tolgee/vue'
   import RecommendationCard from '~/components/recommendations/RecommendationCard.vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth',
     layout: 'default'
@@ -375,7 +377,7 @@
       } else {
         toast.add({
           title: t.value('page_toast_error'),
-          description: error.data?.message || t.value('page_toast_refresh_failed'),
+          description: serverError(error) || t.value('page_toast_refresh_failed'),
           color: 'error'
         })
         refreshingAdvice.value = false

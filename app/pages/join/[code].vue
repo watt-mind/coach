@@ -2,6 +2,8 @@
   import { useTranslate } from '@tolgee/vue'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('coaching')
   const { t: tp } = useTranslate('public-coach')
 
@@ -63,7 +65,7 @@
       invite.value = await $fetch<any, string & {}>(`/api/join/${code.value}`)
     } catch (err: any) {
       error.value =
-        err.data?.message || t.value('join_error_default', 'Invalid or expired invitation code.')
+        serverError(err) || t.value('join_error_default', 'Invalid or expired invitation code.')
     } finally {
       loading.value = false
     }
@@ -101,7 +103,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_toast_failed', 'Failed to join: {message}', {
-          message: err.data?.message || t.value('join_toast_unknown_error', 'Unknown error')
+          message: serverError(err) || t.value('join_toast_unknown_error', 'Unknown error')
         }),
         color: 'error'
       })

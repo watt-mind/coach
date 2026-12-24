@@ -8,6 +8,8 @@
     shouldShowAssistantStatusRow
   } from '~/utils/chat-message-state'
 
+  const { errorText, serverText } = useServerMessage()
+
   const props = defineProps<{
     messages: any[]
     status: any
@@ -571,7 +573,7 @@
       }
       toast.add({
         title: t.value('msg_speech_failed'),
-        description: error?.data?.message || error?.message || t.value('msg_speech_failed_desc'),
+        description: errorText(error) || t.value('msg_speech_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -604,8 +606,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('msg_voice_save_failed'),
-        description:
-          error?.data?.message || error?.message || t.value('msg_voice_save_failed_desc'),
+        description: errorText(error) || t.value('msg_voice_save_failed_desc'),
         color: 'error'
       })
     }
@@ -1058,7 +1059,7 @@
                 {{ getTurnStatusLabel(getMessageTurnStatus(message)) }}
               </UBadge>
               <span v-if="getMessageTurnFailureReason(message)">
-                {{ getMessageTurnFailureReason(message) }}
+                {{ serverText(getMessageTurnFailureReason(message)!) }}
               </span>
               <UButton
                 v-if="getMessageTurnStatus(message) === 'INTERRUPTED'"

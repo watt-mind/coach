@@ -50,6 +50,7 @@ async function fireCompleted(taskIdentifier: string, run: any) {
 const toastAdd = vi.fn()
 const toastUpdate = vi.fn()
 
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useToast', () => () => ({
   add: toastAdd,
   update: toastUpdate,

@@ -40,11 +40,12 @@ function usedKeys(source: string): [string, string][] {
     bindings.set(name, (bindings.get(name) ?? new Set()).add(ns))
 
   for (const [, names, hook, ns] of source.matchAll(
-    /const\s*\{([^}]*)\}\s*=\s*(useTranslate|useResolvedTranslate|use\w+I18n)\(\s*(?:'([\w-]+)')?/g
+    /const\s*\{([^}]*)\}\s*=\s*(useTranslate|useResolvedTranslate|useAppTranslate|use\w+I18n)\(\s*(?:'([\w-]+)')?/g
   )) {
     for (const entry of names!.split(',')) {
       const [name, alias] = entry.split(':').map((part) => part.trim())
-      const bound = WRAPPERS[hook!] ?? (/^use(Resolved)?Translate$/.test(hook!) ? ns : undefined)
+      const bound =
+        WRAPPERS[hook!] ?? (/^use(Resolved|App)?Translate$/.test(hook!) ? ns : undefined)
       if (bound && (name === 't' || name === 'tr')) bind(alias || name, bound)
     }
   }

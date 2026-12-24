@@ -2,12 +2,12 @@
   "community": {
     "btn": "Csatlakozás a Discordhoz",
     "desc": "Kérdezz, adj visszajelzést, és beszélgess más felhasználókkal. Így kapsz a leggyorsabban segítséget.",
-    "title": "Közösségi támogatás"
+    "title": "Segítség a közösségtől"
   },
   "email": {
     "btn": "Kapcsolatfelvétel",
     "desc": "Írj nekünk, ha a fiókodról vagy valami személyesről van szó. Amint tudunk, válaszolunk.",
-    "title": "E-mailes támogatás"
+    "title": "Ügyfélszolgálat e-mailben"
   },
   "form": {
     "email": "E-mail",

@@ -28,7 +28,7 @@
   "nutrition_protein": "{value} г белка",
   "nutrition_pattern": "Характер питания",
   "caloric_balance": "Калорийный баланс",
-  "macro_distribution": "Распределение макронутриентов",
+  "macro_distribution": "Распределение БЖУ",
   "recent_performance": "Недавние результаты",
   "patterns": "Закономерности",
   "notable_workouts": "Заметные тренировки",
@@ -164,5 +164,12 @@
   "config_focus_nutrition_desc": "Подробный разбор рациона",
   "config_generate": "Создать отчёт",
   "config_workout_types": "Виды тренировок (необязательно)",
-  "config_workout_types_help": "Оставьте пустым, чтобы включить все виды"
+  "config_workout_types_help": "Оставьте пустым, чтобы включить все виды",
+  "store_ready": "Отчёт готов",
+  "store_ready_desc": "Ваш отчёт создан.",
+  "store_failed": "Отчёт не создан",
+  "store_failed_desc": "Не удалось создать отчёт.",
+  "store_started": "Отчёт создаётся",
+  "store_started_desc": "Создаём ваш отчёт. Это может занять минуту.",
+  "store_start_failed_desc": "Не удалось начать создание отчёта. Попробуйте ещё раз."
 }

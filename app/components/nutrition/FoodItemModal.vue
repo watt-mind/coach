@@ -146,6 +146,8 @@
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
   import type { FoodItemPayload } from './FoodSearchModal.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
@@ -297,8 +299,7 @@
       }
       toast.add({
         title: t.value('save_failed'),
-        description:
-          (e as any)?.data?.message || (e as any)?.message || t.value('save_failed_desc'),
+        description: serverError(e as any) || (e as any)?.message || t.value('save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -328,8 +329,7 @@
       console.error('Delete error:', e)
       toast.add({
         title: t.value('delete_failed'),
-        description:
-          (e as any)?.data?.message || (e as any)?.message || t.value('delete_failed_desc'),
+        description: serverError(e as any) || (e as any)?.message || t.value('delete_failed_desc'),
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog

@@ -1,7 +1,7 @@
 {
   "badge": {
     "best_value": "Лучшее соотношение цены и качества",
-    "current_plan": "Текущий план",
+    "current_plan": "Текущий тариф",
     "most_popular": "Самый популярный",
     "smart_start": "Умный старт"
   },
@@ -19,7 +19,7 @@
   },
   "btn": {
     "choose_supporter": "Выбрать Supporter",
-    "current_plan": "Текущий план",
+    "current_plan": "Текущий тариф",
     "downgrade_free": "Перейти на Free",
     "get_pro": "Оформить Pro",
     "get_supporter": "Оформить Supporter",

@@ -436,6 +436,8 @@
   import PublicRichText from './PublicRichText.vue'
   import PublicTagList from './PublicTagList.vue'
 
+  const { serverError, serverText } = useServerMessage()
+
   const { t } = useTranslate('public-coach')
   const { t: tCommon } = useTranslate('common')
   const { enumLabel } = useEnumLabel()
@@ -514,7 +516,9 @@
           if (request !== draftRequest) return
           toast.add({
             title: t.value('toast_load_title'),
-            description: formatPublicPresenceApiError(error, t.value('toast_load_desc')),
+            description: serverText(
+              formatPublicPresenceApiError(error, t.value('toast_load_desc'))
+            ),
             color: 'error'
           })
         }
@@ -723,7 +727,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('pp_save_page_failed')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('pp_save_page_failed'))
+        ),
         color: 'error'
       })
     } finally {
@@ -760,7 +766,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_upload_failed'),
-        description: error.data?.message || t.value('toast_upload_failed_desc'),
+        description: serverError(error) || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {
