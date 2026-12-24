@@ -630,7 +630,6 @@
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 

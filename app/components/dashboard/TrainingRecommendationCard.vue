@@ -64,10 +64,7 @@
               :class="workout.type === 'Rest' && 'opacity-60'"
             >
               <span class="flex min-w-0 items-start gap-3">
-                <UIcon
-                  :name="getWorkoutIcon(workout.type)"
-                  class="mt-0.5 size-6 shrink-0 text-muted"
-                />
+                <UiSportIcon :type="workout.type" class="mt-0.5" />
                 <span class="min-w-0">
                   <span class="flex items-center gap-2">
                     <span
@@ -381,11 +378,6 @@
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')

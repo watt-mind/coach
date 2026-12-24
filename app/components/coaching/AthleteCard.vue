@@ -135,7 +135,7 @@
         </div>
 
         <div v-if="nextWorkout && !athlete.isMasked" class="flex items-center gap-2">
-          <UIcon :name="getWorkoutIcon(nextWorkout.type)" class="w-4 h-4 text-primary shrink-0" />
+          <UiSportIcon :type="nextWorkout.type" size="sm" />
           <span class="text-xs font-semibold truncate text-default">
             {{ nextWorkout.title }}
           </span>
@@ -329,15 +329,6 @@
       rest: 'status_rec_recover'
     }
     return labels[rec] ? t.value(labels[rec]) : rec
-  }
-
-  const getWorkoutIcon = (type: string) => {
-    if (type?.toLowerCase().includes('run')) return 'i-lucide-zap'
-    if (type?.toLowerCase().includes('ride') || type?.toLowerCase().includes('bike'))
-      return 'i-lucide-square-terminal'
-    if (type?.toLowerCase().includes('weight') || type?.toLowerCase().includes('gym'))
-      return 'i-lucide-layers'
-    return 'i-lucide-apple'
   }
 
   const { formatLocalizedDate } = useLocalizedDate()

@@ -450,11 +450,11 @@
                 </div>
 
                 <div class="flex items-center gap-1.5">
-                  <UIcon
+                  <UiSportIcon
                     v-for="type in (slot.activityTypes as string[])?.slice(0, 3)"
                     :key="type"
-                    :name="WORKOUT_ICONS[type] || 'i-lucide-activity'"
-                    class="size-3.5 text-dimmed"
+                    :type="type"
+                    size="xs"
                   />
                 </div>
               </div>

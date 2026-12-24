@@ -278,7 +278,7 @@
                   {{ workout.title }}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                  <UIcon :name="getWorkoutIcon(workout.type)" class="size-4 shrink-0" />
+                  <UiSportIcon :type="workout.type" size="sm" />
                   <span>{{
                     workout.type ? formatActivityType(workout.type) : t('detail_activity')
                   }}</span>

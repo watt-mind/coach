@@ -244,10 +244,7 @@
                           {{ workout.title }}
                         </div>
                         <div class="flex items-center gap-1.5 mt-0.5">
-                          <UIcon
-                            :name="getWorkoutIcon(workout.type)"
-                            class="h-3 w-3 text-primary/70"
-                          />
+                          <UiSportIcon :type="workout.type" size="xs" />
                           <span class="text-xs text-muted">
                             {{
                               t('sidebar_day', { number: ((workout.dayIndex as number) || 0) + 1 })
@@ -307,7 +304,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
 

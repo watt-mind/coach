@@ -18,10 +18,7 @@
 
         <!-- Scanning / Processing State -->
         <div v-else-if="state === 'scanning' || state === 'processing'" class="text-center py-8">
-          <UIcon
-            name="i-lucide-loader-2"
-            class="w-10 h-10 mx-auto animate-spin text-muted mb-3"
-          />
+          <UIcon name="i-lucide-loader-2" class="w-10 h-10 mx-auto animate-spin text-muted mb-3" />
           <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ state === 'scanning' ? t('dedup_scanning') : t('dedup_merging') }}
           </h3>
@@ -94,11 +91,7 @@
                 </div>
                 <div class="flex items-center justify-between gap-4">
                   <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <UIcon
-                      :name="getWorkoutIcon(group.bestWorkout.type)"
-                      class="w-4 h-4 shrink-0"
-                      :class="getWorkoutColorClass(group.bestWorkout.type)"
-                    />
+                    <UiSportIcon :type="group.bestWorkout.type" size="sm" />
                     <div class="flex-1 min-w-0">
                       <div class="flex items-center justify-between gap-2 mb-0.5">
                         <div class="text-sm font-semibold truncate">
@@ -190,11 +183,7 @@
                     class="opacity-75 flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
-                      <UIcon
-                        :name="getWorkoutIcon(dup.type)"
-                        class="w-4 h-4 shrink-0"
-                        :class="getWorkoutColorClass(dup.type)"
-                      />
+                      <UiSportIcon :type="dup.type" size="sm" />
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2 mb-0.5">
                           <div class="text-sm text-default truncate">
@@ -386,7 +375,6 @@
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
 
   import { useUserRuns } from '~/composables/useUserRuns'
-  import { getWorkoutIcon, getWorkoutColorClass } from '~/utils/activity-types'
 
   const { t } = useTranslate('activities')
   const { formatLocalizedDate } = useLocalizedDate()

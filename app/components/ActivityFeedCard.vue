@@ -26,15 +26,7 @@
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
           <div class="flex items-center gap-3 min-w-0">
-            <div
-              class="size-11 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 group-hover:border-primary/25 transition-colors duration-500"
-            >
-              <UIcon
-                :name="getWorkoutIcon(workout.type)"
-                class="size-5"
-                :class="getWorkoutColorClass(workout.type)"
-              />
-            </div>
+            <UiSportIcon :type="workout.type" size="lg" />
             <div class="flex flex-col min-w-0">
               <h3
                 class="text-base font-semibold text-highlighted truncate group-hover:text-primary transition-colors"

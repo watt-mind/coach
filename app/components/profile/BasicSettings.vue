@@ -527,7 +527,7 @@
                 :key="sport.externalId"
                 class="flex items-center gap-2 text-xs text-muted"
               >
-                <UIcon :name="getSportIcon(sport.types)" class="w-3 h-3" />
+                <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
                 <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
@@ -812,13 +812,6 @@
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
   const pendingDetectedProfile = ref<any>({})
-
-  function getSportIcon(types: string[]) {
-    if (types.includes('Run') || types.includes('VirtualRun')) return 'i-lucide-footprints'
-    if (types.includes('Ride') || types.includes('VirtualRide')) return 'i-lucide-bike'
-    if (types.includes('Swim')) return 'i-lucide-waves'
-    return 'i-lucide-award'
-  }
 
   async function autodetectProfile() {
     autodetecting.value = true

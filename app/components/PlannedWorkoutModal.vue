@@ -50,10 +50,7 @@
               <div class="px-5 py-3.5 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
-                  <UIcon
-                    :name="getActivityIcon(plannedWorkout.type)"
-                    class="w-4 h-4 text-primary"
-                  />
+                  <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
                     plannedWorkout.type || t('modal_activity')
                   }}</span>
@@ -443,7 +440,7 @@
               <div class="flex items-start justify-between">
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2 mb-1">
-                    <UIcon :name="getActivityIcon(workout.type)" class="w-4 h-4 flex-shrink-0" />
+                    <UiSportIcon :type="workout.type" size="sm" />
                     <span class="text-sm font-medium truncate">{{ workout.title }}</span>
                     <UBadge
                       v-if="workout.plannedWorkoutId"
@@ -1319,14 +1316,5 @@
     if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
   }
 </script>

@@ -185,23 +185,6 @@
     return `${mins}m`
   }
 
-  function getWorkoutIcon(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return 'i-tabler-bike'
-      case 'Run':
-        return 'i-tabler-run'
-      case 'Swim':
-        return 'i-tabler-swimming'
-      case 'Gym':
-      case 'WeightTraining':
-        return 'i-tabler-barbell'
-      default:
-        return 'i-tabler-activity'
-    }
-  }
-
   function getWorkoutComponent(type: string) {
     switch (type) {
       case 'Ride':

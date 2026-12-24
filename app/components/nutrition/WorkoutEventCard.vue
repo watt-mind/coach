@@ -119,15 +119,6 @@
     endTime?: Date | string
   }>()
 
-  const icon = computed(() => {
-    const type = (props.workout.type || '').toLowerCase()
-    if (type.includes('run')) return 'i-lucide-flame'
-    if (type.includes('cycle') || type.includes('ride')) return 'i-lucide-zap'
-    if (type.includes('swim')) return 'i-lucide-flask-conical'
-    if (type.includes('strength') || type.includes('weight')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
-  })
-
   function getActivityZones(workout: any) {
     if (!userStore.profile?.sportSettings) return null
 

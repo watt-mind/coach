@@ -22,7 +22,7 @@
 
       <div class="mt-4 hidden md:block">
         <div class="flex items-center gap-2 text-primary">
-          <UIcon :name="getSportIcon(plan.primarySport)" class="h-8 w-8" />
+          <UiSportIcon :type="plan.primarySport" />
           <div class="text-xs font-black uppercase tracking-widest text-muted">
             {{ sportLabel }}
           </div>
@@ -160,15 +160,5 @@
       .split('_')
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(' ')
-  }
-
-  function getSportIcon(sport: string) {
-    const icons: Record<string, string> = {
-      CYCLING: 'i-lucide-zap',
-      RUNNING: 'i-lucide-flame',
-      TRIATHLON: 'i-lucide-trophy',
-      STRENGTH: 'i-lucide-thumbs-up'
-    }
-    return icons[sport] || 'i-lucide-graduation-cap'
   }
 </script>

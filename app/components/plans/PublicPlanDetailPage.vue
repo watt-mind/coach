@@ -353,10 +353,7 @@
                               class="rounded-xl border border-default/50 bg-muted/5 px-4 py-4 transition-colors hover:bg-muted/10"
                             >
                               <div class="flex items-center justify-between mb-2.5">
-                                <UIcon
-                                  :name="getWorkoutIcon(workout.type)"
-                                  class="h-5 w-5 text-primary"
-                                />
+                                <UiSportIcon :type="workout.type" size="sm" />
                                 <div
                                   class="text-[10px] font-black uppercase tracking-wider text-muted"
                                 >
@@ -586,10 +583,7 @@
                       class="flex items-center justify-between group"
                     >
                       <div class="flex items-center gap-2">
-                        <UIcon
-                          :name="getWorkoutIcon(sport.label)"
-                          class="h-3.5 w-3.5 text-muted group-hover:text-primary transition-colors"
-                        />
+                        <UiSportIcon :type="sport.label" size="xs" />
                         <span
                           class="text-sm font-medium text-muted group-hover:text-highlighted transition-colors"
                           >{{ typeLabel(sport.label) }}</span
@@ -646,7 +640,6 @@
   } from '#shared/public-plans'
   import PlanArchitectTimelineChart from './PlanArchitectTimelineChart.vue'
   import PlanActivityBreakdownChart from './PlanActivityBreakdownChart.vue'
-  import { getWorkoutIcon } from '../../utils/activity-types'
   import { publicPlanLabel } from './publicPlanLabels'
 
   const { t } = useTranslate('plans')

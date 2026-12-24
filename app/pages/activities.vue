@@ -595,13 +595,15 @@
                         >
                           <div class="flex items-start gap-3 min-w-0 flex-1">
                             <UIcon
-                              :name="getActivityIcon(activity.type || '')"
-                              class="w-5 h-5 mt-0.5 shrink-0"
-                              :class="{
-                                'text-success': activity.source === 'completed',
-                                'text-warning': activity.source === 'planned',
-                                'text-dimmed': activity.source === 'note'
-                              }"
+                              v-if="markerIcon(activity)"
+                              :name="markerIcon(activity)!"
+                              class="size-6 shrink-0 text-muted"
+                            />
+                            <UiSportIcon
+                              v-else
+                              :type="activity.type"
+                              size="sm"
+                              :planned="activity.source === 'planned'"
                             />
                             <div class="min-w-0 flex-1">
                               <div class="text-xs font-semibold truncate">{{ activity.title }}</div>
@@ -724,8 +726,15 @@
                 <template #type-cell="{ row }">
                   <div class="flex items-center gap-2">
                     <UIcon
-                      :name="getActivityIcon(row.original.type || '')"
-                      class="w-4 h-4 flex-shrink-0"
+                      v-if="markerIcon(row.original)"
+                      :name="markerIcon(row.original)!"
+                      class="size-6 shrink-0 text-muted"
+                    />
+                    <UiSportIcon
+                      v-else
+                      :type="row.original.type"
+                      size="sm"
+                      :planned="row.original.source === 'planned'"
                     />
                     <span class="hidden sm:inline">{{ row.original.type }}</span>
                   </div>
@@ -2685,18 +2694,13 @@
     return `${m}m`
   }
 
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    if (t.includes('note') || t.includes('target') || t.includes('holiday'))
-      return 'i-lucide-file-text'
-    if (t.includes('goal')) return 'i-lucide-flag'
-    if (t.includes('threshold')) return 'i-lucide-trending-up'
-    if (t.includes('pb')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
+  /** Entries that are no workout: a goal, a new threshold, a personal best or a note. */
+  function markerIcon(activity: { source?: string; type?: string | null }) {
+    if (activity.source === 'goal') return 'i-lucide-flag'
+    if (activity.source === 'threshold') return 'i-lucide-trending-up'
+    if (activity.source === 'pb') return 'i-lucide-trophy'
+    if (activity.source === 'note') return 'i-lucide-file-text'
+    return undefined
   }
 
   function formatDurationDetailed(seconds: number): string {

@@ -1658,7 +1658,7 @@
   import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
-  import { WORKOUT_ICONS } from '~/utils/activity-types'
+  import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
 
@@ -2288,14 +2288,7 @@
   }
 
   function getIconForTypes(types: string[]) {
-    if (types.includes('Run') || types.includes('VirtualRun')) return 'i-lucide-footprints'
-    if (types.includes('Ride') || types.includes('VirtualRide')) return 'i-lucide-bike'
-    if (types.includes('Swim')) return 'i-lucide-waves'
-
-    if (types.some((t) => t.toLowerCase().includes('run'))) return 'i-lucide-footprints'
-    if (types.some((t) => t.toLowerCase().includes('ride'))) return 'i-lucide-bike'
-    if (types.some((t) => t.toLowerCase().includes('swim'))) return 'i-lucide-waves'
-    return 'i-lucide-settings-2'
+    return types[0] ? getWorkoutIcon(types[0]) : 'i-lucide-settings-2'
   }
 
   function derivePrimaryMetric(loadPreference?: string): string {

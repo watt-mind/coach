@@ -239,9 +239,9 @@
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
                                         >
-                                          <UIcon
-                                            :name="getWorkoutIcon(workout)"
-                                            class="h-2.5 w-2.5 shrink-0 text-primary/70"
+                                          <UiSportIcon
+                                            :type="workout.type || workout.category"
+                                            size="xs"
                                           />
                                           {{ workout.title || t('dashboard_workout') }}
                                         </span>
@@ -435,25 +435,6 @@
       }
     }
     return []
-  }
-
-  function getWorkoutIcon(workout: any): string {
-    const f = `${workout.type || ''} ${workout.category || ''}`.toUpperCase()
-    if (f.includes('NOTE')) return 'i-lucide-file-text'
-    if (f.includes('SWIM')) return 'i-tabler-swimming'
-    if (f.includes('RUN') || f.includes('MARATHON') || f.includes('TRAIL')) return 'i-tabler-run'
-    if (f.includes('RIDE') || f.includes('BIKE') || f.includes('CYCLE') || f.includes('CYCLING'))
-      return 'i-tabler-bike'
-    if (f.includes('GYM') || f.includes('STRENGTH') || f.includes('WEIGHT'))
-      return 'i-tabler-barbell'
-    if (f.includes('YOGA') || f.includes('FLEX') || f.includes('MOBILITY')) return 'i-tabler-yoga'
-    if (f.includes('WALK') || f.includes('HIKE')) return 'i-tabler-walk'
-    if (f.includes('ROW') || f.includes('KAYAK') || f.includes('PADDLE')) return 'i-tabler-rowing'
-    if (f.includes('SKI') || f.includes('CROSS_COUNTRY')) return 'i-tabler-ski-jumping'
-    if (f.includes('REST') || f.includes('RECOVERY')) return 'i-tabler-moon'
-    if (f.includes('BRICK') || f.includes('TRIATHLON')) return 'i-tabler-trophy'
-    if (f.includes('CLIMB') || f.includes('BOULDERING')) return 'i-tabler-mountain'
-    return 'i-tabler-activity'
   }
 
   function blockTypeLabel(type: string) {

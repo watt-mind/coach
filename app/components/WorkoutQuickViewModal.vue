@@ -13,7 +13,7 @@
             </h3>
             <div class="flex items-center gap-3 mt-1.5 text-xs text-muted font-medium">
               <div class="flex items-center gap-1.5">
-                <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary" />
+                <UiSportIcon :type="workout.type" size="sm" />
                 <span>{{ workout.type || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
@@ -552,15 +552,6 @@
       return `${h}h ${m}m`
     }
     return `${m}m`
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
   }
 
   function getDataBadges(workout: any) {

@@ -327,6 +327,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getWorkoutIcon } from '~/utils/activity-types'
   import { useTranslate } from '@tolgee/vue'
   import { computed, reactive, watchEffect } from 'vue'
   import { buildPublicCoachPath, buildPublicPlanPath } from '#shared/public-plans'
@@ -415,17 +416,6 @@
       t.value('pp_sunday')
     ]
     return typeof dayIndex === 'number' ? dayNames[dayIndex] : t.value('pp_day')
-  }
-
-  function getWorkoutIcon(type?: string | null) {
-    const normalized = (type || '').toUpperCase()
-    if (normalized.includes('RUN')) return 'i-lucide-flame'
-    if (normalized.includes('RIDE') || normalized.includes('BIKE') || normalized.includes('CYCLE'))
-      return 'i-lucide-zap'
-    if (normalized.includes('SWIM')) return 'i-lucide-trophy'
-    if (normalized.includes('STRENGTH')) return 'i-lucide-thumbs-up'
-    if (normalized.includes('REST') || normalized.includes('OFF')) return 'i-lucide-moon'
-    return 'i-lucide-calendar-days'
   }
 
   function renderCountDots(value: number) {

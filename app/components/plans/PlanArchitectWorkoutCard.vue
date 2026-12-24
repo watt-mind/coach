@@ -41,12 +41,7 @@
     </button>
 
     <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
-      <div
-        class="flex h-8 w-8 items-center justify-center rounded-xl"
-        :class="isNote ? 'bg-warning/10 text-amber-300' : 'bg-muted/40 text-primary'"
-      >
-        <UIcon :name="cardIcon" class="h-4 w-4" />
-      </div>
+      <UiSportIcon :type="isNote ? 'Note' : workout.type" size="sm" />
 
       <div
         class="flex items-center gap-0.5 rounded-lg bg-default/95 backdrop-blur-sm opacity-100 transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100"
@@ -85,7 +80,6 @@
   import { useTranslate } from '@tolgee/vue'
   import { computed, toRefs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
@@ -111,8 +105,6 @@
       .replace(/\n{3,}/g, '\n\n')
       .trim()
   )
-
-  const cardIcon = computed(() => getWorkoutIcon(isNote.value ? 'Note' : workout.value?.type))
 
   function formatMinutes(minutes: number) {
     const safeMinutes = Math.max(0, Math.round(minutes || 0))

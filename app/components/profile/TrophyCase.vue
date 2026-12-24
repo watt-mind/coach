@@ -12,12 +12,17 @@
   }>()
 
   const categories = computed(() => [
-    { id: 'RUN', title: t.value('trophy_title_run'), icon: 'i-lucide-sparkles', color: 'blue' },
-    { id: 'CYCLE', title: t.value('trophy_title_cycle'), icon: 'i-lucide-zap', color: 'green' },
+    { id: 'RUN', title: t.value('trophy_title_run'), icon: getWorkoutIcon('Run'), color: 'blue' },
+    {
+      id: 'CYCLE',
+      title: t.value('trophy_title_cycle'),
+      icon: getWorkoutIcon('Ride'),
+      color: 'green'
+    },
     {
       id: 'SWIM',
       title: t.value('trophy_title_swim'),
-      icon: 'i-lucide-flask-conical',
+      icon: getWorkoutIcon('Swim'),
       color: 'cyan'
     },
     { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-lucide-trophy', color: 'gray' }
@@ -94,8 +99,8 @@
   function getSportIcon(pb: any) {
     if (pb.type.includes('POWER')) return 'i-lucide-zap'
     if (pb.type.includes('ELEVATION')) return 'i-lucide-mountain'
-    if (pb.category === 'RUN') return 'i-lucide-footprints'
-    if (pb.category === 'CYCLE') return 'i-lucide-bike'
+    if (pb.category === 'RUN') return getWorkoutIcon('Run')
+    if (pb.category === 'CYCLE') return getWorkoutIcon('Ride')
     return 'i-lucide-trophy'
   }
 

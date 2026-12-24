@@ -315,9 +315,7 @@
 
                           <!-- Workout Icon -->
                           <UTooltip :text="workout.type" class="shrink-0">
-                            <div class="flex items-center justify-center w-8 h-8">
-                              <UIcon :name="getWorkoutIcon(workout.type)" class="w-5 h-5" />
-                            </div>
+                            <UiSportIcon :type="workout.type" />
                           </UTooltip>
 
                           <!-- Workout Details -->
@@ -420,11 +418,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useLocalStorage } from '@vueuse/core'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
   import { getCalendarActivities } from '~/utils/calendar'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'

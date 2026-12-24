@@ -289,10 +289,7 @@
                 <template #header>
                   <div class="flex items-start justify-between gap-3">
                     <div class="flex min-w-0 items-start gap-3">
-                      <UIcon
-                        :name="getWorkoutIcon(template.type)"
-                        class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                      />
+                      <UiSportIcon :type="template.type" size="sm" />
                       <div class="min-w-0">
                         <div class="truncate text-sm font-semibold leading-snug text-highlighted">
                           {{ template.title }}
@@ -471,10 +468,7 @@
                     <template #header>
                       <div class="flex items-start justify-between gap-3">
                         <div class="flex min-w-0 items-start gap-3">
-                          <UIcon
-                            :name="getWorkoutIcon(template.type)"
-                            class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                          />
+                          <UiSportIcon :type="template.type" size="sm" />
                           <div class="min-w-0">
                             <div
                               class="truncate text-sm font-semibold leading-snug text-highlighted"
@@ -937,10 +931,14 @@
   })
 
   const workoutTypes = computed(() => [
-    { label: tl.value('workouts_type_ride'), value: 'Ride', icon: 'i-tabler-bike' },
-    { label: tl.value('workouts_type_run'), value: 'Run', icon: 'i-tabler-run' },
-    { label: tl.value('workouts_type_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: tl.value('workouts_type_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' }
+    { label: tl.value('workouts_type_ride'), value: 'Ride', icon: getWorkoutIcon('Ride') },
+    { label: tl.value('workouts_type_run'), value: 'Run', icon: getWorkoutIcon('Run') },
+    { label: tl.value('workouts_type_swim'), value: 'Swim', icon: getWorkoutIcon('Swim') },
+    {
+      label: tl.value('workouts_type_gym'),
+      value: 'WeightTraining',
+      icon: getWorkoutIcon('WeightTraining')
+    }
   ])
 
   const durationRanges = computed(() => [

@@ -1261,14 +1261,14 @@
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
   const availableActivityTypes = computed(() => [
-    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: 'i-lucide-zap' },
-    { value: 'Run', label: t.value('wizard_activity_running'), icon: 'i-lucide-flame' },
+    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: getWorkoutIcon('Ride') },
+    { value: 'Run', label: t.value('wizard_activity_running'), icon: getWorkoutIcon('Run') },
     {
       value: 'Swim',
       label: t.value('wizard_activity_swimming'),
-      icon: 'i-material-symbols-water-drop'
+      icon: getWorkoutIcon('Swim')
     },
-    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: 'i-lucide-trophy' }
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') }
   ])
 
   // Step 3 State (NEW)

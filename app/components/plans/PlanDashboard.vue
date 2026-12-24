@@ -770,15 +770,8 @@
                       />
                     </UTooltip>
                   </td>
-                  <td
-                    class="px-4 py-3 text-center border-l-4"
-                    :class="getSportColorClass(workout.type)"
-                  >
-                    <UIcon
-                      :name="getWorkoutIcon(workout.type)"
-                      class="w-5 h-5"
-                      :class="getIconColorClass(workout.type)"
-                    />
+                  <td class="px-4 py-2">
+                    <UiSportIcon :type="workout.type" />
                   </td>
                   <td class="px-4 py-3 font-medium hidden sm:table-cell">
                     {{ formatDay(workout.date) }}
@@ -889,17 +882,7 @@
               "
             >
               <div class="flex items-start gap-3">
-                <!-- Sport Icon & Color Strip -->
-                <div
-                  class="w-10 h-10 rounded-full bg-muted border flex-shrink-0 flex items-center justify-center border-l-4"
-                  :class="getSportColorClass(workout.type)"
-                >
-                  <UIcon
-                    :name="getWorkoutIcon(workout.type)"
-                    class="w-5 h-5"
-                    :class="getIconColorClass(workout.type)"
-                  />
-                </div>
+                <UiSportIcon :type="workout.type" />
 
                 <!-- Info Column -->
                 <div class="flex-1 min-w-0">
@@ -1088,11 +1071,6 @@
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass as getIconColorClass,
-    getWorkoutBorderColorClass as getSportColorClass
-  } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
