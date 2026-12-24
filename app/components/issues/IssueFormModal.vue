@@ -96,7 +96,7 @@
         <UCard :ui="{ body: 'p-0 sm:p-6' }">
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ isEditing ? t('issues_form_edit_heading') : t('issues_form_new_heading') }}
               </h3>
               <UButton

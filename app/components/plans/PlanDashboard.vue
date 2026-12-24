@@ -3,23 +3,23 @@
     <!-- Header / Overview -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       <div>
-        <h2 class="text-2xl font-bold">
+        <h2 class="text-lg font-semibold text-highlighted">
           {{ plan.goal?.title || plan.name || t('dashboard_untitled') }}
         </h2>
         <div class="flex items-center gap-2 text-muted mt-1">
           <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
           <span>{{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}</span>
           <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
-            plan.strategy
+            enumLabel(plan.strategy)
           }}</span>
         </div>
       </div>
       <div
-        class="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-end w-full sm:w-auto border-t sm:border-t-0 border-gray-100 dark:border-gray-800 pt-3 sm:pt-0"
+        class="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-end w-full sm:w-auto border-t sm:border-t-0 border-default pt-3 sm:pt-0"
       >
         <div class="flex flex-col items-start sm:items-end">
           <div class="text-sm text-muted">{{ t('dashboard_current_phase') }}</div>
-          <div class="font-bold text-lg text-primary">
+          <div class="font-semibold text-lg text-primary">
             {{ currentBlock?.name || t('dashboard_prep') }}
           </div>
         </div>
@@ -110,7 +110,7 @@
           >
             <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 flex-shrink-0" />
             <div>
-              <p class="font-bold">{{ t('dashboard_cannot_undo') }}</p>
+              <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
               <p class="mt-1">
                 {{ t('dashboard_abandon_warning') }}
               </p>
@@ -239,7 +239,7 @@
             >
               {{ t('dashboard_recalculate_week') }}
             </UButton>
-            <p class="text-[10px] text-muted text-center px-4">
+            <p class="text-2xs text-muted text-center px-4">
               {{ t('dashboard_recalculate_hint') }}
             </p>
 
@@ -257,7 +257,7 @@
             >
               {{ t('dashboard_push_forward') }}
             </UButton>
-            <p class="text-[10px] text-muted text-center px-4">
+            <p class="text-2xs text-muted text-center px-4">
               {{ t('dashboard_push_forward_hint') }}
             </p>
           </div>
@@ -289,21 +289,21 @@
     <!-- Plan Timeline (Proportional) -->
     <div class="space-y-2">
       <div class="flex justify-between items-end px-1">
-        <h3 class="text-xs font-bold uppercase tracking-widest text-muted">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('dashboard_season_timeline') }}
         </h3>
-        <div class="text-[10px] text-muted font-mono">
+        <div class="text-xs text-muted">
           {{ t('dashboard_weeks_total', { count: totalWeeksInPlan }) }}
         </div>
       </div>
 
       <div
-        class="relative w-full h-14 bg-gray-100/50 dark:bg-gray-900/50 rounded-xl overflow-hidden flex shadow-inner border border-gray-200 dark:border-gray-800 group/timeline"
+        class="relative w-full h-14 bg-elevated/50 rounded-xl overflow-hidden flex shadow-inner border border-default group/timeline"
       >
         <div
           v-for="block in plan.blocks"
           :key="block.id"
-          class="h-full relative border-r last:border-r-0 border-gray-200/50 dark:border-gray-800/50 transition-all cursor-pointer group bg-white/40 dark:bg-gray-800/20 hover:bg-white/60 dark:hover:bg-gray-800/40"
+          class="h-full relative border-r last:border-r-0 border-default/50 transition-all cursor-pointer group bg-default/40 hover:bg-default/60"
           :style="{ flex: block.durationWeeks }"
           :class="[selectedBlockId === block.id ? 'z-10' : '']"
           @click="
@@ -317,18 +317,16 @@
             <!-- Text Info -->
             <div class="flex flex-col min-w-0 justify-center">
               <span
-                class="text-[10px] sm:text-xs font-black uppercase tracking-tight truncate"
+                class="text-xs font-semibold truncate"
                 :class="
                   selectedBlockId === block.id
                     ? 'text-primary-600 dark:text-primary-400'
-                    : 'text-gray-600 dark:text-gray-400'
+                    : 'text-toned'
                 "
               >
                 {{ block.name.split(' ')[0] }}
               </span>
-              <span
-                class="text-[8px] sm:text-[9px] font-bold text-gray-400 dark:text-gray-500 tabular-nums"
-              >
+              <span class="text-2xs font-semibold text-muted tabular-nums">
                 {{ t('dashboard_weeks_short', { count: block.durationWeeks }) }}
               </span>
             </div>
@@ -401,7 +399,7 @@
               class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-all duration-300 pointer-events-none"
             >
               <div
-                class="text-[8px] text-white px-1.5 py-0.5 rounded shadow-sm font-bold uppercase tracking-wider whitespace-nowrap"
+                class="text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
                 :style="{
                   backgroundColor:
                     event.priority === 'A'
@@ -420,7 +418,7 @@
         <!-- "Now" indicator overlay -->
         <div
           v-if="currentBlockPosition !== null"
-          class="absolute bottom-1 w-[1.5px] bg-blue-600 dark:bg-blue-500 z-30 shadow-[0_0_10px_rgba(37,99,235,0.5)] transition-all duration-300"
+          class="absolute bottom-1 w-[1.5px] bg-blue-600 dark:bg-blue-500 z-30 transition-all duration-300"
           :style="{
             left: `${currentBlockPosition}%`,
             top: '30px'
@@ -434,7 +432,7 @@
             class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-opacity duration-200 pointer-events-none"
           >
             <div
-              class="bg-blue-600 text-[8px] text-white px-1.5 py-0.5 rounded shadow-sm font-bold uppercase tracking-wider whitespace-nowrap"
+              class="bg-blue-600 text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
             >
               {{ t('dashboard_today') }}
             </div>
@@ -444,15 +442,12 @@
     </div>
 
     <!-- Active Week View -->
-    <div
-      v-if="selectedBlock"
-      class="bg-white dark:bg-gray-800 rounded-lg shadow border border-gray-200 dark:border-gray-700"
-    >
+    <div v-if="selectedBlock" class="bg-default rounded-lg shadow border border-default">
       <!-- Header -->
       <div
-        class="p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
+        class="p-3 sm:p-4 border-b border-default flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
       >
-        <h3 class="font-semibold text-lg">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('dashboard_block_overview', { name: selectedBlock.name }) }}
         </h3>
 
@@ -529,7 +524,7 @@
             <UIcon name="i-heroicons-exclamation-circle" class="w-10 h-10" />
           </div>
           <div>
-            <h4 class="text-lg font-bold text-gray-900 dark:text-white">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('dashboard_empty_phase') }}
             </h4>
             <p class="text-sm text-muted max-w-xs mx-auto mt-1">
@@ -558,10 +553,10 @@
             <!-- 1. Focus Tuning -->
             <UPopover :ui="{ content: 'w-64 p-4' }">
               <div
-                class="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_focus') }}
                   </div>
                   <UIcon
@@ -569,14 +564,14 @@
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
-                <div class="font-bold text-sm sm:text-base truncate">
+                <div class="font-semibold text-sm sm:text-base truncate">
                   {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
                 </div>
               </div>
 
               <template #content>
                 <div class="space-y-3">
-                  <div class="font-bold text-xs uppercase tracking-widest text-muted">
+                  <div class="font-medium text-xs text-muted">
                     {{ t('dashboard_change_week_focus') }}
                   </div>
                   <USelect
@@ -587,7 +582,7 @@
                     class="w-full"
                     @update:model-value="updateWeekFocus"
                   />
-                  <p class="text-[10px] italic text-muted leading-tight">
+                  <p class="text-2xs text-muted leading-tight">
                     {{ t('dashboard_focus_hint') }}
                   </p>
                 </div>
@@ -597,10 +592,10 @@
             <!-- 2. Volume Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
               <div
-                class="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_volume') }}
                   </div>
                   <UIcon
@@ -608,14 +603,14 @@
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
-                <div class="font-bold text-sm sm:text-base tabular-nums">
+                <div class="font-semibold text-sm sm:text-base tabular-nums">
                   {{ Math.round((selectedWeek.volumeTargetMinutes / 60) * 10) / 10 }}h
                 </div>
               </div>
 
               <template #content>
                 <div class="space-y-3">
-                  <div class="font-bold text-xs uppercase tracking-widest text-muted">
+                  <div class="font-medium text-xs text-muted">
                     {{ t('dashboard_target_hours') }}
                   </div>
                   <div class="flex items-center gap-2">
@@ -629,7 +624,7 @@
                       :model-modifiers="{ lazy: true }"
                       @update:model-value="updateWeekVolume"
                     />
-                    <span class="text-xs font-bold text-muted">{{
+                    <span class="text-xs font-semibold text-muted">{{
                       t('dashboard_hours_unit')
                     }}</span>
                   </div>
@@ -640,23 +635,23 @@
             <!-- 3. TSS Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
               <div
-                class="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-[10px] uppercase font-bold text-muted tracking-wider">TSS</div>
+                  <div class="text-xs font-medium text-muted">TSS</div>
                   <UIcon
                     name="i-heroicons-pencil"
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
-                <div class="font-bold text-sm sm:text-base tabular-nums">
+                <div class="font-semibold text-sm sm:text-base tabular-nums">
                   {{ selectedWeek.tssTarget }}
                 </div>
               </div>
 
               <template #content>
                 <div class="space-y-3">
-                  <div class="font-bold text-xs uppercase tracking-widest text-muted">
+                  <div class="font-medium text-xs text-muted">
                     {{ t('dashboard_target_tss') }}
                   </div>
                   <UInput
@@ -674,7 +669,7 @@
 
             <!-- 4. Type Tuning -->
             <div
-              class="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group select-none"
+              class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group select-none"
               @click="
                 () => {
                   void toggleWeekRecovery()
@@ -682,7 +677,7 @@
               "
             >
               <div class="flex justify-between items-center mb-0.5">
-                <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                <div class="text-xs font-medium text-muted">
                   {{ t('dashboard_type') }}
                 </div>
                 <UIcon
@@ -691,7 +686,7 @@
                 />
               </div>
               <div
-                class="font-bold text-sm sm:text-base"
+                class="font-semibold text-sm sm:text-base"
                 :class="
                   selectedWeek.isRecovery
                     ? 'text-green-500'
@@ -711,7 +706,7 @@
           <!-- Workouts Table (Desktop) -->
           <div class="hidden sm:block overflow-x-auto">
             <table class="w-full text-sm">
-              <thead class="bg-gray-50 dark:bg-gray-900 text-muted">
+              <thead class="bg-muted text-muted">
                 <tr>
                   <th class="w-8" />
                   <th class="px-4 py-2 text-left w-10" />
@@ -745,16 +740,16 @@
                   <th class="w-10 px-2 py-2" />
                 </tr>
               </thead>
-              <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody class="divide-y divide-default">
                 <tr
                   v-for="workout in visibleWorkouts"
                   :key="workout.id"
-                  class="hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer transition-colors group"
+                  class="hover:bg-muted/50 cursor-pointer transition-colors group"
                   draggable="true"
                   :class="{
                     'opacity-50': draggingId === workout.id,
                     'bg-independent-stripes': workout.isIndependent,
-                    'opacity-60 italic text-muted': workout.type === 'Rest'
+                    'opacity-60 text-muted': workout.type === 'Rest'
                   }"
                   @dragstart="onDragStart($event, workout)"
                   @dragover.prevent
@@ -765,7 +760,7 @@
                     }
                   "
                 >
-                  <td class="pl-2 text-center cursor-move text-gray-300 group-hover:text-gray-500">
+                  <td class="pl-2 text-center cursor-move text-dimmed group-hover:text-muted">
                     <UTooltip v-if="workout.isIndependent" :text="t('dashboard_link_to_plan')">
                       <UButton
                         :aria-label="t('dashboard_link_to_plan')"
@@ -859,7 +854,11 @@
                     </div>
                   </td>
                   <td class="px-4 py-3 text-right whitespace-nowrap">
-                    <UBadge :color="workout.completed ? 'success' : 'neutral'" size="xs">
+                    <UBadge
+                      :color="workout.completed ? 'success' : 'neutral'"
+                      size="xs"
+                      variant="subtle"
+                    >
                       {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
                     </UBadge>
                   </td>
@@ -901,11 +900,11 @@
             <div
               v-for="workout in visibleWorkouts"
               :key="workout.id"
-              class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 cursor-pointer active:bg-gray-50 dark:active:bg-gray-700 w-full"
+              class="bg-default border border-default rounded-lg p-3 cursor-pointer active:bg-muted w-full"
               :data-mobile-workout-id="workout.id"
               :class="{
                 'bg-independent-stripes border-dashed': workout.isIndependent,
-                'opacity-60 italic grayscale text-muted': workout.type === 'Rest',
+                'opacity-60 grayscale text-muted': workout.type === 'Rest',
                 'ring-2 ring-primary-500/40': mobileDropTargetId === workout.id && draggingId,
                 'opacity-50': draggingId === workout.id
               }"
@@ -918,7 +917,7 @@
               <div class="flex items-start gap-3">
                 <!-- Sport Icon & Color Strip -->
                 <div
-                  class="w-10 h-10 rounded-full bg-gray-50 dark:bg-gray-900 border flex-shrink-0 flex items-center justify-center border-l-4"
+                  class="w-10 h-10 rounded-full bg-muted border flex-shrink-0 flex items-center justify-center border-l-4"
                   :class="getSportColorClass(workout.type)"
                 >
                   <UIcon
@@ -931,7 +930,7 @@
                 <!-- Info Column -->
                 <div class="flex-1 min-w-0">
                   <div class="flex justify-between items-start mb-0.5">
-                    <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                    <span class="text-xs font-medium text-muted">
                       {{ formatDay(workout.date) }}
                     </span>
                     <div class="flex items-center gap-1.5 ml-2">
@@ -970,7 +969,7 @@
                         :color="workout.completed ? 'success' : 'neutral'"
                         size="xs"
                         variant="subtle"
-                        class="text-[10px]"
+                        class="text-2xs"
                       >
                         {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
                       </UBadge>
@@ -995,7 +994,7 @@
                     </div>
                   </div>
 
-                  <div class="font-bold text-sm text-gray-900 dark:text-white leading-snug">
+                  <div class="font-semibold text-sm text-highlighted leading-snug">
                     {{ workout.title }}
                   </div>
 
@@ -1005,7 +1004,7 @@
                     </template>
                     <template v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
                       <span>{{ formatDuration(workout.durationSec) }}</span>
-                      <span class="text-gray-300 dark:text-gray-600">•</span>
+                      <span class="text-dimmed">•</span>
                       <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </template>
                     <span v-else-if="workout.type === 'Run'"
@@ -1013,12 +1012,12 @@
                       <span v-if="workout.distanceMeters"
                         >/ {{ distanceText(workout.distanceMeters) }}</span
                       >
-                      <span class="text-gray-300 dark:text-gray-600">•</span>
+                      <span class="text-dimmed">•</span>
                       <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </span>
                     <template v-else>
                       <span>{{ formatDuration(workout.durationSec) }}</span>
-                      <span class="text-gray-300 dark:text-gray-600">•</span>
+                      <span class="text-dimmed">•</span>
                       <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
                     </template>
                   </div>
@@ -1053,7 +1052,7 @@
           <!-- Empty State (Shared) -->
           <div
             v-if="selectedWeek.workouts.length === 0"
-            class="px-4 py-8 text-center text-muted border-t sm:border-t-0 border-gray-100 dark:border-gray-800"
+            class="px-4 py-8 text-center text-muted border-t sm:border-t-0 border-default"
           >
             <div
               v-if="isGenerating"
@@ -1102,9 +1101,9 @@
       >
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
           <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5" />
-          <h3>{{ t('dashboard_coach_note') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>
         </div>
-        <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+        <p class="text-sm text-default leading-relaxed">
           {{ selectedWeek.explanation }}
         </p>
       </div>

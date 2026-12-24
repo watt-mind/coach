@@ -140,7 +140,7 @@
       color="neutral"
       variant="outline"
       size="sm"
-      class="h-9 min-w-[180px] justify-between px-3 font-bold"
+      class="h-9 min-w-[180px] justify-between px-3 font-semibold"
       :icon="triggerIcon"
       :disabled="!loading && athletes.length === 0"
       v-bind="attrs"
@@ -154,7 +154,7 @@
     <template #content>
       <div class="w-[320px] space-y-3 p-3">
         <div
-          class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1"
+          class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
         >
           <UButton
             size="sm"
@@ -192,7 +192,7 @@
         />
 
         <button
-          class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition hover:border-primary/50"
+          class="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
           :class="
             props.modelValue.target === 'self'
               ? 'border-primary/60 bg-primary/5'
@@ -206,20 +206,20 @@
         >
           <UAvatar icon="i-lucide-user" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold text-highlighted">{{ t('my_data') }}</div>
+            <div class="truncate font-semibold text-highlighted">{{ t('my_data') }}</div>
             <div class="text-xs text-muted">{{ t('scope_self_hint') }}</div>
           </div>
         </button>
 
         <div class="max-h-[320px] space-y-2 overflow-y-auto pr-1">
           <div v-if="loading" class="space-y-2">
-            <USkeleton v-for="i in 3" :key="i" class="h-16 rounded-2xl" />
+            <USkeleton v-for="i in 3" :key="i" class="h-16 rounded-xl" />
           </div>
 
           <button
             v-for="relationship in filteredAthletes"
             :key="relationship.athleteId"
-            class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition hover:border-primary/50"
+            class="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
             :class="
               selectedIds.includes(relationship.athleteId)
                 ? 'border-primary/60 bg-primary/5'
@@ -235,7 +235,9 @@
           >
             <UAvatar :src="relationship.athlete.image" :alt="relationship.athlete.name" size="md" />
             <div class="min-w-0 flex-1">
-              <div class="truncate font-bold text-highlighted">{{ relationship.athlete.name }}</div>
+              <div class="truncate font-semibold text-highlighted">
+                {{ relationship.athlete.name }}
+              </div>
               <div class="text-xs text-muted">{{ relationship.athlete.email }}</div>
             </div>
             <UIcon
@@ -248,7 +250,7 @@
 
         <div
           v-if="compareMode"
-          class="rounded-2xl border border-default/70 bg-default p-3 text-xs text-muted"
+          class="rounded-xl border border-default/70 bg-default p-3 text-xs text-muted"
         >
           {{ t('scope_compare_hint') }}
         </div>

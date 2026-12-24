@@ -21,7 +21,7 @@
               color="primary"
               variant="soft"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="generatingPlan"
               @click="
                 () => {
@@ -37,7 +37,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void chatAboutNutrition()
@@ -113,35 +113,29 @@
               >
                 <!-- Title Section -->
                 <div class="md:col-span-2">
-                  <div
-                    class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 italic mb-1"
-                  >
+                  <div class="text-xs font-medium text-muted mb-1">
                     {{
                       formatDateUTC(nutrition?.date || (route.params.id as string), 'PPPP', {
                         locale: dateLocale()
                       })
                     }}
                   </div>
-                  <h1
-                    class="text-xl sm:text-2xl font-black tracking-tight text-gray-900 dark:text-white uppercase truncate"
-                  >
+                  <h1 class="text-2xl font-bold tracking-tight text-highlighted truncate">
                     {{ t('detail_fueling_strategy') }}
                   </h1>
-                  <p
-                    class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-                  >
+                  <p class="mt-1 text-sm text-muted">
                     {{ t('detail_metabolic_status') }}
                   </p>
                 </div>
 
                 <!-- Desktop Fuel State (Consolidated) -->
                 <div
-                  class="hidden md:flex md:col-span-1 items-center justify-between pl-6 border-l border-gray-100 dark:border-gray-800"
+                  class="hidden md:flex md:col-span-1 items-center justify-between pl-6 border-l border-default"
                 >
                   <div class="space-y-1">
                     <div class="flex items-center gap-2">
                       <h2
-                        class="text-base font-black uppercase tracking-tight"
+                        class="text-lg font-semibold"
                         :class="[
                           fuelState === 3
                             ? 'text-red-600 dark:text-red-400'
@@ -153,10 +147,10 @@
                         {{ stateLabel }}
                       </h2>
                       <UTooltip v-if="nutrition.isManualLock" :text="t('detail_manual_lock')">
-                        <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-gray-400" />
+                        <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-dimmed" />
                       </UTooltip>
                     </div>
-                    <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest italic">
+                    <p class="text-xs text-muted font-medium">
                       {{ t('detail_fuel_state', { state: fuelState }) }}
                     </p>
                   </div>
@@ -167,7 +161,7 @@
                       variant="soft"
                       :color="goalAdjustment < 0 ? 'error' : 'success'"
                       size="sm"
-                      class="font-black"
+                      class="font-semibold"
                     >
                       {{ goalAdjustment > 0 ? '+' : '' }}{{ goalAdjustment }}%
                     </UBadge>
@@ -216,7 +210,7 @@
 
           <!-- Mobile-only Banner (Duplicate for mobile logic simplicity) -->
           <div
-            class="md:hidden rounded-none sm:rounded-xl p-4 shadow-none sm:shadow border-y sm:border border-gray-100 dark:border-gray-800 transition-all duration-500"
+            class="md:hidden rounded-none sm:rounded-xl p-4 shadow-none sm:shadow border-y sm:border border-default transition-all duration-500"
             :class="[
               fuelState === 3
                 ? 'bg-red-50 dark:bg-red-950/20 border-red-100 dark:border-red-900/50'
@@ -229,7 +223,7 @@
               <div class="space-y-1">
                 <div class="flex items-center gap-2">
                   <h2
-                    class="text-lg font-black uppercase tracking-tight"
+                    class="text-lg font-semibold"
                     :class="[
                       fuelState === 3
                         ? 'text-red-600 dark:text-red-400'
@@ -241,7 +235,7 @@
                     {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
                   </h2>
                 </div>
-                <p class="text-xs text-gray-600 dark:text-gray-400 font-medium">
+                <p class="text-xs text-toned font-medium">
                   {{ stateDescription }}
                 </p>
               </div>
@@ -249,7 +243,7 @@
                 <UBadge
                   variant="soft"
                   :color="goalAdjustment < 0 ? 'error' : 'success'"
-                  class="font-black text-[10px]"
+                  class="font-semibold text-2xs"
                 >
                   {{ goalAdjustment > 0 ? '+' : '' }}{{ goalAdjustment }}%
                 </UBadge>
@@ -259,13 +253,11 @@
 
           <!-- 1.5 LIVE ENERGY CHART -->
           <div
-            class="bg-white dark:bg-gray-900/50 rounded-none sm:rounded-xl border-y sm:border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-none sm:shadow"
+            class="bg-default rounded-none sm:rounded-xl border-y sm:border border-default p-4 sm:p-6 shadow-none sm:shadow"
           >
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
-                <h4
-                  class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1.5"
-                >
+                <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
                   <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-primary-500" />
                   {{ t('live_energy') }}
                 </h4>
@@ -320,7 +312,7 @@
                     {{ t('detail_missing_start_single') }}
                     <NuxtLink
                       :to="`/workouts/planned/${missingPlannedStartActivities[0].id}`"
-                      class="font-bold underline hover:text-warning-600 transition-colors"
+                      class="font-semibold underline hover:text-warning-600 transition-colors"
                     >
                       {{ missingPlannedStartActivities[0].title }}
                     </NuxtLink>
@@ -337,7 +329,7 @@
                     >
                       <NuxtLink
                         :to="`/workouts/planned/${activity.id}`"
-                        class="font-bold underline hover:text-warning-600 transition-colors"
+                        class="font-semibold underline hover:text-warning-600 transition-colors"
                       >
                         {{ activity.title }}
                       </NuxtLink>
@@ -350,9 +342,7 @@
             </div>
 
             <!-- Legend/Status -->
-            <div
-              class="flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-gray-400 px-1 mt-4"
-            >
+            <div class="flex items-center justify-between text-xs font-medium text-muted px-1 mt-4">
               <div class="flex gap-3">
                 <span class="flex items-center gap-1"
                   ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span>
@@ -385,11 +375,11 @@
           <!-- 2. THE TIMELINE (The What & When) -->
           <div class="space-y-4 px-4 sm:px-0">
             <div class="flex items-center justify-between">
-              <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('fueling_timeline') }}
               </h2>
               <div class="flex items-center gap-4">
-                <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">{{
+                <span class="text-xs font-medium text-muted">{{
                   t('active_windows', { count: timeline.length })
                 }}</span>
                 <div class="flex items-center gap-2">
@@ -455,11 +445,11 @@
                 root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
                 body: 'p-4 sm:p-6'
               }"
-              class="mt-4 sm:mt-8 overflow-hidden border-primary-100 dark:border-primary-900 shadow-lg"
+              class="mt-4 sm:mt-8 overflow-hidden border-primary-100 dark:border-primary-900 shadow-sm"
             >
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h2 class="text-lg font-black uppercase tracking-tighter flex items-center gap-2">
+                  <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                     <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
@@ -480,8 +470,8 @@
               </template>
 
               <div class="space-y-6">
-                <div class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl">
-                  <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+                <div class="bg-muted/50 p-4 rounded-xl">
+                  <p class="text-sm leading-relaxed text-default">
                     {{ nutrition.aiAnalysisJson.executive_summary }}
                   </p>
                 </div>
@@ -492,7 +482,7 @@
                     :key="section.title"
                     class="space-y-2"
                   >
-                    <h4 class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
+                    <h4 class="text-sm font-semibold text-highlighted">
                       {{ section.title }}
                     </h4>
                     <ul class="space-y-1">
@@ -523,7 +513,7 @@
             >
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h2 class="text-lg font-black uppercase tracking-tighter flex items-center gap-2">
+                  <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                     <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
@@ -532,11 +522,11 @@
               <div class="flex flex-col items-center justify-center py-8 text-center space-y-4">
                 <p
                   v-if="nutrition.aiAnalysisStatus === 'FAILED' && !isAnalyzingNutrition"
-                  class="text-sm font-bold text-error-500 max-w-md"
+                  class="text-sm font-semibold text-error-500 max-w-md"
                 >
                   {{ t('detail_analyze_failed_title') }}
                 </p>
-                <p class="text-sm text-gray-500 dark:text-gray-400 max-w-md">
+                <p class="text-sm text-muted max-w-md">
                   {{ t('detail_analyze_empty_desc') }}
                 </p>
                 <UButton

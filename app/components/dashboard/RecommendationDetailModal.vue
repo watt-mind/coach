@@ -26,17 +26,21 @@
 
         <!-- Reasoning -->
         <div>
-          <h4 class="font-medium mb-2">{{ t('recommendation_modal_why') }}</h4>
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recommendation_modal_why') }}
+          </h4>
           <p class="text-sm text-muted">{{ recommendation.reasoning }}</p>
         </div>
 
         <div v-if="activeRecoveryItems.length">
-          <h4 class="font-medium mb-2">{{ t('recovery_context_label') }}</h4>
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recovery_context_label') }}
+          </h4>
           <div class="space-y-2">
             <div
               v-for="item in activeRecoveryItems"
               :key="item.id"
-              class="rounded-xl border border-gray-200 px-3 py-3 dark:border-gray-800"
+              class="rounded-xl border border-default px-3 py-3"
             >
               <div class="flex items-center gap-2">
                 <UIcon :name="item.icon" class="w-4 h-4 text-primary-500" />
@@ -63,13 +67,17 @@
         </div>
 
         <div v-if="todayCheckinSummary.length">
-          <h4 class="font-medium mb-2">{{ t('recommendation_modal_checkin') }}</h4>
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recommendation_modal_checkin') }}
+          </h4>
           <p class="text-sm text-muted">{{ todayCheckinSummary.join(' • ') }}</p>
         </div>
 
         <!-- Key Factors -->
         <div v-if="recommendation.analysisJson?.key_factors">
-          <h4 class="font-medium mb-2">{{ t('recommendation_modal_key_factors') }}</h4>
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recommendation_modal_key_factors') }}
+          </h4>
           <ul class="space-y-1">
             <li
               v-for="(factor, idx) in recommendation.analysisJson.key_factors"
@@ -84,8 +92,10 @@
 
         <!-- Planned Workout -->
         <div v-if="recommendation.analysisJson?.planned_workout">
-          <h4 class="font-medium mb-2">{{ t('recommendation_modal_original_plan') }}</h4>
-          <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded">
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recommendation_modal_original_plan') }}
+          </h4>
+          <div class="bg-muted p-3 rounded">
             <p class="font-medium">
               {{ recommendation.analysisJson.planned_workout.original_title }}
             </p>
@@ -102,7 +112,9 @@
 
         <!-- Suggested Modifications -->
         <div v-if="recommendation.analysisJson?.suggested_modifications">
-          <h4 class="font-medium mb-2">{{ t('recommendation_modal_suggested_changes') }}</h4>
+          <h4 class="text-sm font-semibold text-highlighted mb-2">
+            {{ t('recommendation_modal_suggested_changes') }}
+          </h4>
           <div class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded">
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}

@@ -71,7 +71,7 @@
           <div
             class="rounded-xl border border-default bg-default/80 p-2 shadow-sm backdrop-blur-sm"
           >
-            <div class="text-[10px] font-black uppercase tracking-widest text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ config.name || t('map_view') }}
             </div>
           </div>
@@ -80,7 +80,7 @@
 
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-muted">
         <UIcon name="i-lucide-map-pin-off" class="h-8 w-8" />
-        <span class="text-xs font-bold uppercase tracking-widest">{{ t('map_no_gps') }}</span>
+        <span class="text-xs font-semibold">{{ t('map_no_gps') }}</span>
       </div>
     </client-only>
   </div>

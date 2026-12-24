@@ -811,10 +811,10 @@
         <div v-for="i in 3" :key="i" class="flex flex-col space-y-4">
           <div class="flex items-start gap-3">
             <USkeleton class="h-8 w-8 rounded-full" />
-            <USkeleton class="h-16 w-1/2 rounded-2xl" />
+            <USkeleton class="h-16 w-1/2 rounded-xl" />
           </div>
           <div class="flex items-start justify-end gap-3">
-            <USkeleton class="h-16 w-1/2 rounded-2xl" />
+            <USkeleton class="h-16 w-1/2 rounded-xl" />
             <USkeleton class="h-8 w-8 rounded-full" />
           </div>
         </div>
@@ -822,10 +822,10 @@
 
       <div v-else-if="loadError" class="text-center py-24 px-4">
         <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mt-4">
+        <h3 class="text-base font-semibold text-highlighted mt-4">
           {{ t('msg_load_error_title') }}
         </h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+        <p class="text-sm text-muted mt-2">
           {{ loadError }}
         </p>
         <UButton
@@ -910,10 +910,10 @@
               :class="
                 message.role === 'user'
                   ? isQueuedUserMessage(message)
-                    ? 'animate-pulse rounded-[1.75rem] rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
+                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
                     : isFailedQueuedUserMessage(message)
-                      ? 'rounded-[1.75rem] rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
-                      : 'rounded-[1.75rem] rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
+                      ? 'rounded-xl rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
+                      : 'rounded-xl rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
                   : ''
               "
             >
@@ -1023,7 +1023,7 @@
             </div>
             <div
               v-if="canShowTurnStatus(message)"
-              class="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-500"
+              class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted"
             >
               <UBadge
                 :color="getTurnStatusColor(getMessageTurnStatus(message))"
@@ -1135,9 +1135,7 @@
           v-if="showTypingIndicator"
           class="pointer-events-none flex items-start gap-3 px-4 pb-4 pt-2"
         >
-          <div
-            class="flex items-center gap-2 rounded-[1.2rem] px-4 py-3 text-gray-500 dark:text-gray-400"
-          >
+          <div class="flex items-center gap-2 rounded-xl px-4 py-3 text-muted">
             <span
               class="h-2.5 w-2.5 animate-[bounce_1s_infinite] rounded-full bg-current [animation-delay:-0.3s]"
             />

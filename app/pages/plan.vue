@@ -16,7 +16,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-share"
               @click="
                 () => {
@@ -32,7 +32,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-bookmark"
               @click="
                 () => {
@@ -47,7 +47,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-plus"
               @click="
                 () => {
@@ -67,12 +67,10 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 quick-capture-inset">
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('page_subtitle') }}
           </p>
         </div>
@@ -115,15 +113,13 @@
 
         <!-- No Plan State / Onboarding -->
         <div v-else class="max-w-4xl mx-auto text-center py-8 sm:py-12">
-          <div
-            class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 sm:p-10"
-          >
+          <div class="bg-default rounded-xl shadow-sm border border-default p-6 sm:p-10">
             <div
               class="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6"
             >
               <UIcon name="i-heroicons-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
             </div>
-            <h2 class="text-2xl sm:text-3xl font-bold mb-3">{{ t('page_empty_title') }}</h2>
+            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('page_empty_title') }}</h2>
             <p class="text-base sm:text-lg text-muted mb-8 max-w-lg mx-auto">
               {{ t('page_empty_description') }}
             </p>

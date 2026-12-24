@@ -1,7 +1,7 @@
 <template>
   <p
     data-testid="excluded-food-warning"
-    class="flex items-center gap-1 text-[10px] font-bold text-warning-600 dark:text-warning-400"
+    class="flex items-center gap-1 text-2xs font-semibold text-warning-600 dark:text-warning-400"
   >
     <UIcon name="i-lucide-alert-triangle" class="size-3 shrink-0" />
     {{ t('excluded_food_warning') }}

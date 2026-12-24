@@ -85,7 +85,7 @@
       <div class="space-y-6">
         <!-- Visuals -->
         <div class="space-y-4">
-          <h4 class="text-xs font-black uppercase tracking-widest text-neutral-400 italic">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('settings_visuals') }}
           </h4>
 
@@ -114,7 +114,7 @@
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium">{{ t('settings_fill_opacity') }}</div>
-              <span class="text-xs font-bold text-primary-500"
+              <span class="text-xs font-semibold text-primary-500"
                 >{{ Math.round(settings.opacity * 100) }}%</span
               >
             </div>
@@ -124,7 +124,7 @@
 
         <!-- Scaling -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-xs font-black uppercase tracking-widest text-neutral-400 italic">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('settings_scaling') }}
           </h4>
 
@@ -145,7 +145,7 @@
 
           <div v-if="settings.yScale === 'fixed'" class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_axis_minimum') }}
               </div>
               <UInput v-model.number="settings.yMin" type="number" size="sm" class="w-24" />
@@ -155,14 +155,14 @@
 
         <!-- Advanced Analysis -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-xs font-black uppercase tracking-widest text-neutral-400 italic">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('settings_advanced_analysis') }}
           </h4>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
               <div class="text-sm font-medium">{{ t('settings_delta') }}</div>
-              <div class="text-[10px] text-muted leading-tight">
+              <div class="text-2xs text-muted leading-tight">
                 {{ t('settings_delta_hint') }}
               </div>
             </div>
@@ -172,7 +172,7 @@
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
               <div class="text-sm font-medium">{{ t('settings_trend') }}</div>
-              <div class="text-[10px] text-muted leading-tight">
+              <div class="text-2xs text-muted leading-tight">
                 {{ t('settings_trend_hint') }}
               </div>
             </div>
@@ -186,7 +186,7 @@
         :label="t('done')"
         color="primary"
         variant="solid"
-        class="font-bold uppercase tracking-widest px-6"
+        class="font-semibold px-6"
         @click="
           () => {
             isOpen = false

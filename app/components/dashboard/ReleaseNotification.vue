@@ -16,11 +16,11 @@
   // Custom components to override default Prose components and force small text
   const components = {
     h1: (props: any, { slots }: any) =>
-      h('h1', { ...props, class: 'text-lg font-bold my-2' }, slots.default?.()),
+      h('h1', { ...props, class: 'text-lg font-semibold my-2' }, slots.default?.()),
     h2: (props: any, { slots }: any) =>
-      h('h2', { ...props, class: 'text-base font-bold my-2' }, slots.default?.()),
+      h('h2', { ...props, class: 'text-base font-semibold my-2' }, slots.default?.()),
     h3: (props: any, { slots }: any) =>
-      h('h3', { ...props, class: 'text-sm font-bold my-1' }, slots.default?.()),
+      h('h3', { ...props, class: 'text-sm font-semibold my-1' }, slots.default?.()),
     p: (props: any, { slots }: any) =>
       h('p', { ...props, class: 'text-sm my-2 leading-relaxed' }, slots.default?.()),
     li: (props: any, { slots }: any) =>
@@ -46,7 +46,7 @@
         variant="outline"
         size="sm"
         :aria-label="t('navbar_whats_new')"
-        class="font-bold"
+        class="font-semibold"
         @click="
           () => {
             void openReleaseModal()
@@ -77,7 +77,7 @@
 
       <template #body>
         <!-- We use a div wrapper but rely on explicit component overrides for styling -->
-        <div class="max-w-none text-gray-700 dark:text-gray-300">
+        <div class="max-w-none text-default">
           <MDC :value="currentReleaseContent || ''" :components="components" />
         </div>
       </template>

@@ -2,10 +2,10 @@
   <div class="space-y-6">
     <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
       <template #header>
-        <h2 class="text-xl font-bold uppercase tracking-tight text-error">
+        <h2 class="text-lg font-semibold text-error">
           {{ t('danger_zone_header') }}
         </h2>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-muted">
           {{ t('danger_zone_description') }}
         </p>
       </template>

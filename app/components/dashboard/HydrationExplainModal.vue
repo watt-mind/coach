@@ -10,30 +10,28 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-tabler-droplet" class="w-6 h-6 text-blue-500" />
-            <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('hydration_modal_title') }}
             </h3>
           </div>
           <div class="text-right">
-            <div class="text-2xl font-black text-blue-500">{{ actualLiters.toFixed(1) }}L</div>
-            <div class="text-[10px] font-bold uppercase text-gray-400">
+            <div class="text-2xl font-bold text-blue-500">{{ actualLiters.toFixed(1) }}L</div>
+            <div class="text-xs font-medium text-muted">
               {{ t('hydration_modal_logged') }}
             </div>
           </div>
         </div>
 
-        <div
-          class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
+        <div class="bg-muted/50 p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">{{
+            <span class="text-xs font-medium text-muted">{{
               t('hydration_modal_daily_target')
             }}</span>
-            <span class="text-sm font-black text-gray-900 dark:text-white"
+            <span class="text-sm font-semibold text-highlighted"
               >{{ targetLiters.toFixed(1) }}L</span
             >
           </div>
-          <div class="h-1.5 w-full bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden mt-2">
+          <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
               class="h-full bg-blue-500 rounded-full"
               :style="{ width: `${Math.min(progressPercent, 100)}%` }"
@@ -42,9 +40,7 @@
         </div>
 
         <div class="space-y-4">
-          <h4
-            class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1"
-          >
+          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
             <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
             {{ t('hydration_modal_logic') }}
           </h4>
@@ -52,15 +48,15 @@
           <div
             v-for="item in breakdown"
             :key="item.label"
-            class="flex items-start justify-between py-2 border-b border-gray-100 dark:border-gray-800 last:border-0"
+            class="flex items-start justify-between py-2 border-b border-default last:border-0"
           >
             <div class="space-y-0.5">
-              <div class="text-sm font-bold text-gray-700 dark:text-gray-200">{{ item.label }}</div>
-              <div class="text-[10px] text-gray-400 font-medium leading-tight max-w-[220px]">
+              <div class="text-sm font-semibold text-default">{{ item.label }}</div>
+              <div class="text-2xs text-muted font-medium leading-tight max-w-[220px]">
                 {{ item.description }}
               </div>
             </div>
-            <div class="text-sm font-black text-gray-900 dark:text-white whitespace-nowrap">
+            <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
               {{ item.value }}
             </div>
           </div>
@@ -70,12 +66,12 @@
           class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
         >
           <p
-            class="text-sm font-bold text-primary-700 dark:text-primary-300 flex items-center gap-2"
+            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
             {{ t('hydration_modal_insight') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed italic">
+          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
             {{ coachTip }}
           </p>
         </div>
@@ -84,7 +80,7 @@
           color="neutral"
           variant="soft"
           block
-          class="font-bold uppercase tracking-tight text-xs"
+          class="font-semibold text-xs"
           @click="
             () => {
               isOpen = false

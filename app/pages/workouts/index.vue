@@ -27,7 +27,7 @@
               variant="outline"
               size="sm"
               icon="i-heroicons-cpu-chip"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllWorkouts()
@@ -43,7 +43,7 @@
               variant="solid"
               icon="i-heroicons-sparkles"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -80,9 +80,7 @@
           class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
         >
           <div class="flex items-center gap-1.5">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <span class="text-xs font-medium text-muted">
               {{ t('index_garmin_notice') }}
             </span>
             <img
@@ -100,12 +98,10 @@
 
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('index_subtitle') }}
           </p>
         </div>
@@ -212,15 +208,13 @@
               <template #header>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-swatch" class="size-4 text-blue-500" />
-                  <h3
-                    class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                  >
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
                   </h3>
                 </div>
               </template>
               <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
-                <UIcon name="i-heroicons-arrow-path" class="size-6 animate-spin text-gray-400" />
+                <UIcon name="i-heroicons-arrow-path" class="size-6 animate-spin text-dimmed" />
               </div>
               <div v-else class="flex justify-center h-[320px]">
                 <ClientOnly>
@@ -243,7 +237,7 @@
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
                 <UIcon name="i-heroicons-presentation-chart-line" class="size-4 text-amber-500" />
-                <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
                 </h3>
               </div>
@@ -339,7 +333,7 @@
                 root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
                 body: 'p-3'
               }"
-              class="bg-gray-50/50 dark:bg-gray-900/40 border-dashed border-gray-200 dark:border-gray-800"
+              class="bg-muted/50 border-dashed border-default"
             >
               <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <USelect
@@ -427,30 +421,28 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3
-                  class="text-sm font-black uppercase tracking-wide text-gray-900 dark:text-white"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ relativeEffortExplainTitle }}
                 </h3>
-                <p class="text-sm text-gray-600 dark:text-gray-300 mt-2">
+                <p class="text-sm text-toned mt-2">
                   {{ relativeEffortExplainSummary }}
                 </p>
               </div>
 
               <div class="space-y-2">
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_computation') }}
                   </p>
-                  <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
+                  <p class="text-sm text-highlighted mt-1">
                     {{ relativeEffortExplainComputation }}
                   </p>
                 </div>
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_data_window') }}
                   </p>
-                  <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
+                  <p class="text-sm text-highlighted mt-1">
                     {{ relativeEffortExplainWindow }}
                   </p>
                 </div>
@@ -482,57 +474,55 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3
-                  class="text-sm font-black uppercase tracking-wide text-gray-900 dark:text-white"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ selectedSummaryMetricConfig.title }}
                 </h3>
-                <p class="text-sm text-gray-600 dark:text-gray-300 mt-2">
+                <p class="text-sm text-toned mt-2">
                   {{ selectedSummaryMetricConfig.description }}
                 </p>
               </div>
 
               <div class="grid grid-cols-2 gap-2">
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_current_period') }}
                   </p>
-                  <p class="text-lg font-black text-gray-900 dark:text-white mt-1">
+                  <p class="text-lg font-semibold text-highlighted mt-1">
                     {{ selectedSummaryMetricComparison.currentLabel }}
                   </p>
                 </div>
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_previous_period') }}
                   </p>
-                  <p class="text-lg font-black text-gray-900 dark:text-white mt-1">
+                  <p class="text-lg font-semibold text-highlighted mt-1">
                     {{ selectedSummaryMetricComparison.previousLabel }}
                   </p>
                 </div>
               </div>
 
               <div class="space-y-2">
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_trend') }}
                   </p>
-                  <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
+                  <p class="text-sm text-highlighted mt-1">
                     {{ selectedSummaryMetricComparison.percentDeltaLabel }}
                   </p>
                 </div>
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_absolute_delta') }}
                   </p>
-                  <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
+                  <p class="text-sm text-highlighted mt-1">
                     {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
                   </p>
                 </div>
-                <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                <div class="rounded-md border border-default p-3">
+                  <p class="text-xs text-muted">
                     {{ t('index_comparison_window') }}
                   </p>
-                  <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
+                  <p class="text-sm text-highlighted mt-1">
                     {{ summaryWindowLabel }}
                   </p>
                 </div>

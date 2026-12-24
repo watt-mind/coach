@@ -88,7 +88,7 @@
 
     <!-- Course Profile -->
     <div class="space-y-4">
-      <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+      <h4 class="text-sm font-semibold text-highlighted">
         {{ t('form_course_profile') }}
       </h4>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6">

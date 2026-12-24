@@ -236,10 +236,10 @@
       <div class="space-y-6">
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('voice_gemini_title') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{ t('voice_gemini_desc') }}
             </div>
           </div>
@@ -252,7 +252,7 @@
               class="w-full"
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{
                 t('voice_selected', {
                   name: selectedGeminiVoice.name,
@@ -265,10 +265,10 @@
 
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('voice_style_title') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{ t('voice_style_desc') }}
             </div>
           </div>
@@ -281,7 +281,7 @@
               class="w-full"
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{
                 t('voice_selected', {
                   name: selectedVoicePreset.label,
@@ -294,10 +294,10 @@
 
         <div class="space-y-3">
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('voice_speed_title') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{ t('voice_speed_desc') }}
             </div>
           </div>
@@ -307,11 +307,11 @@
               v-for="option in speedOptions"
               :key="option.key"
               type="button"
-              class="rounded-2xl border px-4 py-3 text-left transition"
+              class="rounded-xl border px-4 py-3 text-left transition"
               :class="
                 voiceSpeed === option.key
                   ? 'border-primary bg-primary/10'
-                  : 'border-gray-200 bg-white hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700'
+                  : 'border-default bg-default hover:border-accented'
               "
               @click="
                 () => {
@@ -319,20 +319,20 @@
                 }
               "
             >
-              <div class="font-medium text-gray-900 dark:text-gray-100">{{ option.label }}</div>
-              <div class="text-sm text-gray-500 dark:text-gray-400">{{ option.description }}</div>
+              <div class="font-medium text-highlighted">{{ option.label }}</div>
+              <div class="text-sm text-muted">{{ option.description }}</div>
             </button>
           </div>
         </div>
 
         <div
-          class="flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
+          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
         >
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('voice_auto_read') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{ t('voice_auto_read_desc') }}
             </div>
           </div>
@@ -340,13 +340,13 @@
         </div>
 
         <div
-          class="flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
+          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
         >
           <div>
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('voice_test') }}
             </div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
+            <div class="text-sm text-muted">
               {{ t('voice_test_desc') }}
             </div>
           </div>
@@ -368,7 +368,7 @@
 
     <template #footer>
       <div class="flex w-full items-center justify-between gap-3">
-        <div class="text-sm text-gray-500 dark:text-gray-400">
+        <div class="text-sm text-muted">
           {{
             t('voice_current_default', {
               name: selectedGeminiVoice.name,

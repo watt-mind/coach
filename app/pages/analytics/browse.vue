@@ -455,7 +455,7 @@
                 icon="i-lucide-edit"
                 :label="t('browse_edit_source')"
                 size="sm"
-                class="hidden font-bold md:flex"
+                class="hidden font-semibold md:flex"
                 @click="
                   () => {
                     void editWidget()
@@ -470,7 +470,7 @@
                 icon="i-lucide-pin"
                 :label="t('pin_to_dashboard')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :loading="saving"
                 @click="
                   () => {
@@ -543,13 +543,11 @@
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div
-              class="mb-4 border-y border-default bg-default p-4 shadow-sm sm:mb-6 sm:rounded-3xl sm:border sm:p-6"
+              class="mb-4 border-y border-default bg-default p-4 shadow-sm sm:mb-6 sm:rounded-xl sm:border sm:p-6"
             >
               <div class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2
-                    class="text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-white sm:text-4xl"
-                  >
+                  <h2 class="text-lg font-semibold text-highlighted">
                     {{ presetText(selectedWidget.name) }}
                   </h2>
                   <div class="flex flex-wrap gap-1">
@@ -560,22 +558,22 @@
                       selectedCategoryLabel
                     }}</UBadge>
                     <UBadge color="neutral" variant="outline" size="xs">{{
-                      selectedWidget.visualType
+                      chartTypeLabel(selectedWidget.visualType)
                     }}</UBadge>
                   </div>
                 </div>
-                <p class="max-w-2xl text-sm text-neutral-500 sm:text-base">
+                <p class="max-w-2xl text-sm text-muted sm:text-base">
                   {{ widgetDescription(selectedWidget) }}
                 </p>
                 <div
                   v-if="compareContextCopy"
-                  class="max-w-3xl rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted sm:p-4 sm:text-sm"
+                  class="max-w-3xl rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted sm:p-4 sm:text-sm"
                 >
                   {{ compareContextCopy }}
                 </div>
 
                 <div
-                  class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-[10px] font-black uppercase tracking-widest text-neutral-400"
+                  class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-muted"
                 >
                   <div class="flex items-center gap-1.5">
                     <UIcon name="i-lucide-user" class="h-3.5 w-3.5" />
@@ -586,9 +584,7 @@
                   <div class="flex items-center gap-1.5">
                     <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
                     {{ t('source') }}
-                    <span class="text-neutral-600 dark:text-neutral-200">{{
-                      selectedWidget.source
-                    }}</span>
+                    <span class="text-toned">{{ enumLabel(selectedWidget.source) }}</span>
                   </div>
 
                   <ClientOnly>
@@ -599,20 +595,16 @@
                           variant="ghost"
                           icon="i-lucide-calendar-range"
                           size="xs"
-                          class="h-auto px-0 py-0 font-black uppercase tracking-widest text-neutral-400 hover:bg-transparent hover:text-neutral-600 dark:hover:text-neutral-200"
+                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('date') }}
-                          <span class="text-neutral-600 dark:text-neutral-200">{{
-                            rangeLabel
-                          }}</span>
+                          <span class="text-toned">{{ rangeLabel }}</span>
                         </UButton>
 
                         <template #content>
                           <div class="w-[320px] space-y-4 p-3 sm:w-[350px]">
                             <div class="space-y-1">
-                              <div
-                                class="text-[10px] font-black uppercase tracking-[0.2em] text-muted"
-                              >
+                              <div class="text-xs font-medium text-muted">
                                 {{ t('date_range') }}
                               </div>
                               <p class="text-xs text-muted">
@@ -739,20 +731,16 @@
                           variant="ghost"
                           icon="i-lucide-sliders-horizontal"
                           size="xs"
-                          class="h-auto px-0 py-0 font-black uppercase tracking-widest text-neutral-400 hover:bg-transparent hover:text-neutral-600 dark:hover:text-neutral-200"
+                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('browse_overlays_label') }}
-                          <span class="text-neutral-600 dark:text-neutral-200">{{
-                            overlayLabel
-                          }}</span>
+                          <span class="text-toned">{{ overlayLabel }}</span>
                         </UButton>
 
                         <template #content>
                           <div class="w-[300px] space-y-4 p-3 sm:w-[320px]">
                             <div class="space-y-1">
-                              <div
-                                class="text-[10px] font-black uppercase tracking-[0.2em] text-muted"
-                              >
+                              <div class="text-xs font-medium text-muted">
                                 {{ t('browse_overlays') }}
                               </div>
                               <p class="text-xs text-muted">
@@ -764,7 +752,7 @@
                               <button
                                 v-for="overlay in overlayOptions"
                                 :key="overlay.id"
-                                class="flex w-full items-start gap-3 rounded-2xl border p-3 text-left transition hover:border-primary/50"
+                                class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
                                 :class="
                                   selectedOverlayIds.includes(overlay.id)
                                     ? 'border-primary/60 bg-primary/5'
@@ -787,7 +775,7 @@
                                   <UIcon name="i-lucide-check" class="h-3.5 w-3.5" />
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                  <div class="text-sm font-bold text-highlighted">
+                                  <div class="text-sm font-semibold text-highlighted">
                                     {{ presetText(overlay.label) }}
                                   </div>
                                   <p class="text-xs text-muted">
@@ -835,7 +823,7 @@
                         variant="ghost"
                         icon="i-lucide-settings-2"
                         size="xs"
-                        class="h-auto px-0 py-0 font-black uppercase tracking-widest text-neutral-400 hover:bg-transparent hover:text-neutral-600 dark:hover:text-neutral-200"
+                        class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         @click="
                           () => {
                             isSettingsModalOpen = true
@@ -843,9 +831,7 @@
                         "
                       >
                         {{ t('browse_settings') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">{{
-                          t('browse_config')
-                        }}</span>
+                        <span class="text-toned">{{ t('browse_config') }}</span>
                       </UButton>
                     </div>
                   </ClientOnly>
@@ -854,9 +840,9 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary-500/10 bg-neutral-50/30 shadow-2xl dark:bg-neutral-900/20 sm:min-h-[450px] sm:rounded-3xl sm:border-2"
+              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary-500/10 bg-muted/30 shadow-sm sm:min-h-[450px] sm:rounded-xl sm:border-2"
               :ui="{
-                root: 'rounded-none sm:rounded-3xl',
+                root: 'rounded-none sm:rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
               }"
             >
@@ -866,7 +852,7 @@
               >
                 <UIcon name="i-lucide-users" class="h-10 w-10 text-primary-500" />
                 <div class="max-w-md space-y-1">
-                  <p class="text-sm font-bold text-highlighted">
+                  <p class="text-sm font-semibold text-highlighted">
                     {{ t('browse_select_preview') }}
                   </p>
                   <p class="text-xs text-muted">
@@ -878,9 +864,9 @@
             </UCard>
 
             <div
-              class="mt-4 border-y border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl sm:rounded-2xl sm:border"
+              class="mt-4 border-y border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl sm:rounded-xl sm:border"
             >
-              <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}
               </div>
               <p class="mt-2 text-xs text-highlighted sm:text-sm">
@@ -895,7 +881,7 @@
                 name="i-lucide-bar-chart-3"
                 class="mx-auto h-12 w-12 text-neutral-200 sm:h-16 sm:w-16"
               />
-              <p class="text-sm italic text-neutral-400 sm:text-base">
+              <p class="text-sm text-muted sm:text-base">
                 {{ t('browse_empty') }}
               </p>
               <UButton

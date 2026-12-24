@@ -9,7 +9,7 @@
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-chart-pie" class="size-4 text-emerald-500" />
-          <h3 class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_volume_distribution') }}
           </h3>
         </div>
@@ -28,7 +28,7 @@
       </div>
     </template>
     <div v-if="loading" class="h-[200px] flex items-center justify-center">
-      <UIcon name="i-heroicons-arrow-path" class="size-6 animate-spin text-gray-400" />
+      <UIcon name="i-heroicons-arrow-path" class="size-6 animate-spin text-dimmed" />
     </div>
     <div v-else class="h-[200px] flex justify-center">
       <ClientOnly>

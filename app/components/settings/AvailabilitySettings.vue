@@ -230,7 +230,7 @@
     <div
       v-for="day in availability"
       :key="day.dayOfWeek"
-      class="flex flex-col gap-6 p-4 sm:p-6 bg-neutral-50/50 dark:bg-neutral-900/20 border-b border-neutral-100 dark:border-neutral-800/50 transition-all hover:bg-neutral-100/50 dark:hover:bg-neutral-900/40 group/day first:rounded-t-2xl last:rounded-b-2xl last:border-b-0"
+      class="flex flex-col gap-6 p-4 sm:p-6 bg-muted/50 border-b border-default transition-all hover:bg-elevated/50 group/day first:rounded-t-xl last:rounded-b-xl last:border-b-0"
     >
       <!-- Row 1: Header (Day Info & Controls) -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3 sm:gap-4">
@@ -238,7 +238,7 @@
         <div class="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-4">
           <div class="flex items-center gap-3">
             <h3
-              class="font-bold text-lg sm:text-xl text-neutral-900 dark:text-white group-hover/day:text-primary-600 dark:group-hover/day:text-primary-400 transition-colors"
+              class="text-base font-semibold text-highlighted group-hover/day:text-primary-600 dark:group-hover/day:text-primary-400 transition-colors"
             >
               {{ days[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1] }}
             </h3>
@@ -248,15 +248,13 @@
                 size="xs"
                 variant="subtle"
                 color="primary"
-                class="font-black px-1.5 py-0"
+                class="font-semibold px-1.5 py-0"
               >
                 {{ day.slots.length }}
               </UBadge>
-              <span
-                v-else
-                class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest"
-                >{{ t('availability_rest_day') }}</span
-              >
+              <span v-else class="text-xs font-medium text-muted">{{
+                t('availability_rest_day')
+              }}</span>
             </div>
           </div>
 
@@ -362,11 +360,11 @@
       <div class="w-full">
         <div
           v-if="!day.slots || day.slots.length === 0"
-          class="h-full min-h-[64px] flex items-center p-4 bg-white/5 dark:bg-neutral-800/10 rounded-xl border border-dashed border-neutral-200/50 dark:border-neutral-800/50"
+          class="h-full min-h-[64px] flex items-center p-4 bg-default/10 rounded-xl border border-dashed border-default/50"
         >
-          <div class="flex items-center gap-3 text-neutral-400 dark:text-neutral-500">
+          <div class="flex items-center gap-3 text-muted">
             <UIcon name="i-lucide-moon" class="size-4" />
-            <span class="text-xs font-medium italic">{{ t('availability_no_sessions') }}</span>
+            <span class="text-xs font-medium">{{ t('availability_no_sessions') }}</span>
           </div>
         </div>
 
@@ -374,7 +372,7 @@
           <div
             v-for="(slot, idx) in day.slots"
             :key="slot.id"
-            class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 sm:p-5 shadow-sm group/slot transition-all hover:shadow-md hover:ring-1 hover:ring-primary-500/20 hover:border-primary-500/50"
+            class="bg-default border border-default rounded-xl p-4 sm:p-5 shadow-sm group/slot transition-all hover:ring-1 hover:ring-primary-500/20 hover:border-primary-500/50"
           >
             <div class="space-y-4">
               <div class="flex items-center justify-between gap-2">
@@ -384,7 +382,7 @@
                     v-model="slot.name"
                     size="sm"
                     variant="none"
-                    class="font-bold text-neutral-900 dark:text-white p-0 h-auto text-base flex-1"
+                    class="font-semibold text-highlighted p-0 h-auto text-base flex-1"
                     :placeholder="t('availability_session_name')"
                   />
                 </div>
@@ -410,7 +408,7 @@
                 <UFormField :label="t('availability_duration')" class="flex-1">
                   <UInput v-model="slot.duration" type="number" size="sm" class="w-full">
                     <template #trailing>
-                      <span class="text-gray-500 dark:text-gray-400 text-xs">min</span>
+                      <span class="text-muted text-xs">min</span>
                     </template>
                   </UInput>
                 </UFormField>
@@ -428,14 +426,12 @@
                 color="neutral"
                 :ui="{
                   content:
-                    'bg-white dark:bg-neutral-900 shadow-xl border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden p-1',
+                    'bg-default shadow-sm border border-default rounded-xl overflow-hidden p-1',
                   item: 'rounded-lg cursor-pointer'
                 }"
               />
 
-              <div
-                class="flex items-center justify-between pt-2 border-t border-neutral-100 dark:border-neutral-800"
-              >
+              <div class="flex items-center justify-between pt-2 border-t border-default">
                 <div class="flex items-center gap-1">
                   <UTooltip :text="t('availability_force_indoor')">
                     <UButton
@@ -458,7 +454,7 @@
                     v-for="type in (slot.activityTypes as string[])?.slice(0, 3)"
                     :key="type"
                     :name="WORKOUT_ICONS[type] || 'i-lucide-activity'"
-                    class="size-3.5 text-neutral-400"
+                    class="size-3.5 text-dimmed"
                   />
                 </div>
               </div>
@@ -470,7 +466,7 @@
 
     <!-- Sticky Footer -->
     <div
-      class="sticky bottom-0 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-xl -mx-4 px-4 py-4 border-t border-neutral-200 dark:border-neutral-800 z-30"
+      class="sticky bottom-0 bg-default/95 backdrop-blur-xl -mx-4 px-4 py-4 border-t border-default z-30"
     >
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
@@ -480,10 +476,10 @@
             <UIcon name="i-heroicons-bolt" class="size-5" />
           </div>
           <div class="hidden md:block">
-            <p class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-tight">
+            <p class="text-xs font-semibold text-highlighted">
               {{ t('availability_saved_automatically') }}
             </p>
-            <p class="text-[10px] text-neutral-500">
+            <p class="text-2xs text-muted">
               {{ t('availability_adapts') }}
             </p>
           </div>
@@ -495,7 +491,7 @@
           :label="t('availability_save_week')"
           icon="i-heroicons-check-badge"
           :loading="loading"
-          class="min-w-[200px] shadow-lg shadow-primary-500/20 font-bold"
+          class="min-w-[200px] shadow-lg font-semibold"
           @click="
             () => {
               void save()

@@ -2,7 +2,7 @@
   <div class="h-full w-full relative flex items-center justify-center min-h-[300px]">
     <div
       v-if="!hasScores"
-      class="flex items-center justify-center h-full text-gray-500 font-bold uppercase tracking-widest text-[10px]"
+      class="flex items-center justify-center h-full text-muted font-medium text-xs"
     >
       {{ t('score_no_performance') }}
     </div>

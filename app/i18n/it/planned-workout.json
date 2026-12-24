@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Potenza (% FTP)",
   "steps_metric_pace_threshold": "Passo (% soglia)",
   "steps_metric_hr_lthr": "Frequenza cardiaca (% LTHR)",
-  "steps_metric_upper_power": "POTENZA",
+  "steps_metric_upper_power": "Potenza",
   "steps_metric_upper_pace": "PASSO",
   "steps_metric_upper_hr": "FC",
   "steps_original": "Originale ({percent}%)",

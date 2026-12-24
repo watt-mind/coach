@@ -775,7 +775,7 @@
   <div class="base-widget relative h-full w-full min-h-[250px]">
     <div
       v-if="loading"
-      class="absolute inset-0 z-[10] flex items-center justify-center rounded-2xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
+      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
       :class="chartData ? 'opacity-100' : 'opacity-100 bg-default/40'"
     >
       <UIcon name="i-heroicons-arrow-path" class="h-8 w-8 animate-spin text-primary" />
@@ -783,7 +783,7 @@
 
     <div v-if="error" class="flex h-full flex-col items-center justify-center p-4 text-center">
       <UIcon name="i-heroicons-exclamation-triangle" class="mb-2 h-8 w-8 text-error-500" />
-      <p class="text-sm font-bold text-error-600 dark:text-error-400">{{ error }}</p>
+      <p class="text-sm font-semibold text-error-600 dark:text-error-400">{{ error }}</p>
       <UButton
         color="neutral"
         variant="link"

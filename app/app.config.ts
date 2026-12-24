@@ -12,7 +12,7 @@ export default defineAppConfig({
     // Custom design tokens overrides
     card: {
       slots: {
-        // root: 'bg-white dark:bg-gray-900 rounded-xl shadow-sm ring-1 ring-gray-200 dark:ring-gray-800',
+        root: 'rounded-xl',
         body: 'p-4 sm:p-6',
         header: 'p-4 sm:p-6',
         footer: 'p-4 sm:p-6'

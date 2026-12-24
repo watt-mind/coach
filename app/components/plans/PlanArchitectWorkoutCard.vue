@@ -12,12 +12,12 @@
       "
     >
       <div class="min-w-0">
-        <div class="break-words text-[14px] font-bold leading-[1.2] text-highlighted">
+        <div class="break-words text-sm font-semibold leading-[1.2] text-highlighted">
           {{ workout.title }}
         </div>
         <div
           v-if="workout.description"
-          class="mt-3 text-[11px] leading-5 text-muted"
+          class="mt-3 text-2xs leading-5 text-muted"
           :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-3'"
         >
           {{ displayDescription }}
@@ -30,7 +30,7 @@
         />
         <div
           v-if="!isNote"
-          class="mt-3 flex items-center justify-between gap-3 text-[10px] font-medium text-muted"
+          class="mt-3 flex items-center justify-between gap-3 text-2xs font-medium text-muted"
         >
           <span class="whitespace-nowrap">{{
             formatMinutes(Math.round((workout.durationSec || 0) / 60))

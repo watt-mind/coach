@@ -8,18 +8,18 @@
       v-else-if="!chartData || !chartData.datasets[0] || chartData.datasets[0].data.length === 0"
       class="text-center py-12"
     >
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-      <p class="text-gray-600 dark:text-gray-400">{{ t('correlation_empty') }}</p>
+      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <p class="text-toned">{{ t('correlation_empty') }}</p>
     </div>
 
     <div v-else class="space-y-6">
-      <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
+      <div class="bg-default rounded-lg shadow p-4">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('correlation_title') }}
           </h3>
           <UTooltip :text="t('correlation_tooltip')">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-gray-400" />
+            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
           </UTooltip>
         </div>
         <div style="height: 300px">

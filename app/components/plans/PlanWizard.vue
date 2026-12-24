@@ -18,23 +18,16 @@
         <!-- Step 1 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 1 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 1 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             1
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 1 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 1 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_goal') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 2 ? '100%' : '0%' }"
@@ -44,23 +37,16 @@
         <!-- Step 2 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 2 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 2 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             2
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 2 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 2 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_strategy') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 3 ? '100%' : '0%' }"
@@ -70,23 +56,16 @@
         <!-- Step 3 (NEW) -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 3 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 3 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             3
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 3 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 3 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_phases') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 4 ? '100%' : '0%' }"
@@ -96,23 +75,16 @@
         <!-- Step 4 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 4 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 4 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             4
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 4 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 4 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_schedule') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 5 ? '100%' : '0%' }"
@@ -122,23 +94,16 @@
         <!-- Step 5 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 5 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 5 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             5
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 5 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 5 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_details') }}
           </div>
         </div>
-        <div
-          class="w-8 sm:w-12 h-1 bg-gray-200 dark:bg-gray-800 rounded-full mx-2 overflow-hidden flex-shrink-0"
-        >
+        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 6 ? '100%' : '0%' }"
@@ -148,17 +113,12 @@
         <!-- Step 6 -->
         <div class="flex items-center flex-shrink-0">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors"
-            :class="
-              step >= 6 ? 'bg-primary text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-            "
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
+            :class="step >= 6 ? 'bg-primary text-white' : 'bg-accented text-muted'"
           >
             6
           </div>
-          <div
-            class="text-xs font-medium ml-2"
-            :class="step >= 6 ? 'text-primary' : 'text-gray-500'"
-          >
+          <div class="text-xs font-medium ml-2" :class="step >= 6 ? 'text-primary' : 'text-muted'">
             {{ t('wizard_step_review') }}
           </div>
         </div>
@@ -166,7 +126,7 @@
 
       <!-- Step 1: Select Goal -->
       <div v-if="step === 1" class="space-y-6">
-        <h3 class="text-xl font-semibold">{{ t('wizard_title_goal') }}</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_goal') }}</h3>
 
         <div v-if="loadingGoals" class="text-center py-8">
           <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
@@ -175,7 +135,7 @@
         <div v-else class="space-y-4">
           <!-- Create New Goal Option -->
           <button
-            class="w-full p-4 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
+            class="w-full p-4 rounded-lg border-2 border-dashed border-accented hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
             @click="
               () => {
                 showCreateGoal = true
@@ -203,7 +163,7 @@
               :class="
                 selectedGoal?.id === goal.id
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-primary/50'
+                  : 'border-default hover:border-primary/50'
               "
               @click="
                 () => {
@@ -229,28 +189,28 @@
 
                   <!-- Events List -->
                   <div v-if="goal.events?.length > 0" class="mt-3 space-y-1.5">
-                    <div class="text-[10px] uppercase font-bold text-muted tracking-wider">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('wizard_associated_events') }}
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <div
                         v-for="event in goal.events"
                         :key="event.id"
-                        class="flex items-center gap-1.5 px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                        class="flex items-center gap-1.5 px-2 py-1 rounded bg-elevated border border-default"
                       >
                         <UIcon
                           name="i-heroicons-flag"
                           class="w-3 h-3"
-                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-gray-400'"
+                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-dimmed'"
                         />
-                        <span class="text-[10px] font-medium">{{ event.title }}</span>
-                        <span class="text-[10px] text-muted">• {{ formatDay(event.date) }}</span>
+                        <span class="text-2xs font-medium">{{ event.title }}</span>
+                        <span class="text-2xs text-muted">• {{ formatDay(event.date) }}</span>
                         <UBadge
                           v-if="event.priority"
                           size="xs"
                           variant="soft"
                           :color="event.priority === 'A' ? 'warning' : 'neutral'"
-                          class="text-[8px] px-1 py-0 h-3"
+                          class="text-2xs px-1 py-0 h-3"
                         >
                           {{ event.priority }}
                         </UBadge>
@@ -281,7 +241,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_title_strategy') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_strategy') }}</h3>
         </div>
 
         <!-- 1. Activity Types -->
@@ -295,7 +255,7 @@
               :class="
                 selectedActivityTypes.includes(type.value)
                   ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary/50'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-600 opacity-70'
+                  : 'border-default hover:border-accented opacity-70'
               "
               @click="
                 () => {
@@ -306,16 +266,12 @@
               <UIcon
                 :name="type.icon"
                 class="w-6 h-6 mb-1"
-                :class="
-                  selectedActivityTypes.includes(type.value) ? 'text-primary' : 'text-gray-400'
-                "
+                :class="selectedActivityTypes.includes(type.value) ? 'text-primary' : 'text-dimmed'"
               />
               <div
                 class="text-sm font-medium"
                 :class="
-                  selectedActivityTypes.includes(type.value)
-                    ? 'text-gray-900 dark:text-white'
-                    : 'text-gray-500'
+                  selectedActivityTypes.includes(type.value) ? 'text-highlighted' : 'text-muted'
                 "
               >
                 {{ type.label }}
@@ -344,7 +300,7 @@
             <span>{{ t('wizard_volume_high') }}</span>
           </div>
 
-          <div class="text-xs text-muted bg-gray-50 dark:bg-gray-800/50 p-2 rounded">
+          <div class="text-xs text-muted bg-muted/50 p-2 rounded">
             <UIcon name="i-heroicons-information-circle" class="w-3 h-3 inline mr-1" />
             {{ t('wizard_workouts_estimate', { count: Math.round(volumeHours / 1.5) }) }}
           </div>
@@ -377,7 +333,7 @@
               :class="
                 strategy === strat.value
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800'
+                  : 'border-default'
               "
               @click="
                 () => {
@@ -390,7 +346,7 @@
                 <UIcon name="i-heroicons-check-circle" class="w-5 h-5 text-primary" />
               </div>
 
-              <div class="font-bold mb-1">{{ strat.label }}</div>
+              <div class="font-semibold mb-1">{{ strat.label }}</div>
 
               <!-- Mini Visualization -->
               <div class="h-8 w-full mb-2 opacity-50 group-hover:opacity-100 transition-opacity">
@@ -466,10 +422,10 @@
         </div>
 
         <!-- 3.5 Recovery Rhythm (NEW) -->
-        <div class="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+        <div class="space-y-4 pt-4 border-t border-default">
           <div class="flex justify-between items-center">
             <div>
-              <label class="block text-sm font-bold">{{ t('wizard_recovery_cycle') }}</label>
+              <label class="block text-sm font-semibold">{{ t('wizard_recovery_cycle') }}</label>
               <p class="text-xs text-muted">{{ t('wizard_rest_week_question') }}</p>
             </div>
             <UBadge v-if="userAge >= 45" color="primary" variant="soft" size="xs">{{
@@ -483,7 +439,7 @@
               :class="
                 recoveryRhythm === 2
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -492,13 +448,13 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">1:1</span>
+                <span class="font-semibold text-lg">1:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">{{ t('wizard_rhythm_return') }}</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_return') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
                   {{ t('wizard_rhythm_return_desc') }}
                 </div>
               </div>
@@ -509,7 +465,7 @@
               :class="
                 recoveryRhythm === 3
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -518,13 +474,13 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">2:1</span>
+                <span class="font-semibold text-lg">2:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">{{ t('wizard_rhythm_high') }}</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_high') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
                   {{ t('wizard_rhythm_high_desc') }}
                 </div>
               </div>
@@ -535,7 +491,7 @@
               :class="
                 recoveryRhythm === 4
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -544,13 +500,13 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">3:1</span>
+                <span class="font-semibold text-lg">3:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">{{ t('wizard_rhythm_standard') }}</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_standard') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
                   {{ t('wizard_rhythm_standard_desc') }}
                 </div>
               </div>
@@ -561,7 +517,7 @@
               :class="
                 recoveryRhythm === 5
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -570,13 +526,13 @@
               "
             >
               <div
-                class="w-10 h-10 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded bg-elevated flex items-center justify-center flex-shrink-0"
               >
-                <span class="font-black text-lg">4:1</span>
+                <span class="font-semibold text-lg">4:1</span>
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm">{{ t('wizard_rhythm_pro') }}</div>
-                <div class="text-[10px] text-muted leading-tight mt-0.5">
+                <div class="font-semibold text-sm">{{ t('wizard_rhythm_pro') }}</div>
+                <div class="text-2xs text-muted leading-tight mt-0.5">
                   {{ t('wizard_rhythm_pro_desc') }}
                 </div>
               </div>
@@ -585,9 +541,9 @@
         </div>
 
         <!-- 3.6 Starting Readiness (NEW) -->
-        <div class="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+        <div class="space-y-4 pt-4 border-t border-default">
           <div>
-            <label class="block text-sm font-bold">{{ t('wizard_starting_point') }}</label>
+            <label class="block text-sm font-semibold">{{ t('wizard_starting_point') }}</label>
             <p class="text-xs text-muted">{{ t('wizard_readiness_question') }}</p>
           </div>
 
@@ -597,7 +553,7 @@
               :class="
                 startingPhase === 'BASE'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -607,7 +563,7 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-green-500" />
-                <span class="font-bold text-sm">{{ t('wizard_fresh_start') }}</span>
+                <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
                 {{ t('wizard_fresh_start_desc') }}
@@ -619,7 +575,7 @@
               :class="
                 startingPhase === 'BUILD'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -629,7 +585,7 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5 text-amber-500" />
-                <span class="font-bold text-sm">{{ t('wizard_development_ready') }}</span>
+                <span class="font-semibold text-sm">{{ t('wizard_development_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
                 {{ t('wizard_development_ready_desc') }}
@@ -641,7 +597,7 @@
               :class="
                 startingPhase === 'PEAK'
                   ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
+                  : 'border-default hover:border-accented'
               "
               @click="
                 () => {
@@ -651,7 +607,7 @@
             >
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-red-500" />
-                <span class="font-bold text-sm">{{ t('wizard_competition_ready') }}</span>
+                <span class="font-semibold text-sm">{{ t('wizard_competition_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
                 {{ t('wizard_competition_ready_desc') }}
@@ -661,7 +617,7 @@
         </div>
 
         <!-- 4. Timeline -->
-        <div class="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg space-y-4">
+        <div class="bg-muted/50 p-4 rounded-lg space-y-4">
           <div class="flex items-center justify-between">
             <label class="block text-sm font-medium">{{ t('wizard_timeline_mode') }}</label>
             <div class="flex items-center gap-2">
@@ -681,10 +637,10 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div v-if="isEventBased">
-              <label class="block text-xs font-medium text-muted uppercase mb-1">{{
+              <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_target_event_date')
               }}</label>
-              <div class="font-bold text-lg">
+              <div class="font-semibold text-lg">
                 {{
                   endDate ? formatDay(endDate, { year: 'numeric' }) : t('wizard_select_goal_event')
                 }}
@@ -693,14 +649,14 @@
             </div>
 
             <div v-else>
-              <label class="block text-xs font-medium text-muted uppercase mb-1">{{
+              <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_duration')
               }}</label>
               <USelect v-model="durationWeeks" :items="durationOptions" value-key="value" />
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-muted uppercase mb-1">{{
+              <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_start_date')
               }}</label>
               <UInput v-model="startDate" type="date" />
@@ -723,7 +679,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_title_timeline') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_timeline') }}</h3>
         </div>
 
         <div v-if="generatedPlan" class="space-y-6">
@@ -733,7 +689,7 @@
             class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
           >
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 italic leading-relaxed">
+            <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
@@ -746,7 +702,7 @@
             <div
               v-for="block in generatedPlan.blocks"
               :key="block.id"
-              class="w-full border-2 border-gray-200 dark:border-gray-800 rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center bg-white dark:bg-gray-900"
+              class="w-full border-2 border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center bg-default"
             >
               <div class="flex items-center gap-3 w-full">
                 <div
@@ -756,7 +712,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex justify-between items-center">
-                    <h4 class="font-bold truncate text-gray-900 dark:text-white">
+                    <h4 class="text-sm font-semibold text-highlighted truncate">
                       {{ block.name.split('[')[0].trim() }}
                     </h4>
                     <UBadge size="xs" color="neutral" variant="soft">{{
@@ -765,9 +721,7 @@
                   </div>
                   <div class="text-xs text-muted mt-1">{{ getBlockDescription(block.type) }}</div>
                   <div class="flex items-center gap-2 mt-2">
-                    <span
-                      class="text-xs font-medium px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
-                    >
+                    <span class="text-xs font-medium px-2 py-0.5 rounded bg-elevated">
                       {{ t('wizard_block_weeks', { count: block.durationWeeks }) }}
                     </span>
                     <span class="text-xs text-muted">
@@ -778,15 +732,15 @@
                   <!-- Events in this Block -->
                   <div
                     v-if="getEventsInBlock(block).length > 0"
-                    class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-2"
+                    class="mt-3 pt-3 border-t border-default space-y-2"
                   >
-                    <div class="text-[10px] font-bold uppercase text-muted tracking-wider">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('wizard_key_events') }}
                     </div>
                     <div
                       v-for="event in getEventsInBlock(block)"
                       :key="event.id"
-                      class="flex items-center gap-2 bg-gray-50 dark:bg-gray-800/50 p-2 rounded border border-gray-100 dark:border-gray-800"
+                      class="flex items-center gap-2 bg-muted/50 p-2 rounded border border-default"
                     >
                       <UBadge
                         :color="event.priority === 'A' ? 'primary' : 'neutral'"
@@ -797,8 +751,8 @@
                         {{ event.priority }}
                       </UBadge>
                       <div class="flex-1 min-w-0">
-                        <div class="text-xs font-bold truncate">{{ event.title }}</div>
-                        <div class="text-[10px] text-muted">
+                        <div class="text-xs font-semibold truncate">{{ event.title }}</div>
+                        <div class="text-2xs text-muted">
                           {{ formatDay(event.date, { weekday: 'short' }) }}
                         </div>
                       </div>
@@ -825,7 +779,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_title_schedule') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_schedule') }}</h3>
         </div>
 
         <div class="space-y-4">
@@ -863,13 +817,11 @@
               </p>
             </div>
 
-            <div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+            <div class="border border-default rounded-lg overflow-hidden">
               <div
-                class="bg-gray-50 dark:bg-gray-800/50 p-2 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
+                class="bg-muted/50 p-2 border-b border-default flex justify-between items-center"
               >
-                <span class="text-xs font-medium uppercase text-muted ml-2">{{
-                  t('wizard_workouts')
-                }}</span>
+                <span class="text-xs font-medium text-muted ml-2">{{ t('wizard_workouts') }}</span>
                 <UButton
                   size="xs"
                   color="neutral"
@@ -891,7 +843,7 @@
                 <div
                   v-for="workout in independentWorkouts"
                   :key="workout.id"
-                  class="flex items-center gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800 rounded cursor-pointer transition-colors"
+                  class="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer transition-colors"
                   :class="anchorWorkoutIds.includes(workout.id) ? 'bg-primary/5' : ''"
                   @click="
                     () => {
@@ -934,13 +886,13 @@
 
           <div
             v-else
-            class="text-center py-12 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-dashed border-gray-300 dark:border-gray-700"
+            class="text-center py-12 bg-muted/50 rounded-lg border border-dashed border-accented"
           >
-            <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-gray-300 mb-3 mx-auto" />
-            <h4 class="font-medium text-gray-900 dark:text-gray-100">
+            <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('wizard_no_conflicts') }}
             </h4>
-            <p class="text-sm text-gray-500 mt-1">{{ t('wizard_schedule_clear') }}</p>
+            <p class="text-sm text-muted mt-1">{{ t('wizard_schedule_clear') }}</p>
           </div>
         </div>
       </div>
@@ -959,7 +911,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_title_details') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_details') }}</h3>
         </div>
 
         <div class="space-y-4">
@@ -999,7 +951,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_title_review') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_review') }}</h3>
         </div>
 
         <div v-if="generatedPlan" class="space-y-6">
@@ -1009,7 +961,7 @@
             class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
           >
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 italic leading-relaxed">
+            <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
@@ -1048,21 +1000,23 @@
             <div
               v-for="block in filteredBlocks"
               :key="block.order"
-              class="border border-gray-200 dark:border-gray-700 rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
+              class="border border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
             >
               <div
-                class="p-3 rounded-lg bg-gray-100 dark:bg-gray-800 text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
+                class="p-3 rounded-lg bg-elevated text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
               >
                 <div class="text-xs text-muted">{{ t('wizard_weeks_heading') }}</div>
-                <div class="font-bold text-lg">{{ block.durationWeeks }}</div>
+                <div class="font-semibold text-lg">{{ block.durationWeeks }}</div>
               </div>
 
               <div class="flex-1 w-full">
                 <div
                   class="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-1 gap-1"
                 >
-                  <h4 class="font-bold">{{ block.name.split('[')[0].trim() }}</h4>
-                  <span class="text-xs px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 w-fit">{{
+                  <h4 class="text-sm font-semibold text-highlighted">
+                    {{ block.name.split('[')[0].trim() }}
+                  </h4>
+                  <span class="text-xs px-2 py-1 rounded bg-elevated w-fit">{{
                     formatDay(block.startDate)
                   }}</span>
                 </div>
@@ -1103,9 +1057,7 @@
     </UModal>
 
     <!-- Sticky Footer Actions -->
-    <div
-      class="pt-4 border-t mt-auto flex justify-end bg-white dark:bg-gray-900 sticky bottom-0 z-10 gap-3"
-    >
+    <div class="pt-4 border-t mt-auto flex justify-end bg-default sticky bottom-0 z-10 gap-3">
       <template v-if="step === 1">
         <UButton
           v-if="selectedGoal"

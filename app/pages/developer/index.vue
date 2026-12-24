@@ -23,8 +23,10 @@
     <template #body>
       <div class="p-4 sm:p-6 space-y-6">
         <div>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ t('apps_heading') }}</h1>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            {{ t('apps_heading') }}
+          </h1>
+          <p class="mt-1 text-sm text-muted">
             {{ t('apps_intro') }}
           </p>
         </div>
@@ -35,16 +37,16 @@
 
         <div
           v-else-if="apps && apps.length === 0"
-          class="text-center py-20 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-xl"
+          class="text-center py-20 border-2 border-dashed border-default rounded-xl"
         >
           <UIcon
             name="i-heroicons-cube"
             class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
-          <h3 class="text-lg font-medium text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('apps_empty_title') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p class="text-sm text-muted mt-1">
             {{ t('apps_empty_desc') }}
           </p>
           <UButton
@@ -80,11 +82,11 @@
                 icon="i-heroicons-cube"
               />
               <div class="min-w-0">
-                <h3 class="font-bold text-gray-900 dark:text-white truncate">{{ app.name }}</h3>
-                <p class="text-xs text-gray-500 truncate font-mono">{{ app.clientId }}</p>
+                <h3 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h3>
+                <p class="text-xs text-muted truncate font-mono">{{ app.clientId }}</p>
               </div>
             </div>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-4 line-clamp-2 min-h-[3rem]">
+            <p class="text-sm text-toned mt-4 line-clamp-2 min-h-[3rem]">
               {{ app.description || t('no_description') }}
             </p>
             <template #footer>
@@ -92,7 +94,7 @@
                 <UBadge :color="app.isPublic ? 'success' : 'neutral'" variant="subtle">
                   {{ app.isPublic ? t('public') : t('private') }}
                 </UBadge>
-                <span class="text-xs text-gray-400 font-medium">{{
+                <span class="text-xs text-muted font-medium">{{
                   t('user_count', { count: app._count?.consents || 0 })
                 }}</span>
               </div>

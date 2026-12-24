@@ -24,13 +24,13 @@
 <template>
   <div
     v-if="comparisonStore.count > 0"
-    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-2xl border border-default/70 bg-default/95 p-2 shadow-2xl backdrop-blur"
+    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-default/70 bg-default/95 p-2 shadow-2xl backdrop-blur"
   >
     <div class="hidden min-w-0 px-2 sm:block">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ t('compare_dock_title') }}
       </div>
-      <div class="truncate text-sm font-bold text-highlighted">
+      <div class="truncate text-sm font-semibold text-highlighted">
         {{ t('compare_selected_count', { count: comparisonStore.count }) }}
       </div>
     </div>
@@ -67,7 +67,7 @@
       <template #body>
         <div class="space-y-4">
           <div class="space-y-1">
-            <div class="text-sm font-bold text-highlighted">
+            <div class="text-sm font-semibold text-highlighted">
               {{ t('compare_choose') }}
             </div>
             <p class="text-sm text-muted">
@@ -77,7 +77,7 @@
 
           <div class="space-y-2">
             <button
-              class="flex w-full items-start gap-3 rounded-2xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('summary')
@@ -86,7 +86,7 @@
             >
               <UIcon name="i-lucide-bar-chart-3" class="mt-0.5 h-4 w-4 text-primary-500" />
               <div>
-                <div class="font-bold text-highlighted">{{ t('compare_summary') }}</div>
+                <div class="font-semibold text-highlighted">{{ t('compare_summary') }}</div>
                 <p class="text-sm text-muted">
                   {{ t('compare_summary_desc') }}
                 </p>
@@ -94,7 +94,7 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-2xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('stream')
@@ -103,7 +103,7 @@
             >
               <UIcon name="i-lucide-waveform" class="mt-0.5 h-4 w-4 text-primary-500" />
               <div>
-                <div class="font-bold text-highlighted">{{ t('compare_stream') }}</div>
+                <div class="font-semibold text-highlighted">{{ t('compare_stream') }}</div>
                 <p class="text-sm text-muted">
                   {{ t('compare_stream_desc') }}
                 </p>
@@ -111,7 +111,7 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-2xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('interval')
@@ -120,7 +120,7 @@
             >
               <UIcon name="i-lucide-split" class="mt-0.5 h-4 w-4 text-primary-500" />
               <div>
-                <div class="font-bold text-highlighted">{{ t('compare_interval') }}</div>
+                <div class="font-semibold text-highlighted">{{ t('compare_interval') }}</div>
                 <p class="text-sm text-muted">
                   {{ t('compare_interval_desc') }}
                 </p>
@@ -128,8 +128,8 @@
             </button>
           </div>
 
-          <div class="rounded-2xl border border-default/60 bg-muted/20 p-3">
-            <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+          <div class="rounded-xl border border-default/60 bg-muted/20 p-3">
+            <div class="text-xs font-medium text-muted">
               {{ t('compare_selected') }}
             </div>
             <div class="mt-2 space-y-2">
@@ -139,7 +139,7 @@
                 class="flex items-center justify-between gap-2 rounded-xl border border-default/60 bg-default px-3 py-2"
               >
                 <div class="min-w-0">
-                  <div class="truncate text-sm font-bold text-highlighted">
+                  <div class="truncate text-sm font-semibold text-highlighted">
                     {{ workout.title }}
                   </div>
                   <div class="truncate text-xs text-muted">

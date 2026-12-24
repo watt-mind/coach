@@ -250,10 +250,7 @@
         <div class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty">
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
         </div>
-        <div
-          v-if="isUserMessage && message.metadata?.editedAt"
-          class="mt-2 text-[11px] text-gray-500"
-        >
+        <div v-if="isUserMessage && message.metadata?.editedAt" class="mt-2 text-2xs text-muted">
           {{ t('message_edited') }}
         </div>
       </div>
@@ -264,7 +261,7 @@
           :href="part.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="block overflow-hidden rounded-2xl border border-gray-200 bg-white/60 transition hover:opacity-95 dark:border-gray-800 dark:bg-gray-900/60"
+          class="block overflow-hidden rounded-xl border border-default bg-default/60 transition hover:opacity-95"
         >
           <img
             :src="part.url"
@@ -275,7 +272,7 @@
 
         <div
           v-else-if="isAudioFile(part)"
-          class="rounded-2xl border border-gray-200 bg-white/70 p-3 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-xl border border-default bg-default/70 p-3"
         >
           <audio controls preload="metadata" class="w-full">
             <source :src="part.url" :type="part.mediaType" />
@@ -284,7 +281,7 @@
 
         <div
           v-else-if="isVideoFile(part)"
-          class="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-800 dark:bg-gray-900/60"
+          class="overflow-hidden rounded-xl border border-default bg-default/70"
         >
           <video controls preload="metadata" class="aspect-video w-full bg-black object-cover">
             <source :src="part.url" :type="part.mediaType" />
@@ -408,7 +405,7 @@
       <!-- Fallback Debug (ignore step-start) -->
       <div
         v-else-if="part.type !== 'step-start'"
-        class="text-[10px] text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
+        class="text-2xs text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
       >
         <div>Unknown part type: {{ part.type }}</div>
         <pre>{{ JSON.stringify(part, null, 2) }}</pre>

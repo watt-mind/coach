@@ -9,9 +9,7 @@
           <UIcon name="i-heroicons-beaker" class="w-6 h-6 text-orange-600 dark:text-orange-300" />
         </div>
         <div>
-          <h3
-            class="font-semibold text-lg text-orange-900 dark:text-orange-100 uppercase tracking-tight"
-          >
+          <h3 class="text-base font-semibold text-orange-900 dark:text-orange-100">
             {{ t('prep_title') }}
           </h3>
           <div class="text-xs text-orange-700 dark:text-orange-300 font-medium">
@@ -30,7 +28,7 @@
           :loading="updatingStrategy"
           class="min-w-[132px]"
           :ui="{
-            base: 'text-[10px] font-black uppercase tracking-widest'
+            base: 'text-xs font-semibold'
           }"
           @update:model-value="onStrategyChange"
         />
@@ -40,7 +38,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          class="font-black uppercase tracking-widest text-[10px]"
+          class="font-semibold text-xs"
           @click="
             () => {
               showFuelStateModal = true
@@ -55,7 +53,7 @@
           v-if="isGutTraining"
           color="primary"
           variant="solid"
-          class="animate-pulse font-black text-[10px] uppercase"
+          class="animate-pulse font-semibold text-xs"
         >
           {{ t('gut_session') }}
         </UBadge>
@@ -64,27 +62,19 @@
 
     <!-- Hydration & Sodium Grid -->
     <div class="grid grid-cols-2 gap-4">
-      <div
-        class="bg-white/50 dark:bg-black/20 p-3 rounded-lg border border-orange-100 dark:border-orange-800"
-      >
-        <div
-          class="text-[10px] uppercase font-black text-orange-600 dark:text-orange-400 tracking-widest mb-1"
-        >
+      <div class="bg-default/50 p-3 rounded-lg border border-orange-100 dark:border-orange-800">
+        <div class="text-xs font-semibold text-orange-600 dark:text-orange-400 mb-1">
           {{ t('target_fluid') }}
         </div>
-        <div class="text-xl font-black text-orange-900 dark:text-orange-100">
+        <div class="text-xl font-bold text-orange-900 dark:text-orange-100">
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
         </div>
       </div>
-      <div
-        class="bg-white/50 dark:bg-black/20 p-3 rounded-lg border border-orange-100 dark:border-orange-800"
-      >
-        <div
-          class="text-[10px] uppercase font-black text-orange-600 dark:text-orange-400 tracking-widest mb-1"
-        >
+      <div class="bg-default/50 p-3 rounded-lg border border-orange-100 dark:border-orange-800">
+        <div class="text-xs font-semibold text-orange-600 dark:text-orange-400 mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-black text-orange-900 dark:text-orange-100">
+        <div class="text-xl font-bold text-orange-900 dark:text-orange-100">
           {{ intraWindow?.targetSodium }} mg
         </div>
       </div>
@@ -97,7 +87,7 @@
     >
       <div class="flex items-center justify-between">
         <div
-          class="text-xs font-bold text-orange-700 dark:text-orange-300 uppercase tracking-wider flex items-center gap-1"
+          class="text-xs font-semibold text-orange-700 dark:text-orange-300 flex items-center gap-1"
         >
           <UIcon name="i-heroicons-list-bullet" class="w-4 h-4" />
           {{ t('intra_script_total', { grams: intraWindow.targetCarbs }) }}
@@ -107,14 +97,14 @@
           variant="soft"
           color="primary"
           size="xs"
-          class="font-black text-[8px] uppercase"
+          class="font-semibold text-2xs"
           :class="{ 'animate-pulse': fuelState === 3 }"
         >
           {{ strategyLabel }}
         </UBadge>
       </div>
       <div
-        class="bg-white/50 dark:bg-black/20 rounded-lg p-3 text-sm text-orange-900 dark:text-orange-100 italic leading-relaxed"
+        class="bg-default/50 rounded-lg p-3 text-sm text-orange-900 dark:text-orange-100 leading-relaxed"
       >
         {{ intraWindow.description }}
       </div>
@@ -124,7 +114,7 @@
         <div
           v-for="supp in intraWindow.supplements"
           :key="supp"
-          class="flex items-center gap-1.5 px-2 py-1 bg-orange-100 dark:bg-orange-800/50 rounded text-xs font-bold text-orange-700 dark:text-orange-200"
+          class="flex items-center gap-1.5 px-2 py-1 bg-orange-100 dark:bg-orange-800/50 rounded text-xs font-semibold text-orange-700 dark:text-orange-200"
         >
           <UIcon name="i-heroicons-plus-circle" class="w-3.5 h-3.5" />
           {{ supp }}
@@ -139,20 +129,20 @@
       <!-- Pre-Workout -->
       <div v-if="preWindow" class="space-y-2">
         <div
-          class="text-[10px] font-black uppercase text-orange-600 dark:text-orange-400 tracking-widest flex items-center gap-1"
+          class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
         >
           <UIcon name="i-heroicons-sun" class="w-3.5 h-3.5" />
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
           <div
-            class="flex items-center gap-1.5 text-sm font-black text-orange-900 dark:text-orange-100"
+            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
           >
             <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
             {{ preWindow.targetCarbs }}g
           </div>
           <div
-            class="flex items-center gap-1.5 text-sm font-black text-orange-900 dark:text-orange-100"
+            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
           >
             <UIcon name="i-tabler-egg" class="w-4 h-4 text-blue-500" />
             {{ preWindow.targetProtein }}g
@@ -163,20 +153,20 @@
       <!-- Post-Workout -->
       <div v-if="postWindow" class="space-y-2">
         <div
-          class="text-[10px] font-black uppercase text-orange-600 dark:text-orange-400 tracking-widest flex items-center gap-1"
+          class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
         >
           <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
           <div
-            class="flex items-center gap-1.5 text-sm font-black text-orange-900 dark:text-orange-100"
+            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
           >
             <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
             {{ postWindow.targetCarbs }}g
           </div>
           <div
-            class="flex items-center gap-1.5 text-sm font-black text-orange-900 dark:text-orange-100"
+            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
           >
             <UIcon name="i-tabler-egg" class="w-4 h-4 text-blue-500" />
             {{ postWindow.targetProtein }}g
@@ -199,97 +189,83 @@
       <div class="p-6 space-y-5">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('breakdown_heading', { state: fuelState }) }}
             </h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p class="text-xs text-muted mt-1">
               {{ t('breakdown_how') }}
             </p>
           </div>
-          <UBadge color="primary" variant="soft" class="font-black uppercase text-[10px]">
+          <UBadge color="primary" variant="soft" class="font-semibold text-xs">
             {{ stateLabel }}
           </UBadge>
         </div>
 
         <div class="space-y-3">
-          <div
-            class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+              <p class="text-sm font-semibold text-default">
                 {{ t('workout_intensity') }}
               </p>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              <p class="text-2xs text-muted">
                 {{ t('intensity_desc') }}
               </p>
             </div>
-            <p class="text-sm font-black text-gray-900 dark:text-white">
-              IF {{ intensityDisplay }}
-            </p>
+            <p class="text-sm font-semibold text-highlighted">IF {{ intensityDisplay }}</p>
           </div>
 
-          <div
-            class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+              <p class="text-sm font-semibold text-default">
                 {{ t('your_thresholds') }}
               </p>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              <p class="text-2xs text-muted">
                 {{ t('thresholds_desc') }}
               </p>
             </div>
-            <p class="text-sm font-black text-gray-900 dark:text-white whitespace-pre-line">
+            <p class="text-sm font-semibold text-highlighted whitespace-pre-line">
               {{ thresholdsDisplay }}
             </p>
           </div>
 
-          <div
-            class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+              <p class="text-sm font-semibold text-default">
                 {{ t('selected_rule') }}
               </p>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              <p class="text-2xs text-muted">
                 {{ t('selected_rule_desc') }}
               </p>
             </div>
-            <p
-              class="text-sm font-black text-gray-900 dark:text-white text-right whitespace-pre-line"
-            >
+            <p class="text-sm font-semibold text-highlighted text-right whitespace-pre-line">
               {{ selectedRule }}
             </p>
           </div>
 
-          <div
-            class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+              <p class="text-sm font-semibold text-default">
                 {{ t('workout_context') }}
               </p>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              <p class="text-2xs text-muted">
                 {{ t('workout_context_desc') }}
               </p>
             </div>
-            <p class="text-sm font-black text-gray-900 dark:text-white text-right">
+            <p class="text-sm font-semibold text-highlighted text-right">
               {{ workoutContextDisplay }}
             </p>
           </div>
 
-          <div
-            class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+              <p class="text-sm font-semibold text-default">
                 {{ t('intra_target') }}
               </p>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              <p class="text-2xs text-muted">
                 {{ t('intra_target_desc') }}
               </p>
             </div>
-            <p class="text-sm font-black text-gray-900 dark:text-white text-right">
+            <p class="text-sm font-semibold text-highlighted text-right">
               {{ intraTargetDisplay }}
             </p>
           </div>
@@ -298,9 +274,7 @@
         <div
           class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
         >
-          <p
-            class="text-xs font-bold text-primary-700 dark:text-primary-300 uppercase tracking-wider"
-          >
+          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
             {{ t('what_to_change') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
@@ -312,7 +286,7 @@
           color="neutral"
           variant="soft"
           block
-          class="font-bold uppercase text-xs tracking-tight"
+          class="font-semibold text-xs"
           @click="
             () => {
               showFuelStateModal = false

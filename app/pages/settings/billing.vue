@@ -510,8 +510,8 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-xl font-bold uppercase tracking-tight">{{ t('billing_header') }}</h2>
-            <p class="text-sm text-gray-500 dark:text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">{{ t('billing_header') }}</h2>
+            <p class="text-sm text-muted">
               {{ t('billing_description') }}
             </p>
           </div>
@@ -536,9 +536,9 @@
         icon="i-heroicons-exclamation-triangle"
         color="error"
         variant="subtle"
-        class="border-error-500/50 shadow-lg animate-pulse-subtle"
+        class="border-error-500/50 shadow-sm animate-pulse-subtle"
         :ui="{
-          title: 'text-error-900 dark:text-error-100 font-bold',
+          title: 'text-error-900 dark:text-error-100 font-semibold',
           description: 'text-error-800 dark:text-error-200'
         }"
       >
@@ -550,7 +550,7 @@
             color="error"
             variant="solid"
             size="sm"
-            class="font-bold uppercase tracking-wide"
+            class="font-semibold"
             :loading="loadingPortal"
             @click="
               () => {
@@ -591,10 +591,10 @@
               <UBadge color="success" variant="soft" size="sm">{{
                 t('billing_success_badge')
               }}</UBadge>
-              <h3 class="text-2xl font-bold">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('billing_success_title', { name: welcomeName }) }}
               </h3>
-              <p class="text-sm text-gray-600 dark:text-gray-300">
+              <p class="text-sm text-toned">
                 {{ t('billing_success_desc') }}
               </p>
             </div>
@@ -613,7 +613,7 @@
 
           <div class="grid gap-2 sm:grid-cols-3">
             <div class="rounded-lg border border-success/20 bg-success/5 p-3">
-              <div class="text-xs uppercase tracking-wide text-success">
+              <div class="text-xs text-success">
                 {{ t('billing_success_card_automations') }}
               </div>
               <div class="text-sm font-semibold">
@@ -621,7 +621,7 @@
               </div>
             </div>
             <div class="rounded-lg border border-success/20 bg-success/5 p-3">
-              <div class="text-xs uppercase tracking-wide text-success">
+              <div class="text-xs text-success">
                 {{ t('billing_success_card_models') }}
               </div>
               <div class="text-sm font-semibold">
@@ -629,7 +629,7 @@
               </div>
             </div>
             <div class="rounded-lg border border-success/20 bg-success/5 p-3">
-              <div class="text-xs uppercase tracking-wide text-success">
+              <div class="text-xs text-success">
                 {{ t('billing_success_card_proactive') }}
               </div>
               <div class="text-sm font-semibold">
@@ -661,7 +661,7 @@
           </div>
 
           <div class="space-y-2">
-            <div class="text-xs uppercase tracking-wide text-gray-500">
+            <div class="text-xs text-muted">
               {{ t('billing_quick_start_title') }}
             </div>
             <div class="space-y-1 text-sm">
@@ -669,11 +669,11 @@
                 <UIcon name="i-heroicons-check-circle" class="h-4 w-4 text-success" />
                 <span>{{ t('billing_quick_start_item_1') }}</span>
               </div>
-              <div class="flex items-center gap-2 text-gray-600 dark:text-gray-300">
+              <div class="flex items-center gap-2 text-toned">
                 <UIcon name="i-heroicons-circle-stack" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_2') }}</span>
               </div>
-              <div class="flex items-center gap-2 text-gray-600 dark:text-gray-300">
+              <div class="flex items-center gap-2 text-toned">
                 <UIcon name="i-heroicons-cpu-chip" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_3') }}</span>
               </div>
@@ -749,7 +749,9 @@
         <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-lg font-semibold">{{ t('billing_active_subscription') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('billing_active_subscription') }}
+              </h3>
               <UIcon
                 :name="getTierIcon(userStore.user?.subscriptionTier)"
                 class="w-5 h-5 text-primary"
@@ -780,7 +782,7 @@
                     t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
                   }}
                 </div>
-                <p class="text-sm text-neutral-500">
+                <p class="text-sm text-muted">
                   {{ getTierDescription(userStore.user?.subscriptionTier) }}
                 </p>
                 <!-- Pending Change Indicator -->
@@ -798,11 +800,9 @@
               </div>
             </div>
 
-            <div
-              class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-gray-100 dark:border-gray-800"
-            >
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-default">
               <div>
-                <dt class="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                <dt class="text-xs font-medium text-muted">
                   {{ t('billing_status_label') }}
                 </dt>
                 <dd class="mt-1 flex items-center gap-2">
@@ -816,20 +816,20 @@
                     v-if="userStore.user?.pendingSubscriptionTier"
                     :text="t('billing_pending_change_tooltip')"
                   >
-                    <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-gray-400" />
+                    <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
                   </UTooltip>
                 </dd>
               </div>
               <div v-if="currentSubscription?.amount != null">
-                <dt class="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                <dt class="text-xs font-medium text-muted">
                   {{ t('billing_amount') }}
                 </dt>
-                <dd class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+                <dd class="mt-1 text-sm font-medium text-highlighted">
                   {{ formatSubscriptionAmount(currentSubscription) }}
                 </dd>
               </div>
               <div v-if="userStore.user?.subscriptionPeriodEnd">
-                <dt class="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                <dt class="text-xs font-medium text-muted">
                   {{
                     userStore.user?.subscriptionStatus === 'CANCELED' ||
                     userStore.user?.pendingSubscriptionTier
@@ -837,15 +837,15 @@
                       : t('billing_period_end')
                   }}
                 </dt>
-                <dd class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+                <dd class="mt-1 text-sm font-medium text-highlighted">
                   {{ formatDate(userStore.user.subscriptionPeriodEnd) }}
                 </dd>
               </div>
               <div v-if="userStore.user?.stripeCustomerId">
-                <dt class="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                <dt class="text-xs font-medium text-muted">
                   {{ t('billing_customer_id') }}
                 </dt>
-                <dd class="mt-1 text-xs font-mono text-gray-500">
+                <dd class="mt-1 text-xs font-mono text-muted">
                   {{ userStore.user.stripeCustomerId }}
                 </dd>
               </div>
@@ -920,7 +920,7 @@
 
                 <p
                   v-if="userStore.user?.subscriptionTier === 'FREE'"
-                  class="text-xs text-neutral-500 italic mt-2 w-full"
+                  class="text-xs text-muted mt-2 w-full"
                 >
                   {{ t('billing_subscribe_hint') }}
                 </p>
@@ -928,7 +928,7 @@
 
               <div
                 v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
-                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-neutral-500"
+                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
               >
                 <span>{{ t('billing_portal_hint') }}</span>
                 <UButton
@@ -952,13 +952,13 @@
         <!-- Entitlements Summary -->
         <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
-            <h3 class="text-lg font-semibold text-center">{{ t('billing_entitlements_title') }}</h3>
+            <h3 class="text-base font-semibold text-highlighted text-center">
+              {{ t('billing_entitlements_title') }}
+            </h3>
           </template>
 
           <div class="space-y-4">
-            <div
-              class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800"
-            >
+            <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_sync_mode') }}</span>
               <UBadge :color="entitlements?.autoSync ? 'success' : 'neutral'" size="xs">
                 {{
@@ -968,9 +968,7 @@
                 }}
               </UBadge>
             </div>
-            <div
-              class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800"
-            >
+            <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_analysis') }}</span>
               <UBadge :color="entitlements?.autoAnalysis ? 'success' : 'neutral'" size="xs">
                 {{
@@ -980,9 +978,7 @@
                 }}
               </UBadge>
             </div>
-            <div
-              class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800"
-            >
+            <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_ai_engine') }}</span>
               <UBadge :color="entitlements?.aiModel === 'pro' ? 'primary' : 'info'" size="xs">
                 {{
@@ -992,9 +988,7 @@
                 }}
               </UBadge>
             </div>
-            <div
-              class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800"
-            >
+            <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_priority') }}</span>
               <UBadge :color="entitlements?.priorityProcessing ? 'success' : 'neutral'" size="xs">
                 {{
@@ -1018,10 +1012,10 @@
       <!-- Show ONLY if NOT premium (or in modal) -->
       <div
         v-if="!isPremium && !showSuccessMessage"
-        class="space-y-4 order-1 lg:order-1 pt-8 lg:pt-0 border-t lg:border-t-0 border-gray-200 dark:border-gray-800"
+        class="space-y-4 order-1 lg:order-1 pt-8 lg:pt-0 border-t lg:border-t-0 border-default"
       >
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
-          <h3 class="text-2xl font-black uppercase tracking-tight">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('billing_plans_title') }}
           </h3>
           <p
@@ -1040,30 +1034,30 @@
           <div
             v-for="item in billingTrustSignals"
             :key="item.title"
-            class="rounded-lg border border-gray-200 dark:border-gray-800 p-4 bg-white dark:bg-gray-900"
+            class="rounded-lg border border-default p-4 bg-default"
           >
             <div class="flex items-start gap-3">
               <UIcon :name="item.icon" class="w-5 h-5 text-primary mt-0.5" />
               <div>
                 <div class="text-sm font-semibold">{{ item.title }}</div>
-                <p class="text-xs text-gray-600 dark:text-gray-300 mt-1">{{ item.description }}</p>
+                <p class="text-xs text-toned mt-1">{{ item.description }}</p>
               </div>
             </div>
           </div>
         </div>
 
-        <details class="billing-details rounded-lg border border-gray-200 dark:border-gray-800">
+        <details class="billing-details rounded-lg border border-default">
           <summary
             class="billing-summary cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between"
           >
             {{ t('billing_compare_header') }}
-            <UIcon name="i-heroicons-chevron-down" class="billing-chevron w-4 h-4 text-gray-500" />
+            <UIcon name="i-heroicons-chevron-down" class="billing-chevron w-4 h-4 text-muted" />
           </summary>
           <div class="billing-details-content">
             <div class="billing-details-inner px-4 pb-4 overflow-x-auto">
               <table class="w-full text-sm">
                 <thead>
-                  <tr class="text-left border-b border-gray-200 dark:border-gray-800">
+                  <tr class="text-left border-b border-default">
                     <th class="py-2 font-semibold">{{ t('billing_compare_feature') }}</th>
                     <th class="py-2 font-semibold">{{ t('billing_tier_free') }}</th>
                     <th class="py-2 font-semibold">{{ t('billing_tier_supporter') }}</th>
@@ -1074,11 +1068,11 @@
                   <tr
                     v-for="row in billingComparisonRows"
                     :key="row.feature"
-                    class="border-b border-gray-100 dark:border-gray-900"
+                    class="border-b border-default"
                   >
                     <td class="py-2 font-medium">{{ row.feature }}</td>
-                    <td class="py-2 text-gray-600 dark:text-gray-300">{{ row.free }}</td>
-                    <td class="py-2 text-gray-600 dark:text-gray-300">{{ row.supporter }}</td>
+                    <td class="py-2 text-toned">{{ row.free }}</td>
+                    <td class="py-2 text-toned">{{ row.supporter }}</td>
                     <td class="py-2 text-primary font-medium">{{ row.pro }}</td>
                   </tr>
                 </tbody>
@@ -1089,9 +1083,9 @@
 
         <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
-            <h4 class="text-base font-semibold">{{ t('billing_faq_header') }}</h4>
+            <h4 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h4>
           </template>
-          <div class="divide-y divide-gray-200 dark:divide-gray-800">
+          <div class="divide-y divide-default">
             <details v-for="item in billingFaqs" :key="item.question" class="billing-faq-item py-3">
               <summary
                 class="billing-summary cursor-pointer list-none text-sm font-medium flex items-center justify-between gap-2"
@@ -1099,11 +1093,11 @@
                 <span>{{ item.question }}</span>
                 <UIcon
                   name="i-heroicons-chevron-down"
-                  class="billing-chevron w-4 h-4 text-gray-500 shrink-0"
+                  class="billing-chevron w-4 h-4 text-muted shrink-0"
                 />
               </summary>
               <div class="billing-faq-content">
-                <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">{{ item.answer }}</p>
+                <p class="mt-2 text-sm text-toned">{{ item.answer }}</p>
               </div>
             </details>
           </div>
@@ -1134,7 +1128,9 @@
           <UCard :ui="{ body: 'p-5 sm:p-6 lg:p-7' }">
             <template #header>
               <div class="flex items-center justify-between">
-                <h3 class="text-xl font-bold">{{ t('billing_modal_change_title') }}</h3>
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('billing_modal_change_title') }}
+                </h3>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="neutral"

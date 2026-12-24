@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('hrv_modal_heading') }}
             </h3>
             <UButton
@@ -28,15 +28,13 @@
         <div class="space-y-6 max-h-[70vh] overflow-y-auto p-1">
           <!-- Baseline Calculations -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
+            <h4 class="text-sm font-semibold text-primary-500">
               {{ t('hrv_modal_baseline_logic') }}
             </h4>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_window') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_window_help') }}</div>
@@ -56,10 +54,10 @@
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_range_width') }}
                 </div>
-                <span class="text-xs font-bold text-primary-500"
+                <span class="text-xs font-semibold text-primary-500"
                   >{{ settings.stdDevMultiplier }}x σ</span
                 >
               </div>
@@ -83,14 +81,12 @@
 
           <!-- Visualization -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
+            <h4 class="text-sm font-semibold text-primary-500">
               {{ t('hrv_modal_visualization') }}
             </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_chart_type') }}
               </div>
               <USelect
@@ -105,7 +101,7 @@
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_y_scaling') }}
               </div>
               <USelect
@@ -121,17 +117,17 @@
 
             <div v-if="settings.yScale === 'fixed'" class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_axis_min') }}
                 </div>
-                <span class="text-xs font-bold text-primary-500">{{ settings.hrvMin }}ms</span>
+                <span class="text-xs font-semibold text-primary-500">{{ settings.hrvMin }}ms</span>
               </div>
               <USlider v-model="settings.hrvMin" :min="0" :max="100" :step="5" size="sm" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_inverse') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_inverse_help') }}</div>
@@ -140,7 +136,7 @@
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('hrv_modal_line_smoothing') }}
               </div>
               <USwitch v-model="settings.smooth" />
@@ -148,7 +144,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_sleep_bars') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_sleep_bars_help') }}</div>
@@ -158,7 +154,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('chart_modal_show_labels') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
@@ -168,7 +164,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_axis_titles') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_axis_titles_help') }}</div>
@@ -178,7 +174,7 @@
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_area_opacity') }}
                 </div>
                 <span class="text-xs text-muted"
@@ -203,14 +199,12 @@
 
           <!-- Overlays -->
           <div class="space-y-4">
-            <h4
-              class="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-widest text-primary-500"
-            >
+            <h4 class="text-sm font-semibold text-primary-500">
               {{ t('hrv_modal_overlays') }}
             </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('chart_modal_wellness_events') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -221,7 +215,7 @@
             </div>
             <div v-if="settings.showWellnessEvents" class="pl-4 space-y-3">
               <div class="flex items-center justify-between">
-                <div class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                <div class="text-xs font-medium text-default">
                   {{ t('chart_modal_daily_checkins') }}
                 </div>
                 <USwitch v-model="settings.showDailyCheckins" size="xs" />

@@ -762,12 +762,10 @@
         <!-- Dashboard Header -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
           <div>
-            <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ t('hub_title') }}
             </h1>
-            <p
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-            >
+            <p class="mt-1 text-sm text-muted">
               {{ activeDashboard?.name || t('hub_subtitle') }}
             </p>
           </div>
@@ -781,7 +779,7 @@
                 variant="outline"
                 icon="i-lucide-calendar-range"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 font-bold md:size-auto md:min-h-0 md:min-w-0"
+                class="size-11 min-h-11 min-w-11 font-semibold md:size-auto md:min-h-0 md:min-w-0"
                 :aria-label="dateRangeLabel"
               >
                 <span class="hidden md:inline">{{ dateRangeLabel }}</span>
@@ -790,7 +788,7 @@
               <template #content>
                 <div class="w-[320px] space-y-4 p-3">
                   <div class="space-y-1">
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('hub_tab_date_range') }}
                     </div>
                     <p class="text-xs text-muted">
@@ -887,19 +885,14 @@
               v-if="saving"
               class="flex items-center gap-1.5 rounded-full border border-default bg-default px-3 py-2"
             >
-              <UIcon
-                name="i-heroicons-arrow-path"
-                class="h-3.5 w-3.5 animate-spin text-neutral-400"
-              />
-              <span class="text-[10px] font-bold uppercase tracking-widest text-neutral-400">{{
-                t('saving')
-              }}</span>
+              <UIcon name="i-heroicons-arrow-path" class="h-3.5 w-3.5 animate-spin text-dimmed" />
+              <span class="text-xs font-medium text-muted">{{ t('saving') }}</span>
             </div>
           </div>
         </div>
 
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-2 px-4 sm:px-0"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-4 sm:px-0"
         >
           <div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1">
             <draggable
@@ -915,7 +908,7 @@
                     :color="activeTab === index ? 'primary' : 'neutral'"
                     :variant="activeTab === index ? 'soft' : 'ghost'"
                     size="sm"
-                    class="font-bold shrink-0 transition-all duration-200"
+                    class="font-semibold shrink-0 transition-all duration-200"
                     :class="activeTab === index ? 'px-4' : 'px-3 opacity-60 hover:opacity-100'"
                     @click="
                       () => {
@@ -949,7 +942,7 @@
               variant="ghost"
               icon="i-lucide-plus"
               size="sm"
-              class="font-bold shrink-0 opacity-50 hover:opacity-100"
+              class="font-semibold shrink-0 opacity-50 hover:opacity-100"
               @click="
                 () => {
                   isNewDashboardModalOpen = true
@@ -965,7 +958,7 @@
               icon="i-lucide-settings"
               :label="t('hub_manage_metrics')"
               size="sm"
-              class="font-bold hidden sm:flex"
+              class="font-semibold hidden sm:flex"
               @click="
                 () => {
                   isFieldManagerOpen = true
@@ -979,7 +972,7 @@
               icon="i-lucide-plus"
               :label="t('hub_add_widget')"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   isWidgetLibraryOpen = true
@@ -993,7 +986,7 @@
               icon="i-lucide-monitor-play"
               :label="t('chart_explorer')"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics/browse"
             />
 
@@ -1003,7 +996,7 @@
               icon="i-lucide-activity"
               :label="t('workout_explorer')"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics/workout-explorer"
             />
 
@@ -1013,7 +1006,7 @@
               icon="i-lucide-git-compare-arrows"
               :label="t('hub_workout_compare')"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics/workout-comparison"
             />
 
@@ -1023,7 +1016,7 @@
               icon="i-lucide-gavel"
               :label="t('chart_builder')"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics/builder"
             />
           </div>
@@ -1032,7 +1025,7 @@
         <div v-if="tabs[activeTab]?.slot === 'dashboard'">
           <!-- Dashboard Grid -->
           <div v-if="loadingDashboards" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-6">
-            <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-none sm:rounded-2xl" />
+            <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-none sm:rounded-xl" />
           </div>
 
           <div v-else-if="dashboardWidgets.length > 0">
@@ -1050,10 +1043,8 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2 drag-handle cursor-move">
-                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-neutral-400" />
-                        <h3
-                          class="text-xs font-black uppercase tracking-widest text-neutral-500 truncate max-w-[200px]"
-                        >
+                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-dimmed" />
+                        <h3 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
                           {{ presetText(element.name) }}
                         </h3>
                         <UBadge
@@ -1106,15 +1097,12 @@
           </div>
 
           <!-- Empty State -->
-          <div
-            v-else
-            class="py-24 text-center border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-2xl"
-          >
-            <div class="bg-neutral-100 dark:bg-neutral-800 p-6 rounded-full inline-block mb-4">
-              <UIcon name="i-lucide-bar-chart-3" class="w-12 h-12 text-neutral-400" />
+          <div v-else class="py-24 text-center border-2 border-dashed border-default rounded-xl">
+            <div class="bg-elevated p-6 rounded-full inline-block mb-4">
+              <UIcon name="i-lucide-bar-chart-3" class="w-12 h-12 text-dimmed" />
             </div>
-            <h3 class="text-xl font-bold uppercase tracking-tight">{{ t('hub_empty_title') }}</h3>
-            <p class="text-neutral-500 max-w-sm mx-auto mb-6 italic text-sm">
+            <h3 class="text-base font-semibold text-highlighted">{{ t('hub_empty_title') }}</h3>
+            <p class="text-muted max-w-sm mx-auto mb-6 text-sm">
               {{ t('hub_empty_description') }}
             </p>
             <div class="flex items-center justify-center gap-3">
@@ -1144,15 +1132,15 @@
 
         <div
           v-else-if="!loadingDashboards && !tabs.length"
-          class="py-24 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl"
+          class="py-24 text-center border-2 border-dashed border-default rounded-xl"
         >
-          <div class="bg-neutral-100 dark:bg-neutral-800 p-8 rounded-full inline-block mb-6">
-            <UIcon name="i-lucide-layout" class="w-16 h-16 text-neutral-400" />
+          <div class="bg-elevated p-8 rounded-full inline-block mb-6">
+            <UIcon name="i-lucide-layout" class="w-16 h-16 text-dimmed" />
           </div>
-          <h2 class="text-3xl font-black uppercase tracking-tight mb-2">
+          <h2 class="text-lg font-semibold text-highlighted mb-2">
             {{ t('hub_no_dashboards') }}
           </h2>
-          <p class="text-neutral-500 max-w-md mx-auto mb-8 italic">
+          <p class="text-muted max-w-md mx-auto mb-8">
             {{ t('hub_no_dashboards_description') }}
           </p>
           <UButton
@@ -1161,7 +1149,7 @@
             size="xl"
             icon="i-lucide-plus"
             :label="t('hub_create_first')"
-            class="font-black uppercase tracking-widest px-8"
+            class="font-semibold px-8"
             @click="
               () => {
                 isNewDashboardModalOpen = true
@@ -1344,10 +1332,10 @@
             <UIcon name="i-lucide-monitor-play" class="w-5 h-5 text-primary-600" />
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-bold text-gray-900 dark:text-white transition-colors truncate">
+            <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_go_explorer') }}
             </p>
-            <p class="text-[10px] text-neutral-500 font-medium">
+            <p class="text-2xs text-muted font-medium">
               {{ t('hub_go_explorer_hint') }}
             </p>
           </div>
@@ -1365,21 +1353,18 @@
             }
           "
         >
-          <div class="p-2 bg-neutral-100 dark:bg-neutral-800 rounded-lg">
-            <UIcon
-              name="i-lucide-activity"
-              class="w-5 h-5 text-neutral-600 dark:text-neutral-300"
-            />
+          <div class="p-2 bg-elevated rounded-lg">
+            <UIcon name="i-lucide-activity" class="w-5 h-5 text-toned" />
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-bold text-gray-900 dark:text-white transition-colors truncate">
+            <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_open_workout_explorer') }}
             </p>
-            <p class="text-[10px] text-neutral-500 font-medium">
+            <p class="text-2xs text-muted font-medium">
               {{ t('hub_open_workout_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-neutral-400 self-center" />
+          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed self-center" />
         </UButton>
 
         <div class="space-y-3">
@@ -1441,9 +1426,7 @@
         <div class="space-y-6 max-h-[50vh] overflow-y-auto pr-1">
           <!-- Custom Widgets Section -->
           <div v-if="filteredCustomWidgets?.length" class="space-y-2">
-            <h4
-              class="text-[10px] font-black uppercase text-neutral-400 tracking-widest italic text-primary-500"
-            >
+            <h4 class="text-sm font-semibold text-primary-500">
               {{ t('hub_my_visualizations') }}
             </h4>
             <div class="grid grid-cols-1 gap-3">
@@ -1459,26 +1442,26 @@
                   }
                 "
               >
-                <div class="p-2 bg-white dark:bg-neutral-800 rounded-lg">
+                <div class="p-2 bg-default rounded-lg">
                   <UIcon name="i-lucide-gavel" class="w-5 h-5 text-primary-500" />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-bold text-gray-900 dark:text-white group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
                   >
                     {{ presetText(widget.name) }}
                   </p>
-                  <p class="text-[10px] text-neutral-500 font-medium uppercase tracking-tighter">
+                  <p class="text-xs text-muted font-medium capitalize">
                     {{ widget.config.source }} • {{ widget.config.grouping }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-neutral-400 self-center" />
+                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>
 
           <div v-if="filteredSystemWidgets?.length" class="space-y-2">
-            <h4 class="text-[10px] font-black uppercase text-neutral-400 tracking-widest italic">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('hub_system_presets') }}
             </h4>
             <div class="grid grid-cols-1 gap-3">
@@ -1494,7 +1477,7 @@
                   }
                 "
               >
-                <div class="p-2 bg-white dark:bg-neutral-800 rounded-lg">
+                <div class="p-2 bg-default rounded-lg">
                   <UIcon
                     :name="
                       preset.visualType === 'line' ? 'i-lucide-line-chart' : 'i-lucide-bar-chart'
@@ -1504,24 +1487,24 @@
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-bold text-gray-900 dark:text-white group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
                   >
                     {{ presetText(preset.name) }}
                   </p>
-                  <p class="text-[10px] text-neutral-500 font-normal line-clamp-1">
+                  <p class="text-2xs text-muted font-normal line-clamp-1">
                     {{ presetText(preset.description) }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-neutral-400 self-center" />
+                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>
 
           <div
             v-if="!filteredCustomWidgets?.length && !filteredSystemWidgets?.length"
-            class="py-12 text-center border-2 border-dashed border-neutral-100 dark:border-neutral-800 rounded-2xl"
+            class="py-12 text-center border-2 border-dashed border-default rounded-xl"
           >
-            <p class="text-sm text-neutral-400">{{ t('hub_no_matches') }}</p>
+            <p class="text-sm text-muted">{{ t('hub_no_matches') }}</p>
             <UButton
               color="neutral"
               variant="link"

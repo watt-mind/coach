@@ -2,7 +2,7 @@
   <div class="h-full w-full relative min-h-[300px]">
     <div
       v-if="!data || data.length === 0"
-      class="flex items-center justify-center h-full text-gray-500 font-bold uppercase tracking-widest text-[10px]"
+      class="flex items-center justify-center h-full text-muted font-medium text-xs"
     >
       {{ t('score_no_performance') }}
     </div>
@@ -202,15 +202,7 @@
           font: { size: 10, weight: 'bold' as const },
           usePointStyle: true,
           boxWidth: 6,
-          padding: 15,
-          generateLabels: (chart: any) => {
-            const generate = Legend.defaults?.labels?.generateLabels
-            const original = generate ? generate(chart) : []
-            return original.map((label: any) => ({
-              ...label,
-              text: label.text.toUpperCase()
-            }))
-          }
+          padding: 15
         }
       },
       datalabels: {

@@ -471,7 +471,7 @@
   "sidebar_scope_desc": "Kies bibliotheekbron en map.",
   "sidebar_untitled_plan": "Naamloos plan",
   "sidebar_block_count": "{count, plural, one {# blok} other {# blokken}}",
-  "sidebar_badge_coach": "COACH",
+  "sidebar_badge_coach": "Coach",
   "sidebar_badge_my": "MIJN",
   "sidebar_block_title": "Blok {number}: {name}",
   "sidebar_week": "Week {number}",

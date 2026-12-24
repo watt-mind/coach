@@ -19,7 +19,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="clearing"
               @click="
                 () => {
@@ -35,7 +35,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="refreshingAdvice"
               @click="
                 () => {
@@ -55,14 +55,10 @@
       <div class="p-0 sm:p-6 space-y-8">
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1
-            class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight sm:text-4xl"
-          >
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('page_title_short') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('page_subtitle') }}
           </p>
         </div>
@@ -71,7 +67,7 @@
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
             <UIcon name="i-heroicons-paper-clip" class="w-5 h-5 text-primary-500" />
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
           </div>
@@ -87,15 +83,13 @@
               @update-status="updateStatus"
             />
           </div>
-          <div v-else class="py-8 text-center text-gray-500 dark:text-gray-400 italic px-4 sm:px-0">
+          <div v-else class="py-8 text-center text-muted px-4 sm:px-0">
             {{ t('page_pin_hint') }}
           </div>
         </section>
 
         <!-- Filter Toolbar -->
-        <div
-          class="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800 px-4 sm:px-0"
-        >
+        <div class="flex items-center justify-between pb-4 border-b border-default px-4 sm:px-0">
           <div class="flex items-center gap-2">
             <USelectMenu
               v-model="selectedCategory"
@@ -111,16 +105,16 @@
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ t('page_current') }}</h2>
+            <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-gray-400" />
+              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <div
                 v-if="sortedActiveRecs?.length === 0"
-                class="col-span-full py-8 text-center text-gray-500 px-4 sm:px-0"
+                class="col-span-full py-8 text-center text-muted px-4 sm:px-0"
               >
                 {{ t('page_empty') }}
               </div>
@@ -138,7 +132,7 @@
         <!-- History Section -->
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
-            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-gray-100 dark:border-gray-800 cursor-pointer select-none px-4 sm:px-0"
+            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-4 sm:px-0"
             @click="
               () => {
                 isHistoryOpen = !isHistoryOpen
@@ -146,8 +140,8 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-gray-400" />
-              <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-dimmed" />
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('page_history') }}
               </h2>
               <UBadge
@@ -170,7 +164,7 @@
 
           <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-gray-400" />
+              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard
@@ -194,7 +188,7 @@
             <UCard :ui="{ root: 'divide-y divide-gray-100 dark:divide-gray-800' }">
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('page_clear_modal_heading') }}
                   </h3>
                   <UButton
@@ -213,7 +207,7 @@
               </template>
 
               <div class="p-4">
-                <p class="text-sm text-gray-500 dark:text-gray-400">
+                <p class="text-sm text-muted">
                   {{ t('page_clear_modal_body') }}
                 </p>
               </div>

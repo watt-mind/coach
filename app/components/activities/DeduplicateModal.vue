@@ -10,11 +10,8 @@
       <div class="space-y-4">
         <!-- Idle / Initial State -->
         <div v-if="state === 'idle'" class="text-center py-4">
-          <UIcon
-            name="i-heroicons-document-duplicate"
-            class="w-12 h-12 mx-auto text-gray-400 mb-2"
-          />
-          <p class="text-gray-600 dark:text-gray-300">
+          <UIcon name="i-heroicons-document-duplicate" class="w-12 h-12 mx-auto text-dimmed mb-2" />
+          <p class="text-toned">
             {{ t('dedup_intro') }}
           </p>
         </div>
@@ -25,10 +22,10 @@
             name="i-heroicons-arrow-path"
             class="w-10 h-10 mx-auto animate-spin text-primary-500 mb-3"
           />
-          <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg mb-1">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ state === 'scanning' ? t('dedup_scanning') : t('dedup_merging') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400">
+          <p class="text-sm text-muted">
             {{ t('dedup_wait') }}
           </p>
         </div>
@@ -37,13 +34,13 @@
         <div v-else-if="state === 'review'" class="space-y-4">
           <div v-if="duplicateGroups.length === 0" class="text-center py-6">
             <UIcon name="i-heroicons-check-circle" class="w-12 h-12 mx-auto text-green-500 mb-2" />
-            <p class="font-bold text-gray-900 dark:text-gray-100">{{ t('dedup_none_title') }}</p>
-            <p class="text-sm text-gray-500">{{ t('dedup_none_desc') }}</p>
+            <p class="font-semibold text-highlighted">{{ t('dedup_none_title') }}</p>
+            <p class="text-sm text-muted">{{ t('dedup_none_desc') }}</p>
           </div>
 
           <div v-else class="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
             <div class="flex items-center justify-between">
-              <p class="text-sm text-gray-600 dark:text-gray-300">
+              <p class="text-sm text-toned">
                 <template
                   v-for="(part, index) in markedParts(
                     t('dedup_found', { count: duplicateGroups.length })
@@ -62,7 +59,7 @@
             <div
               v-for="(group, idx) in duplicateGroups"
               :key="idx"
-              class="border dark:border-gray-800 rounded-lg p-3 bg-gray-50 dark:bg-gray-800/50 transition-colors"
+              class="border dark:border-gray-800 rounded-lg p-3 bg-muted/50 transition-colors"
               :class="{
                 'ring-2 ring-primary-500/20 bg-primary-50/10': selectedGroups.has(
                   group.bestWorkout.id
@@ -70,7 +67,7 @@
               }"
             >
               <div class="flex items-center justify-between mb-2">
-                <div class="text-xs font-bold uppercase text-gray-500">
+                <div class="text-xs font-medium text-muted">
                   <span>{{ t('dedup_group') }} {{ idx + 1 }}</span>
                   <span class="mx-1">•</span>
                   <span>{{
@@ -94,13 +91,13 @@
                 :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }"
               >
                 <div
-                  class="text-xs text-green-600 dark:text-green-400 font-bold mb-1 flex items-center gap-1"
+                  class="text-xs text-green-600 dark:text-green-400 font-semibold mb-1 flex items-center gap-1"
                 >
                   <UIcon name="i-heroicons-star" class="w-3 h-3" />
                   {{ t('dedup_keeping') }}
                 </div>
                 <div
-                  class="bg-white dark:bg-gray-900 p-2 rounded border border-green-200 dark:border-green-900/30 shadow-sm flex items-center justify-between gap-4"
+                  class="bg-default p-2 rounded border border-green-200 dark:border-green-900/30 shadow-sm flex items-center justify-between gap-4"
                 >
                   <div class="flex items-center gap-2 flex-1 min-w-0">
                     <UIcon
@@ -116,14 +113,14 @@
                         <UTooltip class="shrink-0">
                           <template #text>
                             <div class="p-1">
-                              <div class="font-bold mb-1 text-xs">
+                              <div class="font-semibold mb-1 text-xs">
                                 {{ t('dedup_quality') }} {{ group.bestWorkout.completenessScore }}
                               </div>
                               <div class="grid grid-cols-2 gap-x-3 gap-y-1">
                                 <div
                                   v-for="badge in getDataBadges(group.bestWorkout)"
                                   :key="badge.label"
-                                  class="flex items-center gap-1 text-[10px]"
+                                  class="flex items-center gap-1 text-2xs"
                                 >
                                   <UIcon :name="badge.icon" class="w-3 h-3" :class="badge.color" />
                                   <span>{{ badge.label }}</span>
@@ -145,7 +142,7 @@
                           </div>
                         </UTooltip>
                       </div>
-                      <div class="text-xs text-gray-500 flex items-center justify-between w-full">
+                      <div class="text-xs text-muted flex items-center justify-between w-full">
                         <div class="flex items-center gap-2 overflow-hidden">
                           <span class="truncate"
                             >{{ formatSource(group.bestWorkout) }} •
@@ -153,7 +150,7 @@
                           >
                           <span
                             v-if="group.originalGroup.proposedLink"
-                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-[10px] text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
+                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
                           >
                             <UIcon name="i-heroicons-link" class="w-3 h-3 shrink-0" />
                             <span class="truncate">{{
@@ -189,7 +186,7 @@
               <!-- Duplicates to Merge -->
               <div :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }">
                 <div
-                  class="text-xs text-amber-600 dark:text-amber-400 font-bold mb-1 flex items-center gap-1"
+                  class="text-xs text-amber-600 dark:text-amber-400 font-semibold mb-1 flex items-center gap-1"
                 >
                   <UIcon name="i-heroicons-link" class="w-3 h-3" />
                   {{ t('dedup_merging_linking') }}
@@ -198,7 +195,7 @@
                   <div
                     v-for="dup in group.others"
                     :key="dup.id"
-                    class="bg-white dark:bg-gray-900 p-2 rounded border border-amber-200 dark:border-amber-900/30 opacity-75 flex items-center justify-between gap-4"
+                    class="bg-default p-2 rounded border border-amber-200 dark:border-amber-900/30 opacity-75 flex items-center justify-between gap-4"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
                       <UIcon
@@ -208,20 +205,20 @@
                       />
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2 mb-0.5">
-                          <div class="text-sm text-gray-700 dark:text-gray-300 truncate">
+                          <div class="text-sm text-default truncate">
                             {{ dup.title }}
                           </div>
                           <UTooltip class="shrink-0">
                             <template #text>
                               <div class="p-1">
-                                <div class="font-bold mb-1 text-xs">
+                                <div class="font-semibold mb-1 text-xs">
                                   {{ t('dedup_quality') }} {{ dup.completenessScore }}
                                 </div>
                                 <div class="grid grid-cols-2 gap-x-3 gap-y-1">
                                   <div
                                     v-for="badge in getDataBadges(dup)"
                                     :key="badge.label"
-                                    class="flex items-center gap-1 text-[10px]"
+                                    class="flex items-center gap-1 text-2xs"
                                   >
                                     <UIcon :name="badge.icon" class="w-3 h-3" />
                                     <span>{{ badge.label }}</span>
@@ -229,7 +226,7 @@
                                 </div>
                               </div>
                             </template>
-                            <div class="flex text-gray-300">
+                            <div class="flex text-dimmed">
                               <UIcon
                                 v-for="i in 5"
                                 :key="i"
@@ -243,7 +240,7 @@
                             </div>
                           </UTooltip>
                         </div>
-                        <div class="text-xs text-gray-500 flex items-center justify-between w-full">
+                        <div class="text-xs text-muted flex items-center justify-between w-full">
                           <span
                             >{{ formatSource(dup) }} •
                             {{ formatDurationCompact(dup.durationSec) }}</span
@@ -288,10 +285,10 @@
             class="w-12 h-12 mx-auto mb-2"
             :class="resultStats.skipped > 0 ? 'text-amber-500' : 'text-green-500'"
           />
-          <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ resultStats.skipped > 0 ? t('dedup_done_skipped') : t('dedup_done') }}
           </h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">
+          <p class="text-toned mt-2">
             <template
               v-for="(part, index) in markedParts(
                 t('dedup_result', { kept: resultStats.kept, deleted: resultStats.deleted })
@@ -606,7 +603,7 @@
       badges.push({
         icon: 'i-heroicons-arrow-trending-up',
         label: t.value('dedup_badge_elevation'),
-        color: 'text-gray-500'
+        color: 'text-muted'
       })
     return badges
   }

@@ -26,14 +26,10 @@
           class="bg-primary-50 dark:bg-primary-950/20 border border-primary-100 dark:border-primary-900/50 rounded-xl p-4 sm:p-6"
         >
           <div>
-            <h4
-              class="font-black text-gray-900 dark:text-white uppercase tracking-tight text-sm sm:text-base"
-            >
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ featureTitle }}
             </h4>
-            <p
-              class="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1 font-medium leading-relaxed"
-            >
+            <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
               {{ featureDescription }}
             </p>
             <p
@@ -49,7 +45,7 @@
             <div
               v-for="bullet in bullets"
               :key="bullet"
-              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-primary-700 dark:text-primary-300"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold capitalize text-primary-700 dark:text-primary-300"
             >
               <UIcon name="i-heroicons-check" class="w-3 h-3 shrink-0" />
               {{ bullet }}
@@ -60,23 +56,21 @@
         <!-- Recommended Plan -->
         <div v-if="recommendedTier && subscriptionsEnabled">
           <div class="flex items-center gap-2 mb-4">
-            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400"
-              >{{ tp('upgrade_modal.eyebrow') }}</span
-            >
-            <div class="h-px bg-gray-100 dark:bg-gray-800 flex-1" />
+            <span class="text-xs font-medium text-muted">{{ tp('upgrade_modal.eyebrow') }}</span>
+            <div class="h-px bg-elevated flex-1" />
           </div>
 
           <!-- Selectors -->
           <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-            <div class="inline-flex items-center gap-2 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+            <div class="inline-flex items-center gap-2 bg-elevated p-1 rounded-lg">
               <button
                 v-for="interval in ['monthly', 'annual'] as const"
                 :key="interval"
-                class="px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all"
+                class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
                 :class="
                   billingInterval === interval
-                    ? 'bg-white dark:bg-gray-900 shadow-sm text-primary-600 dark:text-primary-400'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-200'
+                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    : 'text-muted hover:text-highlighted'
                 "
                 @click="
                   () => {
@@ -86,20 +80,20 @@
               >
                 {{ interval }}
                 <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-green-500">
-                -{{ toggleSavings }}%
-              </span>
+                  -{{ toggleSavings }}%
+                </span>
               </button>
             </div>
 
-            <div class="inline-flex items-center gap-2 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+            <div class="inline-flex items-center gap-2 bg-elevated p-1 rounded-lg">
               <button
                 v-for="curr in ['usd', 'eur'] as const"
                 :key="curr"
-                class="px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all"
+                class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
                 :class="
                   currency === curr
-                    ? 'bg-white dark:bg-gray-900 shadow-sm text-primary-600 dark:text-primary-400'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-200'
+                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    : 'text-muted hover:text-highlighted'
                 "
                 @click="
                   () => {
@@ -120,7 +114,7 @@
             :interval="billingInterval"
             @select="handlePlanSelect"
           />
-          <p class="mt-3 text-center text-[10px] text-gray-500 font-bold uppercase tracking-widest">
+          <p class="mt-3 text-center text-xs text-muted font-medium">
             {{ tp('upgrade_modal.reassurance') }}
           </p>
         </div>
@@ -138,9 +132,7 @@
             }
           "
         >
-          {{
-            subscriptionsEnabled ? tp('upgrade_modal.maybe_later') : tp('upgrade_modal.close')
-          }}
+          {{ subscriptionsEnabled ? tp('upgrade_modal.maybe_later') : tp('upgrade_modal.close') }}
         </UButton>
         <div class="flex items-center gap-3">
           <UButton

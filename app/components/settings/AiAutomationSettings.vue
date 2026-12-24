@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-bolt" class="w-5 h-5 text-primary" />
-        <h2 class="text-xl font-semibold">{{ t('automation_header') }}</h2>
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('automation_header') }}</h2>
       </div>
     </template>
 
@@ -177,7 +177,7 @@
       <USeparator class="my-2" />
 
       <div class="space-y-1">
-        <h3 class="text-sm font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('automation_tools_header') }}
         </h3>
       </div>

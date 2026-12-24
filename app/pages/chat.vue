@@ -2293,7 +2293,7 @@
                 icon="i-heroicons-bookmark"
                 :aria-label="t('memory_manage')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :disabled="!currentRoomId"
                 @click="
                   () => {
@@ -2309,7 +2309,7 @@
                 icon="i-heroicons-share"
                 :aria-label="t('page_share_chat')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :disabled="!currentRoomId"
                 @click="
                   () => {
@@ -2325,7 +2325,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 :aria-label="t('page_ai_settings')"
               >
                 <span class="hidden md:inline">{{ t('nav_settings') }}</span>
@@ -2336,7 +2336,7 @@
                 icon="i-heroicons-chat-bubble-left-right"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 @click="
                   () => {
                     void createNewChat()
@@ -2460,7 +2460,7 @@
   >
     <template #content>
       <div class="flex h-full min-h-0 flex-col">
-        <div class="border-b border-gray-200 px-4 py-4 dark:border-gray-800">
+        <div class="border-b border-default px-4 py-4">
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-2">
               <UButton
@@ -2507,7 +2507,7 @@
               v-model="memorySearch"
               icon="i-heroicons-magnifying-glass"
               :placeholder="t('memory_search')"
-              class="min-w-0 flex-1 [&_input]:text-[15px] [&_input]:tracking-[0.01em]"
+              class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
               color="primary"
@@ -2526,20 +2526,20 @@
 
         <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div
-            class="flex min-h-0 w-full flex-col border-b border-gray-200 lg:w-[24rem] lg:border-b-0 lg:border-r dark:border-gray-800"
+            class="flex min-h-0 w-full flex-col border-b border-default lg:w-[24rem] lg:border-b-0 lg:border-r"
           >
             <div v-if="loadingMemoryPanel" class="space-y-3">
               <div class="p-4">
-                <USkeleton class="h-24 w-full rounded-2xl" />
+                <USkeleton class="h-24 w-full rounded-xl" />
               </div>
               <div class="px-4 pb-4">
-                <USkeleton class="h-24 w-full rounded-2xl" />
+                <USkeleton class="h-24 w-full rounded-xl" />
               </div>
             </div>
 
             <div
               v-else-if="isCurrentMemoryTabEmpty"
-              class="m-4 rounded-2xl border border-dashed border-gray-300 p-6 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
+              class="m-4 rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
             >
               {{ t('memory_empty') }}
             </div>
@@ -2547,15 +2547,15 @@
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
-                class="mb-4 rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/70"
+                class="mb-4 rounded-xl border border-default bg-muted/80 p-4"
               >
                 <div class="mb-2 flex items-center justify-between gap-3">
                   <div class="text-sm font-semibold">{{ t('memory_room_summary') }}</div>
-                  <div v-if="roomLastSummarizedAt" class="text-xs text-gray-500">
+                  <div v-if="roomLastSummarizedAt" class="text-xs text-muted">
                     {{ formatDateTime(roomLastSummarizedAt) }}
                   </div>
                 </div>
-                <p class="text-sm leading-6 text-gray-700 dark:text-gray-200">
+                <p class="text-sm leading-6 text-default">
                   {{ roomHistorySummary }}
                 </p>
               </div>
@@ -2564,11 +2564,11 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
-                  class="cursor-pointer rounded-2xl border p-4 shadow-sm transition-colors"
+                  class="cursor-pointer rounded-xl border p-4 shadow-sm transition-colors"
                   :class="
                     selectedMemoryId === memory.id
                       ? 'border-primary bg-primary/5 dark:border-primary'
-                      : 'border-gray-200 bg-white/90 dark:border-gray-800 dark:bg-gray-900/80'
+                      : 'border-default bg-default/90'
                   "
                   @click="
                     () => {
@@ -2596,10 +2596,10 @@
                       {{ t('memory_pinned') }}
                     </UBadge>
                   </div>
-                  <p class="line-clamp-3 text-sm leading-6 text-gray-900 dark:text-white">
+                  <p class="line-clamp-3 text-sm leading-6 text-highlighted">
                     {{ memory.content }}
                   </p>
-                  <div class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                  <div class="mt-3 text-xs text-muted">
                     {{ t('memory_updated_at', { time: formatDateTime(memory.updatedAt) }) }}
                   </div>
                 </div>
@@ -2609,16 +2609,14 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div
-                class="rounded-3xl border border-gray-200 bg-white/90 p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900/80"
-              >
+              <div class="rounded-xl border border-default bg-default/90 p-5 shadow-sm">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
-                      <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ t('memory_edit') }}
                       </h3>
-                      <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
+                      <p class="mt-1 max-w-2xl text-sm text-toned">
                         {{ t('memory_edit_desc') }}
                       </p>
                     </div>
@@ -2681,7 +2679,7 @@
                   <div class="mb-4">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                        <h3 class="text-base font-semibold text-highlighted">
                           {{ t('memory_details') }}
                         </h3>
                         <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -2717,7 +2715,7 @@
                         </div>
                       </div>
                       <div
-                        class="flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-white/60 px-2 py-1 dark:border-gray-700 dark:bg-gray-900/50"
+                        class="flex items-center gap-1.5 rounded-full border border-default bg-default/60 px-2 py-1"
                       >
                         <UButton
                           :aria-label="
@@ -2783,24 +2781,20 @@
                       </div>
                     </div>
                   </div>
-                  <p class="max-w-4xl text-sm leading-7 text-gray-900 dark:text-white">
+                  <p class="max-w-4xl text-sm leading-7 text-highlighted">
                     {{ selectedMemory.content }}
                   </p>
                   <div
-                    class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-gray-200/70 pt-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400"
+                    class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-default pt-4 text-xs text-muted"
                   >
                     <div class="flex items-center gap-2">
-                      <span
-                        class="font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500"
-                      >
+                      <span class="font-medium text-muted">
                         {{ t('memory_updated_label') }}
                       </span>
                       <span>{{ formatDateTime(selectedMemory.updatedAt) }}</span>
                     </div>
                     <div class="flex items-center gap-2">
-                      <span
-                        class="font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500"
-                      >
+                      <span class="font-medium text-muted">
                         {{ t('memory_confirmed') }}
                       </span>
                       <span>{{
@@ -2812,10 +2806,10 @@
 
                 <template v-else>
                   <div class="mb-4">
-                    <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('memory_add_title') }}
                     </h3>
-                    <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
+                    <p class="mt-1 max-w-2xl text-sm text-toned">
                       {{ t('memory_add_desc') }}
                     </p>
                   </div>
@@ -2865,7 +2859,7 @@
               </div>
             </div>
           </div>
-          <div class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <div class="border-t border-default px-4 py-3">
             <div class="flex w-full items-center justify-between">
               <UButton
                 color="neutral"

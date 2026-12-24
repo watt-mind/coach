@@ -11,14 +11,14 @@
           <div
             class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"
           />
-          <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('overview_loading') }}</p>
+          <p class="mt-4 text-sm text-toned">{{ t('overview_loading') }}</p>
         </div>
       </div>
 
       <div v-else-if="plan" class="space-y-6">
         <!-- Header Info -->
-        <div class="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-4">
-          <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
+        <div class="bg-muted/50 rounded-lg p-4">
+          <div class="flex flex-wrap gap-3 text-sm text-toned">
             <div v-if="plan.goal?.title" class="flex items-center gap-1">
               <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-amber-500" />
               {{ t('overview_goal', { title: plan.goal.title }) }}
@@ -32,10 +32,7 @@
               {{ t('overview_blocks', { count: plan.blocks.length }) }}
             </div>
           </div>
-          <p
-            v-if="plan.description"
-            class="mt-3 text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap"
-          >
+          <p v-if="plan.description" class="mt-3 text-sm text-default whitespace-pre-wrap">
             {{ plan.description }}
           </p>
         </div>
@@ -43,7 +40,7 @@
         <!-- Blocks and Weeks -->
         <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+            <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
               <UIcon name="i-heroicons-cube-transparent" class="w-6 h-6 text-primary-500" />
               {{ block.name }}
             </h2>
@@ -56,44 +53,40 @@
             <div
               v-for="week in block.weeks"
               :key="week.id"
-              class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col"
+              class="bg-default rounded-lg shadow-sm border border-default overflow-hidden flex flex-col"
             >
               <div
-                class="px-4 py-3 bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
+                class="px-4 py-3 bg-muted/50 border-b border-default flex justify-between items-center"
               >
-                <h3 class="font-semibold text-gray-900 dark:text-white">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                 </h3>
-                <span class="text-xs text-gray-500 dark:text-gray-400">
+                <span class="text-xs text-muted">
                   {{ formatDateRange(week.startDate, week.endDate) }}
                 </span>
               </div>
 
               <div class="p-4 flex-1 space-y-3">
-                <div v-if="week.focus" class="text-sm text-gray-600 dark:text-gray-400 italic mb-2">
+                <div v-if="week.focus" class="text-sm text-toned mb-2">
                   {{ t('wizard_block_focus', { focus: formatFocus(week.focus) }) }}
                 </div>
 
-                <div
-                  v-if="week.workouts?.length === 0"
-                  class="text-sm text-gray-500 text-center py-4"
-                >
+                <div v-if="week.workouts?.length === 0" class="text-sm text-muted text-center py-4">
                   {{ t('overview_no_workouts') }}
                 </div>
 
                 <div
                   v-for="workout in week.workouts"
                   :key="workout.id"
-                  class="block p-3 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
+                  class="block p-3 rounded-md border border-default bg-muted"
                 >
                   <div class="flex items-center justify-between gap-4">
                     <div class="flex-1 min-w-0">
                       <div class="flex justify-between items-start mb-1">
                         <div class="flex items-center gap-2 min-w-0">
-                          <span
-                            class="text-sm font-medium text-gray-900 dark:text-white line-clamp-1"
-                            >{{ workout.title }}</span
-                          >
+                          <span class="text-sm font-medium text-highlighted line-clamp-1">{{
+                            workout.title
+                          }}</span>
                           <UTooltip
                             v-if="
                               workout.completionStatus === 'COMPLETED' ||
@@ -117,7 +110,7 @@
                           </UTooltip>
                         </div>
                       </div>
-                      <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                      <div class="flex items-center gap-3 text-xs text-muted">
                         <span class="flex items-center gap-1">
                           <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
                           {{ formatDay(workout.date) }}

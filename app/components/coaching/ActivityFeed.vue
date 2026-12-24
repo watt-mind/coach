@@ -6,7 +6,7 @@
     <template #header>
       <div class="px-4 py-4 sm:px-6 flex items-center gap-2">
         <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
-        <h3 class="font-bold text-sm tracking-tight uppercase">{{ t('feed_title') }}</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('feed_title') }}</h3>
       </div>
     </template>
 
@@ -21,17 +21,15 @@
     </div>
 
     <div v-else-if="feed.length === 0" class="text-center py-12 px-4">
-      <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-neutral-300 mb-3" />
-      <p class="text-sm text-neutral-500">{{ t('feed_empty') }}</p>
+      <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-dimmed mb-3" />
+      <p class="text-sm text-muted">{{ t('feed_empty') }}</p>
     </div>
 
     <div v-else class="flex-1 overflow-y-auto max-h-[600px] scrollbar-hide">
       <div v-for="group in groupedFeed" :key="group.dateLabel" class="relative">
         <!-- Day Header -->
-        <div
-          class="sticky top-0 z-10 bg-neutral-50/95 dark:bg-neutral-900/95 backdrop-blur px-4 py-2 border-y border-gray-100 dark:border-gray-800"
-        >
-          <span class="text-[10px] font-black uppercase tracking-widest text-neutral-500">
+        <div class="sticky top-0 z-10 bg-muted/95 backdrop-blur px-4 py-2 border-y border-default">
+          <span class="text-xs font-medium text-muted">
             {{ group.dateLabel }}
           </span>
         </div>
@@ -48,25 +46,25 @@
 
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-black text-gray-900 dark:text-white truncate">
+                <p class="text-xs font-semibold text-highlighted truncate">
                   {{ item.athlete.name }}
                 </p>
-                <span class="text-[9px] font-bold text-neutral-400 uppercase whitespace-nowrap">
+                <span class="text-xs font-medium text-muted whitespace-nowrap">
                   {{ formatTime(item.date) }}
                 </span>
               </div>
 
               <NuxtLink
                 :to="item.link"
-                class="block mt-1 p-2 bg-neutral-50/50 dark:bg-neutral-800/30 rounded-lg border border-gray-100 dark:border-gray-800 group-hover:border-primary-500/50 transition-colors"
+                class="block mt-1 p-2 bg-muted/50 rounded-lg border border-default group-hover:border-primary-500/50 transition-colors"
               >
                 <div class="flex items-center gap-2">
                   <UIcon :name="item.icon" class="w-4 h-4 text-primary-500" />
-                  <p class="text-xs font-bold text-gray-700 dark:text-gray-300 truncate">
+                  <p class="text-xs font-semibold text-default truncate">
                     {{ item.title }}
                   </p>
                 </div>
-                <p class="text-[10px] text-neutral-500 mt-0.5 pl-6 italic">
+                <p class="text-2xs text-muted mt-0.5 pl-6">
                   {{ item.description }}
                 </p>
               </NuxtLink>

@@ -69,12 +69,10 @@
   >
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <p
-          class="text-[11px] uppercase tracking-wider font-semibold text-primary-700 dark:text-primary-300"
-        >
+        <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
           {{ ticketLabel }}
         </p>
-        <h5 class="text-sm font-semibold text-gray-900 dark:text-gray-100 break-words">
+        <h5 class="text-sm font-semibold text-highlighted break-words">
           {{ title }}
         </h5>
       </div>
@@ -90,15 +88,13 @@
 
     <p
       v-if="description"
-      class="mt-2 text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words overflow-y-auto pr-1"
+      class="mt-2 text-xs text-default whitespace-pre-wrap break-words overflow-y-auto pr-1"
       :class="descriptionMaxHeightClass"
     >
       {{ description }}
     </p>
 
-    <div
-      class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400"
-    >
+    <div class="mt-2 flex flex-wrap items-center gap-2 text-2xs text-muted">
       <span v-if="ticketId" class="font-mono">ID: {{ ticketId }}</span>
       <span v-if="response?.success" class="text-green-600 dark:text-green-400">{{
         t('ticket_ready')

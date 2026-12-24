@@ -1,10 +1,10 @@
 <template>
   <div class="relative h-full w-full p-2 sm:p-4 flex flex-col gap-2 overflow-hidden">
     <div class="flex items-center justify-between px-2">
-      <div class="text-[10px] font-black uppercase tracking-widest text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ config.name || t('density_title') }}
       </div>
-      <div class="flex items-center gap-4 text-[10px] font-bold text-muted">
+      <div class="flex items-center gap-4 text-2xs font-semibold text-muted">
         <div class="flex items-center gap-1.5">
           <div class="h-2 w-2 rounded-full bg-blue-500/20" />
           {{ t('density_low') }}
@@ -17,11 +17,11 @@
     </div>
 
     <div
-      class="relative flex-1 min-h-0 bg-muted/5 rounded-2xl border border-default overflow-hidden"
+      class="relative flex-1 min-h-0 bg-muted/5 rounded-xl border border-default overflow-hidden"
     >
       <!-- Y-Axis (Power) -->
       <div
-        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-[9px] font-bold text-muted z-10 bg-default/50 backdrop-blur-sm border-r border-default"
+        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default/50 backdrop-blur-sm border-r border-default"
       >
         <div v-for="tick in yTicks" :key="tick" class="px-1 text-right truncate">
           {{ tick }}
@@ -35,7 +35,7 @@
 
       <!-- X-Axis (Cadence) -->
       <div
-        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-[9px] font-bold text-muted z-10 bg-default/50 backdrop-blur-sm border-t border-default"
+        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-2xs font-semibold text-muted z-10 bg-default/50 backdrop-blur-sm border-t border-default"
       >
         <div v-for="tick in xTicks" :key="tick">
           {{ tick }}

@@ -10,11 +10,9 @@
         <div class="p-6 space-y-8 max-h-[70vh] overflow-y-auto">
           <!-- Section: Basic Info -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_details') }}
               </h4>
             </div>
@@ -68,7 +66,7 @@
             </UFormField>
 
             <div v-if="intervalsTags.length > 0" class="space-y-2">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <div class="text-xs font-medium text-muted">
                 {{ t('editor_intervals_tags') }}
               </div>
               <div class="flex flex-wrap gap-2">
@@ -78,12 +76,12 @@
                   color="neutral"
                   variant="subtle"
                   size="sm"
-                  class="font-black tracking-tight lowercase"
+                  class="font-semibold lowercase"
                 >
                   {{ tag }}
                 </UBadge>
               </div>
-              <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">
+              <p class="text-xs font-medium text-muted">
                 {{ t('editor_intervals_tags_hint') }}
               </p>
             </div>
@@ -91,11 +89,9 @@
 
           <!-- Section: Time & Distance -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-clock" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_time') }}
               </h4>
             </div>
@@ -146,7 +142,7 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">h</span>
+                      <span class="text-xs font-semibold text-muted">h</span>
                     </template>
                   </UInput>
                   <UInput
@@ -159,7 +155,7 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">m</span>
+                      <span class="text-xs font-semibold text-muted">m</span>
                     </template>
                   </UInput>
                   <UInput
@@ -172,7 +168,7 @@
                     class="w-24"
                   >
                     <template #trailing>
-                      <span class="text-xs font-bold text-gray-400">s</span>
+                      <span class="text-xs font-semibold text-muted">s</span>
                     </template>
                   </UInput>
                 </div>
@@ -193,7 +189,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">{{ distanceUnit }}</span>
+                    <span class="text-xs font-semibold text-muted">{{ distanceUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -212,7 +208,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs font-bold text-gray-400">{{ elevationUnit }}</span>
+                    <span class="text-xs font-semibold text-muted">{{ elevationUnit }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -221,11 +217,9 @@
 
           <!-- Section: Impact & Load -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_impact') }}
               </h4>
             </div>
@@ -251,7 +245,7 @@
                       variant="link"
                       size="xs"
                       icon="i-heroicons-sparkles"
-                      class="font-bold uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                       @click="
                         () => {
                           void estimateTSS()
@@ -283,7 +277,7 @@
                       variant="link"
                       size="xs"
                       icon="i-heroicons-sparkles"
-                      class="font-bold uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                       @click="
                         () => {
                           void estimateCalories()
@@ -300,11 +294,9 @@
 
           <!-- Section: Custom Metrics -->
           <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-puzzle-piece" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_custom') }}
               </h4>
             </div>
@@ -339,14 +331,12 @@
 
           <!-- Section: Additional Info -->
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon
                 name="i-heroicons-chat-bubble-bottom-center-text"
                 class="w-4 h-4 text-primary"
               />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_additional') }}
               </h4>
             </div>
@@ -367,15 +357,13 @@
           </section>
         </div>
 
-        <div
-          class="flex justify-between items-center p-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50"
-        >
+        <div class="flex justify-between items-center p-6 border-t border-default bg-muted/50">
           <UButton
             :label="t('editor_delete')"
             color="error"
             variant="ghost"
             icon="i-heroicons-trash"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 void $emit('delete')
@@ -397,7 +385,7 @@
               type="submit"
               :label="t('editor_save')"
               color="primary"
-              class="px-6 font-bold"
+              class="px-6 font-semibold"
               :loading="saving"
             />
           </div>

@@ -36,7 +36,7 @@
       color="neutral"
       variant="outline"
       size="sm"
-      class="font-bold"
+      class="font-semibold"
       :aria-label="t('navbar_notifications')"
     >
       <span class="hidden md:inline">{{ t('navbar_notifications') }}</span>
@@ -50,9 +50,9 @@
     <template #content>
       <div class="flex flex-col w-80 sm:w-96 max-h-[32rem]">
         <div
-          class="p-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-white dark:bg-gray-900 sticky top-0 z-10 rounded-t-lg"
+          class="p-4 border-b border-default flex items-center justify-between bg-default sticky top-0 z-10 rounded-t-lg"
         >
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('navbar_notifications') }}
           </h3>
           <UButton
@@ -71,7 +71,7 @@
           </UButton>
         </div>
 
-        <div class="flex-1 overflow-y-auto bg-white dark:bg-gray-900">
+        <div class="flex-1 overflow-y-auto bg-default">
           <div v-if="error" class="p-4">
             <UAlert
               color="error"
@@ -101,7 +101,7 @@
           </div>
 
           <div v-else-if="loading && notifications.length === 0" class="p-8 flex justify-center">
-            <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-gray-400" />
+            <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-dimmed" />
           </div>
 
           <div v-else-if="notifications.length === 0 && !error" class="p-12 text-center">
@@ -109,16 +109,16 @@
               name="i-heroicons-bell-slash"
               class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-3"
             />
-            <p class="text-sm text-gray-500 dark:text-gray-400 font-medium">
+            <p class="text-sm text-muted font-medium">
               {{ tr('notifications_dropdown_empty', 'No notifications yet') }}
             </p>
           </div>
 
-          <div v-else class="divide-y divide-gray-100 dark:divide-gray-800">
+          <div v-else class="divide-y divide-default">
             <div
               v-for="notification in notifications"
               :key="notification.id"
-              class="relative p-4 transition-colors cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 flex gap-3 items-start"
+              class="relative p-4 transition-colors cursor-pointer hover:bg-muted/50 flex gap-3 items-start"
               :class="{ 'bg-primary-50/30 dark:bg-primary-900/10': !notification.read }"
               @click="
                 () => {
@@ -130,7 +130,7 @@
                 class="mt-1 flex items-center justify-center w-8 h-8 rounded-full shrink-0"
                 :class="
                   notification.read
-                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                    ? 'bg-elevated text-muted'
                     : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
                 "
               >
@@ -139,16 +139,14 @@
 
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
-                  <p class="text-sm font-bold text-gray-900 dark:text-white truncate">
+                  <p class="text-sm font-semibold text-highlighted truncate">
                     {{ notification.title }}
                   </p>
-                  <span class="text-[10px] text-gray-500 dark:text-gray-400 shrink-0">
+                  <span class="text-2xs text-muted shrink-0">
                     {{ formatDate(notification.createdAt, 'MMM d, HH:mm') }}
                   </span>
                 </div>
-                <p
-                  class="mt-1 text-xs text-gray-600 dark:text-gray-400 line-clamp-2 leading-relaxed"
-                >
+                <p class="mt-1 text-xs text-toned line-clamp-2 leading-relaxed">
                   {{ notification.message }}
                 </p>
               </div>
@@ -160,9 +158,7 @@
           </div>
         </div>
 
-        <div
-          class="p-3 border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 text-center rounded-b-lg"
-        >
+        <div class="p-3 border-t border-default bg-muted/50 text-center rounded-b-lg">
           <UButton
             to="/notifications"
             variant="ghost"

@@ -10,7 +10,7 @@
       />
 
       <div
-        class="group flex items-center gap-2 rounded-2xl border px-3 py-2 transition-colors"
+        class="group flex items-center gap-2 rounded-xl border px-3 py-2 transition-colors"
         :class="
           selectedScope === node.id
             ? 'border-primary/40 bg-primary/10 text-highlighted'

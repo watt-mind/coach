@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3">
     <div class="flex items-center justify-between gap-2">
-      <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ title }}
       </div>
       <UButton
@@ -22,7 +22,7 @@
 
     <div class="space-y-1">
       <button
-        class="flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors"
+        class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'all'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
@@ -40,7 +40,7 @@
       </button>
 
       <button
-        class="flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors"
+        class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'unfiled'
             ? 'border-primary/40 bg-primary/10 text-highlighted'

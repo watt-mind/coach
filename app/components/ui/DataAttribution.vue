@@ -34,14 +34,14 @@
     <!-- Text (Device Name or Attribution) -->
     <span
       v-if="rule && shouldShowText"
-      class="ml-2 font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap"
+      class="ml-2 font-medium text-default whitespace-nowrap"
       :class="textClasses"
     >
       {{ rule.textFormat(deviceName) }}
     </span>
     <span
       v-else-if="fallbackLabel"
-      class="font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap"
+      class="font-medium text-default whitespace-nowrap"
       :class="fallbackTextClasses"
     >
       {{ fallbackLabel }}
@@ -84,7 +84,7 @@
     switch (props.mode) {
       case 'overlay':
         // High contrast, absolute positioning context usually
-        classes.push('bg-white/80 dark:bg-black/60', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
+        classes.push('bg-default/80', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
         break
       case 'minimal':
         classes.push('text-xs')
@@ -105,11 +105,8 @@
 
   const fallbackTextClasses = computed(() => {
     const classes = []
-    if (!rule.value) {
-      classes.push('uppercase', 'tracking-widest')
-    }
-    if (props.mode === 'overlay') classes.push('text-[10px]', 'font-black')
-    else if (props.mode === 'minimal') classes.push('text-[9px]', 'font-black')
+    if (props.mode === 'overlay') classes.push('text-2xs', 'font-semibold')
+    else if (props.mode === 'minimal') classes.push('text-2xs', 'font-semibold')
     else classes.push('text-xs', 'font-semibold')
     if (rule.value) classes.push('ml-2')
     return classes

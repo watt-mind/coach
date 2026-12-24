@@ -22,8 +22,8 @@
             <ClientOnly>
               <DashboardTriggerMonitorButton />
             </ClientOnly>
-            <UBadge v-if="myRole" color="primary" variant="subtle" size="xs" class="font-bold">
-              {{ myRole }}
+            <UBadge v-if="myRole" color="primary" variant="subtle" size="xs" class="font-semibold">
+              {{ roleLabel(myRole) }}
             </UBadge>
           </div>
         </template>
@@ -39,7 +39,7 @@
       </div>
 
       <div v-else-if="!team" class="p-12 text-center">
-        <p class="text-neutral-500">
+        <p class="text-muted">
           {{ t('team_detail_not_found', 'Team not found or access denied.') }}
         </p>
       </div>
@@ -47,10 +47,10 @@
       <div v-else class="p-0 sm:p-6 space-y-6">
         <!-- Team Header Card -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ team.name }}
           </h1>
-          <p class="text-sm text-neutral-500 max-w-2xl mt-1">
+          <p class="max-w-2xl mt-1 text-sm text-muted">
             {{ team.description || t('team_detail_no_description', 'No description provided.') }}
           </p>
         </div>
@@ -78,7 +78,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-heroicons-arrow-path"
-                class="font-bold"
+                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingRoster"
                 @click="
@@ -109,7 +109,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-heroicons-arrow-path"
-                class="font-bold"
+                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingInvites"
                 @click="
@@ -128,7 +128,7 @@
           <template #roster>
             <div class="space-y-6 pt-4">
               <div class="flex items-center justify-between px-4 sm:px-0">
-                <h3 class="text-lg font-bold">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
                 </h3>
                 <UButton
@@ -138,7 +138,7 @@
                   :label="t('team_detail_add_athlete', 'Add Athlete')"
                   icon="i-heroicons-user-plus"
                   size="xs"
-                  class="font-bold"
+                  class="font-semibold"
                   @click="
                     () => {
                       void openQuickAddModal()
@@ -151,9 +151,9 @@
                    retry; this empty state must stay hidden so it cannot be read as "no athletes". -->
               <div
                 v-if="rosterError"
-                class="text-center py-12 bg-neutral-50 dark:bg-neutral-800/20 rounded-xl border-2 border-dashed border-gray-200 dark:border-gray-800"
+                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
               >
-                <p class="text-sm text-neutral-500 italic font-medium">
+                <p class="text-sm text-muted font-medium">
                   {{
                     t('team_detail_roster_unavailable', 'Roster unavailable — see the error above.')
                   }}
@@ -161,10 +161,10 @@
               </div>
               <div
                 v-else-if="roster.length === 0"
-                class="text-center py-12 bg-neutral-50 dark:bg-neutral-800/20 rounded-xl border-2 border-dashed border-gray-200 dark:border-gray-800"
+                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
               >
-                <UIcon name="i-heroicons-users" class="w-12 h-12 text-neutral-300 mb-2" />
-                <p class="text-neutral-500">
+                <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed mb-2" />
+                <p class="text-muted">
                   {{ t('team_detail_roster_empty', 'No athletes in this team roster yet.') }}
                 </p>
                 <div
@@ -181,7 +181,7 @@
                       }
                     "
                   />
-                  <span class="text-neutral-400 text-xs">{{ t('team_detail_or', 'or') }}</span>
+                  <span class="text-muted text-xs">{{ t('team_detail_or', 'or') }}</span>
                   <UButton
                     color="primary"
                     variant="link"
@@ -228,21 +228,17 @@
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">
                     <div class="space-y-1">
-                      <p
-                        class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-700 dark:text-primary-300"
-                      >
+                      <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
                         {{ t('team_detail_share_eyebrow', 'Team Invite') }}
                       </p>
-                      <h3
-                        class="text-xl font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                      >
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{
                           t('team_detail_share_title', 'Invite Athletes to {name}', {
                             name: team.name
                           })
                         }}
                       </h3>
-                      <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                      <p class="text-sm text-toned">
                         {{
                           t(
                             'team_detail_share_desc',
@@ -273,7 +269,7 @@
 
                       <div
                         v-if="shareableAthleteInvite?.group"
-                        class="self-end text-[10px] font-bold uppercase tracking-[0.15em] text-primary-700 dark:text-primary-300"
+                        class="self-end text-xs font-semibold text-primary-700 dark:text-primary-300"
                       >
                         {{
                           t(
@@ -294,7 +290,7 @@
                     </div>
                     <div
                       v-else
-                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-white/80 dark:bg-gray-950/40 flex items-center justify-center px-4 text-center text-xs font-bold uppercase tracking-[0.15em] text-primary-700 dark:text-primary-300"
+                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 flex items-center justify-center px-4 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
                     >
                       {{
                         t(
@@ -321,7 +317,7 @@
                     />
                     <p
                       v-if="shareableAthleteInvite"
-                      class="text-[10px] text-neutral-500 uppercase font-bold text-center"
+                      class="text-xs text-muted font-medium text-center"
                     >
                       {{
                         t('team_detail_expires', 'Expires {when}', {
@@ -359,9 +355,9 @@
               </div>
               <div
                 v-if="activeGroupId !== 'all' && filteredRoster.length === 0"
-                class="py-12 text-center bg-neutral-50 dark:bg-neutral-800/20 rounded-xl border border-gray-100 dark:border-gray-800"
+                class="py-12 text-center bg-muted/20 rounded-xl border border-default"
               >
-                <p class="text-neutral-500 text-sm italic font-medium">
+                <p class="text-muted text-sm font-medium">
                   {{ t('athletes_no_group', 'No athletes assigned to this group yet.') }}
                 </p>
               </div>
@@ -372,7 +368,9 @@
           <template #staff>
             <div class="space-y-4 pt-4">
               <div class="flex items-center justify-between px-4 sm:px-0">
-                <h3 class="text-lg font-bold">{{ t('team_detail_staff_title', 'Team Staff') }}</h3>
+                <h3 class="text-base font-semibold text-highlighted">
+                  {{ t('team_detail_staff_title', 'Team Staff') }}
+                </h3>
                 <UButton
                   v-if="myRole && myRole !== 'OWNER'"
                   color="error"
@@ -380,7 +378,7 @@
                   :label="t('team_detail_leave_team', 'Leave Team')"
                   icon="i-heroicons-arrow-right-start-on-rectangle"
                   size="xs"
-                  class="font-bold"
+                  class="font-semibold"
                   :loading="leavingTeam"
                   @click="
                     () => {
@@ -395,8 +393,8 @@
                     <div class="flex items-center gap-3 min-w-0">
                       <UAvatar :src="member.user.image" :alt="member.user.name" />
                       <div class="min-w-0">
-                        <p class="font-bold text-sm truncate">{{ member.user.name }}</p>
-                        <p class="text-xs text-neutral-500 truncate">{{ member.user.email }}</p>
+                        <p class="font-semibold text-sm truncate">{{ member.user.name }}</p>
+                        <p class="text-xs text-muted truncate">{{ member.user.email }}</p>
                       </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -412,7 +410,7 @@
                           }
                         "
                       />
-                      <UBadge v-else color="neutral" variant="soft" size="xs" class="uppercase">{{
+                      <UBadge v-else color="neutral" variant="soft" size="xs">{{
                         roleLabel(member.role)
                       }}</UBadge>
                       <UButton
@@ -442,7 +440,7 @@
               <!-- Invites Section -->
               <div v-if="['OWNER', 'ADMIN'].includes(myRole)">
                 <div class="flex items-center justify-between mb-4">
-                  <h3 class="text-lg font-bold">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('team_detail_invites_title', 'Pending Invitations') }}
                   </h3>
                   <UButton
@@ -451,7 +449,7 @@
                     :label="t('team_detail_create_invite', 'Create Invite')"
                     icon="i-heroicons-plus"
                     size="xs"
-                    class="font-bold"
+                    class="font-semibold"
                     @click="
                       () => {
                         isInviteModalOpen = true
@@ -464,9 +462,9 @@
                      retry, so "No active invites." can never stand in for a failed load. -->
                 <div
                   v-if="invitesError"
-                  class="text-center py-8 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+                  class="text-center py-8 border-2 border-dashed border-default rounded-lg"
                 >
-                  <p class="text-sm text-neutral-500 italic font-medium">
+                  <p class="text-sm text-muted font-medium">
                     {{
                       t(
                         'team_detail_invites_unavailable',
@@ -477,9 +475,9 @@
                 </div>
                 <div
                   v-else-if="invites.length === 0"
-                  class="text-center py-8 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+                  class="text-center py-8 border-2 border-dashed border-default rounded-lg"
                 >
-                  <p class="text-sm text-neutral-500">
+                  <p class="text-sm text-muted">
                     {{ t('team_detail_invites_empty', 'No active invites.') }}
                   </p>
                 </div>
@@ -487,12 +485,12 @@
                   <div
                     v-for="inv in invites"
                     :key="inv.id"
-                    class="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg border border-gray-100 dark:border-gray-800"
+                    class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
                   >
                     <div>
                       <div class="flex items-center gap-2">
                         <CoachingInviteLink :code="inv.code" />
-                        <UBadge size="xs" color="neutral" class="uppercase font-bold">
+                        <UBadge size="xs" color="neutral" class="font-semibold">
                           {{ roleLabel(inv.role) }}
                         </UBadge>
                         <UBadge
@@ -500,19 +498,19 @@
                           size="xs"
                           color="primary"
                           variant="subtle"
-                          class="uppercase font-bold"
+                          class="font-semibold"
                         >
                           {{ inv.group.name }}
                         </UBadge>
                       </div>
-                      <p v-if="inv.email" class="text-xs text-neutral-500 mt-1 pl-1">
+                      <p v-if="inv.email" class="text-xs text-muted mt-1 pl-1">
                         {{
                           t('team_detail_invite_restricted_to', 'Restricted to: {email}', {
                             email: inv.email
                           })
                         }}
                       </p>
-                      <p class="text-[10px] text-neutral-400 mt-1 pl-1">
+                      <p class="text-2xs text-muted mt-1 pl-1">
                         {{
                           t('team_detail_expires', 'Expires {when}', {
                             when: formatRelative(inv.expiresAt)
@@ -537,11 +535,8 @@
               </div>
 
               <!-- Danger Zone / Leave -->
-              <div
-                v-if="myRole === 'OWNER'"
-                class="pt-8 border-t border-gray-100 dark:border-gray-800"
-              >
-                <h3 class="text-lg font-bold text-error-600 mb-2">
+              <div v-if="myRole === 'OWNER'" class="pt-8 border-t border-default">
+                <h3 class="text-base font-semibold text-error-600 mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h3>
                 <UCard
@@ -550,10 +545,10 @@
                 >
                   <div class="flex items-center justify-between">
                     <div>
-                      <p class="font-bold text-sm">
+                      <p class="font-semibold text-sm">
                         {{ t('team_detail_delete_team', 'Delete Team') }}
                       </p>
-                      <p class="text-xs text-neutral-500">
+                      <p class="text-xs text-muted">
                         {{
                           t(
                             'team_detail_delete_team_desc',
@@ -575,17 +570,17 @@
                   </div>
                 </UCard>
               </div>
-              <div v-else-if="myRole" class="pt-8 border-t border-gray-100 dark:border-gray-800">
-                <h3 class="text-lg font-bold mb-2">
+              <div v-else-if="myRole" class="pt-8 border-t border-default">
+                <h3 class="text-base font-semibold text-highlighted mb-2">
                   {{ t('team_detail_membership', 'Membership') }}
                 </h3>
                 <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between gap-4">
                     <div>
-                      <p class="font-bold text-sm">
+                      <p class="font-semibold text-sm">
                         {{ t('team_detail_leave_team', 'Leave Team') }}
                       </p>
-                      <p class="text-xs text-neutral-500">
+                      <p class="text-xs text-muted">
                         {{
                           t(
                             'team_detail_leave_team_desc',
@@ -705,7 +700,7 @@
       <UTabs :items="quickAddTabs" class="w-full">
         <template #share>
           <div class="space-y-4 pt-4">
-            <p class="text-sm text-neutral-500 text-center">
+            <p class="text-sm text-muted text-center">
               {{
                 t(
                   'team_quickadd_share_desc',
@@ -732,14 +727,14 @@
             </UFormField>
 
             <div
-              class="rounded-2xl border border-primary-200/60 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/10 p-4 flex flex-col items-center gap-4"
+              class="rounded-xl border border-primary-200/60 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/10 p-4 flex flex-col items-center gap-4"
             >
               <div v-if="shareableAthleteInvite">
                 <CoachingInviteLink :code="shareableAthleteInvite.code" />
               </div>
               <div
                 v-else
-                class="w-full rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-white/80 dark:bg-gray-950/30 px-4 py-5 text-center text-xs font-bold uppercase tracking-[0.15em] text-primary-700 dark:text-primary-300"
+                class="w-full rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 px-4 py-5 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
               >
                 {{
                   t(
@@ -751,7 +746,7 @@
 
               <p
                 v-if="shareableAthleteInvite?.group"
-                class="text-[10px] font-bold uppercase tracking-[0.15em] text-primary-700 dark:text-primary-300 text-center"
+                class="text-xs font-semibold text-primary-700 dark:text-primary-300 text-center"
               >
                 {{
                   t('team_quickadd_current_group', 'Current invite adds athletes to {group}', {
@@ -817,7 +812,7 @@
 
         <template #by-code>
           <div class="space-y-4 pt-4 text-center">
-            <p class="text-sm text-neutral-500">
+            <p class="text-sm text-muted">
               {{
                 t(
                   'team_quickadd_by_code_desc',
@@ -837,7 +832,7 @@
               <UInput
                 v-model="athleteCodeToJoin"
                 placeholder="INVITE-CODE"
-                class="font-mono uppercase text-center text-xl w-full"
+                class="text-center text-xl w-full"
                 maxlength="10"
               />
             </UFormField>

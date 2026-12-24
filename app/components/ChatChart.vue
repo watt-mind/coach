@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="my-4 bg-gray-50 dark:bg-gray-900 rounded-lg p-4 border border-gray-200 dark:border-gray-700"
-  >
+  <div class="my-4 bg-muted rounded-lg p-4 border border-default">
     <div v-if="chartType === 'line'" style="height: 250px">
       <Line :data="chartData as any" :options="chartOptions" />
     </div>
@@ -65,15 +63,7 @@
 
   interface ChartDataProp {
     type:
-      | 'line'
-      | 'bar'
-      | 'doughnut'
-      | 'radar'
-      | 'scatter'
-      | 'area'
-      | 'stackedBar'
-      | 'bubble'
-      | 'mixed'
+      'line' | 'bar' | 'doughnut' | 'radar' | 'scatter' | 'area' | 'stackedBar' | 'bubble' | 'mixed'
     title: string
     labels?: string[]
     datasets: Array<{

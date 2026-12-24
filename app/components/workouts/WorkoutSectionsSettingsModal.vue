@@ -8,7 +8,7 @@
       <UCard :ui="{ body: 'p-0 sm:p-6' }">
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('sections_modal_heading') }}
             </h3>
             <UButton
@@ -28,9 +28,7 @@
         <div class="p-4 sm:p-0 space-y-4 overflow-y-auto max-h-[70vh]">
           <p class="text-sm text-muted">{{ t('sections_modal_hint') }}</p>
 
-          <div
-            class="border rounded-lg divide-y border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
-          >
+          <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
             <draggable
               v-model="items"
               item-key="key"
@@ -40,21 +38,21 @@
             >
               <template #item="{ element: section }">
                 <div
-                  class="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+                  class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
                 >
                   <div class="flex items-center gap-3 min-w-0">
                     <UIcon
                       name="i-lucide-grip-vertical"
-                      class="drag-handle w-4 h-4 text-gray-300 cursor-move"
+                      class="drag-handle w-4 h-4 text-dimmed cursor-move"
                     />
                     <UIcon :name="section.icon" class="w-4 h-4 text-primary-500" />
                     <div class="flex flex-col min-w-0">
-                      <span class="text-sm font-medium text-gray-900 dark:text-white truncate">
+                      <span class="text-sm font-medium text-highlighted truncate">
                         {{ section.label }}
                       </span>
                       <span
                         v-if="!section.available"
-                        class="text-[10px] text-amber-600 dark:text-amber-400 font-mono"
+                        class="text-2xs text-amber-600 dark:text-amber-400 font-mono"
                       >
                         {{ t('sections_modal_unavailable') }}
                       </span>

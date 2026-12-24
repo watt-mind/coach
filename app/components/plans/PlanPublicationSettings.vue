@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-8">
     <section class="space-y-4">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ t('public_publishing') }}
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -46,7 +46,7 @@
     </section>
 
     <section class="space-y-4 pt-4 border-t border-default/60">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ t('public_discovery') }}
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -86,7 +86,7 @@
     </section>
 
     <section class="space-y-4 pt-4 border-t border-default/60">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ t('public_story') }}
       </div>
       <UFormField :label="t('public_headline')" :help="t('public_headline_help')">
@@ -116,7 +116,7 @@
     <section class="space-y-4 pt-4 border-t border-default/60">
       <div class="flex items-center justify-between gap-3">
         <div>
-          <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('public_restricted_preview_title') }}
           </div>
           <p class="text-xs text-muted mt-1">
@@ -132,7 +132,7 @@
         <label
           v-for="week in weekOptions"
           :key="week.id"
-          class="flex items-start gap-3 rounded-2xl border border-default/70 bg-muted/10 p-3"
+          class="flex items-start gap-3 rounded-xl border border-default/70 bg-muted/10 p-3"
         >
           <UCheckbox
             :model-value="selectedWeekIdSet.has(week.id)"

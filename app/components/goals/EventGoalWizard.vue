@@ -3,7 +3,7 @@
     <!-- Step 1: Goal Type Selection -->
     <div v-if="step === 1" class="space-y-6">
       <div class="flex items-center justify-between">
-        <h3 class="text-xl font-semibold">{{ t('wizard_training_for') }}</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_training_for') }}</h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           icon="i-heroicons-x-mark"
@@ -26,7 +26,7 @@
           :class="
             selectedType === type.id
               ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-gray-200 dark:border-gray-800'
+              : 'border-default'
           "
           @click="
             () => {
@@ -58,7 +58,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">{{ t('wizard_select_event') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_select_event') }}</h3>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -87,13 +87,10 @@
 
         <div
           v-else-if="userEvents.length === 0"
-          class="text-center py-12 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+          class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
-          <UIcon
-            name="i-heroicons-calendar"
-            class="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3"
-          />
-          <h4 class="font-semibold text-lg mb-1">{{ t('wizard_no_events') }}</h4>
+          <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <h4 class="text-sm font-semibold text-highlighted mb-1">{{ t('wizard_no_events') }}</h4>
           <p class="text-muted text-sm mb-4">{{ t('wizard_no_events_hint') }}</p>
           <UButton to="/events" color="primary" variant="soft" icon="i-heroicons-plus">
             {{ t('wizard_go_to_events') }}
@@ -102,10 +99,10 @@
 
         <div v-else class="space-y-3">
           <div class="flex justify-between items-center mb-2">
-            <h4 class="text-sm font-medium text-muted uppercase tracking-wider">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('wizard_upcoming_events') }}
             </h4>
-            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-bold">{{
+            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-semibold">{{
               t('wizard_selected', { count: form.eventIds.length })
             }}</span>
           </div>
@@ -116,7 +113,7 @@
             :class="
               form.eventIds.includes(event.id)
                 ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary'
-                : 'border-gray-200 dark:border-gray-700 hover:border-primary/50'
+                : 'border-default hover:border-primary/50'
             "
             @click="
               () => {
@@ -143,7 +140,7 @@
               :class="
                 form.eventIds.includes(event.id)
                   ? 'bg-primary border-primary text-white'
-                  : 'border-gray-300 dark:border-gray-600 group-hover:border-primary'
+                  : 'border-accented group-hover:border-primary'
               "
             >
               <UIcon
@@ -192,7 +189,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">
+          <h3 class="text-base font-semibold text-highlighted">
             {{
               isEditMode
                 ? t('wizard_edit_goal')
@@ -216,9 +213,7 @@
 
       <div class="space-y-6">
         <!-- Primary Information Group -->
-        <div
-          class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6"
-        >
+        <div class="p-4 bg-muted/50 rounded-xl border border-default space-y-6">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
@@ -378,7 +373,7 @@
                 <USelect v-model="form.metric" :items="unitItems" size="xl" class="w-full" />
               </UFormField>
             </div>
-            <p class="text-xs text-muted italic flex items-center gap-1">
+            <p class="text-xs text-muted flex items-center gap-1">
               <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
               {{ t('wizard_consistency_note') }}
             </p>
@@ -389,7 +384,7 @@
         <template v-if="selectedType === 'EVENT'">
           <div class="space-y-4">
             <div class="flex items-center justify-between px-1">
-              <h4 class="text-sm font-medium text-gray-500 uppercase tracking-wider">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wizard_linked_events', { count: selectedEvents.length }) }}
               </h4>
               <UButton
@@ -410,7 +405,7 @@
             <div
               v-for="event in selectedEvents"
               :key="event.id"
-              class="p-4 bg-gray-50 hover:bg-gray-100 dark:bg-gray-800/50 dark:hover:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700 relative overflow-hidden cursor-pointer transition-colors group/event"
+              class="p-4 bg-muted/50 hover:bg-elevated/80 rounded-xl border border-default relative overflow-hidden cursor-pointer transition-colors group/event"
               @click="
                 () => {
                   void openEventUrl(event.id)
@@ -423,7 +418,7 @@
 
               <div class="flex items-center justify-between mb-3 relative z-10">
                 <div
-                  class="font-bold text-gray-900 dark:text-white group-hover/event:text-primary transition-colors"
+                  class="font-semibold text-highlighted group-hover/event:text-primary transition-colors"
                 >
                   {{ event.title }}
                 </div>
@@ -435,27 +430,23 @@
 
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">{{
-                    t('wizard_date')
-                  }}</span>
+                  <span class="text-xs text-muted block font-medium">{{ t('wizard_date') }}</span>
                   <span class="text-sm font-medium">{{ formatDay(event.date) }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">{{
-                    t('wizard_type')
-                  }}</span>
+                  <span class="text-xs text-muted block font-medium">{{ t('wizard_type') }}</span>
                   <span class="text-sm font-medium">{{
                     event.type ? eventTypeLabel(tEvents, event.type) : t('wizard_not_available')
                   }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">{{
+                  <span class="text-xs text-muted block font-medium">{{
                     t('wizard_distance')
                   }}</span>
                   <span class="text-sm font-medium">{{ formatDistance(event) }}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] text-muted block uppercase font-bold">{{
+                  <span class="text-xs text-muted block font-medium">{{
                     t('wizard_elevation')
                   }}</span>
                   <span class="text-sm font-medium">{{
@@ -470,9 +461,7 @@
         </template>
 
         <!-- Description Group -->
-        <div
-          class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
+        <div class="p-4 bg-muted/50 rounded-xl border border-default">
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
@@ -496,7 +485,7 @@
             color="primary"
             :loading="saving"
             icon="i-heroicons-check"
-            class="px-10 font-bold"
+            class="px-10 font-semibold"
             @click="
               () => {
                 void saveGoal()

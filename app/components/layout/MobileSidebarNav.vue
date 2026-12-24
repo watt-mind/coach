@@ -141,7 +141,7 @@
       :aria-label="t('a11y_mobile_navigation')"
     >
       <section v-for="section in sections" :key="section.id">
-        <div class="px-3 pb-1 text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+        <div class="px-3 pb-1 text-xs font-medium text-muted">
           {{ section.label }}
         </div>
         <UNavigationMenu

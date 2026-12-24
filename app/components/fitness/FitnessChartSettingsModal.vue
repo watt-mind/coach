@@ -4,11 +4,11 @@
       <div class="space-y-6">
         <!-- Common Settings -->
         <div class="space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_visuals') }}
           </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_chart_type') }}
             </div>
             <USelect
@@ -22,14 +22,14 @@
           </div>
 
           <div v-if="settings.type === 'line'" class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_smoothing') }}
             </div>
             <USwitch v-model="settings.smooth" />
           </div>
 
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_show_points') }}
             </div>
             <USwitch v-model="settings.showPoints" />
@@ -37,7 +37,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_show_labels') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
@@ -47,7 +47,7 @@
 
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_fill_opacity') }}
               </div>
               <span class="text-xs text-muted"
@@ -71,12 +71,12 @@
         </div>
 
         <!-- Scaling Settings -->
-        <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+        <div class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_scaling') }}
           </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_y_scaling') }}
             </div>
             <USelect
@@ -94,10 +94,10 @@
 
           <div v-if="settings.yScale === 'fixed'" class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_axis_min') }}
               </div>
-              <span class="text-xs font-bold text-primary-500"
+              <span class="text-xs font-semibold text-primary-500"
                 >{{ settings.yMin || 0 }}{{ unitLabel }}</span
               >
             </div>
@@ -114,14 +114,14 @@
         <!-- Target Line -->
         <div
           v-if="['weight', 'bp', 'hrv', 'restingHr'].includes(metricKey)"
-          class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4"
+          class="border-t border-default pt-6 space-y-4"
         >
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_goals') }}
           </h4>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_show_target') }}
               </div>
               <USwitch v-model="settings.showTarget" />
@@ -144,7 +144,7 @@
               </div>
               <p
                 v-if="metricKey === 'weight' && displayedWeightGoal && !settings.targetValue"
-                class="text-[10px] text-primary-500 font-bold uppercase tracking-wider italic"
+                class="text-xs text-primary-500 font-semibold"
               >
                 {{
                   t('chart_modal_using_goal', {
@@ -157,8 +157,8 @@
         </div>
 
         <!-- Analysis Overlays -->
-        <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+        <div class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_overlays') }}
           </h4>
 
@@ -169,7 +169,7 @@
             class="flex items-center justify-between"
           >
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_wellness_events') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_wellness_events_help') }}</div>
@@ -180,7 +180,7 @@
           <!-- Wellness Event Filters -->
           <div v-if="settings.showWellnessEvents" class="pl-4 space-y-3">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-medium text-gray-700 dark:text-gray-300">
+              <div class="text-xs font-medium text-default">
                 {{ t('chart_modal_daily_checkins') }}
               </div>
               <USwitch v-model="settings.showDailyCheckins" size="xs" />
@@ -189,7 +189,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_avg_7d') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_avg_7d_help') }}</div>
@@ -199,7 +199,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_baseline_30d') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_baseline_30d_help') }}</div>
@@ -209,7 +209,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_std_dev') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_std_dev_help') }}</div>
@@ -219,7 +219,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_median') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_median_help') }}</div>

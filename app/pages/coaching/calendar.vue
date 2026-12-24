@@ -90,7 +90,7 @@
           <div class="p-3 space-y-3 h-full flex flex-col overflow-hidden">
             <div
               v-if="isLibraryDockedLeft"
-              class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1 shrink-0"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1 shrink-0"
             >
               <UButton
                 size="sm"
@@ -134,7 +134,7 @@
             </div>
 
             <div v-if="leftRailTab === 'roster'" class="space-y-1 shrink-0">
-              <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('calendar_athlete_roster') }}
               </div>
               <UInput
@@ -152,7 +152,7 @@
               <button
                 v-for="rel in filteredAthletes"
                 :key="rel.athleteId"
-                class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+                class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                   (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
@@ -168,7 +168,9 @@
                 <div class="flex items-center gap-3">
                   <UAvatar :src="rel.athlete.image" :alt="rel.athlete.name" size="md" />
                   <div class="min-w-0 flex-1">
-                    <div class="truncate font-bold text-highlighted">{{ rel.athlete.name }}</div>
+                    <div class="truncate font-semibold text-highlighted">
+                      {{ rel.athlete.name }}
+                    </div>
                     <div class="text-xs text-muted">{{ rel.athlete.email }}</div>
                   </div>
                 </div>
@@ -267,7 +269,9 @@
                   "
                   >{{ t('calendar_today') }}</UButton
                 >
-                <span class="truncate text-sm font-bold text-highlighted">{{ toolbarLabel }}</span>
+                <span class="truncate text-sm font-semibold text-highlighted">{{
+                  toolbarLabel
+                }}</span>
               </div>
 
               <div class="flex shrink-0 items-center gap-2">
@@ -510,38 +514,38 @@
         <template #body>
           <div v-if="selectedWorkout" class="space-y-4 p-2">
             <div>
-              <div class="text-lg font-black">{{ selectedWorkout.title }}</div>
-              <div class="text-xs uppercase tracking-widest text-muted">
+              <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
+              <div class="text-xs text-muted">
                 {{ selectedWorkout.type || t('preview_workout_fallback') }} •
                 {{ formatDay(selectedWorkout.date, { year: 'numeric' }) }}
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div class="rounded-xl border border-default/70 p-3">
-                <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                <div class="text-xs font-medium text-muted">
                   {{ t('preview_duration') }}
                 </div>
-                <div class="mt-1 text-base font-black">
+                <div class="mt-1 text-base font-semibold">
                   {{ formatDuration(selectedWorkout.durationSec) }}
                 </div>
               </div>
               <div class="rounded-xl border border-default/70 p-3">
-                <div class="text-[10px] font-black uppercase tracking-wider text-muted">TSS</div>
-                <div class="mt-1 text-base font-black">
+                <div class="text-xs font-medium text-muted">TSS</div>
+                <div class="mt-1 text-base font-semibold">
                   {{ Math.round(selectedWorkout.tss || 0) }}
                 </div>
               </div>
               <div class="rounded-xl border border-default/70 p-3">
-                <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                <div class="text-xs font-medium text-muted">
                   {{ t('preview_avg_hr') }}
                 </div>
-                <div class="mt-1 text-base font-black">{{ selectedWorkout.averageHr || '--' }}</div>
+                <div class="mt-1 text-base font-semibold">
+                  {{ selectedWorkout.averageHr || '--' }}
+                </div>
               </div>
               <div class="rounded-xl border border-default/70 p-3">
-                <div class="text-[10px] font-black uppercase tracking-wider text-muted">
-                  CTL / ATL
-                </div>
-                <div class="mt-1 text-base font-black">
+                <div class="text-xs font-medium text-muted">CTL / ATL</div>
+                <div class="mt-1 text-base font-semibold">
                   {{ selectedWorkout.ctl ?? '--' }} / {{ selectedWorkout.atl ?? '--' }}
                 </div>
               </div>
@@ -561,7 +565,7 @@
         <template #content>
           <div class="flex h-full min-h-0 flex-col overflow-hidden p-3">
             <div
-              class="mb-3 inline-flex w-full shrink-0 items-center rounded-2xl border border-default bg-muted/20 p-1"
+              class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted/20 p-1"
             >
               <UButton
                 size="sm"
@@ -618,7 +622,7 @@
                 <button
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
-                  class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+                  class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
                   :class="
                     (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                     (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
@@ -635,7 +639,9 @@
                   <div class="flex items-center gap-3">
                     <UAvatar :src="rel.athlete.image" :alt="rel.athlete.name" size="md" />
                     <div class="min-w-0 flex-1">
-                      <div class="truncate font-bold text-highlighted">{{ rel.athlete.name }}</div>
+                      <div class="truncate font-semibold text-highlighted">
+                        {{ rel.athlete.name }}
+                      </div>
                       <div class="text-xs text-muted">{{ rel.athlete.email }}</div>
                     </div>
                   </div>

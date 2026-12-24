@@ -1,13 +1,13 @@
 <template>
   <div
-    class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
       <div
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
-      <p class="text-xs font-black uppercase tracking-widest text-gray-500">
+      <p class="text-xs font-medium text-muted">
         {{ t('zone_loading') }}
       </p>
     </div>
@@ -15,7 +15,7 @@
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-black text-red-600 dark:text-red-400 uppercase tracking-tight">
+      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
         {{ error }}
       </p>
     </div>
@@ -23,18 +23,16 @@
     <!-- No Data State -->
     <div
       v-else-if="!hasZoneData"
-      class="text-center py-12 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
+      class="text-center py-12 bg-muted rounded-xl border border-default"
     >
       <UIcon
         name="i-heroicons-chart-bar"
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
-      <p class="text-sm font-black text-gray-500 uppercase tracking-widest">
+      <p class="text-sm font-semibold text-muted">
         {{ t('zone_pending') }}
       </p>
-      <p
-        class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mt-2 max-w-xs mx-auto leading-relaxed"
-      >
+      <p class="text-xs text-muted font-medium mt-2 max-w-xs mx-auto leading-relaxed">
         {{ !hasStreamData ? t('zone_no_streams') : t('zone_insufficient') }}
       </p>
     </div>
@@ -49,7 +47,7 @@
           :color="selectedZoneType === type ? 'primary' : 'neutral'"
           :variant="selectedZoneType === type ? 'solid' : 'ghost'"
           size="xs"
-          class="font-black uppercase tracking-widest text-[9px] px-3"
+          class="font-semibold text-xs px-3"
           @click="
             () => {
               selectedZoneType = type as 'hr' | 'power'
@@ -65,7 +63,7 @@
         <!-- Stacked Bar Chart -->
         <div v-if="chartData.datasets.length > 0">
           <div class="mb-6">
-            <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t(selectedZoneType === 'hr' ? 'zone_timeline_hr' : 'zone_timeline_power') }}
             </h3>
           </div>
@@ -79,21 +77,19 @@
           <div
             v-for="(zone, index) in currentZones"
             :key="index"
-            class="p-3 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 flex items-center gap-3 group transition-all hover:border-primary-500/30"
+            class="p-3 bg-muted rounded-xl border border-default flex items-center gap-3 group transition-all hover:border-primary-500/30"
           >
             <div
               class="w-1.5 h-6 rounded-full shrink-0"
               :style="{ backgroundColor: getZoneColor(Number(index)) }"
             />
             <div class="min-w-0">
-              <div
-                class="text-[9px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest truncate"
-              >
+              <div class="text-xs font-medium text-muted truncate">
                 {{ zone.name }}
               </div>
-              <div class="text-[10px] font-bold text-gray-900 dark:text-white tabular-nums">
+              <div class="text-2xs font-semibold text-highlighted tabular-nums">
                 {{ zone.min }}-{{ zone.max
-                }}<span class="text-[8px] ml-0.5 text-gray-400 uppercase">{{
+                }}<span class="text-2xs ml-0.5 text-muted">{{
                   selectedZoneType === 'hr' ? 'bpm' : 'W'
                 }}</span>
               </div>
@@ -102,8 +98,8 @@
         </div>
 
         <!-- Training Distribution Profile -->
-        <div v-if="trainingProfile" class="pt-8 border-t border-gray-100 dark:border-gray-800">
-          <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
+        <div v-if="trainingProfile" class="pt-8 border-t border-default">
+          <h3 class="text-base font-semibold text-highlighted mb-4">
             {{ t('zone_profile_title') }}
           </h3>
           <div
@@ -114,11 +110,11 @@
               <UIcon :name="getProfileIcon(trainingProfile.type)" class="size-24" />
             </div>
             <div class="flex items-start gap-4 relative z-10">
-              <div class="p-3 bg-white/20 dark:bg-black/20 rounded-xl backdrop-blur-sm">
+              <div class="p-3 bg-default/20 rounded-xl backdrop-blur-sm">
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">
-                <h5 class="text-xl font-black uppercase tracking-tight mb-1">
+                <h5 class="text-xl font-bold tracking-tight mb-1">
                   {{
                     t('zone_profile_name', {
                       type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)
@@ -128,9 +124,7 @@
                 <p class="text-sm font-medium opacity-90 leading-relaxed max-w-2xl">
                   {{ trainingProfile.description }}
                 </p>
-                <div
-                  class="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest opacity-80"
-                >
+                <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
                   <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
                   {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
@@ -140,22 +134,17 @@
         </div>
 
         <!-- Time in Zone Summary -->
-        <div
-          v-if="timeInZones.length > 0"
-          class="pt-8 border-t border-gray-100 dark:border-gray-800"
-        >
-          <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6">
+        <div v-if="timeInZones.length > 0" class="pt-8 border-t border-default">
+          <h3 class="text-base font-semibold text-highlighted mb-6">
             {{ t('zone_time_in_zones') }}
           </h3>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div v-for="(zone, index) in currentZones" :key="index" class="relative">
-              <div
-                class="flex justify-between text-[10px] font-black uppercase tracking-widest mb-2.5"
-              >
-                <span class="text-gray-500">{{ zone.name }}</span>
-                <span class="text-gray-900 dark:text-white tabular-nums">
+              <div class="flex justify-between text-xs font-semibold mb-2.5">
+                <span class="text-muted">{{ zone.name }}</span>
+                <span class="text-highlighted tabular-nums">
                   {{ formatDuration(timeInZones[Number(index)] || 0) }}
-                  <span class="text-gray-400 ml-1"
+                  <span class="text-muted ml-1"
                     >({{
                       totalTime > 0
                         ? (((timeInZones[Number(index)] || 0) / totalTime) * 100).toFixed(1)
@@ -164,9 +153,7 @@
                   >
                 </span>
               </div>
-              <div
-                class="h-1.5 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden shadow-inner"
-              >
+              <div class="h-1.5 w-full bg-elevated rounded-full overflow-hidden shadow-inner">
                 <div
                   class="h-full transition-all duration-1000 ease-out"
                   :style="{

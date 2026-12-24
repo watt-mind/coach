@@ -7,9 +7,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
-          Aerobic Efficiency Trend
-        </h2>
+        <h2 class="text-lg font-semibold text-highlighted">Aerobic Efficiency Trend</h2>
         <div class="flex gap-2">
           <USelectMenu
             v-model="scope"

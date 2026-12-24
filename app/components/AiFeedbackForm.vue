@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <div class="space-y-4">
-      <p class="text-sm text-gray-500">{{ t('feedback_form_question') }}</p>
+      <p class="text-sm text-muted">{{ t('feedback_form_question') }}</p>
       <UTextarea
         v-model="feedbackText"
         :placeholder="t('feedback_form_placeholder')"

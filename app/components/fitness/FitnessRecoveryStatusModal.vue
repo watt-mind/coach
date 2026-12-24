@@ -8,15 +8,8 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3
-              class="text-base font-semibold leading-6 text-gray-900 dark:text-white flex items-center gap-2"
-            >
-              <UBadge
-                :color="statusColor"
-                variant="subtle"
-                size="sm"
-                class="font-black uppercase text-[10px]"
-              >
+            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+              <UBadge :color="statusColor" variant="subtle" size="sm" class="font-semibold text-xs">
                 {{ statusLabel }}
               </UBadge>
               {{ t('status_guide_heading') }}
@@ -38,7 +31,7 @@
         <div class="space-y-6">
           <!-- Status Interpretation -->
           <div class="space-y-3">
-            <h4 class="font-bold text-sm text-gray-900 dark:text-white uppercase tracking-wider">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('status_guide_meaning') }}
             </h4>
             <div class="p-3 rounded-lg border" :class="statusBgClass">
@@ -50,7 +43,7 @@
 
           <!-- How to Read the Chart -->
           <div class="space-y-4">
-            <h4 class="font-bold text-sm text-gray-900 dark:text-white uppercase tracking-wider">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('status_guide_how_to_read') }}
             </h4>
 
@@ -58,10 +51,10 @@
               <div class="flex gap-3">
                 <div class="size-2 rounded-full bg-purple-500 mt-1.5 shrink-0" />
                 <div class="space-y-1">
-                  <div class="text-sm font-bold text-gray-900 dark:text-white">
+                  <div class="text-sm font-semibold text-highlighted">
                     {{ t('status_guide_hrv_title') }}
                   </div>
-                  <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
+                  <p class="text-xs text-muted leading-normal">
                     {{ t('status_guide_hrv_text') }}
                   </p>
                 </div>
@@ -72,22 +65,22 @@
                   class="size-2 rounded-full bg-red-500 border-2 border-dashed border-red-500 mt-1.5 shrink-0 bg-transparent"
                 />
                 <div class="space-y-1">
-                  <div class="text-sm font-bold text-gray-900 dark:text-white">
+                  <div class="text-sm font-semibold text-highlighted">
                     {{ t('status_guide_rhr_title') }}
                   </div>
-                  <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
+                  <p class="text-xs text-muted leading-normal">
                     {{ t('status_guide_rhr_text') }}
                   </p>
                 </div>
               </div>
 
               <div class="flex gap-3">
-                <div class="size-2 rounded-md bg-gray-200 dark:bg-gray-800 mt-1.5 shrink-0" />
+                <div class="size-2 rounded-md bg-accented mt-1.5 shrink-0" />
                 <div class="space-y-1">
-                  <div class="text-sm font-bold text-gray-900 dark:text-white">
+                  <div class="text-sm font-semibold text-highlighted">
                     {{ t('status_guide_range_title') }}
                   </div>
-                  <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
+                  <p class="text-xs text-muted leading-normal">
                     {{ t('status_guide_range_text', { days: baselineDays }) }}
                   </p>
                 </div>
@@ -101,11 +94,11 @@
           >
             <div class="flex items-center gap-2 mb-1">
               <UIcon name="i-heroicons-light-bulb" class="size-4 text-blue-500" />
-              <span class="text-xs font-black uppercase text-blue-700 dark:text-blue-400">{{
+              <span class="text-xs font-semibold text-blue-700 dark:text-blue-400">{{
                 t('status_guide_pro_title')
               }}</span>
             </div>
-            <p class="text-xs text-blue-800 dark:text-blue-300 italic">
+            <p class="text-xs text-blue-800 dark:text-blue-300">
               {{ t('status_guide_pro_text') }}
             </p>
           </div>

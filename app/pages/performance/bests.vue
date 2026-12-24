@@ -25,14 +25,10 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
         <!-- Header Branding -->
         <div class="px-4 sm:px-0">
-          <h1
-            class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic"
-          >
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('bests_trophy_case') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.3em] mt-1"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('bests_subtitle') }}
           </p>
         </div>
@@ -46,7 +42,7 @@
         </div>
 
         <div v-else class="text-center py-24">
-          <p class="text-gray-500">{{ t('bests_load_failed') }}</p>
+          <p class="text-muted">{{ t('bests_load_failed') }}</p>
           <UButton color="primary" variant="subtle" class="mt-4" @click="() => refresh()">{{
             t('bests_retry')
           }}</UButton>

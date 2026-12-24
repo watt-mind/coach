@@ -18,7 +18,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void chatAboutRecommendation()
@@ -55,9 +55,7 @@
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1
-            class="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white px-4 sm:px-0"
-          >
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted px-4 sm:px-0">
             {{ rec.title }}
           </h1>
 
@@ -70,10 +68,10 @@
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                       <UBadge :color="priorityColor" variant="subtle">
-                        {{ formatPriority(rec.priority).toUpperCase() }}
+                        {{ upperFirst(formatPriority(rec.priority)) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
-                        {{ rec.sourceType }} / {{ rec.metric }}
+                        {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
                       </UBadge>
                     </div>
                     <div class="text-xs text-muted">
@@ -83,7 +81,7 @@
                   </div>
                 </template>
 
-                <div class="prose dark:prose-invert max-w-none text-gray-700 dark:text-gray-300">
+                <div class="prose dark:prose-invert max-w-none text-default">
                   <p class="whitespace-pre-line text-base leading-relaxed">
                     <GlossaryText :text="rec.description" />
                   </p>
@@ -129,7 +127,7 @@
                         color="success"
                         variant="soft"
                         icon="i-heroicons-check"
-                        class="font-bold"
+                        class="font-semibold"
                         @click="
                           () => {
                             void updateStatus('COMPLETED')
@@ -138,7 +136,7 @@
                       >
                         {{ t('detail_mark_complete') }}
                       </UButton>
-                      <UBadge v-else color="neutral" variant="solid" class="font-bold">
+                      <UBadge v-else color="neutral" variant="solid" class="font-semibold">
                         {{ formatStatus(rec.status) }}
                       </UBadge>
                     </div>
@@ -149,7 +147,7 @@
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
                 <h3
-                  class="text-xl font-bold text-gray-900 dark:text-white px-4 sm:px-0 flex items-center gap-2"
+                  class="text-base font-semibold text-highlighted px-4 sm:px-0 flex items-center gap-2"
                 >
                   <UIcon
                     name="i-heroicons-clipboard-document-list"
@@ -161,13 +159,11 @@
                 <div class="grid gap-0 sm:gap-6">
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
-                    <h4
-                      class="font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2"
-                    >
+                    <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
                       <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-yellow-500" />
                       {{ t('detail_strategy') }}
                     </h4>
-                    <p class="text-gray-700 dark:text-gray-300 leading-relaxed">
+                    <p class="text-default leading-relaxed">
                       <GlossaryText :text="rec.implementationGuide.strategy_summary" />
                     </p>
                   </UCard>
@@ -176,7 +172,7 @@
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
                       <h4
-                        class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
+                        class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-play-circle" class="w-5 h-5 text-green-500" />
                         {{ t('detail_key_actions') }}
@@ -185,9 +181,9 @@
                         <li
                           v-for="(action, i) in rec.implementationGuide.key_actions"
                           :key="i"
-                          class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
+                          class="flex items-start gap-2 text-sm text-default"
                         >
-                          <span class="font-bold text-primary-500">{{ Number(i) + 1 }}.</span>
+                          <span class="font-semibold text-primary-500">{{ Number(i) + 1 }}.</span>
                           <GlossaryText :text="action" />
                         </li>
                       </ul>
@@ -195,7 +191,7 @@
 
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
                       <h4
-                        class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
+                        class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
                         {{ t('detail_pro_tips') }}
@@ -204,7 +200,7 @@
                         <li
                           v-for="(tip, i) in rec.implementationGuide.tips_and_tricks"
                           :key="i"
-                          class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
+                          class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
                             name="i-heroicons-check-circle"
@@ -223,7 +219,7 @@
                       class="bg-red-50/50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30"
                     >
                       <h4
-                        class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
+                        class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon
                           name="i-heroicons-exclamation-triangle"
@@ -235,7 +231,7 @@
                         <li
                           v-for="(pitfall, i) in rec.implementationGuide.common_pitfalls"
                           :key="i"
-                          class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
+                          class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
                             name="i-heroicons-x-mark"
@@ -251,7 +247,7 @@
                       class="bg-green-50/50 dark:bg-green-900/10 border-green-100 dark:border-green-900/30"
                     >
                       <h4
-                        class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
+                        class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-green-600" />
                         {{ t('detail_success_indicators') }}
@@ -260,7 +256,7 @@
                         <li
                           v-for="(metric, i) in rec.implementationGuide.success_metrics"
                           :key="i"
-                          class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
+                          class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
                             name="i-heroicons-arrow-trending-up"
@@ -275,7 +271,7 @@
                   <!-- AI Feedback -->
                   <div
                     v-if="rec.implementationGuide.llmUsageId"
-                    class="flex justify-end px-1 pt-2 border-t border-gray-100 dark:border-gray-800"
+                    class="flex justify-end px-1 pt-2 border-t border-default"
                   >
                     <AiFeedback :llm-usage-id="rec.implementationGuide.llmUsageId" />
                   </div>
@@ -284,18 +280,16 @@
 
               <!-- Evolution History -->
               <div v-if="hasHistoryTimeline" class="space-y-4">
-                <h3 class="text-xl font-bold text-gray-900 dark:text-white px-4 sm:px-0">
+                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
                   {{ t('detail_history') }}
                 </h3>
-                <div
-                  class="relative ml-4 pl-6 border-l-2 border-gray-200 dark:border-gray-700 space-y-8"
-                >
+                <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
                   <div v-for="(item, idx) in sortedHistory" :key="idx" class="relative">
                     <div
                       class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-gray-900 bg-gray-400"
                     ></div>
 
-                    <div class="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-5 shadow-sm space-y-3">
+                    <div class="bg-muted/50 rounded-xl p-5 shadow-sm space-y-3">
                       <div class="flex items-center justify-between">
                         <span class="text-xs font-mono text-muted">
                           {{ formatDate(item.date) }}
@@ -314,12 +308,10 @@
                       </div>
 
                       <div>
-                        <div class="font-bold text-gray-900 dark:text-white text-base">
+                        <div class="font-semibold text-highlighted text-base">
                           {{ item.title }}
                         </div>
-                        <div
-                          class="text-sm text-gray-600 dark:text-gray-400 mt-2 whitespace-pre-wrap"
-                        >
+                        <div class="text-sm text-toned mt-2 whitespace-pre-wrap">
                           <GlossaryText :text="item.description" />
                         </div>
                       </div>
@@ -328,7 +320,7 @@
                 </div>
               </div>
               <div v-else-if="hasUnsupportedHistory" class="space-y-4">
-                <h3 class="text-xl font-bold text-gray-900 dark:text-white px-4 sm:px-0">
+                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
                   {{ t('detail_history') }}
                 </h3>
                 <p class="text-sm text-muted px-4 sm:px-0">
@@ -341,31 +333,33 @@
             <div class="space-y-0 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
-                  <h3 class="font-bold">{{ t('detail_meta_details') }}</h3>
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('detail_meta_details') }}
+                  </h3>
                 </template>
                 <div class="space-y-4">
                   <div>
-                    <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
+                    <div class="text-xs font-medium text-muted mb-1">
                       {{ t('detail_priority') }}
                     </div>
-                    <UBadge :color="priorityColor" variant="solid" class="font-bold">
-                      {{ formatPriority(rec.priority).toUpperCase() }}
+                    <UBadge :color="priorityColor" variant="subtle" class="font-semibold">
+                      {{ upperFirst(formatPriority(rec.priority)) }}
                     </UBadge>
                   </div>
                   <div>
-                    <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
+                    <div class="text-xs font-medium text-muted mb-1">
                       {{ t('detail_metric') }}
                     </div>
-                    <div class="font-medium text-sm">{{ rec.metric }}</div>
+                    <div class="font-medium text-sm">{{ metricLabel(rec.metric) }}</div>
                   </div>
                   <div>
-                    <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
+                    <div class="text-xs font-medium text-muted mb-1">
                       {{ t('detail_source') }}
                     </div>
-                    <div class="font-medium text-sm">{{ rec.sourceType }}</div>
+                    <div class="font-medium text-sm">{{ enumLabel(rec.sourceType) }}</div>
                   </div>
                   <div v-if="rec.period">
-                    <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
+                    <div class="text-xs font-medium text-muted mb-1">
                       {{ t('detail_period') }}
                     </div>
                     <div class="font-medium text-sm">
@@ -380,7 +374,9 @@
 
         <div v-else class="text-center py-20">
           <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 mx-auto text-muted mb-4" />
-          <h2 class="text-xl font-bold mb-2">{{ t('detail_not_found_title') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted mb-2">
+            {{ t('detail_not_found_title') }}
+          </h2>
           <p class="text-muted mb-6">{{ t('detail_not_found_description') }}</p>
           <UButton to="/recommendations"> {{ t('detail_go_back') }} </UButton>
         </div>

@@ -9,9 +9,7 @@
               {{ t('editor_subtitle') }}
             </div>
           </div>
-          <div
-            class="flex flex-wrap items-center gap-3 text-xs uppercase tracking-wider text-muted"
-          >
+          <div class="flex flex-wrap items-center gap-3 text-xs text-muted">
             <span>{{ t('editor_summary_blocks', { count: summary.blockCount }) }}</span>
             <span>{{ t('strength_exercise_count', { count: summary.exerciseCount }) }}</span>
             <span>{{ t('strength_set_count', { count: summary.totalSets }) }}</span>
@@ -20,13 +18,13 @@
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+            <div class="text-xs text-muted">
               {{ t('strength_blocks') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.blockCount }}</div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+            <div class="text-xs text-muted">
               {{ t('strength_exercises') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">
@@ -34,19 +32,19 @@
             </div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+            <div class="text-xs text-muted">
               {{ t('strength_sets') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.totalSets }}</div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+            <div class="text-xs text-muted">
               {{ t('editor_duration_min') }}
             </div>
             <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="mt-2" />
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+            <div class="text-xs text-muted">
               {{ t('editor_tss_override') }}
             </div>
             <UInput
@@ -66,16 +64,16 @@
       <div
         v-for="(block, blockIndex) in localBlocks"
         :key="block.id"
-        class="overflow-hidden rounded-2xl border border-default/70 bg-default/70 shadow-sm"
+        class="overflow-hidden rounded-xl border border-default/70 bg-default/70 shadow-sm"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-4 sm:px-5">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0 flex-1 space-y-3">
               <div class="flex flex-wrap items-center gap-2">
-                <UBadge color="primary" variant="soft" size="sm" class="uppercase tracking-wide">
+                <UBadge color="primary" variant="soft" size="sm">
                   {{ blockTypeLabel(block.type) }}
                 </UBadge>
-                <div class="text-xs uppercase tracking-[0.18em] text-muted">
+                <div class="text-xs text-muted">
                   {{ t('strength_exercise_count', { count: block.steps.length }) }}
                 </div>
               </div>
@@ -182,9 +180,7 @@
                           icon="i-heroicons-bars-3"
                           class="drag-handle cursor-grab active:cursor-grabbing"
                         />
-                        <div
-                          class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                        >
+                        <div class="text-xs font-medium text-muted">
                           {{ t('editor_exercise') }} {{ stepIndex + 1 }}
                         </div>
                         <UBadge
@@ -192,7 +188,6 @@
                           color="primary"
                           variant="soft"
                           size="sm"
-                          class="uppercase tracking-wide"
                         >
                           {{ t('strength_saved_exercise') }}
                         </UBadge>
@@ -313,25 +308,21 @@
                       </colgroup>
                       <thead class="bg-muted/10">
                         <tr>
-                          <th
-                            class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                          >
+                          <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                             {{ t('strength_set') }}
                           </th>
                           <th
                             v-if="step.loadMode !== 'none'"
-                            class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                            class="px-3 py-2 text-left text-xs font-medium text-muted"
                           >
                             {{ loadModeLabel(step.loadMode) }}
                           </th>
-                          <th
-                            class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                          >
+                          <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                             {{ prescriptionColumnLabel(step.prescriptionMode) }}
                           </th>
                           <th
                             v-if="step.showRestColumn"
-                            class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                            class="px-3 py-2 text-left text-xs font-medium text-muted"
                           >
                             {{ t('editor_rest_override') }}
                           </th>
@@ -597,9 +588,7 @@
                 :key="`custom-parameter-${parameterIndex}`"
                 class="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)_auto]"
               >
-                <div
-                  class="flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted"
-                >
+                <div class="flex items-center text-xs font-medium text-muted">
                   {{
                     parameterIndex === 0
                       ? t('editor_primary_metric')
@@ -691,25 +680,21 @@
                 <table class="min-w-full divide-y divide-default/70 text-sm">
                   <thead class="bg-muted/10">
                     <tr>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
                       </th>
                       <th
                         v-if="customExerciseForm.loadMode !== 'none'"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
                         {{ loadModeLabel(customExerciseForm.loadMode) }}
                       </th>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ prescriptionColumnLabel(customExerciseForm.prescriptionMode) }}
                       </th>
                       <th
                         v-if="customExerciseForm.showRestColumn"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
                         {{ t('editor_rest_override') }}
                       </th>
@@ -806,9 +791,7 @@
                 :key="`${activeStep.id}-parameter-${parameterIndex}`"
                 class="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)_auto]"
               >
-                <div
-                  class="flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted"
-                >
+                <div class="flex items-center text-xs font-medium text-muted">
                   {{
                     parameterIndex === 0
                       ? t('editor_primary_metric')

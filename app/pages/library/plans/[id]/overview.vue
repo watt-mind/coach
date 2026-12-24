@@ -91,7 +91,7 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-xl font-bold text-highlighted">
+                  <h2 class="text-lg font-semibold text-highlighted">
                     {{ plan.name || t('overview_untitled') }}
                   </h2>
                   <p class="mt-1 text-sm text-muted">
@@ -101,29 +101,29 @@
               </template>
 
               <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('overview_blocks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalBlocks }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalBlocks }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('overview_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalWeeks }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWeeks }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('overview_workouts') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ totalWorkouts }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ totalWorkouts }}</div>
                 </div>
-                <div class="rounded-2xl border border-default bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                <div class="rounded-xl border border-default bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('overview_sample_weeks') }}
                   </div>
-                  <div class="mt-2 text-2xl font-black text-highlighted">{{ sampleWeekCount }}</div>
+                  <div class="mt-2 text-2xl font-bold text-highlighted">{{ sampleWeekCount }}</div>
                 </div>
               </div>
             </UCard>
@@ -131,7 +131,9 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-lg font-bold text-highlighted">{{ t('overview_publishing') }}</h2>
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ t('overview_publishing') }}
+                  </h2>
                   <p class="mt-1 text-sm text-muted">
                     {{ t('overview_publishing_desc') }}
                   </p>
@@ -221,7 +223,7 @@
             <UCard class="md:col-span-2">
               <template #header>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h2 class="text-lg font-bold text-highlighted">
+                  <h2 class="text-lg font-semibold text-highlighted">
                     {{ t('overview_weekly_volume') }}
                   </h2>
                   <div class="flex gap-4 text-xs">
@@ -250,7 +252,9 @@
             <!-- Sport Distribution Chart -->
             <UCard>
               <template #header>
-                <h2 class="text-lg font-bold text-highlighted">{{ t('overview_activity_mix') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('overview_activity_mix') }}
+                </h2>
               </template>
               <div class="h-64">
                 <ClientOnly>
@@ -266,7 +270,7 @@
             <!-- Category Distribution Chart -->
             <UCard>
               <template #header>
-                <h2 class="text-lg font-bold text-highlighted">
+                <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('overview_intensity_focus') }}
                 </h2>
               </template>
@@ -286,7 +290,9 @@
             <UCard>
               <template #header>
                 <div>
-                  <h2 class="text-lg font-bold text-highlighted">{{ t('overview_structure') }}</h2>
+                  <h2 class="text-lg font-semibold text-highlighted">
+                    {{ t('overview_structure') }}
+                  </h2>
                   <p class="mt-1 text-sm text-muted">
                     {{ t('overview_structure_desc') }}
                   </p>
@@ -297,11 +303,11 @@
                 <div
                   v-for="block in plan.blocks"
                   :key="block.id"
-                  class="rounded-2xl border border-default bg-default/90 p-4"
+                  class="rounded-xl border border-default bg-default/90 p-4"
                 >
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                      <div class="text-lg font-bold text-highlighted">{{ block.name }}</div>
+                      <div class="text-lg font-semibold text-highlighted">{{ block.name }}</div>
                       <p v-if="block.description" class="mt-1 text-sm text-muted">
                         {{ block.description }}
                       </p>
@@ -358,7 +364,7 @@
               <UCard>
                 <template #header>
                   <div>
-                    <h2 class="text-lg font-bold text-highlighted">
+                    <h2 class="text-lg font-semibold text-highlighted">
                       {{ t('overview_public_copy') }}
                     </h2>
                     <p class="mt-1 text-sm text-muted">
@@ -369,7 +375,7 @@
 
                 <div class="space-y-4">
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('overview_headline') }}
                     </div>
                     <p class="mt-2 text-sm text-highlighted">
@@ -378,7 +384,7 @@
                   </div>
 
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('overview_description') }}
                     </div>
                     <p class="mt-2 whitespace-pre-wrap text-sm text-muted">
@@ -387,7 +393,7 @@
                   </div>
 
                   <div>
-                    <div class="text-xs font-black uppercase tracking-[0.2em] text-muted">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('overview_methodology') }}
                     </div>
                     <p class="mt-2 whitespace-pre-wrap text-sm text-muted">

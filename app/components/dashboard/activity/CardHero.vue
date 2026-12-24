@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-50 to-white dark:from-primary-950/30 dark:to-gray-900 border border-primary-100 dark:border-primary-900/50 p-4 cursor-pointer hover:shadow-md transition-all group"
+    class="relative overflow-hidden rounded-xl bg-gradient-to-br from-primary-50 to-white dark:from-primary-950/30 dark:to-gray-900 border border-primary-100 dark:border-primary-900/50 p-4 cursor-pointer transition-all group"
     @click="
       () => {
         void $emit('click')
@@ -15,7 +15,7 @@
           >
             <UIcon name="i-heroicons-heart" class="w-4 h-4" />
           </div>
-          <h3 class="font-bold text-gray-900 dark:text-white tracking-tight">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ item.title }}
           </h3>
           <UiDataAttribution
@@ -26,9 +26,7 @@
             class="opacity-60 grayscale hover:grayscale-0 transition-all ml-1"
           />
         </div>
-        <span class="text-xs font-medium text-gray-500 dark:text-gray-400 ml-9">{{
-          dateLabel
-        }}</span>
+        <span class="text-xs font-medium text-muted ml-9">{{ dateLabel }}</span>
       </div>
 
       <!-- Primary Metric: Recovery -->
@@ -36,16 +34,14 @@
         <div class="text-3xl font-bold text-primary-500 leading-none tracking-tight">
           {{ recoveryMetric.value }}
         </div>
-        <div class="text-[10px] font-bold uppercase tracking-wider text-primary-400 mt-1">
+        <div class="text-xs font-semibold text-primary-400 mt-1">
           {{ t('activity_card_recovery') }}
         </div>
       </div>
     </div>
 
     <!-- Secondary Metrics -->
-    <div
-      class="flex items-center gap-4 sm:gap-6 mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 ml-1"
-    >
+    <div class="flex items-center gap-4 sm:gap-6 mt-4 pt-3 border-t border-default ml-1">
       <div v-for="metric in secondaryMetrics" :key="metric.label" class="flex flex-col gap-0.5">
         <div class="flex items-center gap-1.5">
           <UIcon
@@ -54,14 +50,9 @@
             class="w-3.5 h-3.5"
             :class="getIconColorClass(item)"
           />
-          <span
-            class="text-[10px] uppercase font-bold text-gray-400 dark:text-gray-500 tracking-tight leading-none"
-            >{{ metric.label }}</span
-          >
+          <span class="text-xs font-medium text-muted leading-none">{{ metric.label }}</span>
         </div>
-        <span class="text-xs font-medium text-gray-600 dark:text-gray-300 pl-5">{{
-          metric.value
-        }}</span>
+        <span class="text-xs font-medium text-toned pl-5">{{ metric.value }}</span>
       </div>
     </div>
   </div>
@@ -107,7 +98,7 @@
       case 'nutrition':
         return 'text-emerald-500'
       default:
-        return 'text-gray-500'
+        return 'text-muted'
     }
   }
 </script>

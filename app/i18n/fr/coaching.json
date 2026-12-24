@@ -471,7 +471,7 @@
   "sidebar_scope_desc": "Choisissez la source de bibliothèque et le dossier.",
   "sidebar_untitled_plan": "Plan sans titre",
   "sidebar_block_count": "{count, plural, one {# bloc} other {# blocs}}",
-  "sidebar_badge_coach": "COACH",
+  "sidebar_badge_coach": "Coach",
   "sidebar_badge_my": "PERSO",
   "sidebar_block_title": "Bloc {number} : {name}",
   "sidebar_week": "Semaine {number}",

@@ -1,23 +1,20 @@
 <template>
   <div
-    class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
   >
-    <div
-      v-if="loading"
-      class="flex flex-col items-center justify-center py-12 text-gray-600 dark:text-gray-400"
-    >
+    <div v-if="loading" class="flex flex-col items-center justify-center py-12 text-toned">
       <div
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
-      <p class="text-xs font-black uppercase tracking-widest">{{ t('pacing_loading') }}</p>
+      <p class="text-xs font-semibold">{{ t('pacing_loading') }}</p>
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-black text-red-600 dark:text-red-400 uppercase tracking-tight">
+      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
         {{ error }}
       </p>
-      <p class="mt-2 text-xs font-bold text-gray-500 uppercase tracking-widest">
+      <p class="mt-2 text-xs font-medium text-muted">
         {{ t('pacing_unavailable') }}
       </p>
     </div>
@@ -39,16 +36,15 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span
-              class="block text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 tracking-[0.2em]"
-              >{{ primaryMetricLabel }}</span
-            >
+            <span class="block text-xs font-semibold text-blue-600 dark:text-blue-400">{{
+              primaryMetricLabel
+            }}</span>
             <UIcon
               name="i-heroicons-magnifying-glass-circle"
               class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-black text-blue-900 dark:text-blue-100 tracking-tight">{{
+          <span class="text-3xl font-bold text-blue-900 dark:text-blue-100 tracking-tight">{{
             formattedPrimaryMetric
           }}</span>
         </div>
@@ -67,20 +63,19 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span
-              class="block text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-[0.2em]"
-              >{{ t('pacing_variance') }}</span
-            >
+            <span class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400">{{
+              t('pacing_variance')
+            }}</span>
             <UIcon
               name="i-heroicons-magnifying-glass-circle"
               class="w-4 h-4 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-black text-indigo-900 dark:text-indigo-100 tracking-tight">
+          <span class="text-3xl font-bold text-indigo-900 dark:text-indigo-100 tracking-tight">
             {{ formattedVariabilityValue }}
             <span
               v-if="formattedVariabilityValue !== 'N/A'"
-              class="text-xs font-bold text-indigo-400 uppercase ml-1"
+              class="text-xs font-semibold text-indigo-400 ml-1"
             >
               {{ variabilityUnit }}
             </span>
@@ -101,23 +96,21 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span
-              class="block text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-[0.2em]"
-              >{{ t('pacing_strategy') }}</span
-            >
+            <span class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400">{{
+              t('pacing_strategy')
+            }}</span>
             <UIcon
               name="i-heroicons-magnifying-glass-circle"
               class="w-4 h-4 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
           <span
-            class="block text-2xl font-black text-emerald-900 dark:text-emerald-100 uppercase tracking-tight"
+            class="block text-2xl font-bold text-emerald-900 dark:text-emerald-100 tracking-tight"
             >{{ formatStrategy(streams.pacingStrategy.strategy) }}</span
           >
-          <span
-            class="block text-[10px] text-emerald-700 dark:text-emerald-300 font-medium italic mt-2"
-            >{{ streams.pacingStrategy.description }}</span
-          >
+          <span class="block text-2xs text-emerald-700 dark:text-emerald-300 font-medium mt-2">{{
+            streams.pacingStrategy.description
+          }}</span>
         </div>
 
         <!--
@@ -126,7 +119,7 @@
         -->
         <div
           v-else-if="streams.pacingStrategy"
-          class="p-5 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-gray-200 dark:border-gray-800 md:col-span-2 lg:col-span-1"
+          class="p-5 bg-muted/40 rounded-xl border border-default md:col-span-2 lg:col-span-1"
         >
           <!--
             No magnifying-glass affordance here: every other tile opens a metric
@@ -134,19 +127,14 @@
             as broken rather than as deliberately withheld.
           -->
           <div class="flex items-center justify-between mb-4">
-            <span
-              class="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-[0.2em]"
-              >{{ t('pacing_strategy') }}</span
-            >
+            <span class="block text-xs font-medium text-muted">{{ t('pacing_strategy') }}</span>
           </div>
-          <span
-            class="block text-2xl font-black text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-            >{{ t('pacing_not_graded') }}</span
-          >
-          <span
-            class="block text-[10px] text-gray-500 dark:text-gray-400 font-medium italic mt-2"
-            >{{ t('pacing_not_comparable') }}</span
-          >
+          <span class="block text-2xl font-bold text-default tracking-tight">{{
+            t('pacing_not_graded')
+          }}</span>
+          <span class="block text-2xs text-muted font-medium mt-2">{{
+            t('pacing_not_comparable')
+          }}</span>
         </div>
       </div>
 
@@ -161,67 +149,54 @@
           "
         >
           <div class="flex items-center gap-2">
-            <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('pacing_distance_splits') }}
             </h3>
             <UIcon
               :name="showSplits ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-              class="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors"
+              class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors"
             />
           </div>
         </div>
 
-        <p
-          v-if="showSplits"
-          class="-mt-2 mb-4 text-xs font-medium text-gray-500 dark:text-gray-400"
-        >
+        <p v-if="showSplits" class="-mt-2 mb-4 text-xs font-medium text-muted">
           {{ t('pacing_splits_note') }}
         </p>
 
         <div v-if="showSplits" class="overflow-hidden">
-          <table class="min-w-full divide-y divide-gray-100 dark:divide-gray-800">
-            <thead class="bg-gray-50/50 dark:bg-gray-950/50">
+          <table class="min-w-full divide-y divide-default">
+            <thead class="bg-muted/50">
               <tr>
-                <th
-                  class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
-                >
+                <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ t('pacing_split') }}
                 </th>
-                <th
-                  class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
-                >
+                <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ t('pacing_distance') }}
                 </th>
-                <th
-                  class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
-                >
+                <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ t('pacing_time') }}
                 </th>
-                <th
-                  class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
-                >
+                <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ splitMetricLabel }}
                 </th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody class="divide-y divide-default">
               <tr
                 v-for="split in streams.lapSplits"
                 :key="split.lap"
                 :class="getSplitClass(split, streams.lapSplits)"
               >
-                <td class="px-5 py-4 text-sm font-black text-gray-900 dark:text-white">
+                <td class="px-5 py-4 text-sm font-semibold text-highlighted">
                   {{ split.lap }}
                 </td>
-                <td class="px-5 py-4 text-sm font-medium text-gray-600 dark:text-gray-400">
+                <td class="px-5 py-4 text-sm font-medium text-toned">
                   {{ formatDistance(split.distance) }}
                 </td>
-                <td
-                  class="px-5 py-4 text-sm font-medium text-gray-600 dark:text-gray-400 tabular-nums"
-                >
+                <td class="px-5 py-4 text-sm font-medium text-toned tabular-nums">
                   {{ formatTime(split.time) }}
                 </td>
-                <td class="px-5 py-4 text-sm font-black text-gray-900 dark:text-white tabular-nums">
+                <td class="px-5 py-4 text-sm font-semibold text-highlighted tabular-nums">
                   {{ formatSplitMetric(split) }}
                 </td>
               </tr>
@@ -233,27 +208,25 @@
       <!-- Pacing Strategy Details -->
       <div
         v-if="streams.pacingStrategy && splitVerdictApplicable"
-        class="pt-6 border-t border-gray-100 dark:border-gray-800"
+        class="pt-6 border-t border-default"
       >
-        <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
+        <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="p-4 bg-gray-50 dark:bg-gray-950 rounded-xl">
-            <span
-              class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
-              >{{ t('pacing_first_half') }}</span
-            >
-            <span class="text-xl font-black text-gray-900 dark:text-white tabular-nums">{{
+          <div class="p-4 bg-muted rounded-xl">
+            <span class="text-xs font-medium text-muted mb-2 block">{{
+              t('pacing_first_half')
+            }}</span>
+            <span class="text-xl font-bold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.firstHalfPace)
             }}</span>
           </div>
-          <div class="p-4 bg-gray-50 dark:bg-gray-950 rounded-xl">
-            <span
-              class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
-              >{{ t('pacing_second_half') }}</span
-            >
-            <span class="text-xl font-black text-gray-900 dark:text-white tabular-nums">{{
+          <div class="p-4 bg-muted rounded-xl">
+            <span class="text-xs font-medium text-muted mb-2 block">{{
+              t('pacing_second_half')
+            }}</span>
+            <span class="text-xl font-bold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.secondHalfPace)
             }}</span>
           </div>
@@ -261,24 +234,20 @@
             class="p-4 rounded-xl tabular-nums"
             :class="getDifferenceBgClass(streams.pacingStrategy.paceDifference)"
           >
-            <span class="text-[9px] font-black uppercase tracking-widest mb-2 block opacity-70">{{
-              differenceLabel
-            }}</span>
-            <span class="text-xl font-black">{{
+            <span class="text-xs font-semibold mb-2 block opacity-70">{{ differenceLabel }}</span>
+            <span class="text-xl font-bold">{{
               formatDifference(streams.pacingStrategy.paceDifference)
             }}</span>
           </div>
         </div>
         <div class="mt-6">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">{{
-              t('pacing_integrity')
-            }}</span>
-            <span class="text-[10px] font-black text-gray-900 dark:text-white tracking-widest"
+            <span class="text-xs font-medium text-muted">{{ t('pacing_integrity') }}</span>
+            <span class="text-2xs font-semibold text-highlighted"
               >{{ streams.pacingStrategy.evenness ?? 0 }}/100</span
             >
           </div>
-          <div class="h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden shadow-inner">
+          <div class="h-2 bg-elevated rounded-full overflow-hidden shadow-inner">
             <div
               class="h-full transition-all duration-1000 ease-out"
               :style="{ width: (streams.pacingStrategy.evenness ?? 0) + '%' }"
@@ -294,28 +263,21 @@
         session whose distance splits are not comparable. The split rows above and
         the consistency variance measurement are untouched (CW-436).
       -->
-      <div
-        v-else-if="streams.pacingStrategy"
-        class="pt-6 border-t border-gray-100 dark:border-gray-800"
-      >
-        <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
+      <div v-else-if="streams.pacingStrategy" class="pt-6 border-t border-default">
+        <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
-        <div
-          class="p-5 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
+        <div class="p-5 bg-muted rounded-xl border border-default">
           <div class="flex items-start gap-3">
             <UIcon
               name="i-heroicons-information-circle"
-              class="w-5 h-5 text-gray-400 shrink-0 mt-0.5"
+              class="w-5 h-5 text-dimmed shrink-0 mt-0.5"
             />
             <div>
-              <p
-                class="text-[10px] font-black text-gray-700 dark:text-gray-300 uppercase tracking-widest mb-2"
-              >
+              <p class="text-xs font-semibold text-default mb-2">
                 {{ t('pacing_not_graded_session') }}
               </p>
-              <p class="text-sm font-medium text-gray-600 dark:text-gray-400 leading-relaxed">
+              <p class="text-sm font-medium text-toned leading-relaxed">
                 {{ t('pacing_not_graded_desc') }}
               </p>
             </div>
@@ -324,28 +286,18 @@
       </div>
 
       <!-- Surges Detection -->
-      <div
-        v-if="streams.surges && streams.surges.length > 0"
-        class="pt-6 border-t border-gray-100 dark:border-gray-800"
-      >
+      <div v-if="streams.surges && streams.surges.length > 0" class="pt-6 border-t border-default">
         <div class="flex items-center justify-between mb-6">
-          <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('pacing_surges') }}
           </h3>
-          <UBadge
-            color="warning"
-            variant="soft"
-            size="xs"
-            class="font-black uppercase tracking-widest text-[9px]"
-          >
+          <UBadge color="warning" variant="soft" size="xs" class="font-semibold text-xs">
             {{ t('pacing_surges_detected', { count: streams.surges.length }) }}
           </UBadge>
         </div>
 
         <!-- Visual Timeline -->
-        <div
-          class="relative h-12 bg-gray-100 dark:bg-gray-950 rounded-xl mb-6 overflow-hidden shadow-inner"
-        >
+        <div class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden shadow-inner">
           <!-- Surge markers -->
           <div
             v-for="(surge, index) in validSurges"
@@ -363,14 +315,12 @@
               .filter((s) => s && s.time !== undefined)
               .slice(0, 12)"
             :key="index"
-            class="p-3 bg-gray-50 dark:bg-gray-950 rounded-xl group"
+            class="p-3 bg-muted rounded-xl group"
           >
-            <div
-              class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 tabular-nums"
-            >
+            <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -381,7 +331,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          class="mt-6 font-black uppercase tracking-widest text-[9px]"
+          class="mt-6 font-semibold text-xs"
           @click="
             () => {
               showAllSurges = true
@@ -400,14 +350,12 @@
               .filter((s) => s && s.time !== undefined)
               .slice(12)"
             :key="index + 12"
-            class="p-3 bg-gray-50 dark:bg-gray-950 rounded-xl"
+            class="p-3 bg-muted rounded-xl"
           >
-            <div
-              class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 tabular-nums"
-            >
+            <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>

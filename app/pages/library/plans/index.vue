@@ -23,8 +23,10 @@
       <div class="space-y-6 px-0 py-4 sm:p-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-3xl font-black uppercase tracking-tight">{{ tl('plans_title') }}</h1>
-            <p class="mt-1 text-xs font-bold uppercase italic tracking-[0.2em] text-muted">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+              {{ tl('plans_title') }}
+            </h1>
+            <p class="mt-1 text-sm text-muted">
               {{ tl('plans_subtitle') }}
             </p>
           </div>
@@ -116,7 +118,7 @@
           <div class="space-y-4">
             <div
               v-if="selectedPlanIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-2xl sm:border sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-xl sm:border sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('plans_selected', { count: selectedPlanIds.length }) }}
@@ -168,10 +170,12 @@
 
             <div
               v-else-if="filteredPlans.length === 0"
-              class="border-y border-dashed border-gray-200 bg-gray-50 px-4 py-20 text-center dark:border-gray-800 dark:bg-gray-900/50 sm:rounded-xl sm:border"
+              class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
             >
-              <UIcon name="i-heroicons-document-duplicate" class="mb-4 h-12 w-12 text-gray-300" />
-              <h3 class="text-lg font-bold">{{ tl('plans_empty_title') }}</h3>
+              <UIcon name="i-heroicons-document-duplicate" class="mb-4 h-12 w-12 text-dimmed" />
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ tl('plans_empty_title') }}
+              </h3>
               <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
                 {{ searchQuery ? tl('plans_empty_search') : tl('plans_empty_new') }}
               </p>
@@ -205,7 +209,9 @@
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
-                        <div class="truncate font-bold text-highlighted group-hover:text-primary">
+                        <div
+                          class="truncate font-semibold text-highlighted group-hover:text-primary"
+                        >
                           {{ plan.name || tl('plans_untitled') }}
                         </div>
                         <UButton
@@ -224,8 +230,8 @@
                       </div>
 
                       <div class="mt-1 flex items-center gap-2">
-                        <div class="text-[10px] font-bold uppercase tracking-wider text-muted">
-                          {{ plan.strategy }}
+                        <div class="text-xs font-medium capitalize text-muted">
+                          {{ enumLabel(plan.strategy) }}
                         </div>
                         <UBadge
                           v-if="plan.ownerScope && librarySource === 'all'"
@@ -274,7 +280,7 @@
                   </p>
 
                   <div
-                    class="flex items-center justify-between border-t border-default/40 pt-3 text-[11px] font-bold uppercase tracking-tight text-muted"
+                    class="flex items-center justify-between border-t border-default/40 pt-3 text-xs font-medium text-muted"
                   >
                     <div class="flex items-center gap-1.5">
                       <UIcon name="i-heroicons-calendar-days" class="h-3.5 w-3.5 text-primary" />
@@ -286,7 +292,7 @@
                     </div>
                     <div v-if="plan.primarySport" class="flex items-center gap-1.5">
                       <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
-                      {{ plan.primarySport }}
+                      {{ enumLabel(plan.primarySport) }}
                     </div>
                   </div>
                 </div>
@@ -452,13 +458,13 @@
     <template #body>
       <div class="space-y-6 p-4">
         <div class="space-y-1">
-          <div class="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+          <div class="mb-2 text-xs font-medium text-muted">
             {{ tl('plans_view') }}
           </div>
           <UButton
             v-for="tab in planTabs"
             :key="tab.value"
-            class="w-full justify-start gap-3 rounded-2xl border px-3 py-2 text-left"
+            class="w-full justify-start gap-3 rounded-xl border px-3 py-2 text-left"
             :color="selectedTab === tab.value ? 'primary' : 'neutral'"
             :variant="selectedTab === tab.value ? 'soft' : 'ghost'"
             :icon="tab.icon"
@@ -474,7 +480,7 @@
 
         <div v-if="selectedTab === 'my'" class="space-y-4">
           <div v-if="isCoachingMode" class="space-y-2 border-t border-default/60 pt-4">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ tl('plans_library_source') }}
             </div>
             <div class="flex flex-wrap gap-2">
@@ -497,7 +503,7 @@
           </div>
 
           <div class="space-y-2 border-t border-default/60 pt-4">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ tl('plans_folders') }}
             </div>
             <TrainingPlanFolderSelector

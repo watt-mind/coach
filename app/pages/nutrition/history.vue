@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
             >
               <span class="hidden sm:inline">{{ t('history_nav_strategy') }}</span>
             </UButton>
@@ -27,7 +27,7 @@
               variant="solid"
               icon="i-heroicons-sparkles"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -43,7 +43,7 @@
               variant="outline"
               size="sm"
               icon="i-heroicons-cpu-chip"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllNutrition()
@@ -62,89 +62,50 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('history_page_title') }}
           </h1>
-          <p class="text-sm text-muted mt-1">
+          <p class="mt-1 text-sm text-muted">
             {{ t('history_subtitle') }}
           </p>
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-0 sm:gap-4">
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400"
-              >
-                {{ t('history_stat_total_days') }}
-              </span>
-              <UIcon name="i-heroicons-calendar" class="size-3.5 text-blue-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-blue-600 dark:text-blue-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ totalNutrition }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400"
-              >
-                {{ t('history_stat_analyzed') }}
-              </span>
-              <UIcon name="i-heroicons-sparkles" class="size-3.5 text-emerald-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ analyzedNutrition }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400"
-              >
-                {{ t('history_stat_avg_score') }}
-              </span>
-              <UIcon name="i-heroicons-star" class="size-3.5 text-amber-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-amber-600 dark:text-amber-400">
-              <USkeleton v-if="loading" class="h-8 w-12" />
-              <template v-else>{{ avgScore !== null ? avgScore.toFixed(1) : '-' }}</template>
-            </div>
-          </button>
-
-          <button
-            class="rounded-none sm:rounded-xl p-3 sm:p-4 border-y sm:border text-left transition-colors bg-purple-50 dark:bg-purple-900/20 border-purple-100 dark:border-purple-800/50"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span
-                class="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-400"
-              >
-                {{ t('history_stat_avg_calories') }}
-              </span>
-              <UIcon name="i-heroicons-fire" class="size-3.5 text-purple-500" />
-            </div>
-            <div class="text-2xl font-black tracking-tight text-purple-600 dark:text-purple-400">
-              <USkeleton v-if="loading" class="h-8 w-20" />
-              <template v-else>{{ avgCalories ? Math.round(avgCalories) : '-' }}</template>
-            </div>
-          </button>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 sm:gap-4 sm:px-0">
+          <UiStatCard
+            :label="t('history_stat_total_days')"
+            :value="totalNutrition"
+            icon="i-heroicons-calendar"
+            icon-class="text-blue-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_analyzed')"
+            :value="analyzedNutrition"
+            icon="i-heroicons-sparkles"
+            icon-class="text-emerald-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_avg_score')"
+            :value="avgScore !== null ? avgScore.toFixed(1) : '-'"
+            icon="i-heroicons-star"
+            icon-class="text-amber-500"
+            :loading="loading"
+          />
+          <UiStatCard
+            :label="t('history_stat_avg_calories')"
+            :value="avgCalories ? Math.round(avgCalories) : '-'"
+            icon="i-heroicons-fire"
+            icon-class="text-purple-500"
+            :loading="loading"
+          />
         </div>
 
         <!-- Nutrition Quality Scores -->
         <div class="space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-0">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('history_quality_header') }}
             </h2>
             <USelect
@@ -299,9 +260,7 @@
                         name="i-heroicons-presentation-chart-line"
                         class="size-4 text-primary-500"
                       />
-                      <h3
-                        class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                      >
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ t('fueling_trajectory') }}
                       </h3>
                     </div>
@@ -323,9 +282,7 @@
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-heroicons-swatch" class="size-4 text-blue-500" />
-                      <h3
-                        class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                      >
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ t('metabolic_balance') }}
                       </h3>
                     </div>
@@ -370,9 +327,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-fire" class="size-4 text-orange-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('calorie_tracking') }}
                 </h3>
               </div>
@@ -392,9 +347,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-scale" class="size-4 text-blue-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('macro_distribution') }}
                 </h3>
               </div>
@@ -414,9 +367,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-sparkles" class="size-4 text-purple-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('nutrition_scores') }}
                 </h3>
               </div>
@@ -436,9 +387,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-beaker" class="size-4 text-cyan-500" />
-                <h3
-                  class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('hydration_tracking') }}
                 </h3>
               </div>
@@ -455,11 +404,11 @@
             root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
             body: 'p-3'
           }"
-          class="bg-gray-50/50 dark:bg-gray-900/40 border-dashed border-gray-200 dark:border-gray-800"
+          class="bg-muted/50 border-dashed border-default"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="flex items-center gap-3">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0">
+              <span class="text-xs font-medium text-muted shrink-0">
                 {{ t('history_filter_analysis') }}
               </span>
               <USelect
@@ -474,7 +423,7 @@
             </div>
 
             <div class="flex items-center gap-3">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0">
+              <span class="text-xs font-medium text-muted shrink-0">
                 {{ t('history_filter_calories') }}
               </span>
               <USelect
@@ -491,108 +440,84 @@
         </UCard>
 
         <!-- Nutrition Table -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-lg shadow overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead
-                class="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800"
-              >
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted border-b border-default">
                 <tr>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_date') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_calories') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_protein') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_carbs') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_fat') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_water') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_score') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_analysis') }}
                   </th>
                 </tr>
               </thead>
-              <tbody
-                v-if="loading"
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody v-if="loading" class="bg-default divide-y divide-default">
                 <tr v-for="i in 10" :key="i">
                   <td v-for="j in 8" :key="j" class="px-6 py-4">
                     <USkeleton class="h-4 w-full" />
                   </td>
                 </tr>
               </tbody>
-              <tbody v-else-if="filteredNutrition.length === 0" class="bg-white dark:bg-gray-800">
+              <tbody v-else-if="filteredNutrition.length === 0" class="bg-default">
                 <tr>
-                  <td colspan="8" class="p-8 text-center text-gray-600 dark:text-gray-400">
+                  <td colspan="8" class="p-8 text-center text-toned">
                     {{ t('history_empty') }}
                   </td>
                 </tr>
               </tbody>
-              <tbody
-                v-else
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody v-else class="bg-default divide-y divide-default">
                 <tr
                   v-for="nutrition in paginatedNutrition"
                   :key="nutrition.id"
-                  class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                  class="cursor-pointer hover:bg-muted transition-colors"
                   @click="
                     () => {
                       void navigateToNutrition(nutrition.id)
                     }
                   "
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(nutrition.date) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
                       {{ nutrition.calories }}
-                      <span v-if="nutrition.caloriesGoal" class="text-xs text-gray-500">
+                      <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
                         / {{ nutrition.caloriesGoal }} kcal
                       </span>
                     </span>
-                    <span v-else class="text-gray-400">-</span>
+                    <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
@@ -602,7 +527,7 @@
                     >
                       {{ (nutrition as any).overallScore }}/10
                     </span>
-                    <span v-else class="text-gray-400">-</span>
+                    <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
                     <span :class="getAnalysisStatusBadgeClass((nutrition as any).aiAnalysisStatus)">
@@ -617,12 +542,10 @@
           <!-- Pagination -->
           <div
             v-if="filteredNutrition.length > itemsPerPage"
-            class="px-6 py-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-950/30"
+            class="px-6 py-4 border-t border-default bg-muted/30"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
-              <div
-                class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
-              >
+              <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
                   t('showing_entries', {
                     from: (currentPage - 1) * itemsPerPage + 1,
@@ -652,15 +575,13 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-sparkles" class="size-4 text-primary-500" />
-              <h3 class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('ai_recs_title') }}
               </h3>
             </div>
           </template>
 
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-6 italic"
-          >
+          <p class="text-xs font-medium text-muted mb-6">
             {{ t('based_on_days', { days: selectedPeriod }) }}
           </p>
 
@@ -681,7 +602,7 @@
               <div class="flex items-start gap-3">
                 <div class="flex-shrink-0">
                   <span
-                    class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold"
+                    class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
                     :class="{
                       'bg-red-500 text-white': rec.priority === 'high',
                       'bg-yellow-500 text-white': rec.priority === 'medium',
@@ -693,7 +614,7 @@
                 </div>
                 <div class="flex-1">
                   <h4
-                    class="font-semibold text-sm mb-2"
+                    class="text-sm font-semibold mb-2"
                     :class="{
                       'text-red-900 dark:text-red-100': rec.priority === 'high',
                       'text-yellow-900 dark:text-yellow-100': rec.priority === 'medium',
@@ -712,7 +633,7 @@
                   >
                     {{ rec.description }}
                   </p>
-                  <div class="mt-2 text-xs text-gray-500 dark:text-gray-400 font-bold uppercase">
+                  <div class="mt-2 text-xs text-muted font-medium">
                     {{ t('rec_from', { metric: metricLabel(rec.metric) }) }}
                   </div>
                 </div>

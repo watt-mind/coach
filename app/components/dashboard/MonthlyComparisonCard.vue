@@ -3,7 +3,7 @@
     :ui="{
       root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
       body: 'p-4 sm:p-6',
-      footer: 'p-3 sm:p-4 bg-gray-50/50 dark:bg-gray-800/20'
+      footer: 'p-3 sm:p-4 bg-muted/50'
     }"
     class="flex flex-col overflow-hidden"
   >
@@ -11,7 +11,7 @@
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-arrows-right-left" class="w-5 h-5 text-primary-500" />
-          <h3 class="font-bold text-sm tracking-tight uppercase">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('monthly_comparison_header', 'Monthly Progress') }}
           </h3>
         </div>
@@ -42,7 +42,7 @@
       class="h-[300px] flex flex-col items-center justify-center text-center p-4"
     >
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mb-2" />
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-muted">
         {{ t('monthly_comparison_error', 'Failed to load comparison data') }}
       </p>
       <UButton color="neutral" variant="ghost" size="sm" class="mt-2" @click="() => refresh()">
@@ -93,33 +93,27 @@
 
     <template v-if="!pending && !error && data && dashboardSettings.showFooter !== false" #footer>
       <div
-        class="flex flex-wrap items-center justify-center sm:justify-between gap-y-2 gap-x-4 text-[10px] sm:text-[11px] font-bold"
+        class="flex flex-wrap items-center justify-center sm:justify-between gap-y-2 gap-x-4 text-2xs font-semibold"
       >
         <div class="flex items-center gap-1.5">
-          <span class="text-gray-500 uppercase tracking-wider">{{ currentMonthName }}:</span>
-          <span class="text-gray-900 dark:text-white"
-            >{{ formatValue(currentTotal) }}{{ unitLabel }}</span
-          >
+          <span class="text-muted">{{ currentMonthName }}:</span>
+          <span class="text-highlighted">{{ formatValue(currentTotal) }}{{ unitLabel }}</span>
         </div>
 
-        <div class="hidden sm:block w-px h-3 bg-gray-200 dark:bg-gray-700" />
+        <div class="hidden sm:block w-px h-3 bg-accented" />
 
         <div class="flex items-center gap-1.5">
-          <span class="text-gray-500 uppercase tracking-wider">{{ lastMonthName }}:</span>
-          <span class="text-gray-900 dark:text-white"
-            >{{ formatValue(lastMonthProgress) }}{{ unitLabel }}</span
-          >
+          <span class="text-muted">{{ lastMonthName }}:</span>
+          <span class="text-highlighted">{{ formatValue(lastMonthProgress) }}{{ unitLabel }}</span>
         </div>
 
-        <div class="hidden sm:block w-px h-3 bg-gray-200 dark:bg-gray-700" />
+        <div class="hidden sm:block w-px h-3 bg-accented" />
 
         <div
           class="flex items-center gap-1"
           :class="percentDiff >= 0 ? 'text-emerald-500' : 'text-amber-500'"
         >
-          <span class="text-gray-500 uppercase tracking-wider hidden sm:inline"
-            >{{ t('monthly_comparison_delta') }}:</span
-          >
+          <span class="text-muted hidden sm:inline">{{ t('monthly_comparison_delta') }}:</span>
           <UIcon :name="diffIcon" class="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span>{{ Math.abs(percentDiff).toFixed(1) }}%</span>
         </div>

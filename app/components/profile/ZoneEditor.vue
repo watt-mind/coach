@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3">
     <div class="flex items-center justify-between">
-      <h5 class="text-sm font-medium text-gray-700 dark:text-gray-200 flex items-center gap-2">
+      <h5 class="text-sm font-medium text-default flex items-center gap-2">
         <UIcon :name="icon" class="w-4 h-4" :class="iconColor" />
         {{ title }}
       </h5>
@@ -23,12 +23,10 @@
     </div>
 
     <div
-      class="border rounded-lg divide-y border-gray-200 dark:border-gray-800 dark:divide-gray-800 overflow-hidden bg-white dark:bg-gray-900"
+      class="border rounded-lg divide-y border-default dark:divide-gray-800 overflow-hidden bg-default"
     >
       <!-- Header -->
-      <div
-        class="grid grid-cols-12 gap-2 bg-gray-50 dark:bg-gray-800/50 p-2 text-[10px] font-bold text-gray-500 uppercase tracking-wider"
-      >
+      <div class="grid grid-cols-12 gap-2 bg-muted/50 p-2 text-xs font-medium text-muted">
         <div class="col-span-5 pl-1">{{ t('zones_header_name') }}</div>
         <div class="col-span-3">{{ t('zones_header_min', { unit: displayUnits || units }) }}</div>
         <div class="col-span-3">{{ t('zones_header_max', { unit: displayUnits || units }) }}</div>
@@ -46,12 +44,12 @@
       >
         <template #item="{ element: zone, index }">
           <div
-            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted/30 transition-colors"
           >
             <div class="col-span-5 flex items-center gap-2">
               <UIcon
                 name="i-lucide-grip-vertical"
-                class="drag-handle w-4 h-4 text-gray-300 cursor-move opacity-0 group-hover:opacity-100 transition-opacity"
+                class="drag-handle w-4 h-4 text-dimmed cursor-move opacity-0 group-hover:opacity-100 transition-opacity"
               />
               <UInput
                 v-model="zone.name"
@@ -101,7 +99,7 @@
         </template>
       </draggable>
 
-      <div v-if="!modelValue.length" class="p-6 text-center text-sm text-gray-500 italic">
+      <div v-if="!modelValue.length" class="p-6 text-center text-sm text-muted">
         {{ t('zones_empty') }}
       </div>
     </div>

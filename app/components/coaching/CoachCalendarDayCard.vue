@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[132px] rounded-2xl border border-default/70 bg-default p-3 transition"
+    class="min-h-[132px] rounded-xl border border-default/70 bg-default p-3 transition"
     :class="[
       compact ? 'min-h-[100px] p-2.5' : '',
       isToday ? 'ring-2 ring-primary/50' : '',
@@ -11,10 +11,10 @@
   >
     <div class="flex items-start justify-between gap-2">
       <div>
-        <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+        <div class="text-xs font-medium text-muted">
           {{ formatLocalizedDate(date, { weekday: compact ? 'short' : 'long', timeZone: 'UTC' }) }}
         </div>
-        <div class="text-lg font-black text-highlighted">
+        <div class="text-lg font-semibold text-highlighted">
           {{
             compact
               ? formatDateUTC(date, 'd')
@@ -27,7 +27,7 @@
         size="xs"
         :color="readinessScore >= 80 ? 'success' : readinessScore >= 60 ? 'primary' : 'warning'"
         variant="subtle"
-        class="font-bold"
+        class="font-semibold"
       >
         {{ Math.round(readinessScore) }}%
       </UBadge>
@@ -35,7 +35,7 @@
 
     <div
       v-if="readinessScore != null || daySummary"
-      class="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-muted"
+      class="mt-2 flex items-center gap-2 text-xs font-medium text-muted"
     >
       <span v-if="readinessScore != null">{{
         t('calendar_day_ready', { level: readinessLabel })
@@ -76,8 +76,8 @@
         <div class="flex items-start gap-2">
           <div class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="activityDotClass(activity)" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold">{{ activity.title }}</div>
-            <div class="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
+            <div class="truncate font-semibold">{{ activity.title }}</div>
+            <div class="mt-0.5 flex items-center gap-1 text-2xs text-muted">
               <span>{{ activity.type || t('preview_workout_fallback') }}</span>
               <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
               <span v-if="activity.tss || activity.plannedTss"
@@ -87,7 +87,7 @@
 
             <div
               v-if="activity.source === 'completed' && activity.plannedWorkoutId"
-              class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-primary"
+              class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
               <UIcon name="i-heroicons-calendar" class="h-3 w-3" />
               {{ t('calendar_day_matched') }}
@@ -95,7 +95,7 @@
 
             <div
               v-else-if="activity.source === 'planned' && activity.status === 'completed_plan'"
-              class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-primary"
+              class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
               <UIcon name="i-heroicons-check-circle" class="h-3 w-3" />
               {{ t('compliance_completed') }}
@@ -103,7 +103,7 @@
 
             <div
               v-if="activity.linkedPlannedWorkout"
-              class="mt-1 text-[10px] font-medium italic text-primary/80"
+              class="mt-1 text-2xs font-medium text-primary/80"
             >
               {{ activity.linkedPlannedWorkout.title }}
             </div>
@@ -113,14 +113,14 @@
 
       <div
         v-if="hiddenCount > 0"
-        class="rounded-xl border border-dashed border-default/80 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted"
+        class="rounded-xl border border-dashed border-default/80 px-2 py-1 text-xs font-medium text-muted"
       >
         {{ t('calendar_day_more', { count: hiddenCount }) }}
       </div>
 
       <div
         v-if="!visibleActivities.length"
-        class="rounded-xl border border-dashed border-default/70 px-2 py-3 text-center text-[10px] font-bold uppercase tracking-wider text-muted/60"
+        class="rounded-xl border border-dashed border-default/70 px-2 py-3 text-center text-xs font-semibold text-muted/60"
       >
         {{ t('calendar_day_empty') }}
       </div>
@@ -181,7 +181,7 @@
     if (activity.source === 'completed') {
       return 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-950/20'
     }
-    return 'border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/70'
+    return 'border-default bg-muted/70'
   }
 
   function activityDotClass(activity: CalendarActivity) {

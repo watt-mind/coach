@@ -12,13 +12,14 @@
           />
         </div>
         <div>
-          <h3 class="text-sm font-bold text-amber-800 dark:text-amber-200 uppercase tracking-tight">
+          <h3 class="text-base font-semibold text-amber-800 dark:text-amber-200">
             {{ t('profile_banner_title') }}
           </h3>
           <p class="mt-1 text-sm text-amber-700 dark:text-amber-300 font-medium">
             {{ t('profile_banner_missing_prefix') }}
-            <span class="font-bold underline decoration-amber-500/30">{{ missingFieldsList }}</span
-            >{{ t('profile_banner_missing_suffix') }}
+            <span class="font-semibold underline decoration-amber-500/30">{{
+              missingFieldsList
+            }}</span>{{ t('profile_banner_missing_suffix') }}
           </p>
         </div>
       </div>
@@ -28,7 +29,7 @@
           color="warning"
           variant="solid"
           size="sm"
-          class="font-bold"
+          class="font-semibold"
           icon="i-heroicons-user-circle"
         >
           {{ t('profile_banner_button') }}

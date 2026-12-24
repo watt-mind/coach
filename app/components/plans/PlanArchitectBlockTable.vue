@@ -1,11 +1,11 @@
 <template>
   <div
-    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-2xl sm:border"
+    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-xl sm:border"
   >
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[860px] table-fixed text-[12px] text-left">
+      <table class="w-full min-w-[860px] table-fixed text-xs text-left">
         <thead class="bg-muted/20">
-          <tr class="text-left text-[9px] font-black uppercase tracking-[0.16em] text-muted">
+          <tr class="text-left text-xs font-medium text-muted">
             <th class="px-3 py-2.5 w-[28%]">{{ t('architect_block') }}</th>
             <th class="px-3 py-2.5 w-[10%]">{{ t('architect_span') }}</th>
             <th class="px-3 py-2.5 w-[7%]">{{ t('architect_weeks_abbr') }}</th>
@@ -48,7 +48,7 @@
                     {{ block.blockType ? blockTypeLabel(block.blockType) : t('architect_block') }}
                   </UBadge>
                   <div class="min-w-0 flex items-center gap-2">
-                    <div class="truncate text-[12px] font-semibold text-highlighted">
+                    <div class="truncate text-xs font-semibold text-highlighted">
                       {{ block.blockName }}
                     </div>
                     <UButton
@@ -63,7 +63,7 @@
                   </div>
                 </div>
               </td>
-              <td class="px-3 py-2.5 text-[11px] text-muted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-2xs text-muted whitespace-nowrap">
                 {{
                   t('architect_week_span', {
                     start: block.startWeekNumber,
@@ -71,24 +71,22 @@
                   })
                 }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.weekCount }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ formatMinutes(block.targetMinutes) }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ formatMinutes(block.scheduledMinutes) }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.targetTss }}
               </td>
-              <td class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap">
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
                 {{ block.scheduledTss }}
               </td>
-              <td
-                class="px-3 py-2.5 text-[12px] text-highlighted whitespace-nowrap text-right pr-4"
-              >
+              <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap text-right pr-4">
                 {{ block.workoutCount }}
               </td>
             </tr>
@@ -97,11 +95,9 @@
             <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted/5">
               <td colspan="8" class="p-0 border-t border-default/40">
                 <div class="overflow-x-auto">
-                  <table class="w-full text-[11px]">
+                  <table class="w-full text-2xs">
                     <thead class="bg-muted/10">
-                      <tr
-                        class="text-left text-[8px] font-bold uppercase tracking-wider text-muted"
-                      >
+                      <tr class="text-left text-2xs font-medium text-muted">
                         <th class="px-8 py-1.5 w-[28%]">{{ t('architect_week') }}</th>
                         <th class="px-3 py-1.5 w-[20%]">{{ t('dashboard_focus') }}</th>
                         <th class="px-3 py-1.5 text-primary w-[12%]">
@@ -156,7 +152,7 @@
                               type="number"
                               size="xs"
                               variant="none"
-                              class="w-16 font-bold -ml-2"
+                              class="w-16 font-semibold -ml-2"
                               @update:model-value="
                                 (val) =>
                                   $emit(
@@ -178,7 +174,7 @@
                               type="number"
                               size="xs"
                               variant="none"
-                              class="w-16 font-bold -ml-2"
+                              class="w-16 font-semibold -ml-2"
                               @update:model-value="
                                 (val) => $emit('update-week-target', week.weekId, 'tssTarget', val)
                               "
@@ -197,11 +193,9 @@
                           class="border-t border-default/20"
                         >
                           <td colspan="7" class="p-0">
-                            <table class="w-full text-[10px] bg-muted/10">
+                            <table class="w-full text-2xs bg-muted/10">
                               <thead>
-                                <tr
-                                  class="text-left text-[8px] font-black uppercase tracking-widest text-muted"
-                                >
+                                <tr class="text-left text-2xs font-medium text-muted">
                                   <th class="px-12 py-1.5 w-[15%]">{{ t('dashboard_day') }}</th>
                                   <th class="px-3 py-1.5">{{ t('wizard_workouts') }}</th>
                                   <th class="px-3 py-1.5 w-[12%]">{{ t('wizard_duration') }}</th>
@@ -225,7 +219,7 @@
                                   @drop.prevent="onDayDrop(week.weekId, dayIdx - 1, $event)"
                                 >
                                   <td
-                                    class="px-12 py-1.5 font-bold text-highlighted whitespace-nowrap"
+                                    class="px-12 py-1.5 font-semibold text-highlighted whitespace-nowrap"
                                   >
                                     {{ DAY_LABELS[dayIdx - 1] }}
                                   </td>
@@ -242,7 +236,7 @@
                                           )"
                                           :key="workout.id"
                                           draggable="true"
-                                          class="inline-flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-[9px] font-semibold text-highlighted select-none"
+                                          class="inline-flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-2xs font-semibold text-highlighted select-none"
                                           @dragstart="
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
@@ -254,7 +248,7 @@
                                           {{ workout.title || t('dashboard_workout') }}
                                         </span>
                                       </div>
-                                      <span v-else class="italic text-muted/60">{{
+                                      <span v-else class="text-muted/60">{{
                                         t('architect_rest')
                                       }}</span>
 

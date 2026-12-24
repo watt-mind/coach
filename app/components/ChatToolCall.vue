@@ -182,13 +182,11 @@
 </script>
 
 <template>
-  <div
-    class="my-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 overflow-hidden"
-  >
+  <div class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden">
     <!-- Tool Call Header -->
     <button
-      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-      :class="{ 'border-b border-gray-200 dark:border-gray-700': isExpanded && !isLoading }"
+      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
+      :class="{ 'border-b border-default': isExpanded && !isLoading }"
       @click="
         () => {
           isExpanded = !isExpanded
@@ -205,7 +203,7 @@
             : isCancelled
               ? 'text-amber-500'
               : isLoading
-                ? 'text-gray-400 animate-spin'
+                ? 'text-dimmed animate-spin'
                 : 'text-blue-500'
         ]"
       />
@@ -220,20 +218,17 @@
                 ? 'text-red-600 dark:text-red-400'
                 : isCancelled
                   ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-gray-900 dark:text-gray-100'
+                  : 'text-highlighted'
             "
           >
             {{ formatToolName(toolCall.name) }}
           </span>
-          <span class="text-xs text-gray-400 flex-shrink-0">
+          <span class="text-xs text-muted flex-shrink-0">
             {{ formatTime(toolCall.timestamp) }}
           </span>
         </div>
 
-        <span
-          v-if="!isExpanded"
-          class="text-xs text-gray-500 dark:text-gray-400 w-full truncate text-left mt-0.5"
-        >
+        <span v-if="!isExpanded" class="text-xs text-muted w-full truncate text-left mt-0.5">
           {{ responsePreview }}
         </span>
       </div>
@@ -242,7 +237,7 @@
       <UIcon
         v-if="!isLoading"
         :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-        class="w-4 h-4 text-gray-400 flex-shrink-0 mt-1"
+        class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
 
@@ -250,14 +245,10 @@
     <div v-if="isExpanded && !isLoading" class="p-4 space-y-4">
       <!-- Arguments -->
       <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0">
-        <h4
-          class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"
-        >
+        <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
           <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
-        <div
-          class="bg-white dark:bg-gray-950 rounded border border-gray-200 dark:border-gray-800 p-3"
-        >
+        <div class="bg-default rounded border border-default p-3">
           <ChatTicketPreview
             v-if="isSupportTicketCall"
             :tool-name="toolCall.name"
@@ -267,16 +258,14 @@
           />
           <pre
             v-if="!isSupportTicketCall"
-            class="text-xs text-gray-600 dark:text-gray-400 overflow-x-auto"
+            class="text-xs text-toned overflow-x-auto"
           ><code>{{ formatJson(toolCall.args) }}</code></pre>
         </div>
       </div>
 
       <!-- Response -->
       <div v-if="toolCall.response || isCancelled">
-        <h4
-          class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"
-        >
+        <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
           <UIcon
             :name="
               hasError
@@ -303,7 +292,7 @@
               ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900'
               : isCancelled
                 ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900'
-                : 'bg-white dark:bg-gray-950 border-gray-200 dark:border-gray-800'
+                : 'bg-default border-default'
           "
         >
           <ChatTicketPreview
@@ -334,7 +323,7 @@
                 ? 'text-red-700 dark:text-red-400'
                 : isCancelled
                   ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-gray-600 dark:text-gray-400'
+                  : 'text-toned'
             "
           ><code>{{ formatJson(toolCall.response) }}</code></pre>
         </div>

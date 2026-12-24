@@ -6,7 +6,7 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-zap" class="size-5 text-primary-500" />
-            <h3 class="text-base font-semibold leading-6">{{ t('upcoming_target') }}</h3>
+            <h3 class="text-base font-semibold text-highlighted">{{ t('upcoming_target') }}</h3>
           </div>
           <UBadge v-if="loading" color="neutral" variant="subtle" size="xs">
             {{ t('loading') }}
@@ -20,36 +20,34 @@
       </div>
 
       <div v-else-if="feed?.nextWindow" class="space-y-4">
-        <div
-          class="p-3 bg-white dark:bg-gray-900 rounded-lg border border-primary-100 dark:border-primary-900/50"
-        >
+        <div class="p-3 bg-default rounded-lg border border-primary-100 dark:border-primary-900/50">
           <div class="flex justify-between items-start mb-2">
             <div>
-              <span class="text-xs font-bold uppercase text-gray-500">{{
+              <span class="text-xs font-medium text-muted">{{
                 formatWindowType(feed.nextWindow.type)
               }}</span>
-              <h4 class="text-sm font-bold">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ feed.nextWindow.workoutTitle || t('daily_baseline') }}
               </h4>
             </div>
             <div class="text-right">
-              <span class="text-lg font-black text-primary-600 dark:text-primary-400"
+              <span class="text-lg font-semibold text-primary-600 dark:text-primary-400"
                 >{{ feed.nextWindow.targetCarbs }}g</span
               >
-              <p class="text-[10px] text-gray-500">
+              <p class="text-2xs text-muted">
                 {{ isTimingOnlyWindow ? t('timing_target') : t('carb_target') }}
               </p>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 text-xs text-gray-500">
+          <div class="flex items-center gap-2 text-xs text-muted">
             <UIcon name="i-lucide-clock" class="size-3" />
             <span>{{ formatTimeRange(feed.nextWindow.startTime, feed.nextWindow.endTime) }}</span>
           </div>
 
           <div
             v-if="feed.nextWindow.carryoverCredit > 0 || feed.nextWindow.requiredCarbs >= 0"
-            class="mt-2 text-[11px] space-y-1"
+            class="mt-2 text-2xs space-y-1"
           >
             <p
               v-if="feed.nextWindow.carryoverCredit > 0"
@@ -57,12 +55,12 @@
             >
               {{ t('carryover_credit', { grams: feed.nextWindow.carryoverCredit }) }}
             </p>
-            <p class="text-gray-500 dark:text-gray-400">
+            <p class="text-muted">
               {{ t('required_now', { grams: Math.max(0, feed.nextWindow.requiredCarbs || 0) }) }}
             </p>
           </div>
 
-          <p v-if="isTimingOnlyWindow" class="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+          <p v-if="isTimingOnlyWindow" class="mt-2 text-2xs text-amber-600 dark:text-amber-400">
             {{
               t('timing_reached', {
                 actual: feed.dailyCarbStatus.actual,
@@ -80,7 +78,7 @@
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
               <UIcon name="i-lucide-lock" class="size-4 text-success-500" />
-              <span class="text-xs font-bold text-success-700 dark:text-success-300">{{
+              <span class="text-xs font-semibold text-success-700 dark:text-success-300">{{
                 t('chart_planned_meal')
               }}</span>
             </div>
@@ -99,7 +97,7 @@
           </div>
 
           <div class="space-y-2">
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ feed.nextWindow.lockedMeal.title }}
             </p>
             <NutritionExcludedFoodWarning v-if="feed.nextWindow.lockedMeal.namesExcludedFood" />
@@ -115,7 +113,7 @@
               <span
                 v-for="ing in feed.nextWindow.lockedMeal.ingredients"
                 :key="ing.item"
-                class="text-[10px] text-gray-500 bg-white dark:bg-gray-800 px-1.5 py-0.5 rounded border border-gray-100 dark:border-gray-800"
+                class="text-2xs text-muted bg-default px-1.5 py-0.5 rounded border border-default"
               >
                 {{ ing.quantity }}{{ ing.unit }} {{ ing.item }}
               </span>
@@ -129,13 +127,13 @@
         >
           <div class="flex items-center gap-2 mb-2">
             <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
-            <span class="text-xs font-bold text-primary-700 dark:text-primary-300">{{
+            <span class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{
               t('ai_suggestion')
             }}</span>
           </div>
 
           <div v-if="feed.mealRecommendation" class="space-y-2">
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ feed.mealRecommendation.item }}
             </p>
             <div class="flex items-center gap-2">
@@ -146,12 +144,12 @@
                 {{ feed.mealRecommendation.absorptionType }}
               </UBadge>
             </div>
-            <p class="text-[10px] text-gray-500 font-medium uppercase tracking-tight">
+            <p class="text-xs text-muted font-medium">
               {{ t('rec_timing', { timing: timingText(feed.mealRecommendation.timing) }) }}
             </p>
             <p
               v-if="feed.mealRecommendation.reasoning"
-              class="text-xs text-gray-500 italic leading-relaxed mt-1"
+              class="text-xs text-muted leading-relaxed mt-1"
             >
               {{ feed.mealRecommendation.reasoning }}
             </p>
@@ -186,7 +184,7 @@
         >
           <div class="flex items-center gap-2 mb-1">
             <UIcon name="i-lucide-info" class="size-4 text-amber-500" />
-            <span class="text-xs font-bold text-amber-700 dark:text-amber-300">{{
+            <span class="text-xs font-semibold text-amber-700 dark:text-amber-300">{{
               t('daily_target_reached')
             }}</span>
           </div>
@@ -201,7 +199,7 @@
         </div>
       </div>
 
-      <div v-else class="text-center py-6 text-gray-500">
+      <div v-else class="text-center py-6 text-muted">
         <UIcon name="i-lucide-check-circle" class="size-8 mb-2 opacity-20" />
         <p class="text-sm">{{ t('all_windows_complete') }}</p>
       </div>
@@ -211,8 +209,8 @@
     <UCard>
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-history" class="size-5 text-gray-500" />
-          <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+          <UIcon name="i-lucide-history" class="size-5 text-muted" />
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('recent_fueling') }}
           </h3>
         </div>
@@ -255,19 +253,19 @@
               />
             </svg>
             <div class="absolute inset-0 flex items-center justify-center">
-              <UIcon :name="getMealIcon(item.mealType)" class="size-4 text-gray-400" />
+              <UIcon :name="getMealIcon(item.mealType)" class="size-4 text-dimmed" />
             </div>
           </div>
 
           <div class="flex-1 min-w-0">
             <div class="flex justify-between items-start">
-              <h4 class="text-sm font-medium truncate pr-2">{{ item.name }}</h4>
-              <span class="text-xs font-bold text-gray-900 dark:text-white">{{ item.carbs }}g</span>
+              <h4 class="text-sm font-semibold text-highlighted truncate pr-2">{{ item.name }}</h4>
+              <span class="text-xs font-semibold text-highlighted">{{ item.carbs }}g</span>
             </div>
             <div class="flex justify-between items-center mt-0.5">
-              <span class="text-[10px] text-gray-500">{{ formatRelativeTime(item.loggedAt) }}</span>
+              <span class="text-2xs text-muted">{{ formatRelativeTime(item.loggedAt) }}</span>
               <span
-                class="text-[10px] font-medium"
+                class="text-2xs font-medium"
                 :class="item.absorptionProgress === 100 ? 'text-success-500' : 'text-primary-500'"
               >
                 {{
@@ -281,8 +279,8 @@
         </div>
       </div>
 
-      <div v-else class="text-center py-6 text-gray-500">
-        <p class="text-xs italic">{{ t('no_recent_items') }}</p>
+      <div v-else class="text-center py-6 text-muted">
+        <p class="text-xs">{{ t('no_recent_items') }}</p>
       </div>
     </UCard>
   </div>
@@ -331,7 +329,7 @@
   )
 
   function formatWindowType(type: string) {
-    return type.replace('_', ' ')
+    return enumLabel(type)
   }
 
   function formatTimeRange(start: string, end: string) {

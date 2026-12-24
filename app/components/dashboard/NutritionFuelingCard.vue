@@ -17,20 +17,15 @@
                 'bg-red-500': fuelState === 3
               }"
             />
-            <UIcon v-else name="i-heroicons-beaker" class="w-4 h-4 text-gray-400" />
+            <UIcon v-else name="i-heroicons-beaker" class="w-4 h-4 text-dimmed" />
             <div class="flex flex-col">
-              <h3
-                class="font-bold text-gray-900 dark:text-white text-[11px] sm:text-sm tracking-tight uppercase"
-              >
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('nutrition_fueling_title') }}
               </h3>
-              <span
-                v-if="nutrition"
-                class="text-[9px] sm:text-xs text-gray-500 font-medium uppercase tracking-tight"
-              >
+              <span v-if="nutrition" class="text-xs text-muted font-medium">
                 {{ stateLabel }}
               </span>
-              <span v-else class="text-[9px] sm:text-xs text-gray-500 font-medium italic">{{
+              <span v-else class="text-2xs sm:text-xs text-muted font-medium">{{
                 t('nutrition_fueling_no_plan_yet')
               }}</span>
             </div>
@@ -108,8 +103,8 @@
       v-else-if="!nutrition"
       class="p-6 text-center flex flex-col items-center justify-center h-full min-h-[200px] space-y-3"
     >
-      <UIcon name="i-heroicons-calendar-slash" class="w-10 h-10 text-gray-300 dark:text-gray-600" />
-      <p class="text-xs text-gray-500 dark:text-gray-400">
+      <UIcon name="i-heroicons-calendar-slash" class="w-10 h-10 text-dimmed" />
+      <p class="text-xs text-muted">
         {{ t('nutrition_fueling_empty_unlock') }}
       </p>
       <div class="flex gap-2">
@@ -148,8 +143,8 @@
               }
             "
           >
-            <div class="flex justify-between text-xs font-bold uppercase tracking-wider">
-              <span class="text-gray-500 flex items-center gap-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-muted flex items-center gap-1">
                 {{ t('nutrition_fueling_glycogen_tank') }}
                 <UTooltip
                   v-if="isChainCalibrating"
@@ -168,7 +163,7 @@
               <span :class="tankColorClass">{{ tankPercentage }}%</span>
             </div>
             <div
-              class="h-6 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden border border-gray-200 dark:border-gray-700 ring-primary-500/0 group-hover:ring-2 transition-all duration-300"
+              class="h-6 w-full bg-elevated rounded-full overflow-hidden border border-default ring-primary-500/0 group-hover:ring-2 transition-all duration-300"
             >
               <div
                 class="h-full transition-all duration-1000 relative"
@@ -181,14 +176,14 @@
                 />
               </div>
             </div>
-            <p class="text-xs text-gray-500 italic flex justify-between items-center">
+            <p class="text-xs text-muted flex justify-between items-center">
               {{ tankAdvice }}
               <span
-                class="text-[9px] font-black uppercase text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="text-xs font-semibold text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                 >{{ t('nutrition_fueling_show_breakdown') }}</span
               >
             </p>
-            <p v-if="isChainCalibrating" class="text-[10px] text-amber-600 dark:text-amber-400">
+            <p v-if="isChainCalibrating" class="text-2xs text-amber-600 dark:text-amber-400">
               {{
                 t('nutrition_fueling_calibration_note', { current: chainAnchoredDays, total: 7 })
               }}
@@ -196,21 +191,17 @@
           </div>
 
           <!-- Live Energy Visualization -->
-          <div class="pt-6 border-t border-gray-100 dark:border-gray-800">
-            <div
-              class="bg-white dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
-            >
+          <div class="pt-6 border-t border-default">
+            <div class="bg-default rounded-xl border border-default p-4">
               <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-1.5">
-                  <h4
-                    class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1.5"
-                  >
+                  <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
                     <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-primary-500" />
                     {{ t('nutrition_fueling_live_energy') }}
                   </h4>
                   <span
                     v-if="currentLevel < 25"
-                    class="text-[9px] font-black uppercase text-red-500 animate-pulse ml-2"
+                    class="text-xs font-semibold text-red-500 animate-pulse ml-2"
                     >{{ t('nutrition_fueling_low_fuel_warning') }}</span
                   >
                 </div>
@@ -233,7 +224,7 @@
 
               <!-- Legend/Status -->
               <div
-                class="flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-gray-400 px-1 mt-4"
+                class="flex items-center justify-between text-xs font-medium text-muted px-1 mt-4"
               >
                 <div class="flex gap-3">
                   <span class="flex items-center gap-1"
@@ -272,14 +263,12 @@
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-purple-500" />
-              <h4
-                class="text-xs font-black uppercase text-purple-600 dark:text-purple-400 tracking-wider"
-              >
+              <h4 class="text-sm font-semibold text-purple-600 dark:text-purple-400">
                 {{ t('nutrition_fueling_advice_header') }}
               </h4>
             </div>
             <div class="space-y-1">
-              <p class="text-sm font-bold text-gray-900 dark:text-white">
+              <p class="text-sm font-semibold text-highlighted">
                 {{ mealRecommendation.item }}
               </p>
               <div class="flex items-center gap-3">
@@ -289,11 +278,11 @@
                 <UBadge color="neutral" variant="subtle" size="xs">
                   {{ mealRecommendation.absorptionType }}
                 </UBadge>
-                <span class="text-[10px] text-gray-500 font-medium uppercase tracking-tight">
+                <span class="text-xs text-muted font-medium">
                   {{ t('nutrition_fueling_timing', { timing: mealRecommendation.timing }) }}
                 </span>
               </div>
-              <p class="text-xs text-gray-500 italic mt-2 leading-relaxed">
+              <p class="text-xs text-muted mt-2 leading-relaxed">
                 {{ mealRecommendationReasoning }}
               </p>
             </div>
@@ -301,10 +290,10 @@
 
           <!-- Daily Totals -->
           <div
-            class="pt-6 border-t border-gray-100 dark:border-gray-800 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center"
+            class="pt-6 border-t border-default grid grid-cols-2 sm:grid-cols-3 gap-3 text-center"
           >
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Calories')
@@ -313,19 +302,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-flame" class="w-3.5 h-3.5 text-orange-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('nutrition_fueling_calories') }}
                 </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.calories || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.caloriesGoal || 0) }}</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Carbs')
@@ -334,19 +323,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-bread" class="w-3.5 h-3.5 text-yellow-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('nutrition_fueling_carbs') }}
                 </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.carbs || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.carbsGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Protein')
@@ -355,19 +344,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-egg" class="w-3.5 h-3.5 text-blue-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('nutrition_fueling_protein') }}
                 </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.protein || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.proteinGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   void showMacroExplain('Fat')
@@ -376,19 +365,19 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-droplet" class="w-3.5 h-3.5 text-green-500" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('nutrition_fueling_fat') }}
                 </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ Math.round(nutrition.fat || 0)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{ Math.round(nutrition.fatGoal || 0) }}g</span
                 >
               </div>
             </div>
             <div
-              class="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-primary-300 transition-colors group"
+              class="bg-muted/50 p-2.5 rounded-xl border border-default cursor-pointer hover:border-primary-300 transition-colors group"
               @click="
                 () => {
                   isHydrationExplainOpen = true
@@ -397,13 +386,13 @@
             >
               <div class="flex items-center justify-center gap-1 mb-1">
                 <UIcon name="i-tabler-droplet" class="w-3.5 h-3.5 text-blue-400" />
-                <div class="text-[10px] uppercase font-bold text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('nutrition_fueling_hydration') }}
                 </div>
               </div>
-              <div class="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+              <div class="text-lg font-semibold text-highlighted leading-tight">
                 {{ ((nutrition.waterMl || 0) / 1000).toFixed(1)
-                }}<span class="text-[10px] text-gray-400 font-medium"
+                }}<span class="text-2xs text-muted font-medium"
                   >/{{
                     ((nutrition.fuelingPlan?.dailyTotals?.fluid || 2000) / 1000).toFixed(1)
                   }}L</span
@@ -412,7 +401,7 @@
             </div>
           </div>
 
-          <div class="pt-6 border-t border-gray-100 dark:border-gray-800">
+          <div class="pt-6 border-t border-default">
             <DashboardHydrationQuickCard
               :nutrition="nutrition"
               :settings="settings"
@@ -430,9 +419,7 @@
 
         <!-- Right Side: Timeline -->
         <div class="flex h-full flex-col">
-          <div
-            class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2"
-          >
+          <div class="text-xs font-medium text-muted mb-4 flex items-center gap-2">
             <UIcon name="i-heroicons-clock" class="w-4 h-4" />
             {{ t('nutrition_fueling_timeline_header') }}
           </div>

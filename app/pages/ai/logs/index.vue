@@ -11,7 +11,9 @@
     <template #body>
       <div class="p-4 sm:p-6 space-y-6">
         <div>
-          <h2 class="text-2xl font-bold">{{ t('ai_logs_list_heading') }}</h2>
+          <h2 class="text-2xl font-bold tracking-tight text-highlighted">
+            {{ t('ai_logs_list_heading') }}
+          </h2>
           <p class="text-muted mt-1">{{ t('ai_logs_list_subtitle') }}</p>
         </div>
 

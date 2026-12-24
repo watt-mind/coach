@@ -985,13 +985,13 @@
         ? 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'
         : isCancelled
           ? 'border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20'
-          : 'border-gray-200 bg-white/70 dark:border-gray-800 dark:bg-gray-950/40'
+          : 'border-default bg-default/70'
     "
   >
     <button
       type="button"
-      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-gray-50/70 dark:hover:bg-gray-900/30"
-      :class="{ 'border-b border-gray-200 dark:border-gray-800': isExpanded }"
+      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted/70"
+      :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {
           isExpanded = !isExpanded
@@ -1011,7 +1011,7 @@
           :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : accentClass"
         />
         <div class="min-w-0">
-          <p class="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <p class="truncate text-sm font-semibold text-highlighted">
             {{ formatToolName(toolName) }}
           </p>
           <p
@@ -1021,7 +1021,7 @@
                 ? 'text-red-700 dark:text-red-300'
                 : isCancelled
                   ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-gray-600 dark:text-gray-300'
+                  : 'text-toned'
             "
           >
             {{ summaryText }}
@@ -1049,7 +1049,7 @@
         </UBadge>
         <UIcon
           :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-          class="mt-0.5 size-4 shrink-0 text-gray-400"
+          class="mt-0.5 size-4 shrink-0 text-dimmed"
         />
       </div>
     </button>
@@ -1063,12 +1063,12 @@
         <div
           v-for="stat in stats"
           :key="stat.label"
-          class="rounded-md border border-gray-200 bg-white/80 px-3 py-2 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-md border border-default bg-default/80 px-3 py-2"
         >
-          <p class="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          <p class="text-xs text-muted">
             {{ stat.label }}
           </p>
-          <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <p class="mt-1 text-sm font-semibold text-highlighted">
             {{ stat.value }}
           </p>
         </div>
@@ -1078,14 +1078,14 @@
         <div
           v-for="item in items.slice(0, 5)"
           :key="item.id || item.title"
-          class="rounded-md border border-gray-200 bg-white/80 px-3 py-3 dark:border-gray-800 dark:bg-gray-900/60"
+          class="rounded-md border border-default bg-default/80 px-3 py-3"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+              <p class="truncate text-sm font-medium text-highlighted">
                 {{ item.title }}
               </p>
-              <p v-if="item.subtitle" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              <p v-if="item.subtitle" class="mt-0.5 text-xs text-muted">
                 {{ item.subtitle }}
               </p>
             </div>
@@ -1105,35 +1105,35 @@
 
           <p
             v-if="item.description"
-            class="mt-2 text-xs whitespace-pre-wrap break-words text-gray-600 dark:text-gray-300"
+            class="mt-2 text-xs whitespace-pre-wrap break-words text-toned"
           >
             {{ item.description }}
           </p>
         </div>
 
-        <p v-if="items.length > 5" class="text-xs text-gray-500 dark:text-gray-400">
+        <p v-if="items.length > 5" class="text-xs text-muted">
           {{ t('card_showing_items', { count: items.length }) }}
         </p>
       </div>
 
       <div
         v-if="detailRows.length > 0"
-        class="rounded-md border border-gray-200 bg-white/80 px-3 py-3 dark:border-gray-800 dark:bg-gray-900/60"
+        class="rounded-md border border-default bg-default/80 px-3 py-3"
       >
         <div
           v-for="row in detailRows"
           :key="`${row.label}-${row.value}`"
           class="flex items-center justify-between gap-3 py-1 text-sm"
         >
-          <span class="text-gray-500 dark:text-gray-400">{{ row.label }}</span>
-          <span class="text-right text-gray-900 dark:text-gray-100">{{ row.value }}</span>
+          <span class="text-muted">{{ row.label }}</span>
+          <span class="text-right text-highlighted">{{ row.value }}</span>
         </div>
       </div>
 
       <div class="flex items-center justify-end">
         <button
           type="button"
-          class="text-xs font-medium text-gray-500 transition hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          class="text-xs font-medium text-muted transition hover:text-default"
           @click="
             () => {
               showRaw = !showRaw
@@ -1146,7 +1146,7 @@
 
       <pre
         v-if="showRaw"
-        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-gray-200 bg-gray-950 px-3 py-3 text-xs text-gray-100 dark:border-gray-800"
+        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-gray-950 px-3 py-3 text-xs text-gray-100"
       ><code>{{ rawJson }}</code></pre>
     </div>
   </div>

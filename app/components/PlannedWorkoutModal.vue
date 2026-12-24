@@ -1,15 +1,13 @@
 <template>
   <UModal v-model:open="isOpen" :dismissible="!loading" :close="loading ? false : undefined">
     <template #title>
-      <h3
-        class="text-base font-black text-gray-900 dark:text-white uppercase tracking-tight truncate"
-      >
+      <h3 class="text-base font-semibold text-highlighted truncate">
         {{ t('detail_meta_title') }}
       </h3>
     </template>
 
     <template #description>
-      <p class="text-[11px] text-gray-500 dark:text-gray-400 font-medium line-clamp-1">
+      <p class="text-2xs text-muted font-medium line-clamp-1">
         {{ t('modal_subtitle') }}
       </p>
     </template>
@@ -21,22 +19,17 @@
       <div v-if="plannedWorkout" class="space-y-4">
         <!-- Workout Details -->
         <div class="space-y-4">
-          <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('detail_title') }}
           </h4>
-          <div
-            class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden"
-          >
-            <div class="divide-y divide-gray-50 dark:divide-gray-800">
+          <div class="bg-default rounded-xl border border-default overflow-hidden">
+            <div class="divide-y divide-default">
               <div class="px-5 py-3.5 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('modal_field_title')
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('modal_field_title') }}</span>
                 <div class="flex items-center gap-2">
-                  <span
-                    class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >{{ plannedWorkout.title }}</span
-                  >
+                  <span class="text-sm font-semibold text-highlighted">{{
+                    plannedWorkout.title
+                  }}</span>
                   <UButton
                     v-if="showViewDetails"
                     :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
@@ -55,61 +48,53 @@
               </div>
 
               <div class="px-5 py-3.5 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('modal_field_type')
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     :name="getActivityIcon(plannedWorkout.type)"
                     class="w-4 h-4 text-primary-500"
                   />
-                  <span
-                    class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >{{ plannedWorkout.type || t('modal_activity') }}</span
-                  >
+                  <span class="text-sm font-semibold text-highlighted">{{
+                    plannedWorkout.type || t('modal_activity')
+                  }}</span>
                 </div>
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
                 @click="
                   () => {
                     void openTimeModal()
                   }
                 "
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('detail_scheduled_date')
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('detail_scheduled_date') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-heroicons-pencil"
                     class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
-                  <span
-                    class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >{{ formatScheduledDate(plannedWorkout.date) }}</span
-                  >
+                  <span class="text-sm font-semibold text-highlighted">{{
+                    formatScheduledDate(plannedWorkout.date)
+                  }}</span>
                 </div>
               </div>
 
               <div
-                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-all group"
+                class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted/50 transition-all group"
                 @click="
                   () => {
                     void openTimeModal()
                   }
                 "
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('detail_start_time')
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('detail_start_time') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-heroicons-pencil"
                     class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
-                  <span class="text-sm font-black text-gray-900 dark:text-white tabular-nums">{{
+                  <span class="text-sm font-semibold text-highlighted tabular-nums">{{
                     plannedWorkout.startTime || t('modal_set_time')
                   }}</span>
                 </div>
@@ -119,26 +104,20 @@
                 v-if="plannedWorkout.durationSec"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('detail_col_duration')
+                <span class="text-xs font-medium text-muted">{{ t('detail_col_duration') }}</span>
+                <span class="text-sm font-semibold text-highlighted tabular-nums">{{
+                  formatDuration(plannedWorkout.durationSec)
                 }}</span>
-                <span
-                  class="text-sm font-black text-gray-900 dark:text-white tabular-nums tracking-tight"
-                  >{{ formatDuration(plannedWorkout.durationSec) }}</span
-                >
               </div>
 
               <div
                 v-if="plannedWorkout.distanceMeters"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('modal_distance')
-                }}</span>
-                <span
-                  class="text-sm font-black text-gray-900 dark:text-white tabular-nums tracking-tight"
+                <span class="text-xs font-medium text-muted">{{ t('modal_distance') }}</span>
+                <span class="text-sm font-semibold text-highlighted tabular-nums"
                   >{{ distanceValue(plannedWorkout.distanceMeters, 2)
-                  }}<span class="text-[10px] ml-0.5 text-gray-400 font-bold uppercase">{{
+                  }}<span class="text-xs ml-0.5 text-muted font-medium">{{
                     distanceUnit
                   }}</span></span
                 >
@@ -148,16 +127,15 @@
                 v-if="plannedWorkout.tss"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
-                  t('modal_intensity_tss')
-                }}</span>
-                <span class="text-sm font-black text-green-600 dark:text-green-400 tabular-nums">{{
-                  Math.round(plannedWorkout.tss)
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
+                <span
+                  class="text-sm font-semibold text-green-600 dark:text-green-400 tabular-nums"
+                  >{{ Math.round(plannedWorkout.tss) }}</span
+                >
               </div>
 
               <div class="px-5 py-3 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                <span class="text-xs font-medium text-muted">{{
                   t('modal_fueling_strategy')
                 }}</span>
                 <USelectMenu
@@ -168,7 +146,7 @@
                   variant="none"
                   class="min-w-[120px] text-right"
                   :ui="{
-                    base: 'text-primary-600 dark:text-primary-400 font-black uppercase tracking-widest text-[10px] hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md px-2 py-1.5 transition-colors'
+                    base: 'text-primary-600 dark:text-primary-400 font-semibold text-xs hover:bg-elevated rounded-md px-2 py-1.5 transition-colors'
                   }"
                   :loading="updatingStrategy"
                 />
@@ -180,15 +158,11 @@
         <!-- Description -->
 
         <div v-if="plannedWorkout.description" class="space-y-4">
-          <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('modal_description') }}
           </h4>
-          <div
-            class="bg-gray-50 dark:bg-gray-950 rounded-xl p-5 border border-gray-100 dark:border-gray-800"
-          >
-            <p
-              class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed font-medium"
-            >
+          <div class="bg-muted rounded-xl p-5 border border-default">
+            <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
               {{ plannedWorkout.description }}
             </p>
           </div>
@@ -200,21 +174,17 @@
           class="bg-blue-50 dark:bg-blue-900/10 rounded-xl p-5 border border-blue-100 dark:border-blue-900/30"
         >
           <div class="flex items-start gap-4">
-            <div class="p-3 bg-white/50 dark:bg-black/20 rounded-xl">
+            <div class="p-3 bg-default/50 rounded-xl">
               <UIcon
                 name="i-heroicons-chat-bubble-bottom-center-text"
                 class="w-6 h-6 text-blue-600 dark:text-blue-400"
               />
             </div>
             <div>
-              <h4
-                class="text-[10px] font-black uppercase tracking-widest text-blue-900 dark:text-blue-300 mb-1"
-              >
+              <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
                 {{ t('modal_coach_notes') }}
               </h4>
-              <p
-                class="text-sm text-blue-800 dark:text-blue-200 font-medium leading-relaxed italic"
-              >
+              <p class="text-sm text-blue-800 dark:text-blue-200 font-medium leading-relaxed">
                 "{{ plannedWorkout.structuredWorkout.coachInstructions }}"
               </p>
             </div>
@@ -222,12 +192,9 @@
         </div>
 
         <!-- Workout Visualization -->
-        <div
-          v-if="plannedWorkout.structuredWorkout"
-          class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800"
-        >
+        <div v-if="plannedWorkout.structuredWorkout" class="mt-4 pt-4 border-t border-default">
           <div class="flex justify-between items-center mb-6">
-            <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('modal_structure') }}
             </h4>
             <UButton
@@ -236,7 +203,7 @@
               color="neutral"
               variant="ghost"
               icon="i-heroicons-arrow-path"
-              class="font-black uppercase tracking-widest text-[9px]"
+              class="font-semibold text-xs"
               :loading="generating"
               @click="
                 () => {
@@ -249,43 +216,35 @@
           </div>
           <div v-if="isStrengthWorkout && strengthBlocks.length" class="space-y-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div
-                class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <div class="rounded-xl border border-default bg-muted p-3">
+                <div class="text-xs font-medium text-muted">
                   {{ t('strength_blocks') }}
                 </div>
-                <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
+                <div class="mt-1 text-lg font-semibold text-highlighted">
                   {{ strengthSummary.blockCount }}
                 </div>
               </div>
-              <div
-                class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <div class="rounded-xl border border-default bg-muted p-3">
+                <div class="text-xs font-medium text-muted">
                   {{ t('strength_exercises') }}
                 </div>
-                <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
+                <div class="mt-1 text-lg font-semibold text-highlighted">
                   {{ strengthSummary.exerciseCount }}
                 </div>
               </div>
-              <div
-                class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <div class="rounded-xl border border-default bg-muted p-3">
+                <div class="text-xs font-medium text-muted">
                   {{ t('strength_sets') }}
                 </div>
-                <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
+                <div class="mt-1 text-lg font-semibold text-highlighted">
                   {{ strengthSummary.totalSets }}
                 </div>
               </div>
-              <div
-                class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <div class="rounded-xl border border-default bg-muted p-3">
+                <div class="text-xs font-medium text-muted">
                   {{ t('detail_col_duration') }}
                 </div>
-                <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
+                <div class="mt-1 text-lg font-semibold text-highlighted">
                   {{ formatDuration(plannedWorkout.durationSec || strengthSummary.durationSec) }}
                 </div>
               </div>
@@ -295,50 +254,40 @@
               <div
                 v-for="(block, blockIndex) in strengthBlocks"
                 :key="block.id"
-                class="overflow-hidden rounded-xl border border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-900"
+                class="overflow-hidden rounded-xl border border-default bg-default"
               >
-                <div
-                  class="border-b border-gray-100 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950"
-                >
+                <div class="border-b border-default bg-muted px-4 py-3">
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <div
-                        class="text-[10px] font-black uppercase tracking-widest text-primary-500"
-                      >
+                      <div class="text-xs font-semibold text-primary-500">
                         {{ strengthBlockTypeLabel(block.type) }}
                       </div>
-                      <div class="text-sm font-black text-gray-900 dark:text-white">
+                      <div class="text-sm font-semibold text-highlighted">
                         {{ block.title || t('modal_block_number', { number: blockIndex + 1 }) }}
                       </div>
-                      <div v-if="block.notes" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      <div v-if="block.notes" class="mt-1 text-xs text-muted">
                         {{ block.notes }}
                       </div>
                     </div>
-                    <div
-                      v-if="block.durationSec"
-                      class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400"
-                    >
+                    <div v-if="block.durationSec" class="text-xs font-medium text-muted">
                       {{ formatDuration(block.durationSec) }}
                     </div>
                   </div>
                 </div>
 
-                <div class="divide-y divide-gray-100 dark:divide-gray-800">
+                <div class="divide-y divide-default">
                   <div v-for="(step, stepIndex) in block.steps" :key="step.id" class="px-4 py-3">
                     <div class="min-w-0">
-                      <div class="text-sm font-bold text-gray-900 dark:text-white">
+                      <div class="text-sm font-semibold text-highlighted">
                         {{ blockIndex + 1 }}{{ alphabet(stepIndex) }}. {{ step.name }}
                       </div>
-                      <div class="mt-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+                      <div class="mt-1 text-xs font-medium text-muted">
                         {{ t('strength_set_count', { count: step.setRows.length }) }}
                         <span v-if="step.defaultRest">
                           {{ t('modal_step_rest', { value: step.defaultRest }) }}</span
                         >
                       </div>
-                      <div
-                        v-if="step.notes"
-                        class="mt-1 text-xs italic text-gray-500 dark:text-gray-400"
-                      >
+                      <div v-if="step.notes" class="mt-1 text-xs text-muted">
                         {{ step.notes }}
                       </div>
                     </div>
@@ -347,7 +296,7 @@
                       <div
                         v-for="setRow in step.setRows"
                         :key="setRow.id"
-                        class="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs dark:border-gray-800 dark:bg-gray-950"
+                        class="rounded-lg border border-default bg-muted px-2.5 py-1.5 text-xs"
                       >
                         {{ formatStrengthSet(step, setRow) }}
                       </div>
@@ -374,19 +323,14 @@
         <!-- Coaching Messages Timeline -->
         <div
           v-if="plannedWorkout.structuredWorkout?.messages?.length"
-          class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800"
+          class="mt-4 pt-4 border-t border-default"
         >
           <WorkoutMessagesTimeline :workout="plannedWorkout.structuredWorkout" />
         </div>
 
         <!-- Status Badge -->
         <div v-if="plannedWorkout.completed" class="flex items-center gap-2 pt-4">
-          <UBadge
-            color="success"
-            variant="soft"
-            size="md"
-            class="font-black uppercase tracking-widest text-[10px] px-3"
-          >
+          <UBadge color="success" variant="soft" size="md" class="font-semibold text-xs px-3">
             <UIcon name="i-heroicons-check-circle" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
@@ -400,7 +344,7 @@
           <UButton
             color="success"
             block
-            class="font-black uppercase tracking-widest text-[11px] py-2.5"
+            class="font-semibold text-xs py-2.5"
             :loading="loading"
             @click="
               () => {
@@ -416,7 +360,7 @@
             color="primary"
             variant="soft"
             block
-            class="font-black uppercase tracking-widest text-[11px] py-2.5"
+            class="font-semibold text-xs py-2.5"
             :loading="loading"
             @click="
               () => {
@@ -435,10 +379,10 @@
           class="space-y-3"
         >
           <div>
-            <h4 class="font-semibold text-sm text-gray-500 dark:text-gray-400 mb-2">
+            <h4 class="text-sm font-semibold text-highlighted mb-2">
               {{ t('modal_select_completed') }}
             </h4>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
+            <p class="text-xs text-muted mb-3">
               {{ t('modal_choose_workout', { date: formatScheduledDate(plannedWorkout.date) }) }}
             </p>
           </div>
@@ -446,12 +390,12 @@
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
             <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
-            <span class="ml-2 text-sm text-gray-500">{{ t('modal_loading_workouts') }}</span>
+            <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
           <!-- No Workouts -->
           <div v-else-if="availableWorkouts.length === 0" class="text-center py-4">
-            <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">
+            <p class="text-sm text-muted mb-3">
               {{ t('modal_no_workouts') }}
             </p>
             <div class="flex gap-2 justify-center">
@@ -491,7 +435,7 @@
               :class="[
                 selectedWorkoutId === workout.id
                   ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
-                  : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600',
+                  : 'border-default hover:border-accented',
                 loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
               ]"
               @click="
@@ -514,7 +458,7 @@
                       {{ t('modal_already_linked') }}
                     </UBadge>
                   </div>
-                  <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                  <div class="flex items-center gap-3 text-xs text-muted">
                     <span v-if="workout.durationSec">{{
                       formatDuration(workout.durationSec)
                     }}</span>
@@ -563,10 +507,10 @@
           <!-- Or Create Manual Entry -->
           <div v-if="availableWorkouts.length > 0" class="relative">
             <div class="absolute inset-0 flex items-center">
-              <div class="w-full border-t border-gray-200 dark:border-gray-700" />
+              <div class="w-full border-t border-default" />
             </div>
             <div class="relative flex justify-center text-xs">
-              <span class="bg-white dark:bg-gray-900 px-2 text-gray-500">{{ t('modal_or') }}</span>
+              <span class="bg-default px-2 text-muted">{{ t('modal_or') }}</span>
             </div>
           </div>
 
@@ -590,7 +534,7 @@
         <!-- Manual Workout Entry Form -->
         <div v-if="showManualEntry" class="space-y-3">
           <div class="flex items-center justify-between mb-2">
-            <h4 class="font-semibold text-sm text-gray-500 dark:text-gray-400">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('modal_create_manual_workout') }}
             </h4>
             <UButton
@@ -608,21 +552,21 @@
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('modal_field_title') }} <span class="text-red-500">*</span>
             </label>
             <UInput v-model="manualWorkout.title" :placeholder="t('modal_title_placeholder')" />
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('detail_duration_minutes') }} <span class="text-red-500">*</span>
             </label>
             <UInput v-model="manualWorkout.durationMinutes" type="number" placeholder="60" />
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('modal_distance_unit', { unit: distanceUnit }) }}
             </label>
             <UInput
@@ -634,21 +578,21 @@
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('modal_tss_load') }}
             </label>
             <UInput v-model="manualWorkout.tss" type="number" placeholder="85" />
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('modal_rpe') }}
             </label>
             <UInput v-model="manualWorkout.rpe" type="number" min="1" max="10" placeholder="7" />
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label class="block text-sm font-medium text-default">
               {{ t('modal_notes') }}
             </label>
             <UTextarea
@@ -826,14 +770,14 @@
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+          <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
           }}</label>
           <UInput v-model="timeForm.date" type="date" class="w-full" />
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+          <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
           <UInput v-model="timeForm.startTime" type="time" class="w-full" />

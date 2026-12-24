@@ -741,7 +741,7 @@
 </script>
 
 <template>
-  <div class="flex-shrink-0 border-t border-gray-200 dark:border-gray-800">
+  <div class="flex-shrink-0 border-t border-default">
     <UContainer
       class="space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
     >
@@ -777,7 +777,7 @@
         <div
           v-for="attachment in attachments"
           :key="attachment.id"
-          class="relative w-24 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          class="relative w-24 overflow-hidden rounded-xl border border-default bg-default"
         >
           <img
             v-if="isImageAttachment(attachment)"
@@ -792,10 +792,7 @@
             muted
             playsinline
           />
-          <div
-            v-else
-            class="flex h-24 w-full items-center justify-center bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-          >
+          <div v-else class="flex h-24 w-full items-center justify-center bg-elevated text-muted">
             <UIcon name="i-heroicons-paper-clip" class="h-6 w-6" />
           </div>
           <button
@@ -810,14 +807,14 @@
           >
             <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
           </button>
-          <div class="border-t border-gray-200 px-2 py-1 text-[11px] dark:border-gray-800">
+          <div class="border-t border-default px-2 py-1 text-2xs">
             <div class="truncate">{{ attachment.filename || t('input_image_fallback') }}</div>
-            <div class="text-gray-500">{{ formatFileSize(attachment.size) }}</div>
+            <div class="text-muted">{{ formatFileSize(attachment.size) }}</div>
           </div>
         </div>
       </div>
 
-      <div class="min-h-5 flex items-center text-xs text-gray-500 dark:text-gray-400">
+      <div class="min-h-5 flex items-center text-xs text-muted">
         <span v-if="uploadingCount > 0">{{ t('input_uploading_attachment') }}</span>
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>
@@ -852,7 +849,7 @@
               size="md"
               square
               icon="i-heroicons-plus"
-              class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              class="text-muted hover:text-default"
               :disabled="composerDisabled"
               :aria-label="t('input_add_attachment')"
             />
@@ -898,9 +895,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div
-          class="overflow-hidden rounded-2xl border border-gray-200 bg-gray-950 dark:border-gray-800"
-        >
+        <div class="overflow-hidden rounded-xl border border-default bg-gray-950">
           <video
             ref="webcamVideoRef"
             autoplay
@@ -910,13 +905,10 @@
           />
         </div>
 
-        <p v-if="isOpeningWebcam" class="text-sm text-gray-500 dark:text-gray-400">
+        <p v-if="isOpeningWebcam" class="text-sm text-muted">
           {{ t('modal_webcam_starting') }}
         </p>
-        <div
-          v-if="webcamMode === 'video'"
-          class="overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"
-        >
+        <div v-if="webcamMode === 'video'" class="overflow-hidden rounded-full bg-accented">
           <div
             class="h-2 bg-primary transition-[width] duration-100 ease-linear"
             :style="{ width: `${webcamRecordingProgress}%` }"

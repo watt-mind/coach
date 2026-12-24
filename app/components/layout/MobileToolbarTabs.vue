@@ -88,7 +88,7 @@
           role="tab"
           :aria-selected="activeId === item.id"
           :data-active-tab="activeId === item.id ? 'true' : undefined"
-          :variant="activeId === item.id ? 'solid' : 'ghost'"
+          :variant="activeId === item.id ? 'soft' : 'ghost'"
           :color="activeId === item.id ? 'primary' : 'neutral'"
           class="min-h-11 shrink-0 snap-start whitespace-nowrap"
           @click="

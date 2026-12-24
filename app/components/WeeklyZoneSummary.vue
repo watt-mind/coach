@@ -1,6 +1,6 @@
 <template>
-  <div v-if="hasData" class="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">
+  <div v-if="hasData" class="mt-2 pt-2 border-t border-default">
+    <div class="text-2xs text-muted mb-1">
       {{ t('zone_summary_title') }}
     </div>
     <div
@@ -26,11 +26,11 @@
       </UTooltip>
     </div>
   </div>
-  <div v-else-if="loading" class="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">
+  <div v-else-if="loading" class="mt-2 pt-2 border-t border-default">
+    <div class="text-2xs text-muted mb-1">
       {{ t('zone_summary_title') }}
     </div>
-    <div class="w-full h-4 bg-gray-100 dark:bg-gray-800 rounded animate-pulse" />
+    <div class="w-full h-4 bg-elevated rounded animate-pulse" />
   </div>
 </template>
 

@@ -30,7 +30,9 @@
                     class="w-6 h-6"
                   />
                   <div>
-                    <h1 class="text-2xl font-bold">{{ formatOperation(data.operation) }}</h1>
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                      {{ formatOperation(data.operation) }}
+                    </h1>
                     <p class="text-sm text-muted">{{ formatDate(data.createdAt) }}</p>
                   </div>
                 </div>
@@ -106,7 +108,9 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-red-500" />
-                <h2 class="text-xl font-semibold">{{ t('ai_logs_error_details') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('ai_logs_error_details') }}
+                </h2>
               </div>
             </template>
 
@@ -134,7 +138,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-chat-bubble-left" class="w-5 h-5 text-blue-500" />
-                <h2 class="text-xl font-semibold">{{ t('ai_logs_prompt') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_prompt') }}</h2>
               </div>
             </template>
 
@@ -155,7 +159,7 @@
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5 text-green-500" />
-                <h2 class="text-xl font-semibold">{{ t('ai_logs_response') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_response') }}</h2>
               </div>
             </template>
 
@@ -179,7 +183,9 @@
               name="i-heroicons-exclamation-circle"
               class="w-12 h-12 mx-auto text-red-500 mb-4"
             />
-            <h2 class="text-xl font-semibold mb-2">{{ t('ai_logs_not_found_title') }}</h2>
+            <h2 class="text-lg font-semibold text-highlighted mb-2">
+              {{ t('ai_logs_not_found_title') }}
+            </h2>
             <p class="text-muted mb-4">{{ t('ai_logs_not_found_desc') }}</p>
             <UButton
               @click="

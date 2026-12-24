@@ -10,79 +10,67 @@
         <!-- Header: Value & Rating -->
         <div class="flex items-center justify-between">
           <div class="flex flex-col">
-            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-1">
+            <span class="text-xs font-medium text-muted mb-1">
               {{ t('metric_modal_current_value') }}
             </span>
-            <div
-              class="text-4xl font-black text-gray-900 dark:text-white tabular-nums tracking-tighter"
-            >
+            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
               {{ displayValue
-              }}<span v-if="displayUnit" class="text-lg ml-1 text-gray-400 uppercase">{{
-                displayUnit
-              }}</span>
+              }}<span v-if="displayUnit" class="text-lg ml-1 text-muted">{{ displayUnit }}</span>
             </div>
             <div
               v-if="hasComparisonStats"
               class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
             >
-              <div
-                class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+                <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_7d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-black text-gray-900 dark:text-white">
+                  <span class="text-sm font-semibold text-highlighted">
                     {{ formatComparisonValue(avg7d) }}
                   </span>
                   <span
                     v-if="delta7d !== null"
-                    class="text-[10px] font-black uppercase tracking-widest"
+                    class="text-xs font-semibold"
                     :class="delta7d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
                   >
                     {{ delta7d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta7d) }}
                   </span>
                 </div>
               </div>
-              <div
-                class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+                <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-black text-gray-900 dark:text-white">
+                  <span class="text-sm font-semibold text-highlighted">
                     {{ formatComparisonValue(avg45d) }}
                   </span>
                   <span
                     v-if="delta45d !== null"
-                    class="text-[10px] font-black uppercase tracking-widest"
+                    class="text-xs font-semibold"
                     :class="delta45d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
                   >
                     {{ delta45d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta45d) }}
                   </span>
                 </div>
               </div>
-              <div
-                class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+                <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_min_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-black text-gray-900 dark:text-white">
+                  <span class="text-sm font-semibold text-highlighted">
                     {{ formatComparisonValue(min45d) }}
                   </span>
                 </div>
               </div>
-              <div
-                class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
-              >
-                <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+                <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_max_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-black text-gray-900 dark:text-white">
+                  <span class="text-sm font-semibold text-highlighted">
                     {{ formatComparisonValue(max45d) }}
                   </span>
                 </div>
@@ -94,38 +82,28 @@
               :color="ratingColor"
               variant="soft"
               size="md"
-              class="font-black uppercase tracking-widest text-[10px] px-3 py-1"
+              class="font-semibold capitalize text-xs px-3 py-1"
             >
               {{ rating }}
             </UBadge>
-            <div class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-2">
+            <div class="text-xs font-medium text-muted mt-2">
               {{ t('metric_modal_assessment') }}
             </div>
           </div>
         </div>
 
         <!-- Metric Explanation -->
-        <div
-          class="bg-gray-50 dark:bg-gray-950 rounded-xl p-5 border border-gray-100 dark:border-gray-800"
-        >
-          <h4
-            class="text-[10px] font-black uppercase tracking-widest text-primary-500 mb-3 flex items-center gap-2"
-          >
+        <div class="bg-muted rounded-xl p-5 border border-default">
+          <h4 class="text-sm font-semibold text-primary-500 mb-3 flex items-center gap-2">
             <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
             {{ t('metric_modal_understanding') }}
           </h4>
-          <p class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-relaxed">
+          <p class="text-sm font-medium text-default leading-relaxed">
             {{ metricInfo.description }}
           </p>
-          <div
-            v-if="metricInfo.coachingTip"
-            class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800"
-          >
-            <p class="text-[11px] italic text-gray-500 dark:text-gray-400">
-              <span
-                class="font-black uppercase tracking-widest not-italic mr-1 text-[9px] text-gray-400"
-                >Coach Watts:</span
-              >
+          <div v-if="metricInfo.coachingTip" class="mt-4 pt-4 border-t border-default">
+            <p class="text-2xs text-muted">
+              <span class="font-medium mr-1 text-xs text-muted">Coach Watts:</span>
               {{ metricInfo.coachingTip }}
             </p>
           </div>
@@ -133,15 +111,11 @@
 
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
-          <h4
-            class="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
-          >
+          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
             <UIcon name="i-heroicons-chart-bar" class="w-4 h-4" />
             {{ t('metric_modal_timeline') }}
           </h4>
-          <div
-            class="h-[280px] w-full bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
-          >
+          <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
             <ClientOnly>
               <BaseStreamChart
                 :label="metricInfo.label"
@@ -154,16 +128,14 @@
               />
             </ClientOnly>
           </div>
-          <p class="text-[9px] text-gray-400 font-bold uppercase tracking-widest text-center">
+          <p class="text-xs text-muted font-medium text-center">
             {{ t('metric_modal_distribution_hint') }}
           </p>
         </div>
 
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
-          <h4
-            class="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
-          >
+          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
             <UIcon name="i-heroicons-clock" class="w-4 h-4" />
             {{
               history.activityType
@@ -172,9 +144,7 @@
             }}
           </h4>
           <div class="space-y-4">
-            <div
-              class="h-[220px] w-full bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
-            >
+            <div class="h-[220px] w-full bg-default rounded-xl border border-default p-4">
               <ClientOnly>
                 <BaseStreamChart
                   :label="t('metric_modal_trend', { metric: metricInfo.label })"
@@ -189,28 +159,26 @@
               </ClientOnly>
             </div>
 
-            <div
-              class="bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800"
-            >
+            <div class="bg-muted rounded-xl border border-default divide-y divide-default">
               <NuxtLink
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-gray-100/70 dark:hover:bg-gray-900/70 transition-colors"
+                class="px-4 py-3 flex items-center justify-between hover:bg-elevated/70 transition-colors"
               >
                 <div class="min-w-0">
-                  <div class="text-sm font-bold text-gray-900 dark:text-white truncate">
+                  <div class="text-sm font-semibold text-highlighted truncate">
                     {{ point.title }}
                   </div>
-                  <div class="text-[10px] text-gray-500 uppercase tracking-widest font-black">
+                  <div class="text-xs text-muted font-medium">
                     {{ formatHistoryDate(point.date) }}
                   </div>
                 </div>
                 <div class="text-right">
-                  <div class="text-base font-black text-gray-900 dark:text-white tabular-nums">
+                  <div class="text-base font-semibold text-highlighted tabular-nums">
                     {{ formatHistoryValue(point.value) }}
                   </div>
-                  <div class="text-[10px] text-primary-500 uppercase font-black tracking-widest">
+                  <div class="text-xs text-primary-500 font-semibold">
                     {{ t('metric_modal_open') }}
                   </div>
                 </div>
@@ -225,7 +193,7 @@
         :label="t('metric_modal_close')"
         color="neutral"
         variant="ghost"
-        class="font-black uppercase tracking-widest text-[10px]"
+        class="font-semibold text-xs"
         @click="
           () => {
             isOpen = false

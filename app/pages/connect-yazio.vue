@@ -25,7 +25,7 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/yazio_square.webp"
@@ -34,7 +34,9 @@
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Yazio') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Yazio') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Track your nutrition and fueling for optimized performance.') }}
                 </p>
@@ -54,7 +56,7 @@
             </div>
 
             <div class="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-lg">
-              <h3 class="font-medium text-blue-900 dark:text-blue-200 mb-2">
+              <h3 class="text-base font-semibold text-blue-900 dark:text-blue-200 mb-2">
                 {{ p('access_title', `What we'll access:`) }}
               </h3>
               <ul class="text-sm text-blue-700 dark:text-blue-300 space-y-1">
@@ -92,7 +94,7 @@
               </UFormField>
             </form>
 
-            <div class="text-xs text-gray-500 text-center">
+            <div class="text-xs text-muted text-center">
               <p>{{ p('encrypted', 'Your credentials are encrypted and stored securely.') }}</p>
               <p>{{ p('no_share', 'We never share your data with third parties.') }}</p>
             </div>

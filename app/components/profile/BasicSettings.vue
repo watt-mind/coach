@@ -5,10 +5,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_personal_info_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_personal_info_description') }}
             </p>
           </div>
@@ -42,12 +42,7 @@
         </UFormField>
 
         <UFormField :label="t('basic_form_email')" name="email" :help="t('basic_form_email_help')">
-          <UInput
-            id="profile-email-input"
-            :model-value="email"
-            disabled
-            class="w-full bg-gray-50 dark:bg-gray-800"
-          />
+          <UInput id="profile-email-input" :model-value="email" disabled class="w-full bg-muted" />
         </UFormField>
 
         <UFormField :label="t('basic_form_sex')" name="sex">
@@ -81,10 +76,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_body_metrics_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_body_metrics_description') }}
             </p>
           </div>
@@ -116,7 +111,7 @@
                 class="w-full"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">{{
+                  <span class="text-muted text-xs">{{
                     localProfile.weightUnits === 'Pounds' ? 'lbs' : 'kg'
                   }}</span>
                 </template>
@@ -150,7 +145,7 @@
                 @update:model-value="syncHeightFromFtIn"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">ft</span>
+                  <span class="text-muted text-xs">ft</span>
                 </template>
               </UInput>
               <UInput
@@ -162,7 +157,7 @@
                 @update:model-value="syncHeightFromFtIn"
               >
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">in</span>
+                  <span class="text-muted text-xs">in</span>
                 </template>
               </UInput>
             </div>
@@ -174,7 +169,7 @@
               class="w-full"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">cm</span>
+                <span class="text-muted text-xs">cm</span>
               </template>
             </UInput>
           </UFormField>
@@ -194,10 +189,10 @@
     <!-- Localization & Preferences Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('basic_localization_title') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-muted">
           {{ t('basic_localization_description') }}
         </p>
       </template>
@@ -313,10 +308,10 @@
     <!-- Privacy & Location Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('basic_privacy_title') }}
         </h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-muted">
           {{ t('basic_privacy_description') }}
         </p>
       </template>
@@ -381,22 +376,21 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_login_methods_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('basic_login_methods_description') }}
             </p>
           </div>
           <div class="flex flex-col items-end gap-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-zinc-500">{{
+            <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
             <div class="flex items-center gap-2">
-              <code
-                class="text-xs font-mono text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded"
-                >{{ modelValue.id }}</code
-              >
+              <code class="text-xs font-mono text-muted bg-elevated px-2 py-1 rounded">{{
+                modelValue.id
+              }}</code>
               <UButton
                 :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                 icon="i-heroicons-clipboard"
@@ -418,11 +412,11 @@
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-800"
+          class="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-default"
         >
           <div class="flex items-center gap-4">
             <div
-              class="w-10 h-10 rounded-lg flex items-center justify-center bg-white dark:bg-gray-900 ring-1 ring-gray-200 dark:ring-gray-700 overflow-hidden"
+              class="w-10 h-10 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
             >
               <img
                 v-if="method.id === 'intervals'"
@@ -433,11 +427,11 @@
               <UIcon v-else :name="method.icon" class="w-6 h-6" :class="method.iconClass" />
             </div>
             <div>
-              <p class="font-semibold text-gray-900 dark:text-white">{{ method.name }}</p>
+              <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
                 <p class="text-xs text-green-500 font-medium">
                   {{ t('basic_login_methods_connected') }}
-                  <span v-if="method.linkedAt" class="text-gray-500 dark:text-gray-400 font-normal">
+                  <span v-if="method.linkedAt" class="text-muted font-normal">
                     {{
                       t('basic_login_methods_linked_on', {
                         date: formatDateUTC(method.linkedAt, 'PPP')
@@ -452,7 +446,7 @@
               <p v-else-if="method.isIntegrated" class="text-xs text-amber-500 font-medium">
                 {{ t('basic_login_methods_linked') }}
               </p>
-              <p v-else class="text-xs text-gray-500 dark:text-gray-400">
+              <p v-else class="text-xs text-muted">
                 {{ t('basic_login_methods_not_connected') }}
               </p>
             </div>
@@ -506,20 +500,18 @@
       :description="t('basic_confirm_description')"
     >
       <template #body>
-        <ul
-          class="divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-md"
-        >
+        <ul class="divide-y divide-default border border-default rounded-md">
           <li v-for="(value, key) in pendingDiffs" :key="key" class="p-3 text-sm">
             <div
               class="flex items-center justify-between"
               :class="{ 'mb-2': key === 'sportSettings' }"
             >
-              <span class="font-medium text-gray-700 dark:text-gray-200 capitalize">
+              <span class="font-medium text-default capitalize">
                 {{ formatFieldName(key) }}
               </span>
               <div v-if="key !== 'sportSettings'" class="flex items-center gap-3">
                 <div class="text-right">
-                  <span class="block text-xs text-gray-500 line-through mr-2">
+                  <span class="block text-xs text-muted line-through mr-2">
                     {{ formatValue(key, modelValue[key]) }}
                   </span>
                 </div>
@@ -533,12 +525,10 @@
               <div
                 v-for="sport in value"
                 :key="sport.externalId"
-                class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+                class="flex items-center gap-2 text-xs text-muted"
               >
                 <UIcon :name="getSportIcon(sport.types)" class="w-3 h-3" />
-                <span class="font-medium text-gray-700 dark:text-gray-300">{{
-                  sport.types.join(', ')
-                }}</span>
+                <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
                 <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
                   >{{ sport.lthr }}bpm</span
@@ -666,7 +656,7 @@
         id: 'google',
         name: 'Google',
         icon: 'i-simple-icons-google',
-        iconClass: 'text-gray-900 dark:text-white',
+        iconClass: 'text-highlighted',
         ...signInState('google'),
         isIntegrated: false // Google is login-only for now
       },

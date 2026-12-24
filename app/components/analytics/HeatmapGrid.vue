@@ -48,7 +48,7 @@
 
 <template>
   <div
-    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-2xl sm:border sm:border-default/60 sm:bg-default/70 sm:p-4"
+    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-xl sm:border sm:border-default/60 sm:bg-default/70 sm:p-4"
   >
     <div class="min-w-max space-y-2">
       <div
@@ -61,7 +61,7 @@
         <div
           v-for="label in data.xLabels"
           :key="label"
-          class="text-center text-[10px] font-black uppercase tracking-[0.18em] text-muted"
+          class="text-center text-xs font-medium text-muted"
         >
           {{ label.slice(5) }}
         </div>
@@ -75,13 +75,13 @@
           gridTemplateColumns: `180px repeat(${data.xLabels.length}, minmax(48px, 1fr))`
         }"
       >
-        <div class="truncate pr-3 text-sm font-bold text-highlighted">
+        <div class="truncate pr-3 text-sm font-semibold text-highlighted">
           {{ athlete }}
         </div>
         <div
           v-for="label in data.xLabels"
           :key="`${athlete}-${label}`"
-          class="flex h-12 items-center justify-center rounded-xl border border-default/50 text-xs font-bold text-highlighted"
+          class="flex h-12 items-center justify-center rounded-xl border border-default/50 text-xs font-semibold text-highlighted"
           :style="{
             backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete}::${label}`) ?? null)
           }"

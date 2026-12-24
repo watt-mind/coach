@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('calendar_settings_heading') }}
             </h3>
             <UButton
@@ -27,13 +27,13 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('calendar_settings_visual') }}
             </h4>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('calendar_settings_horizon') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_horizon_desc') }}</div>
@@ -43,7 +43,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('calendar_settings_fuel_dot') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -55,7 +55,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('calendar_settings_separator') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_separator_desc') }}</div>
@@ -65,7 +65,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('calendar_settings_current_top') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_current_top_desc') }}</div>
@@ -75,7 +75,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('calendar_settings_time_aligned') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -86,29 +86,29 @@
             </div>
           </div>
 
-          <div class="border-t border-gray-200 dark:border-gray-800" />
+          <div class="border-t border-default" />
 
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('calendar_settings_cell_info') }}
             </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_wellness') }}
               </div>
               <USwitch v-model="settings.showWellness" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_nutrition') }}
               </div>
               <USwitch v-model="settings.showNutrition" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_tsb') }}
               </div>
               <USwitch v-model="settings.showTrainingStress" />

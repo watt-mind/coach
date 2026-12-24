@@ -7,7 +7,7 @@
       ...mobileListCardUi,
       header: 'py-3 px-4',
       body: 'flex-1 py-3 px-4',
-      footer: 'h-12 flex items-center shrink-0 border-t border-gray-100 dark:border-gray-800 px-4'
+      footer: 'h-12 flex items-center shrink-0 border-t border-default px-4'
     }"
     @click="
       () => {
@@ -18,10 +18,15 @@
     <template #header>
       <div class="flex justify-between items-center">
         <div class="flex items-center gap-2.5">
-          <UBadge :color="priorityColor" variant="subtle" size="sm" class="font-bold px-2 py-0.5">
-            {{ priorityLabel.toUpperCase() }}
+          <UBadge
+            :color="priorityColor"
+            variant="subtle"
+            size="sm"
+            class="font-semibold px-2 py-0.5"
+          >
+            {{ upperFirst(priorityLabel) }}
           </UBadge>
-          <UBadge color="neutral" variant="soft" size="sm" class="px-2 py-0.5 capitalize">
+          <UBadge color="neutral" variant="soft" size="sm" class="px-2 py-0.5">
             {{ topicLabel }}
           </UBadge>
         </div>
@@ -59,9 +64,11 @@
 
     <div class="h-full flex flex-col justify-between">
       <div>
-        <h3 class="font-semibold text-lg mb-2 line-clamp-2">{{ recommendation.title }}</h3>
+        <h3 class="text-base font-semibold text-highlighted mb-2 line-clamp-2">
+          {{ recommendation.title }}
+        </h3>
         <p
-          class="text-gray-600 dark:text-gray-300 text-sm whitespace-pre-wrap line-clamp-4"
+          class="text-toned text-sm whitespace-pre-wrap line-clamp-4"
           @click="onDescriptionClick"
           v-html="descriptionHtml"
         />
@@ -69,7 +76,7 @@
     </div>
 
     <template #footer>
-      <div class="flex justify-between items-center w-full text-xs text-gray-500">
+      <div class="flex justify-between items-center w-full text-xs text-muted">
         <div class="flex items-center gap-3">
           <UTooltip :text="t('card_generated', { date: longDate(recommendation.generatedAt) })">
             <span class="cursor-default">{{ shortDate(recommendation.generatedAt) }}</span>
@@ -122,7 +129,7 @@
                 <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
                   name="i-heroicons-eye-slash-solid"
-                  class="w-5 h-5 hidden group-hover/btn:block text-gray-600 dark:text-gray-400"
+                  class="w-5 h-5 hidden group-hover/btn:block text-toned"
                 />
               </template>
             </UButton>
@@ -174,7 +181,7 @@
   const topicLabel = computed(() => {
     const { sourceType, metric } = props.recommendation
     const parts = [...new Set([sourceType, metric].filter(Boolean))] as string[]
-    return parts.map((part) => part.replace(/_/g, ' ')).join(' / ')
+    return parts.map(metricLabel).join(' / ')
   })
 
   const priorityColor = computed(() => {

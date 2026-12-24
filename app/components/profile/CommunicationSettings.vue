@@ -209,7 +209,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-no-symbol" class="w-5 h-5 text-error-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
               </h3>
             </div>
@@ -230,7 +230,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
               </h3>
             </div>
@@ -250,7 +250,7 @@
 
               <div
                 v-if="state.dailyCoach && !state.globalUnsubscribe"
-                class="ml-7 space-y-4 p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
+                class="ml-7 space-y-4 p-4 bg-muted/50 rounded-xl border border-default"
               >
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UFormField
@@ -330,7 +330,7 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning-500" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
             </div>
@@ -367,8 +367,8 @@
         <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-gray-400" />
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-dimmed" />
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
               </h3>
             </div>

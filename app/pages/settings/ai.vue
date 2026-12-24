@@ -2,8 +2,8 @@
   <div class="space-y-6">
     <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
       <template #header>
-        <h2 class="text-xl font-bold uppercase tracking-tight">{{ t('ai_coach_header') }}</h2>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
+        <p class="text-sm text-muted">
           {{ t('ai_coach_description') }}
         </p>
       </template>
@@ -18,10 +18,10 @@
         <UIcon name="i-heroicons-sparkles" class="w-10 h-10 text-primary shrink-0 mt-1" />
         <div class="flex-1 flex justify-between items-start">
           <div>
-            <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('upgrade_banner_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 font-medium">
+            <p class="mt-1 text-sm text-muted font-medium">
               {{ t('upgrade_banner_desc') }}
             </p>
             <div class="mt-3">

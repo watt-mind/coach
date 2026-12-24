@@ -11,7 +11,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
-          <h3 class="font-bold text-sm tracking-tight uppercase">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('recent_activity_header') }}
           </h3>
         </div>
@@ -20,7 +20,7 @@
           color="neutral"
           variant="subtle"
           size="xs"
-          class="font-bold uppercase tracking-widest"
+          class="font-semibold"
         >
           {{ t('recent_activity_last_days', { count: 5 }) }}
         </UBadge>
@@ -59,11 +59,11 @@
       <!-- Activity List -->
       <div v-if="listItems.length > 0" class="space-y-1">
         <div class="flex items-center gap-2 mb-2 px-1">
-          <div class="h-px bg-gray-100 dark:bg-gray-800 flex-1"></div>
-          <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">{{
+          <div class="h-px bg-elevated flex-1"></div>
+          <span class="text-xs font-medium text-muted">{{
             t('recent_activity_history_divider')
           }}</span>
-          <div class="h-px bg-gray-100 dark:bg-gray-800 flex-1"></div>
+          <div class="h-px bg-elevated flex-1"></div>
         </div>
         <DashboardActivityRowCompact
           v-for="item in listItems"

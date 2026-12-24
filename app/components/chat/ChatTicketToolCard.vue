@@ -95,7 +95,7 @@
                 ? 'text-red-800 dark:text-red-300'
                 : isCancelled
                   ? 'text-amber-800 dark:text-amber-300'
-                  : 'text-gray-900 dark:text-gray-100'
+                  : 'text-highlighted'
             "
           >
             {{ formatToolName(toolName) }}
@@ -125,7 +125,7 @@
         :args="args"
         :response="response"
       />
-      <p v-else-if="listSummary" class="text-xs text-gray-700 dark:text-gray-300">
+      <p v-else-if="listSummary" class="text-xs text-default">
         {{ listSummary }}
       </p>
 
@@ -136,7 +136,7 @@
             ? 'text-red-700 dark:text-red-300'
             : isCancelled
               ? 'text-amber-700 dark:text-amber-300'
-              : 'text-gray-600 dark:text-gray-300'
+              : 'text-toned'
         "
       >
         {{ summaryText }}

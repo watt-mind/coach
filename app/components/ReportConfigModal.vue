@@ -2,7 +2,7 @@
   <div class="p-6 space-y-6">
     <!-- Report Type Selection -->
     <div>
-      <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+      <label class="block text-sm font-medium text-default mb-2">
         {{ t('config_question') }}
       </label>
       <USelect
@@ -13,14 +13,14 @@
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
       />
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+      <p class="text-sm text-muted mt-1">
         {{ selectedDataTypeDescription }}
       </p>
     </div>
 
     <!-- Timeframe Selection -->
     <div>
-      <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+      <label class="block text-sm font-medium text-default mb-2">
         {{ t('config_timeframe') }}
       </label>
       <URadioGroup v-model="config.timeframeType" :items="timeframeTypeOptions" class="mb-3" />
@@ -35,10 +35,10 @@
           :placeholder="t('config_number_of_days')"
         >
           <template #trailing>
-            <span class="text-gray-400 text-sm">{{ t('config_unit_days') }}</span>
+            <span class="text-muted text-sm">{{ t('config_unit_days') }}</span>
           </template>
         </UInput>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+        <p class="text-sm text-muted mt-1">
           {{ t('config_analyze_days', { count: config.days || 0 }) }}
         </p>
       </div>
@@ -57,14 +57,14 @@
           "
         >
           <template #trailing>
-            <span class="text-gray-400 text-sm">
+            <span class="text-muted text-sm">
               {{
                 config.dataType === 'workouts' ? t('config_unit_workouts') : t('config_unit_days')
               }}
             </span>
           </template>
         </UInput>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+        <p class="text-sm text-muted mt-1">
           {{
             config.dataType === 'workouts'
               ? t('config_analyze_workouts', { count: config.count || 0 })
@@ -77,15 +77,11 @@
       <div v-else-if="config.timeframeType === 'range'">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">{{
-              t('config_from')
-            }}</label>
+            <label class="block text-xs text-toned mb-1">{{ t('config_from') }}</label>
             <UInput v-model="config.startDate" type="date" :max="config.endDate || todayDate" />
           </div>
           <div>
-            <label class="block text-xs text-gray-600 dark:text-gray-400 mb-1">{{
-              t('config_to')
-            }}</label>
+            <label class="block text-xs text-toned mb-1">{{ t('config_to') }}</label>
             <UInput v-model="config.endDate" type="date" :min="config.startDate" :max="todayDate" />
           </div>
         </div>
@@ -94,7 +90,7 @@
 
     <!-- Workout Type Filter (only for workouts) -->
     <div v-if="config.dataType === 'workouts' || config.dataType === 'both'">
-      <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+      <label class="block text-sm font-medium text-default mb-2">
         {{ t('config_workout_types') }}
       </label>
       <USelect
@@ -106,14 +102,14 @@
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
       />
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+      <p class="text-sm text-muted mt-1">
         {{ t('config_workout_types_help') }}
       </p>
     </div>
 
     <!-- Report Focus -->
     <div>
-      <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+      <label class="block text-sm font-medium text-default mb-2">
         {{ t('config_focus') }}
       </label>
       <USelect
@@ -124,7 +120,7 @@
         :ui="{ content: 'min-w-fit' }"
         class="w-full"
       />
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+      <p class="text-sm text-muted mt-1">
         {{ selectedFocusDescription }}
       </p>
     </div>
@@ -139,7 +135,7 @@
     />
 
     <!-- Action Buttons -->
-    <div class="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+    <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
         variant="ghost"

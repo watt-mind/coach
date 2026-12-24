@@ -32,12 +32,12 @@
       >
         <div class="flex min-w-0 items-center gap-3">
           <div
-            class="flex h-9 w-9 items-center justify-center rounded-2xl bg-primary/10 text-primary sm:h-8 sm:w-8 sm:rounded-xl"
+            class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary sm:h-8 sm:w-8 sm:rounded-xl"
           >
             <UIcon name="i-heroicons-rectangle-stack" class="h-4 w-4" />
           </div>
           <div class="hidden min-w-0 sm:block">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-primary/80">
+            <div class="text-xs font-semibold text-primary/80">
               {{ t('architect_workouts_drawer') }}
             </div>
             <div class="truncate text-base font-semibold text-highlighted sm:text-sm">
@@ -113,7 +113,7 @@
                 <template #content>
                   <div class="w-72 space-y-3 p-3">
                     <div class="space-y-1">
-                      <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                      <div class="text-xs font-medium text-muted">
                         {{ t('dashboard_type') }}
                       </div>
                       <USelectMenu
@@ -127,7 +127,7 @@
                     </div>
 
                     <div class="space-y-1">
-                      <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                      <div class="text-xs font-medium text-muted">
                         {{ t('wizard_duration') }}
                       </div>
                       <USelectMenu
@@ -166,7 +166,7 @@
                 :key="chip.key"
                 color="neutral"
                 variant="soft"
-                class="cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-bold"
+                class="cursor-pointer rounded-full px-2.5 py-1 text-2xs font-semibold"
                 @click="
                   () => {
                     void chip.clear()
@@ -271,7 +271,7 @@
                 size="xs"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                 :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                class="h-8 shrink-0 rounded-xl px-3 text-[10px] font-bold uppercase tracking-wider"
+                class="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold"
                 @click="
                   () => {
                     selectedDuration = range.value
@@ -321,7 +321,7 @@
                 >
                   <UIcon name="i-heroicons-rectangle-stack" class="h-4 w-4" />
                 </div>
-                <div class="text-sm font-bold text-highlighted">{{ t('wizard_workouts') }}</div>
+                <div class="text-sm font-semibold text-highlighted">{{ t('wizard_workouts') }}</div>
               </div>
 
               <div class="flex items-center gap-1">
@@ -422,7 +422,7 @@
                 size="xs"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                 :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                class="h-9 shrink-0 rounded-xl px-3 text-[10px] font-bold uppercase tracking-wider"
+                class="h-9 shrink-0 rounded-xl px-3 text-xs font-semibold"
                 @click="
                   () => {
                     selectedDuration = range.value
@@ -437,7 +437,7 @@
 
         <div class="flex-1 overflow-y-auto px-4 py-3 sm:py-4">
           <div v-if="loading" :class="templatesGridClass">
-            <USkeleton v-for="i in 6" :key="i" class="h-24 w-full rounded-2xl" />
+            <USkeleton v-for="i in 6" :key="i" class="h-24 w-full rounded-xl" />
           </div>
 
           <UAlert
@@ -450,7 +450,7 @@
 
           <div
             v-else-if="filteredTemplates.length === 0"
-            class="rounded-2xl border border-dashed border-default/80 px-4 py-8 text-center text-sm text-muted"
+            class="rounded-xl border border-dashed border-default/80 px-4 py-8 text-center text-sm text-muted"
           >
             {{ t('architect_no_matching') }}
           </div>
@@ -460,7 +460,7 @@
               v-for="template in filteredTemplates"
               :key="template.id"
               draggable="true"
-              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-[24px] border border-default/80 bg-muted/10 p-3.5 transition hover:border-primary/40 hover:bg-muted/20 active:cursor-grabbing sm:h-[11.5rem] sm:rounded-2xl sm:p-4"
+              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default/80 bg-muted/10 p-3.5 transition hover:border-primary/40 hover:bg-muted/20 active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
               @dragstart="onTemplateDragStart($event, template)"
               @dragend="onTemplateDragEnd"
               @click="
@@ -471,15 +471,15 @@
             >
               <div class="flex min-h-0 items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
-                  <div class="line-clamp-2 text-[15px] font-semibold text-highlighted sm:text-sm">
+                  <div class="line-clamp-2 text-base font-semibold text-highlighted sm:text-sm">
                     {{ template.title }}
                   </div>
-                  <div class="mt-1 text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                  <div class="mt-1 text-xs font-medium text-muted">
                     {{ displayTemplateLabel(template) }}
                   </div>
                   <div
                     v-if="librarySource === 'all' && template.ownerScope"
-                    class="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-primary/80"
+                    class="mt-1 text-xs font-semibold text-primary/80"
                   >
                     {{
                       template.ownerScope === 'coach'
@@ -489,7 +489,7 @@
                   </div>
                   <div
                     v-if="template.description"
-                    class="mt-1.5 hidden line-clamp-3 overflow-hidden text-[11px] leading-5 text-muted sm:block"
+                    class="mt-1.5 hidden line-clamp-3 overflow-hidden text-2xs leading-5 text-muted sm:block"
                   >
                     {{ template.description }}
                   </div>
@@ -509,13 +509,10 @@
                   </UDropdownMenu>
 
                   <div class="text-right">
-                    <div class="text-[13px] font-black text-highlighted sm:text-xs">
+                    <div class="text-sm font-semibold text-highlighted sm:text-xs">
                       {{ formatMinutes((template.durationSec || 0) / 60) }}
                     </div>
-                    <div
-                      v-if="template.tss"
-                      class="text-[10px] font-bold uppercase tracking-wider text-muted sm:text-[9px]"
-                    >
+                    <div v-if="template.tss" class="text-xs font-medium text-muted">
                       {{ template.tss }} TSS
                     </div>
                   </div>
@@ -689,8 +686,8 @@
   )
   const shellClass = computed(() =>
     isBottomSurface.value
-      ? 'overflow-hidden rounded-t-3xl border-x-0 border-t border-default/80 bg-default/95 shadow-2xl backdrop-blur sm:rounded-3xl sm:border'
-      : 'flex h-full flex-col overflow-hidden rounded-2xl border border-default/80 bg-default shadow-sm'
+      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default/80 bg-default/95 shadow-sm backdrop-blur sm:rounded-xl sm:border'
+      : 'flex h-full flex-col overflow-hidden rounded-xl border border-default/80 bg-default shadow-sm'
   )
   const toolbarClass = computed(() =>
     isBottomSurface.value

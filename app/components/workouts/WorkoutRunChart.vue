@@ -26,9 +26,7 @@
       </div>
 
       <!-- Chart -->
-      <div
-        class="relative bg-gray-50 dark:bg-gray-950 rounded-lg p-4 border border-gray-200 dark:border-gray-800"
-      >
+      <div class="relative bg-muted rounded-lg p-4 border border-default">
         <!-- Y-axis labels -->
         <div class="flex">
           <div
@@ -41,7 +39,7 @@
           <div class="flex-1 relative min-w-0 h-[140px] sm:h-[200px]">
             <!-- Grid lines -->
             <div class="absolute inset-0 flex flex-col justify-between">
-              <div v-for="i in 6" :key="i" class="border-t border-gray-200 dark:border-gray-700" />
+              <div v-for="i in 6" :key="i" class="border-t border-default" />
             </div>
 
             <!-- Intensity bars -->
@@ -65,14 +63,14 @@
                 <UTooltip :content="{ side: 'top' }" class="w-full h-full flex items-end">
                   <template #text>
                     <div class="font-semibold">{{ step.name }}</div>
-                    <div class="text-[10px] opacity-80 mt-1">
+                    <div class="text-2xs opacity-80 mt-1">
                       {{ formatDuration(step.durationSeconds || step.duration || 0) }} @
                       {{ getStepIntensityLabel(step) }}
                       <span v-if="!step.heartRate && !step.power && !step.pace">
                         {{ t('chart_inferred') }}</span
                       >
                     </div>
-                    <div v-if="hasRefValue" class="text-[10px] opacity-80">
+                    <div v-if="hasRefValue" class="text-2xs opacity-80">
                       <span>{{ getAvgValue(step) }} {{ absUnit }}</span>
                     </div>
                   </template>
@@ -82,8 +80,7 @@
                     class="relative w-full h-full flex items-end cursor-pointer"
                     :class="[
                       {
-                        'ring-2 ring-primary ring-inset rounded-sm shadow-[0_0_15px_rgba(var(--color-primary-500),0.4)]':
-                          selectedStepUid === step.uid
+                        'ring-2 ring-primary ring-inset rounded-sm ': selectedStepUid === step.uid
                       }
                     ]"
                   >
@@ -131,10 +128,8 @@
 
       <!-- Step breakdown -->
       <div class="space-y-2">
-        <div
-          class="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2 mb-4"
-        >
-          <h4 class="text-sm font-semibold text-muted">{{ t('chart_steps_title') }}</h4>
+        <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
+          <h4 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h4>
           <UTabs
             v-if="allowEdit"
             v-model="activeStepsTab"
@@ -149,7 +144,7 @@
 
         <div v-if="activeStepsTab === 'view'">
           <div
-            class="hidden sm:grid items-center gap-4 px-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+            class="hidden sm:grid items-center gap-4 px-2 text-xs font-medium text-muted"
             :style="{ gridTemplateColumns: stepTableGridTemplate }"
           >
             <div />
@@ -167,7 +162,7 @@
             <div
               v-for="(step, index) in normalizedSteps"
               :key="index"
-              class="rounded hover:bg-gray-50 dark:hover:bg-gray-950 transition-colors p-2"
+              class="rounded hover:bg-muted transition-colors p-2"
             >
               <!-- Mobile View -->
               <div class="flex flex-col gap-1.5 sm:hidden">
@@ -179,13 +174,13 @@
                     />
                     <span class="text-sm font-medium truncate">{{ step.name }}</span>
                   </div>
-                  <div class="text-sm font-semibold text-gray-900 dark:text-gray-100 flex-shrink-0">
+                  <div class="text-sm font-semibold text-highlighted flex-shrink-0">
                     {{ formatDuration(step.durationSeconds || step.duration || 0) }}
                   </div>
                 </div>
                 <div
                   v-if="!showDistanceColumn && getStepEstimatedDistanceLabel(step)"
-                  class="text-[10px] leading-tight text-muted pl-5"
+                  class="text-2xs leading-tight text-muted pl-5"
                 >
                   {{ getStepEstimatedDistanceLabel(step) }}
                 </div>
@@ -194,37 +189,37 @@
                   <span class="text-muted">{{ step.type }}</span>
                   <span
                     v-if="showDistanceColumn && getStepDistanceLabel(step)"
-                    class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
+                    class="px-1.5 py-0.5 rounded bg-elevated"
                   >
                     {{ getStepDistanceLabel(step) }}
                   </span>
                   <span
                     v-if="showPowerColumn && hasMetricTarget(step.power)"
-                    class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
+                    class="px-1.5 py-0.5 rounded bg-elevated"
                   >
                     {{ getPowerLabel(step) }}
                   </span>
                   <span
                     v-if="showHrColumn && hasMetricTarget(step.heartRate)"
-                    class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
+                    class="px-1.5 py-0.5 rounded bg-elevated"
                   >
                     {{ getHrZoneLabel(step) }}
                   </span>
                   <span
                     v-if="showPaceColumn && hasMetricTarget(step.pace)"
-                    class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
+                    class="px-1.5 py-0.5 rounded bg-elevated"
                   >
                     {{ getPaceLabel(step) }}
                   </span>
                   <span
                     v-if="showCadenceColumn && step.cadence"
-                    class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-blue-500"
+                    class="px-1.5 py-0.5 rounded bg-elevated text-blue-500"
                   >
                     {{ step.cadence }} SPM
                   </span>
                   <div
                     v-if="showHrColumn && hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
-                    class="basis-full text-[10px] leading-tight text-muted"
+                    class="basis-full text-2xs leading-tight text-muted"
                   >
                     {{ getStepBpmLabel(step) }}
                   </div>
@@ -245,14 +240,12 @@
                   <div class="text-xs text-muted">{{ step.type }}</div>
                 </div>
                 <div class="text-center">
-                  <div
-                    class="text-sm font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap"
-                  >
+                  <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
                     {{ formatDuration(step.durationSeconds || step.duration || 0) }}
                   </div>
                   <div
                     v-if="!showDistanceColumn && getStepEstimatedDistanceLabel(step)"
-                    class="text-[10px] text-muted whitespace-nowrap"
+                    class="text-2xs text-muted whitespace-nowrap"
                   >
                     {{ getStepEstimatedDistanceLabel(step) }}
                   </div>
@@ -278,7 +271,7 @@
                   </div>
                   <div
                     v-if="hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
-                    class="text-[10px] text-muted whitespace-nowrap"
+                    class="text-2xs text-muted whitespace-nowrap"
                   >
                     {{ getStepBpmLabel(step) }}
                   </div>
@@ -317,13 +310,11 @@
       </div>
 
       <!-- Zone Distribution -->
-      <div class="pt-4 border-t border-gray-200 dark:border-gray-700">
-        <h4 class="text-sm font-semibold text-muted mb-3">{{ t('chart_time_in_zone') }}</h4>
+      <div class="pt-4 border-t border-default">
+        <h4 class="text-sm font-semibold text-highlighted mb-3">{{ t('chart_time_in_zone') }}</h4>
 
         <!-- Stacked Horizontal Bar -->
-        <div
-          class="h-6 w-full rounded-md overflow-hidden flex relative bg-gray-100 dark:bg-gray-700 mb-3"
-        >
+        <div class="h-6 w-full rounded-md overflow-hidden flex relative bg-elevated mb-3">
           <UTooltip
             v-for="(zone, index) in zoneDistribution"
             :key="index"
@@ -344,17 +335,17 @@
           <div
             v-for="zone in zoneDistribution"
             :key="zone.name"
-            class="flex flex-col p-1.5 bg-gray-50 dark:bg-gray-950 rounded border border-gray-100 dark:border-gray-800"
+            class="flex flex-col p-1.5 bg-muted rounded border border-default"
           >
             <div class="flex items-center gap-1.5 mb-1">
               <div
                 class="w-2 h-2 rounded-full flex-shrink-0"
                 :style="{ backgroundColor: zone.color }"
               />
-              <span class="font-medium text-gray-500">{{ zone.name }}</span>
+              <span class="font-medium text-muted">{{ zone.name }}</span>
             </div>
-            <span class="font-bold pl-3.5">{{ formatDuration(zone.duration) }}</span>
-            <span class="text-[10px] text-muted pl-3.5"
+            <span class="font-semibold pl-3.5">{{ formatDuration(zone.duration) }}</span>
+            <span class="text-2xs text-muted pl-3.5"
               >{{ Math.round((zone.duration / totalDuration) * 100) }}%</span
             >
           </div>
@@ -663,7 +654,7 @@
   const previewSteps = ref<any[] | null>(null)
 
   const absUnit = computed(() => {
-    if (chartPreference.value === 'hr') return 'BPM'
+    if (chartPreference.value === 'hr') return 'bpm'
     if (chartPreference.value === 'pace') return ''
     return 'W'
   })

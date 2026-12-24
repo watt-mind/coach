@@ -44,10 +44,10 @@
           <div v-show="activeTab === 'availability'" class="space-y-4">
             <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
               <template #header>
-                <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('availability_header_title') }}
                 </h3>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                <p class="mt-1 text-sm text-muted">
                   {{ t('availability_header_desc') }}
                 </p>
               </template>
@@ -62,7 +62,7 @@
                 <div
                   v-for="i in 7"
                   :key="i"
-                  class="h-48 w-full bg-neutral-50 dark:bg-neutral-900/50 rounded-2xl border border-neutral-200 dark:border-neutral-800 animate-pulse"
+                  class="h-48 w-full bg-muted/50 rounded-xl border border-default animate-pulse"
                 />
               </div>
             </UCard>
@@ -141,14 +141,14 @@
             :key="warning.id"
             class="rounded-xl border border-warning/30 bg-warning/5 p-4"
           >
-            <div class="text-sm font-semibold text-gray-900 dark:text-white">
+            <div class="text-sm font-semibold text-highlighted">
               {{ warning.name }}
             </div>
             <div class="mt-2 space-y-2">
               <p
                 v-for="issue in warning.issues"
                 :key="issue"
-                class="text-sm leading-relaxed text-gray-700 dark:text-gray-300"
+                class="text-sm leading-relaxed text-default"
               >
                 {{ issue }}
               </p>

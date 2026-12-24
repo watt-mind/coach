@@ -12,7 +12,7 @@
               variant="solid"
               icon="i-heroicons-plus"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               @click="
                 () => {
                   void openCreateModal()
@@ -31,12 +31,10 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('page_subtitle') }}
           </p>
         </div>

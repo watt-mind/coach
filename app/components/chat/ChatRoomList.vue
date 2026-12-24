@@ -272,16 +272,11 @@
           <div class="min-w-0 flex-1">
             <p
               class="truncate text-sm font-medium"
-              :class="
-                currentRoomId === room.roomId ? 'text-primary' : 'text-gray-900 dark:text-white'
-              "
+              :class="currentRoomId === room.roomId ? 'text-primary' : 'text-highlighted'"
             >
               {{ room.roomName }}
             </p>
-            <p
-              v-if="getRoomPreview(room)"
-              class="truncate text-xs text-gray-500 dark:text-gray-400"
-            >
+            <p v-if="getRoomPreview(room)" class="truncate text-xs text-muted">
               {{ getRoomPreview(room) }}
             </p>
           </div>
@@ -322,7 +317,7 @@
       </UButton>
     </div>
 
-    <div v-else class="px-4 py-8 text-left text-sm text-gray-500">
+    <div v-else class="px-4 py-8 text-left text-sm text-muted">
       {{ t('sidebar_empty_history') }}
     </div>
 
@@ -397,7 +392,7 @@
               {{ t('modal_share_copy') }}
             </UButton>
           </div>
-          <p class="text-xs text-gray-500">
+          <p class="text-xs text-muted">
             {{ t('modal_share_note') }}
           </p>
         </div>
@@ -440,7 +435,7 @@
       :description="t('modal_delete_desc')"
     >
       <template #body>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-muted">
           {{ t('modal_delete_confirm_text') }}
         </p>
       </template>

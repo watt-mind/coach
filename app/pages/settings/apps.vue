@@ -4,8 +4,8 @@
       <template #header>
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h2 class="text-xl font-bold uppercase tracking-tight">{{ t('apps_header') }}</h2>
-            <p class="text-sm text-gray-500 dark:text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">{{ t('apps_header') }}</h2>
+            <p class="text-sm text-muted">
               {{ t('apps_header_desc') }}
             </p>
           </div>
@@ -93,10 +93,10 @@
 
     <div>
       <div>
-        <h2 class="text-2xl font-bold">
+        <h2 class="text-lg font-semibold text-highlighted">
           {{ tr('apps_available_header', 'Applications that can connect to Coach Watts') }}
         </h2>
-        <p class="text-neutral-500">
+        <p class="text-muted">
           {{
             tr(
               'apps_available_description',
@@ -112,13 +112,13 @@
 
       <div
         v-else-if="mergedApps.length === 0"
-        class="py-12 text-center border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-xl mt-6"
+        class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
       >
         <UIcon
           name="i-heroicons-cube"
           class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
         />
-        <p class="text-sm text-gray-500 dark:text-gray-400 font-medium">
+        <p class="text-sm text-muted font-medium">
           {{ tr('apps_empty', 'No applications are available yet.') }}
         </p>
       </div>
@@ -140,16 +140,13 @@
               icon="i-heroicons-cube"
             />
             <div class="min-w-0 flex-1">
-              <h3 class="font-semibold break-words whitespace-normal leading-snug">
+              <h3 class="text-base font-semibold text-highlighted break-words whitespace-normal">
                 {{ app.name }}
               </h3>
               <p class="text-sm text-muted mt-1 break-words whitespace-normal leading-relaxed">
                 {{ app.description || tr('apps_no_description', 'No description provided.') }}
               </p>
-              <p
-                v-if="app.isConnected && app.consent"
-                class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium"
-              >
+              <p v-if="app.isConnected && app.consent" class="text-xs text-muted mt-1 font-medium">
                 {{
                   tr('apps_authorized_on', 'Authorized on {date}', {
                     date: formatDate(app.consent.createdAt)
@@ -160,9 +157,7 @@
           </div>
 
           <div v-if="app.isConnected && app.consent" class="mt-1">
-            <p
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2"
-            >
+            <p class="text-xs font-medium text-muted mb-2">
               {{ tr('apps_permissions', 'Permissions:') }}
             </p>
             <div class="flex flex-wrap gap-1.5">
@@ -179,9 +174,7 @@
             </div>
           </div>
 
-          <div
-            class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-          >
+          <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
             <template v-if="app.isConnected && app.consent">
               <UButton
                 v-if="app.homepageUrl"
@@ -189,7 +182,7 @@
                 color="success"
                 variant="solid"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
                 icon="i-heroicons-arrow-top-right-on-square"
                 :to="app.homepageUrl"
                 target="_blank"
@@ -200,7 +193,7 @@
                 variant="outline"
                 icon="i-heroicons-trash"
                 size="sm"
-                class="font-bold flex-shrink-0"
+                class="font-semibold flex-shrink-0"
                 @click="
                   () => {
                     void confirmRevoke(app.consent)
@@ -234,7 +227,7 @@
       "
     >
       <template #body>
-        <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+        <p class="text-sm text-toned font-medium">
           {{
             tr('apps_revoke_confirmation', 'Are you sure you want to revoke access for {name}?', {
               name: selectedConsent?.app.name || ''

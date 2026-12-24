@@ -1,7 +1,9 @@
 <template>
   <div class="space-y-6 p-1">
     <div class="flex items-center justify-between">
-      <h3 class="text-lg font-bold">{{ t('dashboard_edit_plan_structure') }}</h3>
+      <h3 class="text-base font-semibold text-highlighted">
+        {{ t('dashboard_edit_plan_structure') }}
+      </h3>
       <UButton
         color="primary"
         variant="soft"
@@ -21,7 +23,7 @@
       <div
         v-for="(block, index) in localBlocks"
         :key="block.id"
-        class="border border-gray-200 dark:border-gray-700 rounded-lg p-4 bg-white dark:bg-gray-800 relative group"
+        class="border border-default rounded-lg p-4 bg-default relative group"
       >
         <!-- Reorder Handles -->
         <div
@@ -63,7 +65,7 @@
           <UFormField :label="t('dashboard_type')">
             <USelect v-model="block.type" :items="typeOptions" value-key="value" class="w-full" />
             <template #help>
-              <div class="text-[10px] italic leading-tight text-muted mt-1 whitespace-normal">
+              <div class="text-2xs leading-tight text-muted mt-1 whitespace-normal">
                 {{ getTypeDescription(block.type) }}
               </div>
             </template>
@@ -77,7 +79,7 @@
               class="w-full"
             />
             <template #help>
-              <div class="text-[10px] italic leading-tight text-muted mt-1 whitespace-normal">
+              <div class="text-2xs leading-tight text-muted mt-1 whitespace-normal">
                 {{ getFocusDescription(block.primaryFocus) }}
               </div>
             </template>
@@ -88,10 +90,8 @@
           </UFormField>
         </div>
 
-        <div
-          class="mt-4 flex justify-between items-center border-t border-gray-100 dark:border-gray-700 pt-3"
-        >
-          <div class="text-[10px] text-muted uppercase font-bold tracking-widest">
+        <div class="mt-4 flex justify-between items-center border-t border-default pt-3">
+          <div class="text-xs text-muted font-medium">
             {{ t('wizard_starts', { date: formatStartDate(calculateBlockStartDate(index)) }) }}
           </div>
           <UButton
@@ -111,7 +111,7 @@
       </div>
     </div>
 
-    <div class="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+    <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
         variant="ghost"

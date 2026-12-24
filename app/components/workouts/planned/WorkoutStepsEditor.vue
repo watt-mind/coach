@@ -1,22 +1,18 @@
 <template>
   <div class="space-y-6">
     <!-- Header with Scaling & Metric Selection -->
-    <div
-      class="bg-gray-50 dark:bg-gray-950 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-    >
+    <div class="bg-muted p-4 rounded-xl border border-default">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
         <div class="flex flex-col">
-          <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
-            t('steps_scaling')
+          <span class="text-xs font-medium text-muted">{{ t('steps_scaling') }}</span>
+          <span class="text-sm font-semibold text-primary">{{
+            formatDuration(totalDuration)
           }}</span>
-          <span class="text-sm font-bold text-primary">{{ formatDuration(totalDuration) }}</span>
         </div>
 
         <!-- Metric Toggle -->
         <div class="flex items-center gap-2">
-          <span class="text-[9px] font-black uppercase tracking-widest text-gray-400">{{
-            t('steps_editing')
-          }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('steps_editing') }}</span>
           <USelect
             :model-value="activeMetric"
             :items="[
@@ -33,7 +29,7 @@
             variant="ghost"
             size="xs"
             icon="i-heroicons-arrow-path"
-            class="font-bold uppercase tracking-widest text-[9px]"
+            class="font-semibold text-xs"
             @click="
               () => {
                 void resetSteps()
@@ -53,7 +49,7 @@
         class="w-full"
         @update:model-value="applyScaling"
       />
-      <div class="flex justify-between text-[9px] text-gray-400 mt-1 uppercase font-bold px-1">
+      <div class="flex justify-between text-xs text-muted mt-1 font-medium px-1">
         <span>-50%</span>
         <span>{{ t('steps_original', { percent: Math.round(durationFactor * 100) }) }}</span>
         <span>+100%</span>
@@ -63,7 +59,7 @@
     <!-- Steps Editor List -->
     <div class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h4 class="text-xs font-black uppercase tracking-widest text-gray-500">
+        <h4 class="text-sm font-semibold text-highlighted">
           {{ t('steps_structure') }}
         </h4>
         <UButton
@@ -71,7 +67,7 @@
           variant="soft"
           size="xs"
           icon="i-heroicons-plus"
-          class="font-bold uppercase tracking-widest text-[9px]"
+          class="font-semibold text-xs"
           @click="
             () => {
               void addStep()
@@ -146,12 +142,12 @@
     </div>
 
     <!-- Footer Actions -->
-    <div class="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+    <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
         variant="ghost"
         size="sm"
-        class="font-bold uppercase tracking-widest text-[10px]"
+        class="font-semibold text-xs"
         @click="
           () => {
             void $emit('cancel')
@@ -163,7 +159,7 @@
       <UButton
         color="primary"
         size="sm"
-        class="font-black uppercase tracking-widest text-[10px] px-6"
+        class="font-semibold text-xs px-6"
         :loading="saving"
         @click="
           () => {

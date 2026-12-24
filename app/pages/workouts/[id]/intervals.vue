@@ -27,20 +27,20 @@
             name="i-heroicons-arrow-path"
             class="w-10 h-10 animate-spin text-primary-500 mb-4"
           />
-          <p class="text-sm font-black uppercase tracking-widest text-zinc-500">
+          <p class="text-sm font-semibold text-muted">
             {{ t('intervals_executing') }}
           </p>
         </div>
 
         <div
           v-else-if="error"
-          class="bg-red-500/10 border border-red-500/20 p-6 rounded-2xl text-center"
+          class="bg-red-500/10 border border-red-500/20 p-6 rounded-xl text-center"
         >
           <UIcon
             name="i-heroicons-exclamation-triangle"
             class="w-12 h-12 text-red-500 mx-auto mb-4"
           />
-          <p class="text-red-500 font-bold">{{ error }}</p>
+          <p class="text-red-500 font-semibold">{{ error }}</p>
           <UButton
             color="error"
             variant="outline"
@@ -59,52 +59,44 @@
           <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
-                <div
-                  class="font-mono text-[9px] font-black uppercase tracking-widest text-zinc-500 mb-1"
-                >
+                <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_active_detection') }}
                 </div>
-                <div class="text-2xl font-black capitalize text-primary-500">
+                <div class="text-2xl font-bold capitalize text-primary-500">
                   {{ data.detectionMetric }}
                 </div>
               </template>
             </UCard>
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
-                <div
-                  class="font-mono text-[9px] font-black uppercase tracking-widest text-zinc-500 mb-1"
-                >
+                <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_engine_metric') }}
                 </div>
-                <div class="text-2xl font-black capitalize text-amber-500">
+                <div class="text-2xl font-bold capitalize text-amber-500">
                   {{ data.audit?.autoDetectionMetric || t('detail_none') }}
                 </div>
               </template>
             </UCard>
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
-                <div
-                  class="font-mono text-[9px] font-black uppercase tracking-widest text-zinc-500 mb-1"
-                >
+                <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_calculation_ftp') }}
                 </div>
-                <div class="text-2xl font-black">
+                <div class="text-2xl font-bold">
                   {{ data.audit?.calculationFtp ? `${data.audit.calculationFtp}W` : '-' }}
                 </div>
               </template>
             </UCard>
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
-                <div
-                  class="font-mono text-[9px] font-black uppercase tracking-widest text-zinc-500 mb-1"
-                >
+                <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_counts') }}
                 </div>
-                <div class="text-2xl font-black flex gap-2">
+                <div class="text-2xl font-bold flex gap-2">
                   <span class="text-primary-500" :title="t('intervals_active')">{{
                     data.intervals.length
                   }}</span>
-                  <span class="text-zinc-500">/</span>
+                  <span class="text-muted">/</span>
                   <span class="text-amber-500" :title="t('intervals_engine')">{{
                     data.audit?.detected.length
                   }}</span>
@@ -121,9 +113,7 @@
           >
             <template #header>
               <div class="flex items-center justify-between px-4 py-2">
-                <h3
-                  class="font-mono text-[10px] font-black text-zinc-400 uppercase tracking-widest"
-                >
+                <h3 class="text-base font-semibold text-white">
                   {{ t('intervals_telemetry') }}
                 </h3>
               </div>
@@ -192,7 +182,7 @@
                   @interval-hover="onIntervalHover"
                   @interval-leave="onIntervalLeave"
                 />
-                <div v-else class="py-12 text-center text-zinc-500 italic">
+                <div v-else class="py-12 text-center text-muted">
                   {{ t('intervals_no_plan') }}
                 </div>
 
@@ -206,15 +196,12 @@
                       }
                     ]"
                     :ui="{
-                      trigger:
-                        'font-mono text-[10px] font-black text-zinc-500 uppercase tracking-widest',
-                      root: 'border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden'
+                      trigger: 'text-xs font-medium text-muted',
+                      root: 'border border-default rounded-xl overflow-hidden'
                     }"
                   >
                     <template #raw>
-                      <div
-                        class="bg-white dark:bg-black p-4 border-t border-zinc-200 dark:border-zinc-800"
-                      >
+                      <div class="bg-default p-4 border-t border-default">
                         <pre class="p-2 font-mono text-xs overflow-auto max-h-[500px]">{{
                           JSON.stringify(data.audit.plannedRaw, null, 2)
                         }}</pre>
@@ -287,7 +274,7 @@
         label: t.value('detail_heart_rate'),
         data: data.value.chartData.heartrate,
         color: '#ef4444', // red-500
-        unit: 'BPM'
+        unit: 'bpm'
       })
     }
 

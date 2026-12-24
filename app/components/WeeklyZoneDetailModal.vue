@@ -3,7 +3,7 @@
     <template #body>
       <div v-if="weekData" class="space-y-6">
         <!-- Week Info -->
-        <div class="text-sm text-gray-600 dark:text-gray-400">
+        <div class="text-sm text-toned">
           {{
             t('week_zones_summary', {
               week: weekData.weekNumber,
@@ -13,31 +13,31 @@
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-3 gap-4 pt-4 border-b border-gray-200 dark:border-gray-700 pb-4">
+        <div class="grid grid-cols-3 gap-4 pt-4 border-b border-default pb-4">
           <div class="text-center">
-            <div class="text-xs text-gray-500 mb-1">{{ t('week_zones_duration') }}</div>
-            <div class="text-xl font-bold text-gray-900 dark:text-white">
+            <div class="text-xs text-muted mb-1">{{ t('week_zones_duration') }}</div>
+            <div class="text-xl font-bold text-highlighted">
               {{ formatTime(weekData.totalDuration) }}
             </div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-muted">
               {{ t('week_zones_target', { value: formatTime(weekData.plannedDuration || 0) }) }}
             </div>
           </div>
           <div class="text-center">
-            <div class="text-xs text-gray-500 mb-1">{{ t('week_zones_distance') }}</div>
-            <div class="text-xl font-bold text-gray-900 dark:text-white">
+            <div class="text-xs text-muted mb-1">{{ t('week_zones_distance') }}</div>
+            <div class="text-xl font-bold text-highlighted">
               {{ distanceText(weekData.totalDistance) }}
             </div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-muted">
               {{ t('week_zones_target', { value: distanceText(weekData.plannedDistance) }) }}
             </div>
           </div>
           <div class="text-center">
-            <div class="text-xs text-gray-500 mb-1">TSS</div>
-            <div class="text-xl font-bold text-gray-900 dark:text-white">
+            <div class="text-xs text-muted mb-1">TSS</div>
+            <div class="text-xl font-bold text-highlighted">
               {{ Math.round(weekData.totalTSS) }}
             </div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-muted">
               {{ t('week_zones_target', { value: Math.round(weekData.plannedTss || 0) }) }}
             </div>
           </div>
@@ -45,7 +45,7 @@
 
         <!-- Zone Distribution Chart -->
         <div>
-          <h3 class="text-lg font-semibold mb-3">
+          <h3 class="text-base font-semibold text-highlighted mb-3">
             {{
               zoneType === 'hr'
                 ? t('week_zones_hr_distribution')
@@ -56,13 +56,13 @@
             <div v-for="(zone, index) in zoneBreakdown" :key="index" class="space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="font-medium w-8">{{ zone.name }}</span>
-                <div class="text-gray-600 dark:text-gray-400">
-                  <span :class="{ 'font-bold text-gray-900 dark:text-white': zone.actualTime > 0 }">
+                <div class="text-toned">
+                  <span :class="{ 'font-semibold text-highlighted': zone.actualTime > 0 }">
                     {{ formatTime(zone.actualTime) }}
                   </span>
                 </div>
               </div>
-              <div class="relative w-full h-6 bg-gray-100 dark:bg-gray-800 rounded overflow-hidden">
+              <div class="relative w-full h-6 bg-elevated rounded overflow-hidden">
                 <!-- Planned Bar (Background) -->
                 <UTooltip
                   v-if="zone.plannedPerc > 0"
@@ -92,25 +92,24 @@
 
         <!-- Workout Type Breakdown -->
         <div v-if="workoutTypeBreakdown.length > 0">
-          <h3 class="text-lg font-semibold mb-3">{{ t('week_zones_by_type') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-3">
+            {{ t('week_zones_by_type') }}
+          </h3>
           <div class="space-y-2">
             <div
               v-for="type in workoutTypeBreakdown"
               :key="type.type"
-              class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg"
+              class="flex items-center justify-between p-3 bg-muted rounded-lg"
             >
               <div class="flex items-center gap-2">
-                <UIcon
-                  :name="getActivityIcon(type.type)"
-                  class="w-5 h-5 text-gray-600 dark:text-gray-400"
-                />
+                <UIcon :name="getActivityIcon(type.type)" class="w-5 h-5 text-toned" />
                 <span class="font-medium">{{
                   type.type === 'Unknown' ? t('week_zones_unknown') : type.type
                 }}</span>
               </div>
               <div class="text-right">
                 <div class="font-semibold">{{ formatTime(type.duration) }}</div>
-                <div class="text-xs text-gray-500">
+                <div class="text-xs text-muted">
                   {{ t('week_zones_type_count', { count: type.count }) }}
                 </div>
               </div>

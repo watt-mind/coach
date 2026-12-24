@@ -24,7 +24,7 @@
           />
           <pre
             v-else
-            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
+            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
             >{{ intervalsPreviewText || t('technical_no_preview') }}</pre>
           <div class="flex justify-end">
             <UButton
@@ -46,7 +46,7 @@
 
         <div v-else class="space-y-3">
           <pre
-            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
+            class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
             >{{ rawJson }}</pre>
           <div class="flex justify-end">
             <UButton

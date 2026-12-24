@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between px-1">
-      <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+      <h2 class="text-lg font-semibold text-highlighted">
         {{ t('performance_title') }}
       </h2>
       <USelect v-model="period" :items="periodOptions" size="sm" class="w-32 sm:w-36" />
@@ -99,9 +99,7 @@
       <!-- Trend Chart and Radar Chart Side by Side -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-4">
-          <h3
-            class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-          >
+          <h3 class="text-base font-semibold text-highlighted px-1">
             {{ t('performance_trends') }}
           </h3>
           <div class="h-[300px]">
@@ -110,9 +108,7 @@
         </div>
 
         <div class="lg:col-span-1 space-y-4">
-          <h3
-            class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-          >
+          <h3 class="text-base font-semibold text-highlighted px-1">
             {{ t('performance_balance') }}
           </h3>
           <div class="h-[320px]">

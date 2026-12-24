@@ -109,12 +109,10 @@
       <div class="p-0 sm:p-6 space-y-8 max-w-5xl mx-auto pb-24">
         <!-- Branding Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('help_header') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('help_description') }}
           </p>
         </div>
@@ -141,8 +139,10 @@
                   <UIcon name="i-heroicons-bug-ant" class="size-8 text-primary-500" />
                 </div>
                 <div>
-                  <h3 class="text-lg font-bold">{{ t('help_action_report_bug') }}</h3>
-                  <p class="text-sm text-gray-500">{{ t('help_action_report_bug_desc') }}</p>
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('help_action_report_bug') }}
+                  </h3>
+                  <p class="text-sm text-muted">{{ t('help_action_report_bug_desc') }}</p>
                 </div>
               </div>
             </button>
@@ -168,8 +168,10 @@
                   <UIcon name="i-heroicons-ticket" class="size-8 text-primary-500" />
                 </div>
                 <div>
-                  <h3 class="text-lg font-bold">{{ t('help_action_my_issues') }}</h3>
-                  <p class="text-sm text-gray-500">{{ t('help_action_my_issues_desc') }}</p>
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('help_action_my_issues') }}
+                  </h3>
+                  <p class="text-sm text-muted">{{ t('help_action_my_issues_desc') }}</p>
                 </div>
               </div>
             </button>
@@ -195,8 +197,10 @@
                   <UIcon name="i-heroicons-sparkles" class="size-8 text-primary-500" />
                 </div>
                 <div>
-                  <h3 class="text-lg font-bold">{{ t('help_action_ai_ticket') }}</h3>
-                  <p class="text-sm text-gray-500">
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('help_action_ai_ticket') }}
+                  </h3>
+                  <p class="text-sm text-muted">
                     {{ t('help_action_ai_ticket_desc') }}
                   </p>
                 </div>
@@ -213,16 +217,14 @@
             <div class="space-y-3">
               <div class="flex items-center gap-2">
                 <UIcon name="i-heroicons-light-bulb" class="size-5 text-primary-500" />
-                <h2
-                  class="text-sm font-black uppercase tracking-widest text-primary-700 dark:text-primary-300"
-                >
+                <h2 class="text-lg font-semibold text-primary-700 dark:text-primary-300">
                   {{ t('help_ai_assistant_title') }}
                 </h2>
               </div>
-              <p class="text-sm text-gray-700 dark:text-gray-200 leading-relaxed">
+              <p class="text-sm text-default leading-relaxed">
                 {{ t('help_ai_assistant_desc') }}
               </p>
-              <div class="text-xs text-gray-600 dark:text-gray-300 space-y-1">
+              <div class="text-xs text-toned space-y-1">
                 <p>
                   <strong>{{ trCommon('help_try_prefix', 'Try:') }}</strong>
                   {{ t('help_ai_assistant_try_1') }}
@@ -280,12 +282,10 @@
                     name="i-heroicons-command-line"
                     class="size-6 text-primary-500 group-hover:scale-105 transition-transform"
                   />
-                  <h3
-                    class="text-sm font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                  >
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('help_ticket_commands_title') }}
                   </h3>
-                  <p class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                  <p class="text-sm text-toned leading-relaxed">
                     {{ t('help_ticket_commands_desc') }}
                   </p>
                 </div>
@@ -302,7 +302,7 @@
 
         <!-- Secondary Resources -->
         <div class="space-y-4">
-          <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
             {{ t('help_resources_header') }}
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
@@ -310,7 +310,7 @@
               <UCard
                 v-if="!link.disabled"
                 :ui="{ ...mobileListCardUi, body: 'p-0' }"
-                class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors group"
+                class="hover:bg-muted/50 transition-colors group"
               >
                 <button
                   type="button"
@@ -323,18 +323,20 @@
                 >
                   <div class="space-y-2">
                     <UIcon :name="link.icon" class="size-5 text-primary-500" />
-                    <h4 class="font-bold text-sm group-hover:text-primary-500 transition-colors">
+                    <h4
+                      class="text-sm font-semibold text-highlighted group-hover:text-primary-500 transition-colors"
+                    >
                       {{ link.title }}
                     </h4>
-                    <p class="text-xs text-gray-500 leading-relaxed">{{ link.description }}</p>
+                    <p class="text-xs text-muted leading-relaxed">{{ link.description }}</p>
                   </div>
                 </button>
               </UCard>
               <UCard v-else :ui="mobileListCardUi" class="opacity-60 cursor-not-allowed">
                 <div class="space-y-2">
-                  <UIcon :name="link.icon" class="size-5 text-gray-400" />
-                  <h4 class="font-bold text-sm">{{ link.title }}</h4>
-                  <p class="text-xs text-gray-500 leading-relaxed">{{ link.description }}</p>
+                  <UIcon :name="link.icon" class="size-5 text-dimmed" />
+                  <h4 class="text-sm font-semibold text-highlighted">{{ link.title }}</h4>
+                  <p class="text-xs text-muted leading-relaxed">{{ link.description }}</p>
                 </div>
               </UCard>
             </template>
@@ -342,14 +344,14 @@
         </div>
 
         <!-- Account Diagnostics -->
-        <div class="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-800">
-          <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
+        <div class="space-y-4 pt-4 border-t border-default">
+          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
             {{ t('help_diagnostics_header') }}
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
             <UCard
               :ui="{ ...mobileListCardUi, body: 'p-0' }"
-              class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors group"
+              class="hover:bg-muted/50 transition-colors group"
             >
               <button
                 type="button"
@@ -365,15 +367,17 @@
                     name="i-heroicons-identification"
                     class="size-5 text-primary-500 group-hover:scale-110 transition-transform"
                   />
-                  <h4 class="font-bold text-sm group-hover:text-primary-500 transition-colors">
+                  <h4
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary-500 transition-colors"
+                  >
                     {{ t('help_diagnostics_id_title') }}
                   </h4>
                   <div
-                    class="text-[10px] font-mono text-gray-600 dark:text-gray-400 break-all bg-gray-100/50 dark:bg-gray-900/40 p-2 rounded border border-gray-200 dark:border-gray-800"
+                    class="text-2xs font-mono text-toned break-all bg-elevated/50 p-2 rounded border border-default"
                   >
                     {{ userStore.user?.id || trCommon('help_loading', 'Loading...') }}
                   </div>
-                  <p class="text-[10px] text-gray-400 italic">
+                  <p class="text-2xs text-muted">
                     {{ t('help_diagnostics_id_hint') }}
                   </p>
                 </div>

@@ -1,11 +1,9 @@
 <template>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <!-- Activity Type Distribution -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
+        <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_activity_distribution') }}
         </h3>
       </template>
@@ -20,11 +18,9 @@
     </UCard>
 
     <!-- Workout Scores Trend -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
+        <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_scores_30d') }}
         </h3>
       </template>
@@ -39,11 +35,9 @@
     </UCard>
 
     <!-- Training Load Trend -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
+        <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_load_30d') }}
         </h3>
       </template>
@@ -58,11 +52,9 @@
     </UCard>
 
     <!-- Weekly Training Volume -->
-    <UCard class="bg-gray-50/50 dark:bg-gray-800/40">
+    <UCard class="bg-muted/50">
       <template #header>
-        <h3
-          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
-        >
+        <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_volume_8w') }}
         </h3>
       </template>

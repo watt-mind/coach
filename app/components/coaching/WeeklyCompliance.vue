@@ -2,10 +2,10 @@
   <UCard :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }" class="overflow-hidden">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 class="text-sm font-black uppercase tracking-widest text-neutral-500">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('compliance_title') }}
         </h3>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold uppercase">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-green-500" />
             <span>{{ t('compliance_completed') }}</span>
@@ -29,21 +29,19 @@
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr
-            class="border-b border-gray-100 dark:border-gray-800 bg-neutral-50/50 dark:bg-neutral-900/50"
-          >
+          <tr class="border-b border-default bg-muted/50">
             <th
-              class="py-3 px-4 text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[132px] sm:min-w-[160px] sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+              class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
             >
               {{ t('team_role_athlete') }}
             </th>
             <th
               v-for="day in weekDays"
               :key="day.date"
-              class="py-3 px-2 text-center text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[80px]"
+              class="py-3 px-2 text-center text-xs font-medium text-muted min-w-[80px]"
             >
               <div>{{ weekdayLabel(day.label) }}</div>
-              <div class="text-[9px] opacity-50">
+              <div class="text-2xs opacity-50">
                 {{
                   formatLocalizedDate(day.date, {
                     month: 'short',
@@ -53,9 +51,7 @@
                 }}
               </div>
             </th>
-            <th
-              class="py-3 px-4 text-right text-[10px] font-black uppercase tracking-wider text-neutral-400"
-            >
+            <th class="py-3 px-4 text-right text-xs font-medium text-muted">
               {{ t('compliance_actions') }}
             </th>
           </tr>
@@ -64,7 +60,7 @@
           <template v-for="athlete in athletes" :key="athlete.id">
             <!-- Main Row -->
             <tr
-              class="border-b border-gray-50 dark:border-gray-800/50 hover:bg-neutral-50/30 dark:hover:bg-neutral-800/10 transition-colors cursor-pointer"
+              class="border-b border-default hover:bg-muted/30 transition-colors cursor-pointer"
               :class="{
                 'bg-primary-50/30 dark:bg-primary-950/10': expandedAthleteId === athlete.id
               }"
@@ -75,7 +71,7 @@
               "
             >
               <td
-                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
               >
                 <div class="flex items-center gap-2">
                   <UIcon
@@ -84,10 +80,10 @@
                         ? 'i-heroicons-chevron-down'
                         : 'i-heroicons-chevron-right'
                     "
-                    class="w-3.5 h-3.5 text-neutral-400 transition-transform"
+                    class="w-3.5 h-3.5 text-dimmed transition-transform"
                   />
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="xs" />
-                  <span class="text-sm font-bold truncate">{{ athlete.name }}</span>
+                  <span class="text-sm font-semibold truncate">{{ athlete.name }}</span>
                 </div>
               </td>
               <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3 px-2">
@@ -109,7 +105,7 @@
                   icon="i-heroicons-user-circle"
                   size="xs"
                   :label="t('compliance_profile')"
-                  class="font-bold"
+                  class="font-semibold"
                   @click.stop="goToProfile(athlete.id)"
                 />
               </td>
@@ -117,10 +113,7 @@
 
             <!-- Expanded Detail Row -->
             <tr v-if="expandedAthleteId === athlete.id">
-              <td
-                :colspan="weekDays.length + 2"
-                class="p-6 bg-neutral-50/50 dark:bg-neutral-900/30 border-b border-gray-100 dark:border-gray-800"
-              >
+              <td :colspan="weekDays.length + 2" class="p-6 bg-muted/50 border-b border-default">
                 <div class="max-w-4xl">
                   <CoachingAthleteCard :athlete="athlete.fullData || athlete" />
                 </div>
@@ -206,7 +199,7 @@
       case 'planned':
         return 'bg-blue-50 text-blue-500 dark:bg-blue-900/20 dark:text-blue-400 border border-dashed border-blue-200 dark:border-blue-800'
       default:
-        return 'bg-neutral-50 text-neutral-300 dark:bg-neutral-800/20 dark:text-neutral-700'
+        return 'bg-muted/20 text-neutral-300 dark:text-neutral-700'
     }
   }
 

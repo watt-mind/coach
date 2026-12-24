@@ -8,7 +8,7 @@
         <!-- Physical Effort Anchor -->
         <div
           v-if="window.type === 'WORKOUT_EVENT'"
-          class="relative pl-8 pb-10 border-l-2 border-gray-100 dark:border-gray-800 last:border-0 last:pb-0"
+          class="relative pl-8 pb-10 border-l-2 border-default last:border-0 last:pb-0"
         >
           <!-- Timeline Icon -->
           <div
@@ -20,12 +20,10 @@
           <div class="space-y-6">
             <div v-for="w in window.workouts" :key="w.id" class="space-y-4">
               <div>
-                <h3
-                  class="text-xs font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('physical_effort', { title: w.title }) }}
                 </h3>
-                <p class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
+                <p class="text-xs font-medium text-muted">
                   {{ formatDateTime(w.startTime || w.date) }}
                 </p>
               </div>

@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary" />
-        <h2 class="text-xl font-semibold">{{ t('ai_coach_header') }}</h2>
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
       </div>
     </template>
 
@@ -68,7 +68,7 @@
                   <UBadge color="primary" variant="subtle" size="sm">{{
                     t('billing_tier_pro')
                   }}</UBadge>
-                  <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-neutral-500" />
+                  <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-muted" />
                 </div>
               </div>
               <div class="text-sm text-muted mt-1">{{ model.description }}</div>

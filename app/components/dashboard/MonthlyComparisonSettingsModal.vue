@@ -8,7 +8,7 @@
       <UCard :ui="{ body: 'p-0 sm:p-6' }">
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('monthly_comparison_settings_heading') }}
             </h3>
             <UButton
@@ -32,16 +32,14 @@
 
           <!-- Display Toggles -->
           <div class="space-y-3">
-            <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('monthly_comparison_visual_options') }}
             </h4>
-            <div
-              class="border rounded-lg border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 divide-y divide-gray-100 dark:divide-gray-800"
-            >
+            <div class="border rounded-lg border-default bg-default divide-y divide-default">
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
                   <span class="text-sm font-medium">{{ t('monthly_comparison_smooth') }}</span>
-                  <span class="text-[10px] text-muted font-mono">{{
+                  <span class="text-2xs text-muted font-mono">{{
                     t('monthly_comparison_smooth_help')
                   }}</span>
                 </div>
@@ -52,7 +50,7 @@
                   <span class="text-sm font-medium">{{
                     t('monthly_comparison_show_last_month')
                   }}</span>
-                  <span class="text-[10px] text-muted font-mono">{{
+                  <span class="text-2xs text-muted font-mono">{{
                     t('monthly_comparison_show_last_month_help')
                   }}</span>
                 </div>
@@ -63,7 +61,7 @@
                   <span class="text-sm font-medium">{{
                     t('monthly_comparison_show_planned')
                   }}</span>
-                  <span class="text-[10px] text-muted font-mono">{{
+                  <span class="text-2xs text-muted font-mono">{{
                     t('monthly_comparison_show_planned_help')
                   }}</span>
                 </div>
@@ -74,7 +72,7 @@
                   <span class="text-sm font-medium">{{
                     t('monthly_comparison_show_projection')
                   }}</span>
-                  <span class="text-[10px] text-muted font-mono">{{
+                  <span class="text-2xs text-muted font-mono">{{
                     t('monthly_comparison_show_projection_help')
                   }}</span>
                 </div>
@@ -83,7 +81,7 @@
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
                   <span class="text-sm font-medium">{{ t('monthly_comparison_show_footer') }}</span>
-                  <span class="text-[10px] text-muted font-mono">{{
+                  <span class="text-2xs text-muted font-mono">{{
                     t('monthly_comparison_show_footer_help')
                   }}</span>
                 </div>
@@ -94,12 +92,10 @@
 
           <!-- Monthly Targets -->
           <div class="space-y-3">
-            <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('monthly_comparison_targets') }}
             </h4>
-            <div
-              class="space-y-4 border rounded-lg p-4 bg-gray-50 dark:bg-gray-800/20 border-gray-200 dark:border-gray-800"
-            >
+            <div class="space-y-4 border rounded-lg p-4 bg-muted/20 border-default">
               <UFormField :label="t('monthly_comparison_target_tss')">
                 <UInput
                   v-model.number="settings.targets.tss"

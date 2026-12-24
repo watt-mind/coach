@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('performance_scores_settings_heading') }}
             </h3>
             <UButton
@@ -27,12 +27,12 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('performance_scores_settings_general') }}
             </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('performance_scores_settings_show_trends') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -43,10 +43,10 @@
             </div>
           </div>
 
-          <div class="border-t border-gray-200 dark:border-gray-800" />
+          <div class="border-t border-default" />
 
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('performance_scores_settings_visible') }}
             </h4>
 
@@ -55,7 +55,7 @@
               :key="option.key"
               class="flex items-center justify-between"
             >
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ option.label }}
               </div>
               <USwitch v-model="settings.visibleScores[option.key]" />
