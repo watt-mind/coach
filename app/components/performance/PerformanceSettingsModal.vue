@@ -4,67 +4,44 @@
     :title="t('settings_modal_title')"
     :description="t('settings_modal_desc')"
   >
-    <template #content>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('settings_modal_heading') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            />
+    <template #body>
+      <div class="divide-y divide-default">
+        <div
+          v-for="section in sectionOptions"
+          :key="section.key"
+          class="flex items-center justify-between gap-4 py-3"
+        >
+          <div class="text-sm font-medium text-highlighted">
+            {{ section.label }}
           </div>
-        </template>
-
-        <div class="space-y-6">
-          <p class="text-xs text-muted">{{ t('settings_modal_intro') }}</p>
-          <div class="space-y-4">
-            <div
-              v-for="section in sectionOptions"
-              :key="section.key"
-              class="flex items-center justify-between"
-            >
-              <div class="text-sm font-medium text-highlighted">
-                {{ section.label }}
-              </div>
-              <USwitch v-model="settings[section.key].visible" :aria-label="section.label" />
-            </div>
-          </div>
+          <USwitch v-model="settings[section.key].visible" :aria-label="section.label" />
         </div>
+      </div>
+    </template>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void resetDefaults()
-                }
-              "
-              >{{ t('settings_modal_reset') }}</UButton
-            >
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-              >{{ t('settings_modal_done') }}</UButton
-            >
-          </div>
-        </template>
-      </UCard>
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto"
+        @click="
+          () => {
+            void resetDefaults()
+          }
+        "
+      >
+        {{ t('settings_modal_reset') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('settings_modal_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>

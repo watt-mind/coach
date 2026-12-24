@@ -324,9 +324,10 @@
     side="right"
     :title="drawerTitle"
     :description="t('drawer_desc')"
+    :ui="{ footer: 'flex-wrap' }"
   >
-    <template #content>
-      <div v-if="activeDay" class="space-y-4 p-4">
+    <template #body>
+      <div v-if="activeDay" class="space-y-4">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-xs font-medium text-muted">
@@ -453,7 +454,7 @@
                   </div>
                   <p
                     v-if="Number(win.meal?.prepMinutes || 0) > 0 || win.meal?.absorptionType"
-                    class="mt-1 text-2xs text-muted"
+                    class="mt-1 text-xs text-muted"
                   >
                     {{ t(absorptionNoteKey(win.meal?.absorptionType)) }}
                     <span v-if="Number(win.meal?.prepMinutes || 0) > 0">
@@ -480,7 +481,7 @@
                       </UBadge>
                     </div>
                   </div>
-                  <p v-if="win.meal?.reasoning" class="mt-2 text-2xs text-muted">
+                  <p v-if="win.meal?.reasoning" class="mt-2 text-xs text-muted">
                     {{ win.meal.reasoning }}
                   </p>
                 </div>
@@ -560,44 +561,40 @@
             </div>
           </div>
         </div>
-
-        <div class="flex flex-wrap gap-2">
-          <UButton
-            size="sm"
-            color="primary"
-            icon="i-ph-sparkle-bold"
-            @click="
-              () => {
-                void emit('generate-draft')
-              }
-            "
-          >
-            {{ t('regenerate_missing') }}
-          </UButton>
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="outline"
-            icon="i-ph-shopping-cart-bold"
-            @click="
-              () => {
-                void emit('open-grocery')
-              }
-            "
-          >
-            {{ t('grocery_list') }}
-          </UButton>
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-square-out-bold"
-            :to="`/nutrition/${activeDay.date}`"
-          >
-            {{ t('open_day_planner') }}
-          </UButton>
-        </div>
       </div>
+    </template>
+    <template v-if="activeDay" #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        icon="i-ph-arrow-square-out-bold"
+        :to="`/nutrition/${activeDay.date}`"
+      >
+        {{ t('open_day_planner') }}
+      </UButton>
+      <UButton
+        color="neutral"
+        variant="outline"
+        icon="i-ph-shopping-cart-bold"
+        @click="
+          () => {
+            void emit('open-grocery')
+          }
+        "
+      >
+        {{ t('grocery_list') }}
+      </UButton>
+      <UButton
+        color="primary"
+        icon="i-ph-sparkle-bold"
+        @click="
+          () => {
+            void emit('generate-draft')
+          }
+        "
+      >
+        {{ t('regenerate_missing') }}
+      </UButton>
     </template>
   </USlideover>
 </template>

@@ -4,120 +4,100 @@
     :title="t('timeline_settings_title')"
     :description="t('timeline_settings_desc')"
   >
-    <template #content>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('timeline_settings_heading') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            />
+    <template #body>
+      <div class="space-y-6">
+        <div class="divide-y divide-default">
+          <h4 class="pb-2 text-sm font-semibold text-highlighted">
+            {{ t('display_options') }}
+          </h4>
+
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('latest_first') }}
+              </div>
+              <div class="text-xs text-muted">
+                {{ t('latest_first_desc') }}
+              </div>
+            </div>
+            <USwitch v-model="settings.sortLatestFirst" :aria-label="t('latest_first')" />
           </div>
-        </template>
 
-        <div class="space-y-6">
-          <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('display_options') }}
-            </h4>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('latest_first') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('latest_first_desc') }}
-                </div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('hide_empty') }}
               </div>
-              <USwitch v-model="settings.sortLatestFirst" :aria-label="t('latest_first')" />
+              <div class="text-xs text-muted">{{ t('hide_empty_desc') }}</div>
             </div>
+            <USwitch v-model="settings.hideEmptyWindows" :aria-label="t('hide_empty')" />
+          </div>
 
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('hide_empty') }}
-                </div>
-                <div class="text-xs text-muted">{{ t('hide_empty_desc') }}</div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('hide_hydration') }}
               </div>
-              <USwitch v-model="settings.hideEmptyWindows" :aria-label="t('hide_empty')" />
+              <div class="text-xs text-muted">
+                {{ t('hide_hydration_desc') }}
+              </div>
             </div>
+            <USwitch v-model="settings.hideHydration" :aria-label="t('hide_hydration')" />
+          </div>
 
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('hide_hydration') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('hide_hydration_desc') }}
-                </div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('hide_past') }}
               </div>
-              <USwitch v-model="settings.hideHydration" :aria-label="t('hide_hydration')" />
+              <div class="text-xs text-muted">
+                {{ t('hide_past_desc') }}
+              </div>
             </div>
+            <USwitch v-model="settings.hidePastSuggestions" :aria-label="t('hide_past')" />
+          </div>
 
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('hide_past') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('hide_past_desc') }}
-                </div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('simplify_sessions') }}
               </div>
-              <USwitch v-model="settings.hidePastSuggestions" :aria-label="t('hide_past')" />
+              <div class="text-xs text-muted">
+                {{ t('simplify_sessions_desc') }}
+              </div>
             </div>
+            <USwitch v-model="settings.mergeWindows" :aria-label="t('simplify_sessions')" />
+          </div>
 
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('simplify_sessions') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('simplify_sessions_desc') }}
-                </div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('show_supplements') }}
               </div>
-              <USwitch v-model="settings.mergeWindows" :aria-label="t('simplify_sessions')" />
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('show_supplements') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('show_supplements_desc') }}
-                </div>
+              <div class="text-xs text-muted">
+                {{ t('show_supplements_desc') }}
               </div>
-              <USwitch v-model="settings.showSupplements" :aria-label="t('show_supplements')" />
             </div>
+            <USwitch v-model="settings.showSupplements" :aria-label="t('show_supplements')" />
           </div>
         </div>
+      </div>
+    </template>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            >
-              {{ t('btn_done') }}
-            </UButton>
-          </div>
-        </template>
-      </UCard>
+    <template #footer>
+      <UButton color="neutral" variant="ghost" class="me-auto" @click="resetSettings">
+        {{ tFitness('settings_reset') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('btn_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>
@@ -127,6 +107,7 @@
   import { useDebounceFn } from '@vueuse/core'
 
   const { t } = useTranslate('nutrition')
+  const { t: tFitness } = useTranslate('fitness')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
@@ -146,6 +127,10 @@
     ...defaultSettings,
     ...(userStore.user?.dashboardSettings?.nutritionCharts?.timeline || {})
   })
+
+  function resetSettings() {
+    settings.value = { ...defaultSettings }
+  }
 
   // Sync with store when modal opens
   watch(

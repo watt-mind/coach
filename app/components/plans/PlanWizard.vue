@@ -903,7 +903,7 @@
                         :class="anchorWorkoutIds.includes(workout.id) ? 'text-primary' : ''"
                         >{{ workout.title }}</span
                       >
-                      <span class="text-xs text-muted font-mono">{{
+                      <span class="text-xs text-muted tabular-nums">{{
                         formatDay(workout.date, { year: 'numeric' })
                       }}</span>
                     </div>

@@ -2418,40 +2418,25 @@
     :title="t('memory_manage')"
     :description="t('memory_manage_desc')"
     side="right"
-    :ui="{ content: 'w-full sm:max-w-6xl' }"
+    :ui="{
+      content: 'w-full sm:max-w-6xl',
+      body: 'flex min-h-0 flex-col overflow-hidden p-0 sm:p-0'
+    }"
   >
-    <template #content>
-      <div class="flex h-full min-h-0 flex-col">
+    <template #body>
+      <div class="flex min-h-0 flex-1 flex-col">
         <div class="border-b border-default px-4 py-4">
           <div class="flex flex-wrap items-center gap-2">
-            <div class="flex items-center gap-2">
-              <UButton
-                :aria-pressed="memoryTab === 'global'"
-                :variant="memoryTab === 'global' ? 'solid' : 'outline'"
-                color="neutral"
-                size="sm"
-                @click="
-                  () => {
-                    void selectMemoryTab('global')
-                  }
-                "
-              >
-                {{ t('memory_across_chats') }}
-              </UButton>
-              <UButton
-                :aria-pressed="memoryTab === 'room'"
-                :variant="memoryTab === 'room' ? 'solid' : 'outline'"
-                color="neutral"
-                size="sm"
-                @click="
-                  () => {
-                    void selectMemoryTab('room')
-                  }
-                "
-              >
-                {{ t('memory_this_chat') }}
-              </UButton>
-            </div>
+            <UTabs
+              :model-value="memoryTab"
+              :content="false"
+              size="sm"
+              :items="[
+                { label: t('memory_across_chats'), value: 'global' },
+                { label: t('memory_this_chat'), value: 'room' }
+              ]"
+              @update:model-value="selectMemoryTab($event as 'global' | 'room')"
+            />
             <div class="ml-auto flex flex-wrap items-center gap-3">
               <USwitch
                 :model-value="showSensitiveMemories"
@@ -2485,6 +2470,17 @@
               "
             >
               {{ t('memory_add') }}
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              @click="
+                () => {
+                  void loadMemoryState()
+                }
+              "
+            >
+              {{ t('memory_refresh') }}
             </UButton>
           </div>
         </div>
@@ -2621,26 +2617,6 @@
                         :label="t('memory_pin_label')"
                         :description="t('memory_pin_help')"
                       />
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <UButton
-                        @click="
-                          () => {
-                            void saveEditedMemory()
-                          }
-                        "
-                        >{{ t('memory_save_changes') }}</UButton
-                      >
-                      <UButton
-                        color="neutral"
-                        variant="outline"
-                        @click="
-                          () => {
-                            void cancelEditingMemory()
-                          }
-                        "
-                        >{{ t('action_cancel') }}</UButton
-                      >
                     </div>
                   </div>
                 </template>
@@ -2816,46 +2792,44 @@
                         :description="t('memory_pin_help')"
                       />
                     </div>
-                    <UButton
-                      block
-                      @click="
-                        () => {
-                          void createMemory()
-                        }
-                      "
-                      >{{ t('memory_save') }}</UButton
-                    >
                   </div>
                 </template>
               </div>
             </div>
           </div>
-          <div class="border-t border-default px-4 py-3">
-            <div class="flex w-full items-center justify-between">
-              <UButton
-                color="neutral"
-                variant="ghost"
-                @click="
-                  () => {
-                    void loadMemoryState()
-                  }
-                "
-                >{{ t('memory_refresh') }}</UButton
-              >
-              <UButton
-                color="neutral"
-                variant="outline"
-                @click="
-                  () => {
-                    isMemoryPanelOpen = false
-                  }
-                "
-                >{{ t('memory_close') }}</UButton
-              >
-            </div>
-          </div>
         </div>
       </div>
+    </template>
+    <template v-if="editingMemory || !selectedMemory" #footer>
+      <template v-if="editingMemory">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              void cancelEditingMemory()
+            }
+          "
+          >{{ t('action_cancel') }}</UButton
+        >
+        <UButton
+          @click="
+            () => {
+              void saveEditedMemory()
+            }
+          "
+          >{{ t('memory_save_changes') }}</UButton
+        >
+      </template>
+      <UButton
+        v-else
+        @click="
+          () => {
+            void createMemory()
+          }
+        "
+        >{{ t('memory_save') }}</UButton
+      >
     </template>
   </USlideover>
 
@@ -2874,18 +2848,6 @@
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
         @copy="copyToClipboard"
-      />
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('action_cancel')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
       />
     </template>
   </UModal>

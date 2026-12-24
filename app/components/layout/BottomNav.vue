@@ -27,10 +27,13 @@
     () => findActiveNavPage(props.sections, route.path, route.query?.focus)?.section.id
   )
 
+  /** Five labels share the width of a phone, so the long ones have a short form. */
+  const SHORT_LABELS: Record<string, [key: string, fallback: string]> = {
+    activities: ['navigation_tab_activities', 'Activity'],
+    chat: ['navigation_tab_coach', 'Coach']
+  }
   const tabLabel = (section: AppNavSection) =>
-    section.id === 'chat'
-      ? props.label('navigation_tab_coach', 'Coach')
-      : props.label(section.labelKey, section.label)
+    props.label(...(SHORT_LABELS[section.id] ?? [section.labelKey, section.label]))
 
   function onNavigate(page: AppNavPage) {
     emit('navigate', page.to, props.label(page.labelKey, page.label))

@@ -67,9 +67,12 @@
     :title="t('sidebar_header')"
     side="left"
     :description="t('sidebar_description')"
-    :ui="{ content: 'max-w-sm' }"
+    :ui="{
+      content: 'max-w-sm',
+      body: 'flex min-h-0 flex-col overflow-hidden p-0 sm:p-0'
+    }"
   >
-    <template #content>
+    <template #body>
       <ChatRoomList
         v-if="shouldRenderList"
         :rooms="rooms"

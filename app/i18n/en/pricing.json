@@ -88,8 +88,8 @@
     "maybe_later": "Maybe later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
   },
-  "plan_card_popular": "POPULAR",
-  "plan_card_current": "CURRENT",
+  "plan_card_popular": "Popular",
+  "plan_card_current": "Current",
   "plan_card_unavailable": "Unavailable",
   "plan_card_current_plan": "Current Plan",
   "plan_card_upgrade": "Upgrade",

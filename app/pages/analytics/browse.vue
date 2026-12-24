@@ -519,8 +519,13 @@
         </aside>
 
         <!-- Mobile Sidebar (Drawer) -->
-        <USlideover v-model:open="isLibraryOpen" side="left" :title="t('browse_drawer_title')">
-          <template #content>
+        <USlideover
+          v-model:open="isLibraryOpen"
+          side="left"
+          :title="t('browse_drawer_title')"
+          :ui="{ body: 'p-0 sm:p-0' }"
+        >
+          <template #body>
             <AnalyticsBrowseSelector
               v-model:left-rail-tab="leftRailTab"
               v-model:athlete-search="athleteSearch"

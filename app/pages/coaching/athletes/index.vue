@@ -507,44 +507,15 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <UButton
-            :label="t('athletes_share_link')"
-            icon="i-ph-link-bold"
-            :color="inviteTab === 'share' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'share' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'share'"
-            @click="
-              () => {
-                inviteTab = 'share'
-              }
-            "
-          />
-          <UButton
-            :label="t('athletes_invite_email')"
-            icon="i-ph-envelope-simple-bold"
-            :color="inviteTab === 'email' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'email' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'email'"
-            @click="
-              () => {
-                inviteTab = 'email'
-              }
-            "
-          />
-          <UButton
-            :label="t('athletes_connect_code')"
-            icon="i-ph-ticket-bold"
-            :color="inviteTab === 'code' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'code' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'code'"
-            @click="
-              () => {
-                inviteTab = 'code'
-              }
-            "
-          />
-        </div>
+        <UTabs
+          v-model="inviteTab"
+          :content="false"
+          :items="[
+            { label: t('athletes_share_link'), icon: 'i-ph-link-bold', value: 'share' },
+            { label: t('team_quickadd_tab_by_code'), icon: 'i-ph-ticket-bold', value: 'code' },
+            { label: 'Email', icon: 'i-ph-envelope-simple-bold', value: 'email' }
+          ]"
+        />
 
         <div v-if="inviteTab === 'share'" class="space-y-4 pt-2">
           <p class="text-sm text-muted">

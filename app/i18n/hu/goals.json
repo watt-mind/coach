@@ -34,7 +34,7 @@
   "enum_assessment_too_conservative": "túl óvatos",
   "enum_assessment_needs_adjustment": "módosítandó",
   "headline": "Tűzz ki célokat. Érd el őket. Ne csak eddz. Eddz céltudatosan.",
-  "label": "CÉLOK",
+  "label": "Célok",
   "perf_badge": "Cél: 300 W",
   "perf_example": "Az FTP növelése 300 W-ra",
   "perf_sub": "Strukturált intervallumok a küszöb növeléséhez.",

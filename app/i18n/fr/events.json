@@ -15,7 +15,7 @@
   "page_add_desc": "Créez une nouvelle course ou un nouvel événement.",
   "page_cancel": "Annuler",
   "page_delete_title": "Supprimer l'événement",
-  "page_delete_desc": "Voulez-vous vraiment supprimer cet événement ? Cette action est irréversible.",
+  "page_delete_desc": "Cette action est irréversible.",
   "page_delete_confirm": "Voulez-vous vraiment supprimer {title} ?",
   "page_detail_title": "Détails de l'événement",
   "page_detail_target_event": "Événement cible",

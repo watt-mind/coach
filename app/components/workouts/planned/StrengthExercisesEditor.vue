@@ -794,8 +794,8 @@
       :title="t('strength_details_title')"
       :description="t('editor_details_desc')"
     >
-      <template #content>
-        <div v-if="activeStep" class="flex h-full flex-col gap-4 p-6">
+      <template #body>
+        <div v-if="activeStep" class="flex flex-col gap-4">
           <UInput
             v-model="activeStep.name"
             :aria-label="t('editor_exercise_name')"
@@ -922,35 +922,34 @@
             autoresize
             :placeholder="t('editor_notes_placeholder')"
           />
-
-          <div class="mt-auto flex gap-2">
-            <UButton
-              color="neutral"
-              variant="outline"
-              :loading="savingLibraryExerciseId === activeStep.id"
-              @click="
-                () => {
-                  void saveActiveStepToLibrary()
-                }
-              "
-            >
-              {{
-                activeStep.libraryExerciseId
-                  ? t('editor_update_saved_exercise')
-                  : t('editor_save_library')
-              }}
-            </UButton>
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isAdvancedOpen = false
-                }
-              "
-              >{{ t('editor_done') }}</UButton
-            >
-          </div>
         </div>
+      </template>
+      <template v-if="activeStep" #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :loading="savingLibraryExerciseId === activeStep.id"
+          @click="
+            () => {
+              void saveActiveStepToLibrary()
+            }
+          "
+        >
+          {{
+            activeStep.libraryExerciseId
+              ? t('editor_update_saved_exercise')
+              : t('editor_save_library')
+          }}
+        </UButton>
+        <UButton
+          color="primary"
+          @click="
+            () => {
+              isAdvancedOpen = false
+            }
+          "
+          >{{ t('editor_done') }}</UButton
+        >
       </template>
     </USlideover>
   </div>

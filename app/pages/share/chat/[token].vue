@@ -102,16 +102,14 @@
                 :show-approvals="false"
               />
             </div>
-            <div v-else class="flex items-start gap-3">
-              <UAvatar src="/media/logo.webp" alt="Coach Watts" size="sm" class="mt-1 shrink-0" />
-              <div class="min-w-0 flex-1 text-sm text-default">
-                <ChatMessageContent
-                  :message="message"
-                  :show-tools="false"
-                  :show-charts="false"
-                  :show-approvals="false"
-                />
-              </div>
+            <div v-else class="text-sm text-default">
+              <span class="sr-only">Coach Watts</span>
+              <ChatMessageContent
+                :message="message"
+                :show-tools="false"
+                :show-charts="false"
+                :show-approvals="false"
+              />
             </div>
           </div>
         </div>

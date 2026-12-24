@@ -106,18 +106,6 @@
               @copy="copyToClipboard"
             />
           </template>
-          <template #footer>
-            <UButton
-              :label="t('page_close')"
-              color="neutral"
-              variant="outline"
-              @click="
-                () => {
-                  isShareModalOpen = false
-                }
-              "
-            />
-          </template>
         </UModal>
 
         <!-- New Plan Confirmation Modal -->

@@ -404,134 +404,61 @@
 
         <UModal
           v-model:open="showRelativeEffortExplain"
-          :ui="{ content: 'sm:max-w-lg' }"
-          :title="t('index_effort_explained')"
-          :description="t('index_effort_explained_desc')"
+          :title="relativeEffortExplainTitle"
+          :description="relativeEffortExplainSummary"
         >
-          <template #content>
-            <div class="p-5 space-y-4">
+          <template #body>
+            <dl class="space-y-3">
               <div>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ relativeEffortExplainTitle }}
-                </h2>
-                <p class="text-sm text-toned mt-2">
-                  {{ relativeEffortExplainSummary }}
-                </p>
+                <dt class="text-xs text-muted">{{ t('index_computation') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ relativeEffortExplainComputation }}
+                </dd>
               </div>
-
-              <div class="space-y-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_computation') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ relativeEffortExplainComputation }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_data_window') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ relativeEffortExplainWindow }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_data_window') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">{{ relativeEffortExplainWindow }}</dd>
               </div>
-
-              <div class="flex justify-end">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      showRelativeEffortExplain = false
-                    }
-                  "
-                >
-                  {{ t('index_close') }}
-                </UButton>
-              </div>
-            </div>
+            </dl>
           </template>
         </UModal>
 
         <UModal
           v-model:open="showSummaryMetricModal"
-          :ui="{ content: 'sm:max-w-lg' }"
-          :title="t('index_comparison_detail')"
-          :description="t('index_comparison_detail_desc')"
+          :title="selectedSummaryMetricConfig.title"
+          :description="selectedSummaryMetricConfig.description"
         >
-          <template #content>
-            <div class="p-5 space-y-4">
+          <template #body>
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
               <div>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ selectedSummaryMetricConfig.title }}
-                </h2>
-                <p class="text-sm text-toned mt-2">
-                  {{ selectedSummaryMetricConfig.description }}
-                </p>
+                <dt class="text-xs text-muted">{{ t('index_current_period') }}</dt>
+                <dd class="mt-0.5 text-2xl font-semibold tabular-nums text-highlighted">
+                  {{ selectedSummaryMetricComparison.currentLabel }}
+                </dd>
               </div>
-
-              <div class="grid grid-cols-2 gap-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_current_period') }}
-                  </p>
-                  <p class="text-lg font-semibold text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.currentLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_previous_period') }}
-                  </p>
-                  <p class="text-lg font-semibold text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.previousLabel }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_previous_period') }}</dt>
+                <dd class="mt-0.5 text-2xl font-semibold tabular-nums text-highlighted">
+                  {{ selectedSummaryMetricComparison.previousLabel }}
+                </dd>
               </div>
-
-              <div class="space-y-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_trend') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.percentDeltaLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_absolute_delta') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_comparison_window') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ summaryWindowLabel }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_trend') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ selectedSummaryMetricComparison.percentDeltaLabel }}
+                </dd>
               </div>
-
-              <div class="flex justify-end">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      showSummaryMetricModal = false
-                    }
-                  "
-                >
-                  {{ t('index_close') }}
-                </UButton>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_absolute_delta') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
+                </dd>
               </div>
-            </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_comparison_window') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">{{ summaryWindowLabel }}</dd>
+              </div>
+            </dl>
           </template>
         </UModal>
       </div>

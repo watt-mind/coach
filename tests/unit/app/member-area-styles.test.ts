@@ -81,4 +81,18 @@ describe('member area styles', () => {
 
     expect(found).toEqual([])
   })
+
+  it('gives every dialog the same frame: title, body, footer', () => {
+    // The search over the documentation is a command palette, not a dialog with a title bar.
+    const own = ['components/docs/DocsSearch.vue']
+    const found = files
+      .filter((file) => !own.includes(file))
+      .filter((file) =>
+        (readFileSync(join(APP, file), 'utf8').match(/<UModal\b[\s\S]*?<\/UModal>/g) ?? []).some(
+          (dialog) => dialog.includes('#content') || dialog.includes('banner_exit')
+        )
+      )
+
+    expect(found).toEqual([])
+  })
 })

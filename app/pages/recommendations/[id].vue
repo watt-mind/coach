@@ -273,7 +273,7 @@
 
                     <div class="bg-muted rounded-xl p-5 space-y-3">
                       <div class="flex items-center justify-between">
-                        <span class="text-xs font-mono text-muted">
+                        <span class="text-xs tabular-nums text-muted">
                           {{ formatDate(item.date) }}
                         </span>
                         <UBadge color="neutral" variant="outline" size="xs">

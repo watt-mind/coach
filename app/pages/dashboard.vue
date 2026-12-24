@@ -106,6 +106,15 @@
 
               <DashboardSystemMessageCard />
 
+              <!-- Without data the cards below are empty, so finishing the setup comes first. -->
+              <DashboardSetupProgressCard
+                v-if="showCompactSetupCard && onboardingStatus"
+                :status="onboardingStatus"
+                @sync="handleSync"
+                @complete="handleCompleteSetup"
+                @dismiss="handleCompleteSetup"
+              />
+
               <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
                 <div class="lg:col-span-2">
                   <DashboardTrainingRecommendationCard
@@ -138,17 +147,9 @@
                 />
               </div>
 
-              <DashboardSetupProgressCard
-                v-if="showCompactSetupCard && onboardingStatus"
-                :status="onboardingStatus"
-                @sync="handleSync"
-                @complete="handleCompleteSetup"
-                @dismiss="handleCompleteSetup"
-              />
-
               <!-- One notice at a time: missing details can wait for the setup. -->
               <DashboardMissingDataBanner
-                v-else-if="missingFields.length > 0"
+                v-if="!showCompactSetupCard && missingFields.length > 0"
                 :missing-fields="missingFields"
               />
 

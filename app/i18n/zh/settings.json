@@ -44,7 +44,6 @@
   "automation_workouts_desc": "每次训练后自动运行 AI 分析。",
   "automation_workouts_label": "自动分析训练",
   "automation_workouts_upgrade_desc": "升级到 Supporter 即可启用自动训练分析。",
-  "banner_exit": "退出",
   "billing_access_expires": "访问权限过期",
   "billing_activation_pending_desc": "我们已收到你的订单，但账户激活需要片刻。如果你的套餐尚未更新，请点击“同步”刷新状态。",
   "billing_activation_pending_title": "订阅等待激活",

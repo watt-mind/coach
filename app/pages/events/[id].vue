@@ -257,41 +257,21 @@
         </UModal>
 
         <!-- Delete Confirmation Modal -->
-        <UModal
-          v-model:open="isDeleteModalOpen"
-          :title="t('page_delete_title')"
-          :description="t('page_delete_desc')"
-        >
+        <UModal v-model:open="isDeleteModalOpen" :title="t('page_delete_title')">
           <template #body>
-            <div class="space-y-4">
-              <p>
-                {{ deleteConfirmParts[0] }}<strong>{{ event?.title }}</strong
-                >{{ deleteConfirmParts[1] }}
-              </p>
-              <div class="flex justify-end gap-2">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      isDeleteModalOpen = false
-                    }
-                  "
-                  >{{ t('page_cancel') }}</UButton
-                >
-                <UButton
-                  color="error"
-                  variant="solid"
-                  :loading="deleting"
-                  @click="
-                    () => {
-                      void deleteEvent()
-                    }
-                  "
-                  >{{ $t({ key: 'a11y_delete', ns: 'common' }) }}</UButton
-                >
-              </div>
-            </div>
+            <p>
+              {{ deleteConfirmParts[0] }}<strong>{{ event?.title }}</strong
+              >{{ deleteConfirmParts[1] }}
+              {{ t('page_delete_desc') }}
+            </p>
+          </template>
+          <template #footer>
+            <UButton color="neutral" variant="outline" @click="isDeleteModalOpen = false">
+              {{ t('page_cancel') }}
+            </UButton>
+            <UButton color="error" :loading="deleting" @click="() => void deleteEvent()">
+              {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
+            </UButton>
           </template>
         </UModal>
       </template>

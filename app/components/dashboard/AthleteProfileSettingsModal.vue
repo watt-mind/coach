@@ -4,154 +4,129 @@
     :title="t('athlete_profile_customize_title')"
     :description="t('athlete_profile_customize_description')"
   >
-    <template #content>
-      <UCard :ui="{ body: 'p-0 sm:p-6' }">
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('athlete_profile_customize_title') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            />
-          </div>
-        </template>
+    <template #body>
+      <div class="space-y-6">
+        <p class="text-sm text-muted">
+          {{ t('athlete_profile_customize_help') }}
+        </p>
 
-        <div class="p-4 sm:p-0 space-y-6 overflow-y-auto max-h-[70vh]">
-          <p class="text-sm text-muted">
-            {{ t('athlete_profile_customize_help') }}
-          </p>
-
-          <div class="space-y-3">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('athlete_profile_sections') }}
-            </h4>
-            <div class="overflow-hidden">
-              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
-                <div class="flex items-center gap-3">
-                  <UIcon name="i-ph-drop-bold" class="w-4 h-4 text-muted" />
-                  <div class="flex flex-col">
-                    <span class="text-sm font-medium text-highlighted">
-                      {{ t('athlete_profile_hydration') }}
-                    </span>
-                    <span class="text-2xs text-muted font-mono">
-                      {{ t('athlete_profile_hydration_help') }}
-                    </span>
-                  </div>
+        <div class="space-y-3">
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('athlete_profile_sections') }}
+          </h4>
+          <div class="divide-y divide-default">
+            <div class="flex items-center justify-between gap-4 py-3">
+              <div class="flex items-center gap-3">
+                <UIcon name="i-ph-drop-bold" class="w-4 h-4 text-muted" />
+                <div class="flex flex-col">
+                  <span class="text-sm font-medium text-highlighted">
+                    {{ t('athlete_profile_hydration') }}
+                  </span>
+                  <span class="text-xs text-muted">
+                    {{ t('athlete_profile_hydration_help') }}
+                  </span>
                 </div>
-                <USwitch
-                  v-model="settings.hydration.enabled"
-                  :aria-label="t('athlete_profile_hydration')"
-                />
               </div>
-              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
-                <div class="flex items-center gap-3">
-                  <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-muted" />
-                  <div class="flex flex-col">
-                    <span class="text-sm font-medium text-highlighted">
-                      {{ t('athlete_profile_upcoming_events') }}
-                    </span>
-                    <span class="text-2xs text-muted font-mono">
-                      {{ t('athlete_profile_events_help') }}
-                    </span>
-                  </div>
+              <USwitch
+                v-model="settings.hydration.enabled"
+                :aria-label="t('athlete_profile_hydration')"
+              />
+            </div>
+            <div class="flex items-center justify-between gap-4 py-3">
+              <div class="flex items-center gap-3">
+                <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-muted" />
+                <div class="flex flex-col">
+                  <span class="text-sm font-medium text-highlighted">
+                    {{ t('athlete_profile_upcoming_events') }}
+                  </span>
+                  <span class="text-xs text-muted">
+                    {{ t('athlete_profile_events_help') }}
+                  </span>
                 </div>
-                <USwitch
-                  v-model="settings.upcomingEvents.enabled"
-                  :aria-label="t('athlete_profile_upcoming_events')"
-                />
               </div>
-            </div>
-          </div>
-
-          <div v-for="section in sections" :key="section.key" class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ section.label }}
-              </h4>
-            </div>
-
-            <div class="divide-y overflow-hidden">
-              <draggable
-                v-model="settings[section.key].metrics"
-                item-key="key"
-                handle=".drag-handle"
-                :animation="200"
-                ghost-class="opacity-50"
-              >
-                <template #item="{ element: metric }">
-                  <div
-                    class="flex items-center justify-between p-3 hover:bg-muted transition-colors"
-                  >
-                    <div class="flex items-center gap-3">
-                      <UIcon
-                        name="i-ph-dots-six-vertical-bold"
-                        class="drag-handle w-4 h-4 text-dimmed cursor-move"
-                      />
-                      <UIcon
-                        v-if="metricConfigs[metric.key]"
-                        :name="metricConfigs[metric.key].icon"
-                        class="w-4 h-4"
-                        :class="metricConfigs[metric.key].iconColor"
-                      />
-                      <div class="flex flex-col">
-                        <span class="text-sm font-medium text-highlighted">
-                          {{ metricLabels[metric.key] || metric.label }}
-                        </span>
-                        <span class="text-2xs text-muted font-mono">
-                          {{
-                            t('athlete_profile_current_value', {
-                              value: getFormattedValue(metric.key)
-                            })
-                          }}
-                        </span>
-                      </div>
-                    </div>
-                    <USwitch
-                      v-model="metric.visible"
-                      :aria-label="metricLabels[metric.key] || metric.label"
-                    />
-                  </div>
-                </template>
-              </draggable>
+              <USwitch
+                v-model="settings.upcomingEvents.enabled"
+                :aria-label="t('athlete_profile_upcoming_events')"
+              />
             </div>
           </div>
         </div>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void resetDefaults()
-                }
-              "
-            >
-              {{ t('athlete_profile_reset_defaults') }}
-            </UButton>
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            >
-              {{ t('athlete_profile_done') }}
-            </UButton>
+        <div v-for="section in sections" :key="section.key" class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ section.label }}
+            </h4>
           </div>
-        </template>
-      </UCard>
+
+          <draggable
+            v-model="settings[section.key].metrics"
+            item-key="key"
+            handle=".drag-handle"
+            :animation="200"
+            ghost-class="opacity-50"
+            class="divide-y divide-default"
+          >
+            <template #item="{ element: metric }">
+              <div class="flex items-center justify-between gap-4 py-3">
+                <div class="flex items-center gap-3">
+                  <UIcon
+                    name="i-ph-dots-six-vertical-bold"
+                    class="drag-handle w-4 h-4 text-dimmed cursor-move"
+                  />
+                  <UIcon
+                    v-if="metricConfigs[metric.key]"
+                    :name="metricConfigs[metric.key].icon"
+                    class="w-4 h-4"
+                    :class="metricConfigs[metric.key].iconColor"
+                  />
+                  <div class="flex flex-col">
+                    <span class="text-sm font-medium text-highlighted">
+                      {{ metricLabels[metric.key] || metric.label }}
+                    </span>
+                    <span class="text-xs text-muted">
+                      {{
+                        t('athlete_profile_current_value', {
+                          value: getFormattedValue(metric.key)
+                        })
+                      }}
+                    </span>
+                  </div>
+                </div>
+                <USwitch
+                  v-model="metric.visible"
+                  :aria-label="metricLabels[metric.key] || metric.label"
+                />
+              </div>
+            </template>
+          </draggable>
+        </div>
+      </div>
+    </template>
+
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto"
+        @click="
+          () => {
+            void resetDefaults()
+          }
+        "
+      >
+        {{ t('athlete_profile_reset_defaults') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('athlete_profile_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>

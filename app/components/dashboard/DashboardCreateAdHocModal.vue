@@ -79,7 +79,7 @@
               isOpen = false
             }
           "
-          >{{ t('banner_exit') }}</UButton
+          >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
         >
         <UButton
           color="primary"
