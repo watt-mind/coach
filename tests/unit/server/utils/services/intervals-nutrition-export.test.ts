@@ -8,6 +8,10 @@ const db = vi.hoisted(() => ({
 }))
 const remote = vi.hoisted(() => ({ days: {} as Record<string, any>, puts: [] as any[] }))
 
+vi.mock('@prisma/client', async (original) => {
+  const actual = await original<any>()
+  return { ...actual, Prisma: { ...actual.Prisma, DbNull: null } }
+})
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: vi.fn(async () => db.integrations) },
@@ -19,10 +23,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const key = where.userId_date.date.toISOString()
         const existing = db.exports.get(key)
-        db.exports.set(
-          key,
-          existing ? { ...existing, ...update } : { logged: {}, pending: {}, ...create }
-        )
+        db.exports.set(key, existing ? { ...existing, ...update } : create)
       })
     }
   }
@@ -159,6 +160,34 @@ describe('exportNutritionToIntervals (CW-1188)', () => {
     log(2300)
     await exportNutritionToIntervals()
     expect(remote.puts[1]).toEqual([DATE, { kcalConsumed: 2300 }])
+  })
+
+  it.each([
+    ['refused', async () => {}],
+    ['answered too late', applyPut]
+  ])('clears a day in the next run when the first request was %s', async (_name, first) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    log(2100)
+    if (_name === 'refused') await exportNutritionToIntervals()
+    put.mockImplementationOnce(async (...args: [any, string, any]) => {
+      await first(...args)
+      throw new Error('Intervals API error: 503')
+    })
+    if (_name === 'refused') db.days = []
+    await exportNutritionToIntervals()
+    db.days = []
+    await exportNutritionToIntervals()
+    expect(remote.days[DATE].kcalConsumed).toBeNull()
+  })
+
+  it('does not take over a value that another source adds during the run', async () => {
+    put.mockImplementationOnce(async (...args: [any, string, any]) => ({
+      ...(await applyPut(...args)),
+      protein: 90
+    }))
+    log(2100)
+    await exportNutritionToIntervals()
+    expect([...db.exports.values()][0].sent).toEqual({ kcalConsumed: 2100 })
   })
 
   it('sends the other days when Intervals.icu refuses one', async () => {

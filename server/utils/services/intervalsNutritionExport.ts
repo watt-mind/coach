@@ -1,4 +1,4 @@
-import type { Integration } from '@prisma/client'
+import { Prisma, type Integration } from '@prisma/client'
 import { prisma } from '../db'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { IntegrationAuthError } from '../integration-errors'
@@ -70,7 +70,10 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
       logged: loggedValues(dayByDate.get(date)),
       previous: exportByDate.get(date)
     }))
-    .filter(({ logged, previous }) => !sameValues(logged, readValues(previous?.logged)))
+    .filter(
+      ({ logged, previous }) =>
+        (previous && !previous.logged) || !sameValues(logged, readValues(previous?.logged))
+    )
   if (changed.length === 0) return { sent: 0, failed: 0 }
 
   const records = await fetchIntervalsWellness(
@@ -80,13 +83,12 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
   )
   const recordByDate = new Map(records.map((record) => [record.id, record]))
 
-  const save = (date: string, state: { logged?: Values; sent: Values; pending: Values }) => {
-    const data = { athleteId, ...state }
+  const save = (date: string, state: { logged: Values | null; sent: Values; pending: Values }) => {
+    const data = { athleteId, ...state, logged: state.logged ?? Prisma.DbNull }
     return prisma.intervalsNutritionExport.upsert({
       where: { userId_date: { userId, date: new Date(date) } },
       create: { userId, date: new Date(date), ...data },
-      // Without `logged` the day stays due, also when the row was for another account.
-      update: { ...data, logged: state.logged ?? {} }
+      update: data
     })
   }
 
@@ -122,8 +124,15 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
       }
 
       // Saved first, so that the values are known as ours if the run stops after sending them.
-      await save(date, { sent: current, pending: logged })
-      const confirmed = readValues(await updateIntervalsWellness(integration, date, update))
+      await save(date, { logged: null, sent: current, pending: logged })
+      const answer = readValues(await updateIntervalsWellness(integration, date, update))
+      // Another source may have added a value since the record was read.
+      const confirmed: Values = {}
+      for (const field of FIELDS) {
+        if (update[field] !== undefined || current[field] !== undefined) {
+          confirmed[field] = answer[field]
+        }
+      }
       if (!sameValues(confirmed, logged)) {
         console.warn('[Intervals nutrition] Intervals.icu did not take over every value:', {
           integrationId: integration.id,

@@ -4,7 +4,7 @@ CREATE TABLE "IntervalsNutritionExport" (
     "userId" TEXT NOT NULL,
     "date" DATE NOT NULL,
     "athleteId" TEXT,
-    "logged" JSONB NOT NULL DEFAULT '{}',
+    "logged" JSONB,
     "sent" JSONB NOT NULL DEFAULT '{}',
     "pending" JSONB NOT NULL DEFAULT '{}',
     "updatedAt" TIMESTAMP(3) NOT NULL,

@@ -2497,8 +2497,8 @@ model IntervalsNutritionExport {
   date      DateTime @db.Date
   /// The Intervals.icu athlete the values went to.
   athleteId String?
-  /// The logged totals this day was last checked with.
-  logged    Json     @default("{}")
+  /// The logged totals this day was last checked with. Null while the day is still to be sent.
+  logged    Json?
   /// The values that Intervals.icu confirmed.
   sent      Json     @default("{}")
   /// The values of a request that has not been confirmed, saved before it goes out.
