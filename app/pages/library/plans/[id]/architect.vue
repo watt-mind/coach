@@ -86,7 +86,7 @@
     <template #body>
       <div class="min-h-full">
         <ClientOnly>
-          <div class="px-0 py-4 sm:p-6 lg:px-10">
+          <div class="px-3 py-4 sm:p-6 lg:px-10">
             <div v-if="loading" class="space-y-4">
               <UCard v-for="i in 4" :key="i" :ui="{ body: 'p-5' }">
                 <USkeleton class="h-28 w-full" />

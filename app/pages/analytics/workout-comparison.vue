@@ -783,8 +783,8 @@
             >
               <UButton
                 size="sm"
-                :color="leftRailTab === 'selected' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'selected' ? 'soft' : 'ghost'"
+                color="neutral"
+                :variant="leftRailTab === 'selected' ? 'outline' : 'ghost'"
                 class="flex-1"
                 @click="
                   () => {
@@ -796,8 +796,8 @@
               </UButton>
               <UButton
                 size="sm"
-                :color="leftRailTab === 'workouts' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'workouts' ? 'soft' : 'ghost'"
+                color="neutral"
+                :variant="leftRailTab === 'workouts' ? 'outline' : 'ghost'"
                 class="flex-1"
                 @click="
                   () => {
@@ -809,8 +809,8 @@
               </UButton>
               <UButton
                 size="sm"
-                :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
+                color="neutral"
+                :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
                 class="flex-1"
                 @click="
                   () => {

@@ -595,10 +595,7 @@
         </div>
 
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <div
-            v-if="previewItem"
-            class="grid gap-3 rounded-xl border border-default bg-muted p-4 sm:grid-cols-3"
-          >
+          <div v-if="previewItem" class="grid gap-3 rounded-lg bg-muted p-4 sm:grid-cols-3">
             <div>
               <div class="text-xs font-medium text-muted">
                 {{ t('exercises_sets') }}
@@ -705,7 +702,7 @@
             <div class="text-xs font-medium text-muted">
               {{ t('exercises_notes') }}
             </div>
-            <div class="rounded-xl border border-default bg-muted p-4 text-sm text-muted">
+            <div class="rounded-lg bg-muted p-4 text-sm text-muted">
               {{ previewItem.notes }}
             </div>
           </div>
@@ -807,7 +804,7 @@
                 </div>
               </div>
 
-              <div class="overflow-hidden rounded-xl border border-default bg-default">
+              <div class="border-t border-default">
                 <div
                   class="flex items-center justify-between gap-3 border-b border-default px-4 py-3"
                 >

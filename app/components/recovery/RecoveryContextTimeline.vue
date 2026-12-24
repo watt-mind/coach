@@ -1,21 +1,19 @@
 <template>
-  <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-5' }" class="overflow-hidden">
-    <div class="flex items-center justify-between gap-4">
-      <div class="max-w-2xl">
-        <p class="text-xs font-medium text-muted">{{ t('recovery_context_timeline_label') }}</p>
-        <h3 class="mt-0.5 text-base font-semibold text-highlighted">
-          {{ t('recovery_context_timeline_title') }}
-        </h3>
-        <p class="mt-1 text-sm leading-relaxed text-toned">
-          {{ t('recovery_context_timeline_description') }}
-        </p>
-      </div>
+  <component
+    :is="bare ? 'div' : 'section'"
+    :class="!bare && 'rounded-xl border border-default bg-default p-4 sm:p-5'"
+  >
+    <div v-if="!bare || showViewAll" class="flex items-center justify-between gap-4">
+      <h2 v-if="!bare" class="text-base font-semibold text-highlighted">
+        {{ t('recovery_context_timeline_label') }}
+      </h2>
       <UButton
         v-if="showViewAll"
         to="/recovery"
         color="neutral"
         variant="ghost"
         size="xs"
+        class="ml-auto"
         trailing-icon="i-ph-arrow-right-bold"
       >
         {{ t('recovery_context_view_history') }}
@@ -139,7 +137,7 @@
         </div>
       </div>
     </div>
-  </UCard>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -151,9 +149,12 @@
     defineProps<{
       items: RecoveryContextItem[]
       showViewAll?: boolean
+      /** Without its own surface and title, inside a section that has them. */
+      bare?: boolean
     }>(),
     {
-      showViewAll: true
+      showViewAll: true,
+      bare: false
     }
   )
 

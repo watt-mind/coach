@@ -1,7 +1,8 @@
 <template>
-  <div class="bg-default rounded-xl p-6 border border-default">
+  <div :class="executionMetric ? '' : 'bg-default rounded-xl p-6 border border-default'">
     <!-- Loading State -->
-    <div v-if="loading" class="flex flex-col items-center justify-center py-12">
+    <USkeleton v-if="loading && executionMetric" class="h-64 w-full sm:h-80" />
+    <div v-else-if="loading" class="flex flex-col items-center justify-center py-12">
       <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('timeline_loading') }}
@@ -31,16 +32,30 @@
     </div>
 
     <!-- Timeline Charts -->
-    <div v-else class="space-y-10">
+    <div v-else :class="executionMetric ? 'space-y-4' : 'space-y-10'">
+      <ExecutionChart
+        v-if="executionMetric"
+        :streams="streamData"
+        :metric="executionMetric"
+        :planned-blocks="plannedBlocks"
+        :format-value="formatValue"
+      />
+
       <!-- Metric Selection Buttons -->
-      <div class="flex flex-wrap gap-2">
+      <div
+        class="flex gap-2"
+        :class="executionMetric ? '-mx-1 overflow-x-auto px-1 sm:flex-wrap' : 'flex-wrap'"
+      >
         <UButton
-          v-for="metric in availableMetrics"
+          v-for="metric in selectableMetrics"
           :key="metric.key"
           :color="selectedMetrics.includes(metric.key) ? 'primary' : 'neutral'"
-          :variant="selectedMetrics.includes(metric.key) ? 'solid' : 'ghost'"
+          :variant="
+            selectedMetrics.includes(metric.key) ? (executionMetric ? 'soft' : 'solid') : 'ghost'
+          "
           size="xs"
-          class="font-semibold text-xs px-3"
+          class="shrink-0 font-semibold text-xs px-3"
+          :aria-pressed="selectedMetrics.includes(metric.key)"
           @click="
             () => {
               void toggleMetric(metric.key)
@@ -52,7 +67,7 @@
       </div>
 
       <!-- Compact Stacked Charts -->
-      <div class="divide-y divide-default">
+      <div v-if="selectedMetrics.length" class="divide-y divide-default">
         <div
           v-for="(metric, index) in selectedMetrics"
           :key="metric"
@@ -94,6 +109,9 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import type { ChartMetric } from '#shared/workout-render-model'
+  import type { PlannedBlock } from '~/utils/workout-execution'
+  import ExecutionChart from '~/components/workouts/detail/ExecutionChart.vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -128,9 +146,18 @@
   interface Props {
     workoutId: string
     publicToken?: string
+    /** Leads with one large chart of this metric against the plan; the other streams are optional. */
+    executionMetric?: ChartMetric
+    plannedBlocks?: PlannedBlock[]
+    formatValue?: (value: number, metric: ChartMetric) => string
   }
 
-  const props = defineProps<Props>()
+  const props = withDefaults(defineProps<Props>(), {
+    publicToken: undefined,
+    executionMetric: undefined,
+    plannedBlocks: () => [],
+    formatValue: (value: number) => String(Math.round(value))
+  })
   const userStore = useUserStore()
 
   const loading = ref(true)
@@ -280,6 +307,18 @@
     return streamData.value && availableMetrics.value.length > 0
   })
 
+  const EXECUTION_STREAM: Record<ChartMetric, string> = {
+    power: 'watts',
+    hr: 'heartrate',
+    pace: 'velocity'
+  }
+  const selectableMetrics = computed(() => {
+    const { executionMetric } = props
+    if (!executionMetric) return availableMetrics.value
+    const drawn = [EXECUTION_STREAM[executionMetric], 'heartrate']
+    return availableMetrics.value.filter(({ key }) => !drawn.includes(key))
+  })
+
   // Fetch stream data
   async function fetchStreamData() {
     loading.value = true
@@ -296,7 +335,7 @@
       // Auto-select appropriate metrics:
       // 1. If HR exists, select it (most important for most workouts)
       // 2. Otherwise, select the first 2 available metrics for variety
-      if (availableMetrics.value.length > 0) {
+      if (availableMetrics.value.length > 0 && !props.executionMetric) {
         const hrMetric = availableMetrics.value.find((m) => m.key === 'heartrate')
         if (hrMetric) {
           selectedMetrics.value = ['heartrate']
@@ -318,8 +357,8 @@
   function toggleMetric(metricKey: string) {
     const index = selectedMetrics.value.indexOf(metricKey)
     if (index > -1) {
-      // Remove if already selected (but keep at least one)
-      if (selectedMetrics.value.length > 1) {
+      // Without the large chart, at least one stream stays
+      if (selectedMetrics.value.length > 1 || props.executionMetric) {
         selectedMetrics.value.splice(index, 1)
       }
     } else {
@@ -394,7 +433,7 @@
           label: metric.label,
           data: values,
           borderColor: metric.color,
-          backgroundColor: metric.color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+          backgroundColor: `${metric.color}1a`,
           borderWidth: 1.5,
           pointRadius: 0,
           pointHoverRadius: 0, // Handled by custom plugin

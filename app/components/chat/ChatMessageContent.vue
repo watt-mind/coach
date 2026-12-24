@@ -247,7 +247,9 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
-        <div class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty">
+        <div
+          class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty [&_strong]:font-semibold [&_strong]:text-highlighted [&_table]:bg-default [&_table]:tabular-nums [&_th]:bg-muted [&_th]:text-highlighted"
+        >
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
         </div>
         <div v-if="isUserMessage && message.metadata?.editedAt" class="mt-2 text-2xs text-muted">

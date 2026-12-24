@@ -70,9 +70,7 @@ test.describe('PR #255 & Smoke Test 1: Workout Analysis & Enqueue', () => {
     await authedPage.goto('/chat')
     await expect(authedPage).toHaveURL(/\/chat/)
 
-    const input = authedPage.getByPlaceholder(
-      'Ask Coach Watts, add a meal photo, or dictate a note...'
-    )
+    const input = authedPage.getByPlaceholder('Ask your coach...')
     await expect(input).toBeVisible()
     await input.fill('How did I do on my last workout?')
     await input.press('Enter')

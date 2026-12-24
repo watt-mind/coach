@@ -45,9 +45,10 @@
             </UButton>
 
             <UButton
+              :aria-label="t('detail_new_chat')"
               icon="i-ph-chat-circle-dots-bold"
-              color="primary"
-              variant="solid"
+              color="neutral"
+              variant="outline"
               size="sm"
               class="font-semibold text-xs"
               @click="
@@ -94,137 +95,24 @@
           <UiGarminCredit />
         </div>
 
-        <!-- 1. Key Metrics Summary Grid -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 px-1 sm:px-0">
-          <!-- Recovery -->
-          <div
-            v-if="wellness.recoveryScore"
-            class="bg-default rounded-xl p-4 border border-default"
+        <section
+          v-if="summaryMetrics.length"
+          class="grid grid-cols-2 gap-4 rounded-xl border border-default bg-default p-4 sm:p-5 md:grid-cols-4"
+        >
+          <UiStatCard
+            v-for="metric in summaryMetrics"
+            :key="metric.key"
+            flat
+            :label="metric.label"
+            :value="metric.value"
+            :unit="metric.unit"
           >
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-medium text-muted">{{ t('detail_recovery') }}</span>
-              <UIcon name="i-ph-heart-bold" class="size-3.5 text-muted" />
-            </div>
-            <div class="text-3xl font-semibold text-highlighted tracking-tight">
-              {{ wellness.recoveryScore }}%
-            </div>
-            <div v-if="getTrend('recoveryScore')" class="mt-1 flex items-center gap-1">
-              <UIcon
-                :name="getTrend('recoveryScore')!.icon"
-                class="size-3"
-                :class="
-                  getTrend('recoveryScore')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              />
-              <span
-                class="text-xs font-semibold"
-                :class="
-                  getTrend('recoveryScore')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              >
-                {{ t('detail_vs_baseline', { value: getTrend('recoveryScore')!.text }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- Readiness -->
-          <div v-if="wellness.readiness" class="bg-default rounded-xl p-4 border border-default">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-medium text-muted">{{ t('detail_readiness') }}</span>
-              <UIcon name="i-ph-gauge-bold" class="size-3.5 text-muted" />
-            </div>
-            <div class="text-3xl font-semibold text-highlighted tracking-tight">
-              {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '' }}
-            </div>
-            <div v-if="getTrend('readiness')" class="mt-1 flex items-center gap-1">
-              <UIcon
-                :name="getTrend('readiness')!.icon"
-                class="size-3"
-                :class="
-                  getTrend('readiness')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              />
-              <span
-                class="text-xs font-semibold"
-                :class="
-                  getTrend('readiness')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              >
-                {{ t('detail_vs_baseline', { value: getTrend('readiness')!.text }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- Sleep -->
-          <div v-if="wellness.sleepHours" class="bg-default rounded-xl p-4 border border-default">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-medium text-muted">{{ t('detail_sleep') }}</span>
-              <UIcon name="i-ph-moon-bold" class="size-3.5 text-muted" />
-            </div>
-            <div class="text-3xl font-semibold text-highlighted tracking-tight">
-              {{ wellness.sleepHours.toFixed(1)
-              }}<span class="text-xs ml-1 text-muted font-medium">h</span>
-            </div>
-            <div v-if="getTrend('sleepHours')" class="mt-1 flex items-center gap-1">
-              <UIcon
-                :name="getTrend('sleepHours')!.icon"
-                class="size-3"
-                :class="
-                  getTrend('sleepHours')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              />
-              <span
-                class="text-xs font-semibold"
-                :class="
-                  getTrend('sleepHours')!.class.includes('text-success')
-                    ? 'text-success'
-                    : 'text-error'
-                "
-              >
-                {{ t('detail_vs_baseline', { value: getTrend('sleepHours')!.text }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- HRV -->
-          <div v-if="wellness.hrv" class="bg-default rounded-xl p-4 border border-default">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-medium text-muted">HRV</span>
-              <UIcon name="i-ph-heartbeat-bold" class="size-3.5 text-muted" />
-            </div>
-            <div class="text-3xl font-semibold text-highlighted tracking-tight">
-              {{ Math.round(wellness.hrv)
-              }}<span class="text-xs ml-1 text-muted font-medium">ms</span>
-            </div>
-            <div v-if="getTrend('hrv')" class="mt-1 flex items-center gap-1">
-              <UIcon
-                :name="getTrend('hrv')!.icon"
-                class="size-3"
-                :class="
-                  getTrend('hrv')!.class.includes('text-success') ? 'text-success' : 'text-error'
-                "
-              />
-              <span
-                class="text-xs font-semibold"
-                :class="
-                  getTrend('hrv')!.class.includes('text-success') ? 'text-success' : 'text-error'
-                "
-              >
-                {{ t('detail_vs_baseline', { value: getTrend('hrv')!.text }) }}
-              </span>
-            </div>
-          </div>
-        </div>
+            <span v-if="metric.trend" class="flex items-center gap-1 text-muted">
+              <UIcon :name="metric.trend.icon" class="size-3" />
+              {{ t('detail_vs_baseline', { value: metric.trend.text }) }}
+            </span>
+          </UiStatCard>
+        </section>
 
         <!-- 2. AI Analysis Section -->
         <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
@@ -369,84 +257,36 @@
             </p>
           </div>
 
-          <div v-else class="py-4 text-center flex flex-col items-center">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{
-                wellness.aiAnalysisStatus === 'FAILED'
-                  ? t('detail_analysis_failed_heading')
-                  : t('detail_no_analysis')
-              }}
-            </h3>
-            <p class="text-sm text-muted mt-1 mb-4 max-w-sm mx-auto">
-              {{
-                wellness.aiAnalysisStatus === 'FAILED'
-                  ? t('detail_retry_hint')
-                  : t('detail_run_hint')
-              }}
-            </p>
+          <div v-else class="flex flex-wrap items-center justify-between gap-3">
+            <div class="max-w-prose">
+              <h3 class="text-base font-semibold text-highlighted">
+                {{
+                  wellness.aiAnalysisStatus === 'FAILED'
+                    ? t('detail_analysis_failed_heading')
+                    : t('detail_no_analysis')
+                }}
+              </h3>
+              <p class="mt-1 text-sm text-muted">
+                {{
+                  wellness.aiAnalysisStatus === 'FAILED'
+                    ? t('detail_retry_hint')
+                    : t('detail_run_hint')
+                }}
+              </p>
+            </div>
             <UButton
               color="primary"
               variant="solid"
-              class="font-semibold text-xs px-6"
-              @click="
-                () => {
-                  void analyzeWellness()
-                }
-              "
+              class="font-semibold"
+              @click="analyzeWellness"
               >{{ t('detail_analyze') }}</UButton
             >
           </div>
         </UCard>
 
-        <!-- 3. Heart Rate & Vitals -->
-        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
-          <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('detail_vitals_title') }}
-            </h3>
-          </template>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
-            <WellnessMetricRow
-              v-if="wellness.restingHr"
-              :label="t('detail_resting_hr')"
-              :value="`${wellness.restingHr} bpm`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.avgSleepingHr"
-              :label="t('detail_sleeping_hr')"
-              :value="`${wellness.avgSleepingHr} bpm`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.hrv"
-              label="HRV (rMSSD)"
-              :value="`${Math.round(wellness.hrv)} ms`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.hrvSdnn"
-              label="HRV SDNN"
-              :value="`${Math.round(wellness.hrvSdnn)} ms`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.spO2"
-              :label="t('detail_spo2')"
-              :value="`${wellness.spO2.toFixed(1)}%`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.respiration"
-              :label="t('detail_respiration_rate')"
-              :value="`${wellness.respiration.toFixed(1)} br/min`"
-            />
-            <WellnessMetricRow
-              v-if="wellness.systolic && wellness.diastolic"
-              :label="t('detail_blood_pressure')"
-              :value="`${wellness.systolic}/${wellness.diastolic} mmHg`"
-            />
-          </div>
-        </UCard>
-
-        <!-- 4. Sleep & Subjective -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-          <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+        <!-- 3. Sleep & Subjective -->
+        <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
+          <UCard v-if="hasSleep" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
             <template #header>
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -472,7 +312,7 @@
             </div>
           </UCard>
 
-          <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+          <UCard v-if="hasSubjective" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
             <template #header>
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('detail_subjective_title') }}
@@ -513,14 +353,54 @@
           </UCard>
         </div>
 
-        <!-- 5. Physical Metrics -->
-        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
-          <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+        <section
+          class="grid grid-cols-1 gap-x-10 gap-y-6 rounded-xl border border-default bg-default p-4 sm:p-5"
+          :class="hasBodyMetrics && 'lg:grid-cols-2'"
+        >
+          <div>
+            <h2 class="mb-2 text-base font-semibold text-highlighted">
+              {{ t('detail_vitals_title') }}
+            </h2>
+            <WellnessMetricRow
+              v-if="wellness.restingHr"
+              :label="t('detail_resting_hr')"
+              :value="`${wellness.restingHr} bpm`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.avgSleepingHr"
+              :label="t('detail_sleeping_hr')"
+              :value="`${wellness.avgSleepingHr} bpm`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.hrv"
+              label="HRV (rMSSD)"
+              :value="`${Math.round(wellness.hrv)} ms`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.hrvSdnn"
+              label="HRV SDNN"
+              :value="`${Math.round(wellness.hrvSdnn)} ms`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.spO2"
+              :label="t('detail_spo2')"
+              :value="`${wellness.spO2.toFixed(1)}%`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.respiration"
+              :label="t('detail_respiration_rate')"
+              :value="`${wellness.respiration.toFixed(1)} br/min`"
+            />
+            <WellnessMetricRow
+              v-if="wellness.systolic && wellness.diastolic"
+              :label="t('detail_blood_pressure')"
+              :value="`${wellness.systolic}/${wellness.diastolic} mmHg`"
+            />
+          </div>
+          <div v-if="hasBodyMetrics">
+            <h2 class="mb-2 text-base font-semibold text-highlighted">
               {{ t('detail_body_title') }}
-            </h3>
-          </template>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
+            </h2>
             <WellnessMetricRow
               v-if="wellness.weight"
               :label="t('detail_weight')"
@@ -558,7 +438,7 @@
               class="text-muted"
             />
           </div>
-        </UCard>
+        </section>
 
         <!-- 6. Raw Technical Data -->
         <div class="space-y-4 px-1 sm:px-0">
@@ -740,6 +620,45 @@
     return null
   })
 
+  const summaryMetrics = computed(() => {
+    const w = wellness.value
+    if (!w) return []
+    return [
+      {
+        key: 'recoveryScore',
+        label: t.value('detail_recovery'),
+        value: w.recoveryScore,
+        unit: '%'
+      },
+      {
+        key: 'readiness',
+        label: t.value('detail_readiness'),
+        value: w.readiness,
+        unit: w.readiness > 10 ? '%' : ''
+      },
+      {
+        key: 'sleepHours',
+        label: t.value('detail_sleep'),
+        value: w.sleepHours?.toFixed(1),
+        unit: 'h'
+      },
+      { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
+    ]
+      .filter((metric) => w[metric.key])
+      .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+  })
+
+  const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
+  const hasSleep = computed(
+    () => Boolean(sleepData.value) || hasAny(['sleepScore', 'sleepHours', 'sleepQuality'])
+  )
+  const hasSubjective = computed(() =>
+    hasAny(['soreness', 'fatigue', 'stress', 'mood', 'motivation'])
+  )
+  const hasBodyMetrics = computed(() =>
+    hasAny(['weight', 'bodyFat', 'abdomen', 'vo2max', 'skinTemp', 'menstrualPhase'])
+  )
+
   // Fetch wellness data
   async function fetchWellness() {
     loading.value = true
@@ -910,28 +829,18 @@
     fetchWellness()
   })
 
-  function getTrend(metric: string, inverse: boolean = false) {
-    if (!wellness.value?.trends?.[metric]) return null
+  // Neutral on purpose: a day's difference from the week is neither good nor bad.
+  function getTrend(metric: string) {
+    const current = wellness.value?.[metric]
+    const average = wellness.value?.trends?.[metric]?.avg7
+    if (current == null || !average) return null
 
-    const current = wellness.value[metric]
-    const avg = wellness.value.trends[metric].avg7
-
-    if (current === null || avg === null || avg === 0) return null
-
-    const diff = current - avg
-    const pct = (diff / avg) * 100
-    const absPct = Math.abs(pct)
-
-    // Don't show negligible trends
-    if (absPct < 1) return null
-
-    const isUp = diff > 0
-    const isGood = inverse ? !isUp : isUp
+    const percent = ((current - average) / average) * 100
+    if (Math.abs(percent) < 1) return null
 
     return {
-      text: `${Math.round(absPct)}%`,
-      icon: isUp ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold',
-      class: isGood ? 'text-success bg-success/10' : 'text-error bg-error/10'
+      text: `${Math.round(Math.abs(percent))}%`,
+      icon: percent > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'
     }
   }
 

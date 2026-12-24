@@ -31,11 +31,7 @@
               class="font-semibold"
               :loading="loading"
               :aria-label="t('nav_refresh')"
-              @click="
-                () => {
-                  void refreshData()
-                }
-              "
+              @click="refresh"
             >
               <span class="hidden md:inline">{{ t('nav_refresh') }}</span>
             </UButton>
@@ -43,8 +39,8 @@
             <UButton
               to="/chat"
               icon="i-ph-chat-circle-dots-bold"
-              color="primary"
-              variant="solid"
+              color="neutral"
+              variant="outline"
               size="sm"
               class="font-semibold"
             >
@@ -57,18 +53,12 @@
                 icon="i-ph-arrows-clockwise-bold"
                 :label="t('nav_refresh')"
                 :loading="loading"
-                @click="
-                  () => {
-                    void refreshData()
-                  }
-                "
+                @click="refresh"
               />
               <LayoutNavbarIconButton
                 to="/chat"
                 icon="i-ph-chat-circle-dots-bold"
                 :label="t('nav_new_chat')"
-                color="primary"
-                variant="solid"
               />
             </template>
           </LayoutPageNavbarActions>
@@ -77,398 +67,246 @@
     </template>
 
     <template #body>
-      <div class="space-y-4 sm:space-y-6">
-        <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ t('branding_title') }}
-          </h1>
-        </div>
+      <div class="space-y-4">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('branding_title') }}
+        </h1>
 
         <UTabs v-model="activeNutritionTab" :items="tabs" class="w-full">
           <template #strategy>
-            <UAlert
-              v-if="loadErrors.length > 0"
-              class="mt-4"
-              color="warning"
-              variant="soft"
-              icon="i-ph-warning-bold"
-              :title="t('load_partial_title')"
-            >
-              <template #description>
-                <ul class="list-disc list-inside space-y-1">
-                  <li v-for="(message, index) in loadErrors" :key="index">{{ message }}</li>
-                </ul>
-              </template>
-              <template #actions>
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  size="xs"
-                  icon="i-ph-arrows-clockwise-bold"
-                  @click="
-                    () => {
-                      void refreshData()
-                    }
-                  "
-                >
-                  {{ t('nav_refresh') }}
-                </UButton>
-              </template>
-            </UAlert>
+            <div class="space-y-4 pt-4">
+              <UAlert
+                v-if="loadErrors.length > 0"
+                color="warning"
+                variant="soft"
+                icon="i-ph-warning-bold"
+                :title="t('load_partial_title')"
+                :description="loadErrors.join(' ')"
+                :actions="[
+                  {
+                    label: t('nav_refresh'),
+                    color: 'neutral',
+                    variant: 'outline',
+                    onClick: refresh
+                  }
+                ]"
+              />
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 pt-4">
-              <!-- Main Chart Section -->
-              <div id="top-section" class="lg:col-span-2 space-y-4 sm:space-y-6">
-                <UCard
-                  :ui="{
-                    root: 'rounded-xl',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
-                  <template #header>
-                    <div
-                      class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0"
-                    >
-                      <div>
-                        <h3 class="text-base font-semibold text-highlighted">
-                          {{ t('horizon_header') }}
-                        </h3>
-                        <p class="mt-1 text-sm text-muted">
-                          {{ t('horizon_desc') }}
-                        </p>
-                      </div>
-                      <div class="flex flex-wrap items-center gap-3">
-                        <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-data-blue" />
-                          <span class="text-2xs text-muted">{{
-                            t('horizon_legend_glycogen')
-                          }}</span>
-                        </div>
-                        <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-data-blue border border-dashed" />
-                          <span class="text-2xs text-muted">{{
-                            t('horizon_legend_projected')
-                          }}</span>
-                        </div>
-                        <div class="flex items-center gap-1">
-                          <div class="size-2 rounded bg-error" />
-                          <span class="text-2xs text-muted">{{ t('horizon_legend_workout') }}</span>
-                        </div>
-                        <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-primary" />
-                          <span class="text-2xs text-muted">{{ t('horizon_legend_meal') }}</span>
-                        </div>
-                        <div class="flex items-center gap-1">
-                          <div
-                            class="size-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[6px] border-b-primary"
-                          />
-                          <span class="text-2xs text-muted">{{
-                            t('horizon_legend_multiple')
-                          }}</span>
-                        </div>
-                        <UBadge
-                          v-if="intakeConfidenceNote"
-                          color="neutral"
-                          variant="subtle"
-                          size="xs"
-                          class="font-semibold"
-                          data-testid="intake-confidence"
-                          :title="intakeConfidenceNote"
-                        >
-                          {{
-                            intakeConfidence?.level === 'inferred'
-                              ? t('assumed')
-                              : t('partly_assumed')
-                          }}
-                        </UBadge>
+              <div class="flex flex-col gap-4 lg:grid lg:grid-cols-5 lg:items-start">
+                <div class="contents lg:col-span-3 lg:flex lg:flex-col lg:gap-4">
+                  <section class="order-1 rounded-xl border border-default bg-default p-4 sm:p-5">
+                    <ClientOnly>
+                      <NutritionNextFueling
+                        :feed="activeFeed"
+                        :loading="loadingActiveFeed && !activeFeed"
+                        @log="logFood"
+                        @ideas="openAiHelper"
+                      />
+                      <template #fallback>
+                        <USkeleton class="h-40 w-full" />
+                      </template>
+                    </ClientOnly>
+                  </section>
+
+                  <section
+                    v-if="dayNutrition || dayLoading"
+                    class="order-3 rounded-xl border border-default bg-default p-4 sm:p-5"
+                  >
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <h2 class="text-base font-semibold text-highlighted whitespace-nowrap">
+                        {{ t('today_timeline') }}
+                      </h2>
+                      <div class="flex shrink-0">
                         <UButton
-                          :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-                          icon="i-ph-gear-six-bold"
+                          icon="i-ph-sparkle-bold"
                           color="neutral"
                           variant="ghost"
-                          size="xs"
-                          @click="
-                            () => {
-                              void openChartSettings('horizon')
-                            }
-                          "
-                        />
-                      </div>
-                    </div>
-                  </template>
-
-                  <div v-if="loadingWave" class="h-[300px] flex items-center justify-center">
-                    <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-dimmed" />
-                  </div>
-                  <ClientOnly>
-                    <NutritionMultiDayEnergyChart
-                      v-if="!loadingWave && wavePoints.length"
-                      :key="`horizon-${JSON.stringify(chartSettings.horizon)}`"
-                      :points="wavePoints"
-                      :journey-events="journeyEvents"
-                      :workouts="waveWorkouts"
-                      :highlighted-date="highlightedDate"
-                      :settings="chartSettings.horizon"
-                    />
-                    <div
-                      v-else-if="!loadingWave"
-                      class="h-[300px] flex items-center justify-center text-muted"
-                    >
-                      {{ t('horizon_empty') }}
-                    </div>
-                  </ClientOnly>
-
-                  <UAlert
-                    v-if="missingPlannedStartActivities.length > 0"
-                    class="mt-4"
-                    color="warning"
-                    variant="soft"
-                    icon="i-ph-warning-bold"
-                    :title="t('horizon_alert_missing_start_title')"
-                  >
-                    <template #description>
-                      <span v-if="missingPlannedStartActivities.length === 1">
-                        {{ t('horizon_alert_missing_start_single') }}
-                        <NuxtLink
-                          :to="`/workouts/planned/${missingPlannedStartActivities[0].id}`"
-                          class="font-semibold underline hover:text-warning transition-colors"
+                          size="sm"
+                          @click="logWithAi({ type: 'DAILY_BASE' })"
                         >
-                          {{ missingPlannedStartActivities[0].title }}
-                        </NuxtLink>
-                      </span>
-                      <span v-else>
-                        {{
-                          t('horizon_alert_missing_start_multiple', {
-                            count: missingPlannedStartActivities.length
-                          })
-                        }}
-                        <template
-                          v-for="(activity, index) in missingPlannedStartActivities"
-                          :key="activity.id"
-                        >
-                          <NuxtLink
-                            :to="`/workouts/planned/${activity.id}`"
-                            class="font-semibold underline hover:text-warning transition-colors"
-                          >
-                            {{ activity.title }}
-                          </NuxtLink>
-                          <span v-if="index < missingPlannedStartActivities.length - 1">, </span>
-                        </template>
-                      </span>
-                      {{ t('horizon_alert_missing_start_footer') }}
-                    </template>
-                  </UAlert>
-                </UCard>
-
-                <UCard :ui="{ root: 'rounded-xl' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('periodization_header') }}
-                    </h3>
-                  </template>
-                  <div v-if="loadingStrategy" class="h-24 flex items-center justify-center">
-                    <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
-                  </div>
-                  <ClientOnly>
-                    <NutritionWeeklyFuelingGrid
-                      v-if="!loadingStrategy && strategy"
-                      :days="strategy.fuelingMatrix"
-                      @hover-day="highlightedDate = $event"
-                    />
-                  </ClientOnly>
-                </UCard>
-              </div>
-
-              <!-- Sidebar Section -->
-              <div class="space-y-4 sm:space-y-6 lg:row-span-2 lg:col-start-3">
-                <!-- Active Fueling Feed (The "On-Ramp") -->
-                <ClientOnly>
-                  <NutritionActiveFuelingFeed
-                    :feed="activeFeed"
-                    :loading="loadingActiveFeed"
-                    @open-ai-helper="openAiHelper"
-                  />
-                </ClientOnly>
-
-                <!-- Strategy Summary Card -->
-                <UCard :ui="{ root: 'rounded-xl' }">
-                  <template #header>
-                    <div class="flex items-center gap-2">
-                      <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ t('summary_header') }}
-                      </h3>
-                    </div>
-                  </template>
-                  <div v-if="loadingStrategy" class="space-y-2">
-                    <USkeleton class="h-4 w-full" />
-                    <USkeleton class="h-4 w-3/4" />
-                    <USkeleton class="h-4 w-5/6" />
-                  </div>
-                  <p v-else-if="strategy" class="text-sm leading-relaxed text-default">
-                    {{ strategy.summary }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ root: 'rounded-xl' }">
-                  <template #header>
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex items-center gap-2">
-                        <UIcon name="i-ph-handshake-bold" class="size-5 text-primary" />
-                        <h3 class="text-base font-semibold text-highlighted">
-                          {{ t('recovery_context') }}
-                        </h3>
-                      </div>
-                      <UButton
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        icon="i-ph-plus-bold"
-                        @click="
-                          () => {
-                            void openCreateRecoveryEvent()
-                          }
-                        "
-                      >
-                        {{ t('log_event') }}
-                      </UButton>
-                    </div>
-                  </template>
-
-                  <div v-if="nutritionRecoveryItems.length" class="space-y-3">
-                    <button
-                      v-for="item in nutritionRecoveryItems"
-                      :key="item.id"
-                      type="button"
-                      class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary/25"
-                      @click="
-                        () => {
-                          void openRecoveryItem(item)
-                        }
-                      "
-                    >
-                      <div class="flex items-start justify-between gap-3">
-                        <div>
-                          <p class="text-sm font-semibold text-highlighted">
-                            {{ item.label }}
-                          </p>
-                          <p class="mt-1 text-xs text-muted">
-                            {{ item.description || item.origin }}
-                          </p>
-                        </div>
-                        <span class="text-xs text-muted">
-                          {{ item.startAt.slice(11, 16) }}
-                        </span>
-                      </div>
-                    </button>
-                  </div>
-                  <div v-else class="text-sm text-muted">
-                    {{ t('recovery_empty') }}
-                  </div>
-                </UCard>
-
-                <!-- Hydration Debt Card -->
-                <UCard :ui="{ root: 'rounded-xl' }">
-                  <template #header>
-                    <div class="flex items-center gap-2">
-                      <UIcon name="i-ph-drop-bold" class="size-5 text-primary" />
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ t('hydration_header') }}
-                      </h3>
-                    </div>
-                  </template>
-                  <div class="text-center py-4">
-                    <div
-                      class="mx-auto size-28 rounded-full border-8 flex items-center justify-center"
-                      :class="hydrationRingClass"
-                    >
-                      <div class="flex flex-col items-center">
-                        <span class="text-xl font-semibold text-highlighted">
-                          {{ ((strategy?.hydrationDebt || 0) / 1000).toFixed(1) }}L
-                        </span>
-                        <span class="text-xs font-medium text-muted">
-                          {{ hydrationStatusLabel }}
-                        </span>
-                      </div>
-                    </div>
-                    <p class="text-sm text-muted mt-3">{{ t('hydration_status_debt') }}</p>
-
-                    <div class="mt-4 p-3 bg-muted rounded-lg text-xs text-info">
-                      {{ hydrationAdvice }}
-                    </div>
-
-                    <UAlert
-                      v-if="strategy?.showHydrationFlushPrompt"
-                      color="warning"
-                      variant="soft"
-                      class="mt-4 text-left"
-                      :title="strategy?.hydrationFlushPrompt"
-                    >
-                      <template #actions>
-                        <UButton
-                          size="xs"
-                          color="warning"
-                          variant="solid"
-                          @click="
-                            () => {
-                              void resetHydrationDebt()
-                            }
-                          "
-                        >
-                          {{ t('hydration_reset_button') }}
+                          {{ t('log_with_ai') }}
                         </UButton>
-                      </template>
-                    </UAlert>
-                  </div>
+                        <UButton
+                          :to="`/nutrition/${today}`"
+                          trailing-icon="i-ph-arrow-right-bold"
+                          color="neutral"
+                          variant="ghost"
+                          size="sm"
+                        >
+                          {{ t('day_details') }}
+                        </UButton>
+                      </div>
+                    </div>
+                    <USkeleton v-if="!dayNutrition" class="h-64 w-full" />
+                    <ClientOnly v-else>
+                      <NutritionFuelingTimeline
+                        v-if="timeline.length"
+                        :windows="timeline"
+                        :is-locked="dayNutrition.isManualLock"
+                        :settings="chartSettings.timeline"
+                        compact
+                        @add="logFood"
+                        @edit="editItem"
+                      />
+                      <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
+                    </ClientOnly>
+                  </section>
 
-                  <template #footer>
-                    <UButton
-                      block
-                      color="neutral"
-                      variant="outline"
-                      icon="i-ph-clipboard-text-bold"
-                      @click="
-                        () => {
-                          showGroceryList = true
-                        }
-                      "
-                    >
-                      {{ t('grocery_button') }}
-                    </UButton>
-                  </template>
-                </UCard>
-              </div>
+                  <NutritionEnergyForecast
+                    class="order-5"
+                    :points="wavePoints"
+                    :journey-events="journeyEvents"
+                    :workouts="waveWorkouts"
+                    :loading="loadingWave && !wavePoints.length"
+                    :highlighted-date="highlightedDate"
+                    :settings="chartSettings.horizon"
+                    :intake-confidence="intakeConfidence"
+                    :workouts-without-start="missingPlannedStartActivities"
+                    @open-settings="isHorizonSettingsModalOpen = true"
+                  />
 
-              <!-- Upcoming Fueling Plan -->
-              <div class="lg:col-span-2">
-                <ClientOnly>
-                  <div v-if="upcomingPlan?.windows?.length" class="space-y-4">
+                  <UiFold
+                    v-if="upcomingPlan?.windows?.length"
+                    class="order-6"
+                    :title="t('upcoming_plan')"
+                    :summary="t('n_windows', { count: upcomingPlan.windows.length })"
+                  >
                     <NutritionUpcomingFuelingFeed
                       :windows="upcomingPlan.windows"
                       @suggest="openAiHelperForWindow"
                       @export-grocery="showGroceryList = true"
                     />
-                  </div>
-                </ClientOnly>
+                  </UiFold>
+                </div>
+
+                <div class="contents lg:col-span-2 lg:flex lg:flex-col lg:gap-4">
+                  <section
+                    v-if="dayNutrition || dayLoading"
+                    class="order-2 rounded-xl border border-default bg-default p-4 sm:p-5"
+                  >
+                    <div class="mb-2 flex items-baseline justify-between gap-3">
+                      <h2 class="text-base font-semibold text-highlighted">
+                        {{ t('today_so_far') }}
+                      </h2>
+                      <span class="text-sm text-muted">{{ t('intake_legend') }}</span>
+                    </div>
+                    <USkeleton v-if="!dayNutrition" class="h-52 w-full" />
+                    <NutritionDayIntake
+                      v-else
+                      :nutrition="dayNutrition"
+                      :settings="nutritionSettings"
+                      :weight="userStore.currentWeightKg || 75"
+                      :fuel-state="fuelState"
+                    />
+                  </section>
+
+                  <section class="order-4 rounded-xl border border-default bg-default p-4 sm:p-5">
+                    <div class="mb-3 flex items-baseline justify-between gap-3">
+                      <h2 class="text-base font-semibold text-highlighted">
+                        {{ t('periodization_header') }}
+                      </h2>
+                      <span class="text-sm text-muted">{{ t('week_unit') }}</span>
+                    </div>
+                    <USkeleton v-if="loadingStrategy && !strategy" class="h-32 w-full" />
+                    <ClientOnly v-else-if="strategy">
+                      <NutritionWeeklyFuelingGrid
+                        :days="strategy.fuelingMatrix"
+                        @hover-day="highlightedDate = $event"
+                      />
+                    </ClientOnly>
+                    <p v-else class="text-sm text-muted">{{ t('load_error_strategy') }}</p>
+                  </section>
+
+                  <UiFold class="order-7" :title="t('hydration_header')" :summary="fluidSummary">
+                    <div class="space-y-4">
+                      <DashboardHydrationQuickCard
+                        v-if="dayNutrition"
+                        :nutrition="dayNutrition"
+                        :settings="nutritionSettings"
+                        :date="today"
+                        embedded
+                        embedded-plain
+                        :show-header="false"
+                        :show-journal-button="false"
+                        @refresh="refresh"
+                      />
+                      <p class="text-sm text-toned">{{ hydrationAdvice }}</p>
+                      <div v-if="strategy?.showHydrationFlushPrompt" class="space-y-2">
+                        <p class="text-sm text-warning">{{ strategy.hydrationFlushPrompt }}</p>
+                        <UButton
+                          size="sm"
+                          color="neutral"
+                          variant="outline"
+                          @click="resetHydrationDebt"
+                        >
+                          {{ t('hydration_reset_button') }}
+                        </UButton>
+                      </div>
+                    </div>
+                  </UiFold>
+
+                  <UiFold class="order-8" :title="t('recent_fueling')" :summary="recentSummary">
+                    <NutritionRecentFueling :items="activeFeed?.recentItems ?? []" />
+                  </UiFold>
+
+                  <UiFold
+                    class="order-9"
+                    :title="t('recovery_context')"
+                    :summary="
+                      nutritionRecoveryItems.length ? String(nutritionRecoveryItems.length) : ''
+                    "
+                  >
+                    <div class="divide-y divide-default">
+                      <button
+                        v-for="item in nutritionRecoveryItems"
+                        :key="item.id"
+                        type="button"
+                        class="flex w-full items-start justify-between gap-3 py-3 text-left"
+                        @click="openRecoveryItem(item)"
+                      >
+                        <span>
+                          <span class="block text-sm font-medium text-highlighted">
+                            {{ item.label }}
+                          </span>
+                          <span class="block text-sm text-muted">
+                            {{ item.description || item.origin }}
+                          </span>
+                        </span>
+                        <span class="text-sm tabular-nums text-muted">
+                          {{ formatDate(item.startAt, 'HH:mm') }}
+                        </span>
+                      </button>
+                    </div>
+                    <p v-if="!nutritionRecoveryItems.length" class="text-sm text-muted">
+                      {{ t('recovery_empty') }}
+                    </p>
+                    <UButton
+                      class="mt-3"
+                      color="neutral"
+                      variant="outline"
+                      size="sm"
+                      icon="i-ph-plus-bold"
+                      @click="openCreateRecoveryEvent"
+                    >
+                      {{ t('log_event') }}
+                    </UButton>
+                  </UiFold>
+
+                  <UiFold
+                    v-if="strategy?.summary"
+                    class="order-10"
+                    :title="t('summary_header')"
+                    :summary="strategy.summary"
+                  >
+                    <p class="max-w-prose text-base text-default">{{ strategy.summary }}</p>
+                  </UiFold>
+                </div>
               </div>
             </div>
           </template>
 
           <template #plan>
-            <div class="pt-4 space-y-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h3 class="text-base font-semibold text-highlighted">
-                    {{ t('active_plan_header') }}
-                  </h3>
-                  <p class="text-xs text-muted font-medium">
-                    {{
-                      isCurrentWeek ? t('active_plan_desc_current') : t('active_plan_desc_history')
-                    }}
-                  </p>
-                </div>
-              </div>
+            <div class="pt-4">
               <ClientOnly>
                 <NutritionWeeklyPlanDashboard
                   ref="planDashboard"
@@ -486,96 +324,29 @@
           </template>
         </UTabs>
 
-        <UModal
+        <NutritionGroceryListModal
           v-model:open="showGroceryList"
-          :title="t('grocery_modal_title')"
-          :description="t('grocery_modal_desc')"
-          :ui="{ content: 'sm:max-w-2xl' }"
-        >
-          <template #body>
-            <div class="space-y-4">
-              <div class="flex flex-wrap items-center gap-2">
-                <UButton
-                  v-for="option in groceryRangeOptions"
-                  :key="option.value"
-                  size="xs"
-                  :color="groceryRange === option.value ? 'primary' : 'neutral'"
-                  :variant="groceryRange === option.value ? 'solid' : 'soft'"
-                  @click="
-                    () => {
-                      groceryRange = option.value
-                    }
-                  "
-                >
-                  {{ option.label }}
-                </UButton>
-              </div>
-
-              <div class="p-4 bg-muted rounded-xl">
-                <div class="flex flex-wrap items-baseline gap-3">
-                  <span class="text-3xl font-semibold text-primary">
-                    {{ groceryData.totals.ingredients }}
-                  </span>
-                  <span class="text-sm text-primary">{{ t('ingredients_count') }}</span>
-                  <span class="text-xs text-primary">
-                    {{ t('from_meals', { count: groceryData.totals.meals }) }}
-                  </span>
-                </div>
-                <p class="text-2xs text-primary mt-1">
-                  {{ t('grocery_built') }}
-                </p>
-              </div>
-
-              <div v-if="groceryLoading" class="py-10 flex items-center justify-center">
-                <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
-              </div>
-
-              <div v-else-if="!groceryData.items.length" class="py-8 text-center text-muted">
-                <p>{{ t('grocery_none') }}</p>
-                <p class="mt-1 text-xs">
-                  {{
-                    groceryRange === 'week'
-                      ? t('grocery_week_hint', { start: weekStartDate, end: weekEndDate })
-                      : t('grocery_forward_hint')
-                  }}
-                </p>
-              </div>
-
-              <ul v-else class="space-y-2">
-                <li
-                  v-for="item in groceryData.items"
-                  :key="`${item.ingredient}-${item.unit}`"
-                  class="rounded-lg border border-default px-3 py-2"
-                >
-                  <div class="flex items-center gap-3">
-                    <span class="font-semibold">{{ item.ingredient }}</span>
-                    <span class="text-sm text-primary ml-auto">
-                      {{ formatGroceryQuantity(item.quantity)
-                      }}{{ item.unit ? ` ${item.unit}` : '' }}
-                    </span>
-                  </div>
-                  <p class="mt-1 text-2xs text-muted">
-                    {{ formatGrocerySources(item.sourceMeals) }}
-                  </p>
-                </li>
-              </ul>
-
-              <div class="p-3 bg-muted rounded-lg text-xs text-primary">
-                <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
-              </div>
-            </div>
-          </template>
-        </UModal>
-
-        <!-- AI Meal Helper Modal -->
-        <NutritionFoodAiModal
-          v-model:open="showAiHelper"
-          :date="format(new Date(), 'yyyy-MM-dd')"
-          :initial-context="aiHelperContext"
-          @updated="refreshData"
+          :week-start="weekStartDate"
+          :week-end="weekEndDate"
         />
 
-        <!-- Meal Recommendation Modal -->
+        <NutritionFoodItemModal
+          v-model:open="showItemModal"
+          :nutrition-id="dayNutrition?.id"
+          :date="dayNutrition?.date || today"
+          :mode="itemModalMode"
+          :initial-data="itemModalData"
+          @updated="refresh"
+        />
+
+        <NutritionFoodAiModal
+          v-model:open="showAiHelper"
+          :nutrition-id="dayNutrition?.id"
+          :date="today"
+          :initial-context="aiHelperContext"
+          @updated="refresh"
+        />
+
         <NutritionMealRecommendationModal
           v-model:open="showRecommendations"
           :date="recommendationContext.date"
@@ -589,7 +360,7 @@
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
           :current-assigned-carbs="recommendationContext.currentAssignedCarbs"
-          @updated="refreshData"
+          @updated="refresh"
         />
       </div>
     </template>
@@ -601,19 +372,21 @@
     :item="selectedRecoveryItem"
     :create-mode="isRecoveryCreateMode"
     @update:open="isRecoveryContextOpen = $event"
-    @saved="refreshData"
-    @deleted="refreshData"
+    @saved="refresh"
+    @deleted="refresh"
   />
 </template>
 
 <script setup lang="ts">
   import { chartAlpha } from '~/utils/chart-colors'
-  import { format, parseISO, addDays, startOfWeek, subDays, isSameWeek } from 'date-fns'
+  import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
-  import { getPlannedWorkoutsWithMissingStartTime } from '~/utils/nutrition-timeline'
-  import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
+  import {
+    getPlannedWorkoutsWithMissingStartTime,
+    mealTypeForWindow
+  } from '~/utils/nutrition-timeline'
   import NutritionHorizonSettingsModal from '~/components/nutrition/NutritionHorizonSettingsModal.vue'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
@@ -638,17 +411,21 @@
   })
 
   const tabs = computed(() => [
-    {
-      label: t.value('tabs_strategy'),
-      icon: 'i-ph-pulse-bold',
-      slot: 'strategy'
-    },
-    {
-      label: t.value('tabs_plan'),
-      icon: 'i-ph-calendar-dots-bold',
-      slot: 'plan'
-    }
+    { label: t.value('tab_today'), icon: 'i-ph-fork-knife-bold', slot: 'strategy' },
+    { label: t.value('range_week'), icon: 'i-ph-calendar-dots-bold', slot: 'plan' }
   ])
+
+  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const {
+    nutrition: dayNutrition,
+    settings: nutritionSettings,
+    loading: dayLoading,
+    error: dayError,
+    timeline,
+    fuelState,
+    load: loadDay
+  } = useNutritionDay(() => today)
 
   const loadingWave = ref(true)
   const loadingStrategy = ref(true)
@@ -665,32 +442,12 @@
     level: string
   } | null>(null)
 
-  /**
-   * The horizon is mostly inference for most athletes, so it says so. Presenting an assumed curve
-   * as a measured one is the difference between a useful projection and a misleading claim.
-   */
-  const intakeConfidenceNote = computed(() => {
-    const c = intakeConfidence.value
-    if (!c || c.totalDays === 0 || c.level === 'measured') return null
-
-    const days = { measured: c.measuredDays, total: c.totalDays }
-    if (c.level === 'inferred') {
-      return t.value('intake_inferred', days)
-    }
-    return t.value('intake_partial', days)
-  })
   const journeyEvents = ref<any[]>([])
   const waveWorkouts = ref<any[]>([])
   const strategy = ref<any>(null)
   const activeFeed = ref<any>(null)
   const upcomingPlan = ref<any>(null)
   const showGroceryList = ref(false)
-  const groceryLoading = ref(false)
-  const groceryRange = ref<'week' | '24h' | '48h' | '7d'>('week')
-  const groceryData = ref<{ items: any[]; totals: { ingredients: number; meals: number } }>({
-    items: [],
-    totals: { ingredients: 0, meals: 0 }
-  })
   const highlightedDate = ref<string | null>(null)
   const missingPlannedStartActivities = ref<any[]>([])
   const selectedRecoveryItem = ref<RecoveryContextItem | null>(null)
@@ -702,13 +459,14 @@
   const defaultChartSettings: any = {
     horizon: {
       smooth: true,
-      yScale: 'fixed',
+      yScale: 'dynamic',
       showMarkers: true,
       showNowLine: true,
       showProjected: true,
       showWorkoutBars: true,
       opacity: 0.1
-    }
+    },
+    timeline: {}
   }
 
   const chartSettings = computed(() => {
@@ -723,14 +481,30 @@
     return merged
   })
 
-  function openChartSettings(key: string) {
-    if (key === 'horizon') {
-      isHorizonSettingsModalOpen.value = true
-    }
-  }
-
   const showAiHelper = ref(false)
   const aiHelperContext = ref<any>(null)
+
+  const showItemModal = ref(false)
+  const itemModalMode = ref<'add' | 'edit'>('add')
+  const itemModalData = ref<any>(null)
+
+  function logFood(window: any) {
+    itemModalMode.value = 'add'
+    const meals = window?.meals ?? (window?.slotName ? [window.slotName] : [])
+    itemModalData.value = { mealType: mealTypeForWindow({ type: window?.type, meals }) }
+    showItemModal.value = true
+  }
+
+  function logWithAi(window: any) {
+    aiHelperContext.value = { mealType: mealTypeForWindow(window) }
+    showAiHelper.value = true
+  }
+
+  function editItem(item: any) {
+    itemModalMode.value = 'edit'
+    itemModalData.value = item
+    showItemModal.value = true
+  }
 
   const showRecommendations = ref(false)
   const recommendationContext = ref({
@@ -754,8 +528,6 @@
     format(addDays(parseISO(weekStartDate.value), 6), 'yyyy-MM-dd')
   )
 
-  const isCurrentWeek = computed(() => isSameWeek(baseDate.value, new Date(), { weekStartsOn: 1 }))
-
   function prevWeek() {
     baseDate.value = subDays(baseDate.value, 7)
   }
@@ -765,7 +537,7 @@
   }
 
   const loading = computed(
-    () => loadingWave.value || loadingStrategy.value || loadingActiveFeed.value
+    () => loadingWave.value || loadingStrategy.value || loadingActiveFeed.value || dayLoading.value
   )
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
@@ -776,6 +548,11 @@
         label: t.value('nav_history'),
         icon: 'i-ph-clock-counter-clockwise-bold',
         to: '/nutrition/history'
+      },
+      {
+        label: t.value('grocery_list'),
+        icon: 'i-ph-shopping-cart-bold',
+        onSelect: () => (showGroceryList.value = true)
       },
       {
         label: t.value('tasks'),
@@ -857,65 +634,52 @@
     }
   }
 
-  async function refreshData() {
-    loadingWave.value = true
-    loadingStrategy.value = true
-    loadingActiveFeed.value = true
-    loadErrors.value = []
-
+  /** Every part shows as soon as it is there; a failed part leaves the others in place. */
+  async function loadPart(
+    url: string,
+    errorKey: string,
+    isLoading: Ref<boolean> | null,
+    apply: (result: any) => void
+  ) {
+    if (isLoading) isLoading.value = true
     try {
-      const [waveRes, strategyRes, feedRes, upcomingRes] = await Promise.allSettled([
-        $fetch<any, string & {}>('/api/nutrition/extended-wave', { query: { daysAhead: 3 } }),
-        $fetch<any, string & {}>('/api/nutrition/strategy'),
-        $fetch<any, string & {}>('/api/nutrition/active-feed'),
-        $fetch<any, string & {}>('/api/nutrition/upcoming-plan')
-      ])
-
-      if (waveRes.status === 'fulfilled') {
-        wavePoints.value = (waveRes.value as any).points || []
-        intakeConfidence.value = (waveRes.value as any).intakeConfidence || null
-        journeyEvents.value = (waveRes.value as any).journeyEvents || []
-        waveWorkouts.value = (waveRes.value as any).workouts || []
-        await refreshMissingStartTimeWarning()
-      } else {
-        console.error('Failed to load extended wave:', waveRes.reason)
-        wavePoints.value = []
-        journeyEvents.value = []
-        waveWorkouts.value = []
-        missingPlannedStartActivities.value = []
-        loadErrors.value.push(t.value('load_error_wave'))
-      }
-
-      if (strategyRes.status === 'fulfilled') {
-        strategy.value = strategyRes.value
-      } else {
-        console.error('Failed to load strategy:', strategyRes.reason)
-        strategy.value = null
-        loadErrors.value.push(t.value('load_error_strategy'))
-      }
-
-      if (feedRes.status === 'fulfilled') {
-        activeFeed.value = feedRes.value
-      } else {
-        console.error('Failed to load active feed:', feedRes.reason)
-        activeFeed.value = null
-        loadErrors.value.push(t.value('load_error_feed'))
-      }
-
-      if (upcomingRes.status === 'fulfilled') {
-        upcomingPlan.value = upcomingRes.value
-      } else {
-        console.error('Failed to load upcoming plan:', upcomingRes.reason)
-        upcomingPlan.value = null
-        loadErrors.value.push(t.value('load_error_upcoming'))
-      }
-    } catch (e) {
-      console.error('Failed to load nutrition strategy:', e)
+      apply(await $fetch<any, string & {}>(url))
+    } catch (error) {
+      console.error(`Failed to load ${url}:`, error)
+      apply(null)
+      loadErrors.value.push(t.value(errorKey))
     } finally {
-      loadingWave.value = false
-      loadingStrategy.value = false
-      loadingActiveFeed.value = false
+      if (isLoading) isLoading.value = false
     }
+  }
+
+  async function refresh() {
+    loadErrors.value = []
+    await Promise.all([
+      loadPart('/api/nutrition/active-feed', 'load_error_feed', loadingActiveFeed, (feed) => {
+        activeFeed.value = feed
+      }),
+      loadDay().then(() => {
+        if (dayError.value) loadErrors.value.push(dayError.value)
+      }),
+      loadPart('/api/nutrition/strategy', 'load_error_strategy', loadingStrategy, (result) => {
+        strategy.value = result
+      }),
+      loadPart(
+        '/api/nutrition/extended-wave?daysAhead=3',
+        'load_error_wave',
+        loadingWave,
+        (wave) => {
+          wavePoints.value = wave?.points || []
+          intakeConfidence.value = wave?.intakeConfidence || null
+          journeyEvents.value = wave?.journeyEvents || []
+          waveWorkouts.value = wave?.workouts || []
+        }
+      ).then(refreshMissingStartTimeWarning),
+      loadPart('/api/nutrition/upcoming-plan', 'load_error_upcoming', null, (plan) => {
+        upcomingPlan.value = plan
+      })
+    ])
   }
 
   async function generatePlan() {
@@ -949,7 +713,7 @@
 
   onMounted(() => {
     trackNutritionView('index')
-    refreshData()
+    refresh()
   })
 
   watch(activeNutritionTab, (tab) => {
@@ -1025,30 +789,25 @@
     return t.value('hydration_advice_optimal')
   })
 
-  const hydrationStatus = computed(() => strategy.value?.hydrationStatus || 'green')
-  const hydrationStatusLabel = computed(() =>
-    t.value(
-      hydrationStatus.value === 'red'
-        ? 'hydration_level_high'
-        : hydrationStatus.value === 'yellow'
-          ? 'hydration_level_moderate'
-          : 'hydration_level_balanced'
-    )
-  )
-  const hydrationRingClass = computed(() => {
-    if (hydrationStatus.value === 'red') {
-      return 'border-error bg-error/10'
-    }
-    if (hydrationStatus.value === 'yellow') {
-      return 'border-warning bg-warning/10'
-    }
-    return 'border-success bg-success/10'
+  const fluidSummary = computed(() => {
+    const debt = strategy.value?.hydrationDebt
+    if (debt == null) return ''
+    const level = { red: 'hydration_level_high', yellow: 'hydration_level_moderate' }[
+      strategy.value.hydrationStatus as string
+    ]
+    if (!level) return t.value('hydration_level_balanced')
+    return `${t.value('hydration_status_debt')}: ${(debt / 1000).toFixed(1)} L`
+  })
+
+  const recentSummary = computed(() => {
+    const latest = activeFeed.value?.recentItems?.[0]
+    return latest ? `${latest.name} · ${latest.carbs} g` : t.value('no_recent_items')
   })
 
   async function resetHydrationDebt() {
     try {
       await $fetch<any, string & {}>('/api/nutrition/hydration-reset', { method: 'POST' })
-      await refreshData()
+      await refresh()
       toast.add({
         title: t.value('hydration_reset_success_title'),
         description: t.value('hydration_reset_success_description'),
@@ -1063,75 +822,4 @@
       })
     }
   }
-
-  const groceryRangeOptions = computed(() => [
-    { value: 'week' as const, label: t.value('range_week') },
-    { value: '24h' as const, label: '24h' },
-    { value: '48h' as const, label: '48h' },
-    { value: '7d' as const, label: '7d' }
-  ])
-
-  function getGroceryRangeDates() {
-    // 'week' covers the plan week currently shown in the dashboard; the hour-based
-    // options roll forward from today. The API treats `end` as inclusive end-of-day.
-    if (groceryRange.value === 'week') {
-      return { start: weekStartDate.value, end: weekEndDate.value }
-    }
-    const start = format(new Date(), 'yyyy-MM-dd')
-    if (groceryRange.value === '24h') {
-      return { start, end: start }
-    }
-    if (groceryRange.value === '7d') {
-      return { start, end: format(addDays(new Date(), 6), 'yyyy-MM-dd') }
-    }
-    return { start, end: format(addDays(new Date(), 1), 'yyyy-MM-dd') }
-  }
-
-  async function loadGroceryList() {
-    groceryLoading.value = true
-    try {
-      const range = getGroceryRangeDates()
-      const response = await $fetch<any, string & {}>('/api/nutrition/grocery', {
-        query: range
-      })
-      groceryData.value = {
-        items: (response as any).items || [],
-        totals: (response as any).totals || { ingredients: 0, meals: 0 }
-      }
-    } catch (error: any) {
-      console.error('Failed to load grocery list:', error)
-      groceryData.value = {
-        items: [],
-        totals: { ingredients: 0, meals: 0 }
-      }
-      toast.add({
-        title: t.value('grocery_load_failed_title'),
-        description: error?.data?.message || t.value('grocery_load_failed_description'),
-        color: 'error'
-      })
-    } finally {
-      groceryLoading.value = false
-    }
-  }
-
-  function formatGroceryQuantity(value: number) {
-    if (!Number.isFinite(value)) return '0'
-    return Math.round(value * 10) / 10
-  }
-
-  function formatGrocerySources(sourceMeals: Array<{ date: string; title: string }> = []) {
-    return sourceMeals.map((meal) => `${meal.date} • ${meal.title}`).join(' · ')
-  }
-
-  watch(showGroceryList, (open) => {
-    if (open) {
-      loadGroceryList()
-    }
-  })
-
-  watch(groceryRange, () => {
-    if (showGroceryList.value) {
-      loadGroceryList()
-    }
-  })
 </script>

@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-default rounded-xl border border-default overflow-hidden">
-    <div class="overflow-x-auto">
+  <div>
+    <div class="-mx-4 overflow-x-auto sm:-mx-5">
       <table class="min-w-full divide-y divide-default">
         <thead class="bg-muted">
           <tr>
@@ -113,7 +113,7 @@
     </div>
 
     <!-- Pagination -->
-    <div v-if="totalItems > itemsPerPage" class="px-6 py-4 border-t border-default bg-muted">
+    <div v-if="totalItems > itemsPerPage" class="border-t border-default pt-4">
       <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
         <div class="text-xs font-medium text-muted text-center sm:text-left">
           {{

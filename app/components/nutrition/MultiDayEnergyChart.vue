@@ -1,6 +1,6 @@
 <template>
-  <div class="h-[300px] w-full relative">
-    <Line :data="chartData" :options="chartOptions" :plugins="plugins" />
+  <div class="relative h-[200px] w-full sm:h-[240px]">
+    <Line :data="chartData" :options="chartOptions" />
   </div>
 </template>
 
@@ -25,6 +25,7 @@
   const theme = useTheme()
 
   const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   ChartJS.register(
     CategoryScale,
@@ -45,7 +46,6 @@
     workouts?: any[]
     highlightedDate?: string | null
     settings?: any
-    plugins?: any[]
   }>()
 
   const chartSettings = computed(() => ({
@@ -55,9 +55,43 @@
     showProjected: true,
     showWorkoutBars: true,
     opacity: 0.1,
-    yScale: 'fixed', // Default to fixed 0-100 for glycogen
+    yScale: 'dynamic',
     ...props.settings
   }))
+
+  // Over several days the meals are too many to tell apart, so only workouts keep a marker.
+  const isMultiDay = computed(() => new Set(props.points.map((p) => p.dateKey)).size > 2)
+  const hasMarker = (point: any) =>
+    chartSettings.value.showMarkers &&
+    !!point?.eventType &&
+    (point.eventType === 'workout' || !isMultiDay.value)
+  const isLoggedEvent = (point: any) =>
+    !point?.eventProvenance || point.eventProvenance === 'logged'
+
+  const weekday = (point: any) =>
+    formatLocalizedDate(new Date(`${point.dateKey}T12:00:00`), { weekday: 'short' })
+
+  /** One label per day in the middle of it, or a clock time every six hours. */
+  const axisLabels = computed(() => {
+    const labels = new Map<number, string>()
+    props.points.forEach((point, index) => {
+      if (isMultiDay.value) {
+        if (point.time === '12:00') labels.set(index, weekday(point))
+      } else if (/^(00|06|12|18):00$/.test(point.time)) {
+        labels.set(index, point.time === '00:00' ? weekday(point) : point.time)
+      }
+    })
+    return labels
+  })
+
+  const yRange = computed(() => {
+    const levels = props.points.map((p) => p.level).filter((level) => Number.isFinite(level))
+    if (chartSettings.value.yScale === 'fixed' || !levels.length) return { min: 0, max: 100 }
+    return {
+      min: Math.max(0, Math.floor((Math.min(...levels) - 5) / 10) * 10),
+      max: Math.min(100, Math.ceil((Math.max(...levels) + 5) / 10) * 10)
+    }
+  })
 
   const categoryIcons: Record<string, string> = {
     GI_DISTRESS: '🤢',
@@ -81,10 +115,7 @@
 
   const chartData = computed(() => {
     return {
-      labels: props.points.map((p) => {
-        // Only show time for every 4th point or so to avoid crowding, or use day labels
-        return p.time
-      }),
+      labels: props.points.map((p) => p.time),
       datasets: [
         {
           label: t.value('chart_energy'),
@@ -119,28 +150,23 @@
             gradient.addColorStop(0.3, chartAlpha('blue', op))
             return gradient
           },
-          pointRadius: (ctx: any) => {
-            if (!chartSettings.value.showMarkers) return 0
-            const p = props.points[ctx.dataIndex]
-            return p?.eventType ? 6 : 0
-          },
-          pointHoverRadius: 8,
+          pointRadius: (ctx: any) => (hasMarker(props.points[ctx.dataIndex]) ? 5 : 0),
+          pointHoverRadius: 7,
+          pointBorderWidth: 2,
+          pointBorderColor: (ctx: any) =>
+            props.points[ctx.dataIndex]?.eventType === 'workout'
+              ? chartColors.orange
+              : chartColors.green,
           pointBackgroundColor: (ctx: any) => {
-            const p = props.points[ctx.dataIndex]
-            if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-            if (p.eventIcon === 'i-ph-intersect-bold') return chartColors.purple
-            // Keyed off provenance rather than the label's wording.
-            if (p.eventProvenance && p.eventProvenance !== 'logged') return chartColors.purple
-            return p.eventType === 'workout' ? chartColors.red : chartColors.green
+            const point = props.points[ctx.dataIndex]
+            if (!hasMarker(point)) return 'transparent'
+            if (point.eventType === 'workout') return chartColors.orange
+            return isLoggedEvent(point)
+              ? chartColors.green
+              : theme.colors.value.chartTooltip.backgroundColor
           },
-          pointStyle: (ctx: any) => {
-            const p = props.points[ctx.dataIndex]
-            if (!chartSettings.value.showMarkers) return 'circle'
-            if (p?.eventIcon === 'i-ph-intersect-bold') return 'triangle'
-            if (p?.eventType === 'workout') return 'rectRot'
-            if (p?.eventType === 'meal') return 'circle'
-            return 'circle'
-          }
+          pointStyle: (ctx: any) =>
+            props.points[ctx.dataIndex]?.eventType === 'workout' ? 'rectRot' : 'circle'
         },
         {
           label: t.value('chart_symptoms'),
@@ -362,22 +388,23 @@
       scales: {
         x: {
           grid: { display: false },
+          afterBuildTicks: (axis: any) => {
+            axis.ticks = [...axisLabels.value.keys()].map((value) => ({ value }))
+          },
           ticks: {
-            maxTicksLimit: 12,
-            callback: function (value: any) {
-              const p = props.points[Number(value)]
-              if (!p) return ''
-              if (p.time === '00:00') return p.dateKey
-              return p.time
-            }
+            autoSkip: false,
+            maxRotation: 0,
+            font: { size: 12 },
+            callback: (value: any) => axisLabels.value.get(Number(value)) ?? ''
           }
         },
         y: {
-          min: chartSettings.value.yScale === 'fixed' ? 0 : undefined,
-          max: chartSettings.value.yScale === 'fixed' ? 100 : undefined,
-          suggestedMin: chartSettings.value.yScale === 'dynamic' ? 20 : undefined,
-          suggestedMax: chartSettings.value.yScale === 'dynamic' ? 90 : undefined,
-          ticks: { callback: (val: any) => `${val}%` }
+          ...yRange.value,
+          ticks: {
+            maxTicksLimit: 5,
+            font: { size: 12 },
+            callback: (val: any) => `${val}%`
+          }
         }
       }
     }

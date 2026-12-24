@@ -15,7 +15,7 @@ export interface WorkoutExplorerPreset {
   visualType: WorkoutExplorerVisualType
   insightCopy: string
   flagship?: boolean
-  sourceLabel: 'Workout Summary' | 'Workout Streams' | 'Workout Intervals' | 'Workout Zones'
+  sourceLabel: 'Workout summary' | 'Workout Streams' | 'Workout Intervals' | 'Workout Zones'
   summary?: {
     type?: 'metrics' | 'zones' | 'advanced'
     chartType: 'bar' | 'line' | 'combo' | 'radar' | 'scatter'
@@ -85,13 +85,13 @@ export const WORKOUT_EXPLORER_CATEGORIES: Array<{
 export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   {
     id: 'workout-cost-overview',
-    name: 'Workout Cost Overview',
+    name: 'Workout cost overview',
     description: 'See the headline cost metrics for a single workout in one chart.',
     category: 'overview',
     mode: 'summary',
     visualType: 'bar',
     flagship: true,
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'bar',
@@ -103,12 +103,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-heart-rate-overview',
-    name: 'Power and Heart Rate Snapshot',
+    name: 'Power and heart rate snapshot',
     description: 'Review the core output and cardiovascular summary of the workout.',
     category: 'overview',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'bar',
@@ -120,12 +120,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-efficiency-overview',
-    name: 'Efficiency Snapshot',
+    name: 'Efficiency snapshot',
     description: 'Check economy and durability markers from one workout.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'line',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'line',
@@ -137,13 +137,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'session-shape-overview',
-    name: 'Session Shape Overview',
+    name: 'Session shape overview',
     description: 'Read the workout size and terrain profile at a glance.',
     category: 'overview',
     mode: 'summary',
     visualType: 'bar',
     flagship: true,
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'bar',
@@ -155,12 +155,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'peak-output-overview',
-    name: 'Peak Output Snapshot',
+    name: 'Peak output snapshot',
     description: 'Review top-end output and control markers from the workout.',
     category: 'power',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'bar',
@@ -172,12 +172,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'cardio-load-overview',
-    name: 'Cardio Load Snapshot',
+    name: 'Cardio load snapshot',
     description: 'Blend heart-rate cost, ceiling, and durability markers in one view.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'metrics',
       chartType: 'bar',
@@ -189,13 +189,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-zone-distribution',
-    name: 'Power Zone Distribution',
+    name: 'Power zone distribution',
     description: 'Break the workout down by time spent in each power zone.',
     category: 'zones',
     mode: 'summary',
     visualType: 'bar',
     flagship: true,
-    sourceLabel: 'Workout Zones',
+    sourceLabel: 'Workout zones',
     summary: {
       type: 'zones',
       chartType: 'bar',
@@ -208,12 +208,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'heart-rate-zone-distribution',
-    name: 'Heart Rate Zone Distribution',
+    name: 'Heart rate zone distribution',
     description: 'Break the workout down by time spent in each heart-rate zone.',
     category: 'zones',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Zones',
+    sourceLabel: 'Workout zones',
     summary: {
       type: 'zones',
       chartType: 'bar',
@@ -226,14 +226,14 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'session-signature-radar',
-    name: 'Session Signature Radar',
+    name: 'Session signature radar',
     description:
       'Score control, durability, punch, efficiency, recovery, and pedaling in one view.',
     category: 'overview',
     mode: 'summary',
     visualType: 'radar',
     flagship: true,
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'advanced',
       chartType: 'radar',
@@ -246,12 +246,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'durability-half-split',
-    name: 'Durability Half Split',
+    name: 'Durability half split',
     description: 'Compare first-half and second-half power and heart-rate cost.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'combo',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'advanced',
       chartType: 'combo',
@@ -264,12 +264,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'surge-cost-profile',
-    name: 'Surge Cost Profile',
+    name: 'Surge cost profile',
     description: 'Inspect each major anaerobic surge and the cost that followed it.',
     category: 'power',
     mode: 'summary',
     visualType: 'combo',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'advanced',
       chartType: 'combo',
@@ -282,12 +282,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'coasting-breakdown',
-    name: 'Coasting Breakdown',
+    name: 'Coasting breakdown',
     description: 'Split the workout between pedaling time and coasting time.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'advanced',
       chartType: 'bar',
@@ -300,13 +300,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-stream',
-    name: 'Power Stream',
+    name: 'Power stream',
     description: 'Inspect the power trace across the workout timeline.',
     category: 'power',
     mode: 'stream',
     visualType: 'line',
     flagship: true,
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'watts',
       alignment: 'elapsed_time'
@@ -316,13 +316,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-heart-rate-signature',
-    name: 'Power vs Heart Rate Signature',
+    name: 'Power vs heart rate signature',
     description: 'Overlay external output and internal cost on the same timeline.',
     category: 'overview',
     mode: 'stream',
     visualType: 'combo',
     flagship: true,
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       fields: ['watts', 'heartrate'],
       alignment: 'elapsed_time',
@@ -333,12 +333,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'terrain-response-signature',
-    name: 'Terrain Response Signature',
+    name: 'Terrain response signature',
     description: 'Overlay grade and power to show how the athlete responded to terrain.',
     category: 'terrain',
     mode: 'stream',
     visualType: 'combo',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       fields: ['watts', 'grade'],
       alignment: 'distance',
@@ -349,12 +349,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'heart-rate-stream',
-    name: 'Heart Rate Stream',
+    name: 'Heart rate stream',
     description: 'Inspect heart rate progression across the session.',
     category: 'efficiency',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'heartrate',
       alignment: 'elapsed_time'
@@ -364,12 +364,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'cadence-stream',
-    name: 'Cadence Stream',
+    name: 'Cadence stream',
     description: 'Inspect cadence rhythm throughout the workout.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'cadence',
       alignment: 'elapsed_time'
@@ -379,13 +379,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'altitude-profile',
-    name: 'Altitude Profile',
+    name: 'Altitude profile',
     description: 'Inspect how altitude changed across the course of the workout.',
     category: 'terrain',
     mode: 'stream',
     visualType: 'line',
     flagship: true,
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'altitude',
       alignment: 'distance'
@@ -395,12 +395,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'grade-profile',
-    name: 'Grade Profile',
+    name: 'Grade profile',
     description: 'Inspect how steepness changed through the session.',
     category: 'terrain',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'grade',
       alignment: 'distance'
@@ -410,13 +410,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'lap-power-profile',
-    name: 'Lap Power Profile',
+    name: 'Lap power profile',
     description: 'Compare average power across laps or detected intervals.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'bar',
     flagship: true,
-    sourceLabel: 'Workout Intervals',
+    sourceLabel: 'Workout intervals',
     interval: {
       field: 'avgPower'
     },
@@ -425,12 +425,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'lap-heart-rate-profile',
-    name: 'Lap Heart Rate Profile',
+    name: 'Lap heart rate profile',
     description: 'Compare average heart rate across laps or detected intervals.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'bar',
-    sourceLabel: 'Workout Intervals',
+    sourceLabel: 'Workout intervals',
     interval: {
       field: 'avgHr'
     },
@@ -439,12 +439,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'lap-duration-profile',
-    name: 'Lap Duration Profile',
+    name: 'Lap duration profile',
     description: 'Inspect how interval durations vary through the workout.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'bar',
-    sourceLabel: 'Workout Intervals',
+    sourceLabel: 'Workout intervals',
     interval: {
       field: 'duration'
     },
@@ -453,13 +453,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'map-power-heatmap',
-    name: 'Power Heatmap Map',
+    name: 'Power heatmap map',
     description: 'Visualize your power output intensity geographically.',
     category: 'power',
     mode: 'stream',
     visualType: 'map-heatmap',
     flagship: true,
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'watts',
       alignment: 'distance'
@@ -469,12 +469,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'aerobic-decoupling-trace',
-    name: 'Aerobic Decoupling Trace',
+    name: 'Aerobic decoupling trace',
     description: 'Real-time efficiency ratio throughout the session.',
     category: 'efficiency',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'power_hr_ratio',
       alignment: 'elapsed_time'
@@ -484,12 +484,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'w-balance-trace',
-    name: "W' Balance (Anaerobic Tank)",
+    name: "W' balance (anaerobic tank)",
     description: 'Track your anaerobic battery depletion and recharge.',
     category: 'power',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'w_balance',
       alignment: 'elapsed_time'
@@ -498,13 +498,13 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'mmp-curve',
-    name: 'Mean Maximal Power Curve',
+    name: 'Mean maximal power curve',
     description: 'Peak average power achievable for every duration from 5 seconds to full workout.',
     category: 'power',
     mode: 'summary',
     visualType: 'mmp',
     flagship: true,
-    sourceLabel: 'Workout Summary',
+    sourceLabel: 'Workout summary',
     summary: {
       type: 'advanced',
       chartType: 'scatter',
@@ -520,12 +520,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'quadrant-analysis-density',
-    name: 'Quadrant Analysis (Power-Cadence)',
+    name: 'Quadrant analysis (power-cadence)',
     description: '2D density map of force vs. velocity.',
     category: 'power',
     mode: 'density',
     visualType: 'density-heatmap',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     density: {
       xField: 'cadence',
       yField: 'watts'
@@ -534,12 +534,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'power-grade-density',
-    name: 'Power vs Grade Heatmap',
+    name: 'Power vs grade heatmap',
     description: 'See where your power output concentrates across different gradients.',
     category: 'terrain',
     mode: 'density',
     visualType: 'density-heatmap',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     density: {
       xField: 'grade',
       yField: 'watts'
@@ -549,12 +549,12 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   },
   {
     id: 'climb-vam-profile',
-    name: 'Climbing VAM Profile',
+    name: 'Climbing VAM profile',
     description: 'Vertical Ascent Meters (m/h) for every detected climb or lap.',
     category: 'terrain',
     mode: 'stream',
     visualType: 'bar',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'vam',
       alignment: 'distance'

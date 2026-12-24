@@ -1,102 +1,46 @@
 <template>
-  <div class="workout-event-card">
-    <!-- Workout Block -->
-    <div class="group relative rounded-xl bg-muted p-4">
-      <div
-        class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
-        @click="
-          () => {
-            void navigateTo(
-              isCompleted(workout) ? `/workouts/${workout.id}` : `/workouts/planned/${workout.id}`
-            )
-          }
-        "
-      >
-        <div class="space-y-1 flex-1 min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h3 class="text-sm font-semibold text-highlighted hover:text-primary transition-colors">
-              {{ workout.title }}
-            </h3>
-            <UBadge
-              v-if="strategyLabel"
-              variant="soft"
-              color="primary"
-              size="xs"
-              class="font-semibold"
-            >
-              {{ strategyLabel }}
-            </UBadge>
-          </div>
+  <div class="group/window relative pb-6 pl-9 last:pb-0">
+    <span
+      class="absolute bottom-0 left-[11px] top-6 w-px bg-accented group-last/window:hidden"
+      aria-hidden="true"
+    />
+    <UiSportIcon
+      :type="workout.type"
+      size="sm"
+      :planned="!isCompleted(workout)"
+      class="absolute! left-0 top-0"
+    />
 
-          <div class="flex items-center gap-3 text-xs font-medium text-muted">
-            <div class="flex items-center gap-1">
-              <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
-              <span>{{
-                formatDuration(workout.durationSec || workout.duration || workout.plannedDuration)
-              }}</span>
-            </div>
-            <div v-if="workout.tss" class="flex items-center gap-1">
-              <UIcon name="i-ph-gauge-bold" class="w-3.5 h-3.5" />
-              <span>{{ Math.round(workout.tss) }} TSS</span>
-            </div>
-            <div v-if="workout.workIntensity" class="flex items-center gap-1">
-              <UIcon name="i-ph-chart-bar-bold" class="w-3.5 h-3.5" />
-              <span>{{ Math.round(workout.workIntensity * 100) }}% IF</span>
-            </div>
-          </div>
-        </div>
+    <NuxtLink
+      :to="isCompleted(workout) ? `/workouts/${workout.id}` : `/workouts/planned/${workout.id}`"
+      class="group flex items-start gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-semibold text-highlighted group-hover:text-primary">
+          {{ workout.title }}
+        </span>
+        <span class="block text-sm tabular-nums text-muted">{{ details }}</span>
+        <span v-if="strategyLabel && !compact" class="block text-sm text-muted">
+          {{ strategyLabel }}
+        </span>
+      </span>
 
-        <!-- Right Side: Mini Chart & Status -->
-        <div class="flex items-center gap-4 shrink-0 max-w-full">
-          <!-- Mini Chart -->
-          <div class="w-20 sm:w-32 flex-shrink-0">
-            <!-- Mini Workout Chart (Structured Planned) -->
-            <div v-if="!isCompleted(workout) && workout.structuredWorkout" class="opacity-75">
-              <MiniWorkoutChart
-                :workout="workout"
-                :sport-settings="getActivityZones(workout)"
-                :preference="getActivityChartPreference(workout)"
-                class="w-full h-6 sm:h-8"
-              />
-            </div>
-
-            <!-- Mini Zone Chart (Completed Streams) -->
-            <div v-else-if="isCompleted(workout) && workout.hasStreams" class="opacity-75">
-              <MiniZoneChart
-                :workout-id="workout.id"
-                :auto-load="false"
-                :user-zones="getActivityZones(workout)"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div v-if="startTime" class="min-w-14 text-right">
-              <div class="text-2xs font-medium text-muted leading-none mb-1">
-                {{ t('start_label') }}
-              </div>
-              <div class="text-xs font-semibold text-highlighted leading-none">
-                {{ formatTime(startTime) }}
-              </div>
-            </div>
-
-            <div class="min-w-14 text-right">
-              <div class="text-2xs font-medium text-muted leading-none mb-1">
-                {{ t('status_label') }}
-              </div>
-              <div
-                :class="[
-                  'text-xs font-semibold leading-none',
-                  isCompleted(workout) ? 'text-success' : 'text-primary'
-                ]"
-              >
-                {{ getStatusLabel(workout) }}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      <span v-if="!compact && hasChart" class="hidden w-28 shrink-0 sm:block">
+        <MiniWorkoutChart
+          v-if="!isCompleted(workout)"
+          :workout="workout"
+          :sport-settings="getActivityZones(workout)"
+          :preference="getActivityChartPreference(workout)"
+          class="h-8 w-full"
+        />
+        <MiniZoneChart
+          v-else
+          :workout-id="workout.id"
+          :auto-load="false"
+          :user-zones="getActivityZones(workout)"
+        />
+      </span>
+    </NuxtLink>
   </div>
 </template>
 
@@ -105,18 +49,19 @@
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
+  import { hasMissingPlannedWorkoutStartTime } from '~/utils/nutrition-timeline'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
 
   const { t } = useTranslate('nutrition')
 
+  const { formatDate } = useFormat()
   const userStore = useUserStore()
 
   const props = defineProps<{
     workout: any
-    workouts?: any[] // Kept for compatibility
     fuelState?: number
     startTime?: Date | string
-    endTime?: Date | string
+    compact?: boolean
   }>()
 
   function getActivityZones(workout: any) {
@@ -164,21 +109,30 @@
     return null
   })
 
-  function formatDuration(seconds: number) {
-    const s = seconds || props.workout.duration || props.workout.plannedDuration
-    if (!s) return '0m'
-    const h = Math.floor(s / 3600)
-    const m = Math.floor((s % 3600) / 60)
-    if (h > 0) return `${h}h ${m}m`
-    return `${m}m`
-  }
+  const details = computed(() => {
+    const seconds =
+      props.workout.durationSec || props.workout.duration || props.workout.plannedDuration
+    return [
+      hasMissingPlannedWorkoutStartTime(props.workout)
+        ? t.value('no_start_time')
+        : props.startTime && formatDate(props.startTime, 'HH:mm'),
+      seconds && formatDuration(seconds),
+      props.workout.tss && `${Math.round(props.workout.tss)} TSS`,
+      props.workout.workIntensity && `${Math.round(props.workout.workIntensity * 100)}% IF`,
+      getStatusLabel(props.workout)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  })
 
-  const formatTime = (date?: Date | string) => {
-    if (!date) return ''
-    if (typeof date === 'string' && /^\d{2}:\d{2}$/.test(date)) return date
-    const d = typeof date === 'string' ? new Date(date) : date
-    if (!(d instanceof Date) || isNaN(d.getTime())) return ''
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const hasChart = computed(() =>
+    isCompleted(props.workout) ? props.workout.hasStreams : !!props.workout.structuredWorkout
+  )
+
+  function formatDuration(seconds: number) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
   }
 
   function getStatusLabel(workout: any) {

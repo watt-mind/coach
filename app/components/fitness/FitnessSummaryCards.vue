@@ -1,80 +1,42 @@
 <template>
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-    <UiStatCard
-      label="eFTP"
-      :value="ftpData?.summary?.currentFTP || '-'"
-      unit="W"
-      icon="i-ph-lightning-bold"
-      icon-class="text-info"
-      :loading="loadingFTP"
-    >
-      <template v-if="ftpData?.summary?.improvement != null">
-        <UIcon
-          :name="ftpData.summary.improvement >= 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
-          class="size-3"
-          :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'"
-        />
-        <span :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'">{{
-          t('summary_vs_start', {
-            change: `${ftpData.summary.improvement > 0 ? '+' : ''}${ftpData.summary.improvement}`
-          })
-        }}</span>
-      </template>
-    </UiStatCard>
+  <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+    <h2 class="mb-3 text-base font-semibold text-highlighted">{{ t('summary_training_title') }}</h2>
+    <div class="grid grid-cols-3 gap-3">
+      <UiStatCard
+        flat
+        label="eFTP"
+        :value="ftpData?.summary?.currentFTP || '-'"
+        unit="W"
+        :loading="loadingFTP"
+      >
+        <span v-if="ftpData?.summary?.improvement != null" class="text-muted">
+          {{ t('summary_vs_start', { change: signed(ftpData.summary.improvement) }) }}
+        </span>
+      </UiStatCard>
 
-    <UiStatCard
-      :label="t('summary_fitness_ctl')"
-      :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
-      unit="CTL"
-      icon="i-ph-chart-line-up-bold"
-      icon-class="text-muted"
-      :loading="loadingPMC"
-    >
-      <template v-if="ctlChange !== 0">
-        <UIcon
-          :name="ctlChange > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
-          class="size-3"
-          :class="ctlChange > 0 ? 'text-success' : 'text-error'"
-        />
-        <span :class="ctlChange > 0 ? 'text-success' : 'text-error'">{{
-          t('summary_ctl_change', { change: `${ctlChange > 0 ? '+' : ''}${ctlChange.toFixed(1)}` })
-        }}</span>
-      </template>
-    </UiStatCard>
+      <UiStatCard
+        flat
+        :label="t('summary_fitness_ctl')"
+        :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
+        :loading="loadingPMC"
+      >
+        <span v-if="ctlChange !== 0" class="text-muted">
+          {{ t('summary_ctl_change', { change: signed(ctlChange.toFixed(1)) }) }}
+        </span>
+      </UiStatCard>
 
-    <UiStatCard
-      :label="t('summary_weekly_tss')"
-      :value="Math.round(currentWeekTss)"
-      :unit="`/ ${Math.round(avgWeeklyTss)}`"
-      icon="i-ph-chart-bar-bold"
-      icon-class="text-success"
-      :loading="loadingZones"
-    >
-      <span class="text-muted">{{
-        t('summary_avg_tss_week', { tss: Math.round(avgWeeklyTss) })
-      }}</span>
-    </UiStatCard>
-
-    <UiStatCard
-      :label="t('summary_hrv_avg')"
-      :value="avgHRV !== null ? avgHRV.toFixed(0) : '-'"
-      unit="ms"
-      icon="i-ph-heart-bold"
-      icon-class="text-warning"
-      :loading="loading"
-    >
-      <template v-if="hrvTrend !== 0">
-        <UIcon
-          :name="hrvTrend > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
-          class="size-3"
-          :class="hrvTrend > 0 ? 'text-success' : 'text-error'"
-        />
-        <span :class="hrvTrend > 0 ? 'text-success' : 'text-error'">{{
-          t('summary_vs_baseline', { change: `${hrvTrend > 0 ? '+' : ''}${hrvTrend.toFixed(1)}` })
+      <UiStatCard
+        flat
+        :label="t('summary_weekly_tss')"
+        :value="Math.round(currentWeekTss)"
+        :loading="loadingPMC"
+      >
+        <span class="text-muted">{{
+          t('summary_avg_tss_week', { tss: Math.round(avgWeeklyTss) })
         }}</span>
-      </template>
-    </UiStatCard>
-  </div>
+      </UiStatCard>
+    </div>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -88,11 +50,9 @@
     loadingPMC: boolean
     pmcData: any
     ctlChange: number
-    loadingZones: boolean
     currentWeekTss: number
     avgWeeklyTss: number
-    loading: boolean
-    avgHRV: number | null
-    hrvTrend: number
   }>()
+
+  const signed = (value: number | string) => `${Number(value) > 0 ? '+' : ''}${value}`
 </script>

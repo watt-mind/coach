@@ -1,311 +1,130 @@
 <template>
-  <div v-bind="attrs" class="relative pl-8 pb-10 border-l border-default last:border-0 last:pb-0">
-    <!-- Timeline Icon -->
-    <div
-      class="absolute left-[-11px] top-0 w-5 h-5 rounded-full border-2 bg-default z-10 flex items-center justify-center"
-      :class="statusBorderClass"
+  <div v-bind="attrs" class="group/window relative pb-6 pl-9 last:pb-0">
+    <span
+      class="absolute bottom-0 left-[11px] top-6 w-px bg-accented group-last/window:hidden"
+      aria-hidden="true"
+    />
+    <span
+      class="absolute left-0 top-0 flex size-6 items-center justify-center rounded-full border"
+      :class="markerClass"
+      aria-hidden="true"
     >
-      <UIcon :name="windowIcon" class="w-3 h-3" :class="statusTextClass" />
-    </div>
+      <UIcon :name="isDone ? 'i-ph-check-bold' : windowIcon" class="size-3.5" />
+    </span>
 
-    <!-- Content Card -->
-    <div class="space-y-4">
-      <!-- Window Header -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <div class="flex items-center gap-2">
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ title }}
-            </h3>
-            <div v-if="!isLocked" class="flex items-center gap-1 ml-1">
-              <UButton
-                :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
-                icon="i-ph-plus-circle-bold"
-                variant="ghost"
-                color="neutral"
-                size="xs"
-                class="opacity-40 hover:opacity-100 transition-opacity"
-                @click="
-                  () => {
-                    void $emit('add', { type, meals })
-                  }
-                "
-              />
-              <UButton
-                :aria-label="$t({ key: 'a11y_suggest', ns: 'common' })"
-                icon="i-ph-sparkle-bold"
-                variant="ghost"
-                color="primary"
-                size="xs"
-                class="opacity-40 hover:opacity-100 transition-opacity"
-                @click="
-                  () => {
-                    void $emit('addAi', { type, meals })
-                  }
-                "
-              />
-            </div>
-          </div>
-          <p class="text-xs font-medium text-muted">
-            {{ formatWindowDateTimeRange(startTime, endTime) }}
-          </p>
+    <div class="space-y-3">
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1">
+          <h3 class="text-sm font-semibold text-highlighted">{{ title }}</h3>
+          <p class="text-sm tabular-nums text-muted">{{ timeRange }} · {{ statusText }}</p>
         </div>
 
-        <!-- Targets Chips -->
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-if="targetCarbs > 0"
-            type="button"
-            class="flex items-center gap-1.5 py-1"
-            :title="t('explain_carb_target')"
-            @click="
-              () => {
-                showCarbExplainModal = true
-              }
-            "
-          >
-            <UIcon name="i-ph-bread-bold" class="w-3.5 h-3.5" :class="carbChipTextClass" />
-            <span class="text-xs font-semibold" :class="carbChipTextClass">
-              {{ Math.round(actualCarbs) }}/{{ Math.round(targetCarbs) }}g
-            </span>
-            <UIcon
-              v-if="compliance === 'HIT'"
-              name="i-ph-check-circle-bold"
-              class="w-3.5 h-3.5 text-success"
-            />
-            <UIcon
-              v-else-if="compliance === 'PARTIAL'"
-              name="i-ph-clock-bold"
-              class="w-3.5 h-3.5 text-warning"
-            />
-          </button>
-          <div v-if="targetProtein > 0" class="flex items-center gap-1.5 py-1">
-            <UIcon name="i-ph-egg-bold" class="size-3.5 text-dimmed" />
-            <span class="text-xs font-medium tabular-nums text-muted"
-              >{{ formatMacro(targetProtein) }}g</span
-            >
-          </div>
-
-          <!-- Supplement Pips -->
-          <div
-            v-if="chartSettings.showSupplements && supplements?.length"
-            class="flex gap-1 ml-1 border-l border-default pl-2"
-          >
-            <UTooltip v-for="supp in supplements" :key="supp" :text="supp">
-              <UIcon :name="getSupplementIcon(supp)" class="size-5 shrink-0 text-muted" />
-            </UTooltip>
-          </div>
-        </div>
-      </div>
-
-      <!-- Hydration Card (Intra-Workout Only) -->
-
-      <div
-        v-if="
-          !chartSettings.hideHydration && type === 'INTRA_WORKOUT' && (targetFluid || targetSodium)
-        "
-        class="space-y-3"
-      >
-        <!-- Fueling Script (Hide if target hit or 2+ hours past) -->
-
-        <div
-          v-if="
-            targetCarbs > 0 &&
-            compliance !== 'HIT' &&
-            !(chartSettings.hidePastSuggestions && isPastWindow)
-          "
-          class="bg-warning/5 rounded-xl p-4"
+        <component
+          :is="targetCarbs > 0 ? 'button' : 'div'"
+          v-if="carbsPlanned > 0 || carbsLogged > 0"
+          :type="targetCarbs > 0 ? 'button' : undefined"
+          class="shrink-0 rounded-md text-right focus-visible:outline-2 focus-visible:outline-primary"
+          :title="targetCarbs > 0 ? t('explain_carb_target') : undefined"
+          @click="showCarbExplainModal = targetCarbs > 0"
         >
-          <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center gap-2">
-              <UIcon name="i-ph-file-text-bold" class="w-4 h-4 text-muted" />
+          <span class="block text-sm tabular-nums text-muted">
+            <template v-if="hasLogged">
+              <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}</span>
+              {{ carbsPlanned > 0 ? `/ ${Math.round(carbsPlanned)} g` : 'g' }}
+            </template>
+            <span v-else class="font-semibold text-default">{{ Math.round(carbsPlanned) }} g</span>
+          </span>
+          <span class="block text-xs text-muted">{{ t('tab_carbs') }}</span>
+        </component>
 
-              <span class="text-xs font-semibold text-warning">{{ t('intra_script') }}</span>
-            </div>
-
-            <UBadge
-              v-if="strategyLabel"
-              variant="soft"
-              color="warning"
-              size="xs"
-              class="font-semibold text-2xs"
-              :class="{ 'animate-pulse': fuelState === 3 }"
-            >
-              {{ strategyLabel }}
-            </UBadge>
-          </div>
-
-          <p class="text-xs font-semibold text-warning">
-            {{
-              t('carbs_per_hour', {
-                grams: Math.round(
-                  targetCarbs / (Math.abs(end.getTime() - start.getTime()) / 3600000)
-                )
-              })
-            }}
-
-            <span class="font-normal opacity-80">({{ getGelCountLabel(targetCarbs) }})</span>
-          </p>
-
-          <!-- Fueling Checklist -->
-          <div
-            v-if="intraScriptItems.length > 0"
-            class="mt-4 border-t border-warning/25 pt-4 divide-y divide-default"
-          >
-            <div
-              v-for="item in intraScriptItems"
-              :key="item.time"
-              class="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
-            >
-              <UCheckbox
-                :label="item.label"
-                color="primary"
-                :ui="{
-                  label: 'text-xs font-semibold text-warning',
-                  container: 'flex items-center gap-2'
-                }"
-              />
-              <div
-                class="ml-auto text-2xs font-semibold px-2 py-0.5 rounded bg-warning/10 text-warning"
-              >
-                {{ item.time }}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div class="flex items-center gap-2 mb-3">
-            <span class="text-xs font-medium text-muted">{{ t('hydration_electrolytes') }}</span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <div class="flex items-center gap-3">
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('fluid_target') }}
-                </div>
-
-                <div class="text-sm font-semibold text-highlighted">
-                  {{ (targetFluid || 0) / 1000 }}L
-                </div>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-3">
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('sodium_target') }}
-                </div>
-
-                <div class="text-sm font-semibold text-highlighted">{{ targetSodium }}mg</div>
-              </div>
-            </div>
-          </div>
+        <div v-if="!isLocked" class="-mt-1 flex shrink-0">
+          <UButton
+            :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
+            icon="i-ph-plus-bold"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            @click="emit('add', { type, meals })"
+          />
+          <UButton
+            v-if="!compact"
+            :aria-label="$t({ key: 'a11y_suggest', ns: 'common' })"
+            icon="i-ph-sparkle-bold"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            @click="emit('addAi', { type, meals })"
+          />
         </div>
       </div>
 
-      <!-- AI Recommendations Tool (If empty and not locked) -->
-      <div
-        v-if="
-          items.length === 0 &&
-          !isLocked &&
-          type !== 'DAILY_BASE' &&
-          compliance !== 'HIT' &&
-          !(chartSettings.hidePastSuggestions && isPastWindow)
-        "
-        class="bg-muted rounded-xl p-4 border border-dashed border-default"
-      >
-        <div class="flex items-center gap-2 mb-2">
-          <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 text-muted" />
-          <span class="text-xs font-medium text-muted">{{ t('coach_suggests') }}</span>
-        </div>
-        <p class="text-xs text-toned leading-relaxed">
-          {{ recommendationText }}
+      <template v-if="!compact">
+        <p
+          v-if="targetProtein > 0 || (chartSettings.showSupplements && supplements?.length)"
+          class="flex flex-wrap items-center gap-2 text-sm text-muted"
+        >
+          <span v-if="targetProtein > 0">
+            {{ t('target_protein', { grams: formatMacro(targetProtein) }) }}
+          </span>
+          <template v-if="chartSettings.showSupplements">
+            <UTooltip v-for="supp in supplements" :key="supp" :text="supp">
+              <UIcon :name="getSupplementIcon(supp)" class="size-4 shrink-0" />
+            </UTooltip>
+          </template>
         </p>
-      </div>
 
-      <!-- Logged Items -->
-      <div v-if="mealGroupedItems.length > 0" class="space-y-6">
-        <div v-for="group in mealGroupedItems" :key="group.meal" class="space-y-2">
-          <!-- Meal Sub-heading (Always show if scheduled or window covers multiple meals) -->
-          <div
-            v-if="group.isScheduled || canShowMealSubheadings"
-            class="mb-1 flex items-center gap-2"
-          >
-            <span class="text-xs font-medium text-muted">
-              {{ mealHeading(group) }}
+        <div v-if="showIntraScript" class="text-sm text-default">
+          <p>
+            <span class="font-medium">
+              {{ t('carbs_per_hour', { grams: Math.round(targetCarbs / windowHours) }) }}
             </span>
-            <div class="h-px flex-1 bg-elevated" />
+            <span class="text-muted">({{ getGelCountLabel(targetCarbs) }})</span>
+          </p>
+          <p v-if="strategyLabel" class="text-muted">{{ strategyLabel }}</p>
+          <div v-for="item in intraScriptItems" :key="item.time" class="mt-2 flex items-center">
+            <UCheckbox :label="item.label" color="primary" />
+            <span class="ml-auto text-sm tabular-nums text-muted">{{ item.time }}</span>
           </div>
+        </div>
 
-          <div v-if="group.items.length > 0" class="divide-y divide-default">
-            <div
-              v-for="(item, idx) in group.items"
-              :key="item.id || `${group.meal}-item-${idx}`"
-              class="group flex flex-col gap-1 py-2"
-              :class="{ 'cursor-pointer': !isLocked }"
-              :role="!isLocked ? 'button' : undefined"
-              :tabindex="!isLocked ? 0 : undefined"
-              @click="
-                () => {
-                  void handleItemEdit(item)
-                }
-              "
-              @keydown.enter.prevent="handleItemEdit(item)"
-              @keydown.space.prevent="handleItemEdit(item)"
-            >
-              <!-- Row 1: Title and Actions -->
-              <div class="flex items-center justify-between gap-4">
-                <div class="text-sm font-semibold text-highlighted min-w-0 flex-1">
-                  <span class="truncate block">{{ item.name || item.product_name }}</span>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <UBadge
-                    v-if="item.absorptionType"
-                    :color="getAbsorptionColor(item.absorptionType)"
-                    variant="subtle"
-                    size="xs"
-                    class="text-2xs font-semibold capitalize px-1 py-0 leading-none"
-                  >
-                    {{ item.absorptionType }}
-                  </UBadge>
-                  <UButton
-                    v-if="!isLocked"
-                    :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
-                    icon="i-ph-note-pencil-bold"
-                    variant="ghost"
-                    color="neutral"
-                    size="xs"
-                    class="opacity-0 group-hover:opacity-100 transition-opacity -my-1"
-                    @click.stop="handleItemEdit(item)"
-                  />
-                </div>
-              </div>
+        <p v-if="showHydration" class="text-sm tabular-nums text-muted">
+          {{ t('fluid_target') }}: {{ (targetFluid || 0) / 1000 }} L · {{ t('sodium_target') }}:
+          {{ targetSodium || 0 }} mg
+        </p>
 
-              <!-- Row 2: Secondary Info and Macros -->
-              <div class="flex items-center justify-between gap-2">
-                <div class="text-xs text-muted font-medium flex items-center gap-1.5 min-w-0">
-                  <span v-if="getItemTime(item)" class="shrink-0">{{ getItemTime(item) }}</span>
-                  <span v-if="getItemTime(item)" class="shrink-0">•</span>
-                  <span class="truncate"
-                    >{{ item.amount
-                    }}{{ (item.unit || 'g').length > 2 ? ` ${item.unit}` : item.unit || 'g' }} •
-                    {{ formatKcal(item.calories) }} kcal</span
-                  >
-                </div>
+        <p v-if="showSuggestion" class="max-w-prose text-sm text-toned">
+          {{ t('coach_suggests') }}: {{ recommendationText }}
+        </p>
+      </template>
 
-                <div class="flex items-center gap-3 shrink-0">
-                  <span class="text-xs font-medium tabular-nums text-muted whitespace-nowrap">
-                    {{ formatMacro(item.carbs) }}<span class="text-2xs ml-0.5">g C</span>
-                  </span>
-                  <span class="text-xs font-medium tabular-nums text-muted whitespace-nowrap">
-                    {{ formatMacro(item.protein) }}<span class="text-2xs ml-0.5">g P</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+      <div v-if="mealGroupedItems.length > 0" class="space-y-3">
+        <div v-for="group in mealGroupedItems" :key="group.meal">
+          <h4 v-if="mealGroupedItems.length > 1" class="text-xs font-medium text-muted">
+            {{ mealHeading(group) }}
+          </h4>
+          <component
+            :is="isLocked ? 'div' : 'button'"
+            v-for="(item, idx) in group.items"
+            :key="item.id || `${group.meal}-item-${idx}`"
+            :type="isLocked ? undefined : 'button'"
+            class="flex w-full items-baseline justify-between gap-3 rounded-md py-1.5 text-left focus-visible:outline-2 focus-visible:outline-primary"
+            @click="handleItemEdit(item)"
+          >
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-medium text-default">
+                {{ item.name || item.product_name }}
+              </span>
+              <span class="block text-xs tabular-nums text-muted">{{ itemDetails(item) }}</span>
+            </span>
+            <span class="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">
+              {{
+                t('item_macros', {
+                  carbs: formatMacro(item.carbs),
+                  protein: formatMacro(item.protein)
+                })
+              }}
+            </span>
+          </component>
         </div>
       </div>
     </div>
@@ -339,7 +158,7 @@
           </div>
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('logged_window') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(actualCarbs) }}g</span>
+            <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}g</span>
           </div>
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('remaining_window') }}</span>
@@ -404,9 +223,9 @@
   import { computed, ref, useAttrs } from 'vue'
   import { fuelingSuggestionText } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
+  import { loggedCarbs, loggedItems, plannedCarbs } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
-  const { formatLocalizedDate } = useLocalizedDate()
 
   defineOptions({
     inheritAttrs: false
@@ -428,6 +247,8 @@
     supplements?: string[]
     meals?: string[]
     isLocked?: boolean
+    /** Name, time, amount and what was logged; the day page shows the rest. */
+    compact?: boolean
     fuelState?: number
     settings?: any
     /**
@@ -449,8 +270,10 @@
     ...props.settings
   }))
 
+  const logged = computed(() => loggedItems(props.items))
+  const hasLogged = computed(() => logged.value.length > 0)
   const mealGroupedItems = computed(() =>
-    groupWindowItemsByMeal(props.items || [], props.meals || [])
+    groupWindowItemsByMeal(logged.value, props.meals || []).filter((group) => group.items.length)
   )
 
   // The four stored buckets have translated names; slots named by the athlete stay as written.
@@ -458,12 +281,6 @@
     ['breakfast', 'lunch', 'dinner', 'snacks'].includes(group.meal)
       ? t.value(`meal_${group.meal}`)
       : group.label
-
-  const canShowMealSubheadings = computed(() => {
-    // Only show subheadings if the window covers multiple logical meal types
-    // and it's a daily base window (not a workout-specific window which is usually one thing)
-    return mealGroupedItems.value.length > 1 || props.type === 'DAILY_BASE'
-  })
 
   const isPastWindow = computed(() => {
     const now = new Date()
@@ -490,22 +307,30 @@
   const start = computed(() => new Date(props.startTime))
   const end = computed(() => new Date(props.endTime))
   const showCarbExplainModal = ref(false)
-  const actualCarbs = computed(() => props.items.reduce((sum, item) => sum + (item.carbs || 0), 0))
-  const windowRemainingCarbs = computed(() => Math.max(0, props.targetCarbs - actualCarbs.value))
-  const carbChipClass = computed(() => {
-    if (compliance.value === 'HIT') {
-      return 'bg-success/10 border-success/25'
-    }
-    if (compliance.value === 'PARTIAL') {
-      return 'bg-warning/10 border-warning/25'
-    }
-    return 'bg-warning/10 border-warning/25'
-  })
-  const carbChipTextClass = computed(() => {
-    if (compliance.value === 'HIT') return 'text-success'
-    if (compliance.value === 'PARTIAL') return 'text-warning'
-    return 'text-warning'
-  })
+  const carbsLogged = computed(() => loggedCarbs(props))
+  const carbsPlanned = computed(() => plannedCarbs(props))
+  const windowRemainingCarbs = computed(() => Math.max(0, props.targetCarbs - carbsLogged.value))
+  const windowHours = computed(
+    () => Math.abs(end.value.getTime() - start.value.getTime()) / 3600000 || 1
+  )
+
+  const showSuggestions = computed(
+    () =>
+      compliance.value !== 'HIT' && !(chartSettings.value.hidePastSuggestions && isPastWindow.value)
+  )
+  const showHydration = computed(
+    () =>
+      !chartSettings.value.hideHydration &&
+      props.type === 'INTRA_WORKOUT' &&
+      !!(props.targetFluid || props.targetSodium)
+  )
+  const showIntraScript = computed(
+    () => props.type === 'INTRA_WORKOUT' && props.targetCarbs > 0 && showSuggestions.value
+  )
+  const showSuggestion = computed(
+    () =>
+      !hasLogged.value && !props.isLocked && props.type !== 'DAILY_BASE' && showSuggestions.value
+  )
 
   const strategyLabel = computed(() => {
     if (props.type !== 'INTRA_WORKOUT') return null
@@ -547,31 +372,9 @@
     return formatDate(d, 'HH:mm')
   }
 
-  const formatWindowDateTimeRange = (startTime: Date | string, endTime: Date | string) => {
-    if (!startTime || !endTime) return ''
-    const startDate = typeof startTime === 'string' ? new Date(startTime) : startTime
-    const endDate = typeof endTime === 'string' ? new Date(endTime) : endTime
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return ''
-
-    const { formatDate, timezone } = useFormat()
-    const startDay = formatLocalizedDate(startDate, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      timeZone: timezone.value
-    })
-    const endDay = formatLocalizedDate(endDate, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      timeZone: timezone.value
-    })
-    const startClock = formatDate(startDate, 'HH:mm')
-    const endClock = formatDate(endDate, 'HH:mm')
-
-    if (startDay === endDay) return `${startDay} • ${startClock} — ${endClock}`
-    return `${startDay} ${startClock} — ${endDay} ${endClock}`
-  }
+  const timeRange = computed(() =>
+    t.value('time_range', { start: formatTime(start.value), end: formatTime(end.value) })
+  )
 
   const windowIcon = computed(() => {
     switch (props.type) {
@@ -588,23 +391,25 @@
     }
   })
 
-  const statusBorderClass = computed(() => {
-    if (compliance.value === 'HIT') return 'border-success bg-success/10'
-    if (props.items.length > 0) return 'border-warning/25 bg-warning/10'
-    return 'border-default'
-  })
-
-  const statusTextClass = computed(() => {
-    if (compliance.value === 'HIT') return 'text-success'
-    if (props.items.length > 0) return 'text-warning'
-    return 'text-muted'
-  })
-
   const compliance = computed(() => {
     if (props.targetCarbs === 0) return 'NONE'
-    if (actualCarbs.value >= props.targetCarbs * 0.8) return 'HIT'
-    if (actualCarbs.value > 0) return 'PARTIAL'
+    if (carbsLogged.value >= props.targetCarbs * 0.8) return 'HIT'
+    if (carbsLogged.value > 0) return 'PARTIAL'
     return 'PENDING'
+  })
+
+  const isDone = computed(
+    () => compliance.value === 'HIT' || (compliance.value === 'NONE' && hasLogged.value)
+  )
+  const markerClass = computed(() => {
+    if (isDone.value) return 'border-primary bg-primary text-inverted'
+    if (hasLogged.value) return 'border-primary bg-default text-primary'
+    return 'border-dashed border-accented bg-default text-muted'
+  })
+  const statusText = computed(() => {
+    if (isDone.value) return t.value('window_logged')
+    if (hasLogged.value) return t.value('window_partly_logged')
+    return t.value(end.value < new Date() ? 'window_not_logged' : 'status_planned')
   })
 
   // Named foods are only suggested when the athlete's constraints are known and none conflict -
@@ -654,17 +459,12 @@
     return formatTime(date)
   }
 
-  function getAbsorptionColor(type: string) {
-    switch (type) {
-      case 'SIMPLE':
-        return 'primary'
-      case 'INTERMEDIATE':
-        return 'warning'
-      case 'COMPLEX':
-        return 'neutral'
-      default:
-        return 'neutral'
-    }
+  function itemDetails(item: any) {
+    const unit = item.unit || 'g'
+    const amount = item.amount ? `${item.amount}${unit.length > 2 ? ` ${unit}` : unit}` : ''
+    return [getItemTime(item), amount, `${formatKcal(item.calories)} kcal`]
+      .filter(Boolean)
+      .join(' · ')
   }
 
   function getSupplementIcon(supp: string) {

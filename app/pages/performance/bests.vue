@@ -35,9 +35,7 @@
           <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
         </div>
 
-        <div v-else-if="data" class="space-y-12">
-          <ProfileTrophyCase :personal-bests="data.personalBests || []" />
-        </div>
+        <ProfileTrophyCase v-else-if="data" :personal-bests="data.personalBests || []" />
 
         <div v-else class="text-center py-24">
           <p class="text-muted">{{ t('bests_load_failed') }}</p>

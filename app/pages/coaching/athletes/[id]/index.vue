@@ -159,93 +159,73 @@
         >
           <template #content="{ item }">
             <div v-if="item.value === 'overview'" class="space-y-6 pt-4">
-              <div class="grid grid-cols-2 gap-3 xl:grid-cols-5 md:gap-4">
-                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_fitness_ctl') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-semibold text-highlighted">
-                    {{ formatMetricNumber(currentCTL) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_fatigue_atl') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-semibold text-error">
-                    {{ formatMetricNumber(currentATL) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_form_tsb') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-semibold" :class="getTSBColor(currentTSB)">
-                    {{ formatSignedMetricNumber(currentTSB) }}
-                  </p>
-                  <p v-if="performanceSummary" class="mt-2 text-xs text-muted">
-                    {{ labelFor(FORM_DESCRIPTION_KEYS, performanceSummary.formDescription) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_readiness') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-semibold text-highlighted">
-                    {{
-                      readinessSummary?.score != null
-                        ? `${Math.round(readinessSummary.score)}%`
-                        : '--'
-                    }}
-                  </p>
-                  <p v-if="readinessSummary?.date" class="mt-2 text-xs text-muted">
-                    {{ labelFor(READINESS_KEYS, readinessSummary.status) }} •
-                    {{ formatLongDate(readinessSummary.date) }}
-                  </p>
-                </UCard>
-
-                <UCard
-                  class="col-span-2 xl:col-span-1"
-                  :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }"
-                >
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_compliance_7d') }}
-                    </h3>
-                  </template>
-                  <p
-                    class="text-3xl font-semibold"
-                    :class="
-                      athlete.stats.adherence7d != null
-                        ? athlete.stats.adherence7d >= 80
-                          ? 'text-success'
-                          : 'text-warning'
-                        : 'text-muted'
-                    "
-                  >
-                    {{ athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--' }}
-                  </p>
-                  <p class="mt-2 text-xs text-muted">
-                    {{
-                      t('athlete_detail_sessions_completed', {
-                        completed: athlete.stats.completedCount,
-                        planned: athlete.stats.plannedCount
-                      })
-                    }}
-                  </p>
-                </UCard>
-              </div>
+              <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+                <p v-if="performanceSummary" class="mb-4 text-2xl font-semibold text-highlighted">
+                  {{ labelFor(FORM_DESCRIPTION_KEYS, performanceSummary.formDescription) }}
+                </p>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_fitness_ctl') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{ formatMetricNumber(currentCTL) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_fatigue_atl') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{ formatMetricNumber(currentATL) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_form_tsb') }}</dt>
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="getTSBColor(currentTSB)"
+                    >
+                      {{ formatSignedMetricNumber(currentTSB) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_readiness') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{
+                        readinessSummary?.score != null
+                          ? `${Math.round(readinessSummary.score)}%`
+                          : '--'
+                      }}
+                    </dd>
+                    <dd v-if="readinessSummary?.date" class="text-sm text-muted">
+                      {{ labelFor(READINESS_KEYS, readinessSummary.status) }} ·
+                      {{ formatLongDate(readinessSummary.date) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_compliance_7d') }}</dt>
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="
+                        athlete.stats.adherence7d != null
+                          ? athlete.stats.adherence7d >= 80
+                            ? 'text-success'
+                            : 'text-warning'
+                          : 'text-muted'
+                      "
+                    >
+                      {{
+                        athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--'
+                      }}
+                    </dd>
+                    <dd class="text-sm text-muted">
+                      {{
+                        t('athlete_detail_sessions_completed', {
+                          completed: athlete.stats.completedCount,
+                          planned: athlete.stats.plannedCount
+                        })
+                      }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
 
               <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
                 <UCard class="xl:col-span-2" :ui="mobileListCardUi">
@@ -273,7 +253,7 @@
                       </UBadge>
                     </div>
                   </template>
-                  <div class="h-72 w-full">
+                  <div class="h-52 w-full sm:h-72">
                     <LineChart v-if="chartData" :data="chartData" :options="chartOptions" />
                     <div v-else class="h-full flex items-center justify-center text-muted">
                       {{ t('athlete_detail_no_trend') }}
@@ -394,18 +374,11 @@
                   </div>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
-                  <template #header>
-                    <div>
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ t('athlete_detail_recent_work') }}
-                      </h3>
-                      <p class="text-xs text-muted">
-                        {{ t('athlete_detail_recent_work_desc') }}
-                      </p>
-                    </div>
-                  </template>
-
+                <UiFold
+                  :title="t('athlete_detail_recent_work')"
+                  :summary="athlete.workouts?.length ? String(athlete.workouts.length) : undefined"
+                  open="desktop"
+                >
                   <div v-if="athlete.workouts?.length" class="space-y-3">
                     <div
                       v-for="workout in athlete.workouts"
@@ -455,7 +428,7 @@
                   <div v-else class="text-center py-8 text-muted">
                     {{ t('athlete_detail_no_completed_workouts') }}
                   </div>
-                </UCard>
+                </UiFold>
               </div>
             </div>
 

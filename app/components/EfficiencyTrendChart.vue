@@ -1,52 +1,19 @@
 <template>
   <div class="efficiency-trend-chart h-full w-full">
-    <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
-    </div>
+    <USkeleton v-if="loading" class="h-52 w-full" />
 
-    <div
-      v-else-if="!trendData || !trendData.trends || trendData.trends.length === 0"
-      class="flex items-center justify-center h-full min-h-[300px] bg-muted rounded-xl border border-dashed border-default"
-    >
-      <div class="text-center">
-        <UIcon
-          name="i-ph-lightning-slash-bold"
-          class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50"
-        />
-        <p class="text-muted font-medium text-xs">
-          {{ t('chart_no_efficiency') }}
-        </p>
-      </div>
-    </div>
+    <p v-else-if="trends.length === 0" class="py-6 text-center text-sm text-muted">
+      {{ t('chart_no_efficiency') }}
+    </p>
 
     <div v-else class="h-full flex flex-col">
-      <!-- Status Badge -->
-      <div class="flex items-center justify-center mb-6">
-        <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-muted border border-default">
-          <span class="text-xs font-medium text-muted">{{ t('chart_trajectory') }}</span>
-          <span
-            class="text-xs font-semibold capitalize"
-            :class="[
-              trendDirection === 'IMPROVING'
-                ? 'text-success'
-                : trendDirection === 'DECLINING'
-                  ? 'text-error'
-                  : 'text-info'
-            ]"
-          >
-            {{ enumLabel(trendDirection) }}
-          </span>
-        </div>
-      </div>
-
       <!-- Chart Area -->
-      <div class="flex-1 min-h-[300px] relative">
+      <div class="relative h-52 sm:h-72">
         <Line
           :key="`efficiency-${chartSettings.smooth}-${chartSettings.yScale}`"
           :data="chartData"
           :options="chartOptions"
           :plugins="[ChartDataLabels]"
-          :height="300"
         />
       </div>
     </div>
@@ -54,7 +21,6 @@
 </template>
 
 <script setup lang="ts">
-  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -72,8 +38,6 @@
   } from 'chart.js'
   import 'chartjs-adapter-date-fns'
 
-  const { enumLabel } = useEnumLabel()
-
   const { t } = useTranslate('performance')
 
   ChartJS.register(
@@ -89,16 +53,13 @@
   )
 
   const props = defineProps<{
-    days?: number | string
-    sport?: string
-    tags?: string[]
+    trends: any[]
+    loading: boolean
     settings?: any
   }>()
 
   const theme = useTheme()
   const { formatDateTime } = useFormat()
-  const loading = ref(true)
-  const trendData = ref<any>(null)
 
   const chartSettings = computed(() => ({
     smooth: true,
@@ -109,66 +70,13 @@
     ...props.settings
   }))
 
-  // Fetch efficiency trend data
-  async function fetchTrendData() {
-    loading.value = true
-
-    try {
-      const data = await $fetch<any, string & {}>('/api/scores/efficiency-trends', {
-        query: {
-          days: props.days || 90,
-          sport: props.sport,
-          tags: props.tags?.join(',')
-        }
-      })
-      trendData.value = data
-    } catch (e: any) {
-      console.error('Error fetching efficiency trends:', e)
-      trendData.value = null
-    } finally {
-      loading.value = false
-    }
-  }
-
-  // Watch for prop changes
-  watch(
-    () => [props.days, props.sport, props.tags?.join(',')],
-    () => {
-      fetchTrendData()
-    }
-  )
-
-  // Calculate trend direction (simple linear regression slope or start vs end comparison)
-  const trendDirection = computed(() => {
-    if (!trendData.value?.trends || trendData.value.trends.length < 2) return 'STABLE'
-
-    const trends = trendData.value.trends
-    // Simple moving average comparison (last 3 vs first 3)
-    const window = Math.min(3, Math.floor(trends.length / 3))
-
-    const startAvg =
-      trends.slice(0, window).reduce((sum: number, t: any) => sum + t.efficiencyFactor, 0) / window
-    const endAvg =
-      trends.slice(-window).reduce((sum: number, t: any) => sum + t.efficiencyFactor, 0) / window
-
-    const percentChange = (endAvg - startAvg) / startAvg
-
-    if (percentChange > 0.02) return 'IMPROVING'
-    if (percentChange < -0.02) return 'DECLINING'
-    return 'STABLE'
-  })
-
   // Chart data
   const chartData = computed(() => {
-    if (!trendData.value?.trends) return { labels: [], datasets: [] }
-
-    const trends = trendData.value.trends
-
     return {
       datasets: [
         {
           label: t.value('chart_efficiency_factor'),
-          data: trends.map((t: any) => ({
+          data: props.trends.map((t: any) => ({
             x: t.timestamp || t.date,
             y: t.efficiencyFactor,
             workoutId: t.workoutId,
@@ -213,7 +121,7 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 12, weight: 'bold' as const },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => value?.y?.toFixed(2) ?? ''
       },
       tooltip: {
@@ -250,7 +158,7 @@
           display: false
         },
         ticks: {
-          font: { size: 12, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxRotation: 0,
           autoSkip: true,
           maxTicksLimit: 8
@@ -264,7 +172,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 12, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }
@@ -275,10 +183,6 @@
       intersect: false
     }
   }))
-
-  onMounted(() => {
-    fetchTrendData()
-  })
 </script>
 
 <style scoped>

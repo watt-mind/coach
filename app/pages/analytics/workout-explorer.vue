@@ -1012,8 +1012,8 @@
             >
               <UButton
                 size="sm"
-                :color="leftRailTab === 'workout' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'workout' ? 'soft' : 'ghost'"
+                color="neutral"
+                :variant="leftRailTab === 'workout' ? 'outline' : 'ghost'"
                 class="flex-1"
                 @click="
                   () => {
@@ -1025,8 +1025,8 @@
               </UButton>
               <UButton
                 size="sm"
-                :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
+                color="neutral"
+                :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
                 class="flex-1"
                 @click="
                   () => {
@@ -1103,7 +1103,7 @@
                     "
                   >
                     <div class="flex items-center gap-3">
-                      <UAvatar :icon="workoutTypeIcon(workout.type)" size="md" />
+                      <UiSportIcon :type="workout.type" />
                       <div class="min-w-0 flex-1">
                         <div class="truncate font-semibold text-highlighted pr-8">
                           {{ workout.title }}

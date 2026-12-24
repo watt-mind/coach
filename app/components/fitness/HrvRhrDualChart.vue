@@ -1,98 +1,54 @@
 <template>
-  <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <div class="space-y-1">
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('hrv_chart_title') }}
-          </h3>
-        </div>
-        <div class="flex items-center gap-4">
-          <!-- Mini Summary -->
-          <div
-            v-if="latestStats"
-            class="hidden md:flex items-center gap-4 border-r border-default pr-4 mr-2"
-          >
-            <div class="text-center">
-              <div class="text-xs font-medium text-muted">HRV</div>
-              <div class="text-sm font-semibold text-highlighted">{{ latestStats.hrv }}ms</div>
-            </div>
-            <div class="text-center">
-              <div class="text-xs font-medium text-muted">
-                {{ t('hrv_chart_base_days', { days: settings.baselineDays }) }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">{{ latestStats.baseline }}ms</div>
-            </div>
-            <div v-if="latestStats.rhr" class="text-center">
-              <div class="text-xs font-medium text-muted">RHR</div>
-              <div class="text-sm font-semibold text-highlighted">{{ latestStats.rhr }}bpm</div>
-            </div>
-            <div v-if="latestStats.sleep" class="text-center">
-              <div class="text-xs font-medium text-muted">
-                {{ t('chart_label_sleep') }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">{{ latestStats.sleep }}h</div>
-            </div>
-            <UBadge
-              :color="latestStats.statusColor"
-              variant="subtle"
-              size="sm"
-              class="font-semibold text-xs cursor-pointer hover:ring-2 hover:ring-primary transition-all"
-              @click="
-                () => {
-                  showStatusModal = true
-                }
-              "
-            >
-              {{ statusLabel(latestStats.status) }}
-            </UBadge>
-          </div>
-          <UButton
-            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-ph-gear-six-bold"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="
-              () => {
-                void $emit('settings')
-              }
-            "
-          />
-        </div>
-      </div>
-    </template>
-
-    <!-- Status Explanation Modal -->
-    <FitnessRecoveryStatusModal
-      v-if="latestStats"
-      v-model:open="showStatusModal"
-      :status="latestStats.status"
-      :status-color="latestStats.statusColor"
-      :baseline-days="settings.baselineDays"
-      :hrv="latestStats.hrv"
-      :baseline="latestStats.baseline"
-    />
-
-    <div v-if="loading" class="h-[400px] flex items-center justify-center">
-      <USkeleton class="h-full w-full" />
+  <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-base font-semibold text-highlighted">{{ t('hrv_chart_heading') }}</h2>
+      <UButton
+        :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
+        icon="i-ph-gear-six-bold"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        @click="$emit('settings')"
+      />
     </div>
-    <div v-else class="h-[400px]">
-      <ClientOnly>
+
+    <USkeleton v-if="loading" class="mt-2 h-80 w-full" />
+    <p v-else-if="chartWellnessData.length === 0" class="mt-2 text-sm text-muted">
+      {{ t('hrv_chart_empty') }}
+    </p>
+    <ClientOnly v-else>
+      <p v-if="settings.showAxisTitles !== false" class="mt-2 text-xs font-medium text-muted">
+        {{ t('chart_label_hrv') }} (ms)
+        <template v-if="note">· {{ note }}</template>
+      </p>
+      <div class="relative h-44 sm:h-56">
         <Line
-          :key="`hrv-rhr-chart-${settings.type}-${settings.inverseRhr}-${settings.yScale}`"
-          :data="chartData"
-          :options="chartOptions"
-          :plugins="plugins"
-          :height="400"
+          :key="`hrv-${settings.type}-${settings.yScale}`"
+          :data="hrvData"
+          :options="hrvOptions"
+          :plugins="[...(plugins ?? []), endLabelsPlugin]"
         />
-      </ClientOnly>
-    </div>
-  </UCard>
+      </div>
+      <p v-if="settings.showAxisTitles !== false" class="mt-3 text-xs font-medium text-muted">
+        {{ t('chart_label_rhr') }} (bpm)
+      </p>
+      <div class="relative h-36 sm:h-40">
+        <Line
+          :key="`rhr-${settings.inverseRhr}`"
+          :data="rhrData"
+          :options="rhrOptions"
+          :plugins="[endLabelsPlugin]"
+        />
+      </div>
+      <p v-if="settings.showBand" class="mt-1 text-xs text-muted">{{ t('hrv_chart_band') }}</p>
+    </ClientOnly>
+  </section>
 </template>
 
 <script setup lang="ts">
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { endLabelsPlugin } from '~/utils/chart-end-labels'
+  import { recoveryStatus, usualRange, type UsualRange } from '~/utils/recovery-baseline'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { getWellnessEventsForDate, type WellnessOverlayEvent } from '~/utils/wellness-events'
@@ -102,6 +58,8 @@
     wellnessEvents?: WellnessOverlayEvent[]
     loading: boolean
     plugins?: any[]
+    /** The period's average in words, next to the HRV caption. */
+    note?: string
   }>()
 
   defineEmits(['settings'])
@@ -109,18 +67,7 @@
   const { t } = useTranslate('fitness')
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
-
-  function statusLabel(status: string) {
-    const labels: Record<string, string> = {
-      Balanced: t.value('status_balanced'),
-      Optimal: t.value('status_optimal'),
-      Strained: t.value('status_strained')
-    }
-    return labels[status] || status
-  }
   const theme = useTheme()
-
-  const showStatusModal = ref(false)
 
   const defaultSettings = {
     type: 'line',
@@ -163,51 +110,69 @@
     chartWellnessData.value.map((w) => new Date(w.date).toISOString().slice(0, 10))
   )
 
-  // Process data for the dual-axis chart
-  const chartData = computed(() => {
+  const labels = computed(() =>
+    chartWellnessData.value.map((w) =>
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    )
+  )
+
+  // The usual range as it stood on each day.
+  function rangesOf(key: 'hrv' | 'restingHr') {
+    const size = settings.value.baselineDays || 30
+    const data = chartWellnessData.value
+    return data.map((_, index) =>
+      usualRange(
+        data.slice(Math.max(0, index - size + 1), index + 1).map((w) => w[key]),
+        settings.value.stdDevMultiplier || 1
+      )
+    )
+  }
+
+  function band(ranges: UsualRange[]) {
+    if (!settings.value.showBand) return []
+    const edge = (values: number[], fill: string | false) => ({
+      data: values.map(Math.round),
+      isBand: true,
+      borderColor: 'transparent',
+      backgroundColor: theme.colors.value.chartGrid,
+      pointRadius: 0,
+      pointHoverRadius: 0,
+      fill,
+      tension: settings.value.smooth ? 0.4 : 0,
+      order: 2
+    })
+    return [
+      edge(
+        ranges.map((range) => range.high),
+        false
+      ),
+      edge(
+        ranges.map((range) => range.low),
+        '-1'
+      )
+    ]
+  }
+
+  const hrvRanges = computed(() => rangesOf('hrv'))
+
+  const hrvData = computed(() => {
     const data = chartWellnessData.value
 
-    const labels = data.map((w) => formatLocalizedDate(w.date, { month: 'short', day: 'numeric' }))
-
-    // Advanced Baseline & Std Dev logic
-    const baselineWindow = settings.value.baselineDays || 7
-    const multiplier = settings.value.stdDevMultiplier || 1.0
-
-    const stats = data.map((_, index) => {
-      const start = Math.max(0, index - (baselineWindow - 1))
-      const window = data.slice(start, index + 1)
-
-      const hrvValues = window.map((w) => w.hrv)
-      const mean = hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length
-
-      const variance = hrvValues.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / hrvValues.length
-      const stdDev = Math.sqrt(variance)
-
-      return { mean, stdDev }
-    })
-
-    const baselines = stats.map((s) => Math.round(s.mean))
-    const upperBands = stats.map((s) => Math.round(s.mean + s.stdDev * multiplier))
-    const lowerBands = stats.map((s) => Math.round(Math.max(0, s.mean - s.stdDev * multiplier)))
-
-    // Only days below the normal range get a visible point; everything else is just the line
-    const pointColors = data.map((w, i) => {
-      const s = stats[i]
-      if (!s) return 'transparent'
-      if (w.hrv < s.mean - s.stdDev) return chartColors.red // Red (Strained)
-      return 'transparent'
-    })
+    // Only days below the usual range get a point; everything else is just the line.
+    const pointColors = data.map((w, i) =>
+      w.hrv < hrvRanges.value[i]!.low ? chartColors.red : 'transparent'
+    )
 
     const datasets: any[] = [
       {
         type: 'bar',
+        order: 3,
         label: t.value('chart_sleep_title'),
         data: data.map((w) => w.sleepHours || 0),
-        backgroundColor: theme.isDark.value ? chartAlpha('blue', 0.1) : chartAlpha('blue', 0.05),
+        backgroundColor: chartAlpha('blue', theme.isDark.value ? 0.1 : 0.05),
         borderColor: 'transparent',
         borderWidth: 0,
         yAxisID: 'y2',
-        zIndex: 0,
         hidden: !settings.value.showSleepBars,
         barPercentage: 0.9,
         categoryPercentage: 0.9
@@ -217,15 +182,16 @@
         label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
         borderColor: chartColors.blue,
-        backgroundColor: chartAlpha('blue', settings.value.opacity ?? 0.05),
-        fill: settings.value.type === 'line' ? 'origin' : false,
+        backgroundColor: settings.value.type === 'bar' ? chartColors.blue : 'transparent',
+        fill: false,
+        order: 1,
+        endLabel: (value: number) => `${value}`,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y',
         pointBackgroundColor: pointColors,
         pointBorderColor: pointColors,
         pointRadius: settings.value.type === 'bar' ? 0 : 3,
         pointHoverRadius: 7,
-        zIndex: 10,
         spanGaps: true,
         // Metadata for tooltips/annotations
         metadata: data.map((w, i) => {
@@ -254,243 +220,147 @@
 
           return events
         })
-      },
-      {
-        type: 'line',
-        label: t.value('chart_rhr_title'),
-        data: data.map((w) => Math.round(w.restingHr)),
-        borderColor: theme.colors.value.chartMuted,
-        backgroundColor: 'transparent',
-        borderWidth: 1.5,
-        tension: settings.value.smooth ? 0.4 : 0,
-        yAxisID: 'y1',
-        pointRadius: 0,
-        zIndex: 5,
-        spanGaps: true
       }
     ]
 
-    // Normal Range Shaded Area
-    if (settings.value.showBand) {
-      datasets.push({
-        label: t.value('overview_range_upper'),
-        data: upperBands,
-        borderColor: 'transparent',
-        backgroundColor: theme.colors.value.chartGrid,
-        pointRadius: 0,
-        fill: false,
-        tension: settings.value.smooth ? 0.4 : 0,
-        spanGaps: true,
-        zIndex: 1
-      })
-      datasets.push({
-        label: t.value('overview_normal_range'),
-        data: lowerBands,
-        borderColor: 'transparent',
-        backgroundColor: theme.colors.value.chartGrid,
-        pointRadius: 0,
-        fill: '-1',
-        tension: settings.value.smooth ? 0.4 : 0,
-        spanGaps: true,
-        zIndex: 1
-      })
-    }
-
-    return {
-      labels,
-      datasets
-    }
+    return { labels: labels.value, datasets: [...datasets, ...band(hrvRanges.value)] }
   })
 
-  const latestStats = computed(() => {
-    if (!props.wellnessData.length) return null
-    const data = [...props.wellnessData]
-      .filter((w) => w.hrv)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  const rhrData = computed(() => ({
+    labels: labels.value,
+    datasets: [
+      {
+        label: t.value('chart_rhr_title'),
+        data: chartWellnessData.value.map((w) => Math.round(w.restingHr)),
+        borderColor: chartColors.red,
+        borderWidth: 2,
+        tension: settings.value.smooth ? 0.4 : 0,
+        pointRadius: 0,
+        pointHoverRadius: 6,
+        order: 1,
+        endLabel: (value: number) => `${value}`
+      },
+      ...band(rangesOf('restingHr'))
+    ]
+  }))
 
-    if (data.length === 0) return null
-    const latest = data[data.length - 1]
+  // Both plots use the same axis width, so a day sits at the same place in each.
+  const axisWidth = (scale: { width: number }) => {
+    scale.width = 36
+  }
 
-    // Calculate window-aware baseline
-    const window = settings.value.baselineDays || 7
-    const lastN = data.slice(-window)
-    const mean = lastN.reduce((acc, curr) => acc + curr.hrv, 0) / lastN.length
+  const overlays = computed(() =>
+    settings.value.showWellnessEvents !== false
+      ? { events: filteredWellnessEvents.value, dateKeys: chartDateKeys.value }
+      : undefined
+  )
 
-    const variance = lastN.reduce((a, b) => a + Math.pow(b.hrv - mean, 2), 0) / lastN.length
-    const stdDev = Math.sqrt(variance)
-
-    let status = 'Balanced'
-    let statusColor: any = 'warning'
-
-    if (latest.hrv > mean + stdDev) {
-      status = 'Optimal'
-      statusColor = 'success'
-    } else if (latest.hrv < mean - stdDev) {
-      status = 'Strained'
-      statusColor = 'error'
-    }
-
+  function plotOptions(y: Record<string, unknown>, showDates: boolean, tooltip: object) {
     return {
-      hrv: Math.round(latest.hrv),
-      baseline: Math.round(mean),
-      rhr: latest.restingHr ? Math.round(latest.restingHr) : null,
-      sleep: latest.sleepHours ? latest.sleepHours.toFixed(1) : null,
-      status,
-      statusColor
-    }
-  })
-
-  const chartOptions = computed(() => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: { duration: 500 },
-    interaction: {
-      mode: 'index' as const,
-      intersect: false
-    },
-    plugins: {
-      wellnessOverlays:
-        settings.value.showWellnessEvents !== false
-          ? {
-              events: filteredWellnessEvents.value || [],
-              dateKeys: chartDateKeys.value
-            }
-          : undefined,
-      legend: {
-        display: true,
-        position: 'bottom' as const,
-        labels: {
-          filter: (item: any) =>
-            item.text !== t.value('overview_range_upper') &&
-            item.text !== t.value('overview_normal_range') &&
-            item.text !== t.value('chart_sleep_title'),
-          font: { size: 12, weight: 500 },
-          usePointStyle: true,
-          boxWidth: 6
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 500 },
+      layout: { padding: { top: 8, right: 36 } },
+      interaction: { mode: 'index' as const, intersect: false },
+      plugins: {
+        wellnessOverlays: overlays.value,
+        legend: { display: false },
+        datalabels: {
+          display: (context: any) =>
+            settings.value.showLabels && context.dataset.label === t.value('chart_hrv_title'),
+          align: 'top' as const,
+          anchor: 'end' as const,
+          offset: 4,
+          font: { size: 12, weight: 500 }
+        },
+        tooltip: {
+          ...theme.colors.value.chartTooltip,
+          filter: (item: any) => !item.dataset.isBand,
+          callbacks: tooltip
         }
       },
-      datalabels: {
-        display: (context: any) => {
-          // Only show for HRV dataset (index 1) if enabled
-          return settings.value.showLabels && context.datasetIndex === 1
-        },
-        align: 'top' as const,
-        anchor: 'end' as const,
-        offset: 4,
-        font: {
-          size: 12,
-          weight: 500
-        },
-        formatter: (value: any) => Math.round(value)
-      },
-      tooltip: {
-        ...theme.colors.value.chartTooltip,
-        callbacks: {
-          label: (context: any) => {
-            if (
-              context.dataset.label === t.value('overview_range_upper') ||
-              context.dataset.label === t.value('overview_normal_range')
-            ) {
-              return ''
-            }
-            let unit = ''
-            if (context.dataset.yAxisID === 'y') unit = 'ms'
-            else if (context.dataset.yAxisID === 'y1') unit = ' bpm'
-            else if (context.dataset.yAxisID === 'y2') unit = 'h'
-            return `${context.dataset.label}: ${context.parsed.y.toFixed(context.dataset.yAxisID === 'y2' ? 1 : 0)}${unit}`
+      scales: {
+        x: {
+          offset: settings.value.showSleepBars || settings.value.type === 'bar',
+          grid: { display: false },
+          ticks: {
+            display: showDates,
+            font: { size: 12 },
+            maxTicksLimit: 5,
+            maxRotation: 0,
+            autoSkipPadding: 16
           },
-          afterBody: (items: any[]) => {
-            const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))
-            if (!hrvItem) return ''
-
-            const hrv = hrvItem.parsed.y
-            const dataIndex = hrvItem.dataIndex
-            const datasets = hrvItem.chart.data.datasets as any[]
-            const hrvDataset = datasets[1] // HRV is now at index 1 due to sleep bars at index 0
-
-            const upper = datasets.find((d: any) => d.label === t.value('overview_range_upper'))
-              ?.data?.[dataIndex]
-            const lower = datasets.find((d: any) => d.label === t.value('overview_normal_range'))
-              ?.data?.[dataIndex]
-
-            const lines = []
-
-            // 1. Contextual Events
-            const events = hrvDataset.metadata?.[dataIndex] || []
-            if (events.length > 0) {
-              lines.push(t.value('hrv_chart_context', { events: events.join(', ') }))
-            }
-
-            const pointDate = chartWellnessData.value[dataIndex]?.date
-            const overlayEvents = getWellnessEventsForDate(
-              filteredWellnessEvents.value || [],
-              pointDate
-            )
-            if (overlayEvents.length > 0) {
-              lines.push(
-                t.value('overview_recovery_context', {
-                  events: overlayEvents.map((event) => event.label).join(', ')
-                })
-              )
-            }
-
-            // 2. Recovery Insight
-            if (upper !== undefined && lower !== undefined) {
-              if (hrv > upper) lines.push(t.value('hrv_chart_insight_optimal'))
-              else if (hrv < lower) lines.push(t.value('hrv_chart_insight_strained'))
-              else lines.push(t.value('hrv_chart_insight_balanced'))
-            }
-
-            return lines.join('\n')
-          }
-        }
+          border: { display: false }
+        },
+        y: {
+          afterFit: axisWidth,
+          grid: { drawTicks: false, color: theme.colors.value.chartGrid },
+          ticks: { font: { size: 12 }, maxTicksLimit: 5 },
+          border: { display: false },
+          ...y
+        },
+        y2: { type: 'linear' as const, display: false, min: 0, max: 12 }
       }
-    },
-    scales: {
-      x: {
-        grid: { display: false },
-        ticks: {
-          font: { size: 12, weight: 500 },
-          maxTicksLimit: 8,
-          autoSkip: true
-        }
-      },
-      y: {
-        type: 'linear' as const,
-        display: true,
-        position: 'left' as const,
+    }
+  }
+
+  const hrvOptions = computed(() =>
+    plotOptions(
+      {
         beginAtZero: settings.value.yScale === 'fixed' && !settings.value.hrvMin,
         min: settings.value.yScale === 'fixed' ? settings.value.hrvMin || 0 : undefined,
-        suggestedMax: settings.value.yScale === 'fixed' ? 150 : undefined,
-        title: {
-          display: settings.value.showAxisTitles !== false,
-          text: 'HRV (ms)',
-          font: { size: 12, weight: 500 }
-        },
-        grid: { color: theme.colors.value.chartGrid },
-        ticks: {}
+        suggestedMax: settings.value.yScale === 'fixed' ? 150 : undefined
       },
-      y1: {
-        type: 'linear' as const,
-        display: true,
-        position: 'right' as const,
-        reverse: settings.value.inverseRhr,
-        title: {
-          display: settings.value.showAxisTitles !== false,
-          text: 'RHR (bpm)',
-          font: { size: 12, weight: 500 }
+      false,
+      {
+        label: (context: any) => {
+          const sleep = context.dataset.yAxisID === 'y2'
+          return `${context.dataset.label}: ${context.parsed.y.toFixed(sleep ? 1 : 0)}${sleep ? 'h' : 'ms'}`
         },
-        grid: { drawOnChartArea: false },
-        ticks: {}
-      },
-      y2: {
-        type: 'linear' as const,
-        display: false, // Keep it hidden but used for scaling the background bars
-        position: 'right' as const,
-        min: 0,
-        max: 12, // Standard sleep range
-        grid: { display: false }
+        afterBody: (items: any[]) => {
+          const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))
+          if (!hrvItem) return ''
+
+          const hrv = hrvItem.parsed.y
+          const dataIndex = hrvItem.dataIndex
+          const range = hrvRanges.value[dataIndex]
+
+          const lines = []
+
+          // 1. Contextual Events
+          const events = (hrvItem.dataset as any).metadata?.[dataIndex] || []
+          if (events.length > 0) {
+            lines.push(t.value('hrv_chart_context', { events: events.join(', ') }))
+          }
+
+          const pointDate = chartWellnessData.value[dataIndex]?.date
+          const overlayEvents = getWellnessEventsForDate(
+            filteredWellnessEvents.value || [],
+            pointDate
+          )
+          if (overlayEvents.length > 0) {
+            lines.push(
+              t.value('overview_recovery_context', {
+                events: overlayEvents.map((event) => event.label).join(', ')
+              })
+            )
+          }
+
+          // 2. Recovery Insight
+          if (range) {
+            const status = recoveryStatus(hrv, range).toLowerCase()
+            lines.push(t.value(`hrv_chart_insight_${status}`))
+          }
+
+          return lines.join('\n')
+        }
       }
-    }
-  }))
+    )
+  )
+
+  const rhrOptions = computed(() =>
+    plotOptions({ reverse: settings.value.inverseRhr }, true, {
+      label: (context: any) => `${context.dataset.label}: ${context.parsed.y} bpm`
+    })
+  )
 </script>

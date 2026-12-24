@@ -3,6 +3,7 @@
   import { isToday, isYesterday } from 'date-fns'
 
   const { t } = useTranslate('profile')
+  const NuxtLink = resolveComponent('NuxtLink')
   const { formatRelative } = useCoachingRelativeTime()
 
   const { elevationUnit, elevationValue } = useDistanceUnits()
@@ -96,12 +97,12 @@
     return d > thirtyDaysAgo
   }
 
-  function getSportIcon(pb: any) {
-    if (pb.type.includes('POWER')) return 'i-ph-lightning-bold'
-    if (pb.type.includes('ELEVATION')) return 'i-ph-mountains-bold'
-    if (pb.category === 'RUN') return getWorkoutIcon('Run')
-    if (pb.category === 'CYCLE') return getWorkoutIcon('Ride')
-    return 'i-ph-trophy-bold'
+  function context(pb: any) {
+    const heartRate = pb.metadata?.avgHr || pb.workout?.averageHr
+    const cadence = pb.metadata?.avgCadence || pb.workout?.averageCadence
+    return [heartRate && `${heartRate} bpm`, cadence && `${cadence} rpm`]
+      .filter(Boolean)
+      .join(' · ')
   }
 
   const activeCategories = computed(() => {
@@ -110,133 +111,57 @@
 </script>
 
 <template>
-  <div class="space-y-10">
-    <div v-for="cat in activeCategories" :key="cat.id" class="space-y-4">
-      <!-- Section Header -->
-      <div class="flex items-center gap-4 px-1 sm:px-0">
-        <UIcon :name="cat.icon" class="size-5 shrink-0 text-muted" />
-        <div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ cat.title }}
-          </h3>
-          <p class="text-xs font-medium text-muted">
-            {{ t('trophy_subtitle') }}
-          </p>
-        </div>
-        <div class="flex-1 border-b border-dashed border-default ml-2" />
-      </div>
+  <div class="space-y-4">
+    <section
+      v-for="cat in activeCategories"
+      :key="cat.id"
+      class="rounded-xl border border-default bg-default p-4 sm:p-5"
+    >
+      <h2 class="flex items-center gap-2 text-base font-semibold text-highlighted">
+        <UIcon :name="cat.icon" class="size-4 shrink-0 text-muted" />
+        {{ cat.title }}
+      </h2>
 
-      <!-- Trophy Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-4 sm:gap-6 sm:px-0">
-        <div
-          v-for="pb in pbsByCategory[cat.id]"
-          :key="pb.id"
-          class="relative overflow-hidden p-4 sm:p-6 rounded-xl flex flex-col justify-between h-full group bg-default border border-default"
-        >
-          <div class="relative">
-            <!-- Top Header: Icon + Badge -->
-            <div class="flex items-start justify-between mb-6">
-              <div>
-                <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary" />
-              </div>
-
-              <UBadge
-                v-if="isRecent(pb.date)"
-                color="warning"
-                variant="subtle"
-                icon="i-ph-trophy-bold"
-                class="rounded-full"
-              >
-                {{ t('trophy_new_record') }}
-              </UBadge>
-
-              <div
-                v-else-if="heroTypes.includes(pb.type)"
-                class="w-12 h-12 rounded-full border border-warning/25 text-warning flex items-center justify-center bg-warning/10"
-              >
-                <UIcon name="i-ph-trophy-bold" class="w-6 h-6" />
-              </div>
-            </div>
-
-            <!-- Value & Label -->
-            <div class="space-y-3">
-              <div class="text-xs font-medium text-muted ml-1">
+      <ul class="mt-2 divide-y divide-default">
+        <li v-for="pb in pbsByCategory[cat.id]" :key="pb.id">
+          <component
+            :is="pb.workoutId ? NuxtLink : 'div'"
+            :to="pb.workoutId ? `/workouts/${pb.workoutId}` : undefined"
+            class="flex items-center gap-3 py-2.5"
+            :class="pb.workoutId && 'hover:bg-muted'"
+          >
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-1.5 text-sm text-default">
                 {{ formatType(pb.type) }}
-              </div>
-              <div class="flex items-baseline gap-4">
-                <span
-                  class="text-3xl font-semibold text-highlighted tracking-tight tabular-nums leading-none"
-                >
-                  {{ formatValue(pb) }}
-                </span>
-                <span v-if="pb.unit !== 's'" class="text-xl font-semibold text-muted">
-                  {{ pb.unit === 'm' ? elevationUnit : pb.unit }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Secondary Stats / Context -->
-            <div v-if="pb.metadata || pb.workout" class="mt-6 flex flex-wrap gap-x-6 gap-y-3 ml-1">
-              <div
-                v-if="pb.metadata?.avgHr || pb.workout?.averageHr"
-                class="flex items-center gap-2 group/stat"
-              >
-                <UIcon name="i-ph-heart-bold" class="size-5 shrink-0 text-muted" />
-                <div>
-                  <div class="text-xs font-medium text-muted mb-0.5">
-                    {{ t('trophy_avg_hr') }}
-                  </div>
-                  <span class="text-base font-semibold text-default tabular-nums">
-                    {{ pb.metadata?.avgHr || pb.workout?.averageHr }}
-                    <span class="text-2xs text-muted">bpm</span>
-                  </span>
-                </div>
-              </div>
-              <div
-                v-if="pb.metadata?.avgCadence || pb.workout?.averageCadence"
-                class="flex items-center gap-2 group/stat"
-              >
-                <UIcon name="i-ph-arrow-clockwise-bold" class="size-5 shrink-0 text-muted" />
-                <div>
-                  <div class="text-xs font-medium text-muted mb-0.5">
-                    {{ t('trophy_avg_cadence') }}
-                  </div>
-                  <span class="text-base font-semibold text-default tabular-nums">
-                    {{ pb.metadata?.avgCadence || pb.workout?.averageCadence }}
-                    <span class="text-2xs text-muted">rpm</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer: Date + Action -->
-          <div class="mt-6 pt-4 border-t border-default flex items-end justify-between ml-1">
-            <div class="flex flex-col gap-1.5">
-              <div class="text-xs font-medium text-muted">
-                {{ t('trophy_achieved') }}
-              </div>
-              <div class="text-base font-semibold text-default">
-                {{ getHumanDate(pb.date) }}
-              </div>
-            </div>
-
-            <UButton
-              v-if="pb.workoutId"
-              :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
-              :to="`/workouts/${pb.workoutId}`"
-              icon="i-ph-arrow-right-bold"
-              color="neutral"
-              variant="ghost"
-              size="xl"
-              class="rounded-full"
+                <UIcon
+                  v-if="isRecent(pb.date)"
+                  name="i-ph-trophy-bold"
+                  class="size-3.5 text-warning"
+                  :title="t('trophy_new_record')"
+                  :aria-label="t('trophy_new_record')"
+                />
+              </span>
+              <span v-if="context(pb)" class="block truncate text-xs text-muted">
+                {{ context(pb) }}
+              </span>
+            </span>
+            <span class="text-lg font-semibold tabular-nums text-highlighted">
+              {{ formatValue(pb) }}
+              <span v-if="pb.unit !== 's'" class="text-sm font-normal text-muted">
+                {{ pb.unit === 'm' ? elevationUnit : pb.unit }}
+              </span>
+            </span>
+            <span class="w-24 text-right text-sm text-muted">{{ getHumanDate(pb.date) }}</span>
+            <UIcon
+              name="i-ph-caret-right-bold"
+              class="size-3.5 text-dimmed"
+              :class="!pb.workoutId && 'invisible'"
             />
-          </div>
-        </div>
-      </div>
-    </div>
+          </component>
+        </li>
+      </ul>
+    </section>
 
-    <!-- Empty State -->
     <UiEmptyState
       v-if="personalBests.length === 0"
       icon="i-ph-trophy-bold"

@@ -6,67 +6,16 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
-            <UButton
-              v-if="activePlan"
-              :aria-label="t('page_share')"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-ph-share-network-bold"
-              @click="
-                () => {
-                  isShareModalOpen = true
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_share') }}</span>
-            </UButton>
-            <UButton
-              v-if="activePlan"
-              :aria-label="t('page_my_plans')"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-ph-bookmark-simple-bold"
-              @click="
-                () => {
-                  void navigateTo('/plans')
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_my_plans') }}</span>
-            </UButton>
-            <UButton
-              v-if="activePlan"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-ph-plus-bold"
-              @click="
-                () => {
-                  void startNewPlan()
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_new_plan') }}</span>
-              <span class="sm:hidden">{{ t('page_new') }}</span>
-            </UButton>
-          </div>
+          <ClientOnly>
+            <DashboardTriggerMonitorButton />
+          </ClientOnly>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
       <div class="space-y-4 sm:space-y-6">
-        <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div v-if="!activePlan">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -103,6 +52,7 @@
             :user-ftp="userFtp"
             :is-generating="isPolling"
             :should-auto-generate="autoTriggerStructure"
+            :page-actions="pageActions"
             @refresh="fetchActivePlan"
             @generation-started="autoTriggerStructure = false"
           />
@@ -268,6 +218,20 @@
     }
   )
 
+  const pageActions = computed(() => [
+    {
+      label: t.value('page_share'),
+      icon: 'i-ph-share-network-bold',
+      onSelect: () => (isShareModalOpen.value = true)
+    },
+    {
+      label: t.value('page_my_plans'),
+      icon: 'i-ph-bookmark-simple-bold',
+      onSelect: () => void navigateTo('/plans')
+    },
+    { label: t.value('page_new_plan'), icon: 'i-ph-plus-bold', onSelect: startNewPlan }
+  ])
+
   function fetchActivePlan() {
     refresh()
   }
@@ -355,6 +319,4 @@
       }
     }, 3000)
   }
-
-  // Safety: Close wizard if plan exists
 </script>

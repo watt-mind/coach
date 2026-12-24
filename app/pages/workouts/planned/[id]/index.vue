@@ -20,83 +20,45 @@
         <template #right>
           <TriggerMonitorButton />
 
-          <!-- Primary Actions -->
           <UButton
-            v-if="workout"
-            :aria-label="isLocalWorkout ? t('detail_publish') : t('detail_update')"
-            color="neutral"
-            variant="outline"
+            v-if="workout && isLocalWorkout"
             size="sm"
-            class="font-semibold"
-            :icon="isLocalWorkout ? 'i-ph-upload-simple-bold' : 'i-ph-arrows-clockwise-bold'"
+            icon="i-ph-upload-simple-bold"
             :disabled="!canPublishWorkout"
             :title="publishBlockedReason || undefined"
-            @click="
-              () => {
-                void openPublishModal()
-              }
-            "
+            @click="openPublishModal"
           >
-            <span class="hidden sm:inline">{{
-              isLocalWorkout ? t('detail_publish') : t('detail_update')
-            }}</span>
+            {{ t('detail_publish') }}
+          </UButton>
+          <UButton
+            v-else-if="workout"
+            size="sm"
+            icon="i-ph-chat-circle-dots-bold"
+            @click="chatAboutWorkout"
+          >
+            {{ t('detail_chat') }}
           </UButton>
 
-          <!-- Secondary Actions Dropdown -->
           <UDropdownMenu
-            v-if="secondaryMenuItems[0]?.length"
+            v-if="workout"
             :items="secondaryMenuItems"
             :content="{ side: 'bottom', align: 'end' }"
           >
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
               color="neutral"
               variant="outline"
               size="sm"
+              :loading="savingToLibrary"
             />
           </UDropdownMenu>
-
-          <UButton
-            v-if="workout"
-            :aria-label="t('detail_save_library')"
-            icon="i-ph-bookmark-simple-bold"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            class="font-semibold"
-            :loading="savingToLibrary"
-            @click="
-              () => {
-                void saveToLibrary()
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('detail_save_library') }}</span>
-          </UButton>
-
-          <UButton
-            v-if="workout"
-            :aria-label="t('detail_chat')"
-            icon="i-ph-chat-circle-dots-bold"
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            @click="
-              () => {
-                void chatAboutWorkout()
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('detail_chat') }}</span>
-          </UButton>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <div class="max-w-5xl mx-auto w-full space-y-4 sm:space-y-8">
+      <div class="max-w-5xl mx-auto w-full space-y-4 sm:space-y-6">
         <!-- Loading State -->
         <div v-if="loading" class="p-4 sm:p-0 space-y-6">
           <UCard :ui="{ root: 'rounded-xl ' }">
@@ -117,7 +79,7 @@
         </div>
 
         <!-- Workout Content -->
-        <div v-else-if="workout" class="space-y-4 sm:space-y-8">
+        <div v-else-if="workout" class="space-y-3 sm:space-y-4">
           <UAlert
             v-if="settingsStalenessMessage"
             color="info"
@@ -231,116 +193,69 @@
               </div>
             </template>
           </UAlert>
-          <!-- Header Card -->
-          <div
-            class="bg-default rounded-xl p-4 sm:p-6 border border-default overflow-hidden relative"
-          >
-            <div class="flex items-center justify-between mb-6 pb-4 border-b border-default">
-              <div class="flex items-center gap-4">
-                <UButton
-                  :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                  icon="i-ph-caret-left-bold"
-                  class="rounded-lg"
-                  :disabled="!previousWorkout"
-                  @click="
-                    () => {
-                      void navigateToNeighbor('previous')
-                    }
-                  "
-                />
-                <div class="flex flex-col">
-                  <div class="text-xs font-semibold text-primary">
-                    {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
-                  </div>
-                  <div class="text-sm font-semibold text-highlighted">
-                    {{
-                      formatLocalizedDate(workout.date, {
-                        month: 'long',
-                        day: 'numeric',
-                        year: 'numeric',
-                        timeZone: 'UTC'
-                      })
-                    }}
-                  </div>
-                </div>
-                <UButton
-                  :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                  icon="i-ph-caret-right-bold"
-                  class="rounded-lg"
-                  :disabled="!nextWorkout"
-                  @click="
-                    () => {
-                      void navigateToNeighbor('next')
-                    }
-                  "
-                />
-              </div>
+          <!-- What the session is, why, and how hard -->
+          <section class="rounded-xl border border-default bg-default p-4 sm:p-6">
+            <div class="flex items-center gap-1 text-sm text-muted">
+              <UButton
+                :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                icon="i-ph-caret-left-bold"
+                class="-ms-2"
+                :disabled="!previousWorkout"
+                @click="navigateToNeighbor('previous')"
+              />
+              <span>
+                {{
+                  formatLocalizedDate(workout.date, {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                    timeZone: 'UTC'
+                  })
+                }}
+              </span>
+              <UButton
+                :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                icon="i-ph-caret-right-bold"
+                :disabled="!nextWorkout"
+                @click="navigateToNeighbor('next')"
+              />
             </div>
 
-            <div class="mb-6">
-              <div class="min-w-0">
-                <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
-                  {{ workout.title }}
-                </h1>
-                <div class="flex flex-wrap items-center gap-2 mt-2">
-                  <UBadge
-                    color="neutral"
-                    variant="soft"
-                    size="sm"
-                    class="font-semibold capitalize text-xs"
-                  >
-                    {{ activityTypeLabel(workout.type) }}
-                  </UBadge>
-                  <UBadge
-                    :color="workout.completed ? 'success' : 'warning'"
-                    variant="soft"
-                    size="sm"
-                    class="font-semibold text-xs"
-                  >
-                    {{ workout.completed ? t('detail_completed') : t('detail_planned') }}
-                  </UBadge>
-                  <UBadge color="neutral" variant="subtle" size="sm" class="font-semibold text-xs">
-                    {{ formatScheduledDate(workout.date) }}
-                  </UBadge>
-                  <UBadge
-                    v-if="structureJobStatusLabel"
-                    color="primary"
-                    variant="soft"
-                    size="sm"
-                    class="font-semibold text-xs"
-                  >
-                    {{ structureJobStatusLabel }}
-                  </UBadge>
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    class="font-semibold text-xs py-0"
-                    @click="
-                      () => {
-                        void openTimeModal()
-                      }
-                    "
-                  >
-                    <span class="inline-flex items-center gap-1">
-                      <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
-                      {{ workout.startTime || t('detail_set_schedule') }}
-                      <UIcon name="i-ph-note-pencil-bold" class="w-3 h-3 opacity-50" />
-                    </span>
-                  </UButton>
-                </div>
-              </div>
+            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted break-words">
+              {{ workout.title }}
+            </h1>
+            <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+              <span>{{ activityTypeLabel(workout.type) }}</span>
+              <span aria-hidden="true">·</span>
+              <span :class="workout.completed && 'text-success'">
+                {{ workout.completed ? t('detail_completed') : t('detail_planned') }}
+              </span>
+              <span aria-hidden="true">·</span>
+              <UButton
+                color="neutral"
+                variant="link"
+                size="sm"
+                class="p-0"
+                icon="i-ph-clock-bold"
+                @click="openTimeModal"
+              >
+                {{ workout.startTime || t('detail_set_schedule') }}
+              </UButton>
+              <UBadge v-if="structureJobStatusLabel" color="primary" variant="soft" size="sm">
+                {{ structureJobStatusLabel }}
+              </UBadge>
             </div>
 
-            <div v-if="workout.description" class="mb-6">
+            <template v-if="workout.description">
               <p
-                class="text-sm break-words whitespace-pre-wrap text-default leading-relaxed font-medium"
+                class="mt-3 max-w-prose text-base break-words whitespace-pre-wrap"
                 :class="{ 'line-clamp-3': !showFullDescription }"
               >
                 {{ workout.description }}
@@ -348,99 +263,22 @@
               <UButton
                 v-if="descriptionTooLong"
                 color="neutral"
-                variant="ghost"
-                size="xs"
-                class="mt-2 font-semibold"
+                variant="link"
+                size="sm"
+                class="p-0"
                 :label="showFullDescription ? t('detail_show_less') : t('detail_show_more')"
-                @click="
-                  () => {
-                    showFullDescription = !showFullDescription
-                  }
-                "
+                @click="showFullDescription = !showFullDescription"
               />
-            </div>
+            </template>
 
-            <!-- Training Context -->
-            <div v-if="workout.trainingWeek" class="pt-4 border-t border-default">
-              <div class="flex items-center justify-between gap-3 mb-4">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('detail_mission_context') }}
-                </div>
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  class="font-semibold"
-                  :label="
-                    showTrainingContextDetails ? t('detail_hide_details') : t('detail_show_details')
-                  "
-                  @click="
-                    () => {
-                      showTrainingContextDetails = !showTrainingContextDetails
-                    }
-                  "
-                />
-              </div>
-              <p class="text-sm text-toned font-medium">
-                {{ trainingContextSummary }}
-              </p>
-              <div
-                v-if="showTrainingContextDetails"
-                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4"
-              >
-                <div>
-                  <div class="text-xs font-medium text-muted mb-1">
-                    {{ t('detail_strategy') }}
-                  </div>
-                  <div class="text-xs font-semibold text-highlighted truncate">
-                    {{
-                      workout.trainingWeek.block.plan.goal?.title ||
-                      workout.trainingWeek.block.plan.name ||
-                      t('detail_general_plan')
-                    }}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-muted mb-1">
-                    {{ t('detail_block') }}
-                  </div>
-                  <div class="text-xs font-semibold text-highlighted truncate">
-                    {{ workout.trainingWeek.block.name }}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-muted mb-1">
-                    {{ t('detail_week') }}
-                  </div>
-                  <div class="text-xs font-semibold text-highlighted truncate">
-                    {{ t('detail_week_short', { week: workout.trainingWeek.weekNumber }) }}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-muted mb-1">
-                    {{ t('detail_focus') }}
-                  </div>
-                  <div class="text-xs font-semibold text-highlighted truncate">
-                    {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Extended Stats Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            <div
-              v-for="kpi in workoutKpis"
-              :key="kpi.label"
-              class="bg-default p-5 rounded-xl border border-default overflow-hidden relative group hover:border-primary/25 transition-all"
-            >
-              <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-2">
-                  <UIcon :name="kpi.icon" class="w-5 h-5" :class="kpi.iconColor" />
-                  <span class="text-xs font-medium text-muted">{{ kpi.label }}</span>
-                </div>
-                <div class="flex items-center gap-2">
+            <dl class="mt-4 grid grid-cols-3 gap-3 border-t border-default pt-4">
+              <div v-for="kpi in workoutKpis" :key="kpi.label" class="min-w-0">
+                <dt class="truncate text-sm text-muted">{{ kpi.label }}</dt>
+                <dd class="flex items-baseline gap-1">
+                  <span class="text-2xl font-semibold tabular-nums text-highlighted">{{
+                    kpi.actual
+                  }}</span>
+                  <span v-if="kpi.unit" class="text-sm text-muted">{{ kpi.unit }}</span>
                   <UButton
                     v-if="kpi.editable"
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
@@ -448,69 +286,27 @@
                     variant="ghost"
                     size="xs"
                     icon="i-ph-note-pencil-bold"
-                    class="rounded-full"
-                    @click="
-                      () => {
-                        void kpi.onEdit?.()
-                      }
-                    "
+                    class="self-center"
+                    @click="kpi.onEdit?.()"
                   />
-                  <span
-                    class="text-xs font-semibold capitalize px-2 py-0.5 rounded-full bg-muted border border-default"
-                    :class="kpi.statusColor"
-                  >
-                    {{ kpi.status }}
-                  </span>
-                </div>
+                </dd>
+                <dd class="text-sm text-muted">
+                  {{ [kpi.status, kpi.detail].filter(Boolean).join(' · ') }}
+                </dd>
               </div>
+            </dl>
 
-              <div class="flex items-baseline gap-1 mb-2">
-                <span class="text-3xl font-semibold text-highlighted tracking-tight">{{
-                  kpi.actual
-                }}</span>
-                <span v-if="kpi.unit" class="text-xs font-medium text-muted">{{ kpi.unit }}</span>
-              </div>
-
-              <div class="text-xs text-muted font-medium">
-                {{ kpi.detail }}
-              </div>
-
-              <div
-                class="absolute bottom-0 left-0 h-0.5 bg-primary w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
-              />
-            </div>
-          </div>
-
-          <div
-            v-if="coachAdviceText"
-            class="bg-default rounded-xl p-4 sm:p-5 border border-default"
-          >
-            <div class="flex flex-col gap-4">
-              <div class="flex items-center justify-between gap-4">
-                <div class="flex items-center gap-3">
-                  <div class="flex-shrink-0">
-                    <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted" />
-                  </div>
-                  <h3 class="text-base font-semibold text-default">
-                    {{ t('detail_coach_advice') }}
-                  </h3>
-                </div>
-              </div>
-
-              <p
-                class="text-base text-default break-words leading-relaxed font-medium whitespace-pre-wrap"
-              >
-                "{{ coachAdviceText }}"
+            <div v-if="coachAdviceText" class="mt-4 border-t border-default pt-4">
+              <h2 class="text-base font-semibold text-highlighted">
+                {{ t('detail_coach_advice') }}
+              </h2>
+              <p class="mt-1 max-w-prose text-base break-words whitespace-pre-wrap">
+                {{ coachAdviceText }}
               </p>
             </div>
-          </div>
+          </section>
 
-          <!-- Workout Visualization -->
-          <div class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
-              {{ t('detail_execution_plan') }}
-            </h2>
-
+          <div>
             <component
               :is="getWorkoutComponent(workout.type)"
               v-if="workout.structuredWorkout"
@@ -561,24 +357,20 @@
             </div>
           </div>
 
-          <!-- Coaching Messages Timeline -->
-          <div v-if="workout.structuredWorkout?.messages?.length" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
-              {{ t('detail_coaching_cues') }}
-            </h2>
-            <WorkoutMessagesTimeline
-              :workout="workout.structuredWorkout"
-              class="rounded-xl border border-default"
-            />
-          </div>
+          <UiFold
+            v-if="workout.structuredWorkout?.messages?.length"
+            :title="t('detail_coaching_cues')"
+            :summary="String(workout.structuredWorkout.messages.length)"
+          >
+            <WorkoutMessagesTimeline :workout="workout.structuredWorkout" class="ring-0" />
+          </UiFold>
 
-          <!-- Nutrition & Fueling Prep -->
-          <div v-if="nutritionEnabled" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
-              {{ t('detail_fueling_logistics') }}
-            </h2>
+          <UiFold
+            v-if="nutritionEnabled && fuelingPlan"
+            :title="t('detail_fueling_logistics')"
+            open="desktop"
+          >
             <NutritionPrepCard
-              v-if="fuelingPlan"
               :fueling-plan="fuelingPlan"
               :fuel-state="fuelState"
               :is-gut-training="workout?.fuelingStrategy === 'HIGH_CARB_TEST' || fuelState === 3"
@@ -588,106 +380,94 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="rounded-xl border border-default"
+              class="-mx-4 ring-0 sm:-mx-5"
               @change-fueling-strategy="updateFuelingStrategy"
             />
-          </div>
+          </UiFold>
 
-          <div v-if="generationExplanation" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
-              {{ t('detail_why_structure') }}
-            </h2>
-            <div class="bg-default rounded-xl p-6 border border-default">
-              <div class="flex flex-col gap-4">
-                <div class="flex flex-wrap items-center gap-2">
-                  <UBadge color="primary" variant="soft" size="sm" class="font-semibold text-xs">
-                    {{ generationExplanation.operationLabel }}
-                  </UBadge>
-                  <UBadge
-                    v-if="generationExplanation.primaryMetricLabel"
-                    color="neutral"
-                    variant="soft"
-                    size="sm"
-                    class="font-semibold text-xs"
-                  >
-                    {{ generationExplanation.primaryMetricLabel }}
-                  </UBadge>
-                  <UBadge
-                    v-if="generationExplanation.loadPreferenceLabel"
-                    color="neutral"
-                    variant="subtle"
-                    size="sm"
-                    class="font-semibold text-xs"
-                  >
-                    {{ generationExplanation.loadPreferenceLabel }}
-                  </UBadge>
+          <UiFold
+            v-if="workout.trainingWeek"
+            :title="t('detail_mission_context')"
+            :summary="trainingContextSummary"
+          >
+            <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <dt class="text-sm text-muted">{{ t('detail_strategy') }}</dt>
+                <dd class="font-medium">
+                  {{
+                    workout.trainingWeek.block.plan.goal?.title ||
+                    workout.trainingWeek.block.plan.name ||
+                    t('detail_general_plan')
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-sm text-muted">{{ t('detail_block') }}</dt>
+                <dd class="font-medium">{{ workout.trainingWeek.block.name }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm text-muted">{{ t('detail_week') }}</dt>
+                <dd class="font-medium">
+                  {{ t('detail_week_short', { week: workout.trainingWeek.weekNumber }) }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-sm text-muted">{{ t('detail_focus') }}</dt>
+                <dd class="font-medium">
+                  {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
+                </dd>
+              </div>
+            </dl>
+          </UiFold>
+
+          <UiFold
+            v-if="generationExplanation"
+            :title="t('detail_why_structure')"
+            :summary="generationExplanation.operationLabel"
+          >
+            <div class="space-y-3">
+              <p class="max-w-prose text-base">{{ generationExplanation.summary }}</p>
+              <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div v-if="generationExplanation.primaryMetricLabel">
+                  <dd class="font-medium">{{ generationExplanation.primaryMetricLabel }}</dd>
                 </div>
-
-                <p class="text-sm text-default leading-relaxed font-medium">
-                  {{ generationExplanation.summary }}
-                </p>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div v-for="item in generationExplanation.details" :key="item.label">
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ item.label }}
-                    </div>
-                    <div class="text-xs font-semibold text-highlighted">
-                      {{ item.value }}
-                    </div>
-                  </div>
+                <div v-if="generationExplanation.loadPreferenceLabel">
+                  <dd class="font-medium">{{ generationExplanation.loadPreferenceLabel }}</dd>
                 </div>
-
-                <p v-if="generationExplanation.note" class="text-xs text-muted leading-relaxed">
-                  {{ generationExplanation.note }}
-                </p>
-
-                <div class="rounded-xl bg-muted p-4">
-                  <div
-                    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+                <div v-for="item in generationExplanation.details" :key="item.label">
+                  <dt class="text-sm text-muted">{{ item.label }}</dt>
+                  <dd class="font-medium">{{ item.value }}</dd>
+                </div>
+              </dl>
+              <p v-if="generationExplanation.note" class="text-sm text-muted">
+                {{ generationExplanation.note }}
+              </p>
+              <div class="border-t border-default pt-3">
+                <h3 class="text-sm font-semibold text-highlighted">
+                  {{ t('detail_target_policy') }}
+                </h3>
+                <p class="max-w-prose text-sm">{{ generationExplanation.settingsPrompt }}</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-eye-bold"
+                    @click="openViewModal"
                   >
-                    <div class="space-y-2">
-                      <div
-                        class="inline-flex items-center gap-2 text-xs font-semibold text-primary"
-                      >
-                        <UIcon name="i-ph-sliders-horizontal-bold" class="h-4 w-4" />
-                        {{ t('detail_target_policy') }}
-                      </div>
-                      <p class="text-sm font-medium leading-relaxed text-default">
-                        {{ generationExplanation.settingsPrompt }}
-                      </p>
-                    </div>
-
-                    <div class="flex flex-col sm:flex-row gap-2 self-start">
-                      <UButton
-                        color="neutral"
-                        variant="outline"
-                        icon="i-ph-eye-bold"
-                        class="font-semibold whitespace-nowrap"
-                        @click="
-                          () => {
-                            void openViewModal()
-                          }
-                        "
-                      >
-                        {{ t('detail_view_generation') }}
-                      </UButton>
-
-                      <UButton
-                        to="/profile/settings?tab=sports"
-                        color="primary"
-                        variant="solid"
-                        icon="i-ph-arrow-square-out-bold"
-                        class="font-semibold whitespace-nowrap"
-                      >
-                        {{ t('detail_open_sport_settings') }}
-                      </UButton>
-                    </div>
-                  </div>
+                    {{ t('detail_view_generation') }}
+                  </UButton>
+                  <UButton
+                    to="/profile/settings?tab=sports"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-arrow-square-out-bold"
+                  >
+                    {{ t('detail_open_sport_settings') }}
+                  </UButton>
                 </div>
               </div>
             </div>
-          </div>
+          </UiFold>
 
           <div v-if="llmUsageId" class="flex justify-end px-4 pt-6 sm:px-0 border-t border-default">
             <AiFeedback
@@ -1482,7 +1262,6 @@
   const showDownloadModal = ref(false)
   const showPublishModal = ref(false)
   const showFullDescription = ref(false)
-  const showTrainingContextDetails = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
   const adjustForm = reactive({
     durationMinutes: 60,
@@ -1894,11 +1673,38 @@
   const secondaryMenuItems = computed(() => {
     const items = []
 
+    if (workout.value) {
+      if (isLocalWorkout.value) {
+        items.push({
+          label: t.value('detail_chat'),
+          icon: 'i-ph-chat-circle-dots-bold',
+          onSelect: () => {
+            chatAboutWorkout()
+          }
+        })
+      } else {
+        items.push({
+          label: t.value('detail_update'),
+          icon: 'i-ph-arrows-clockwise-bold',
+          disabled: !canPublishWorkout.value,
+          onSelect: () => {
+            openPublishModal()
+          }
+        })
+      }
+      items.push({
+        label: t.value('detail_save_library'),
+        icon: 'i-ph-bookmark-simple-bold',
+        onSelect: () => {
+          saveToLibrary()
+        }
+      })
+    }
+
     // Edit Structure action
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
-        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => {
           editStructure()
         }
@@ -1909,7 +1715,6 @@
     if (workout.value?.structuredWorkout) {
       items.push({
         label: t.value('detail_menu_download'),
-        icon: 'i-ph-download-simple-bold',
         onSelect: () => {
           showDownloadModal.value = true
         }
@@ -1920,7 +1725,6 @@
     if (workout.value?.trainingWeekId) {
       items.push({
         label: t.value('detail_eject_title'),
-        icon: 'i-ph-link-break-bold',
         onSelect: () => {
           showEjectModal.value = true
         }
@@ -1931,7 +1735,6 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_share_title'),
-        icon: 'i-ph-share-network-bold',
         onSelect: () => {
           isShareModalOpen.value = true
         }
@@ -1942,7 +1745,6 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_delete'),
-        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => {
           showDeleteModal.value = true
@@ -2187,21 +1989,16 @@
         label: t.value('detail_col_duration'),
         actual: formatDuration(displayDuration.value),
         unit: '',
-        icon: 'i-ph-clock-bold',
-        iconColor: 'text-primary',
         status: getDurationBand(durationMin),
-        statusColor: 'text-primary',
-        detail: t.value('detail_kpi_session_length')
+        detail: ''
       },
       {
         label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
-        icon: 'i-ph-gauge-bold',
-        iconColor: 'text-warning',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),
-        detail: t.value('detail_kpi_tss_detail'),
+        detail: '',
         editable: true,
         onEdit: openTssModal
       },
@@ -2209,8 +2006,6 @@
         label: t.value('detail_intensity'),
         actual: intensityPct,
         unit: '%',
-        icon: 'i-ph-fire-bold',
-        iconColor: 'text-success',
         status: getIntensityBand(intensity),
         statusColor: getIntensityBandColor(intensity),
         detail: t.value('detail_kpi_if', { value: intensity.toFixed(2) })
@@ -2760,7 +2555,6 @@
       // Init form
       if (!options.silent && workout.value) {
         showFullDescription.value = false
-        showTrainingContextDetails.value = false
         adjustForm.durationMinutes = Math.round(workout.value.durationSec / 60)
         adjustForm.intensity =
           workout.value.workIntensity > 0.8

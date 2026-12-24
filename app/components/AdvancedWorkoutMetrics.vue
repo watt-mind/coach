@@ -624,6 +624,8 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The answer of the intervals endpoint, when the page already has it. */
+    analysis?: Record<string, any> | null
   }>()
 
   const emit = defineEmits(['open-metric'])
@@ -636,6 +638,11 @@
 
   async function fetchData() {
     if (!metricsActive) return
+    if (props.analysis) {
+      data.value = props.analysis
+      loading.value = false
+      return
+    }
     loading.value = true
     try {
       const endpoint = props.publicToken

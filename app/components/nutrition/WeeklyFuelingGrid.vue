@@ -1,51 +1,46 @@
 <template>
-  <div class="space-y-3">
-    <div class="grid grid-cols-7 gap-2">
+  <div>
+    <div class="grid grid-cols-7 gap-1 sm:gap-2">
       <NuxtLink
         v-for="day in days"
         :key="day.date"
         :to="`/nutrition/${day.date}`"
-        class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted cursor-pointer"
-        :class="[isToday(day.date) ? 'ring-2 ring-primary' : '']"
+        class="group flex flex-col items-center rounded-lg py-1 text-center transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+        :aria-label="dayLabel(day)"
+        :aria-current="isToday(day.date) ? 'date' : undefined"
         @mouseenter="$emit('hover-day', day.date)"
         @mouseleave="$emit('hover-day', null)"
       >
-        <span class="text-xs font-medium text-muted">{{ formatDay(day.date) }}</span>
-        <span class="text-sm font-semibold my-1 text-highlighted">{{ formatDate(day.date) }}</span>
-
-        <div class="relative group">
-          <UTooltip :text="day.label">
-            <UIcon
-              :name="getStateIcon(day.state)"
-              class="size-8 my-1"
-              :class="getStateColor(day.state)"
-            />
-          </UTooltip>
-          <div v-if="day.isRest" class="absolute -bottom-1 -right-1">
-            <UIcon name="i-ph-coffee-bold" class="size-4 text-muted" />
-          </div>
-        </div>
-
-        <span class="text-xs font-medium mt-1 text-toned">{{ day.carbsTarget }}g</span>
+        <span class="text-sm font-semibold tabular-nums text-highlighted">
+          {{ day.carbsTarget }}
+        </span>
+        <span class="mt-1 flex h-16 w-full items-end justify-center">
+          <span
+            class="w-6 rounded-t-md sm:w-8"
+            :class="isToday(day.date) ? 'bg-primary' : 'bg-accented'"
+            :style="{ height: barHeight(day.carbsTarget) }"
+          />
+        </span>
+        <span
+          class="mt-1.5 text-xs"
+          :class="isToday(day.date) ? 'font-semibold text-primary' : 'text-muted'"
+        >
+          {{ formatDay(day.date) }}
+        </span>
+        <UIcon :name="legendFor(day).icon" class="mt-1 size-4 text-muted" />
       </NuxtLink>
     </div>
 
-    <div
-      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-default bg-muted px-3 py-2"
-    >
+    <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1">
       <button
         v-for="item in legendItems"
         :key="item.key"
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-full border border-default px-2 py-1 text-xs text-toned hover:border-primary/25 hover:text-primary transition-colors"
-        @click="
-          () => {
-            void openLegendModal(item.key)
-          }
-        "
+        class="inline-flex min-h-8 items-center gap-1.5 text-xs text-muted transition-colors hover:text-primary"
+        @click="openLegendModal(item.key)"
       >
-        <UIcon :name="item.icon" class="size-3.5" :class="item.iconColor" />
-        <span>{{ item.label }}</span>
+        <UIcon :name="item.icon" class="size-4" />
+        {{ item.label }}
       </button>
     </div>
   </div>
@@ -202,23 +197,28 @@
     return formatLocalizedDate(parseISO(dateStr), { weekday: 'short' })
   }
 
-  function formatDate(dateStr: string) {
-    return formatLocalizedDate(parseISO(dateStr), { month: 'short', day: 'numeric' })
-  }
-
   function isToday(dateStr: string) {
     return isTodayFns(parseISO(dateStr))
   }
 
-  function getStateIcon(state: number) {
-    if (state === 3) return 'i-ph-fire-bold'
-    if (state === 2) return 'i-ph-trend-up-bold'
-    return 'i-ph-leaf-bold'
+  const maxCarbs = computed(() => Math.max(1, ...props.days.map((day) => day.carbsTarget)))
+  const barHeight = (carbs: number) => `${Math.max(4, (carbs / maxCarbs.value) * 100)}%`
+
+  function legendFor(day: { state: number; isRest: boolean }) {
+    const key: LegendKey = day.isRest
+      ? 'rest'
+      : day.state === 3
+        ? 'performance'
+        : day.state === 2
+          ? 'steady'
+          : 'eco'
+    return legendItems.value.find((item) => item.key === key)!
   }
 
-  function getStateColor(state: number) {
-    if (state === 3) return 'text-primary'
-    if (state === 2) return 'text-info'
-    return 'text-success'
-  }
+  const dayLabel = (day: (typeof props.days)[number]) =>
+    [
+      formatLocalizedDate(parseISO(day.date), { weekday: 'long', month: 'long', day: 'numeric' }),
+      t.value('grams_carbs', { grams: day.carbsTarget }),
+      legendFor(day).label
+    ].join(', ')
 </script>

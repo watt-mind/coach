@@ -90,7 +90,7 @@ export interface AnalyticsSystemPreset extends AnalyticsPresetConfig {
 
 const rolling7d: AnalyticsOverlayOption = {
   id: 'rolling-7d',
-  label: '7D Avg',
+  label: '7D avg',
   type: 'rollingAverage',
   window: 7,
   description: 'Smooth short-term day-to-day noise.'
@@ -98,7 +98,7 @@ const rolling7d: AnalyticsOverlayOption = {
 
 const rolling30d: AnalyticsOverlayOption = {
   id: 'rolling-30d',
-  label: '30D Avg',
+  label: '30D avg',
   type: 'rollingAverage',
   window: 30,
   description: 'Highlight longer trend direction.'
@@ -106,21 +106,21 @@ const rolling30d: AnalyticsOverlayOption = {
 
 const baselineBand: AnalyticsOverlayOption = {
   id: 'baseline-band',
-  label: 'Baseline Band',
+  label: 'Baseline band',
   type: 'baselineBand',
   description: 'Show the athlete normal range around the primary trend.'
 }
 
 const previousPeriod: AnalyticsOverlayOption = {
   id: 'previous-period',
-  label: 'Prior Period',
+  label: 'Prior period',
   type: 'previousPeriod',
   description: 'Overlay the immediately preceding time block.'
 }
 
 const squadAverage: AnalyticsOverlayOption = {
   id: 'squad-average',
-  label: 'Squad Average',
+  label: 'Squad average',
   type: 'squadAverage',
   description: 'Compare selected athletes to the cohort average.'
 }
@@ -134,7 +134,7 @@ const regressionLine: AnalyticsOverlayOption = {
 
 const wellnessEvents: AnalyticsOverlayOption = {
   id: 'wellness-events',
-  label: 'Context Events',
+  label: 'Context events',
   type: 'wellnessEvents',
   description: 'Mark illness, travel, tags, and recovery context on the timeline.'
 }
@@ -223,7 +223,7 @@ export const ANALYTICS_PRESET_CATEGORIES: Array<{ label: string; value: Analytic
 export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   queryPreset({
     id: 'system-pmc',
-    name: 'Performance Management (PMC)',
+    name: 'Performance management (PMC)',
     description:
       'Track fitness, fatigue, and form together to understand where the athlete sits in the training cycle.',
     category: 'performance',
@@ -249,7 +249,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-weekly-tss',
-    name: 'Weekly Load Trend',
+    name: 'Weekly load trend',
     description:
       'Answer the coaching question: is load building, flattening, or spiking week to week?',
     category: 'performance',
@@ -273,7 +273,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-weekly-volume',
-    name: 'Weekly Volume Trend',
+    name: 'Weekly volume trend',
     description: 'Track how much time the athlete is actually spending training each week.',
     category: 'performance',
     audience: 'both',
@@ -294,7 +294,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-load-vs-volume',
-    name: 'Load vs Volume',
+    name: 'Load vs volume',
     description:
       'See whether training stress is being driven by more time, more intensity, or both.',
     category: 'performance',
@@ -325,7 +325,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-recovery-trajectory',
-    name: 'Recovery Trajectory',
+    name: 'Recovery trajectory',
     description:
       'Track the athlete recovery signal over time and distinguish noise from a real shift.',
     category: 'recovery',
@@ -346,7 +346,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-calories-vs-goal',
-    name: 'Calories vs Goal',
+    name: 'Calories vs goal',
     description:
       'Compare logged calories with the athlete daily calorie target to spot under- or over-fueling.',
     category: 'nutrition',
@@ -374,7 +374,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-carbs-vs-goal',
-    name: 'Carbs vs Goal',
+    name: 'Carbs vs goal',
     description:
       'Track carbohydrate intake against the athlete daily target to catch missed fueling support on key days.',
     category: 'nutrition',
@@ -401,7 +401,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-protein-vs-goal',
-    name: 'Protein vs Goal',
+    name: 'Protein vs goal',
     description:
       'Compare protein intake with the athlete daily target to monitor recovery-supporting intake consistency.',
     category: 'nutrition',
@@ -428,7 +428,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-hydration-trend',
-    name: 'Hydration Trend',
+    name: 'Hydration trend',
     description:
       'Track daily fluid intake across the current block and look for chronic low-hydration days.',
     category: 'nutrition',
@@ -448,7 +448,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-macro-split',
-    name: 'Macro Split Trend',
+    name: 'Macro split trend',
     description:
       'Compare carbs, protein, and fat over time to see how the athlete intake mix is shifting.',
     category: 'nutrition',
@@ -470,7 +470,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-nutrition-quality-trend',
-    name: 'Nutrition Quality Trend',
+    name: 'Nutrition quality trend',
     description:
       'Track overall nutrition quality scores over time to spot stronger or weaker fueling habits.',
     category: 'nutrition',
@@ -488,7 +488,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-glycogen-trend',
-    name: 'Fuel Reserve Trend',
+    name: 'Fuel reserve trend',
     description:
       'Track starting and ending glycogen percentages to see how well the athlete is carrying fuel through each day.',
     category: 'nutrition',
@@ -516,7 +516,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-hrv-trend',
-    name: 'HRV Trend',
+    name: 'HRV trend',
     description:
       'Monitor HRV against a moving baseline instead of reacting to one-off daily noise.',
     category: 'recovery',
@@ -537,7 +537,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-resting-hr',
-    name: 'Resting HR Trend',
+    name: 'Resting HR trend',
     description:
       'Follow resting heart rate shifts that often flag fatigue, illness, or emerging recovery strain.',
     category: 'recovery',
@@ -557,7 +557,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-sleep-duration',
-    name: 'Sleep Duration',
+    name: 'Sleep duration',
     description:
       'Track nightly sleep duration against a simple target and spot sustained short-sleep blocks.',
     category: 'recovery',
@@ -581,7 +581,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-readiness-estimate',
-    name: 'Readiness Estimate',
+    name: 'Readiness estimate',
     description:
       'Use the readiness signal as a coaching-friendly summary of how prepared the athlete is to absorb work.',
     category: 'recovery',
@@ -601,7 +601,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-weight-trend',
-    name: 'Body Mass Trend',
+    name: 'Body mass trend',
     description: 'Track body-mass changes without overreacting to single-day fluctuations.',
     category: 'recovery',
     audience: 'both',
@@ -620,7 +620,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-blood-pressure',
-    name: 'Blood Pressure Health Trend',
+    name: 'Blood pressure health trend',
     description:
       'Monitor systolic and diastolic trends against simple health reference thresholds.',
     category: 'recovery',
@@ -643,7 +643,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-weekly-power-zones',
-    name: 'Weekly Power Zone Distribution',
+    name: 'Weekly power zone distribution',
     description:
       'See how weekly power-zone distribution is shifting across easy, moderate, and hard work.',
     category: 'distribution',
@@ -661,7 +661,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-weekly-hr-zones',
-    name: 'Weekly Heart Rate Zone Distribution',
+    name: 'Weekly heart rate zone distribution',
     description:
       'Track heart-rate-based intensity distribution to check how hard the athlete is really working each week.',
     category: 'distribution',
@@ -679,7 +679,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-hr-zone-time',
-    name: 'Time in HR Zones',
+    name: 'Time in HR zones',
     description:
       'Track the total time spent in each heart rate zone per week to monitor high-intensity volume.',
     category: 'distribution',
@@ -697,7 +697,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-weekly-pace-zones',
-    name: 'Weekly Pace Zone Distribution',
+    name: 'Weekly pace zone distribution',
     description:
       'See how weekly running time is distributed across pace-based zones from recovery to sprint.',
     category: 'distribution',
@@ -715,7 +715,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-aerobic-decoupling',
-    name: 'Aerobic Decoupling Trend',
+    name: 'Aerobic decoupling trend',
     description:
       'Track Pa:Hr (Pace to Heart Rate) or Pw:Hr (Power to Heart Rate) decoupling to monitor aerobic efficiency gains.',
     category: 'performance',
@@ -735,7 +735,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-macro-delta',
-    name: 'Macro Accuracy (Delta to Goal)',
+    name: 'Macro accuracy (delta to goal)',
     description:
       'Visualize the gap between actual macro intake and the daily target to fine-tune fueling precision.',
     category: 'nutrition',
@@ -753,7 +753,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-acwr-trend',
-    name: 'Training Load Balance (ACWR)',
+    name: 'Training load balance (ACWR)',
     description:
       'Monitor the Acute:Chronic Workload Ratio to keep training stress within the productive "sweet spot" and minimize injury risk.',
     category: 'performance',
@@ -777,7 +777,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-threshold-exposure',
-    name: 'Threshold Exposure Trend',
+    name: 'Threshold exposure trend',
     description:
       'Track how much time the athlete is spending at or above threshold from week to week.',
     category: 'distribution',
@@ -797,7 +797,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-session-density',
-    name: 'Training Frequency',
+    name: 'Training frequency',
     displayNameOverride: 'Training Frequency',
     description: 'Count how many completed sessions the athlete is stacking each week.',
     category: 'distribution',
@@ -817,7 +817,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-discipline-mix',
-    name: 'Discipline Mix',
+    name: 'Discipline mix',
     description:
       'Break down recent training time by discipline to check whether the block matches intent.',
     category: 'distribution',
@@ -835,7 +835,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-workout-type-distribution',
-    name: 'Workout Intent Mix',
+    name: 'Workout intent mix',
     displayNameOverride: 'Workout Intent Mix',
     description:
       'See how recent sessions are distributed across workout categories and training intent.',
@@ -854,7 +854,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-planned-vs-completed-volume',
-    name: 'Planned vs Completed Volume',
+    name: 'Planned vs completed volume',
     description:
       'Compare planned versus completed duration to see whether the athlete is matching the intended volume.',
     category: 'compliance',
@@ -872,7 +872,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-planned-vs-completed-load',
-    name: 'Planned vs Completed Load',
+    name: 'Planned vs completed load',
     description:
       'Compare planned versus delivered load across each training week to reveal execution drift.',
     category: 'compliance',
@@ -890,7 +890,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-adherence-trend',
-    name: 'Adherence Trend',
+    name: 'Adherence trend',
     description: 'Track weekly completion percentage against the coaching target.',
     category: 'compliance',
     audience: 'coach',
@@ -917,7 +917,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-weekly-completion-rate',
-    name: 'Weekly Completion Rate',
+    name: 'Weekly completion rate',
     description:
       'See the share of planned sessions completed each week, with cohort context when comparing athletes.',
     category: 'compliance',
@@ -939,7 +939,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-hrv-recovery',
-    name: 'HRV vs Recovery',
+    name: 'HRV vs recovery',
     description:
       'Plot HRV against recovery to see whether higher variability aligns with better readiness for this athlete.',
     category: 'correlation',
@@ -959,7 +959,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-readiness-performance',
-    name: 'Readiness vs Performance',
+    name: 'Readiness vs performance',
     description:
       'Compare readiness on the day with the performance or load the athlete was able to express.',
     category: 'correlation',
@@ -979,7 +979,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-sleep-recovery',
-    name: 'Sleep vs Recovery',
+    name: 'Sleep vs recovery',
     description:
       'Spot whether more sleep is actually translating into higher recovery for this athlete.',
     category: 'correlation',
@@ -999,7 +999,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-wellness-load-correlation',
-    name: 'Wellness vs Load',
+    name: 'Wellness vs load',
     description:
       'Compare subjective wellness against completed load to see how hard work is landing on the athlete.',
     category: 'correlation',
@@ -1019,7 +1019,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-power-duration-curve',
-    name: 'Power Duration Curve',
+    name: 'Power duration curve',
     description:
       'View best average power across key durations with prior-block context for progression.',
     category: 'performance',
@@ -1040,7 +1040,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-peak-power-trend',
-    name: 'Peak Power Trend (5 min)',
+    name: 'Peak power trend (5 min)',
     description:
       'Track weekly best 5-minute power to understand aerobic peak progression over time.',
     category: 'performance',
@@ -1060,7 +1060,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-roster-fatigue-heatmap',
-    name: 'Roster Fatigue Heatmap',
+    name: 'Roster fatigue heatmap',
     description: 'Visualize TSB across athletes and dates to surface fatigue risk quickly.',
     category: 'team',
     audience: 'coach',
@@ -1077,7 +1077,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-roster-recovery-heatmap',
-    name: 'Roster Recovery Heatmap',
+    name: 'Roster recovery heatmap',
     description: 'Track who is fresh, strained, or under pressure across the roster.',
     category: 'team',
     audience: 'coach',
@@ -1094,7 +1094,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-team-load-comparison',
-    name: 'Team Load Comparison',
+    name: 'Team load comparison',
     description: 'Compare weekly load trends across the selected roster or group.',
     category: 'team',
     audience: 'coach',
@@ -1116,7 +1116,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-team-ctl-comparison',
-    name: 'Team CTL Comparison',
+    name: 'Team CTL comparison',
     description: 'Compare fitness trends across athletes inside the same scope.',
     category: 'team',
     audience: 'coach',
@@ -1137,7 +1137,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-team-compliance-comparison',
-    name: 'Team Compliance Comparison',
+    name: 'Team compliance comparison',
     description: 'Compare adherence percentages across athletes.',
     category: 'team',
     audience: 'coach',
@@ -1154,7 +1154,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-athlete-group-comparison',
-    name: 'Athlete Group Comparison',
+    name: 'Athlete group comparison',
     description: 'Compare weekly load patterns for the selected athlete group.',
     category: 'team',
     audience: 'coach',
@@ -1171,7 +1171,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-hrv-rhr-dual-axis',
-    name: 'HRV + Resting HR',
+    name: 'HRV + resting HR',
     description:
       'Overlay HRV and resting heart rate to spot supportive or conflicting recovery signals.',
     category: 'recovery',
@@ -1192,7 +1192,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-sleep-recovery-combo',
-    name: 'Sleep + Recovery Combo',
+    name: 'Sleep + recovery combo',
     description:
       'Compare sleep duration with next-day recovery to see whether rest is translating into readiness.',
     category: 'recovery',
@@ -1222,7 +1222,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-athlete-vs-squad-average',
-    name: 'Athlete vs Squad Average',
+    name: 'Athlete vs squad average',
     description:
       'Compare one or more selected athletes to the cohort average on the same load trend.',
     category: 'team',
@@ -1244,7 +1244,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-prior-block-vs-current-block',
-    name: 'Prior Block vs Current Block',
+    name: 'Prior block vs current block',
     description:
       'Compare the current block with the immediately prior block to see whether the athlete is progressing load cleanly.',
     category: 'performance',
@@ -1262,7 +1262,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   endpointPreset({
     id: 'system-training-consistency',
-    name: 'Training Consistency',
+    name: 'Training consistency',
     description:
       'Track weekly training days and the short rolling baseline that defines current consistency.',
     category: 'distribution',
@@ -1280,7 +1280,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
   }),
   queryPreset({
     id: 'system-recovery-context-timeline',
-    name: 'Recovery Context Timeline',
+    name: 'Recovery context timeline',
     description:
       'Review recovery score with contextual wellness events layered directly onto the timeline.',
     category: 'recovery',

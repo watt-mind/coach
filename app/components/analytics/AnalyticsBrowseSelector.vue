@@ -70,8 +70,8 @@
     <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
       <UButton
         size="sm"
-        :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
-        :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
+        color="neutral"
+        :variant="leftRailTab === 'roster' ? 'outline' : 'ghost'"
         class="flex-1"
         @click="
           () => {
@@ -83,8 +83,8 @@
       </UButton>
       <UButton
         size="sm"
-        :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
-        :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
+        color="neutral"
+        :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
         class="flex-1"
         @click="
           () => {
