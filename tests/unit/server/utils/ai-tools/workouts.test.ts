@@ -12,6 +12,7 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     getForUser: vi.fn(),
+    count: vi.fn().mockResolvedValue(12),
     getById: vi.fn(),
     update: vi.fn()
   }
@@ -73,6 +74,20 @@ describe('workoutTools', () => {
   })
 
   describe('get_recent_workouts', () => {
+    it('lists the whole period and counts with the same filter when days is given', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      const result: any = await tools.get_recent_workouts.execute(
+        { days: 60, type: 'Ride' },
+        { toolCallId: '1', messages: [] }
+      )
+
+      const options = vi.mocked(workoutRepository.getForUser).mock.lastCall![1]!
+      expect(options.limit).toBe(50)
+      expect(workoutRepository.count).toHaveBeenCalledWith(userId, { where: options.where })
+      expect(result.total).toBe(12)
+    })
+
     it('should return workouts summary', async () => {
       const mockWorkouts = [
         {
@@ -101,6 +116,7 @@ describe('workoutTools', () => {
         expect.objectContaining({ limit: 1 })
       )
       expect(result).toEqual({
+        total: 12,
         count: 1,
         workouts: [
           {

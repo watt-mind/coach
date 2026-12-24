@@ -453,6 +453,58 @@ describe('planningTools', () => {
       ])
     })
 
+    describe('intervals sent as exercises', () => {
+      const setStructure = async (type: string, exercises: any[]) => {
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+          id: 'pw-1',
+          syncStatus: 'LOCAL_ONLY',
+          type,
+          durationSec: 3600,
+          structuredWorkout: null,
+          user: { ftp: 250, lthr: 168, maxHr: 185 }
+        } as any)
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+          workout: { id: 'pw-1', type, structuredWorkout: {} }
+        } as any)
+        vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+          synced: false,
+          sync_status: 'LOCAL_ONLY'
+        })
+        const result: any = await tools.set_planned_workout_structure.execute(
+          { workout_id: 'pw-1', structured_workout: { exercises } },
+          { toolCallId: '1', messages: [] }
+        )
+        const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+        return { result, structure: (call?.[0] as any)?.structure }
+      }
+
+      it.each(['Ride', 'VirtualRide', 'Run', 'Swim'])(
+        'saves nothing for a %s and asks for steps',
+        async (type) => {
+          const { result, structure } = await setStructure(type, [
+            { type: 'Warmup', durationSeconds: 600 },
+            { reps: 3, steps: [{ type: 'Active', durationSeconds: 480 }] }
+          ])
+
+          expect(result).toMatchObject({ success: false, error: expect.stringContaining('steps') })
+          expect(structure).toBeUndefined()
+        }
+      )
+
+      it.each(['WeightTraining', 'Gym', 'Strength', 'Yoga'])(
+        'saves the exercises of a %s workout',
+        async (type) => {
+          const { result, structure } = await setStructure(type, [
+            { name: 'Plank', sets: 3, duration: 60 }
+          ])
+
+          expect(result.success).toBe(true)
+          expect(structure.exercises).toHaveLength(1)
+        }
+      )
+    })
+
     it('updates structure and marks sync pending for synced workouts', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
         id: 'pw-1',
