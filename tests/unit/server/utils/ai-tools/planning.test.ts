@@ -453,51 +453,70 @@ describe('planningTools', () => {
       ])
     })
 
-    it.each([
-      ['Ride', 'steps'],
-      ['WeightTraining', 'exercises']
-    ])('stores intervals sent as exercises of a %s under %s', async (type, key) => {
+    describe('intervals sent as exercises', () => {
       const interval = { type: 'Active', durationSeconds: 480, power: { value: 0.8, units: '%' } }
-      const recovery = { type: 'Rest', durationSeconds: 240, power: { value: 0.5, units: '%' } }
-      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
-        id: 'pw-1',
-        syncStatus: 'LOCAL_ONLY',
-        type,
-        durationSec: 3600,
-        structuredWorkout: null,
-        user: { ftp: 250, lthr: 168, maxHr: 185 }
-      } as any)
-      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
-        workout: { id: 'pw-1', type, structuredWorkout: {} }
-      } as any)
-      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
-        synced: false,
-        sync_status: 'LOCAL_ONLY'
-      })
+      const recovery = { type: 'recovery', durationSeconds: 240 }
+      const warmup = { type: 'warmup', durationSeconds: 600 }
 
-      await tools.set_planned_workout_structure.execute(
-        {
-          workout_id: 'pw-1',
-          structured_workout: {
-            exercises: [
-              { type: 'Active', steps: [{ type: 'Warmup', durationSeconds: 600 }] },
-              { type: 'Active', reps: 3, steps: [interval, recovery] }
-            ]
-          }
-        },
-        { toolCallId: '1', messages: [] }
-      )
+      const setStructure = async (type: string, exercises: any[]) => {
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+          id: 'pw-1',
+          syncStatus: 'LOCAL_ONLY',
+          type,
+          durationSec: 3600,
+          structuredWorkout: null,
+          user: { ftp: 250, lthr: 168, maxHr: 185 }
+        } as any)
+        vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+          workout: { id: 'pw-1', type, structuredWorkout: {} }
+        } as any)
+        vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+          synced: false,
+          sync_status: 'LOCAL_ONLY'
+        })
+        const result: any = await tools.set_planned_workout_structure.execute(
+          { workout_id: 'pw-1', structured_workout: { exercises } },
+          { toolCallId: '1', messages: [] }
+        )
+        const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
+        return { result, structure: (call?.[0] as any)?.structure }
+      }
 
-      const { structure } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock
-        .lastCall![0] as any
-      expect(structure[key]).toHaveLength(2)
-      if (key === 'steps') {
+      it.each([
+        ['nested', [{ steps: [warmup, { reps: 3, steps: [interval, recovery] }] }]],
+        ['mixed', [warmup, { reps: 3, steps: [interval, recovery] }]],
+        ['repeated by sets', [warmup, { sets: 3, steps: [interval, recovery] }]],
+        ['repeated by text', [warmup, { reps: '3x', steps: [interval, recovery] }]]
+      ])('moves %s intervals of a ride to steps', async (_name, exercises) => {
+        const { structure } = await setStructure('Ride', exercises)
+
+        expect(structure.exercises ?? []).toHaveLength(0)
+        expect(structure.steps).toHaveLength(2)
         expect(structure.steps[0]).toMatchObject({ type: 'Warmup' })
         expect(structure.steps[1]).toMatchObject({ reps: 3 })
-        expect(structure.steps[1].steps).toHaveLength(2)
-      } else {
+        expect(structure.steps[1].steps).toMatchObject([{ type: 'Active' }, { type: 'Rest' }])
+      })
+
+      it.each([
+        ['an unreadable repeat', [{ reps: 'some', steps: [interval] }]],
+        ['strength exercises in between', [warmup, { name: 'Squat', sets: 3, reps: 8 }]]
+      ])('saves nothing and asks for steps on %s', async (_name, exercises) => {
+        const { result, structure } = await setStructure('Ride', exercises)
+
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining('steps') })
+        expect(structure).toBeUndefined()
+      })
+
+      it.each([
+        ['WeightTraining', [{ sets: 3, steps: [interval, recovery] }]],
+        ['Strength', [{ name: 'Plank', sets: 3, duration: 60 }]]
+      ])('leaves the exercises of a %s workout alone', async (type, exercises) => {
+        const { structure } = await setStructure(type, exercises)
+
+        expect(structure.exercises).toHaveLength(1)
         expect(structure.steps ?? []).toHaveLength(0)
-      }
+      })
     })
 
     it('updates structure and marks sync pending for synced workouts', async () => {

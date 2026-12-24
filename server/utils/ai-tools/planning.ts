@@ -290,30 +290,6 @@ const structuredStepSchema = buildStructuredStepSchema(3)
 
 type StepLike = Record<string, unknown>
 
-/**
- * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
- * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load.
- */
-function moveExerciseStepsToSteps<T extends StepLike>(structure: T, workoutType: unknown): T {
-  const steps = structure.steps
-  const exercises = structure.exercises
-  if (isStrengthWorkoutType(workoutType)) return structure
-  if (Array.isArray(steps) && steps.length > 0) return structure
-  if (!Array.isArray(exercises) || exercises.length === 0) return structure
-  if (!exercises.every((entry) => Array.isArray(entry?.steps) && entry.steps.length > 0)) {
-    return structure
-  }
-
-  const { exercises: _exercises, ...rest } = structure
-  return {
-    ...rest,
-    steps: exercises.flatMap((entry: StepLike) => {
-      const repeats = Number(entry.reps ?? entry.repeat ?? entry.intervals ?? 1)
-      return repeats > 1 ? [entry] : (entry.steps as StepLike[])
-    })
-  } as unknown as T
-}
-
 const structuredWorkoutSchema = z
   .object({
     description: z.string().optional(),
@@ -343,6 +319,52 @@ const structuredWorkoutSchema = z
         'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises'
     }
   )
+
+const REPEAT_KEYS = ['reps', 'repeat', 'intervals', 'sets'] as const
+const TARGET_KEYS = ['power', 'heartRate', 'pace', 'rpe'] as const
+const misplacedIntervalsError =
+  'Nothing was saved. Put the intervals of this workout into structured_workout.steps, not exercises. Use reps with nested steps for repeats.'
+
+function exerciseToSteps(entry: StepLike): StepLike[] | null {
+  const repeatKey = REPEAT_KEYS.find((key) => entry[key] !== undefined && entry[key] !== null)
+
+  if (Array.isArray(entry.steps) && entry.steps.length > 0) {
+    const repeats = repeatKey ? Number.parseInt(String(entry[repeatKey]), 10) : 1
+    if (!(repeats >= 1)) return null
+    if (repeats === 1) return entry.steps as StepLike[]
+    const { repeat: _repeat, intervals: _intervals, sets: _sets, ...step } = entry
+    return [{ ...step, reps: repeats }]
+  }
+
+  const hasLength = [entry.durationSeconds, entry.duration, entry.distance].some(Boolean)
+  const looksLikeInterval = !repeatKey || TARGET_KEYS.some((key) => entry[key])
+  return hasLength && looksLikeInterval ? [entry] : null
+}
+
+/**
+ * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
+ * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load.
+ */
+function moveExercisesToSteps<T extends StepLike>(
+  structure: T,
+  workoutType: unknown
+): { structure: T } | { error: string } {
+  const { exercises, ...rest } = structure
+  if (isStrengthWorkoutType(workoutType)) return { structure }
+  if (Array.isArray(rest.steps) && rest.steps.length > 0) return { structure }
+  if (!Array.isArray(exercises) || exercises.length === 0) return { structure }
+
+  const converted = exercises.map(exerciseToSteps)
+  const isStrengthList = converted.every((steps) => steps === null)
+  if (isStrengthList && !exercises.some((entry) => Array.isArray(entry?.steps))) {
+    return { structure }
+  }
+  if (converted.includes(null)) return { error: misplacedIntervalsError }
+
+  const steps = z.array(structuredStepSchema).safeParse(converted.flat())
+  if (!steps.success) return { error: misplacedIntervalsError }
+  return { structure: { ...rest, steps: steps.data } as unknown as T }
+}
 
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
@@ -876,7 +898,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       })) as any
 
       if (!existing) return { error: 'Planned workout not found' }
-      const structured_workout = moveExerciseStepsToSteps(requestedStructure, existing.type)
+      const moved = moveExercisesToSteps(requestedStructure, existing.type)
+      if ('error' in moved) return { success: false, error: moved.error }
+      const structured_workout = moved.structure
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,
