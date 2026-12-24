@@ -15,6 +15,7 @@ describe('labelTargetUnits', () => {
     ['power', { units: '%', start: 88, end: 94 }, { units: '%', range: range(88, 94) }],
     ['power', { units: '%', range: [88, 94] }, { units: '%', range: range(88, 94) }],
     ['power', { units: '%', value: '95' }, { units: '%', value: 95 }],
+    ['power', { unit: '%', value: 95 }, { units: '%', value: 95 }],
     ['power', { units: '%', value: 0.95 }, { units: '%', value: 0.95 }],
     ['power', { units: '%', value: 350 }, { units: '%', value: 350 }],
     ['power', { units: 'Watts', value: 210 }, { units: 'w', value: 210 }],
