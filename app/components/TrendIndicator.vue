@@ -56,7 +56,10 @@
   })
 
   const formattedChange = computed(() => {
-    const change = Math.round(props.absolute ? trend.value.delta : trend.value.percent)
-    return `${change > 0 ? '+' : ''}${change}${props.absolute ? '' : '%'}`
+    const { delta, percent } = trend.value
+    // A percentage of almost nothing says nothing, such as fatigue after a long break.
+    const inPoints = props.absolute || Math.abs(props.current - delta) < 1
+    const change = Math.round(inPoints ? delta : percent)
+    return `${change > 0 ? '+' : ''}${change}${inPoints ? '' : '%'}`
   })
 </script>

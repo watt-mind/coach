@@ -278,12 +278,14 @@
   const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
   const { currency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
-  const { data: currentSubscription } = useAsyncData<{
+  const { data: currentSubscription, pending: isSubscriptionLoading } = useAsyncData<{
     priceId: string | null
     interval: 'monthly' | 'annual' | null
     oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
     lazy: true,
+    // The request needs the session cookie of the browser.
+    server: false,
     // Visitors see the same plans on /pricing.
     immediate: status.value === 'authenticated'
   })
@@ -365,7 +367,9 @@
   })
 
   /** Signed in, but which plan they have is not loaded: a button could offer the wrong change. */
-  const isAccountUnknown = computed(() => status.value === 'authenticated' && !userStore.user)
+  const isAccountUnknown = computed(
+    () => status.value === 'authenticated' && (!userStore.user || isSubscriptionLoading.value)
+  )
 
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
