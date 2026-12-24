@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Tritt unserem Discord bei",
-    "desc": "Tritt unserem Discord-Server bei, um Fragen zu stellen, Feedback zu geben und dich mit anderen Nutzern zu vernetzen. Das ist der schnellste Weg, um Hilfe zu erhalten.",
+    "desc": "Stell Fragen, gib Feedback und sprich mit anderen Nutzern. So bekommst du am schnellsten Hilfe.",
     "title": "Community-Support"
   },
   "email": {
     "btn": "Support kontaktieren",
-    "desc": "Hast du ein spezifisches Problem oder benötigst du private Unterstützung? Schick uns eine E-Mail, und wir melden uns so schnell wie möglich bei dir.",
+    "desc": "Schreib uns, wenn es um dein Konto oder etwas Privates geht. Wir antworten, so schnell wir können.",
     "title": "E-Mail-Support"
   },
   "form": {
@@ -24,10 +24,10 @@
   },
   "github": {
     "btn": "Issue erstellen",
-    "desc": "Einen Bug gefunden oder einen Funktionswunsch? Erstelle ein Issue in unserem GitHub-Repository, um dessen Fortschritt zu verfolgen und beizutragen.",
+    "desc": "Melde einen Bug oder wünsch dir eine Funktion und verfolge, was daraus wird.",
     "title": "GitHub Issues"
   },
-  "subtitle": "Wir sind für dich da. Wähle den Kanal, der am besten für dich passt.",
+  "subtitle": "Frag auf Discord, schick uns eine Nachricht oder erstelle ein Issue auf GitHub.",
   "title": "Support",
   "meta_title": "Support",
   "meta_description": "Hole dir Hilfe zu Coach Watts. Tritt unserer Discord-Community bei oder kontaktiere unser Support-Team.",
@@ -35,7 +35,7 @@
     "error": "Nachricht konnte nicht gesendet werden",
     "missing_content": "Betreff und Nachricht sind erforderlich",
     "missing_fields": "Name und E-Mail sind erforderlich",
-    "success": "Nachricht erfolgreich gesendet!",
+    "success": "Nachricht gesendet",
     "unknown_error": "Unbekannter Fehler"
   }
 }

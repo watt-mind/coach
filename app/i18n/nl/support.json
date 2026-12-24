@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Word lid van onze Discord",
-    "desc": "Word lid van onze Discord-server om vragen te stellen, feedback te delen en in contact te komen met andere gebruikers. Dit is de snelste manier om hulp te krijgen.",
+    "desc": "Stel vragen, geef feedback en praat met andere gebruikers. Zo krijg je het snelst hulp.",
     "title": "Community-ondersteuning"
   },
   "email": {
     "btn": "Neem contact op met support",
-    "desc": "Heb je een specifiek probleem of persoonlijke hulp nodig? Stuur ons een e-mail en we nemen zo snel mogelijk contact met je op.",
+    "desc": "Schrijf ons als het om je account of iets persoonlijks gaat. We antwoorden zo snel mogelijk.",
     "title": "E-mailsupport"
   },
   "form": {
@@ -24,10 +24,10 @@
   },
   "github": {
     "btn": "Issue openen",
-    "desc": "Een bug gevonden of een functieverzoek? Open een issue op onze GitHub-repository om de voortgang te volgen en bij te dragen.",
+    "desc": "Meld een bug of vraag om een functie, en volg wat ermee gebeurt.",
     "title": "GitHub Issues"
   },
-  "subtitle": "We zijn er om te helpen. Kies het kanaal dat het best bij je past.",
+  "subtitle": "Vraag het op Discord, stuur ons een bericht of open een issue op GitHub.",
   "title": "Support",
   "meta_title": "Support",
   "meta_description": "Krijg hulp bij Coach Watts. Word lid van onze Discord-community of neem contact op met ons supportteam.",
@@ -35,7 +35,7 @@
     "error": "Bericht verzenden mislukt",
     "missing_content": "Onderwerp en bericht zijn verplicht",
     "missing_fields": "Naam en e-mail zijn verplicht",
-    "success": "Bericht verzonden!",
+    "success": "Bericht verzonden",
     "unknown_error": "Onbekende fout"
   }
 }

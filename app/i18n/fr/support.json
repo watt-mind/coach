@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Rejoindre notre Discord",
-    "desc": "Rejoignez notre serveur Discord pour poser des questions, partager vos commentaires et échanger avec d'autres utilisateurs. C'est le moyen le plus rapide d'obtenir de l'aide.",
+    "desc": "Posez des questions, donnez votre avis et échangez avec d'autres utilisateurs. C'est le moyen le plus rapide d'obtenir de l'aide.",
     "title": "Support communautaire"
   },
   "email": {
     "btn": "Contacter le support",
-    "desc": "Vous avez un problème spécifique ou besoin d'une assistance privée ? Envoyez-nous un e-mail et nous reviendrons vers vous dès que possible.",
+    "desc": "Écrivez-nous s'il s'agit de votre compte ou d'un sujet privé. Nous répondons dès que possible.",
     "title": "Support par e-mail"
   },
   "form": {
@@ -24,10 +24,10 @@
   },
   "github": {
     "btn": "Ouvrir un ticket",
-    "desc": "Vous avez trouvé un bug ou vous avez une suggestion ? Ouvrez un ticket sur notre dépôt GitHub pour suivre sa progression et contribuer.",
+    "desc": "Signalez un bug ou demandez une fonctionnalité, et suivez la suite donnée.",
     "title": "Tickets GitHub"
   },
-  "subtitle": "Nous sommes là pour vous aider. Choisissez le canal qui vous convient le mieux.",
+  "subtitle": "Posez votre question sur Discord, envoyez-nous un message ou ouvrez un ticket sur GitHub.",
   "title": "Support",
   "meta_title": "Support",
   "meta_description": "Obtenez de l'aide sur Coach Watts. Rejoignez notre communauté Discord ou contactez notre équipe d'assistance.",
@@ -35,7 +35,7 @@
     "error": "Échec de l'envoi du message",
     "missing_content": "Le sujet et le message sont obligatoires",
     "missing_fields": "Le nom et l'e-mail sont requis",
-    "success": "Message envoyé avec succès !",
+    "success": "Message envoyé",
     "unknown_error": "Erreur inconnue"
   }
 }

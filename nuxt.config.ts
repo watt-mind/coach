@@ -155,7 +155,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: 'AI-powered endurance coaching platform that adapts to your training.'
+          content: 'An AI endurance coach that weighs your training, sleep, HRV and meals.'
         },
         { name: 'apple-mobile-web-app-title', content: 'Coach Watts' },
         { name: 'application-name', content: 'Coach Watts' },

@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Join our Discord",
-    "desc": "Join our Discord server to ask questions, share feedback, and connect with other users. This is the fastest way to get help.",
+    "desc": "Ask questions, share feedback and talk to other users. This is the fastest way to get help.",
     "title": "Community support"
   },
   "email": {
     "btn": "Contact support",
-    "desc": "Have a specific issue or need private assistance? Send us an email and we'll get back to you as soon as possible.",
+    "desc": "Write to us if it is about your account or anything private. We reply as soon as we can.",
     "title": "Email support"
   },
   "form": {
@@ -24,10 +24,10 @@
   },
   "github": {
     "btn": "Open an issue",
-    "desc": "Found a bug or have a feature request? Open an issue on our GitHub repository to track its progress and contribute.",
+    "desc": "Report a bug or ask for a feature, and follow what happens to it.",
     "title": "GitHub issues"
   },
-  "subtitle": "We're here to help. Choose the channel that works best for you.",
+  "subtitle": "Ask on Discord, send us a message or open an issue on GitHub.",
   "title": "Support",
   "meta_title": "Support",
   "meta_description": "Get help with Coach Watts. Join our Discord community or contact our support team.",
@@ -35,7 +35,7 @@
     "error": "Failed to send message",
     "missing_content": "Subject and message are required",
     "missing_fields": "Name and email are required",
-    "success": "Message sent successfully!",
+    "success": "Message sent",
     "unknown_error": "Unknown error"
   }
 }
