@@ -33,11 +33,11 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 
 const handler = (await import('../../../../../server/api/plans/initialize.post')).default as any
 
-const call = () =>
+const call = (startDate = '2027-01-04T00:00:00.000Z') =>
   handler({
     body: {
       goalId: 'goal-1',
-      startDate: '2027-01-04T00:00:00.000Z',
+      startDate,
       endDate: '2027-03-01T00:00:00.000Z'
     }
   })
@@ -66,5 +66,12 @@ describe('POST /api/plans/initialize goal ownership (CW-1146)', () => {
   it("creates a plan from the caller's own goal", async () => {
     h.findGoal.mockResolvedValue(goalOf('user-1'))
     await expect(call()).resolves.toMatchObject({ success: true, planId: 'plan-1' })
+  })
+
+  it('starts on a calendar day, and refuses a value that is none', async () => {
+    h.findGoal.mockResolvedValue(goalOf('user-1'))
+    await call('2027-01-05')
+    expect(h.createPlan.mock.calls[0]![0].startDate).toEqual(new Date('2027-01-05T00:00:00Z'))
+    await expect(call('2027-02-30')).rejects.toMatchObject({ statusCode: 400 })
   })
 })

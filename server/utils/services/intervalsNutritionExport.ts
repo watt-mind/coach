@@ -126,12 +126,10 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
       // Saved first, so that the values are known as ours if the run stops after sending them.
       await save(date, { logged: null, sent: current, pending: logged })
       const answer = readValues(await updateIntervalsWellness(integration, date, update))
-      // Another source may have added a value since the record was read.
+      // Another source may have added or changed a value since the record was read.
       const confirmed: Values = {}
       for (const field of FIELDS) {
-        if (update[field] !== undefined || current[field] !== undefined) {
-          confirmed[field] = answer[field]
-        }
+        confirmed[field] = update[field] !== undefined ? answer[field] : current[field]
       }
       if (!sameValues(confirmed, logged)) {
         console.warn('[Intervals nutrition] Intervals.icu did not take over every value:', {

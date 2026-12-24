@@ -22,7 +22,7 @@
             @click.stop="$emit('open-checkin')"
           />
           <UBadge
-            v-if="recommendationStore.todayRecommendation"
+            v-if="recommendationStore.todayRecommendation?.status === 'COMPLETED'"
             :color="getRecommendationColor(recommendationStore.todayRecommendation.recommendation)"
             variant="subtle"
             size="sm"

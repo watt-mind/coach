@@ -65,6 +65,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...recommendation,
+    // Older rows of analyses that failed still hold advice.
+    recommendation:
+      recommendation.status === 'COMPLETED' ? recommendation.recommendation : 'pending',
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

@@ -877,7 +877,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       userId,
       operation: 'weekly_plan_generation',
       entityType: 'WeeklyTrainingPlan',
-      entityId: undefined,
+      // Lets the activation of a draft see that its preview was generated.
+      entityId: trainingWeekId,
       counted
     })
 
