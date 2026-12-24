@@ -12,7 +12,7 @@ export interface WorkoutComparisonPreset {
   visualType: 'line' | 'bar' | 'scatter'
   insightCopy: string
   flagship?: boolean
-  sourceLabel: 'Workout metrics' | 'Workout Streams' | 'Workout Splits'
+  sourceLabel: 'Workout metrics' | 'Workout streams' | 'Workout splits'
   summary?: {
     chartType: 'bar' | 'scatter' | 'line'
     sortMode: 'selected_order' | 'chronological' | 'metric_desc'

@@ -9,7 +9,7 @@
 
     <div v-else class="space-y-4">
       <!-- Legend -->
-      <div class="flex items-center gap-4 text-xs">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <div class="flex items-center gap-2">
           <div class="w-3 h-3 rounded-xs bg-data-amber" />
           <span class="text-xs text-muted">{{
@@ -25,11 +25,7 @@
         </div>
         <div class="flex items-center gap-1.5">
           <div class="w-3 h-1 bg-data-blue/50 border border-default border-dashed" />
-          <span class="text-muted">{{ t('chart_cadence_inferred') }}</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-white" />
-          <span class="text-muted">{{ t('chart_cadence_explicit') }}</span>
+          <span class="text-muted">{{ t('detail_cadence') }}</span>
         </div>
       </div>
 
@@ -149,12 +145,12 @@
         </div>
 
         <!-- X-axis (time) -->
-        <div class="flex mt-2 ml-12 mr-12">
-          <div class="flex-1 flex justify-between text-xs text-muted">
+        <div class="mx-8 mt-2 flex sm:mx-12">
+          <div class="flex flex-1 justify-between whitespace-nowrap text-xs text-muted">
             <span>0:00</span>
-            <span>{{ formatDuration(totalDuration / 4) }}</span>
+            <span class="max-sm:hidden">{{ formatDuration(totalDuration / 4) }}</span>
             <span>{{ formatDuration(totalDuration / 2) }}</span>
-            <span>{{ formatDuration((totalDuration * 3) / 4) }}</span>
+            <span class="max-sm:hidden">{{ formatDuration((totalDuration * 3) / 4) }}</span>
             <span>{{ formatDuration(totalDuration) }}</span>
           </div>
         </div>

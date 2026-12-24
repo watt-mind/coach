@@ -24,7 +24,7 @@
               <UButton
                 icon="i-ph-dots-three-bold"
                 color="neutral"
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
               />

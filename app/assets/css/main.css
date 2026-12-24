@@ -49,7 +49,7 @@
   --color-green-400: #00dc82;
   --color-green-500: #00c16a;
   --color-green-600: #00a155;
-  --color-green-700: #00743e;
+  --color-green-700: #006b39;
   --color-green-800: #016538;
   --color-green-900: #0a5331;
   --color-green-950: #052e16;
@@ -90,7 +90,7 @@
   --ui-border: #cdd5cf;
   --ui-border-muted: #dde3de;
   --ui-border-accented: #aab5ad;
-  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-dimmed: #64646d;
   --ui-text-muted: var(--ui-color-neutral-600);
   --ui-text-toned: var(--ui-color-neutral-700);
   --ui-text: var(--ui-color-neutral-800);
@@ -103,9 +103,9 @@
   --ui-color-primary-500: var(--color-green-700);
   --ui-color-primary-600: var(--color-green-700);
   --ui-success: var(--color-green-700);
-  --ui-warning: #a84300;
+  --ui-warning: #9e3f00;
   --ui-error: var(--color-red-700);
-  --ui-info: var(--color-blue-600);
+  --ui-info: var(--color-blue-700);
 }
 
 /* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */

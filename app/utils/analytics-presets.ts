@@ -143,7 +143,7 @@ function targetLine(
   id: string,
   label: string,
   value: number,
-  color = chartColors.green,
+  color: string = chartColors.green,
   description?: string
 ): AnalyticsOverlayOption {
   return {
@@ -160,7 +160,7 @@ function thresholdLine(
   id: string,
   label: string,
   value: number,
-  color = chartColors.amber,
+  color: string = chartColors.amber,
   description?: string
 ): AnalyticsOverlayOption {
   return {

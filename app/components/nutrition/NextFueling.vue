@@ -37,7 +37,9 @@
   )
 
   const headline = computed(() => {
-    if (state.value === 'done') return t.value('all_windows_complete')
+    if (state.value === 'done') {
+      return t.value(dailyCarbs.value?.reached ? 'all_windows_complete' : 'next_none_left')
+    }
     if (state.value === 'daily_reached') return t.value('daily_target_reached')
     if (state.value === 'covered') return t.value('next_covered')
     return t.value('next_carbs', { grams: grams.value })

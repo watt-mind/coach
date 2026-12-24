@@ -13,7 +13,7 @@
     }>(),
     {
       color: 'neutral',
-      variant: 'outline',
+      variant: 'ghost',
       loading: false,
       disabled: false,
       to: undefined

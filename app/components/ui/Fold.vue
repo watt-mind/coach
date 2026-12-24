@@ -60,10 +60,11 @@
         :aria-controls="contentId"
         @click="setOpen(!isOpen)"
       >
-        <span class="shrink-0 text-base font-semibold text-highlighted">{{ title }}</span>
-        <span class="min-w-0 flex-1 truncate text-right text-sm tabular-nums text-muted">{{
-          summary
-        }}</span>
+        <!-- The summary moves below the title where both don't fit side by side. -->
+        <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+          <span class="text-base font-semibold text-highlighted">{{ title }}</span>
+          <span class="max-w-full truncate text-sm tabular-nums text-muted">{{ summary }}</span>
+        </span>
         <UIcon
           name="i-ph-caret-down-bold"
           class="size-4 shrink-0 text-dimmed transition-transform"

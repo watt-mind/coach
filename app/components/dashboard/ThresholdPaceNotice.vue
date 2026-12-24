@@ -14,7 +14,6 @@
         variant: 'solid'
       }
     ]"
-    class="mb-6"
   />
 </template>
 

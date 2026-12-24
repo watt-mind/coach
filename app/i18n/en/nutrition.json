@@ -263,6 +263,7 @@
   "daily_target_reached": "Daily target reached",
   "daily_reached_detail": "You are at {actual}/{target}g today. Remaining window carbs are optional timing support, not additional required intake.",
   "all_windows_complete": "All windows complete for today!",
+  "next_none_left": "No more meals planned today",
   "recent_fueling": "Recent fueling",
   "absorbed": "Absorbed",
   "percent_absorbed": "{percent}% absorbed",

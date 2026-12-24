@@ -196,8 +196,6 @@
   "chart_settings_median": "Mediaanlijn",
   "chart_settings_median_hint": "Toont het middelpunt van je gegevens.",
   "chart_block_summary": "{title}: {exercises, plural, one {# oefening} other {# oefeningen}}, {sets, plural, one {# set} other {# sets}}",
-  "chart_cadence_inferred": "Cadans (afgeleide basis)",
-  "chart_cadence_explicit": "Cadans (opgegeven)",
   "chart_col_step": "Stap",
   "chart_col_duration": "Duur",
   "chart_col_distance": "Afstand",

@@ -275,6 +275,9 @@ export default defineAppConfig({
     dashboardNavbar: {
       slots: {
         root: 'border-transparent',
+        // On phones and tablets every action is large enough for a finger.
+        right:
+          'max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_a]:justify-center max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_button]:justify-center',
         // A plain-text title has to be a block: `truncate` draws no ellipsis on the
         // text of a flex container. Titles built from elements keep the flex row.
         title:

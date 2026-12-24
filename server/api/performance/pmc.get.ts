@@ -162,6 +162,13 @@ export default defineEventHandler(async (event) => {
     tss: m.tss
   }))
 
+  // Today's planned workout is still open, so its rest day is not counted in the summary. The chart
+  // has to end on the same numbers.
+  const today = data.at(-1)
+  if (today && displayMode === 'adjusted') {
+    Object.assign(today, { ctl: summary.ctl, atl: summary.atl, tsb: summary.tsb })
+  }
+
   return {
     data,
     summary: {

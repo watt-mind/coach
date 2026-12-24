@@ -4,7 +4,10 @@
 
     <template v-else-if="latest">
       <div class="flex items-center justify-between gap-3">
-        <h2 class="text-base font-semibold text-highlighted">{{ heading }}</h2>
+        <h2 class="text-base font-semibold text-highlighted">
+          <NuxtLink v-if="compact" to="/fitness" class="hover:text-primary">{{ heading }}</NuxtLink>
+          <template v-else>{{ heading }}</template>
+        </h2>
         <UButton
           v-if="status"
           :color="statusColor"
@@ -18,7 +21,11 @@
         </UButton>
       </div>
 
-      <p v-if="hrv" class="mt-2 text-2xl font-semibold tabular-nums text-highlighted sm:text-3xl">
+      <p
+        v-if="hrv"
+        class="mt-2 text-2xl font-semibold tabular-nums text-highlighted"
+        :class="{ 'sm:text-3xl': !compact }"
+      >
         {{
           usual
             ? t('today_hrv', { value: hrv, usual: Math.round(usual.mean) })
@@ -26,8 +33,10 @@
         }}
       </p>
 
-      <p v-if="explanation" class="mt-1 max-w-prose text-base text-toned">{{ explanation }}</p>
-      <p v-else-if="hrv" class="mt-1 max-w-prose text-base text-toned">
+      <p v-if="explanation && !compact" class="mt-1 max-w-prose text-base text-toned">
+        {{ explanation }}
+      </p>
+      <p v-else-if="hrv && !usual" class="mt-1 max-w-prose text-base text-toned">
         {{ t('today_not_enough', { count: hrvWindow.length, min: MIN_BASELINE_READINGS }) }}
       </p>
       <p v-if="usual" class="mt-1 text-sm text-muted">
@@ -78,7 +87,7 @@
       </UButton>
     </template>
 
-    <div class="mt-3 flex flex-wrap gap-2">
+    <div v-if="!compact" class="mt-3 flex flex-wrap gap-2">
       <UButton
         to="/dashboard?focus=checkin"
         color="neutral"
@@ -112,6 +121,8 @@
     loading: boolean
     baselineDays: number
     deviations: number
+    /** The short form on the Today page, where the check-in has its own button. */
+    compact?: boolean
   }>()
 
   defineEmits<{ log: [] }>()

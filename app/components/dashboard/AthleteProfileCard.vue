@@ -88,7 +88,11 @@
     <!-- Actual profile data -->
     <div v-else-if="userStore?.profile" class="flex-grow divide-y divide-default">
       <!-- Profile Info Card - Clickable -->
-      <NuxtLink to="/profile/athlete" :class="profileModuleClass">
+      <NuxtLink
+        v-if="getVisibleMetrics('profileInfo').length"
+        to="/profile/athlete"
+        :class="profileModuleClass"
+      >
         <div class="space-y-2">
           <div
             v-for="metric in getVisibleMetrics('profileInfo')"
@@ -411,7 +415,7 @@
 
       <!-- Wellness Section - Clickable -->
       <button
-        v-if="hasWellnessSummary"
+        v-if="hasWellnessSummary && getVisibleMetrics('wellness').length"
         :class="profileModuleClass"
         @click="
           () => {
@@ -800,11 +804,11 @@
   const defaultSettings = {
     profileInfo: {
       metrics: [
-        { key: 'maxHr', label: 'Max HR', visible: true },
-        { key: 'restingHr', label: 'Resting HR', visible: true },
-        { key: 'lthr', label: 'LTHR', visible: true },
-        { key: 'age', label: 'Age', visible: true },
-        { key: 'height', label: 'Height', visible: true }
+        { key: 'maxHr', label: 'Max HR', visible: false },
+        { key: 'restingHr', label: 'Resting HR', visible: false },
+        { key: 'lthr', label: 'LTHR', visible: false },
+        { key: 'age', label: 'Age', visible: false },
+        { key: 'height', label: 'Height', visible: false }
       ]
     },
     trainingLoad: {
@@ -829,10 +833,10 @@
     },
     wellness: {
       metrics: [
-        { key: 'sleep', label: 'Sleep', visible: true },
-        { key: 'hrv', label: 'HRV', visible: true },
-        { key: 'rhr', label: 'RHR', visible: true },
-        { key: 'bodyFat', label: 'Body Fat %', visible: true },
+        { key: 'sleep', label: 'Sleep', visible: false },
+        { key: 'hrv', label: 'HRV', visible: false },
+        { key: 'rhr', label: 'RHR', visible: false },
+        { key: 'bodyFat', label: 'Body Fat %', visible: false },
         { key: 'recovery', label: 'Recovery %', visible: false },
         { key: 'readiness', label: 'Readiness', visible: false },
         { key: 'fatigue', label: 'Fatigue', visible: false },
@@ -846,10 +850,10 @@
       ]
     },
     hydration: {
-      enabled: true
+      enabled: false
     },
     upcomingEvents: {
-      enabled: true
+      enabled: false
     }
   }
 
@@ -870,10 +874,10 @@
   }
 
   const showUpcomingEventsSection = computed(() => {
-    return (settings.value.upcomingEvents?.enabled ?? true) && upcomingEvents.value.length > 0
+    return (settings.value.upcomingEvents?.enabled ?? false) && upcomingEvents.value.length > 0
   })
   const showHydrationSection = computed(() => {
-    return (settings.value.hydration?.enabled ?? true) && nutritionEnabled.value
+    return (settings.value.hydration?.enabled ?? false) && nutritionEnabled.value
   })
 
   const metricConfigs = computed<Record<string, any>>(() => ({

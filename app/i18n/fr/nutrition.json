@@ -263,6 +263,7 @@
   "daily_target_reached": "Objectif du jour atteint",
   "daily_reached_detail": "Vous êtes à {actual}/{target}g aujourd'hui. Les glucides restants du créneau sont un soutien de timing facultatif, pas un apport supplémentaire requis.",
   "all_windows_complete": "Tous les créneaux du jour sont terminés !",
+  "next_none_left": "Plus aucun repas prévu aujourd'hui",
   "recent_fueling": "Ravitaillement récent",
   "absorbed": "Absorbé",
   "percent_absorbed": "{percent}% absorbé",

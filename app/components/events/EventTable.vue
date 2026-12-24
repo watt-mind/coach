@@ -34,6 +34,15 @@
           <div class="text-xs text-muted">
             {{ formatDayName(event.date) }} {{ formatYear(event.date) }}
           </div>
+          <div
+            v-if="daysUntil(event.date) > 0 && !isRunning(event)"
+            class="mt-1 text-sm font-semibold tabular-nums text-highlighted sm:hidden"
+          >
+            {{ t('table_days_left', { count: daysUntil(event.date) }) }}
+          </div>
+          <div v-else class="mt-1 text-sm text-muted sm:hidden">
+            {{ t(isRunning(event) ? 'table_running' : 'table_done') }}
+          </div>
         </div>
 
         <div class="min-w-0 flex-1">
@@ -52,7 +61,7 @@
             v-if="event.websiteUrl"
             :href="event.websiteUrl"
             target="_blank"
-            class="relative block max-w-full truncate text-sm text-info hover:underline sm:max-w-80"
+            class="relative hidden max-w-80 truncate text-sm text-info hover:underline sm:block"
           >
             {{ event.websiteUrl }}
           </a>
@@ -65,7 +74,7 @@
         >
           {{ event.priority }}
         </span>
-        <div class="w-12 shrink-0 text-right text-sm sm:w-20">
+        <div class="hidden w-20 shrink-0 text-right text-sm sm:block">
           <span
             v-if="daysUntil(event.date) > 0 && !isRunning(event)"
             class="font-semibold tabular-nums text-highlighted"
@@ -190,8 +199,8 @@
 
   function details(event: any) {
     return [
-      eventTypeLabel(t, event.type),
-      event.subType ? eventTypeLabel(t, event.subType) : null,
+      eventTypeLabel(t.value, event.type),
+      event.subType ? eventTypeLabel(t.value, event.subType) : null,
       event.isVirtual ? t.value('table_virtual') : null,
       event.distance ? `${eventDistanceValue(event.distance)} ${distanceUnit.value}` : null,
       event.elevation

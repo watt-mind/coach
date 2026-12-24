@@ -2296,7 +2296,7 @@
               <UDropdownMenu :items="chatMenuItems" :content="{ align: 'end' }">
                 <UButton
                   color="neutral"
-                  variant="outline"
+                  variant="ghost"
                   icon="i-ph-dots-three-bold"
                   size="sm"
                   :aria-label="$t({ key: 'a11y_more', ns: 'common' })"

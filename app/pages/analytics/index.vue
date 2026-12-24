@@ -99,6 +99,25 @@
     })
   })
 
+  const toolItems = computed(() => [
+    {
+      label: t.value('chart_explorer'),
+      icon: 'i-ph-monitor-play-bold',
+      to: '/analytics/browse'
+    },
+    {
+      label: t.value('workout_explorer'),
+      icon: 'i-ph-pulse-bold',
+      to: '/analytics/workout-explorer'
+    },
+    {
+      label: t.value('hub_workout_compare'),
+      icon: 'i-ph-git-diff-bold',
+      to: '/analytics/workout-comparison'
+    },
+    { label: t.value('chart_builder'), icon: 'i-ph-gavel-bold', to: '/analytics/builder' }
+  ])
+
   const activeDashboardId = ref<string | null>(null)
   const activeDashboard = computed(() => {
     const availableDashboards = dashboards.value || []
@@ -891,7 +910,10 @@
         <div
           class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-1 sm:px-0"
         >
-          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1">
+          <div
+            v-if="localTabs.length"
+            class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1"
+          >
             <draggable
               v-model="localTabs"
               item-key="id"
@@ -977,45 +999,16 @@
               "
             />
 
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-ph-monitor-play-bold"
-              :label="t('chart_explorer')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/browse"
-            />
-
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-ph-pulse-bold"
-              :label="t('workout_explorer')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/workout-explorer"
-            />
-
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-ph-git-diff-bold"
-              :label="t('hub_workout_compare')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/workout-comparison"
-            />
-
-            <UButton
-              :color="tabs.length ? 'primary' : 'neutral'"
-              :variant="tabs.length ? 'solid' : 'outline'"
-              icon="i-ph-gavel-bold"
-              :label="t('chart_builder')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/builder"
-            />
+            <UDropdownMenu :items="toolItems" :content="{ align: 'end' }">
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                trailing-icon="i-ph-caret-down-bold"
+              >
+                {{ t('hub_tools') }}
+              </UButton>
+            </UDropdownMenu>
           </div>
         </div>
 

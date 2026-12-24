@@ -196,8 +196,6 @@
   "chart_settings_median": "Medianlinie",
   "chart_settings_median_hint": "Zeigt den mittleren Wert deiner Daten.",
   "chart_block_summary": "{title}: {exercises, plural, one {# Übung} other {# Übungen}}, {sets, plural, one {# Satz} other {# Sätze}}",
-  "chart_cadence_inferred": "Trittfrequenz (abgeleiteter Basiswert)",
-  "chart_cadence_explicit": "Trittfrequenz (vorgegeben)",
   "chart_col_step": "Schritt",
   "chart_col_duration": "Dauer",
   "chart_col_distance": "Distanz",

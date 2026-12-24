@@ -39,7 +39,7 @@
 
     <!-- Actual scores data -->
     <div v-else-if="profileScores || pmcSummary" class="flex-grow">
-      <ul class="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
+      <ul class="grid grid-cols-1 gap-x-10 sm:max-lg:grid-cols-2">
         <li v-for="(score, key) in visibleScoreOptions" :key="key" class="border-b border-default">
           <UTooltip :text="score.description" :content="{ side: 'top' }">
             <button
