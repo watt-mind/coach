@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import GoalWizard from '~/components/goals/GoalWizard.vue'
   import GoalCard from '~/components/goals/GoalCard.vue'
 

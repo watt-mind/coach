@@ -6,8 +6,8 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #title>
-          <span class="hidden sm:inline">Coach Recommendations</span>
-          <span class="sm:hidden">Recommendations</span>
+          <span class="hidden sm:inline">{{ t('page_title') }}</span>
+          <span class="sm:hidden">{{ t('page_title_short') }}</span>
         </template>
         <template #right>
           <div class="flex items-center gap-3">
@@ -27,8 +27,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Clear All</span>
-              <span class="sm:hidden">Clear</span>
+              <span class="hidden sm:inline">{{ t('page_clear_all') }}</span>
+              <span class="sm:hidden">{{ t('page_clear') }}</span>
             </UButton>
             <UButton
               icon="i-heroicons-sparkles"
@@ -43,8 +43,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Update Recommendations</span>
-              <span class="sm:hidden">Update</span>
+              <span class="hidden sm:inline">{{ t('page_update_recommendations') }}</span>
+              <span class="sm:hidden">{{ t('page_update') }}</span>
             </UButton>
           </div>
         </template>
@@ -58,12 +58,12 @@
           <h1
             class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight sm:text-4xl"
           >
-            Recommendations
+            {{ t('page_title_short') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            AI Guidance & Adaptive Recommendations
+            {{ t('page_subtitle') }}
           </p>
         </div>
 
@@ -71,7 +71,9 @@
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
             <UIcon name="i-heroicons-paper-clip" class="w-5 h-5 text-primary-500" />
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Focus Area</h2>
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+              {{ t('page_focus_area') }}
+            </h2>
           </div>
           <div
             v-if="sortedPinnedRecs && sortedPinnedRecs.length > 0"
@@ -86,8 +88,7 @@
             />
           </div>
           <div v-else class="py-8 text-center text-gray-500 dark:text-gray-400 italic px-4 sm:px-0">
-            Pin recommendations to guide the AI. Focused items inform your daily coaching advice,
-            ensuring the AI knows what you're actively working on.
+            {{ t('page_pin_hint') }}
           </div>
         </section>
 
@@ -99,7 +100,7 @@
             <USelectMenu
               v-model="selectedCategory"
               :items="categories"
-              placeholder="All Categories"
+              :placeholder="t('page_all_categories')"
               class="w-48"
               clear
             />
@@ -110,7 +111,7 @@
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
             <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Current recommendations</h2>
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
@@ -121,7 +122,7 @@
                 v-if="sortedActiveRecs?.length === 0"
                 class="col-span-full py-8 text-center text-gray-500 px-4 sm:px-0"
               >
-                No active recommendations. Use the update button above to get new ones.
+                {{ t('page_empty') }}
               </div>
               <RecommendationCard
                 v-for="rec in sortedActiveRecs"
@@ -146,7 +147,9 @@
           >
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-clock" class="w-5 h-5 text-gray-400" />
-              <h2 class="text-xl font-bold text-gray-900 dark:text-white">History</h2>
+              <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+                {{ t('page_history') }}
+              </h2>
               <UBadge
                 v-if="sortedHistoryRecs?.length > 0"
                 color="neutral"
@@ -184,15 +187,15 @@
         <!-- Clear Confirmation Modal -->
         <UModal
           v-model:open="showClearModal"
-          title="Clear All Recommendations"
-          description="Confirmation of destructive action to remove all training recommendations from your dashboard."
+          :title="t('page_clear_modal_title')"
+          :description="t('page_clear_modal_description')"
         >
           <template #content>
             <UCard :ui="{ root: 'divide-y divide-gray-100 dark:divide-gray-800' }">
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                    Clear All Recommendations?
+                    {{ t('page_clear_modal_heading') }}
                   </h3>
                   <UButton
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -211,8 +214,7 @@
 
               <div class="p-4">
                 <p class="text-sm text-gray-500 dark:text-gray-400">
-                  Are you sure you want to delete all active and historical recommendations? This
-                  action cannot be undone.
+                  {{ t('page_clear_modal_body') }}
                 </p>
               </div>
 
@@ -226,7 +228,7 @@
                         showClearModal = false
                       }
                     "
-                    >Cancel</UButton
+                    >{{ t('page_cancel') }}</UButton
                   >
                   <UButton
                     color="error"
@@ -237,7 +239,7 @@
                         void confirmClearAll()
                       }
                     "
-                    >Yes, Clear All</UButton
+                    >{{ t('page_confirm_clear') }}</UButton
                   >
                 </div>
               </template>
@@ -250,6 +252,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import RecommendationCard from '~/components/recommendations/RecommendationCard.vue'
 
   definePageMeta({
@@ -257,16 +260,17 @@
     layout: 'default'
   })
 
-  useHead({
-    title: 'Coach Recommendations',
+  const { t } = useTranslate('recommendations')
+
+  useHead(() => ({
+    title: t.value('page_title'),
     meta: [
       {
         name: 'description',
-        content:
-          'Personalized AI-generated recommendations to optimize your training and performance.'
+        content: t.value('page_meta_description')
       }
     ]
-  })
+  }))
 
   const toast = useToast()
 
@@ -287,8 +291,8 @@
     setTimeout(async () => {
       await refreshAll()
       toast.add({
-        title: 'New Recommendations',
-        description: 'Analysis complete. Your recommendations have been updated.',
+        title: t.value('page_toast_new_title'),
+        description: t.value('page_toast_new_description'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
@@ -299,8 +303,8 @@
   onTaskFailed('generate-recommendations', async (run) => {
     refreshingAdvice.value = false
     toast.add({
-      title: 'Update Failed',
-      description: run.error?.message || 'Failed to generate recommendations',
+      title: t.value('page_toast_update_failed'),
+      description: run.error?.message || t.value('page_toast_generate_failed'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -320,16 +324,16 @@
       })
 
       toast.add({
-        title: 'Cleared',
-        description: `Removed ${res.count} recommendations.`,
+        title: t.value('page_toast_cleared_title'),
+        description: t.value('page_toast_cleared_description', { count: res.count }),
         color: 'success'
       })
       showClearModal.value = false
       await refreshAll()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: 'Failed to clear recommendations',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_clear_failed'),
         color: 'error'
       })
     } finally {
@@ -347,8 +351,8 @@
       })
 
       toast.add({
-        title: 'Update Started',
-        description: 'Generating new recommendations based on your recent data...',
+        title: t.value('page_toast_started_title'),
+        description: t.value('page_toast_started_description'),
         color: 'info',
         icon: 'i-heroicons-arrow-path-rounded-square'
       })
@@ -359,8 +363,8 @@
       // If 409 (Already running), we should still monitor if we get a jobId
       if (error.statusCode === 409) {
         toast.add({
-          title: 'Already Running',
-          description: 'Analysis is already in progress. Waiting for completion...',
+          title: t.value('page_toast_running_title'),
+          description: t.value('page_toast_running_description'),
           color: 'warning'
         })
         // Fallback if no jobId returned, wait a bit and refresh
@@ -368,8 +372,8 @@
         refreshingAdvice.value = false
       } else {
         toast.add({
-          title: 'Error',
-          description: error.data?.message || 'Failed to refresh advice',
+          title: t.value('page_toast_error'),
+          description: error.data?.message || t.value('page_toast_refresh_failed'),
           color: 'error'
         })
         refreshingAdvice.value = false
@@ -455,10 +459,13 @@
         body: { isPinned: newPinnedState }
       })
 
-      toast.add({ title: newPinnedState ? 'Pinned to Focus' : 'Unpinned', color: 'success' })
+      toast.add({
+        title: newPinnedState ? t.value('page_toast_pinned') : t.value('page_toast_unpinned'),
+        color: 'success'
+      })
       refreshAll()
     } catch (e) {
-      toast.add({ title: 'Error updating', color: 'error' })
+      toast.add({ title: t.value('page_toast_update_error'), color: 'error' })
     }
   }
 
@@ -469,15 +476,15 @@
         body: { status }
       })
 
-      let action = 'Updated'
-      if (status === 'COMPLETED') action = 'Marked as Done'
-      else if (status === 'DISMISSED') action = 'Dismissed'
-      else if (status === 'ACTIVE') action = 'Restored'
+      let action = t.value('page_toast_updated')
+      if (status === 'COMPLETED') action = t.value('page_toast_done')
+      else if (status === 'DISMISSED') action = t.value('page_toast_dismissed')
+      else if (status === 'ACTIVE') action = t.value('page_toast_restored')
 
       toast.add({ title: action, color: 'success' })
       await refreshAll()
     } catch (e) {
-      toast.add({ title: 'Error updating status', color: 'error' })
+      toast.add({ title: t.value('page_toast_status_error'), color: 'error' })
     }
   }
 </script>

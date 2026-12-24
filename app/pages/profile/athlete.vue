@@ -702,6 +702,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { type DateValue, getLocalTimeZone, today as getTodayDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 

@@ -7,6 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import RecommendationDetailPage from '../../../../../app/pages/recommendations/[id].vue'
 
+vi.mock('@tolgee/vue', async () => {
+  const messages = (await import('../../../../../app/i18n/en/recommendations.json')).default
+  const translate = (key: string) => (messages as Record<string, string>)[key] ?? key
+  return { useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }) }
+})
+
 // `useAsyncData` caches per key (`recommendation-${id}`) across mounts in this
 // environment, so each test uses its own route id to get a fresh fetch.
 const routeId = ref('rec-1')

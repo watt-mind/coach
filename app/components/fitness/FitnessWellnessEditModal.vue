@@ -507,6 +507,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
 
   const props = defineProps<{

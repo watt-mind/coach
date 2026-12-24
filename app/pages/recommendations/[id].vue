@@ -25,8 +25,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Chat about this</span>
-              <span class="sm:hidden">Chat</span>
+              <span class="hidden sm:inline">{{ t('detail_chat_about') }}</span>
+              <span class="sm:hidden">{{ t('detail_chat') }}</span>
             </UButton>
             <UButton
               :aria-label="
@@ -70,14 +70,14 @@
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                       <UBadge :color="priorityColor" variant="subtle">
-                        {{ rec.priority.toUpperCase() }}
+                        {{ formatPriority(rec.priority).toUpperCase() }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
                         {{ rec.sourceType }} / {{ rec.metric }}
                       </UBadge>
                     </div>
                     <div class="text-xs text-muted">
-                      <span class="hidden sm:inline">Generated</span>
+                      <span class="hidden sm:inline">{{ t('detail_generated') }}</span>
                       {{ formatShortDate(rec.generatedAt) }}
                     </div>
                   </div>
@@ -106,7 +106,7 @@
                           }
                         "
                       >
-                        Generate Action Plan
+                        {{ t('detail_generate_plan') }}
                       </UButton>
                       <AiFeedback v-if="rec.llmUsageId" :llm-usage-id="rec.llmUsageId" />
                     </div>
@@ -122,7 +122,7 @@
                           }
                         "
                       >
-                        Dismiss
+                        {{ t('detail_dismiss') }}
                       </UButton>
                       <UButton
                         v-if="rec.status === 'ACTIVE'"
@@ -136,10 +136,10 @@
                           }
                         "
                       >
-                        Mark Complete
+                        {{ t('detail_mark_complete') }}
                       </UButton>
                       <UBadge v-else color="neutral" variant="solid" class="font-bold">
-                        {{ rec.status }}
+                        {{ formatStatus(rec.status) }}
                       </UBadge>
                     </div>
                   </div>
@@ -155,7 +155,7 @@
                     name="i-heroicons-clipboard-document-list"
                     class="w-6 h-6 text-primary-500"
                   />
-                  Action Plan
+                  {{ t('detail_action_plan') }}
                 </h3>
 
                 <div class="grid gap-0 sm:gap-6">
@@ -165,7 +165,7 @@
                       class="font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2"
                     >
                       <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-yellow-500" />
-                      Strategy
+                      {{ t('detail_strategy') }}
                     </h4>
                     <p class="text-gray-700 dark:text-gray-300 leading-relaxed">
                       <GlossaryText :text="rec.implementationGuide.strategy_summary" />
@@ -179,7 +179,7 @@
                         class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-play-circle" class="w-5 h-5 text-green-500" />
-                        Key Actions
+                        {{ t('detail_key_actions') }}
                       </h4>
                       <ul class="space-y-2">
                         <li
@@ -198,7 +198,7 @@
                         class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
-                        Pro Tips
+                        {{ t('detail_pro_tips') }}
                       </h4>
                       <ul class="space-y-2">
                         <li
@@ -229,7 +229,7 @@
                           name="i-heroicons-exclamation-triangle"
                           class="w-5 h-5 text-red-500"
                         />
-                        Watch Out For
+                        {{ t('detail_watch_out') }}
                       </h4>
                       <ul class="space-y-2">
                         <li
@@ -254,7 +254,7 @@
                         class="font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-green-600" />
-                        Success Indicators
+                        {{ t('detail_success_indicators') }}
                       </h4>
                       <ul class="space-y-2">
                         <li
@@ -285,7 +285,7 @@
               <!-- Evolution History -->
               <div v-if="hasHistoryTimeline" class="space-y-4">
                 <h3 class="text-xl font-bold text-gray-900 dark:text-white px-4 sm:px-0">
-                  Evolution History
+                  {{ t('detail_history') }}
                 </h3>
                 <div
                   class="relative ml-4 pl-6 border-l-2 border-gray-200 dark:border-gray-700 space-y-8"
@@ -301,7 +301,7 @@
                           {{ formatDate(item.date) }}
                         </span>
                         <UBadge color="neutral" variant="outline" size="xs">
-                          Previous Version
+                          {{ t('detail_previous_version') }}
                         </UBadge>
                       </div>
 
@@ -310,7 +310,7 @@
                         class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5"
                       >
                         <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
-                        Update Reason: <GlossaryText :text="item.reason" />
+                        {{ t('detail_update_reason') }} <GlossaryText :text="item.reason" />
                       </div>
 
                       <div>
@@ -329,10 +329,10 @@
               </div>
               <div v-else-if="hasUnsupportedHistory" class="space-y-4">
                 <h3 class="text-xl font-bold text-gray-900 dark:text-white px-4 sm:px-0">
-                  Evolution History
+                  {{ t('detail_history') }}
                 </h3>
                 <p class="text-sm text-muted px-4 sm:px-0">
-                  History unavailable for this recommendation.
+                  {{ t('detail_history_unavailable') }}
                 </p>
               </div>
             </div>
@@ -341,34 +341,36 @@
             <div class="space-y-0 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
-                  <h3 class="font-bold">Meta Details</h3>
+                  <h3 class="font-bold">{{ t('detail_meta_details') }}</h3>
                 </template>
                 <div class="space-y-4">
                   <div>
                     <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
-                      Priority
+                      {{ t('detail_priority') }}
                     </div>
                     <UBadge :color="priorityColor" variant="solid" class="font-bold">
-                      {{ rec.priority.toUpperCase() }}
+                      {{ formatPriority(rec.priority).toUpperCase() }}
                     </UBadge>
                   </div>
                   <div>
                     <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
-                      Metric
+                      {{ t('detail_metric') }}
                     </div>
                     <div class="font-medium text-sm">{{ rec.metric }}</div>
                   </div>
                   <div>
                     <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
-                      Source
+                      {{ t('detail_source') }}
                     </div>
                     <div class="font-medium text-sm">{{ rec.sourceType }}</div>
                   </div>
                   <div v-if="rec.period">
                     <div class="text-xs font-bold text-muted uppercase tracking-widest mb-1">
-                      Period
+                      {{ t('detail_period') }}
                     </div>
-                    <div class="font-medium text-sm">{{ rec.period }} Days</div>
+                    <div class="font-medium text-sm">
+                      {{ t('detail_days', { count: rec.period }) }}
+                    </div>
                   </div>
                 </div>
               </UCard>
@@ -378,9 +380,9 @@
 
         <div v-else class="text-center py-20">
           <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 mx-auto text-muted mb-4" />
-          <h2 class="text-xl font-bold mb-2">Recommendation Not Found</h2>
-          <p class="text-muted mb-6">The requested recommendation could not be found.</p>
-          <UButton to="/recommendations"> Go Back </UButton>
+          <h2 class="text-xl font-bold mb-2">{{ t('detail_not_found_title') }}</h2>
+          <p class="text-muted mb-6">{{ t('detail_not_found_description') }}</p>
+          <UButton to="/recommendations"> {{ t('detail_go_back') }} </UButton>
         </div>
       </div>
     </template>
@@ -388,7 +390,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+  const { t } = useTranslate('recommendations')
   const route = useRoute()
   const recId = route.params.id as string
   const toast = useToast()
@@ -404,7 +408,15 @@
     requestFetch(`/api/recommendations/${recId}`)
   )) as any
 
-  useHead({ title: () => rec.value?.title || 'Recommendation' })
+  useHead({ title: () => rec.value?.title || t.value('detail_page_title') })
+
+  const formatPriority = (priority: string) =>
+    ['high', 'medium', 'low'].includes(priority) ? t.value(`detail_priority_${priority}`) : priority
+
+  const formatStatus = (status: string) =>
+    ['ACTIVE', 'COMPLETED', 'DISMISSED'].includes(status)
+      ? t.value(`detail_status_${status.toLowerCase()}`)
+      : status
 
   const priorityColor = computed(() => {
     switch (rec.value?.priority) {
@@ -449,8 +461,8 @@
       })
 
       toast.add({
-        title: 'Generating Action Plan',
-        description: 'Coach is creating a detailed guide...',
+        title: t.value('detail_toast_generating_title'),
+        description: t.value('detail_toast_generating_description'),
         color: 'info',
         icon: 'i-heroicons-sparkles'
       })
@@ -470,13 +482,13 @@
           if (updatedRec?.implementationGuide) {
             clearInterval(poll)
             generatingGuide.value = false
-            toast.add({ title: 'Action Plan Ready', color: 'success' })
+            toast.add({ title: t.value('detail_toast_ready'), color: 'success' })
           } else if (attempts >= maxAttempts) {
             clearInterval(poll)
             generatingGuide.value = false
             toast.add({
-              title: 'Timeout',
-              description: 'Taking longer than expected.',
+              title: t.value('detail_toast_timeout_title'),
+              description: t.value('detail_toast_timeout_description'),
               color: 'warning'
             })
           }
@@ -486,7 +498,7 @@
       }, 2000)
     } catch (e) {
       generatingGuide.value = false
-      toast.add({ title: 'Error', color: 'error' })
+      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
     }
   }
 
@@ -512,11 +524,14 @@
         body: { isPinned: newState }
       })
 
-      toast.add({ title: newState ? 'Pinned' : 'Unpinned', color: 'success' })
+      toast.add({
+        title: newState ? t.value('detail_toast_pinned') : t.value('detail_toast_unpinned'),
+        color: 'success'
+      })
     } catch (e) {
       // Revert on error
       rec.value.isPinned = oldState
-      toast.add({ title: 'Error', color: 'error' })
+      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
     }
   }
 
@@ -533,11 +548,11 @@
         body: { status }
       })
 
-      toast.add({ title: 'Status updated', color: 'success' })
+      toast.add({ title: t.value('detail_toast_status_updated'), color: 'success' })
     } catch (e) {
       // Revert on error
       rec.value.status = oldStatus
-      toast.add({ title: 'Error', color: 'error' })
+      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
     }
   }
 </script>

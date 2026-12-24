@@ -38,24 +38,34 @@ import enQuotas from '../i18n/en/quotas.json'
 
 import enPublicCoach from '../i18n/en/public-coach.json'
 import enPlans from '../i18n/en/plans.json'
+import enRecommendations from '../i18n/en/recommendations.json'
 import esPublicCoach from '../i18n/es/public-coach.json'
 import esPlans from '../i18n/es/plans.json'
+import esRecommendations from '../i18n/es/recommendations.json'
 import huPublicCoach from '../i18n/hu/public-coach.json'
 import huPlans from '../i18n/hu/plans.json'
+import huRecommendations from '../i18n/hu/recommendations.json'
 import dePublicCoach from '../i18n/de/public-coach.json'
 import dePlans from '../i18n/de/plans.json'
+import deRecommendations from '../i18n/de/recommendations.json'
 import frPublicCoach from '../i18n/fr/public-coach.json'
 import frPlans from '../i18n/fr/plans.json'
+import frRecommendations from '../i18n/fr/recommendations.json'
 import itPublicCoach from '../i18n/it/public-coach.json'
 import itPlans from '../i18n/it/plans.json'
+import itRecommendations from '../i18n/it/recommendations.json'
 import nlPublicCoach from '../i18n/nl/public-coach.json'
 import nlPlans from '../i18n/nl/plans.json'
+import nlRecommendations from '../i18n/nl/recommendations.json'
 import ruPublicCoach from '../i18n/ru/public-coach.json'
 import ruPlans from '../i18n/ru/plans.json'
+import ruRecommendations from '../i18n/ru/recommendations.json'
 import jaPublicCoach from '../i18n/ja/public-coach.json'
 import jaPlans from '../i18n/ja/plans.json'
+import jaRecommendations from '../i18n/ja/recommendations.json'
 import zhPublicCoach from '../i18n/zh/public-coach.json'
 import zhPlans from '../i18n/zh/plans.json'
+import zhRecommendations from '../i18n/zh/recommendations.json'
 
 import esCommon from '../i18n/es/common.json'
 import esDashboard from '../i18n/es/dashboard.json'
@@ -447,6 +457,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'en:common': enCommon,
       'en:public-coach': enPublicCoach,
       'en:plans': enPlans,
+      'en:recommendations': enRecommendations,
       'en:dashboard': enDashboard,
       'en:activities': enActivities,
       'en:workout': enWorkout,
@@ -483,6 +494,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'es:common': esCommon,
       'es:public-coach': esPublicCoach,
       'es:plans': esPlans,
+      'es:recommendations': esRecommendations,
       'es:dashboard': esDashboard,
       'es:activities': esActivities,
       'es:workout': esWorkout,
@@ -518,6 +530,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'hu:common': huCommon,
       'hu:public-coach': huPublicCoach,
       'hu:plans': huPlans,
+      'hu:recommendations': huRecommendations,
       'hu:dashboard': huDashboard,
       'hu:activities': huActivities,
       'hu:workout': huWorkout,
@@ -551,6 +564,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'de:common': deCommon,
       'de:public-coach': dePublicCoach,
       'de:plans': dePlans,
+      'de:recommendations': deRecommendations,
       'de:dashboard': deDashboard,
       'de:activities': deActivities,
       'de:workout': deWorkout,
@@ -584,6 +598,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'fr:common': frCommon,
       'fr:public-coach': frPublicCoach,
       'fr:plans': frPlans,
+      'fr:recommendations': frRecommendations,
       'fr:dashboard': frDashboard,
       'fr:activities': frActivities,
       'fr:workout': frWorkout,
@@ -617,6 +632,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'it:common': itCommon,
       'it:public-coach': itPublicCoach,
       'it:plans': itPlans,
+      'it:recommendations': itRecommendations,
       'it:dashboard': itDashboard,
       'it:activities': itActivities,
       'it:workout': itWorkout,
@@ -650,6 +666,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'nl:common': nlCommon,
       'nl:public-coach': nlPublicCoach,
       'nl:plans': nlPlans,
+      'nl:recommendations': nlRecommendations,
       'nl:dashboard': nlDashboard,
       'nl:activities': nlActivities,
       'nl:workout': nlWorkout,
@@ -683,6 +700,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ru:common': ruCommon,
       'ru:public-coach': ruPublicCoach,
       'ru:plans': ruPlans,
+      'ru:recommendations': ruRecommendations,
       'ru:dashboard': ruDashboard,
       'ru:activities': ruActivities,
       'ru:workout': ruWorkout,
@@ -716,6 +734,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ja:common': jaCommon,
       'ja:public-coach': jaPublicCoach,
       'ja:plans': jaPlans,
+      'ja:recommendations': jaRecommendations,
       'ja:dashboard': jaDashboard,
       'ja:activities': jaActivities,
       'ja:workout': jaWorkout,
@@ -749,6 +768,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'zh:common': zhCommon,
       'zh:public-coach': zhPublicCoach,
       'zh:plans': zhPlans,
+      'zh:recommendations': zhRecommendations,
       'zh:dashboard': zhDashboard,
       'zh:activities': zhActivities,
       'zh:workout': zhWorkout,
