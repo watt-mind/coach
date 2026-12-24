@@ -26,7 +26,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-bar-chart-3" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_summary', 'Summary') }}
           </UButton>
           <UButton
@@ -38,7 +38,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-heart-pulse" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-heartbeat-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_fitness', 'Fitness') }}
           </UButton>
           <UButton
@@ -50,7 +50,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-calendar" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_planned', 'Planned') }}
           </UButton>
           <UButton
@@ -62,7 +62,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-trophy" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-trophy-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_events', 'Events') }}
           </UButton>
           <UButton
@@ -74,7 +74,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-bike" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-person-simple-bike-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_workouts', 'Workouts') }}
           </UButton>
           <UButton
@@ -86,7 +86,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-utensils" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-fork-knife-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_nutrition', 'Nutrition') }}
           </UButton>
           <UButton
@@ -98,7 +98,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-workflow" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-flow-arrow-bold" class="w-4 h-4 mr-2" />
             {{ tr('data_nav_pipeline', 'Pipeline') }}
           </UButton>
         </div>
@@ -124,7 +124,7 @@
             to="/settings/apps"
             color="primary"
             variant="solid"
-            icon="i-lucide-settings-2"
+            icon="i-ph-sliders-horizontal-bold"
             class="shrink-0 whitespace-nowrap"
           >
             {{ tr('data_manage_connections', 'Manage Connections') }}
@@ -522,7 +522,7 @@
             <div class="flex gap-2">
               <UButton
                 to="/workouts/upload"
-                icon="i-lucide-cloud-upload"
+                icon="i-ph-upload-simple-bold"
                 size="sm"
                 color="primary"
                 variant="solid"
@@ -646,11 +646,11 @@
                       v-if="workout.streams?.id || workout.streams?.length"
                       class="text-success flex items-center gap-1"
                     >
-                      <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
+                      <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
                       <span>{{ tr('data_yes', 'Yes') }}</span>
                     </span>
                     <span v-else class="text-muted flex items-center gap-1">
-                      <UIcon name="i-lucide-circle-x" class="w-4 h-4" />
+                      <UIcon name="i-ph-x-circle-bold" class="w-4 h-4" />
                       <span>{{ tr('data_no', 'No') }}</span>
                     </span>
                   </td>
@@ -1181,7 +1181,7 @@
         title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       // Refresh the workouts list after a short delay
@@ -1196,7 +1196,7 @@
           error.message ||
           tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       analyzingWorkouts.value = false
@@ -1215,7 +1215,7 @@
         title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       // Refresh the nutrition list after a short delay
@@ -1230,7 +1230,7 @@
           error.message ||
           tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       analyzingNutrition.value = false

@@ -6,7 +6,7 @@
         <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_training_for') }}</h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -45,7 +45,7 @@
         <div class="flex items-center gap-3">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -58,7 +58,7 @@
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -74,7 +74,7 @@
         <div v-if="loadingEvents" class="flex justify-center py-12">
           <div class="text-center">
             <UIcon
-              name="i-lucide-refresh-cw"
+              name="i-ph-circle-notch-bold"
               class="w-8 h-8 animate-spin text-primary mx-auto mb-2"
             />
             <p class="text-sm text-muted">{{ t('wizard_loading_events') }}</p>
@@ -85,10 +85,10 @@
           v-else-if="userEvents.length === 0"
           class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
-          <UIcon name="i-lucide-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
           <h4 class="text-sm font-semibold text-highlighted mb-1">{{ t('wizard_no_events') }}</h4>
           <p class="text-muted text-sm mb-4">{{ t('wizard_no_events_hint') }}</p>
-          <UButton to="/events" color="neutral" variant="outline" icon="i-lucide-plus">
+          <UButton to="/events" color="neutral" variant="outline" icon="i-ph-plus-bold">
             {{ t('wizard_go_to_events') }}
           </UButton>
         </div>
@@ -125,7 +125,7 @@
                 {{ event.title }}
               </div>
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
-                <UIcon name="i-lucide-calendar" class="w-4 h-4" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                 {{ formatDay(event.date) }}
                 <span class="w-1 h-1 rounded-full bg-accented" />
                 {{ eventTypeLabel(tEvents, event.type) }}
@@ -141,7 +141,7 @@
             >
               <UIcon
                 v-if="form.eventIds.includes(event.id)"
-                name="i-lucide-check"
+                name="i-ph-check-bold"
                 class="w-4 h-4"
               />
             </div>
@@ -151,7 +151,7 @@
             <UButton
               size="lg"
               color="primary"
-              icon="i-lucide-arrow-right"
+              icon="i-ph-arrow-right-bold"
               :disabled="form.eventIds.length === 0"
               @click="
                 () => {
@@ -176,7 +176,7 @@
         <div class="flex items-center gap-3">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -195,7 +195,7 @@
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -213,7 +213,7 @@
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
-                <UIcon name="i-lucide-tag" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-tag-bold" class="w-5 h-5 text-primary" />
                 {{ t('wizard_goal_title') }}
               </div>
             </template>
@@ -232,7 +232,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
-                  <UIcon name="i-lucide-calendar" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-primary" />
                   {{ t('wizard_deadline') }}
                 </div>
               </template>
@@ -242,7 +242,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
-                  <UIcon name="i-lucide-flag" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-ph-flag-bold" class="w-5 h-5 text-primary" />
                   {{ t('wizard_priority') }}
                 </div>
               </template>
@@ -257,7 +257,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
-                  <UIcon name="i-lucide-trophy" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-muted" />
                   {{ t('wizard_event_type') }}
                 </div>
               </template>
@@ -280,7 +280,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-scale" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-ph-scales-bold" class="w-4 h-4 text-muted" />
                     {{ t('wizard_start_weight_kg') }}
                   </div>
                 </template>
@@ -295,7 +295,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-trending-down" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-ph-trend-down-bold" class="w-4 h-4 text-muted" />
                     {{ t('wizard_target_weight_kg') }}
                   </div>
                 </template>
@@ -314,7 +314,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
-                  <UIcon name="i-lucide-chart-column" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4 text-muted" />
                   {{ t('wizard_metric_improve') }}
                 </div>
               </template>
@@ -324,7 +324,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-circle-arrow-right" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-ph-arrow-circle-right-bold" class="w-4 h-4 text-muted" />
                     {{ t('wizard_current_value') }}
                   </div>
                 </template>
@@ -338,7 +338,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-ph-target-bold" class="w-4 h-4 text-muted" />
                     {{ t('wizard_target_value') }}
                   </div>
                 </template>
@@ -357,7 +357,7 @@
               <UFormField class="sm:col-span-2">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 text-muted" />
                     {{ t('wizard_weekly_commitment') }}
                   </div>
                 </template>
@@ -373,7 +373,7 @@
               </UFormField>
             </div>
             <p class="text-xs text-muted flex items-center gap-1">
-              <UIcon name="i-lucide-info" class="w-4 h-4" />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4" />
               {{ t('wizard_consistency_note') }}
             </p>
           </div>
@@ -391,7 +391,7 @@
                 variant="ghost"
                 color="primary"
                 size="xs"
-                icon="i-lucide-square-pen"
+                icon="i-ph-note-pencil-bold"
                 @click="
                   () => {
                     step = 2
@@ -412,7 +412,7 @@
               "
             >
               <div class="absolute top-0 right-0 p-2 opacity-10">
-                <UIcon name="i-lucide-calendar" class="w-12 h-12" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12" />
               </div>
 
               <div class="flex items-center justify-between mb-3 relative z-10">
@@ -422,7 +422,7 @@
                   {{ event.title }}
                 </div>
                 <UIcon
-                  name="i-lucide-external-link"
+                  name="i-ph-arrow-square-out-bold"
                   class="w-4 h-4 text-muted group-hover/event:text-primary transition-colors"
                 />
               </div>
@@ -464,7 +464,7 @@
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
-                <UIcon name="i-lucide-square-pen" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-note-pencil-bold" class="w-5 h-5 text-primary" />
                 {{ t('wizard_notes') }}
               </div>
             </template>
@@ -483,7 +483,7 @@
             size="xl"
             color="primary"
             :loading="saving"
-            icon="i-lucide-check"
+            icon="i-ph-check-bold"
             class="px-10 font-semibold"
             @click="
               () => {
@@ -576,28 +576,28 @@
       id: 'EVENT',
       label: t.value('type_event'),
       description: t.value('type_event_desc'),
-      icon: 'i-lucide-calendar',
+      icon: 'i-ph-calendar-blank-bold',
       color: 'bg-elevated text-muted'
     },
     {
       id: 'BODY_COMPOSITION',
       label: t.value('type_body_composition'),
       description: t.value('type_body_composition_desc'),
-      icon: 'i-lucide-scale',
+      icon: 'i-ph-scales-bold',
       color: 'bg-elevated text-info'
     },
     {
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-trend-up-bold',
       color: 'bg-warning/10 text-warning'
     },
     {
       id: 'CONSISTENCY',
       label: t.value('type_consistency'),
       description: t.value('type_consistency_desc'),
-      icon: 'i-lucide-refresh-cw',
+      icon: 'i-ph-arrows-clockwise-bold',
       color: 'bg-success/10 text-success'
     }
   ])
@@ -640,21 +640,21 @@
       value: 'HIGH',
       label: 'High Priority',
       description: 'This goal takes precedence over others in your training plan.',
-      icon: 'i-lucide-arrow-up',
+      icon: 'i-ph-arrow-up-bold',
       color: 'text-error'
     },
     {
       value: 'MEDIUM',
       label: 'Medium Priority',
       description: 'Important, but balanced with other objectives.',
-      icon: 'i-lucide-minus',
+      icon: 'i-ph-minus-bold',
       color: 'text-warning'
     },
     {
       value: 'LOW',
       label: 'Low Priority',
       description: 'Nice to have, but flexible if conflicts arise.',
-      icon: 'i-lucide-arrow-down',
+      icon: 'i-ph-arrow-down-bold',
       color: 'text-success'
     }
   ]
@@ -664,25 +664,25 @@
       id: 'BASE',
       label: 'Base',
       description: 'Build aerobic foundation and muscular endurance.',
-      icon: 'i-lucide-layers'
+      icon: 'i-ph-stack-bold'
     },
     {
       id: 'BUILD',
       label: 'Build',
       description: 'Raise FTP and improve specific race intensities.',
-      icon: 'i-lucide-chart-column'
+      icon: 'i-ph-chart-bar-bold'
     },
     {
       id: 'SPECIALTY',
       label: 'Specialty / Peak',
       description: 'Maximum specificity and race simulation.',
-      icon: 'i-lucide-sparkles'
+      icon: 'i-ph-target-bold'
     },
     {
       id: 'TRANSITION',
       label: 'Transition',
       description: 'Unstructured maintenance and recovery.',
-      icon: 'i-lucide-sun'
+      icon: 'i-ph-sun-bold'
     }
   ]
 

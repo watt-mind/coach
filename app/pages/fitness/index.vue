@@ -13,7 +13,7 @@
 
             <UButton
               to="/recovery"
-              icon="i-lucide-heart-handshake"
+              icon="i-ph-handshake-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -23,7 +23,7 @@
             </UButton>
 
             <UButton
-              icon="i-lucide-sliders-horizontal"
+              icon="i-ph-sliders-horizontal-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -103,7 +103,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 @click="
                   () => {
                     void openCreateRecoveryEvent()

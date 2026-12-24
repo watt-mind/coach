@@ -5,11 +5,7 @@
   >
     <!-- The icon and actions have their own row, so the title gets the full width of a narrow day. -->
     <div class="mb-1 flex h-6 items-center justify-between gap-1">
-      <UIcon
-        :name="cardIcon"
-        class="size-4 shrink-0"
-        :class="isNote ? 'text-warning' : 'text-primary'"
-      />
+      <UiSportIcon :type="isNote ? 'Note' : workout.type" size="sm" />
       <div
         class="flex items-center transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100 lg:group-focus-within/workout:opacity-100"
       >
@@ -19,7 +15,7 @@
           variant="ghost"
           size="xs"
           class="p-1"
-          icon="i-lucide-file-plus"
+          icon="i-ph-file-plus-bold"
           :disabled="inLibrary"
           :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
@@ -30,7 +26,7 @@
           variant="ghost"
           size="xs"
           class="p-1"
-          icon="i-lucide-square-pen"
+          icon="i-ph-note-pencil-bold"
           @click.stop="$emit('edit', workout)"
         />
         <UButton
@@ -39,7 +35,7 @@
           variant="ghost"
           size="xs"
           class="p-1"
-          icon="i-lucide-trash-2"
+          icon="i-ph-trash-bold"
           @click.stop="$emit('remove', workout.id)"
         />
       </div>
@@ -86,7 +82,6 @@
   import { useTranslate } from '@tolgee/vue'
   import { computed, toRefs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
@@ -112,8 +107,6 @@
       .replace(/\n{3,}/g, '\n\n')
       .trim()
   )
-
-  const cardIcon = computed(() => getWorkoutIcon(isNote.value ? 'Note' : workout.value?.type))
 
   function formatMinutes(minutes: number) {
     const safeMinutes = Math.max(0, Math.round(minutes || 0))

@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             @click="
@@ -18,7 +18,7 @@
         <template #right>
           <UButton
             :label="t('delete_app')"
-            icon="i-lucide-trash-2"
+            icon="i-ph-trash-bold"
             color="error"
             variant="ghost"
             @click="
@@ -52,13 +52,13 @@
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="3xl"
-                icon="i-lucide-box"
+                icon="i-ph-package-bold"
               />
               <div class="text-center">
                 <UButton
                   color="neutral"
                   :label="t('change_logo')"
-                  icon="i-lucide-camera"
+                  icon="i-ph-camera-bold"
                   size="xs"
                   variant="outline"
                   @click="
@@ -154,7 +154,7 @@
               <UInput
                 :model-value="app.clientId"
                 readonly
-                icon="i-lucide-clipboard"
+                icon="i-ph-clipboard-bold"
                 class="w-full font-mono"
                 @click="
                   () => {
@@ -175,7 +175,7 @@
                 <UButton
                   v-if="generatedSecret"
                   :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                  icon="i-lucide-clipboard"
+                  icon="i-ph-clipboard-bold"
                   color="neutral"
                   variant="ghost"
                   @click="
@@ -186,7 +186,7 @@
                 />
                 <UButton
                   :label="t('regenerate')"
-                  icon="i-lucide-refresh-cw"
+                  icon="i-ph-arrows-clockwise-bold"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -229,7 +229,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <UCard>
             <div class="flex items-center gap-4">
-              <UIcon name="i-lucide-users" class="size-5 shrink-0 text-muted" />
+              <UIcon name="i-ph-users-bold" class="size-5 shrink-0 text-muted" />
               <div>
                 <p class="text-xs text-muted font-medium">
                   {{ t('authorized_users') }}
@@ -242,7 +242,7 @@
           <UCard>
             <div class="flex items-center gap-4">
               <div>
-                <UIcon name="i-lucide-key-round" class="w-6 h-6 text-muted" />
+                <UIcon name="i-ph-key-bold" class="w-6 h-6 text-muted" />
               </div>
               <div>
                 <p class="text-xs text-muted font-medium">
@@ -271,7 +271,7 @@
               <UInput
                 :model-value="webhookUrl"
                 readonly
-                icon="i-lucide-link"
+                icon="i-ph-link-bold"
                 class="w-full font-mono"
                 @click="
                   () => {
@@ -296,7 +296,7 @@
                 <UButton
                   v-if="generatedWebhookSecret"
                   :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                  icon="i-lucide-clipboard"
+                  icon="i-ph-clipboard-bold"
                   color="neutral"
                   variant="ghost"
                   @click="
@@ -307,7 +307,7 @@
                 />
                 <UButton
                   :label="app.hasWebhookSecret ? t('regenerate') : t('generate_secret')"
-                  :icon="app.hasWebhookSecret ? 'i-lucide-refresh-cw' : 'i-lucide-plus'"
+                  :icon="app.hasWebhookSecret ? 'i-ph-arrows-clockwise-bold' : 'i-ph-plus-bold'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -325,7 +325,7 @@
             <div class="flex justify-end pt-4">
               <UButton
                 :label="t('view_logs')"
-                icon="i-lucide-list"
+                icon="i-ph-list-bullets-bold"
                 color="neutral"
                 variant="outline"
                 @click="
@@ -351,7 +351,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="loadingLogs" class="flex justify-center py-12">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else-if="!logs?.length" class="text-center py-12 text-muted">
           {{ t('logs_empty') }}

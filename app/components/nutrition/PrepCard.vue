@@ -1,13 +1,13 @@
 <template>
-  <div v-bind="attrs" class="bg-warning/5 rounded-xl p-4 sm:p-6 space-y-4">
+  <div v-bind="attrs" class="bg-default border border-default rounded-xl p-4 sm:p-5 space-y-4">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <UIcon name="i-lucide-flask-conical" class="size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-flask-bold" class="size-5 shrink-0 text-muted" />
         <div>
-          <h3 class="text-base font-semibold text-warning">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('prep_title') }}
           </h3>
-          <div class="text-xs text-warning font-medium">
+          <div class="text-sm text-muted">
             {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
           </div>
         </div>
@@ -58,26 +58,26 @@
     <!-- Hydration & Sodium Grid -->
     <div class="grid grid-cols-2 gap-4">
       <div class="">
-        <div class="text-xs font-semibold text-warning mb-1">
+        <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_fluid') }}
         </div>
-        <div class="text-xl font-semibold text-warning">
+        <div class="text-xl font-semibold text-highlighted">
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
         </div>
       </div>
       <div class="">
-        <div class="text-xs font-semibold text-warning mb-1">
+        <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-semibold text-warning">{{ intraWindow?.targetSodium }} mg</div>
+        <div class="text-xl font-semibold text-highlighted">{{ intraWindow?.targetSodium }} mg</div>
       </div>
     </div>
 
     <!-- Intra-Workout Script -->
     <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 pt-2 border-t border-warning/25">
       <div class="flex items-center justify-between">
-        <div class="text-xs font-semibold text-warning flex items-center gap-1">
-          <UIcon name="i-lucide-list" class="w-4 h-4" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-list-bullets-bold" class="w-4 h-4" />
           {{ t('intra_script_total', { grams: intraWindow.targetCarbs }) }}
         </div>
         <UBadge
@@ -91,7 +91,7 @@
           {{ strategyLabel }}
         </UBadge>
       </div>
-      <div class="text-sm text-warning leading-relaxed">
+      <div class="text-sm text-toned leading-relaxed">
         {{ intraWindow.description }}
       </div>
 
@@ -100,9 +100,9 @@
         <div
           v-for="supp in intraWindow.supplements"
           :key="supp"
-          class="flex items-center gap-1.5 px-2 py-1 bg-warning/10 rounded text-xs font-semibold text-warning"
+          class="flex items-center gap-1.5 px-2 py-1 bg-muted rounded text-xs font-medium text-default"
         >
-          <UIcon name="i-lucide-circle-plus" class="w-3.5 h-3.5" />
+          <UIcon name="i-ph-plus-circle-bold" class="w-3.5 h-3.5" />
           {{ supp }}
         </div>
       </div>
@@ -112,17 +112,17 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-warning/25">
       <!-- Pre-Workout -->
       <div v-if="preWindow" class="space-y-2">
-        <div class="text-xs font-semibold text-warning flex items-center gap-1">
-          <UIcon name="i-lucide-sun" class="w-3.5 h-3.5" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-sun-bold" class="w-3.5 h-3.5" />
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-warning">
-            <UIcon name="i-tabler-bread" class="w-4 h-4 text-muted" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
             {{ preWindow.targetCarbs }}g
           </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-warning">
-            <UIcon name="i-tabler-egg" class="w-4 h-4 text-muted" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
             {{ preWindow.targetProtein }}g
           </div>
         </div>
@@ -130,17 +130,17 @@
 
       <!-- Post-Workout -->
       <div v-if="postWindow" class="space-y-2">
-        <div class="text-xs font-semibold text-warning flex items-center gap-1">
-          <UIcon name="i-lucide-sparkles" class="w-3.5 h-3.5" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-battery-charging-bold" class="w-3.5 h-3.5" />
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-warning">
-            <UIcon name="i-tabler-bread" class="w-4 h-4 text-muted" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
             {{ postWindow.targetCarbs }}g
           </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-warning">
-            <UIcon name="i-tabler-egg" class="w-4 h-4 text-muted" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
             {{ postWindow.targetProtein }}g
           </div>
         </div>

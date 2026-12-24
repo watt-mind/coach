@@ -42,7 +42,7 @@
           :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-ellipsis-vertical"
+          icon="i-ph-dots-three-vertical-bold"
           size="xs"
           @click.stop
         />
@@ -70,14 +70,14 @@
             class="flex justify-between items-center py-1 border-b border-default last:border-0"
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-calendar" class="w-3.5 h-3.5 text-dimmed" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5 text-dimmed" />
               <span class="text-default">{{ event.title }}</span>
             </div>
             <div v-if="daysUntil(event.date) > 0" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
             <div v-else class="text-success flex items-center gap-1">
-              <UIcon name="i-lucide-check" class="w-3 h-3" />
+              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
           </div>
@@ -87,7 +87,7 @@
             {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
           </p>
           <p v-else class="text-success flex items-center gap-1">
-            <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
+            <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
             {{ t('card_event_completed') }}
           </p>
         </div>
@@ -123,15 +123,15 @@
   const typeIcon = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
-        return 'i-lucide-scale'
+        return 'i-ph-scales-bold'
       case 'EVENT':
-        return 'i-lucide-calendar'
+        return 'i-ph-calendar-blank-bold'
       case 'PERFORMANCE':
-        return 'i-lucide-zap'
+        return 'i-ph-trend-up-bold'
       case 'CONSISTENCY':
-        return 'i-lucide-refresh-cw'
+        return 'i-ph-arrows-clockwise-bold'
       default:
-        return 'i-lucide-trophy'
+        return 'i-ph-trophy-bold'
     }
   })
 
@@ -193,12 +193,12 @@
     [
       {
         label: t.value('card_edit'),
-        icon: 'i-lucide-pencil',
+        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => emit('edit', props.goal)
       },
       {
         label: t.value('card_delete'),
-        icon: 'i-lucide-trash-2',
+        icon: 'i-ph-trash-bold',
         onSelect: () => emit('delete', props.goal.id)
       }
     ]

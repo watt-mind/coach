@@ -19,7 +19,7 @@
             <div class="relative pl-8">
               <dt class="inline font-semibold text-white">
                 <UIcon
-                  name="i-lucide-download"
+                  name="i-ph-download-simple-bold"
                   class="absolute left-0 top-1 h-5 w-5 text-primary-400"
                 />
                 {{ t('feat1_title') }}
@@ -28,7 +28,10 @@
             </div>
             <div class="relative pl-8">
               <dt class="inline font-semibold text-white">
-                <UIcon name="i-lucide-cpu" class="absolute left-0 top-1 h-5 w-5 text-primary-400" />
+                <UIcon
+                  name="i-ph-cpu-bold"
+                  class="absolute left-0 top-1 h-5 w-5 text-primary-400"
+                />
                 {{ t('feat2_title') }}
               </dt>
               <dd class="inline">{{ t('feat2_desc') }}</dd>
@@ -36,7 +39,7 @@
             <div class="relative pl-8">
               <dt class="inline font-semibold text-white">
                 <UIcon
-                  name="i-lucide-circle-user"
+                  name="i-ph-user-circle-bold"
                   class="absolute left-0 top-1 h-5 w-5 text-primary-400"
                 />
                 {{ t('feat3_title') }}
@@ -46,7 +49,7 @@
             <div class="relative pl-8">
               <dt class="inline font-semibold text-white">
                 <UIcon
-                  name="i-lucide-message-square-text"
+                  name="i-ph-chat-text-bold"
                   class="absolute left-0 top-1 h-5 w-5 text-primary-400"
                 />
                 {{ t('feat4_title') }}
@@ -105,7 +108,7 @@
             <div class="flex h-6 justify-center text-xs text-gray-500">{{ t('updating') }}</div>
 
             <div class="rounded-2xl border border-white/10 bg-black/40 p-6 text-center">
-              <UIcon name="i-lucide-user" class="mx-auto mb-3 h-12 w-12 text-primary-400" />
+              <UIcon name="i-ph-user-bold" class="mx-auto mb-3 h-12 w-12 text-primary-400" />
               <div class="font-athletic text-xl font-bold uppercase tracking-tight text-white">
                 {{ t('twin_title') }}
               </div>
@@ -131,7 +134,7 @@
                 <div
                   class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-500"
                 >
-                  <UIcon name="i-lucide-message-square" class="h-4 w-4 text-black" />
+                  <UIcon name="i-ph-chat-bold" class="h-4 w-4 text-black" />
                 </div>
                 <div class="text-sm text-gray-300">{{ t('coach_output') }}</div>
               </div>

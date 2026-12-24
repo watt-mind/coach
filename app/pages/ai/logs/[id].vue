@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('ai_logs_detail_title')">
         <template #leading>
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/ai/logs">{{
+          <UButton icon="i-ph-arrow-left-bold" color="neutral" variant="ghost" to="/ai/logs">{{
             t('ai_logs_back')
           }}</UButton>
         </template>
@@ -14,7 +14,7 @@
       <div class="space-y-6">
         <!-- Loading State -->
         <div v-if="loading" class="flex items-center justify-center py-12">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin" />
         </div>
 
         <!-- Detail View -->
@@ -25,7 +25,7 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
                   <UIcon
-                    :name="data.success ? 'i-lucide-circle-check' : 'i-lucide-circle-x'"
+                    :name="data.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
                     :class="data.success ? 'text-success' : 'text-error'"
                     class="w-6 h-6"
                   />
@@ -107,7 +107,7 @@
           <UCard v-if="!data.success">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error" />
+                <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('ai_logs_error_details') }}
                 </h2>
@@ -135,7 +135,7 @@
           <UCard v-if="data.promptFull || data.promptPreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-message-square" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-chat-bold" class="w-5 h-5 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_prompt') }}</h2>
               </div>
             </template>
@@ -154,7 +154,7 @@
           <UCard v-if="data.responseFull || data.responsePreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-messages-square" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-chat-circle-dots-bold" class="w-5 h-5 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_response') }}</h2>
               </div>
             </template>
@@ -173,7 +173,7 @@
         <!-- Error State -->
         <UCard v-else>
           <div class="text-center py-8">
-            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 mx-auto text-error mb-4" />
+            <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 mx-auto text-error mb-4" />
             <h2 class="text-lg font-semibold text-highlighted mb-2">
               {{ t('ai_logs_not_found_title') }}
             </h2>

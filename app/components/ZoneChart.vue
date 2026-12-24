@@ -10,7 +10,7 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
@@ -21,7 +21,7 @@
       v-else-if="!hasZoneData"
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <UIcon name="i-lucide-chart-column" class="w-12 h-12 text-dimmed mx-auto mb-4" />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-sm font-semibold text-muted">
         {{ t('zone_pending') }}
       </p>
@@ -118,7 +118,7 @@
                   {{ trainingProfile.description }}
                 </p>
                 <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
-                  <UIcon name="i-lucide-chart-pie" class="size-3.5" />
+                  <UIcon name="i-ph-chart-pie-slice-bold" class="size-3.5" />
                   {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
               </div>
@@ -686,17 +686,17 @@
   function getProfileIcon(type: string) {
     switch (type) {
       case 'HIIT':
-        return 'i-lucide-zap'
+        return 'i-ph-timer-bold'
       case 'Threshold':
-        return 'i-lucide-flame'
+        return 'i-ph-fire-bold'
       case 'Polarized':
-        return 'i-lucide-arrow-up-right'
+        return 'i-ph-arrow-up-right-bold'
       case 'Base':
-        return 'i-lucide-mountain'
+        return 'i-ph-mountains-bold'
       case 'Pyramidal':
-        return 'i-lucide-bar-chart'
+        return 'i-ph-chart-bar-bold'
       default:
-        return 'i-lucide-activity'
+        return 'i-ph-pulse-bold'
     }
   }
 

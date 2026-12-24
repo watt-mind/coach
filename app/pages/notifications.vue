@@ -62,7 +62,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
-              icon="i-lucide-circle-check"
+              icon="i-ph-check-circle-bold"
               @click="
                 () => {
                   void handleMarkAllRead()
@@ -71,7 +71,7 @@
             />
             <UButton
               :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="ghost"
               :loading="loading"
@@ -92,7 +92,7 @@
           v-if="error"
           color="error"
           variant="soft"
-          icon="i-lucide-circle-alert"
+          icon="i-ph-warning-circle-bold"
           :title="error"
           :description="tr('notifications_load_error_desc', 'Notifications could not be loaded.')"
           class="mb-4 mx-4 sm:mx-0"
@@ -102,7 +102,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
                   void notificationStore.fetchNotifications(page, limit)
@@ -120,7 +120,7 @@
 
         <UiEmptyState
           v-else-if="notifications.length === 0 && !error"
-          icon="i-lucide-bell-off"
+          icon="i-ph-bell-slash-bold"
           :title="tr('notifications_empty_title', 'All caught up!')"
           :description="
             tr('notifications_empty_desc', 'You don\'t have any notifications right now.')
@@ -147,7 +147,7 @@
                 class="flex items-center justify-center w-10 h-10 rounded-full shrink-0"
                 :class="notification.read ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
               >
-                <UIcon :name="notification.icon || 'i-lucide-bell'" class="w-5 h-5" />
+                <UIcon :name="notification.icon || 'i-ph-bell-bold'" class="w-5 h-5" />
               </div>
 
               <div class="flex-1 min-w-0">

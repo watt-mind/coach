@@ -43,7 +43,7 @@
       title: t.value('help_toast_id_copied_title'),
       description: t.value('help_toast_id_copied_desc'),
       color: 'success',
-      icon: 'i-lucide-circle-check'
+      icon: 'i-ph-check-circle-bold'
     })
   }
 
@@ -68,7 +68,7 @@
     {
       title: t.value('help_resource_docs_title'),
       description: t.value('help_resource_docs_desc'),
-      icon: 'i-lucide-book-open',
+      icon: 'i-ph-book-open-bold',
       to: '/documentation',
       disabled: false
     },
@@ -131,7 +131,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="shrink-0">
-                  <UIcon name="i-lucide-bug" class="size-6 text-muted" />
+                  <UIcon name="i-ph-bug-bold" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -158,7 +158,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="shrink-0">
-                  <UIcon name="i-lucide-ticket" class="size-6 text-muted" />
+                  <UIcon name="i-ph-ticket-bold" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -185,7 +185,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="shrink-0">
-                  <UIcon name="i-lucide-sparkles" class="size-6 text-muted" />
+                  <UIcon name="i-ph-sparkle-bold" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -204,7 +204,7 @@
           <UCard :ui="mobileListCardUi" class="md:col-span-2">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-lightbulb" class="size-5 text-primary" />
+                <UIcon name="i-ph-lightbulb-bold" class="size-5 text-primary" />
                 <h2 class="text-lg font-semibold text-primary">
                   {{ t('help_ai_assistant_title') }}
                 </h2>
@@ -229,7 +229,7 @@
               <div class="flex flex-wrap gap-2 pt-1">
                 <UButton
                   color="primary"
-                  icon="i-lucide-messages-square"
+                  icon="i-ph-chat-circle-dots-bold"
                   @click="
                     () => {
                       void navigateTo('/chat')
@@ -242,7 +242,7 @@
                   to="/issues"
                   color="neutral"
                   variant="outline"
-                  icon="i-lucide-ticket"
+                  icon="i-ph-ticket-bold"
                   :aria-label="t('help_ai_assistant_button_tickets')"
                 >
                   {{ t('help_ai_assistant_button_tickets') }}
@@ -267,7 +267,7 @@
               <div class="space-y-3 h-full flex flex-col justify-between">
                 <div class="space-y-2">
                   <UIcon
-                    name="i-lucide-square-terminal"
+                    name="i-ph-terminal-window-bold"
                     class="size-6 text-muted group-hover:scale-105 transition-transform"
                   />
                   <h3 class="text-base font-semibold text-highlighted">
@@ -281,7 +281,7 @@
                   class="inline-flex items-center gap-2 text-sm font-medium text-primary self-start"
                 >
                   {{ t('help_ticket_commands_button') }}
-                  <UIcon name="i-lucide-arrow-right" class="size-4" />
+                  <UIcon name="i-ph-arrow-right-bold" class="size-4" />
                 </span>
               </div>
             </button>
@@ -352,7 +352,7 @@
               >
                 <div class="space-y-2">
                   <UIcon
-                    name="i-lucide-id-card"
+                    name="i-ph-identification-card-bold"
                     class="size-5 text-primary group-hover:scale-110 transition-transform"
                   />
                   <h4

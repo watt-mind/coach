@@ -20,7 +20,7 @@
         <div class="flex items-center gap-4">
           <UButton
             :aria-label="$t({ key: 'a11y_menu', ns: 'common' })"
-            icon="i-lucide-menu"
+            icon="i-ph-list-bold"
             color="neutral"
             variant="ghost"
             class="lg:hidden"

@@ -98,13 +98,13 @@
         ? [
             {
               label: t.value('input_action_take_photo'),
-              icon: 'i-lucide-camera',
+              icon: 'i-ph-camera-bold',
               disabled: composerDisabled.value,
               onSelect: () => openDesktopWebcam('photo')
             },
             {
               label: t.value('input_action_record_video'),
-              icon: 'i-lucide-film',
+              icon: 'i-ph-film-strip-bold',
               disabled: composerDisabled.value,
               onSelect: () => openDesktopWebcam('video')
             }
@@ -114,7 +114,7 @@
         label: canUseDesktopWebcam.value
           ? t.value('input_action_add_files')
           : t.value('input_action_take_photo'),
-        icon: canUseDesktopWebcam.value ? 'i-lucide-folder-open' : 'i-lucide-camera',
+        icon: canUseDesktopWebcam.value ? 'i-ph-folder-open-bold' : 'i-ph-camera-bold',
         disabled: composerDisabled.value,
         onSelect: () => (canUseDesktopWebcam.value ? openLibrary() : openCamera())
       },
@@ -123,13 +123,13 @@
         : [
             {
               label: t.value('input_action_record_video'),
-              icon: 'i-lucide-film',
+              icon: 'i-ph-film-strip-bold',
               disabled: composerDisabled.value,
               onSelect: () => openMobileVideo()
             },
             {
               label: t.value('input_action_add_files'),
-              icon: 'i-lucide-folder-open',
+              icon: 'i-ph-folder-open-bold',
               disabled: composerDisabled.value,
               onSelect: () => openLibrary()
             }
@@ -793,7 +793,7 @@
             playsinline
           />
           <div v-else class="flex h-24 w-full items-center justify-center bg-elevated text-muted">
-            <UIcon name="i-lucide-paperclip" class="h-6 w-6" />
+            <UIcon name="i-ph-paperclip-bold" class="h-6 w-6" />
           </div>
           <button
             type="button"
@@ -805,7 +805,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-x" class="h-3.5 w-3.5" />
+            <UIcon name="i-ph-x-bold" class="h-3.5 w-3.5" />
           </button>
           <div class="border-t border-default px-2 py-1 text-2xs">
             <div class="truncate">{{ attachment.filename || t('input_image_fallback') }}</div>
@@ -848,7 +848,7 @@
               variant="ghost"
               size="md"
               square
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               class="text-muted hover:text-default"
               :disabled="composerDisabled"
               :aria-label="t('input_add_attachment')"
@@ -861,7 +861,7 @@
           :variant="isRecording ? 'solid' : showInlineMic ? 'solid' : 'ghost'"
           size="md"
           square
-          :icon="isRecording ? 'i-lucide-circle-stop' : 'i-lucide-mic'"
+          :icon="isRecording ? 'i-ph-stop-circle-bold' : 'i-ph-microphone-bold'"
           class="shrink-0"
           :disabled="props.disabled || isTranscribing"
           :aria-label="isRecording ? t('input_stop_dictation') : t('input_start_dictation')"
@@ -934,7 +934,7 @@
           v-if="webcamMode === 'photo'"
           color="primary"
           variant="solid"
-          icon="i-lucide-camera"
+          icon="i-ph-camera-bold"
           :label="t('modal_webcam_capture')"
           :loading="isCapturingWebcam || isOpeningWebcam"
           :disabled="isOpeningWebcam"
@@ -948,7 +948,7 @@
           v-else-if="!isRecordingWebcamVideo"
           color="primary"
           variant="solid"
-          icon="i-lucide-video"
+          icon="i-ph-video-camera-bold"
           :label="t('modal_webcam_start_recording')"
           :loading="isOpeningWebcam"
           :disabled="isOpeningWebcam"
@@ -962,7 +962,7 @@
           v-else
           color="error"
           variant="solid"
-          icon="i-lucide-circle-stop"
+          icon="i-ph-stop-circle-bold"
           :label="t('modal_webcam_stop_recording')"
           @click="
             () => {

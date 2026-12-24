@@ -38,12 +38,12 @@ export function useTrend() {
     }
 
     // Determine styling based on type
-    let icon = 'i-lucide-minus'
+    let icon = 'i-ph-minus-bold'
     let color = 'text-muted'
     let label = 'Stable'
 
     if (direction === 'up') {
-      icon = 'i-lucide-trending-up'
+      icon = 'i-ph-trend-up-bold'
       if (type === 'higher-is-better') {
         color = 'text-success'
         label = 'Improving'
@@ -55,7 +55,7 @@ export function useTrend() {
         label = 'Increasing'
       }
     } else if (direction === 'down') {
-      icon = 'i-lucide-trending-down'
+      icon = 'i-ph-trend-down-bold'
       if (type === 'higher-is-better') {
         color = 'text-error'
         label = 'Declining'

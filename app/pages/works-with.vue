@@ -239,7 +239,7 @@
                 class="font-bold text-gray-400 hover:text-white"
                 to="/documentation"
               >
-                {{ t('hero_cta_api') }} <UIcon name="i-lucide-arrow-up-right" />
+                {{ t('hero_cta_api') }} <UIcon name="i-ph-arrow-up-right-bold" />
               </UButton>
             </div>
           </motion.div>
@@ -406,7 +406,7 @@
               <div class="hidden lg:block w-72">
                 <UInput
                   v-model="searchQuery"
-                  icon="i-lucide-search"
+                  icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('search_placeholder')"
                   variant="outline"
                   :ui="{ base: 'rounded-xl bg-white/5 border-white/10' }"
@@ -420,7 +420,7 @@
         <div class="px-4 lg:hidden">
           <UInput
             v-model="searchQuery"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             :placeholder="t('search_placeholder_mobile')"
             size="xl"
             variant="outline"
@@ -507,7 +507,7 @@
                   >{{ t('learn_more') }}</span
                 >
                 <UIcon
-                  name="i-lucide-arrow-right"
+                  name="i-ph-arrow-right-bold"
                   class="w-4 h-4 text-primary-500 transform -translate-x-4 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 transition-[border-color,background-color] duration-200"
                 />
               </div>
@@ -560,7 +560,7 @@
                       class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl sm:rounded-3xl bg-primary-500/10 flex items-center justify-center border border-primary-500/20 group-hover:border-primary-500/50 transition-colors"
                     >
                       <UIcon
-                        name="i-lucide-zap"
+                        name="i-ph-lightning-bold"
                         class="text-primary-500 w-6 h-6 sm:w-8 sm:h-8 animate-pulse"
                       />
                     </div>
@@ -591,7 +591,7 @@
                       class="absolute top-0 right-0 p-4 opacity-10 group-hover/insight:opacity-30 group-hover/insight:scale-110 transition-all duration-700"
                     >
                       <UIcon
-                        name="i-lucide-sparkles"
+                        name="i-ph-sparkle-bold"
                         class="w-12 h-12 sm:w-20 sm:h-20 text-primary-500"
                       />
                     </div>
@@ -705,7 +705,7 @@
                     }}</span>
                   </div>
                   <UIcon
-                    name="i-lucide-cloud-upload"
+                    name="i-ph-upload-simple-bold"
                     class="w-6 h-6 text-white/40 group-hover:text-blue-500 transition-colors"
                   />
                 </div>
@@ -716,13 +716,13 @@
                     <div
                       class="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-gray-900"
                     >
-                      <UIcon name="i-lucide-zap" class="h-8 w-8 text-blue-500" />
+                      <UIcon name="i-ph-lightning-bold" class="h-8 w-8 text-blue-500" />
                     </div>
                     <span class="text-lg font-bold uppercase tracking-tight text-white">{{
                       t('f2_ui_export')
                     }}</span>
                   </div>
-                  <UIcon name="i-lucide-download" class="h-6 w-6 text-white/40" />
+                  <UIcon name="i-ph-download-simple-bold" class="h-6 w-6 text-white/40" />
                 </div>
               </div>
             </div>

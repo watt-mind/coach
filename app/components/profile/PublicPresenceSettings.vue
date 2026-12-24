@@ -23,7 +23,7 @@
             v-if="coachProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-lucide-eye-off"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(
@@ -444,7 +444,7 @@
             v-if="athleteProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-lucide-eye-off"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(

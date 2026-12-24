@@ -59,7 +59,7 @@
         </template>
         <template #right>
           <UButton
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="solid"
             :loading="pending"

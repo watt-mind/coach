@@ -75,8 +75,8 @@
   })
 
   const triggerIcon = computed(() => {
-    if (selectedAthletes.value.length > 1) return 'i-lucide-users'
-    return 'i-lucide-user'
+    if (selectedAthletes.value.length > 1) return 'i-ph-users-bold'
+    return 'i-ph-user-bold'
   })
 
   function selectSelf() {
@@ -147,7 +147,7 @@
     >
       <span class="min-w-0 truncate">{{ triggerLabel }}</span>
       <template #trailing>
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 opacity-50" />
+        <UIcon name="i-ph-caret-down-bold" class="h-4 w-4 opacity-50" />
       </template>
     </UButton>
 
@@ -184,7 +184,7 @@
 
         <UInput
           v-model="search"
-          icon="i-lucide-search"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes_ellipsis')"
           size="sm"
         />
@@ -202,7 +202,7 @@
             }
           "
         >
-          <UAvatar icon="i-lucide-user" size="md" />
+          <UAvatar icon="i-ph-user-bold" size="md" />
           <div class="min-w-0 flex-1">
             <div class="truncate font-semibold text-highlighted">{{ t('my_data') }}</div>
             <div class="text-xs text-muted">{{ t('scope_self_hint') }}</div>
@@ -240,7 +240,7 @@
             </div>
             <UIcon
               v-if="compareMode && selectedIds.includes(relationship.athleteId)"
-              name="i-lucide-check"
+              name="i-ph-check-bold"
               class="h-4 w-4 text-primary"
             />
           </button>

@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="flex items-center justify-between">
       <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-moon" class="size-4 text-primary" />
+        <UIcon name="i-ph-moon-bold" class="size-4 text-primary" />
         {{ t('sleep_title') }}
       </h3>
       <UBadge

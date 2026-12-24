@@ -633,7 +633,7 @@
         title: t.value('task_graph_toast_none_title'),
         description: t.value('task_graph_toast_none_desc'),
         color: 'info',
-        icon: 'i-lucide-info'
+        icon: 'i-ph-info-bold'
       })
       return
     }
@@ -644,7 +644,7 @@
       title: t.value('task_graph_toast_category_title'),
       description: t.value('task_graph_toast_category_desc', { count: pendingTasks.length }),
       color: 'info',
-      icon: 'i-lucide-play'
+      icon: 'i-ph-play-bold'
     })
 
     // Run all pending tasks in parallel
@@ -657,7 +657,7 @@
       title: t.value('task_graph_toast_category_done_title'),
       description: t.value('task_graph_toast_category_done_desc', { count: pendingTasks.length }),
       color: 'success',
-      icon: 'i-lucide-badge-check'
+      icon: 'i-ph-seal-check-bold'
     })
   }
 
@@ -671,7 +671,7 @@
       title: t.value('task_graph_toast_full_title'),
       description: t.value('task_graph_toast_full_desc'),
       color: 'info',
-      icon: 'i-lucide-play'
+      icon: 'i-ph-play-bold'
     })
 
     // Run categories in order
@@ -685,7 +685,7 @@
       title: t.value('task_graph_toast_full_done_title'),
       description: t.value('task_graph_toast_full_done_desc'),
       color: 'success',
-      icon: 'i-lucide-badge-check'
+      icon: 'i-ph-seal-check-bold'
     })
   }
 
@@ -710,7 +710,7 @@
           title: t.value('task_graph_toast_start_title'),
           description: t.value('task_graph_running_names', { names: taskName(taskId) }),
           color: 'info',
-          icon: 'i-lucide-play'
+          icon: 'i-ph-play-bold'
         })
       }
 
@@ -753,7 +753,7 @@
           title: t.value('task_graph_toast_done_title'),
           description: t.value('task_graph_toast_done_desc', { task: taskName(taskId) }),
           color: 'success',
-          icon: 'i-lucide-badge-check'
+          icon: 'i-ph-seal-check-bold'
         })
       }
 
@@ -778,7 +778,7 @@
             error.message ||
             t.value('task_graph_toast_task_failed_desc', { task: taskName(taskId) }),
           color: 'error',
-          icon: 'i-lucide-circle-alert'
+          icon: 'i-ph-warning-circle-bold'
         })
       }
     }
@@ -807,7 +807,7 @@
         title: t.value('task_graph_toast_data_title'),
         description: t.value('task_graph_toast_data_desc'),
         color: 'info',
-        icon: 'i-lucide-info'
+        icon: 'i-ph-info-bold'
       })
 
       // Connect to SSE endpoint for real-time updates
@@ -831,7 +831,7 @@
         title: t.value('task_graph_toast_sync_failed_title'),
         description: errorMessage.value,
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -865,7 +865,7 @@
             title: t.value('task_graph_toast_sync_done_title'),
             description: t.value('task_graph_toast_sync_done_desc'),
             color: 'success',
-            icon: 'i-lucide-badge-check'
+            icon: 'i-ph-seal-check-bold'
           })
 
           disconnectProgressStream()
@@ -877,7 +877,7 @@
             title: t.value('task_graph_toast_sync_error_title'),
             description: data.error,
             color: 'error',
-            icon: 'i-lucide-circle-alert'
+            icon: 'i-ph-warning-circle-bold'
           })
 
           disconnectProgressStream()

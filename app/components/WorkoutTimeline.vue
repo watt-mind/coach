@@ -10,7 +10,7 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
@@ -21,7 +21,7 @@
       v-else-if="!hasStreamData"
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <UIcon name="i-lucide-chart-column" class="w-12 h-12 text-dimmed mx-auto mb-4" />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-sm font-semibold text-muted">
         {{ t('timeline_pending') }}
       </p>

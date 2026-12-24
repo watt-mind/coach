@@ -3,7 +3,7 @@
     data-testid="excluded-food-warning"
     class="flex items-center gap-1 text-2xs font-semibold text-warning"
   >
-    <UIcon name="i-lucide-alert-triangle" class="size-3 shrink-0" />
+    <UIcon name="i-ph-warning-bold" class="size-3 shrink-0" />
     {{ t('excluded_food_warning') }}
   </p>
 </template>

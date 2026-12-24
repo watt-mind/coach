@@ -4,7 +4,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-calendar" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_schedule_header') }}</h2>
         </div>
       </template>
@@ -63,7 +63,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-circle-user" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-user-circle-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_athlete_header') }}</h2>
         </div>
       </template>
@@ -96,7 +96,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_ai_header') }}</h2>
         </div>
       </template>
@@ -129,7 +129,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-database" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-database-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_imported_header') }}</h2>
         </div>
       </template>
@@ -208,7 +208,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error" />
+          <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
           <h2 class="text-lg font-semibold text-error">{{ t('danger_account_header') }}</h2>
         </div>
       </template>
@@ -240,7 +240,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-download" class="w-5 h-5 text-primary" />
+          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
         </div>
       </template>
@@ -256,7 +256,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-lucide-download"
+            icon="i-ph-download-simple-bold"
             :loading="exportingData"
             @click="
               () => {

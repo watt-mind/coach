@@ -5,7 +5,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-zap" class="size-5 text-primary" />
+            <UIcon name="i-ph-target-bold" class="size-5 text-primary" />
             <h3 class="text-base font-semibold text-highlighted">{{ t('upcoming_target') }}</h3>
           </div>
           <UBadge v-if="loading" color="neutral" variant="subtle" size="xs">
@@ -41,7 +41,7 @@
           </div>
 
           <div class="flex items-center gap-2 text-xs text-muted">
-            <UIcon name="i-lucide-clock" class="size-3" />
+            <UIcon name="i-ph-clock-bold" class="size-3" />
             <span>{{ formatTimeRange(feed.nextWindow.startTime, feed.nextWindow.endTime) }}</span>
           </div>
 
@@ -71,7 +71,7 @@
         <div v-if="feed.nextWindow.lockedMeal" class="p-3 bg-muted rounded-lg">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-lock" class="size-4 text-success" />
+              <UIcon name="i-ph-lock-simple-bold" class="size-4 text-success" />
               <span class="text-xs font-semibold text-success">{{ t('chart_planned_meal') }}</span>
             </div>
             <UButton
@@ -79,7 +79,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-pencil"
+              icon="i-ph-pencil-simple-bold"
               @click="
                 () => {
                   void $emit('open-ai-helper', feed.nextWindow)
@@ -115,7 +115,7 @@
 
         <div v-else-if="displayRecommendation" class="p-3 bg-muted rounded-lg">
           <div class="flex items-center gap-2 mb-2">
-            <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
+            <UIcon name="i-ph-sparkle-bold" class="size-4 text-muted" />
             <span class="text-xs font-semibold text-primary">{{ t('ai_suggestion') }}</span>
           </div>
 
@@ -154,7 +154,7 @@
             class="mt-3"
             color="neutral"
             variant="outline"
-            icon="i-lucide-utensils"
+            icon="i-ph-fork-knife-bold"
             @click="
               () => {
                 void $emit('open-ai-helper', displayRecommendation)
@@ -167,7 +167,7 @@
 
         <div v-else-if="isTimingOnlyWindow || dailyCarbReached" class="p-3 bg-warning/5 rounded-lg">
           <div class="flex items-center gap-2 mb-1">
-            <UIcon name="i-lucide-info" class="size-4 text-muted" />
+            <UIcon name="i-ph-info-bold" class="size-4 text-muted" />
             <span class="text-xs font-semibold text-warning">{{ t('daily_target_reached') }}</span>
           </div>
           <p class="text-xs text-warning leading-relaxed">
@@ -182,7 +182,7 @@
       </div>
 
       <div v-else class="text-center py-6 text-muted">
-        <UIcon name="i-lucide-check-circle" class="size-8 mb-2 opacity-20" />
+        <UIcon name="i-ph-check-circle-bold" class="size-8 mb-2 opacity-20" />
         <p class="text-sm">{{ t('all_windows_complete') }}</p>
       </div>
     </UCard>
@@ -191,7 +191,7 @@
     <UCard>
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-history" class="size-5 text-primary" />
+          <UIcon name="i-ph-clock-counter-clockwise-bold" class="size-5 text-primary" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('recent_fueling') }}
           </h3>
@@ -328,13 +328,13 @@
   function getMealIcon(type: string) {
     switch (type) {
       case 'breakfast':
-        return 'i-lucide-coffee'
+        return 'i-ph-coffee-bold'
       case 'lunch':
-        return 'i-lucide-sun'
+        return 'i-ph-sun-bold'
       case 'dinner':
-        return 'i-lucide-moon'
+        return 'i-ph-moon-bold'
       default:
-        return 'i-lucide-apple'
+        return 'i-ph-orange-bold'
     }
   }
 </script>

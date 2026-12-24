@@ -2,7 +2,7 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-chart-pie" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-chart-pie-slice-bold" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
       </div>
     </template>
@@ -10,7 +10,7 @@
     <div ref="chartContainer" class="space-y-6 relative">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <template v-if="!loading && data">

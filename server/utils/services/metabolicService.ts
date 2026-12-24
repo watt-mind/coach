@@ -2081,7 +2081,7 @@ export const metabolicService = {
         {
           title: 'Low fuel before a hard session',
           message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day}${at}. Eat carbohydrates before you start.`,
-          icon: 'i-lucide-zap',
+          icon: 'i-ph-fork-knife-bold',
           link: '/nutrition'
         },
         tx

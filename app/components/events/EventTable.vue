@@ -1,18 +1,18 @@
 <template>
   <div class="bg-default rounded-xl overflow-hidden border border-default">
     <div v-if="loading" class="p-8 text-center text-toned">
-      <UIcon name="i-lucide-loader-2" class="size-8 animate-spin mx-auto mb-2" />
+      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin mx-auto mb-2" />
       {{ t('table_loading') }}
     </div>
 
     <UiEmptyState
       v-else-if="events.length === 0"
-      icon="i-lucide-flag"
+      icon="i-ph-flag-bold"
       :title="t('table_empty')"
       flat
     >
       <UButton
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         @click="
           () => {
             void $emit('create')
@@ -101,7 +101,7 @@
                   {{ t('table_days_left', { count: daysUntil(event.date) }) }}
                 </span>
                 <span v-else class="text-success flex items-center gap-1 text-xs">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
                   {{ t('table_done') }}
                 </span>
               </td>
@@ -157,7 +157,7 @@
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <div class="flex items-center justify-end gap-2" @click.stop>
                   <UButton
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     color="neutral"
                     variant="ghost"
                     size="sm"
@@ -170,7 +170,7 @@
                     "
                   />
                   <UButton
-                    icon="i-lucide-trash-2"
+                    icon="i-ph-trash-bold"
                     color="error"
                     variant="ghost"
                     size="sm"
@@ -233,7 +233,7 @@
           </div>
           <div class="flex items-center justify-end gap-2" @click.stop>
             <UButton
-              icon="i-lucide-square-pen"
+              icon="i-ph-note-pencil-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -248,7 +248,7 @@
               {{ $t({ key: 'a11y_edit', ns: 'common' }) }}
             </UButton>
             <UButton
-              icon="i-lucide-trash-2"
+              icon="i-ph-trash-bold"
               color="error"
               variant="ghost"
               size="sm"

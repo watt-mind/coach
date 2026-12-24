@@ -11,7 +11,7 @@
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -46,15 +46,15 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <UIcon name="i-lucide-calendar" class="w-4 h-4" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                 {{ formatDate(workout.date) }}
               </div>
               <div v-if="workout.type" class="flex items-center gap-1">
-                <UIcon name="i-lucide-tag" class="w-4 h-4" />
+                <UIcon name="i-ph-tag-bold" class="w-4 h-4" />
                 {{ workout.type }}
               </div>
               <div class="flex items-center gap-1">
-                <UIcon name="i-lucide-clock" class="w-4 h-4" />
+                <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
                 {{ formatDuration(workout.durationSec) }}
               </div>
             </div>
@@ -166,10 +166,7 @@
       >
         <div class="flex items-start gap-4">
           <div class="p-2 bg-blue-100 dark:bg-blue-800 rounded-full">
-            <UIcon
-              name="i-lucide-message-square-text"
-              class="w-6 h-6 text-blue-600 dark:text-blue-300"
-            />
+            <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-blue-600 dark:text-blue-300" />
           </div>
           <div>
             <h3 class="font-semibold text-lg text-blue-900 dark:text-blue-100">

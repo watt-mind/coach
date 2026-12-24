@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -37,7 +37,7 @@
             <div class="overflow-hidden">
               <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-tabler-droplet" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-drop-bold" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_hydration') }}
@@ -51,7 +51,7 @@
               </div>
               <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-lucide-calendar-days" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_upcoming_events') }}
@@ -87,7 +87,7 @@
                   >
                     <div class="flex items-center gap-3">
                       <UIcon
-                        name="i-lucide-grip-vertical"
+                        name="i-ph-dots-six-vertical-bold"
                         class="drag-handle w-4 h-4 text-dimmed cursor-move"
                       />
                       <UIcon
@@ -278,130 +278,130 @@
   const metricConfigs: Record<string, any> = {
     // Profile Info
     maxHr: {
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       iconColor: 'text-error'
     },
     restingHr: {
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       iconColor: 'text-error'
     },
     lthr: {
-      icon: 'i-lucide-flame',
+      icon: 'i-ph-fire-bold',
       iconColor: 'text-error'
     },
     age: {
-      icon: 'i-lucide-calendar',
+      icon: 'i-ph-calendar-blank-bold',
       iconColor: 'text-error'
     },
     height: {
-      icon: 'i-lucide-arrow-up-down',
+      icon: 'i-ph-arrows-down-up-bold',
       iconColor: 'text-error'
     },
     // Training Load
     ctl: {
-      icon: 'i-lucide-chart-line',
+      icon: 'i-ph-chart-line-up-bold',
       iconColor: 'text-muted'
     },
     atl: {
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-fire-bold',
       iconColor: 'text-muted'
     },
     tsb: {
-      icon: 'i-lucide-chart-column',
+      icon: 'i-ph-chart-bar-bold',
       iconColor: 'text-muted'
     },
     // Core Performance
     ftp: {
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-lightning-bold',
       iconColor: 'text-warning'
     },
     rideFtp: {
-      icon: 'i-lucide-bike',
+      icon: 'i-ph-person-simple-bike-bold',
       iconColor: 'text-warning'
     },
     runFtp: {
-      icon: 'i-lucide-person-standing',
+      icon: 'i-ph-person-bold',
       iconColor: 'text-warning'
     },
     swimFtp: {
-      icon: 'i-lucide-waves',
+      icon: 'i-ph-waves-bold',
       iconColor: 'text-warning'
     },
     skiFtp: {
-      icon: 'i-lucide-trees',
+      icon: 'i-ph-tree-evergreen-bold',
       iconColor: 'text-warning'
     },
     weight: {
-      icon: 'i-lucide-scale',
+      icon: 'i-ph-scales-bold',
       iconColor: 'text-warning'
     },
     wKg: {
-      icon: 'i-lucide-chart-column',
+      icon: 'i-ph-chart-bar-bold',
       iconColor: 'text-warning'
     },
     wPrime: {
-      icon: 'i-lucide-battery-full',
+      icon: 'i-ph-battery-charging-bold',
       iconColor: 'text-warning'
     },
     thresholdPace: {
-      icon: 'i-lucide-activity',
+      icon: 'i-ph-pulse-bold',
       iconColor: 'text-warning'
     },
     // Wellness
     sleep: {
-      icon: 'i-lucide-moon',
+      icon: 'i-ph-moon-bold',
       iconColor: 'text-info'
     },
     hrv: {
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       iconColor: 'text-info'
     },
     rhr: {
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       iconColor: 'text-info'
     },
     bodyFat: {
-      icon: 'i-lucide-scale',
+      icon: 'i-ph-scales-bold',
       iconColor: 'text-info'
     },
     recovery: {
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-battery-charging-bold',
       iconColor: 'text-info'
     },
     readiness: {
-      icon: 'i-lucide-activity',
+      icon: 'i-ph-gauge-bold',
       iconColor: 'text-info'
     },
     fatigue: {
-      icon: 'i-lucide-frown',
+      icon: 'i-ph-smiley-sad-bold',
       iconColor: 'text-info'
     },
     stress: {
-      icon: 'i-lucide-cloud',
+      icon: 'i-ph-cloud-bold',
       iconColor: 'text-info'
     },
     mood: {
-      icon: 'i-lucide-smile',
+      icon: 'i-ph-smiley-bold',
       iconColor: 'text-info'
     },
     spO2: {
-      icon: 'i-lucide-activity',
+      icon: 'i-ph-pulse-bold',
       iconColor: 'text-info'
     },
     bloodPressure: {
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       iconColor: 'text-info'
     },
     respiration: {
-      icon: 'i-lucide-wind',
+      icon: 'i-ph-wind-bold',
       iconColor: 'text-info'
     },
     skinTemp: {
-      icon: 'i-lucide-thermometer',
+      icon: 'i-ph-thermometer-bold',
       iconColor: 'text-info'
     },
     vo2max: {
-      icon: 'i-lucide-chart-pie',
+      icon: 'i-ph-chart-pie-slice-bold',
       iconColor: 'text-info'
     }
   }

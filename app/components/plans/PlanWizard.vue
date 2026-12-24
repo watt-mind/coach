@@ -129,7 +129,7 @@
         <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_goal') }}</h3>
 
         <div v-if="loadingGoals" class="text-center py-8">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else class="space-y-4">
@@ -142,7 +142,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-plus" class="w-5 h-5" />
+            <UIcon name="i-ph-plus-bold" class="w-5 h-5" />
             <span class="font-medium">{{ t('wizard_create_new_goal') }}</span>
           </button>
 
@@ -179,7 +179,7 @@
                     v-if="goal.eventDate || goal.targetDate"
                     class="text-sm text-primary mt-2 flex items-center gap-1"
                   >
-                    <UIcon name="i-lucide-calendar" class="w-4 h-4" />
+                    <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                     {{
                       t('wizard_target', {
                         date: formatGoalDate(goal.eventDate || goal.targetDate)
@@ -199,7 +199,7 @@
                         class="flex items-center gap-1.5 px-2 py-1 rounded bg-elevated border border-default"
                       >
                         <UIcon
-                          name="i-lucide-flag"
+                          name="i-ph-flag-bold"
                           class="w-3 h-3"
                           :class="event.priority === 'A' ? 'text-warning' : 'text-dimmed'"
                         />
@@ -232,7 +232,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -301,7 +301,7 @@
           </div>
 
           <div class="text-xs text-muted bg-muted p-2 rounded">
-            <UIcon name="i-lucide-info" class="w-3 h-3 inline mr-1" />
+            <UIcon name="i-ph-info-bold" class="w-3 h-3 inline mr-1" />
             {{ t('wizard_workouts_estimate', { count: Math.round(volumeHours / 1.5) }) }}
           </div>
         </div>
@@ -339,7 +339,7 @@
             >
               <!-- Selection Indicator -->
               <div v-if="strategy === strat.value" class="absolute top-2 right-2">
-                <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-check-circle-bold" class="w-5 h-5 text-primary" />
               </div>
 
               <div class="font-semibold mb-1">{{ strat.label }}</div>
@@ -412,7 +412,7 @@
             v-if="aiRecommendation"
             class="text-xs text-primary bg-primary/5 p-2 rounded flex gap-2 items-start animate-in fade-in slide-in-from-top-1"
           >
-            <UIcon name="i-lucide-sparkles" class="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
             <span>{{ aiRecommendation }}</span>
           </div>
         </div>
@@ -558,7 +558,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+                <UIcon name="i-ph-flag-bold" class="w-5 h-5 text-muted" />
                 <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -580,7 +580,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-trending-up" class="w-5 h-5 text-warning" />
+                <UIcon name="i-ph-trend-up-bold" class="w-5 h-5 text-warning" />
                 <span class="font-semibold text-sm">{{ t('wizard_development_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -602,7 +602,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-trophy" class="w-5 h-5 text-error" />
+                <UIcon name="i-ph-trophy-bold" class="w-5 h-5 text-error" />
                 <span class="font-semibold text-sm">{{ t('wizard_competition_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -666,7 +666,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -684,7 +684,7 @@
             v-if="generatedPlan.description"
             class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
-            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
             <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
@@ -766,7 +766,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -783,7 +783,7 @@
             v-if="loadingWorkouts"
             class="flex flex-col items-center justify-center py-8 space-y-3"
           >
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
             <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 
@@ -862,7 +862,7 @@
                     <div class="flex items-center gap-2 mt-0.5">
                       <UIcon
                         v-if="anchorWorkoutIds.includes(workout.id)"
-                        name="i-lucide-lock"
+                        name="i-ph-lock-simple-bold"
                         class="w-3 h-3 text-primary"
                       />
                       <span class="text-xs text-muted truncate"
@@ -880,7 +880,7 @@
             v-else
             class="text-center py-12 bg-muted rounded-lg border border-dashed border-accented"
           >
-            <UIcon name="i-lucide-calendar" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
+            <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('wizard_no_conflicts') }}
             </h4>
@@ -894,7 +894,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -921,7 +921,7 @@
           </UFormField>
 
           <div class="bg-muted p-4 rounded-lg flex items-start gap-3">
-            <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary mt-0.5" />
+            <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary mt-0.5" />
             <div class="text-xs text-primary/80 leading-relaxed">
               <strong>{{ t('wizard_tip_label') }}</strong> {{ t('wizard_tip_text') }}
             </div>
@@ -934,7 +934,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -952,7 +952,7 @@
             v-if="generatedPlan.description"
             class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
-            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
             <div class="text-sm text-primary/90 leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
@@ -977,7 +977,7 @@
 
           <!-- Add a note about background generation -->
           <div class="bg-warning/5 p-4 rounded-lg text-sm text-warning flex items-start gap-2">
-            <UIcon name="i-lucide-info" class="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <UIcon name="i-ph-info-bold" class="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div>
               <strong>{{ t('wizard_note_label') }}</strong> {{ t('wizard_note_text') }}
             </div>
@@ -1021,7 +1021,7 @@
                     size="xs"
                     color="info"
                     variant="soft"
-                    icon="i-lucide-flag"
+                    icon="i-ph-flag-bold"
                   >
                     {{ block.name.match(/\[Race: (.*?)\]/)?.[1] || t('wizard_race') }}
                   </UBadge>
@@ -1051,7 +1051,7 @@
           v-if="selectedGoal"
           size="xl"
           color="primary"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 2
@@ -1067,7 +1067,7 @@
           size="xl"
           color="primary"
           :loading="initializing"
-          icon="i-lucide-sparkles"
+          icon="i-ph-sparkle-bold"
           :disabled="selectedActivityTypes.length === 0"
           @click="
             () => {
@@ -1083,7 +1083,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 4
@@ -1098,7 +1098,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 5
@@ -1113,7 +1113,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 6
@@ -1138,7 +1138,7 @@
           size="xl"
           color="primary"
           :loading="activating"
-          icon="i-lucide-circle-check"
+          icon="i-ph-check-circle-bold"
           @click="
             () => {
               void confirmPlan()
@@ -1262,14 +1262,14 @@
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
   const availableActivityTypes = computed(() => [
-    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: 'i-lucide-zap' },
-    { value: 'Run', label: t.value('wizard_activity_running'), icon: 'i-lucide-flame' },
+    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: getWorkoutIcon('Ride') },
+    { value: 'Run', label: t.value('wizard_activity_running'), icon: getWorkoutIcon('Run') },
     {
       value: 'Swim',
       label: t.value('wizard_activity_swimming'),
-      icon: 'i-material-symbols-water-drop'
+      icon: getWorkoutIcon('Swim')
     },
-    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: 'i-lucide-trophy' }
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') }
   ])
 
   // Step 3 State (NEW)

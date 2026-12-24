@@ -30,7 +30,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-lucide-user-plus"
+              icon="i-ph-user-plus-bold"
               :label="tr('index_add_athlete', 'Add Athlete')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -39,7 +39,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-library"
+              icon="i-ph-books-bold"
               :label="tr('index_workouts', 'Workouts')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -48,7 +48,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-dumbbell"
+              icon="i-ph-barbell-bold"
               :label="tr('index_exercises', 'Exercises')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -57,7 +57,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-scroll-text"
+              icon="i-ph-scroll-bold"
               :label="tr('index_plans', 'Plans')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -80,7 +80,7 @@
           class="py-24 text-center border border-dashed border-default rounded-xl px-4"
         >
           <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-            <UIcon name="i-lucide-users" class="w-12 h-12 text-dimmed" />
+            <UIcon name="i-ph-users-bold" class="w-12 h-12 text-dimmed" />
           </div>
           <template v-if="pendingRequestCount > 0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -150,7 +150,7 @@
                 color="primary"
                 to="/coaching/athletes"
                 :label="tr('index_manage_roster', 'Manage Roster')"
-                icon="i-lucide-arrow-right"
+                icon="i-ph-arrow-right-bold"
                 trailing
               />
             </div>
@@ -186,7 +186,7 @@
                       />
                     </div>
                   </div>
-                  <UIcon name="i-lucide-chevron-right" class="w-4 h-4 text-dimmed" />
+                  <UIcon name="i-ph-caret-right-bold" class="w-4 h-4 text-dimmed" />
                 </div>
               </UCard>
             </div>

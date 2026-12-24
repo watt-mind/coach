@@ -7,7 +7,7 @@
   >
     <template #body>
       <div v-if="loading" class="flex justify-center items-center h-64">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
       </div>
       <div v-else-if="error" class="text-center text-error py-8">
         {{ error }}
@@ -38,7 +38,7 @@
             v-if="workoutId"
             color="neutral"
             variant="outline"
-            icon="i-lucide-file-down"
+            icon="i-ph-file-arrow-down-bold"
             :loading="isExporting"
             @click="
               () => {
@@ -51,7 +51,7 @@
             v-if="workoutId"
             color="neutral"
             variant="outline"
-            icon="i-lucide-map"
+            icon="i-ph-map-trifold-bold"
             :to="`/workouts/${workoutId}/map`"
             >{{ t('stream_modal_open_map') }}</UButton
           >

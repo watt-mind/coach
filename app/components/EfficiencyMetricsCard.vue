@@ -1,7 +1,7 @@
 <template>
   <div class="efficiency-metrics-card bg-default rounded-xl p-6 border border-default">
     <h3 class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2">
-      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-primary" />
+      <UIcon name="i-ph-gauge-bold" class="w-4 h-4 text-primary" />
       {{ t('efficiency_title') }}
     </h3>
 
@@ -46,7 +46,7 @@
               {{ getVIRating(metrics.variabilityIndex) }}
             </UBadge>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -99,7 +99,7 @@
               {{ getEFRating(metrics.efficiencyFactor) }}
             </UBadge>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -153,7 +153,7 @@
               {{ getDecouplingRating(metrics.decoupling) }}
             </UBadge>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -195,7 +195,7 @@
             </template>
           </UTooltip>
           <UIcon
-            name="i-lucide-search"
+            name="i-ph-magnifying-glass-bold"
             class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
           />
         </div>
@@ -236,7 +236,7 @@
             </template>
           </UTooltip>
           <UIcon
-            name="i-lucide-search"
+            name="i-ph-magnifying-glass-bold"
             class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
           />
         </div>
@@ -289,7 +289,7 @@
               {{ getLRBalanceRating(metrics.lrBalance) }}
             </UBadge>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -305,7 +305,7 @@
 
     <div v-else class="text-center py-12">
       <div class="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-        <UIcon name="i-lucide-cpu" class="w-8 h-8 text-dimmed opacity-40" />
+        <UIcon name="i-ph-gauge-bold" class="w-8 h-8 text-dimmed opacity-40" />
       </div>
       <p class="text-sm font-semibold text-muted">
         {{ t('efficiency_pending') }}

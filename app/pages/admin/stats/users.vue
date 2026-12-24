@@ -69,7 +69,7 @@
         <template #leading>
           <UButton
             to="/admin/stats"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             aria-label="Back to admin stats"
@@ -81,7 +81,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>
@@ -102,7 +102,7 @@
                 >
                   Active (30d)
                   <UTooltip text="Users who logged at least one workout in the last 30 days">
-                    <UIcon name="i-lucide-info" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
                   </UTooltip>
                 </div>
                 <div class="text-3xl font-bold">{{ stats?.activity.activeLast30Days }}</div>
@@ -115,7 +115,7 @@
                 >
                   Recurring
                   <UTooltip text="Users with LLM activity on 3+ distinct days in the last 7 days">
-                    <UIcon name="i-lucide-info" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
                   </UTooltip>
                 </div>
                 <div class="text-3xl font-bold">{{ stats?.activity.recurringUsers }}</div>
@@ -128,7 +128,7 @@
                 >
                   Inactive
                   <UTooltip text="Users who have not logged a workout in the last 30 days">
-                    <UIcon name="i-lucide-info" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
                   </UTooltip>
                 </div>
                 <div class="text-3xl font-bold">{{ stats?.activity.inactiveUsers }}</div>
@@ -143,7 +143,7 @@
                   <UTooltip
                     text="Percentage of total users who are active (logged a workout in the last 30 days)"
                   >
-                    <UIcon name="i-lucide-info" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
                   </UTooltip>
                 </div>
                 <div class="text-3xl font-bold">

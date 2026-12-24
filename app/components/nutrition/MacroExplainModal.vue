@@ -42,7 +42,7 @@
         <!-- Logic Breakdown -->
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-lucide-cpu" class="w-3.5 h-3.5" />
+            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
             {{ t('calc_logic') }}
           </h4>
 
@@ -78,7 +78,7 @@
         <!-- Coach Tip -->
         <div class="bg-muted p-4 rounded-xl">
           <p class="text-sm font-semibold text-primary flex items-center gap-2">
-            <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('coach_insight') }}
           </p>
           <p class="text-xs text-primary mt-1 leading-relaxed">
@@ -132,13 +132,13 @@
   const macroInfo = computed(() => {
     switch (props.label) {
       case 'Carbs':
-        return { icon: 'i-tabler-bread', iconColor: 'text-warning' }
+        return { icon: 'i-ph-bread-bold', iconColor: 'text-warning' }
       case 'Protein':
-        return { icon: 'i-tabler-egg', iconColor: 'text-info' }
+        return { icon: 'i-ph-egg-bold', iconColor: 'text-info' }
       case 'Fat':
-        return { icon: 'i-tabler-droplet', iconColor: 'text-success' }
+        return { icon: 'i-ph-drop-bold', iconColor: 'text-success' }
       default:
-        return { icon: 'i-tabler-flame', iconColor: 'text-warning' }
+        return { icon: 'i-ph-fire-bold', iconColor: 'text-warning' }
     }
   })
 

@@ -14,7 +14,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-eye"
+          icon="i-ph-eye-bold"
           @click="
             () => {
               void $emit('view')
@@ -27,7 +27,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-sliders-horizontal"
+          icon="i-ph-sliders-horizontal-bold"
           @click="
             () => {
               void $emit('adjust')
@@ -40,7 +40,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-square-pen"
+          icon="i-ph-note-pencil-bold"
           :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
           @click="
             () => {
@@ -54,7 +54,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-refresh-cw"
+          icon="i-ph-arrows-clockwise-bold"
           :loading="generating"
           @click="
             () => {

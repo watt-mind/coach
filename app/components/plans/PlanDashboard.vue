@@ -8,7 +8,7 @@
         </h2>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted mt-1">
           <span class="flex items-center gap-1.5">
-            <UIcon name="i-lucide-calendar" class="size-4" />
+            <UIcon name="i-ph-calendar-blank-bold" class="size-4" />
             {{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}
           </span>
           <span>
@@ -26,7 +26,7 @@
           size="sm"
           color="neutral"
           variant="outline"
-          icon="i-lucide-list"
+          icon="i-ph-list-bullets-bold"
           @click="
             () => {
               showOverview = true
@@ -40,7 +40,7 @@
           size="sm"
           color="neutral"
           variant="outline"
-          icon="i-lucide-grid-2x2-plus"
+          icon="i-ph-stack-plus-bold"
           @click="
             () => {
               showTimelineEditor = true
@@ -54,7 +54,7 @@
           size="sm"
           color="neutral"
           variant="outline"
-          icon="i-lucide-sliders-horizontal"
+          icon="i-ph-sliders-horizontal-bold"
           @click="
             () => {
               showAdaptModal = true
@@ -69,7 +69,7 @@
           size="sm"
           color="neutral"
           variant="outline"
-          icon="i-lucide-bookmark"
+          icon="i-ph-bookmark-simple-bold"
           @click="
             () => {
               showSaveTemplateModal = true
@@ -84,7 +84,7 @@
           color="error"
           variant="ghost"
           class="ms-auto lg:ms-0"
-          icon="i-lucide-trash-2"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               showAbandonModal = true
@@ -103,7 +103,7 @@
       <template #body>
         <div class="space-y-4">
           <div class="bg-error/5 p-4 rounded-lg text-sm text-error flex gap-3">
-            <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 flex-shrink-0" />
+            <UIcon name="i-ph-warning-bold" class="w-5 h-5 flex-shrink-0" />
             <div>
               <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
               <p class="mt-1">
@@ -224,7 +224,7 @@
               block
               variant="outline"
               color="neutral"
-              icon="i-lucide-fast-forward"
+              icon="i-ph-fast-forward-bold"
               :loading="adapting === 'RECALCULATE_WEEK'"
               @click="
                 () => {
@@ -242,7 +242,7 @@
               block
               variant="outline"
               color="neutral"
-              icon="i-lucide-circle-arrow-right"
+              icon="i-ph-arrow-circle-right-bold"
               :loading="adapting === 'PUSH_FORWARD'"
               @click="
                 () => {
@@ -443,7 +443,7 @@
             >
               <template #leading>
                 <UIcon
-                  :name="showIndependentWorkouts ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+                  :name="showIndependentWorkouts ? 'i-ph-eye-bold' : 'i-ph-eye-slash-bold'"
                   class="w-4 h-4"
                 />
               </template>
@@ -462,7 +462,7 @@
             "
           >
             <template #leading>
-              <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
+              <UIcon name="i-ph-sparkle-bold" class="w-4 h-4" />
             </template>
             <span class="hidden sm:inline ml-1">{{ t('dashboard_plan_with_ai') }}</span>
           </UButton>
@@ -485,7 +485,7 @@
           <div
             class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-warning/10 text-warning mb-2"
           >
-            <UIcon name="i-lucide-circle-alert" class="w-10 h-10" />
+            <UIcon name="i-ph-warning-circle-bold" class="w-10 h-10" />
           </div>
           <div>
             <h4 class="text-sm font-semibold text-highlighted">
@@ -498,7 +498,7 @@
           <UButton
             size="lg"
             color="primary"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             :loading="generatingWorkouts"
             @click="
               () => {
@@ -522,7 +522,7 @@
                     {{ t('dashboard_focus') }}
                   </div>
                   <UIcon
-                    name="i-lucide-pencil"
+                    name="i-ph-pencil-simple-bold"
                     class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -559,7 +559,7 @@
                     {{ t('dashboard_volume') }}
                   </div>
                   <UIcon
-                    name="i-lucide-pencil"
+                    name="i-ph-pencil-simple-bold"
                     class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -598,7 +598,7 @@
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <UIcon
-                    name="i-lucide-pencil"
+                    name="i-ph-pencil-simple-bold"
                     class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -639,7 +639,7 @@
                   {{ t('dashboard_type') }}
                 </div>
                 <UIcon
-                  name="i-lucide-arrow-left-right"
+                  name="i-ph-arrows-left-right-bold"
                   class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                 />
               </div>
@@ -650,7 +650,7 @@
           </div>
 
           <div class="flex items-center gap-2 text-xs text-muted mb-2 px-1">
-            <UIcon name="i-lucide-info" class="w-4 h-4" />
+            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
             <span>{{ t('dashboard_drag_tip') }}</span>
           </div>
 
@@ -667,7 +667,7 @@
                   <th class="px-4 py-2 text-center">
                     <div class="flex items-center justify-center gap-1">
                       <UIcon
-                        name="i-lucide-chart-column"
+                        name="i-ph-chart-bar-bold"
                         class="w-4 h-4 inline"
                         :title="t('dashboard_structured_workout')"
                       />
@@ -676,7 +676,7 @@
                         size="xs"
                         color="primary"
                         variant="ghost"
-                        icon="i-lucide-sparkles"
+                        icon="i-ph-sparkle-bold"
                         :title="t('dashboard_generate_all_structure')"
                         :loading="generatingAllStructures"
                         @click="
@@ -715,7 +715,9 @@
                     <UTooltip v-if="workout.isIndependent" :text="t('dashboard_link_to_plan')">
                       <UButton
                         :aria-label="t('dashboard_link_to_plan')"
-                        :icon="hoveredLinkId === workout.id ? 'i-lucide-link' : 'i-lucide-unlink'"
+                        :icon="
+                          hoveredLinkId === workout.id ? 'i-ph-link-bold' : 'i-ph-link-break-bold'
+                        "
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -727,7 +729,9 @@
                     <UTooltip v-else :text="t('dashboard_unlink_from_plan')">
                       <UButton
                         :aria-label="t('dashboard_unlink_from_plan')"
-                        :icon="hoveredLinkId === workout.id ? 'i-lucide-unlink' : 'i-lucide-link'"
+                        :icon="
+                          hoveredLinkId === workout.id ? 'i-ph-link-break-bold' : 'i-ph-link-bold'
+                        "
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -737,15 +741,8 @@
                       />
                     </UTooltip>
                   </td>
-                  <td
-                    class="px-4 py-3 text-center border-l-4"
-                    :class="getSportColorClass(workout.type)"
-                  >
-                    <UIcon
-                      :name="getWorkoutIcon(workout.type)"
-                      class="w-5 h-5"
-                      :class="getIconColorClass(workout.type)"
-                    />
+                  <td class="px-4 py-2">
+                    <UiSportIcon :type="workout.type" />
                   </td>
                   <td class="px-4 py-3 font-medium hidden sm:table-cell">
                     {{ formatDay(workout.date) }}
@@ -789,7 +786,7 @@
                         size="xs"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-sparkles"
+                        icon="i-ph-sparkle-bold"
                         :loading="generatingStructureForWorkoutId === workout.id"
                         :title="t('dashboard_generate_structured')"
                         @click.stop="generateStructureForWorkout(workout.id)"
@@ -824,7 +821,9 @@
                         color="neutral"
                         variant="ghost"
                         :icon="
-                          isLocalWorkout(workout) ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'
+                          isLocalWorkout(workout)
+                            ? 'i-ph-upload-simple-bold'
+                            : 'i-ph-arrows-clockwise-bold'
                         "
                         :loading="publishingId === workout.id"
                         @click.stop="publishWorkout(workout)"
@@ -856,17 +855,7 @@
               "
             >
               <div class="flex items-start gap-3">
-                <!-- Sport Icon & Color Strip -->
-                <div
-                  class="w-10 h-10 rounded-full bg-muted border flex-shrink-0 flex items-center justify-center border-l-4"
-                  :class="getSportColorClass(workout.type)"
-                >
-                  <UIcon
-                    :name="getWorkoutIcon(workout.type)"
-                    class="w-5 h-5"
-                    :class="getIconColorClass(workout.type)"
-                  />
-                </div>
+                <UiSportIcon :type="workout.type" />
 
                 <!-- Info Column -->
                 <div class="flex-1 min-w-0">
@@ -876,7 +865,7 @@
                     </span>
                     <div class="flex items-center gap-1.5 ml-2">
                       <UButton
-                        icon="i-lucide-menu"
+                        icon="i-ph-list-bold"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -891,7 +880,7 @@
                       <UButton
                         v-if="workout.isIndependent"
                         :aria-label="$t({ key: 'a11y_link', ns: 'common' })"
-                        icon="i-lucide-unlink"
+                        icon="i-ph-link-break-bold"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -900,7 +889,7 @@
                       <UButton
                         v-else
                         :aria-label="$t({ key: 'a11y_unlink', ns: 'common' })"
-                        icon="i-lucide-link"
+                        icon="i-ph-link-bold"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -925,7 +914,9 @@
                         color="neutral"
                         variant="ghost"
                         :icon="
-                          isLocalWorkout(workout) ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'
+                          isLocalWorkout(workout)
+                            ? 'i-ph-upload-simple-bold'
+                            : 'i-ph-arrows-clockwise-bold'
                         "
                         :loading="publishingId === workout.id"
                         @click.stop="publishWorkout(workout)"
@@ -978,7 +969,7 @@
                       color="neutral"
                       variant="ghost"
                       :label="t('dashboard_ai_structure')"
-                      icon="i-lucide-sparkles"
+                      icon="i-ph-sparkle-bold"
                       :loading="generatingStructureForWorkoutId === workout.id"
                       @click.stop="generateStructureForWorkout(workout.id)"
                     />
@@ -997,7 +988,7 @@
               v-if="isGenerating"
               class="flex flex-col items-center justify-center space-y-2 text-warning py-8"
             >
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin" />
               <span class="font-medium animate-pulse">{{
                 t('dashboard_generating_workouts')
               }}</span>
@@ -1036,7 +1027,7 @@
       <!-- Week Explanation / Coach's Note -->
       <div v-if="selectedWeek?.explanation" class="border-t border-default p-4">
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
-          <UIcon name="i-lucide-messages-square" class="w-5 h-5" />
+          <UIcon name="i-ph-chat-circle-dots-bold" class="w-5 h-5" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>
         </div>
         <p class="text-sm text-default leading-relaxed">
@@ -1057,11 +1048,6 @@
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass as getIconColorClass,
-    getWorkoutBorderColorClass as getSportColorClass
-  } from '~/utils/activity-types'
 
   const { enumLabel, activityTypeLabel } = useEnumLabel()
 
@@ -1383,7 +1369,7 @@
       title: t.value('dashboard_structure_failed'),
       description: run.error?.message || t.value('dashboard_structure_failed_description'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1395,7 +1381,7 @@
       title: t.value('dashboard_block_failed'),
       description: t.value('dashboard_block_failed_description'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1406,7 +1392,7 @@
       title: t.value('dashboard_adapt_failed'),
       description: run.error?.message || t.value('dashboard_adapt_failed_description'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1417,7 +1403,7 @@
       title: t.value('dashboard_plan_failed'),
       description: run.error?.message || t.value('dashboard_plan_failed_description'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 

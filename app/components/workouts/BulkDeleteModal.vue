@@ -33,7 +33,7 @@
             <UInput
               v-model="filters.keyword"
               :placeholder="t('bulk_delete_keyword_placeholder')"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               class="w-full"
             />
           </UFormField>
@@ -41,7 +41,7 @@
 
         <div v-else-if="step === 'confirm'" class="space-y-4">
           <UAlert
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
             color="warning"
             variant="soft"
             :title="t('bulk_delete_confirm_title')"

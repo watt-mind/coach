@@ -129,7 +129,7 @@
         pointBackgroundColor: (ctx: any) => {
           const p = props.points[ctx.dataIndex]
           if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-          if (p.eventIcon === 'i-tabler-layers-intersect') return chartColors.purple // Purple for mixed/multi
+          if (p.eventIcon === 'i-ph-intersect-bold') return chartColors.purple // Purple for mixed/multi
           // Meals the athlete did not log are shown apart from ones they did. Keyed off the
           // point's provenance rather than its label: matching on wording broke the moment the
           // labels were reworded.
@@ -139,7 +139,7 @@
         pointStyle: (ctx: any) => {
           const p = props.points[ctx.dataIndex]
           if (!chartSettings.value.showMarkers) return 'circle'
-          if (p?.eventIcon === 'i-tabler-layers-intersect') return 'triangle'
+          if (p?.eventIcon === 'i-ph-intersect-bold') return 'triangle'
           if (p?.eventType === 'workout') return 'rectRot'
           if (p?.eventType === 'meal') return 'circle'
           return 'circle'
@@ -302,7 +302,7 @@
               if (!p?.event) return ''
 
               let icon = p.eventType === 'meal' ? '🍴' : '🚴'
-              if (p.eventIcon === 'i-tabler-layers-intersect') icon = '🥞' // Pancake/Layers for multi
+              if (p.eventIcon === 'i-ph-intersect-bold') icon = '🥞' // Pancake/Layers for multi
 
               let details = `\n${icon} ${p.event}`
 

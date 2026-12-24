@@ -13,7 +13,7 @@
             </ClientOnly>
             <DashboardReleaseNotification />
             <UButton
-              icon="i-lucide-funnel"
+              icon="i-ph-funnel-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -29,7 +29,7 @@
             </UButton>
             <UButton
               to="/chat"
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -79,7 +79,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-lucide-x"
+                icon="i-ph-x-bold"
                 @click="
                   () => {
                     void resetFilters()
@@ -100,7 +100,7 @@
         </div>
 
         <div v-else-if="status === 'error'" class="text-center py-24 px-4">
-          <UIcon name="i-lucide-triangle-alert" class="w-16 h-16 text-error mx-auto mb-4" />
+          <UIcon name="i-ph-warning-bold" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_error_title') }}
           </h3>
@@ -123,7 +123,7 @@
 
         <UiEmptyState
           v-else-if="filteredWorkouts.length === 0"
-          icon="i-lucide-archive"
+          icon="i-ph-archive-bold"
           :title="t('feed_empty_title')"
           :description="t('feed_empty_description')"
         >
@@ -150,7 +150,7 @@
               :loading="status === 'pending'"
               color="neutral"
               variant="outline"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               class="font-semibold text-xs px-8 py-3"
               @click="
                 () => {

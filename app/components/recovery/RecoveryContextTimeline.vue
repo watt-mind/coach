@@ -16,7 +16,7 @@
         color="neutral"
         variant="ghost"
         size="xs"
-        trailing-icon="i-lucide-arrow-right"
+        trailing-icon="i-ph-arrow-right-bold"
       >
         {{ t('recovery_context_view_history') }}
       </UButton>
@@ -27,7 +27,7 @@
       class="mt-4 border-t border-default pt-4 text-sm text-toned"
     >
       <div class="flex items-start gap-3">
-        <UIcon name="i-lucide-archive" class="mt-0.5 size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-archive-bold" class="mt-0.5 size-5 shrink-0 text-muted" />
         <div>
           <p class="font-medium text-highlighted">
             {{ t('recovery_context_timeline_empty_title') }}
@@ -43,7 +43,7 @@
       <div v-for="group in groupedItems" :key="group.dateKey">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-calendar-days" class="size-5 shrink-0 text-muted" />
+            <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
             <div>
               <p class="text-sm font-semibold text-highlighted">
                 {{

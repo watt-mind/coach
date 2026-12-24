@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-calendar-range" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-highlighted">
@@ -15,7 +15,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   @click="
                     () => {
                       void emit('prev-week')
@@ -27,7 +27,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   @click="
                     () => {
                       void emit('next-week')
@@ -48,7 +48,7 @@
             color="primary"
             variant="solid"
             size="xs"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             :loading="generating"
             @click="
               () => {
@@ -62,7 +62,7 @@
             color="neutral"
             variant="outline"
             size="xs"
-            icon="i-lucide-shopping-cart"
+            icon="i-ph-shopping-cart-bold"
             @click="
               () => {
                 void emit('open-grocery')
@@ -75,7 +75,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="loading"
             @click="
               () => {
@@ -134,7 +134,13 @@
       class="m-3 flex items-center justify-between gap-3 rounded-lg bg-error/5 p-3 text-sm text-error"
     >
       <span>{{ t('week_load_error') }}</span>
-      <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">
+      <UButton
+        size="xs"
+        color="error"
+        variant="soft"
+        icon="i-ph-arrows-clockwise-bold"
+        @click="refresh"
+      >
         {{ $t({ key: 'retry', ns: 'common' }) }}
       </UButton>
     </div>
@@ -220,11 +226,11 @@
                 v-else-if="day.hasWorkoutWindows"
                 class="flex items-center gap-1.5 text-xs text-warning"
               >
-                <UIcon name="i-lucide-alert-triangle" class="size-3" />
+                <UIcon name="i-ph-warning-bold" class="size-3" />
                 <span>{{ t('no_workout_found') }}</span>
               </div>
               <div v-else class="flex items-center gap-1.5 text-xs text-muted">
-                <UIcon name="i-lucide-coffee" class="size-3" />
+                <UIcon name="i-ph-coffee-bold" class="size-3" />
                 <span>{{ t('rest_day') }}</span>
               </div>
             </td>
@@ -416,7 +422,7 @@
                   color="neutral"
                   variant="ghost"
                   class="mt-1"
-                  :icon="isMealExpanded(win, idx) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                  :icon="isMealExpanded(win, idx) ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
                   @click="
                     () => {
                       void toggleMealDetails(win, idx)
@@ -474,7 +480,7 @@
                     size="xs"
                     color="neutral"
                     variant="outline"
-                    icon="i-lucide-check"
+                    icon="i-ph-check-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'complete')
@@ -488,7 +494,7 @@
                     size="xs"
                     color="neutral"
                     variant="outline"
-                    icon="i-lucide-skip-forward"
+                    icon="i-ph-skip-forward-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'skip')
@@ -502,7 +508,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-refresh-cw"
+                    icon="i-ph-arrows-clockwise-bold"
                     @click="
                       () => {
                         if (activeDay) void emitSuggestWindow(activeDay.date, win)
@@ -516,7 +522,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-unlock"
+                    icon="i-ph-lock-simple-open-bold"
                     @click="
                       () => {
                         void updateMealStatus(win, 'unlock')
@@ -549,7 +555,7 @@
           <UButton
             size="sm"
             color="primary"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             @click="
               () => {
                 void emit('generate-draft')
@@ -562,7 +568,7 @@
             size="sm"
             color="neutral"
             variant="outline"
-            icon="i-lucide-shopping-cart"
+            icon="i-ph-shopping-cart-bold"
             @click="
               () => {
                 void emit('open-grocery')
@@ -575,7 +581,7 @@
             size="sm"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-external-link"
+            icon="i-ph-arrow-square-out-bold"
             :to="`/nutrition/${activeDay.date}`"
           >
             {{ t('open_day_planner') }}

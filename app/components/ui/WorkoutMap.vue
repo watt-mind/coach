@@ -36,7 +36,7 @@
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"
-              :icon="showSplits ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+              :icon="showSplits ? 'i-ph-eye-bold' : 'i-ph-eye-slash-bold'"
               class="mt-2 w-full justify-center"
               @click="
                 () => {
@@ -185,11 +185,11 @@
         </div>
       </div>
       <div v-else-if="loading" class="flex flex-col items-center gap-2 text-muted">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin" />
         <span class="text-sm">{{ t('map_loading') }}</span>
       </div>
       <div v-else class="flex flex-col items-center gap-2 px-4 text-center text-muted">
-        <UIcon name="i-lucide-map" class="h-8 w-8" />
+        <UIcon name="i-ph-map-trifold-bold" class="h-8 w-8" />
         <span class="text-sm">{{ t('map_no_route') }}</span>
       </div>
     </client-only>
@@ -252,22 +252,24 @@
   const lapSplits = ref<any[]>([])
 
   const availableModes = computed(() => {
-    const modes = [{ id: 'route', label: t.value('map_mode_route'), icon: 'i-lucide-map' }] as any[]
+    const modes = [
+      { id: 'route', label: t.value('map_mode_route'), icon: 'i-ph-map-trifold-bold' }
+    ] as any[]
 
     if (props.streams?.altitude)
       modes.push({
         id: 'altitude',
         label: t.value('map_mode_elevation'),
-        icon: 'i-lucide-trending-up'
+        icon: 'i-ph-trend-up-bold'
       })
     if (props.streams?.heartrate)
       modes.push({
         id: 'heartrate',
         label: t.value('map_mode_heart_rate'),
-        icon: 'i-lucide-heart'
+        icon: 'i-ph-heart-bold'
       })
     if (props.streams?.velocity || props.streams?.velocity_smooth)
-      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-lucide-zap' })
+      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-ph-lightning-bold' })
 
     return modes
   })

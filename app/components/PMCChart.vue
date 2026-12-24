@@ -1,7 +1,7 @@
 <template>
   <div class="pmc-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
@@ -29,7 +29,7 @@
           </div>
           <div v-if="ctlChange !== 0" class="mt-1 flex items-center gap-1">
             <UIcon
-              :name="ctlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
+              :name="ctlChange > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
               class="size-3"
               :class="ctlChange > 0 ? 'text-success' : 'text-error'"
             />
@@ -58,7 +58,7 @@
           </div>
           <div v-if="atlChange !== 0" class="mt-1 flex items-center gap-1">
             <UIcon
-              :name="atlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
+              :name="atlChange > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
               class="size-3"
               :class="atlChange > 0 ? 'text-error' : 'text-success'"
             />
@@ -316,7 +316,7 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-chart-line-up-bold',
       color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
@@ -324,7 +324,7 @@
     },
     fatigue: {
       title: t.value('pmc_card_fatigue'),
-      icon: 'i-lucide-flame',
+      icon: 'i-ph-fire-bold',
       color: 'text-warning',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
@@ -332,7 +332,7 @@
     },
     form: {
       title: t.value('pmc_card_form'),
-      icon: 'i-lucide-scale',
+      icon: 'i-ph-scales-bold',
       color: 'text-warning',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
@@ -340,7 +340,7 @@
     },
     tss: {
       title: t.value('pmc_tss_title'),
-      icon: 'i-lucide-calculator',
+      icon: 'i-ph-calculator-bold',
       color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',

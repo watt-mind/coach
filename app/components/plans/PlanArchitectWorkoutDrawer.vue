@@ -31,7 +31,7 @@
         "
       >
         <div class="flex min-w-0 items-center gap-3">
-          <UIcon name="i-lucide-layers" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
           <div class="hidden min-w-0 sm:block">
             <div class="text-xs font-semibold text-primary/80">
               {{ t('architect_workouts_drawer') }}
@@ -48,7 +48,7 @@
           }}</span>
           <span class="text-xs text-muted sm:hidden">{{ normalizedTemplates.length }}</span>
           <UIcon
-            :name="open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
+            :name="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
             class="hidden h-4 w-4 text-muted sm:block"
           />
         </div>
@@ -62,7 +62,7 @@
                 v-model="localSearch"
                 :placeholder="t('architect_search_items')"
                 size="sm"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 class="min-w-0 flex-1"
               />
 
@@ -71,7 +71,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-lucide-ellipsis"
+                  icon="i-ph-dots-three-bold"
                   class="h-9 w-9 shrink-0 justify-center rounded-xl p-0"
                   :title="t('architect_workout_actions')"
                   :aria-label="t('architect_workout_actions')"
@@ -84,7 +84,7 @@
                 size="sm"
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-folder-open"
+                icon="i-ph-folder-open-bold"
                 class="h-9 min-w-0 flex-1 justify-start rounded-xl px-3"
                 @click="
                   () => {
@@ -100,7 +100,7 @@
                   size="sm"
                   color="neutral"
                   variant="outline"
-                  icon="i-lucide-funnel"
+                  icon="i-ph-funnel-bold"
                   class="h-9 shrink-0 rounded-xl px-3"
                 >
                   {{ filtersButtonLabel }}
@@ -197,7 +197,7 @@
               size="xs"
               :color="selectedScope === 'all' ? 'primary' : 'neutral'"
               :variant="selectedScope === 'all' ? 'solid' : 'ghost'"
-              icon="i-lucide-layout-grid"
+              icon="i-ph-squares-four-bold"
               class="h-8 shrink-0 justify-start rounded-xl px-3"
               :disabled="librarySource === 'all'"
               @click="
@@ -213,7 +213,7 @@
               size="xs"
               color="neutral"
               variant="outline"
-              icon="i-lucide-folder-open"
+              icon="i-ph-folder-open-bold"
               class="min-w-0 max-w-[220px] shrink-0 justify-start rounded-xl px-3 h-8"
               :disabled="librarySource === 'all'"
               @click="
@@ -234,7 +234,7 @@
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
-                  icon="i-lucide-layout-grid"
+                  icon="i-ph-squares-four-bold"
                   class="h-8 shrink-0 rounded-xl px-2.5"
                   @click="
                     () => {
@@ -283,7 +283,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
                 :title="t('architect_create_item')"
                 @click="
@@ -297,7 +297,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                :icon="open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
+                :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
                 class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
                 @click="
                   () => {
@@ -312,7 +312,7 @@
           <div class="flex flex-col gap-3 sm:hidden">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-layers" class="size-5 shrink-0 text-muted" />
+                <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
                 <div class="text-sm font-semibold text-highlighted">{{ t('wizard_workouts') }}</div>
               </div>
 
@@ -322,7 +322,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-lucide-search"
+                  icon="i-ph-magnifying-glass-bold"
                   class="h-9 w-9 rounded-xl p-0"
                   @click="
                     () => {
@@ -335,7 +335,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-lucide-folder-open"
+                  icon="i-ph-folder-open-bold"
                   class="h-9 w-9 rounded-xl p-0"
                   @click="
                     () => {
@@ -349,7 +349,7 @@
                     size="sm"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-ellipsis"
+                    icon="i-ph-dots-three-bold"
                     class="h-9 w-9 rounded-xl p-0"
                   />
                 </UDropdownMenu>
@@ -357,7 +357,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  :icon="open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
+                  :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
                   class="h-9 w-9 rounded-xl p-0"
                   :aria-label="open ? t('architect_collapse_drawer') : t('architect_expand_drawer')"
                   @click.stop="$emit('toggle')"
@@ -370,7 +370,7 @@
               v-model="localSearch"
               :placeholder="t('architect_search_items')"
               size="sm"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               class="w-full"
             />
 
@@ -381,7 +381,7 @@
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
-                  icon="i-lucide-layout-grid"
+                  icon="i-ph-squares-four-bold"
                   class="h-9 shrink-0 rounded-xl px-2.5"
                   @click="
                     () => {
@@ -493,7 +493,7 @@
                       size="xs"
                       color="neutral"
                       variant="outline"
-                      icon="i-lucide-plus"
+                      icon="i-ph-plus-bold"
                       class="h-8 w-8 rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 sm:h-7 sm:w-7"
                       :title="t('architect_add_to_calendar')"
                       @click.stop
@@ -630,7 +630,6 @@
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
@@ -813,7 +812,7 @@
   function scheduleMenuItems(template: any) {
     const items = (props.scheduleTargets || []).map((target) => ({
       label: target.label,
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       onSelect: () =>
         emit('schedule-template', {
           template,
@@ -825,7 +824,7 @@
     if (props.allowCalendarTarget) {
       items.push({
         label: t.value('architect_choose_from_calendar'),
-        icon: 'i-lucide-calendar',
+        icon: 'i-ph-calendar-blank-bold',
         onSelect: () => emit('open-calendar-picker', { template })
       })
     }
@@ -834,11 +833,11 @@
   }
 
   const workoutTypes = computed(() => [
-    { label: t.value('activity_ride'), value: 'Ride', icon: 'i-tabler-bike' },
-    { label: t.value('activity_run'), value: 'Run', icon: 'i-tabler-run' },
-    { label: t.value('activity_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: t.value('activity_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' },
-    { label: t.value('activity_notes'), value: 'Note', icon: 'i-lucide-file-text' }
+    { label: t.value('activity_ride'), value: 'Ride', icon: 'i-ph-person-simple-bike-bold' },
+    { label: t.value('activity_run'), value: 'Run', icon: 'i-ph-person-simple-run-bold' },
+    { label: t.value('activity_swim'), value: 'Swim', icon: 'i-ph-person-simple-swim-bold' },
+    { label: t.value('activity_gym'), value: 'WeightTraining', icon: 'i-ph-barbell-bold' },
+    { label: t.value('activity_notes'), value: 'Note', icon: 'i-ph-file-text-bold' }
   ])
 
   const durationRanges = computed(() => [
@@ -916,19 +915,19 @@
     [
       {
         label: t.value('architect_new_workout'),
-        icon: 'i-lucide-plus',
+        icon: 'i-ph-plus-bold',
         onSelect: () => openCreateModal('workout')
       },
       {
         label: t.value('architect_new_note'),
-        icon: 'i-lucide-file-text',
+        icon: 'i-ph-file-text-bold',
         onSelect: () => openCreateModal('note')
       }
     ],
     [
       {
         label: t.value('architect_open_workout_library'),
-        icon: 'i-lucide-external-link',
+        icon: 'i-ph-arrow-square-out-bold',
         onSelect: () => navigateTo('/library/workouts')
       },
       ...(librarySource.value === 'all'
@@ -936,7 +935,7 @@
         : [
             {
               label: t.value('architect_choose_folder'),
-              icon: 'i-lucide-folder-open',
+              icon: 'i-ph-folder-open-bold',
               onSelect: () => {
                 showFolderPicker.value = true
               }
@@ -949,7 +948,7 @@
     [
       {
         label: t.value('architect_new_note'),
-        icon: 'i-lucide-file-text',
+        icon: 'i-ph-file-text-bold',
         onSelect: () => openCreateModal('note')
       },
       ...(props.librarySource === 'all'
@@ -957,7 +956,7 @@
         : [
             {
               label: t.value('architect_choose_folder'),
-              icon: 'i-lucide-folder-open',
+              icon: 'i-ph-folder-open-bold',
               onSelect: () => {
                 showFolderPicker.value = true
               }
@@ -967,7 +966,7 @@
     [
       {
         label: t.value('architect_open_library'),
-        icon: 'i-lucide-external-link',
+        icon: 'i-ph-arrow-square-out-bold',
         onSelect: () => navigateTo('/library/workouts')
       }
     ]

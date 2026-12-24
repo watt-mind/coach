@@ -61,7 +61,7 @@
             :to="link.url"
             target="_blank"
             download
-            :icon="link.icon || 'i-lucide-download'"
+            :icon="link.icon || 'i-ph-download-simple-bold'"
             variant="soft"
             color="primary"
             size="sm"

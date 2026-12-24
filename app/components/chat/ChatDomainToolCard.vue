@@ -178,23 +178,23 @@
   const iconName = computed(() => {
     switch (domain.value) {
       case 'workouts':
-        return 'i-lucide-zap'
+        return 'i-ph-person-simple-bike-bold'
       case 'planning':
-        return 'i-lucide-calendar-days'
+        return 'i-ph-calendar-dots-bold'
       case 'recommendations':
-        return 'i-lucide-lightbulb'
+        return 'i-ph-lightbulb-bold'
       case 'nutrition':
-        return 'i-lucide-cake'
+        return 'i-ph-fork-knife-bold'
       case 'wellness':
-        return 'i-lucide-heart'
+        return 'i-ph-heart-bold'
       case 'profile':
-        return 'i-lucide-circle-user'
+        return 'i-ph-user-circle-bold'
       case 'availability':
-        return 'i-lucide-clock'
+        return 'i-ph-clock-bold'
       case 'utility':
-        return 'i-lucide-calculator'
+        return 'i-ph-calculator-bold'
       default:
-        return 'i-lucide-wrench'
+        return 'i-ph-wrench-bold'
     }
   })
 
@@ -1001,7 +1001,11 @@
       <div class="min-w-0 flex items-start gap-2">
         <UIcon
           :name="
-            hasError ? 'i-lucide-circle-alert' : isCancelled ? 'i-lucide-circle-minus' : iconName
+            hasError
+              ? 'i-ph-warning-circle-bold'
+              : isCancelled
+                ? 'i-ph-minus-circle-bold'
+                : iconName
           "
           class="mt-0.5 size-5 shrink-0"
           :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : accentClass"
@@ -1038,7 +1042,7 @@
           {{ t(`tool_status_${isCancelled ? 'cancelled' : status}`) }}
         </UBadge>
         <UIcon
-          :name="isExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
           class="mt-0.5 size-4 shrink-0 text-dimmed"
         />
       </div>

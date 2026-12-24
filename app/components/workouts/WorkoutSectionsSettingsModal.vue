@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -40,7 +40,7 @@
                 <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                   <div class="flex items-center gap-3 min-w-0">
                     <UIcon
-                      name="i-lucide-grip-vertical"
+                      name="i-ph-dots-six-vertical-bold"
                       class="drag-handle w-4 h-4 text-dimmed cursor-move"
                     />
                     <UIcon :name="section.icon" class="w-4 h-4 text-primary" />

@@ -8,7 +8,7 @@
       >
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             :aria-label="t('intervals_back')"
             color="neutral"
             variant="ghost"
@@ -23,7 +23,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted mb-4" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
             {{ t('intervals_executing') }}
           </p>
@@ -33,7 +33,7 @@
           v-else-if="error"
           class="bg-error/10 border border-error/25 p-6 rounded-xl text-center"
         >
-          <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+          <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
           <p class="text-error font-semibold">{{ error }}</p>
           <UButton
             color="error"
@@ -183,7 +183,7 @@
                       {
                         label: t('intervals_raw_manifest'),
                         slot: 'raw',
-                        icon: 'i-lucide-code'
+                        icon: 'i-ph-code-bold'
                       }
                     ]"
                     :ui="{
@@ -225,10 +225,10 @@
   const chartHighlightRange = ref<[number, number] | null>(null)
 
   const tabs = computed(() => [
-    { label: t.value('intervals_active'), slot: 'active', icon: 'i-lucide-circle-check' },
-    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-lucide-cpu' },
-    { label: t.value('intervals_synced'), slot: 'synced', icon: 'i-lucide-refresh-cw' },
-    { label: t.value('intervals_planned'), slot: 'planned', icon: 'i-lucide-calendar' }
+    { label: t.value('intervals_active'), slot: 'active', icon: 'i-ph-check-circle-bold' },
+    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-ph-calculator-bold' },
+    { label: t.value('intervals_synced'), slot: 'synced', icon: 'i-ph-arrows-clockwise-bold' },
+    { label: t.value('intervals_planned'), slot: 'planned', icon: 'i-ph-calendar-blank-bold' }
   ])
 
   const chartDatasets = computed(() => {

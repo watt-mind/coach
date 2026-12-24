@@ -1665,17 +1665,17 @@
     [
       {
         label: t.value('menu_tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: t.value('menu_notifications'),
-        icon: 'i-lucide-bell',
+        icon: 'i-ph-bell-bold',
         to: '/notifications'
       },
       {
         label: t.value('memory_label'),
-        icon: 'i-lucide-bookmark',
+        icon: 'i-ph-bookmark-simple-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           void openMemoryPanel()
@@ -1683,7 +1683,7 @@
       },
       {
         label: t.value('nav_share'),
-        icon: 'i-lucide-share-2',
+        icon: 'i-ph-share-network-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           isShareModalOpen.value = true
@@ -1691,7 +1691,7 @@
       },
       {
         label: t.value('nav_settings'),
-        icon: 'i-lucide-settings',
+        icon: 'i-ph-gear-six-bold',
         to: '/settings/ai'
       }
     ]
@@ -2271,7 +2271,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-lucide-clock"
+              icon="i-ph-clock-bold"
               :aria-label="t('memory_open_history')"
               @click="
                 () => {
@@ -2289,7 +2289,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-bookmark"
+                icon="i-ph-bookmark-simple-bold"
                 :aria-label="t('memory_manage')"
                 size="sm"
                 class="font-semibold"
@@ -2305,7 +2305,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-share-2"
+                icon="i-ph-share-network-bold"
                 :aria-label="t('page_share_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2320,7 +2320,7 @@
               </UButton>
               <UButton
                 to="/settings/ai"
-                icon="i-lucide-settings"
+                icon="i-ph-gear-six-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -2332,7 +2332,7 @@
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-lucide-messages-square"
+                icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2348,7 +2348,7 @@
 
               <template #mobile>
                 <LayoutNavbarIconButton
-                  icon="i-lucide-messages-square"
+                  icon="i-ph-chat-circle-dots-bold"
                   :label="t('nav_new_chat')"
                   color="primary"
                   variant="solid"
@@ -2385,7 +2385,7 @@
             <UAlert
               color="warning"
               variant="subtle"
-              icon="i-lucide-info"
+              icon="i-ph-info-bold"
               :title="t('legacy_banner_title')"
               :description="t('legacy_banner_desc')"
             >
@@ -2501,14 +2501,14 @@
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <UInput
               v-model="memorySearch"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
               class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void beginCreateMemory()
@@ -2722,7 +2722,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          :icon="selectedMemory.pinned ? 'i-tabler-star-filled' : 'i-lucide-star'"
+                          :icon="selectedMemory.pinned ? 'i-ph-star-fill' : 'i-ph-star-bold'"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2735,7 +2735,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-circle-arrow-right"
+                          icon="i-ph-arrow-circle-right-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2751,7 +2751,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-square-pen"
+                          icon="i-ph-note-pencil-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2764,7 +2764,7 @@
                           size="sm"
                           color="error"
                           variant="ghost"
-                          icon="i-lucide-trash-2"
+                          icon="i-ph-trash-bold"
                           class="rounded-full"
                           @click="
                             () => {

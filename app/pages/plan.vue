@@ -17,7 +17,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-lucide-share-2"
+              icon="i-ph-share-network-bold"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -33,7 +33,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-lucide-bookmark"
+              icon="i-ph-bookmark-simple-bold"
               @click="
                 () => {
                   void navigateTo('/plans')
@@ -48,7 +48,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void startNewPlan()
@@ -111,7 +111,7 @@
         <!-- No Plan State / Onboarding -->
         <UiEmptyState
           v-else
-          icon="i-lucide-trophy"
+          icon="i-ph-trophy-bold"
           :title="t('page_empty_title')"
           :description="t('page_empty_description')"
         >

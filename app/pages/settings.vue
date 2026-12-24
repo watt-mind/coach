@@ -38,27 +38,27 @@
     {
       id: '/settings/apps',
       label: tSettings.value('apps_header'),
-      icon: 'i-lucide-plug'
+      icon: 'i-ph-plug-bold'
     },
     {
       id: '/settings/ai',
       label: t.value('navigation_settings_ai_coach'),
-      icon: 'i-lucide-sparkles'
+      icon: 'i-ph-sparkle-bold'
     },
     {
       id: '/settings/billing',
       label: t.value('navigation_settings_billing'),
-      icon: 'i-lucide-credit-card'
+      icon: 'i-ph-credit-card-bold'
     },
     {
       id: '/settings/developer',
       label: t.value('navigation_settings_developer'),
-      icon: 'i-lucide-code'
+      icon: 'i-ph-code-bold'
     },
     {
       id: '/settings/danger',
       label: t.value('navigation_settings_danger_zone'),
-      icon: 'i-lucide-alert-triangle'
+      icon: 'i-ph-warning-bold'
     }
   ])
 

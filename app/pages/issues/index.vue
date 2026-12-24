@@ -138,7 +138,7 @@
           <UButton
             color="primary"
             variant="solid"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
             @click="
@@ -186,7 +186,7 @@
           <template #right>
             <UInput
               v-model="searchQuery"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="tr('issues_search_placeholder', 'Search issues...')"
               size="sm"
               class="w-44 sm:w-64"
@@ -195,7 +195,7 @@
                 <UButton
                   color="neutral"
                   variant="ghost"
-                  icon="i-lucide-x"
+                  icon="i-ph-x-bold"
                   size="xs"
                   :aria-label="tr('issues_clear_search', 'Clear search')"
                   @click="
@@ -218,7 +218,7 @@
 
         <UiEmptyState
           v-else-if="!filteredReports.length"
-          icon="i-lucide-ticket"
+          icon="i-ph-ticket-bold"
           :title="tr('issues_empty_title', 'No issues found')"
           :description="tr('issues_empty_desc', 'Adjust your filters or report a new issue.')"
         />
@@ -276,7 +276,7 @@
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-4 text-xs font-medium text-muted">
                     <span class="flex items-center gap-1.5">
-                      <UIcon name="i-lucide-calendar" class="size-3.5" />
+                      <UIcon name="i-ph-calendar-blank-bold" class="size-3.5" />
                       {{ formatDate(report.createdAt, 'MMM d, yyyy') }}
                     </span>
                   </div>
@@ -290,9 +290,7 @@
                       >
                         <UIcon
                           :name="
-                            report.comments[0].isAdmin
-                              ? 'i-lucide-circle-user'
-                              : 'i-lucide-message-square'
+                            report.comments[0].isAdmin ? 'i-ph-user-circle-bold' : 'i-ph-chat-bold'
                           "
                         />
                         {{

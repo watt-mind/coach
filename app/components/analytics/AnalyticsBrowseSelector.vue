@@ -43,17 +43,17 @@
   function widgetIcon(widget: { visualType?: string; type?: string }) {
     switch (widget.visualType || widget.type) {
       case 'scatter':
-        return 'i-lucide-chart-scatter'
+        return 'i-ph-chart-scatter-bold'
       case 'heatmap':
-        return 'i-lucide-grid-2x2'
+        return 'i-ph-squares-four-bold'
       case 'combo':
-        return 'i-lucide-chart-column-increasing'
+        return 'i-ph-chart-bar-bold'
       case 'stackedBar':
       case 'horizontalBar':
       case 'bar':
-        return 'i-lucide-bar-chart-3'
+        return 'i-ph-chart-bar-bold'
       default:
-        return 'i-lucide-line-chart'
+        return 'i-ph-chart-line-up-bold'
     }
   }
 
@@ -103,7 +103,7 @@
       <div class="flex items-center gap-2">
         <UInput
           :model-value="athleteSearch"
-          icon="i-lucide-search"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes')"
           size="sm"
           class="flex-1"
@@ -115,7 +115,7 @@
             color="neutral"
             :variant="rosterMode === 'single' ? 'soft' : 'ghost'"
             class="rounded-full px-3"
-            icon="i-lucide-user"
+            icon="i-ph-user-bold"
             @click="
               () => {
                 void emit('update:rosterMode', 'single')
@@ -129,7 +129,7 @@
             color="neutral"
             :variant="rosterMode === 'compare' ? 'soft' : 'ghost'"
             class="rounded-full px-3"
-            icon="i-lucide-users"
+            icon="i-ph-users-bold"
             @click="
               () => {
                 void emit('update:rosterMode', 'compare')
@@ -156,7 +156,7 @@
         "
       >
         <div class="flex items-center gap-3">
-          <UAvatar icon="i-lucide-user" size="md" />
+          <UAvatar icon="i-ph-user-bold" size="md" />
           <div class="min-w-0 flex-1">
             <div class="truncate font-semibold text-highlighted">{{ t('my_personal_data') }}</div>
             <div class="text-xs text-muted">{{ t('selector_self_hint') }}</div>
@@ -196,7 +196,7 @@
           </div>
           <UIcon
             v-if="rosterMode === 'compare' && selectedAthleteIds.includes(rel.athleteId)"
-            name="i-lucide-check"
+            name="i-ph-check-bold"
             class="h-4 w-4 text-primary"
           />
         </div>
@@ -210,7 +210,7 @@
         </div>
         <UInput
           :model-value="widgetSearch"
-          icon="i-lucide-search"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_charts')"
           size="sm"
           @update:model-value="emit('update:widgetSearch', $event)"

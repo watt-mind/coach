@@ -13,7 +13,7 @@
             </h3>
             <div class="flex items-center gap-3 mt-1.5 text-xs text-muted font-medium">
               <div class="flex items-center gap-1.5">
-                <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary" />
+                <UiSportIcon :type="workout.type" size="sm" />
                 <span>{{ activityTypeLabel(workout.type) || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
@@ -151,7 +151,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-unlink"
+              icon="i-ph-link-break-bold"
               :loading="isUnlinking"
               :title="t('quick_unlink_from_plan')"
               class="font-semibold text-2xs"
@@ -166,7 +166,7 @@
           <div class="flex items-center justify-between mb-6 pr-8">
             <div class="flex items-center gap-3">
               <div>
-                <UIcon name="i-lucide-calendar" class="w-5 h-5 text-muted" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-muted" />
               </div>
               <div class="flex flex-col">
                 <NuxtLink
@@ -175,7 +175,7 @@
                 >
                   {{ workout.plannedWorkout.title }}
                   <UIcon
-                    name="i-lucide-external-link"
+                    name="i-ph-arrow-square-out-bold"
                     class="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity"
                   />
                 </NuxtLink>
@@ -279,7 +279,7 @@
               {
                 label: t('quick_workout_description'),
                 slot: 'body',
-                icon: 'i-lucide-file-text'
+                icon: 'i-ph-file-text-bold'
               }
             ]"
             :ui="{
@@ -305,7 +305,7 @@
           <UButton
             color="error"
             variant="ghost"
-            icon="i-lucide-trash-2"
+            icon="i-ph-trash-bold"
             size="lg"
             :aria-label="t('quick_delete_label')"
             @click="
@@ -317,7 +317,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-lucide-clipboard"
+            icon="i-ph-clipboard-bold"
             size="lg"
             :aria-label="t('quick_copy_id_label')"
             @click="
@@ -473,7 +473,7 @@
       title: t.value('quick_copied'),
       description: t.value('quick_id_copied'),
       color: 'success',
-      icon: 'i-lucide-circle-check'
+      icon: 'i-ph-check-circle-bold'
     })
   }
 
@@ -557,32 +557,23 @@
     return `${m}m`
   }
 
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
-  }
-
   function getDataBadges(workout: any) {
     const badges = []
     if (workout.averageHr > 0)
-      badges.push({ icon: 'i-lucide-heart', label: t.value('quick_badge_hr') })
+      badges.push({ icon: 'i-ph-heart-bold', label: t.value('quick_badge_hr') })
     if (workout.averageWatts > 0)
-      badges.push({ icon: 'i-lucide-zap', label: t.value('quick_badge_power') })
-    if (workout.distanceMeters > 0) badges.push({ icon: 'i-lucide-map-pin', label: 'GPS' })
+      badges.push({ icon: 'i-ph-lightning-bold', label: t.value('quick_badge_power') })
+    if (workout.distanceMeters > 0) badges.push({ icon: 'i-ph-map-pin-bold', label: 'GPS' })
     if (workout.averageCadence > 0)
-      badges.push({ icon: 'i-ph-sneaker-move', label: t.value('quick_badge_cadence') })
+      badges.push({ icon: 'i-ph-sneaker-move-bold', label: t.value('quick_badge_cadence') })
     if (workout.streams)
       badges.push({
-        icon: 'i-lucide-chart-column',
+        icon: 'i-ph-chart-bar-bold',
         label: t.value('quick_badge_streams')
       })
     if (workout.elevationGain > 0)
       badges.push({
-        icon: 'i-lucide-trending-up',
+        icon: 'i-ph-trend-up-bold',
         label: t.value('quick_badge_elevation')
       })
     return badges

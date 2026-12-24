@@ -15,7 +15,7 @@
       class="mb-6"
     >
       <div class="flex items-start gap-4">
-        <UIcon name="i-lucide-sparkles" class="w-10 h-10 text-primary shrink-0 mt-1" />
+        <UIcon name="i-ph-sparkle-bold" class="w-10 h-10 text-primary shrink-0 mt-1" />
         <div class="flex-1 flex justify-between items-start">
           <div>
             <h3 class="text-base font-semibold text-highlighted">
@@ -30,14 +30,14 @@
                 color="primary"
                 size="sm"
                 :label="t('upgrade_banner_button')"
-                icon="i-lucide-arrow-right"
+                icon="i-ph-arrow-right-bold"
                 trailing
               />
             </div>
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-            icon="i-lucide-x"
+            icon="i-ph-x-bold"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -55,7 +55,7 @@
       v-if="aiConsent?.granted === false && !coachingStore.isCoachingMode"
       color="warning"
       variant="subtle"
-      icon="i-lucide-shield-alert"
+      icon="i-ph-shield-warning-bold"
       :title="t('ai_consent_withdrawn_title')"
       :description="t('ai_consent_withdrawn_desc')"
       :actions="[

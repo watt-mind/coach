@@ -103,7 +103,7 @@
                 :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-x"
+                icon="i-ph-x-bold"
                 class="-my-1"
                 @click="
                   () => {

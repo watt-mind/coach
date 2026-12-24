@@ -15,7 +15,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void openCreateRecoveryEvent()
@@ -56,7 +56,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-lucide-circle-alert"
+          icon="i-ph-warning-circle-bold"
           :title="tr('recovery_load_error_title', 'Failed to load recovery history')"
           :description="
             error.message || tr('recovery_load_error_desc', 'Recovery context could not be loaded.')
@@ -68,7 +68,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
                   void refresh()

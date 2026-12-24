@@ -8,14 +8,14 @@
     <template #header>
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-chart-pie" class="size-4 text-primary" />
+          <UIcon name="i-ph-chart-pie-slice-bold" class="size-4 text-primary" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_volume_distribution') }}
           </h3>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-          icon="i-lucide-settings"
+          icon="i-ph-gear-six-bold"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -28,7 +28,7 @@
       </div>
     </template>
     <div v-if="loading" class="h-[200px] flex items-center justify-center">
-      <UIcon name="i-lucide-refresh-cw" class="size-6 animate-spin text-dimmed" />
+      <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
     </div>
     <div v-else class="h-[200px] flex justify-center">
       <ClientOnly>

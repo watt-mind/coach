@@ -22,7 +22,7 @@
 
     <!-- Loading state -->
     <div v-if="activityStore.loading" class="text-center py-8">
-      <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin inline text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>
 
@@ -31,7 +31,7 @@
       v-else-if="!activityStore.recentActivity || activityStore.recentActivity.items.length === 0"
       class="text-center py-8"
     >
-      <UIcon name="i-lucide-calendar" class="w-12 h-12 mx-auto text-muted mb-3" />
+      <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 mx-auto text-muted mb-3" />
       <p class="text-sm text-muted">{{ t('recent_activity_empty') }}</p>
     </div>
 

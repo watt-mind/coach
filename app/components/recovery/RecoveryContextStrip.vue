@@ -46,7 +46,7 @@
 
     <div v-else class="mt-4 border-t border-default pt-4">
       <div class="flex items-start gap-3">
-        <UIcon name="i-lucide-notebook-pen" class="mt-0.5 size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-notebook-bold" class="mt-0.5 size-5 shrink-0 text-muted" />
         <div class="min-w-0 flex-1">
           <p class="font-medium text-highlighted">
             {{ t('recovery_context_empty_title') }}

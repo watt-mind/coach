@@ -8,7 +8,7 @@
         <template #right>
           <UButton
             color="primary"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             :label="t('exercises_new')"
             @click="
               () => {
@@ -51,7 +51,7 @@
             <div class="flex items-center gap-2">
               <UInput
                 v-model="searchQuery"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('exercises_search')"
                 class="min-w-0 flex-1 md:w-72 md:flex-none"
               />
@@ -62,7 +62,7 @@
         <div class="flex flex-col gap-2 md:hidden">
           <div class="flex items-center gap-2">
             <UButton
-              icon="i-lucide-sliders-horizontal"
+              icon="i-ph-sliders-horizontal-bold"
               color="neutral"
               variant="outline"
               class="min-h-11"
@@ -92,7 +92,7 @@
               size="xs"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
-              icon="i-lucide-layout-grid"
+              icon="i-ph-squares-four-bold"
               @click="
                 () => {
                   selectedPattern = 'all'
@@ -173,7 +173,7 @@
 
         <UiEmptyState
           v-else-if="filteredExercises.length === 0"
-          icon="i-tabler-barbell"
+          icon="i-ph-barbell-bold"
           :title="searchQuery ? t('exercises_empty_search') : t('exercises_empty')"
           :description="searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
         >
@@ -254,7 +254,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-tabler-brand-youtube"
+                    icon="i-ph-youtube-logo-bold"
                     @click.stop="openYouTubeSearch(exercise.title)"
                   />
                   <UButton
@@ -262,7 +262,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     @click.stop="openEditModal(exercise)"
                   />
                   <UButton
@@ -270,7 +270,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-trash-2"
+                    icon="i-ph-trash-bold"
                     :loading="deletingExerciseId === exercise.id"
                     @click.stop="deleteExercise(exercise)"
                   />
@@ -390,7 +390,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  trailing-icon="i-lucide-arrow-right"
+                  trailing-icon="i-ph-arrow-right-bold"
                   @click.stop="openPreview(exercise)"
                 >
                   {{ t('exercises_view_details') }}
@@ -411,7 +411,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-lucide-x"
+            icon="i-ph-x-bold"
             :aria-label="t('exercises_close_filters')"
             @click="
               () => {
@@ -430,7 +430,7 @@
               size="xs"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
-              icon="i-lucide-layout-grid"
+              icon="i-ph-squares-four-bold"
               @click="
                 () => {
                   selectedPattern = 'all'
@@ -574,7 +574,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-tabler-brand-youtube"
+                icon="i-ph-youtube-logo-bold"
                 class="text-error"
                 @click.stop="openYouTubeSearch(previewItem?.title || '')"
               />
@@ -583,7 +583,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-lucide-square-pen"
+                icon="i-ph-note-pencil-bold"
                 @click="
                   () => {
                     previewItem && openEditModal(previewItem)
@@ -748,7 +748,7 @@
                       color="neutral"
                       variant="outline"
                       size="sm"
-                      icon="i-tabler-brand-youtube"
+                      icon="i-ph-youtube-logo-bold"
                       class="shrink-0 text-error"
                       :disabled="!form.title.trim()"
                       @click="
@@ -825,7 +825,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-minus"
+                      icon="i-ph-minus-bold"
                       :disabled="form.setRows.length <= 1"
                       @click="
                         () => {
@@ -841,7 +841,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-plus"
+                      icon="i-ph-plus-bold"
                       @click="
                         () => {
                           void addSetRow()
@@ -947,7 +947,7 @@
                       color="neutral"
                       variant="ghost"
                       size="xs"
-                      icon="i-lucide-x"
+                      icon="i-ph-x-bold"
                       @click="
                         () => {
                           void removeParameter(index + 1)
@@ -967,7 +967,7 @@
                   size="sm"
                   color="neutral"
                   variant="outline"
-                  icon="i-lucide-plus"
+                  icon="i-ph-plus-bold"
                   :disabled="!canAddParameter(form)"
                   @click="
                     () => {

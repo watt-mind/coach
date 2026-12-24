@@ -128,7 +128,7 @@
           pointBackgroundColor: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
             if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-            if (p.eventIcon === 'i-tabler-layers-intersect') return chartColors.purple
+            if (p.eventIcon === 'i-ph-intersect-bold') return chartColors.purple
             // Keyed off provenance rather than the label's wording.
             if (p.eventProvenance && p.eventProvenance !== 'logged') return chartColors.purple
             return p.eventType === 'workout' ? chartColors.red : chartColors.green
@@ -136,7 +136,7 @@
           pointStyle: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
             if (!chartSettings.value.showMarkers) return 'circle'
-            if (p?.eventIcon === 'i-tabler-layers-intersect') return 'triangle'
+            if (p?.eventIcon === 'i-ph-intersect-bold') return 'triangle'
             if (p?.eventType === 'workout') return 'rectRot'
             if (p?.eventType === 'meal') return 'circle'
             return 'circle'

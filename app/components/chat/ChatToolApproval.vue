@@ -143,7 +143,7 @@
 <template>
   <div class="my-3 rounded-lg border border-warning/25 bg-warning/10 overflow-hidden">
     <div class="px-4 py-3 flex items-start gap-3">
-      <UIcon name="i-lucide-shield-check" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
+      <UIcon name="i-ph-shield-check-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
       <div class="flex-1 min-w-0">
         <h4 class="text-sm font-semibold text-warning mb-1">
           {{ t('approval_title') }}
@@ -171,7 +171,7 @@
         <!-- Result State -->
         <div v-if="resultText" class="flex items-center gap-2">
           <UIcon
-            :name="isApprovedResult ? 'i-lucide-circle-check' : 'i-lucide-circle-minus'"
+            :name="isApprovedResult ? 'i-ph-check-circle-bold' : 'i-ph-minus-circle-bold'"
             :class="isApprovedResult ? 'text-success' : 'text-warning'"
             class="w-5 h-5"
           />
@@ -198,7 +198,7 @@
               size="xs"
               color="neutral"
               variant="solid"
-              icon="i-lucide-send"
+              icon="i-ph-paper-plane-tilt-bold"
               :loading="submitting"
               @click="
                 () => {
@@ -229,7 +229,7 @@
             size="xs"
             color="primary"
             variant="solid"
-            icon="i-lucide-check"
+            icon="i-ph-check-bold"
             :loading="submitting"
             :disabled="submitting || Boolean(resultText)"
             @click="
@@ -244,7 +244,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-x"
+            icon="i-ph-x-bold"
             :loading="submitting"
             @click="
               () => {

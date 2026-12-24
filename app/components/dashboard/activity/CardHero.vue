@@ -10,7 +10,7 @@
     <div class="flex justify-between items-start">
       <div class="flex flex-col gap-1">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-heart" class="size-5 shrink-0 text-primary" />
+          <UIcon name="i-ph-heart-bold" class="size-5 shrink-0 text-primary" />
           <h3
             class="text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
           >

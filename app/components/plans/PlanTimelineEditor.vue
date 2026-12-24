@@ -7,7 +7,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         size="sm"
         @click="
           () => {
@@ -32,7 +32,7 @@
           <UButton
             v-if="index > 0"
             :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
-            icon="i-lucide-chevron-up"
+            icon="i-ph-caret-up-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -45,7 +45,7 @@
           <UButton
             v-if="index < localBlocks.length - 1"
             :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
-            icon="i-lucide-chevron-down"
+            icon="i-ph-caret-down-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -97,7 +97,7 @@
           <UButton
             color="error"
             variant="ghost"
-            icon="i-lucide-trash-2"
+            icon="i-ph-trash-bold"
             size="xs"
             @click="
               () => {

@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
       await createUserNotification(report.userId, {
         title: 'Issue Updated',
         message: `Your issue "${report.title}" status is now ${report.status.replace('_', ' ')}.`,
-        icon: 'i-lucide-bug',
+        icon: 'i-ph-bug-bold',
         link: `/issues/${report.id}`
       })
     }

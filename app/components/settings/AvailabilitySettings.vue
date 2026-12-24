@@ -265,12 +265,12 @@
                 [
                   {
                     label: t('availability_copy_weekdays'),
-                    icon: 'i-lucide-copy',
+                    icon: 'i-ph-copy-bold',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
                     label: t('availability_clear_day'),
-                    icon: 'i-lucide-trash-2',
+                    icon: 'i-ph-trash-bold',
                     color: 'error',
                     onSelect: () => clearDay(day)
                   }
@@ -282,7 +282,7 @@
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-ellipsis"
+                icon="i-ph-dots-three-bold"
                 size="sm"
               />
             </UDropdownMenu>
@@ -299,14 +299,14 @@
                   label: t(labelKey),
                   icon: template.activityTypes[0]
                     ? WORKOUT_ICONS[template.activityTypes[0]]
-                    : 'i-lucide-plus',
+                    : 'i-ph-plus-bold',
                   onSelect: () => addSlot(day, template)
                 }))
               ]),
               [
                 {
                   label: t('availability_custom_session'),
-                  icon: 'i-lucide-sparkles',
+                  icon: 'i-ph-sliders-horizontal-bold',
                   onSelect: () => addSlot(day)
                 }
               ]
@@ -317,7 +317,7 @@
             <UButton
               variant="outline"
               color="neutral"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               size="sm"
               class="w-full sm:w-auto justify-center sm:justify-start"
               :label="t('availability_add_session')"
@@ -331,12 +331,12 @@
                 [
                   {
                     label: t('availability_copy_weekdays'),
-                    icon: 'i-lucide-copy',
+                    icon: 'i-ph-copy-bold',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
                     label: t('availability_clear_day'),
-                    icon: 'i-lucide-trash-2',
+                    icon: 'i-ph-trash-bold',
                     color: 'error',
                     onSelect: () => clearDay(day)
                   }
@@ -348,7 +348,7 @@
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-ellipsis"
+                icon="i-ph-dots-three-bold"
                 size="sm"
               />
             </UDropdownMenu>
@@ -363,7 +363,7 @@
           class="h-full min-h-[64px] flex items-center p-4 bg-default rounded-xl border border-dashed border-default"
         >
           <div class="flex items-center gap-3 text-muted">
-            <UIcon name="i-lucide-moon" class="size-4" />
+            <UIcon name="i-ph-moon-bold" class="size-4" />
             <span class="text-xs font-medium">{{ t('availability_no_sessions') }}</span>
           </div>
         </div>
@@ -377,7 +377,7 @@
             <div class="space-y-4">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-1">
-                  <UIcon name="i-lucide-calendar-range" class="size-4 text-muted" />
+                  <UIcon name="i-ph-calendar-dots-bold" class="size-4 text-muted" />
                   <UInput
                     v-model="slot.name"
                     size="sm"
@@ -390,7 +390,7 @@
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="error"
                   variant="ghost"
-                  icon="i-lucide-x"
+                  icon="i-ph-x-bold"
                   size="xs"
                   class="opacity-0 group-hover/slot:opacity-100 transition-opacity -mr-1"
                   @click="
@@ -437,7 +437,7 @@
                     <UButton
                       :color="slot.indoorOnly ? 'primary' : 'neutral'"
                       :variant="slot.indoorOnly ? 'subtle' : 'ghost'"
-                      icon="i-lucide-home"
+                      icon="i-ph-house-bold"
                       size="xs"
                       :label="t('availability_indoor_only')"
                       @click="
@@ -450,11 +450,11 @@
                 </div>
 
                 <div class="flex items-center gap-1.5">
-                  <UIcon
+                  <UiSportIcon
                     v-for="type in (slot.activityTypes as string[])?.slice(0, 3)"
                     :key="type"
-                    :name="WORKOUT_ICONS[type] || 'i-lucide-activity'"
-                    class="size-3.5 text-dimmed"
+                    :type="type"
+                    size="xs"
                   />
                 </div>
               </div>
@@ -470,7 +470,7 @@
     >
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
-          <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-floppy-disk-bold" class="size-5 shrink-0 text-muted" />
           <div class="hidden md:block">
             <p class="text-xs font-semibold text-highlighted">
               {{ t('availability_saved_automatically') }}
@@ -485,7 +485,7 @@
           color="primary"
           size="lg"
           :label="t('availability_save_week')"
-          icon="i-lucide-badge-check"
+          icon="i-ph-seal-check-bold"
           :loading="loading"
           class="min-w-[200px] shadow-lg font-semibold"
           @click="

@@ -2,7 +2,7 @@
   <div class="space-y-6 animate-fade-in">
     <div class="flex items-center justify-between">
       <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-trophy" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-trophy-bold" class="w-5 h-5 text-primary" />
         {{ t('goals_settings_title') }}
       </h2>
       <UButton
@@ -10,7 +10,7 @@
         color="neutral"
         variant="outline"
         size="sm"
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         @click="
           () => {
             showWizard = true
@@ -30,7 +30,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               variant="ghost"
               size="sm"
               @click="
@@ -56,7 +56,7 @@
 
     <UiEmptyState
       v-else-if="goals.length === 0 && !showWizard"
-      icon="i-lucide-trophy"
+      icon="i-ph-trophy-bold"
       :title="t('goals_settings_empty_title')"
       :description="t('goals_settings_empty_description')"
     >

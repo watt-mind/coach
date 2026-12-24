@@ -5,7 +5,7 @@
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/reports"
@@ -91,7 +91,7 @@
           <UAlert
             v-if="report.status === 'PROCESSING'"
             color="info"
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             :title="tr('generating_title', 'Generating Report')"
             :description="
               tr(
@@ -105,7 +105,7 @@
           <UAlert
             v-else-if="report.status === 'FAILED'"
             color="error"
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
             :title="tr('failed_title', 'Report Generation Failed')"
             :description="tr('failed_desc', 'Unable to generate report. Please try again.')"
             class="mb-6 mx-4 sm:mx-0"
@@ -156,7 +156,7 @@
                     class="flex gap-3"
                   >
                     <UIcon
-                      name="i-lucide-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                     />
                     <p class="text-default">{{ point }}</p>
@@ -194,7 +194,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-circle-check"
+                          name="i-ph-check-circle-bold"
                           class="w-5 h-5 text-success mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ strength }}</p>
@@ -218,7 +218,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-trending-up"
+                          name="i-ph-trend-up-bold"
                           class="w-5 h-5 text-info mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ area }}</p>
@@ -275,7 +275,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ obs }}</p>
@@ -332,7 +332,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ obs }}</p>
@@ -373,7 +373,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ pattern }}</p>
@@ -437,7 +437,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-triangle-alert"
+                          name="i-ph-warning-bold"
                           class="w-5 h-5 text-warning mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ limitation }}</p>
@@ -456,7 +456,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-lightbulb"
+                          name="i-ph-lightbulb-bold"
                           class="w-5 h-5 text-muted mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ opp }}</p>
@@ -470,7 +470,7 @@
               <UCard v-if="report.analysisJson.recommendations_summary" :ui="mobileListCardUi">
                 <template #header>
                   <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-lightbulb" class="w-6 h-6" />
+                    <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                     {{ tr('recommendations_summary', 'Recommendations Summary') }}
                   </h3>
                 </template>
@@ -510,7 +510,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-lucide-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ theme }}</p>
@@ -550,7 +550,7 @@
                     class="flex gap-3"
                   >
                     <UIcon
-                      name="i-lucide-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                     />
                     <p class="text-default">{{ point }}</p>
@@ -563,7 +563,7 @@
             <UCard v-if="report.analysisJson.recommendations?.length" :ui="mobileListCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-lightbulb" class="w-6 h-6" />
+                  <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                   {{ tr('recommendations', 'Recommendations') }}
                 </h3>
               </template>
@@ -674,7 +674,7 @@
           >
             <template #header>
               <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-cake" class="w-6 h-6" />
+                <UIcon name="i-ph-fork-knife-bold" class="w-6 h-6" />
                 {{
                   tr('nutrition_days_analyzed', 'Nutrition Days Analyzed ({count})', {
                     count: report.nutrition.length
@@ -730,7 +730,7 @@
                     </span>
                   </div>
                 </div>
-                <UIcon name="i-lucide-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </div>
           </UCard>
@@ -743,7 +743,7 @@
           >
             <template #header>
               <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-list" class="w-6 h-6" />
+                <UIcon name="i-ph-list-bullets-bold" class="w-6 h-6" />
                 {{
                   tr('workouts_analyzed', 'Workouts Analyzed ({count})', {
                     count: report.workouts.length
@@ -792,7 +792,7 @@
                     </span>
                   </div>
                 </div>
-                <UIcon name="i-lucide-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </div>
           </UCard>
@@ -801,7 +801,7 @@
           <UCard v-if="report.suggestions" class="mt-6" :ui="mobileListCardUi">
             <template #header>
               <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-lightbulb" class="w-6 h-6" />
+                <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                 {{ tr('coaching_suggestion', "Today's Coaching Suggestion") }}
               </h3>
             </template>
@@ -846,7 +846,7 @@
                   }
                 "
               >
-                <UIcon name="i-lucide-printer" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-printer-bold" class="w-4 h-4 mr-2" />
                 {{ tr('print_pdf', 'Print / Save as PDF') }}
               </UButton>
 
@@ -856,7 +856,7 @@
                 variant="outline"
                 disabled
               >
-                <UIcon name="i-lucide-share-2" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-share-network-bold" class="w-4 h-4 mr-2" />
                 {{ tr('share_coming_soon', 'Share (Coming Soon)') }}
               </UButton>
             </div>
@@ -1004,10 +1004,10 @@
   const LIFECYCLE_CHIP_FALLBACK_CLASS = 'bg-elevated text-default'
 
   const LIFECYCLE_ICONS: Readonly<Record<string, string>> = Object.freeze({
-    PENDING: 'i-lucide-clock',
-    PROCESSING: 'i-lucide-refresh-cw',
-    COMPLETED: 'i-lucide-circle-check',
-    FAILED: 'i-lucide-triangle-alert'
+    PENDING: 'i-ph-clock-bold',
+    PROCESSING: 'i-ph-arrows-clockwise-bold',
+    COMPLETED: 'i-ph-check-circle-bold',
+    FAILED: 'i-ph-warning-bold'
   })
 
   const statusChipClass = computed(
@@ -1015,7 +1015,7 @@
   )
 
   const statusIcon = computed(
-    () => LIFECYCLE_ICONS[report.value?.status ?? ''] ?? 'i-lucide-file-text'
+    () => LIFECYCLE_ICONS[report.value?.status ?? ''] ?? 'i-ph-file-text-bold'
   )
 
   const statusLabel = computed(() => {

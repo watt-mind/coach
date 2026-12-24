@@ -13,7 +13,7 @@
         <div class="flex items-center gap-1">
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-lucide-settings"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -29,14 +29,14 @@
     </template>
 
     <div v-if="pending" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
     </div>
 
     <div
       v-else-if="error"
       class="h-[300px] flex flex-col items-center justify-center text-center p-4"
     >
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mb-2" />
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mb-2" />
       <p class="text-sm text-muted">
         {{ t('monthly_comparison_error', 'Failed to load comparison data') }}
       </p>
@@ -339,7 +339,7 @@
   })
 
   const diffIcon = computed(() => {
-    return percentDiff.value >= 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'
+    return percentDiff.value >= 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'
   })
 
   const unitLabel = computed(() => {

@@ -26,7 +26,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-lucide-cpu"
+              icon="i-ph-sparkle-bold"
               class="font-semibold"
               @click="
                 () => {
@@ -41,7 +41,7 @@
               :loading="generatingExplanations"
               color="primary"
               variant="solid"
-              icon="i-lucide-sparkles"
+              icon="i-ph-sparkle-bold"
               size="sm"
               class="font-semibold"
               @click="
@@ -56,7 +56,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-lucide-sparkles"
+                icon="i-ph-sparkle-bold"
                 :label="t('index_generate_insights')"
                 color="primary"
                 variant="solid"
@@ -184,14 +184,14 @@
             >
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-swatch-book" class="size-4 text-primary" />
+                  <UIcon name="i-ph-swatches-bold" class="size-4 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
                   </h3>
                 </div>
               </template>
               <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
-                <UIcon name="i-lucide-refresh-cw" class="size-6 animate-spin text-dimmed" />
+                <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
               </div>
               <div v-else class="flex justify-center h-[320px]">
                 <ClientOnly>
@@ -213,7 +213,7 @@
             <!-- Scoreboard (Stacked) -->
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
-                <UIcon name="i-lucide-chart-line" class="size-4 text-primary" />
+                <UIcon name="i-ph-chart-line-up-bold" class="size-4 text-primary" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
                 </h3>
@@ -221,7 +221,7 @@
               <ScoreCard
                 :title="t('index_overall_quality')"
                 :score="workoutTrendsData?.summary?.avgOverall ?? null"
-                icon="i-lucide-star"
+                icon="i-ph-star-bold"
                 color="yellow"
                 compact
                 :explanation="t('index_cross_metric_average')"
@@ -238,7 +238,7 @@
               <ScoreCard
                 :title="t('index_technical_precision')"
                 :score="workoutTrendsData?.summary?.avgTechnical ?? null"
-                icon="i-lucide-settings"
+                icon="i-ph-gear-six-bold"
                 color="blue"
                 compact
                 :explanation="t('index_efficiency_form')"
@@ -255,7 +255,7 @@
               <ScoreCard
                 :title="t('index_effort_discipline')"
                 :score="workoutTrendsData?.summary?.avgEffort ?? null"
-                icon="i-lucide-flame"
+                icon="i-ph-fire-bold"
                 color="red"
                 compact
                 :explanation="t('index_intensity_vs_plan')"
@@ -272,7 +272,7 @@
               <ScoreCard
                 :title="t('index_execution_accuracy')"
                 :score="workoutTrendsData?.summary?.avgExecution ?? null"
-                icon="i-lucide-circle-check"
+                icon="i-ph-check-circle-bold"
                 color="purple"
                 compact
                 :explanation="t('index_target_adherence')"
@@ -671,7 +671,7 @@
       title: t.value('index_analysis_complete'),
       description: t.value('index_analysis_updated'),
       color: 'success',
-      icon: 'i-lucide-circle-check'
+      icon: 'i-ph-check-circle-bold'
     })
   })
 
@@ -682,7 +682,7 @@
       title: t.value('index_insights_ready'),
       description: t.value('index_insights_generated'),
       color: 'success',
-      icon: 'i-lucide-sparkles'
+      icon: 'i-ph-sparkle-bold'
     })
   })
 
@@ -692,7 +692,7 @@
       title: t.value('analyzing_failed_title'),
       description: run.error?.message || t.value('index_analysis_failed_desc'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -702,7 +702,7 @@
       title: t.value('index_insights_failed'),
       description: run.error?.message || t.value('index_insights_failed_desc'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1067,7 +1067,7 @@
         title: t.value('analyzing_started_title'),
         description: response.message,
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
       analyzingWorkouts.value = false
@@ -1075,7 +1075,7 @@
         title: t.value('analyzing_failed_title'),
         description: error.data?.message || error.message || t.value('index_start_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1131,7 +1131,7 @@
         title: t.value('index_generating'),
         description: response.message || t.value('index_generating_desc'),
         color: 'success',
-        icon: 'i-lucide-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
     } catch (error: any) {
       generatingExplanations.value = false
@@ -1139,7 +1139,7 @@
         title: t.value('index_generation_failed'),
         description: error.data?.message || error.message || t.value('index_generate_failed_desc'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1876,19 +1876,19 @@
     [
       {
         label: t.value('index_tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: t.value('index_analyze_last_10'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-sparkle-bold',
         onSelect: () => {
           void analyzeAllWorkouts()
         }
       },
       ...periodOptions.value.map((option) => ({
         label: option.label,
-        icon: 'i-lucide-calendar-days',
+        icon: 'i-ph-calendar-dots-bold',
         onSelect: () => {
           selectedPeriod.value = option.value
         }

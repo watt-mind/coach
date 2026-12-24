@@ -129,7 +129,7 @@
 
       <div v-else class="rounded-xl border border-dashed border-default bg-muted p-12 text-center">
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
-          <UIcon name="i-lucide-chart-column" class="w-6 h-6 text-muted" />
+          <UIcon name="i-ph-chart-bar-bold" class="w-6 h-6 text-muted" />
         </div>
         <h3 class="text-base font-semibold text-highlighted mb-1">
           {{ t('preview_structure_pending') }}
@@ -177,23 +177,6 @@
       return m > 0 ? `${h}h ${m}m` : `${h}h`
     }
     return `${mins}m`
-  }
-
-  function getWorkoutIcon(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return 'i-tabler-bike'
-      case 'Run':
-        return 'i-tabler-run'
-      case 'Swim':
-        return 'i-tabler-swimming'
-      case 'Gym':
-      case 'WeightTraining':
-        return 'i-tabler-barbell'
-      default:
-        return 'i-tabler-activity'
-    }
   }
 
   function getWorkoutComponent(type: string) {

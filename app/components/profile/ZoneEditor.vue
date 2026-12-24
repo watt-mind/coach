@@ -11,7 +11,7 @@
           size="xs"
           color="neutral"
           variant="outline"
-          icon="i-lucide-plus"
+          icon="i-ph-plus-bold"
           @click="
             () => {
               void addZone()
@@ -48,7 +48,7 @@
           >
             <div class="col-span-5 flex items-center gap-2">
               <UIcon
-                name="i-lucide-grip-vertical"
+                name="i-ph-dots-six-vertical-bold"
                 class="drag-handle w-4 h-4 text-dimmed cursor-move opacity-0 group-hover:opacity-100 transition-opacity"
               />
               <UInput
@@ -83,7 +83,7 @@
             <div class="col-span-1 flex justify-center">
               <UButton
                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-                icon="i-lucide-trash-2"
+                icon="i-ph-trash-bold"
                 color="error"
                 variant="ghost"
                 size="xs"

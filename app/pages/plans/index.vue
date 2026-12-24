@@ -18,7 +18,7 @@
           <h2
             class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
           >
-            <UIcon name="i-lucide-bookmark" class="w-5 h-5 text-muted" />
+            <UIcon name="i-ph-bookmark-simple-bold" class="w-5 h-5 text-muted" />
             {{ t('index_templates') }}
           </h2>
           <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
@@ -60,15 +60,15 @@
                 <!-- Plan Stats -->
                 <div class="flex flex-wrap gap-3 text-xs text-toned pt-2 border-t border-default">
                   <div v-if="plan._count?.blocks" class="flex items-center gap-1">
-                    <UIcon name="i-lucide-box" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-package-bold" class="w-3.5 h-3.5" />
                     <span>{{ t('overview_blocks', { count: plan._count.blocks }) }}</span>
                   </div>
                   <div v-if="getTotalWeeks(plan)" class="flex items-center gap-1">
-                    <UIcon name="i-lucide-calendar-days" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-calendar-dots-bold" class="w-3.5 h-3.5" />
                     <span>{{ t('wizard_block_weeks', { count: getTotalWeeks(plan) }) }}</span>
                   </div>
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-lucide-clock" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
                     <span>{{ formatDate(plan.createdAt) }}</span>
                   </div>
                 </div>
@@ -81,7 +81,7 @@
                     size="xs"
                     color="error"
                     variant="ghost"
-                    icon="i-lucide-trash-2"
+                    icon="i-ph-trash-bold"
                     :loading="deletingId === plan.id"
                     @click.stop="deleteTemplate(plan.id)"
                   />
@@ -89,7 +89,7 @@
                     size="xs"
                     color="primary"
                     variant="ghost"
-                    icon="i-lucide-play"
+                    icon="i-ph-play-bold"
                     :loading="loadingId === plan.id"
                     @click.stop="useTemplate(plan)"
                   >
@@ -107,7 +107,7 @@
         <div>
           <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-muted" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
             </h2>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
@@ -140,7 +140,7 @@
                     <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>
                 </div>
-                <UIcon name="i-lucide-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </UCard>
 
@@ -166,7 +166,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-lucide-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   @click="
                     () => {
                       void previousPage()
@@ -182,7 +182,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-lucide-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   @click="
                     () => {
                       void nextPage()
@@ -245,7 +245,7 @@
           v-if="selectedPlanDetail?.isTemplate"
           :label="t('index_use_template')"
           color="primary"
-          icon="i-lucide-play"
+          icon="i-ph-play-bold"
           @click="
             () => {
               void useTemplateFromDetail()

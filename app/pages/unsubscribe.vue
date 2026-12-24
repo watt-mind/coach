@@ -69,7 +69,7 @@
         <div class="py-4">
           <div v-if="status === 'loading'" class="flex flex-col items-center">
             <UIcon
-              name="i-lucide-refresh-cw"
+              name="i-ph-circle-notch-bold"
               class="w-12 h-12 animate-spin text-primary-500 mb-4"
             />
             <p class="text-gray-600 dark:text-gray-400">{{ t('unsubscribe_processing') }}</p>
@@ -79,7 +79,7 @@
             <div class="flex justify-center">
               <div class="bg-success-100 dark:bg-success-900/30 p-3 rounded-full">
                 <UIcon
-                  name="i-lucide-circle-check"
+                  name="i-ph-check-circle-bold"
                   class="w-12 h-12 text-success-600 dark:text-success-400"
                 />
               </div>
@@ -99,7 +99,7 @@
             <div class="flex justify-center">
               <div class="bg-error-100 dark:bg-error-900/30 p-3 rounded-full">
                 <UIcon
-                  name="i-lucide-circle-alert"
+                  name="i-ph-warning-circle-bold"
                   class="w-12 h-12 text-error-600 dark:text-error-400"
                 />
               </div>

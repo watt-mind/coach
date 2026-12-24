@@ -30,7 +30,7 @@
         <div class="flex items-center gap-3">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -45,7 +45,7 @@
         </div>
         <UButton
           v-if="aiSuggestionAvailable"
-          icon="i-lucide-sparkles"
+          icon="i-ph-sparkle-bold"
           size="sm"
           color="neutral"
           variant="outline"
@@ -63,7 +63,7 @@
       <div class="space-y-5">
         <div>
           <label class="flex items-center gap-2 text-sm font-medium mb-2">
-            <UIcon name="i-lucide-tag" class="w-4 h-4 text-muted" />
+            <UIcon name="i-ph-tag-bold" class="w-4 h-4 text-muted" />
             {{ t('wizard_goal_title') }}
           </label>
           <UInput
@@ -108,7 +108,7 @@
           </div>
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
-              <UIcon name="i-lucide-calendar" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_target_date') }}
             </label>
             <UInput v-model="form.targetDate" type="date" size="lg" />
@@ -120,7 +120,7 @@
         <template v-if="selectedType === 'EVENT'">
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
-              <UIcon name="i-lucide-calendar" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_event_date') }}
             </label>
             <UInput v-model="form.eventDate" type="date" size="lg" />
@@ -128,7 +128,7 @@
           </div>
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
-              <UIcon name="i-lucide-trophy" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_event_type') }}
             </label>
             <USelect
@@ -145,7 +145,7 @@
         <template v-if="selectedType === 'PERFORMANCE'">
           <div>
             <label class="flex items-center gap-2 text-sm font-medium mb-2">
-              <UIcon name="i-lucide-chart-column" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_metric') }}
             </label>
             <USelect
@@ -265,7 +265,7 @@
             size="xl"
             color="primary"
             :loading="saving"
-            icon="i-lucide-check"
+            icon="i-ph-check-bold"
             class="px-8"
             @click="
               () => {
@@ -398,28 +398,28 @@
       id: 'BODY_COMPOSITION',
       label: t.value('type_body_composition'),
       description: t.value('type_body_composition_desc'),
-      icon: 'i-lucide-scale',
+      icon: 'i-ph-scales-bold',
       color: 'bg-elevated text-info'
     },
     {
       id: 'EVENT',
       label: t.value('type_event'),
       description: t.value('type_event_desc'),
-      icon: 'i-lucide-calendar',
+      icon: 'i-ph-calendar-blank-bold',
       color: 'bg-elevated text-muted'
     },
     {
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-trend-up-bold',
       color: 'bg-warning/10 text-warning'
     },
     {
       id: 'CONSISTENCY',
       label: t.value('type_consistency'),
       description: t.value('type_consistency_desc'),
-      icon: 'i-lucide-refresh-cw',
+      icon: 'i-ph-arrows-clockwise-bold',
       color: 'bg-success/10 text-success'
     }
   ])

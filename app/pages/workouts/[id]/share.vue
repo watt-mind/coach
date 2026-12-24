@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="pageTitle">
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             :aria-label="t('share_back')"
             color="neutral"
             variant="ghost"
@@ -21,7 +21,7 @@
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
-              icon="i-lucide-download"
+              icon="i-ph-download-simple-bold"
               :aria-label="t('share_download_all')"
               color="neutral"
               variant="outline"
@@ -35,7 +35,7 @@
               <span class="hidden lg:inline">{{ t('share_download_all') }}</span>
             </UButton>
             <UButton
-              icon="i-lucide-eye"
+              icon="i-ph-eye-bold"
               :aria-label="t('share_open_share')"
               color="neutral"
               variant="outline"
@@ -46,7 +46,7 @@
               <span class="hidden lg:inline">{{ t('share_open_share') }}</span>
             </UButton>
             <UButton
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               :aria-label="t('share_refresh')"
               color="primary"
               variant="solid"
@@ -80,7 +80,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-lucide-triangle-alert"
+          icon="i-ph-warning-bold"
           :title="t('share_load_failed_title')"
           :description="error"
         />
@@ -116,7 +116,7 @@
                   >
                     <template #trailing>
                       <UButton
-                        icon="i-lucide-clipboard"
+                        icon="i-ph-clipboard-bold"
                         color="neutral"
                         variant="ghost"
                         size="sm"
@@ -203,7 +203,7 @@
 
                   <div class="flex items-center gap-2">
                     <UButton
-                      icon="i-lucide-download"
+                      icon="i-ph-download-simple-bold"
                       color="neutral"
                       variant="outline"
                       size="sm"
@@ -216,7 +216,7 @@
                       {{ t('detail_save') }}
                     </UButton>
                     <UButton
-                      icon="i-lucide-external-link"
+                      icon="i-ph-arrow-square-out-bold"
                       color="neutral"
                       variant="outline"
                       size="sm"

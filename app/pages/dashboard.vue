@@ -14,7 +14,7 @@
             <DashboardReleaseNotification />
             <UButton
               to="/workouts/upload"
-              icon="i-lucide-cloud-upload"
+              icon="i-ph-upload-simple-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -28,7 +28,7 @@
               :disabled="integrationStore.syncingData"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               size="sm"
               :aria-label="t('header_sync_data')"
               @click="
@@ -41,7 +41,7 @@
             </UButton>
             <UButton
               to="/chat"
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -54,7 +54,7 @@
             <template #mobile>
               <LayoutNavbarIconButton
                 v-if="canUseDashboardActions"
-                icon="i-lucide-refresh-cw"
+                icon="i-ph-arrows-clockwise-bold"
                 :label="t('header_sync_data')"
                 :loading="integrationStore.syncingData"
                 :disabled="integrationStore.syncingData"
@@ -66,7 +66,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-lucide-messages-square"
+                icon="i-ph-chat-circle-dots-bold"
                 :label="t('header_new_chat')"
                 color="primary"
                 variant="solid"
@@ -85,7 +85,7 @@
             v-if="isLoading || onboardingStatusLoading"
             class="flex justify-center items-center py-24 min-h-[60vh]"
           >
-            <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
           </div>
 
           <!-- Onboarding View (New User) -->
@@ -126,7 +126,7 @@
                 <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                   <div class="flex items-start gap-3">
                     <UIcon
-                      name="i-lucide-zap"
+                      name="i-ph-gift-bold"
                       class="mt-0.5 size-5 shrink-0"
                       :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
                     />
@@ -237,7 +237,7 @@
                           variant="ghost"
                           color="neutral"
                           size="xs"
-                          icon="i-lucide-arrow-right"
+                          icon="i-ph-arrow-right-bold"
                           trailing
                         />
                       </div>
@@ -255,10 +255,7 @@
                       </div>
 
                       <div v-else-if="upcomingWorkoutsError" class="text-center py-8">
-                        <UIcon
-                          name="i-lucide-triangle-alert"
-                          class="w-8 h-8 text-warning mx-auto mb-2"
-                        />
+                        <UIcon name="i-ph-warning-bold" class="w-8 h-8 text-warning mx-auto mb-2" />
                         <p class="text-sm text-muted mb-3">
                           {{ upcomingWorkoutsError }}
                         </p>
@@ -266,7 +263,7 @@
                           variant="outline"
                           color="neutral"
                           size="xs"
-                          icon="i-lucide-refresh-cw"
+                          icon="i-ph-arrows-clockwise-bold"
                           @click="
                             () => {
                               void fetchUpcomingWorkouts()
@@ -278,7 +275,10 @@
                       </div>
 
                       <div v-else-if="upcomingWorkouts.length === 0" class="text-center py-8">
-                        <UIcon name="i-lucide-calendar" class="w-8 h-8 text-dimmed mx-auto mb-2" />
+                        <UIcon
+                          name="i-ph-calendar-blank-bold"
+                          class="w-8 h-8 text-dimmed mx-auto mb-2"
+                        />
                         <p class="text-sm text-muted">{{ t('upcoming_workouts_empty') }}</p>
                         <UButton
                           to="/plans"
@@ -315,9 +315,7 @@
 
                           <!-- Workout Icon -->
                           <UTooltip :text="workout.type" class="shrink-0">
-                            <div class="flex items-center justify-center w-8 h-8">
-                              <UIcon :name="getWorkoutIcon(workout.type)" class="w-5 h-5" />
-                            </div>
+                            <UiSportIcon :type="workout.type" />
                           </UTooltip>
 
                           <!-- Workout Details -->
@@ -333,7 +331,7 @@
                                 "
                               >
                                 <UIcon
-                                  name="i-lucide-trophy"
+                                  name="i-ph-trophy-bold"
                                   class="w-3.5 h-3.5 text-primary shrink-0"
                                 />
                               </UTooltip>
@@ -350,7 +348,7 @@
                             </div>
                           </div>
                           <UIcon
-                            name="i-lucide-chevron-right"
+                            name="i-ph-caret-right-bold"
                             class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
                           />
                         </div>
@@ -420,11 +418,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useLocalStorage } from '@vueuse/core'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
   import { getCalendarActivities } from '~/utils/calendar'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
@@ -552,7 +545,7 @@
               count: failedCount > 0 ? failedCount : 1
             }),
         color: fullySuccessful ? 'success' : 'warning',
-        icon: fullySuccessful ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert',
+        icon: fullySuccessful ? 'i-ph-check-circle-bold' : 'i-ph-warning-bold',
         duration: 2500
       },
       'dashboard.sync.complete'
@@ -568,7 +561,7 @@
       description:
         run.error?.message || t.value('sync_toast_failed_description') || 'Data sync failed',
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   }
 
@@ -829,33 +822,33 @@
     }> = [
       {
         label: t.value('share_footer_button'),
-        icon: 'i-lucide-heart',
+        icon: 'i-ph-heart-bold',
         onSelect: () => {
           showShareCoachWattsModal.value = true
         }
       },
       {
         label: t.value('navbar_tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-queue-bold',
         onSelect: () => {
           toggleTriggerMonitor()
         }
       },
       {
         label: t.value('navbar_notifications'),
-        icon: 'i-lucide-bell',
+        icon: 'i-ph-bell-bold',
         to: '/notifications'
       },
       {
         label: t.value('navbar_whats_new'),
-        icon: 'i-lucide-gift',
+        icon: 'i-ph-megaphone-bold',
         onSelect: () => {
           void openReleaseModal()
         }
       },
       {
         label: t.value('header_upload'),
-        icon: 'i-lucide-cloud-upload',
+        icon: 'i-ph-upload-simple-bold',
         to: '/workouts/upload'
       }
     ]

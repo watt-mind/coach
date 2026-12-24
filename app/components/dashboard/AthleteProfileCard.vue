@@ -21,14 +21,14 @@
         </NuxtLink>
         <div class="-my-1 -mr-1.5 flex shrink-0 items-center">
           <UTooltip v-if="profileStatus.isStale" :text="profileStatus.label">
-            <UIcon name="i-lucide-triangle-alert" class="mr-1 size-4 text-warning" />
+            <UIcon name="i-ph-warning-bold" class="mr-1 size-4 text-warning" />
           </UTooltip>
           <UTooltip :text="t('header_sync')">
             <UButton
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               :aria-label="t('header_sync')"
               :loading="userStore?.generating"
               @click="userStore?.generateProfile"
@@ -36,7 +36,7 @@
           </UTooltip>
           <UButton
             to="/profile/settings"
-            icon="i-lucide-pencil"
+            icon="i-ph-pencil-simple-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -44,7 +44,7 @@
             :aria-label="t('athlete_profile_edit_settings')"
           />
           <UButton
-            icon="i-lucide-settings"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -112,7 +112,7 @@
                   v-else
                   :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
-                  icon="i-lucide-pencil"
+                  icon="i-ph-pencil-simple-bold"
                   color="neutral"
                   variant="outline"
                   size="xs"
@@ -129,7 +129,7 @@
                   v-else
                   :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
-                  icon="i-lucide-pencil"
+                  icon="i-ph-pencil-simple-bold"
                   color="neutral"
                   variant="outline"
                   size="xs"
@@ -146,7 +146,7 @@
                   v-else
                   :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                   to="/profile/settings"
-                  icon="i-lucide-pencil"
+                  icon="i-ph-pencil-simple-bold"
                   color="neutral"
                   variant="outline"
                   size="xs"
@@ -184,7 +184,7 @@
             {{ t('athlete_profile_training_load_form') }}
           </p>
           <UIcon
-            name="i-lucide-chevron-right"
+            name="i-ph-caret-right-bold"
             class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
@@ -260,7 +260,7 @@
             {{ t('athlete_profile_core_performance') }}
           </p>
           <UIcon
-            name="i-lucide-chevron-right"
+            name="i-ph-caret-right-bold"
             class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
@@ -284,7 +284,7 @@
                     v-else
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
-                    icon="i-lucide-pencil"
+                    icon="i-ph-pencil-simple-bold"
                     color="neutral"
                     variant="outline"
                     size="xs"
@@ -331,7 +331,7 @@
                     v-else
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
-                    icon="i-lucide-pencil"
+                    icon="i-ph-pencil-simple-bold"
                     color="neutral"
                     variant="outline"
                     size="xs"
@@ -347,7 +347,7 @@
                     v-else
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                     to="/profile/settings"
-                    icon="i-lucide-pencil"
+                    icon="i-ph-pencil-simple-bold"
                     color="neutral"
                     variant="outline"
                     size="xs"
@@ -430,11 +430,11 @@
               mode="minimal"
             />
             <UTooltip v-if="wellnessStatus.isStale" :text="wellnessStatus.label">
-              <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 text-warning" />
+              <UIcon name="i-ph-warning-bold" class="w-4 h-4 text-warning" />
             </UTooltip>
           </div>
           <UIcon
-            name="i-lucide-chevron-right"
+            name="i-ph-caret-right-bold"
             class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
@@ -677,7 +677,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-arrow-right"
+            icon="i-ph-arrow-right-bold"
           />
         </div>
 
@@ -710,7 +710,7 @@
               {{ formatDaysUntilEvent(event.date) }}
             </span>
             <UIcon
-              name="i-lucide-chevron-right"
+              name="i-ph-caret-right-bold"
               class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </NuxtLink>

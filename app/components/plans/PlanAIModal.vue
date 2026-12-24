@@ -8,7 +8,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="weekLabel" class="flex items-center gap-2 p-3 bg-muted text-primary rounded-lg">
-          <UIcon name="i-lucide-calendar" class="w-5 h-5 flex-shrink-0" />
+          <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 flex-shrink-0" />
           <div>
             <div class="text-xs font-semibold opacity-70">{{ t('ai_planning_for') }}</div>
             <div class="font-medium">{{ weekLabel }}</div>
@@ -81,7 +81,7 @@
           <UButton
             color="primary"
             :loading="loading"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             @click="
               () => {
                 void generatePlan()

@@ -66,7 +66,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-git-compare-arrows"
+            icon="i-ph-git-diff-bold"
             class="h-6 w-6 p-0"
             :title="t('calendar_day_compare')"
             @click.stop="$emit('compare-activity', activity)"
@@ -89,7 +89,7 @@
               v-if="activity.source === 'completed' && activity.plannedWorkoutId"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-lucide-calendar" class="h-3 w-3" />
+              <UIcon name="i-ph-calendar-blank-bold" class="h-3 w-3" />
               {{ t('calendar_day_matched') }}
             </div>
 
@@ -97,7 +97,7 @@
               v-else-if="activity.source === 'planned' && activity.status === 'completed_plan'"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-lucide-circle-check" class="h-3 w-3" />
+              <UIcon name="i-ph-check-circle-bold" class="h-3 w-3" />
               {{ t('compliance_completed') }}
             </div>
 

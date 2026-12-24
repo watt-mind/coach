@@ -7,7 +7,7 @@
       >
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             class="hidden whitespace-nowrap sm:flex"
@@ -21,7 +21,7 @@
           </UButton>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             class="sm:hidden"
@@ -41,7 +41,7 @@
               </ClientOnly>
             </div>
             <UButton
-              icon="i-lucide-sliders-horizontal"
+              icon="i-ph-sliders-horizontal-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -55,7 +55,7 @@
               <span>{{ t('controls_customize') }}</span>
             </UButton>
             <UButton
-              icon="i-lucide-share-2"
+              icon="i-ph-share-network-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -70,9 +70,7 @@
             </UButton>
             <UButton
               v-if="workout"
-              :icon="
-                isWorkoutInComparison(workout.id) ? 'i-lucide-check' : 'i-lucide-git-compare-arrows'
-              "
+              :icon="isWorkoutInComparison(workout.id) ? 'i-ph-check-bold' : 'i-ph-git-diff-bold'"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -91,7 +89,7 @@
             </UButton>
             <UButton
               v-if="workout"
-              icon="i-lucide-bookmark"
+              icon="i-ph-bookmark-simple-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -110,13 +108,13 @@
                 [
                   {
                     label: t('detail_save_to_library'),
-                    icon: 'i-lucide-bookmark',
+                    icon: 'i-ph-bookmark-simple-bold',
                     class: '2xl:hidden',
                     onSelect: () => saveToLibrary()
                   },
                   {
                     label: t('controls_customize'),
-                    icon: 'i-lucide-sliders-horizontal',
+                    icon: 'i-ph-sliders-horizontal-bold',
                     class: 'sm:hidden',
                     onSelect: () => (isWorkoutSectionsModalOpen = true)
                   },
@@ -127,23 +125,23 @@
                         : t('detail_add_to_comparison'),
                     icon:
                       workout && isWorkoutInComparison(workout.id)
-                        ? 'i-lucide-check'
-                        : 'i-lucide-git-compare-arrows',
+                        ? 'i-ph-check-bold'
+                        : 'i-ph-git-diff-bold',
                     onSelect: () => toggleWorkoutComparison()
                   },
                   {
                     label: t('controls_edit'),
-                    icon: 'i-lucide-square-pen',
+                    icon: 'i-ph-note-pencil-bold',
                     onSelect: () => (isEditModalOpen = true)
                   },
                   {
                     label: t('detail_debug_intervals'),
-                    icon: 'i-lucide-cpu',
+                    icon: 'i-ph-calculator-bold',
                     onSelect: () => navigateTo(`/workouts/${route.params.id}/intervals`)
                   },
                   {
                     label: t('controls_share'),
-                    icon: 'i-lucide-share-2',
+                    icon: 'i-ph-share-network-bold',
                     class: 'sm:hidden',
                     onSelect: () => (isShareModalOpen = true)
                   }
@@ -151,7 +149,7 @@
                 [
                   {
                     label: t('controls_delete'),
-                    icon: 'i-lucide-trash-2',
+                    icon: 'i-ph-trash-bold',
                     color: 'error',
                     onSelect: () => (isDeleteModalOpen = true)
                   }
@@ -160,14 +158,14 @@
             >
               <UButton
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                icon="i-lucide-ellipsis"
+                icon="i-ph-dots-three-bold"
                 color="neutral"
                 variant="ghost"
                 size="sm"
               />
             </UDropdownMenu>
             <UButton
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -229,7 +227,7 @@
                   <span class="flex items-center">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
-                      icon="i-lucide-chevron-left"
+                      icon="i-ph-caret-left-bold"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -241,7 +239,7 @@
                     />
                     <UButton
                       :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
-                      icon="i-lucide-chevron-right"
+                      icon="i-ph-caret-right-bold"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -278,7 +276,7 @@
                   {{ workout.title }}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                  <UIcon :name="getWorkoutIcon(workout.type)" class="size-4 shrink-0" />
+                  <UiSportIcon :type="workout.type" size="sm" />
                   <span>{{
                     workout.type ? activityTypeLabel(workout.type) : t('detail_activity')
                   }}</span>
@@ -291,7 +289,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-hash"
+                    icon="i-ph-hash-bold"
                     class="hover:text-primary p-0 h-auto font-semibold"
                     @click="
                       () => {
@@ -352,7 +350,7 @@
                       color="primary"
                       variant="solid"
                       size="sm"
-                      icon="i-lucide-tag"
+                      icon="i-ph-tag-bold"
                       :loading="savingTags"
                       :disabled="!hasLocalTagChanges"
                       @click="
@@ -412,7 +410,7 @@
               v-if="achievements.length > 0"
               class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-default pt-4 text-sm"
             >
-              <UIcon name="i-lucide-trophy" class="size-4 text-warning" />
+              <UIcon name="i-ph-trophy-bold" class="size-4 text-warning" />
               <span v-for="pb in achievements" :key="pb.type" class="text-muted">
                 {{ pb.label }}
                 <span class="font-medium tabular-nums text-highlighted"
@@ -512,7 +510,7 @@
 
         <div v-else-if="error" class="p-4 sm:p-0 text-center py-12">
           <UAlert
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
             color="error"
             variant="soft"
             :title="t('error_data_title')"
@@ -535,7 +533,7 @@
                 <!-- Left: Content & Context -->
                 <div class="flex-1 space-y-4">
                   <div class="flex items-center gap-3">
-                    <UIcon name="i-lucide-sparkles" class="size-5 shrink-0 text-primary" />
+                    <UIcon name="i-ph-sparkle-bold" class="size-5 shrink-0 text-primary" />
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('level_up_detected', { sport: detection.sportName }) }}
                     </h3>
@@ -622,7 +620,7 @@
                       >
                         +{{ detection.percent }}%
                       </div>
-                      <UIcon name="i-lucide-move-right" class="w-8 h-8 text-dimmed" />
+                      <UIcon name="i-ph-arrow-right-bold" class="w-8 h-8 text-dimmed" />
                     </div>
 
                     <!-- New Value -->
@@ -772,7 +770,7 @@
 
             <!-- Recovery Correction Banner (Compact HUD Style) -->
             <div v-if="kJDelta >= 10" class="flex items-start gap-3 border-t border-default pt-5">
-              <UIcon name="i-lucide-triangle-alert" class="size-5 shrink-0 text-error" />
+              <UIcon name="i-ph-warning-bold" class="size-5 shrink-0 text-error" />
               <div class="flex flex-col">
                 <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_adjustment_title') }}
@@ -857,7 +855,7 @@
                   </div>
                   <UButton
                     v-if="!workout.aiAnalysis"
-                    icon="i-lucide-sparkles"
+                    icon="i-ph-sparkle-bold"
                     color="primary"
                     variant="solid"
                     size="md"
@@ -874,7 +872,7 @@
                   </UButton>
                   <UButton
                     v-else
-                    icon="i-lucide-refresh-cw"
+                    icon="i-ph-arrows-clockwise-bold"
                     color="neutral"
                     variant="ghost"
                     size="sm"
@@ -890,7 +888,7 @@
                   </UButton>
                   <UButton
                     v-if="canPublishSummaryToIntervals"
-                    icon="i-lucide-send"
+                    icon="i-ph-paper-plane-tilt-bold"
                     color="neutral"
                     variant="ghost"
                     size="sm"
@@ -988,7 +986,7 @@
                         :key="index"
                         class="flex items-start gap-2 text-sm text-toned"
                       >
-                        <UIcon name="i-lucide-check" class="mt-0.5 size-4 shrink-0 text-success" />
+                        <UIcon name="i-ph-check-bold" class="mt-0.5 size-4 shrink-0 text-success" />
                         <span>{{ strength }}</span>
                       </li>
                     </ul>
@@ -1004,7 +1002,7 @@
                         class="flex items-start gap-2 text-sm text-toned"
                       >
                         <UIcon
-                          name="i-lucide-trending-up"
+                          name="i-ph-trend-up-bold"
                           class="mt-0.5 size-4 shrink-0 text-warning"
                         />
                         <span>{{ weakness }}</span>
@@ -1040,7 +1038,7 @@
                 v-else-if="workout.aiAnalysisStatus === 'FAILED' && !isAnalyzingWorkout"
                 class="text-center py-24 relative z-10"
               >
-                <UIcon name="i-lucide-triangle-alert" class="w-10 h-10 text-error" />
+                <UIcon name="i-ph-warning-bold" class="w-10 h-10 text-error" />
                 <p class="text-sm font-semibold text-highlighted mt-4 mb-2">
                   {{ t('analyzing_failed_title') }}
                 </p>
@@ -1067,7 +1065,7 @@
                   class="w-20 h-20 bg-elevated rounded-xl flex items-center justify-center mx-auto mb-8 border border-default group-hover:border-primary/25 transition-colors"
                 >
                   <UIcon
-                    name="i-lucide-zap"
+                    name="i-ph-sparkle-bold"
                     class="w-10 h-10 text-toned opacity-40 group-hover:text-primary transition-colors"
                   />
                 </div>
@@ -1101,7 +1099,7 @@
                     class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin"
                   />
                   <UIcon
-                    name="i-lucide-cpu"
+                    name="i-ph-sparkle-bold"
                     class="absolute inset-0 m-auto w-8 h-8 text-muted animate-pulse"
                   />
                 </div>
@@ -1144,7 +1142,7 @@
             >
               <span>{{ t('sections_intervals') }}</span>
               <UButton
-                icon="i-lucide-cpu"
+                icon="i-ph-calculator-bold"
                 size="xs"
                 variant="ghost"
                 color="neutral"
@@ -1187,7 +1185,7 @@
             >
               <span>{{ t('sections_map') }}</span>
               <UButton
-                icon="i-lucide-maximize-2"
+                icon="i-ph-arrows-out-bold"
                 size="xs"
                 variant="ghost"
                 color="neutral"
@@ -1357,7 +1355,7 @@
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-semibold text-highlighted">{{ metric.value }}</span>
                   <UIcon
-                    name="i-lucide-search"
+                    name="i-ph-magnifying-glass-bold"
                     class="w-3.5 h-3.5 text-dimmed opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -1371,7 +1369,7 @@
               <div class="flex flex-col gap-5">
                 <div class="flex items-center justify-between gap-4 flex-wrap">
                   <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-flask-conical" class="w-5 h-5 text-muted" />
+                    <UIcon name="i-ph-flask-bold" class="w-5 h-5 text-muted" />
                     <div class="flex flex-col">
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('detail_facts_title') }}
@@ -1396,7 +1394,7 @@
                       variant="ghost"
                       size="sm"
                       class="font-semibold text-xs"
-                      :icon="analysisFactsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                      :icon="analysisFactsOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
                       :label="analysisFactsOpen ? t('detail_hide_facts') : t('detail_show_facts')"
                       @click="
                         () => {
@@ -1521,7 +1519,7 @@
               </UBadge>
               <UButton
                 v-if="hasExtrasMeta"
-                icon="i-lucide-square-code"
+                icon="i-ph-code-block-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -1551,7 +1549,7 @@
               <!-- Case 1: This is a duplicate -->
               <div v-if="workout.isDuplicate" class="bg-warning/5 p-4 rounded-lg">
                 <div class="flex items-start gap-3">
-                  <UIcon name="i-lucide-info" class="w-6 h-6 text-muted flex-shrink-0" />
+                  <UIcon name="i-ph-info-bold" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
                     <h3 class="text-base font-semibold text-warning">
                       {{ t('version_duplicate_title') }}
@@ -1612,7 +1610,7 @@
                                     {{ getWorkoutSourceLabel(workout.canonicalWorkout, t) }}
                                   </span>
                                 </div>
-                                <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed" />
+                                <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed" />
                               </div>
                             </div>
                           </NuxtLink>
@@ -1621,7 +1619,7 @@
                             size="xs"
                             color="neutral"
                             variant="outline"
-                            icon="i-lucide-unlink"
+                            icon="i-ph-link-break-bold"
                             class="font-semibold shrink-0"
                             :loading="unlinkingDuplicateId === workout.id"
                             @click="
@@ -1644,7 +1642,7 @@
                         size="xs"
                         color="neutral"
                         variant="outline"
-                        icon="i-lucide-repeat"
+                        icon="i-ph-repeat-bold"
                         class="font-semibold"
                         :loading="promoting"
                         @click="
@@ -1663,7 +1661,7 @@
               <!-- Case 2: This is the original, but has duplicates -->
               <div v-else-if="workout.duplicates && workout.duplicates.length > 0">
                 <div class="flex items-start gap-3 mb-4">
-                  <UIcon name="i-lucide-copy" class="w-6 h-6 text-muted flex-shrink-0" />
+                  <UIcon name="i-ph-copy-bold" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_linked_duplicates') }}
@@ -1734,7 +1732,7 @@
                                 {{ getWorkoutSourceLabel(dup, t) }}
                               </span>
                             </div>
-                            <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed" />
+                            <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed" />
                           </div>
                         </div>
                       </NuxtLink>
@@ -1743,7 +1741,7 @@
                         size="xs"
                         color="neutral"
                         variant="outline"
-                        icon="i-lucide-unlink"
+                        icon="i-ph-link-break-bold"
                         class="font-semibold shrink-0"
                         :loading="unlinkingDuplicateId === dup.id"
                         @click="
@@ -1762,7 +1760,7 @@
               <!-- Linked Planned Workout -->
               <div v-if="workout.plannedWorkout" class="mt-6 pt-6 border-t border-default">
                 <div class="flex items-start gap-3 mb-4">
-                  <UIcon name="i-lucide-calendar" class="w-6 h-6 text-muted flex-shrink-0" />
+                  <UIcon name="i-ph-calendar-blank-bold" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_prescribed_plan') }}
@@ -1798,7 +1796,7 @@
                       <UBadge color="primary" variant="solid" size="xs" class="font-semibold">{{
                         t('legend_plan')
                       }}</UBadge>
-                      <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed" />
+                      <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed" />
                     </div>
                   </div>
                 </NuxtLink>
@@ -1867,7 +1865,7 @@
       <div class="space-y-4">
         <div class="bg-warning/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-warning flex-shrink-0" />
+            <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-warning flex-shrink-0" />
             <div>
               <h3 class="text-base font-semibold text-warning">
                 {{ t('modal_promote_sure') }}
@@ -2004,7 +2002,7 @@
       <div class="space-y-4">
         <div class="bg-error/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-error flex-shrink-0" />
+            <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-error flex-shrink-0" />
             <div>
               <h3 class="text-base font-semibold text-error">
                 {{ t('modal_delete_sure') }}
@@ -2018,7 +2016,7 @@
 
         <div v-if="shouldShowSyncSourceNote(workout)" class="bg-warning/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 text-muted flex-shrink-0" />
+            <UIcon name="i-ph-arrows-clockwise-bold" class="w-6 h-6 text-muted flex-shrink-0" />
             <div>
               <h3 class="text-base font-semibold text-warning">
                 {{ t('modal_delete_sync_note_title') }}
@@ -3792,7 +3790,7 @@
         title: t.value('detail_tags_updated'),
         description: t.value('detail_tags_saved'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
     } catch (e: any) {
       console.error('Error updating workout tags:', e)
@@ -3800,7 +3798,7 @@
         title: t.value('detail_tags_failed'),
         description: e?.data?.message || e?.message || t.value('detail_tags_save_error'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       savingTags.value = false
@@ -3832,7 +3830,7 @@
           title: t.value('analyzing_ready_title'),
           description: t.value('analyzing_ready_desc'),
           color: 'success',
-          icon: 'i-lucide-circle-check'
+          icon: 'i-ph-check-circle-bold'
         })
         return
       }
@@ -3846,7 +3844,7 @@
         title: t.value('analyzing_started_title'),
         description: t.value('analyzing_started_desc'),
         color: 'info',
-        icon: 'i-lucide-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
     } catch (e: any) {
       console.error('Error triggering workout analysis:', e)
@@ -3866,7 +3864,7 @@
         title: t.value('analyzing_failed_title'),
         description: e?.data?.message || e?.message || t.value('detail_start_analysis_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -3886,7 +3884,7 @@
         title: t.value('analyzing_started_title'),
         description: t.value('analyzing_adherence_started'),
         color: 'info',
-        icon: 'i-lucide-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
     } catch (e: any) {
       console.error('Error triggering adherence analysis:', e)
@@ -3923,7 +3921,7 @@
         title: t.value('detail_unlinked'),
         description: t.value('detail_unlinked_from_plan'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       await fetchWorkout()
@@ -3933,7 +3931,7 @@
         title: t.value('detail_unlink_failed'),
         description: e?.data?.message || e?.message || t.value('detail_unlink_from_plan_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       unlinkingPlannedWorkout.value = false
@@ -3953,7 +3951,7 @@
         title: t.value('analysis_button_publish'),
         description: t.value('publish_summary_success'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       await fetchWorkout()
@@ -3963,7 +3961,7 @@
         title: t.value('detail_publish_failed'),
         description: e?.data?.message || e?.message || t.value('detail_publish_summary_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       publishingSummary.value = false
@@ -3981,7 +3979,7 @@
         title: t.value('analyzing_ready_title'),
         description: t.value('detail_analysis_generated'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
     } catch (error) {
       console.error('[WorkoutDetail] analyze-workout completion handler failed:', error)
@@ -4000,7 +3998,7 @@
       toast.add({
         title: t.value('detail_adherence_complete'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
     } catch (error) {
       console.error('[WorkoutDetail] analyze-plan-adherence completion handler failed:', error)
@@ -4018,7 +4016,7 @@
       title: t.value('analyzing_failed_title'),
       description: run.error?.message || t.value('detail_ai_analysis_failed'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -4029,7 +4027,7 @@
       title: t.value('detail_adherence_failed'),
       description: run.error?.message || t.value('detail_plan_adherence_failed'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -4060,7 +4058,7 @@
         title: t.value('detail_workout_unlinked'),
         description: t.value('detail_no_longer_duplicates'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       isDuplicateUnlinkModalOpen.value = false
@@ -4073,7 +4071,7 @@
         title: t.value('detail_unlink_workout_failed'),
         description: e?.data?.message || e?.message || t.value('detail_remove_duplicate_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       unlinkingDuplicateId.value = null
@@ -4478,97 +4476,97 @@
         {
           key: 'exercises',
           label: isTReady ? t.value('sections_exercises') : 'Exercises',
-          icon: 'i-lucide-dumbbell',
+          icon: 'i-ph-barbell-bold',
           anchorId: 'exercises'
         },
         {
           key: 'nutrition',
           label: isTReady ? t.value('sections_nutrition') : 'Nutrition',
-          icon: 'i-lucide-beaker',
+          icon: 'i-ph-flask-bold',
           anchorId: 'nutrition'
         },
         {
           key: 'analysis',
           label: isTReady ? t.value('sections_analysis') : 'AI Analysis',
-          icon: 'i-lucide-sparkles',
+          icon: 'i-ph-sparkle-bold',
           anchorId: 'analysis'
         },
         {
           key: 'power-curve',
           label: isTReady ? t.value('sections_power_curve') : 'Power Curve',
-          icon: 'i-lucide-zap',
+          icon: 'i-ph-lightning-bold',
           anchorId: 'power-curve'
         },
         {
           key: 'intervals',
           label: isTReady ? t.value('sections_intervals') : 'Intervals',
-          icon: 'i-lucide-timer',
+          icon: 'i-ph-timer-bold',
           anchorId: 'intervals'
         },
         {
           key: 'advanced',
           label: isTReady ? t.value('sections_advanced') : 'Advanced',
-          icon: 'i-lucide-microscope',
+          icon: 'i-ph-microscope-bold',
           anchorId: 'advanced'
         },
         {
           key: 'map',
           label: isTReady ? t.value('sections_map') : 'Map',
-          icon: 'i-lucide-map',
+          icon: 'i-ph-map-trifold-bold',
           anchorId: 'map'
         },
         {
           key: 'pacing',
           label: isTReady ? t.value('sections_pacing') : 'Pacing',
-          icon: 'i-lucide-activity',
+          icon: 'i-ph-pulse-bold',
           anchorId: 'pacing'
         },
         {
           key: 'timeline',
           label: isTReady ? t.value('sections_timeline') : 'Timeline',
-          icon: 'i-lucide-chart-line',
+          icon: 'i-ph-chart-line-up-bold',
           anchorId: 'timeline'
         },
         {
           key: 'zones',
           label: isTReady ? t.value('sections_zones') : 'Zones',
-          icon: 'i-lucide-layers',
+          icon: 'i-ph-stack-bold',
           anchorId: 'zones'
         },
         {
           key: 'efficiency',
           label: isTReady ? t.value('sections_efficiency') : 'Efficiency',
-          icon: 'i-lucide-gauge',
+          icon: 'i-ph-gauge-bold',
           anchorId: 'efficiency'
         },
         {
           key: 'notes',
           label: isTReady ? t.value('sections_notes') : 'Notes',
-          icon: 'i-lucide-notebook-pen',
+          icon: 'i-ph-notebook-bold',
           anchorId: 'notes'
         },
         {
           key: 'metrics',
           label: isTReady ? t.value('sections_metrics') : 'Metrics',
-          icon: 'i-lucide-bar-chart-3',
+          icon: 'i-ph-chart-bar-bold',
           anchorId: 'metrics'
         },
         {
           key: 'streams',
           label: isTReady ? t.value('sections_streams') : 'Streams',
-          icon: 'i-lucide-radio',
+          icon: 'i-ph-broadcast-bold',
           anchorId: 'streams'
         },
         {
           key: 'duplicates',
           label: isTReady ? t.value('sections_duplicates') : 'Versions',
-          icon: 'i-lucide-copy',
+          icon: 'i-ph-copy-bold',
           anchorId: 'duplicates'
         },
         {
           key: 'raw-data',
           label: isTReady ? t.value('sections_raw_data') : 'Raw Data',
-          icon: 'i-lucide-code-xml',
+          icon: 'i-ph-code-bold',
           anchorId: 'raw-data'
         }
       ]
@@ -4623,25 +4621,25 @@
       {
         label: t.value('detail_calories'),
         value: `${estimatedCalories} kcal`,
-        icon: 'i-tabler-flame',
+        icon: 'i-ph-fire-bold',
         iconClass: 'text-warning'
       },
       {
         label: t.value('detail_carbs'),
         value: `${estimatedCarbs} g`,
-        icon: 'i-tabler-bread',
+        icon: 'i-ph-bread-bold',
         iconClass: 'text-warning'
       },
       {
         label: t.value('detail_fat'),
         value: `${estimatedFat} g`,
-        icon: 'i-tabler-droplet',
+        icon: 'i-ph-drop-bold',
         iconClass: 'text-info'
       },
       {
         label: t.value('detail_protein'),
         value: `${estimatedProtein} g`,
-        icon: 'i-tabler-egg',
+        icon: 'i-ph-egg-bold',
         iconClass: 'text-info'
       }
     ]

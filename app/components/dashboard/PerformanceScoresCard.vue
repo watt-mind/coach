@@ -14,7 +14,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-lucide-settings"
+            icon="i-ph-gear-six-bold"
             @click="
               () => {
                 showSettingsModal = true

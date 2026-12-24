@@ -100,8 +100,8 @@
   --ui-color-primary-500: var(--color-green-700);
   --ui-color-primary-600: var(--color-green-700);
   --ui-success: var(--color-green-700);
-  --ui-warning: var(--color-amber-700);
-  --ui-error: var(--color-red-600);
+  --ui-warning: #a84300;
+  --ui-error: var(--color-red-700);
   --ui-info: var(--color-blue-600);
 }
 

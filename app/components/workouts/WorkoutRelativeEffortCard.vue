@@ -22,7 +22,7 @@
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-lucide-settings"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"

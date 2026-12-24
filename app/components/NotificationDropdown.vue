@@ -32,7 +32,7 @@
 <template>
   <UPopover v-model:open="isOpen" :content="{ align: 'end', side: 'bottom', sideOffset: 8 }">
     <UButton
-      icon="i-lucide-bell"
+      icon="i-ph-bell-bold"
       color="neutral"
       variant="ghost"
       size="sm"
@@ -74,7 +74,7 @@
             <UAlert
               color="error"
               variant="soft"
-              icon="i-lucide-circle-alert"
+              icon="i-ph-warning-circle-bold"
               :title="error"
               :description="
                 tr('notifications_dropdown_load_error_desc', 'Could not load notifications.')
@@ -85,7 +85,7 @@
                   color="error"
                   variant="soft"
                   size="xs"
-                  icon="i-lucide-refresh-cw"
+                  icon="i-ph-arrows-clockwise-bold"
                   @click="
                     () => {
                       void notificationStore.fetchNotifications()
@@ -99,11 +99,11 @@
           </div>
 
           <div v-else-if="loading && notifications.length === 0" class="p-8 flex justify-center">
-            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-dimmed" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin text-dimmed" />
           </div>
 
           <div v-else-if="notifications.length === 0 && !error" class="p-12 text-center">
-            <UIcon name="i-lucide-bell-off" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+            <UIcon name="i-ph-bell-slash-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
             <p class="text-sm text-muted font-medium">
               {{ tr('notifications_dropdown_empty', 'No notifications yet') }}
             </p>
@@ -125,7 +125,7 @@
                 class="mt-1 flex items-center justify-center w-8 h-8 rounded-full shrink-0"
                 :class="notification.read ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
               >
-                <UIcon :name="notification.icon || 'i-lucide-bell'" class="w-4 h-4" />
+                <UIcon :name="notification.icon || 'i-ph-bell-bold'" class="w-4 h-4" />
               </div>
 
               <div class="flex-1 min-w-0">

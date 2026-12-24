@@ -78,9 +78,8 @@ export function getAnalysisStatusColor(status?: string | null): AnalysisStatusCo
 }
 
 /**
- * Opaque theme pairs keep small status labels above AA (4.5:1), independent of
- * the underlying card. Brand green is deliberately excluded from light mode.
- * Keep complete utility names here so Tailwind can discover every class.
+ * A theme colour on its own faint tint. The test next to this file checks that small text stays
+ * above AA (4.5:1) in both modes. Keep complete utility names so Tailwind can discover them.
  */
 export const ANALYSIS_STATUS_CLASSES = Object.freeze({
   success: 'text-success bg-success/10 border-success/25 ring-0',

@@ -39,7 +39,7 @@
       color="neutral"
       variant="ghost"
       size="sm"
-      icon="i-lucide-trash"
+      icon="i-ph-trash-bold"
       :aria-label="t('compare_clear')"
       @click="
         () => {
@@ -53,7 +53,7 @@
         color="primary"
         :variant="canCompare ? 'solid' : 'outline'"
         size="sm"
-        icon="i-lucide-git-compare-arrows"
+        icon="i-ph-git-diff-bold"
         :disabled="!canCompare"
         @click="
           () => {
@@ -84,7 +84,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-bar-chart-3" class="mt-0.5 h-4 w-4 text-muted" />
+              <UIcon name="i-ph-chart-bar-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_summary') }}</div>
                 <p class="text-sm text-muted">
@@ -101,7 +101,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-waveform" class="mt-0.5 h-4 w-4 text-muted" />
+              <UIcon name="i-ph-waveform-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_stream') }}</div>
                 <p class="text-sm text-muted">
@@ -118,7 +118,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-split" class="mt-0.5 h-4 w-4 text-muted" />
+              <UIcon name="i-ph-arrows-split-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_interval') }}</div>
                 <p class="text-sm text-muted">
@@ -151,7 +151,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-x"
+                  icon="i-ph-x-bold"
                   @click="
                     () => {
                       void comparisonStore.removeWorkout(workout.id)

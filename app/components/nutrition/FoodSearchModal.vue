@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-search" class="w-6 h-6 text-muted" />
+          <UIcon name="i-ph-magnifying-glass-bold" class="w-6 h-6 text-muted" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -36,7 +36,7 @@
             :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
             :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             @click="
               () => {
                 searchMode = 'keyword'
@@ -49,7 +49,7 @@
             :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
             :variant="searchMode === 'barcode' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-lucide-qr-code"
+            icon="i-ph-qr-code-bold"
             @click="
               () => {
                 searchMode = 'barcode'
@@ -65,7 +65,7 @@
           <UInput
             v-model="searchQuery"
             :placeholder="t('search_placeholder')"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             class="w-full"
             :loading="loading"
           />
@@ -76,7 +76,7 @@
           <UInput
             v-model="barcodeQuery"
             :placeholder="t('barcode_placeholder')"
-            icon="i-lucide-qr-code"
+            icon="i-ph-qr-code-bold"
             class="flex-1"
             :loading="loading"
             @keyup.enter="performBarcodeLookup"
@@ -91,7 +91,7 @@
           v-if="errorMessage"
           class="p-3 text-sm rounded-lg bg-error/5 text-error flex items-center gap-2"
         >
-          <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
+          <UIcon name="i-ph-warning-bold" class="w-4 h-4 shrink-0" />
           <span>{{ errorMessage }}</span>
         </div>
 
@@ -146,7 +146,7 @@
         <div v-if="selectedItem" class="p-4 rounded-xl bg-muted space-y-3">
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-semibold text-primary flex items-center gap-1.5">
-              <UIcon name="i-lucide-calculator" class="w-4 h-4" />
+              <UIcon name="i-ph-calculator-bold" class="w-4 h-4" />
               {{ t('portion_calculator') }}
             </h4>
             <span class="text-xs font-medium text-muted">
@@ -238,7 +238,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-lucide-plus"
+          icon="i-ph-plus-bold"
           :disabled="!selectedItem"
           @click="confirmSelection"
         >

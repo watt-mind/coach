@@ -294,10 +294,10 @@
           <UIcon
             :name="
               isImageFile(part)
-                ? 'i-lucide-image'
+                ? 'i-ph-image-bold'
                 : isVideoFile(part)
-                  ? 'i-lucide-film'
-                  : 'i-lucide-paperclip'
+                  ? 'i-ph-film-strip-bold'
+                  : 'i-ph-paperclip-bold'
             "
             class="h-4 w-4"
           />

@@ -96,7 +96,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         size="xs"
         :label="t('fields_define_new')"
         class="font-semibold"
@@ -141,7 +141,7 @@
           :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="error"
           variant="ghost"
-          icon="i-lucide-trash"
+          icon="i-ph-trash-bold"
           size="xs"
           class="hidden group-hover:flex"
           :loading="deleting === field.id"

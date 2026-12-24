@@ -42,7 +42,7 @@
             v-else-if="coaches.length === 0"
             class="text-center py-12 bg-muted rounded-xl border border-default px-4"
           >
-            <UIcon name="i-lucide-graduation-cap" class="size-5 shrink-0 text-muted mb-3" />
+            <UIcon name="i-ph-graduation-cap-bold" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
           </div>
 
@@ -70,7 +70,7 @@
                   color="error"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-trash-2"
+                  icon="i-ph-trash-bold"
                   :label="t('team_remove')"
                   @click="
                     () => {
@@ -113,7 +113,7 @@
                 v-if="!invite.code"
                 color="primary"
                 :label="t('team_generate_code')"
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 :loading="generatingInvite"
                 @click="
                   () => {
@@ -126,7 +126,7 @@
                   color="neutral"
                   variant="outline"
                   :label="t('team_regenerate')"
-                  icon="i-lucide-refresh-cw"
+                  icon="i-ph-arrows-clockwise-bold"
                   size="xs"
                   class="font-semibold"
                   :loading="generatingInvite"
@@ -155,7 +155,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('join_title_team')"
-                icon="i-lucide-ticket"
+                icon="i-ph-ticket-bold"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -168,7 +168,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('team_create')"
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -188,7 +188,7 @@
             v-else-if="teams.length === 0"
             class="text-center py-12 bg-muted rounded-xl border border-dashed border-default px-4"
           >
-            <UIcon name="i-lucide-shield-check" class="size-5 shrink-0 text-muted mb-3" />
+            <UIcon name="i-ph-shield-check-bold" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
               <UButton
@@ -245,11 +245,11 @@
 
               <div class="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-lucide-users" />
+                  <UIcon name="i-ph-users-bold" />
                   {{ t('team_member_count', { count: membership.team._count?.members || 0 }) }}
                 </div>
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-lucide-layout-dashboard" />
+                  <UIcon name="i-ph-squares-four-bold" />
                   {{ t('team_group_count', { count: membership.team._count?.groups || 0 }) }}
                 </div>
               </div>

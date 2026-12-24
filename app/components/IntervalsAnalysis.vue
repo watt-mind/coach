@@ -10,7 +10,7 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
@@ -106,7 +106,7 @@
               {{ t('intervals_card_event_log') }}
             </h3>
             <UIcon
-              :name="showTable ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :name="showTable ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               class="w-4 h-4 text-muted group-hover:text-primary transition-colors"
             />
           </div>

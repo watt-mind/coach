@@ -56,19 +56,19 @@
           "
         >
           <span v-if="dayWellness.hrv != null" class="flex items-center gap-0.5">
-            <UIcon name="i-lucide-heart" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-heart-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ Math.round(dayWellness.hrv) }}</span>
           </span>
           <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
-            <UIcon name="i-lucide-moon" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
           </span>
           <span v-if="dayWellness.restingHr != null" class="flex items-center gap-0.5">
-            <UIcon name="i-lucide-heart" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-heart-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.restingHr }}</span>
           </span>
           <span v-if="dayWellness.weight != null" class="flex items-center gap-0.5">
-            <UIcon name="i-lucide-scale" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-scales-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ formatWeight(dayWellness.weight, false) }}</span>
           </span>
         </button>
@@ -112,7 +112,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-file-plus"
+                icon="i-ph-file-plus-bold"
                 :loading="savingActivityId === activity.id"
                 :disabled="savingActivityId === activity.id"
                 :title="
@@ -133,7 +133,7 @@
                 @dragstart.stop="(e) => onDragStart(e, activity)"
                 @click.stop
               >
-                <UIcon name="i-lucide-grip-horizontal" class="w-3 h-3 text-dimmed" />
+                <UIcon name="i-ph-dots-six-bold" class="w-3 h-3 text-dimmed" />
               </div>
             </div>
 
@@ -158,7 +158,7 @@
                   <span class="truncate">{{ activity.title }}</span>
                   <UIcon
                     v-if="activity.isWeeklyNote"
-                    name="i-lucide-calendar-days"
+                    name="i-ph-calendar-dots-bold"
                     class="w-3 h-3 shrink-0 text-muted"
                     :title="t('calendar_cell_weekly_note')"
                   />
@@ -191,7 +191,7 @@
                     v-if="getActivityStartTime(activity)"
                     class="inline-flex items-center gap-0.5 text-muted mr-1"
                   >
-                    <UIcon name="i-lucide-clock" class="w-2.5 h-2.5" />
+                    <UIcon name="i-ph-clock-bold" class="w-2.5 h-2.5" />
                     <span>{{ getActivityStartTime(activity) }}</span>
                   </span>
 
@@ -214,7 +214,7 @@
                       activity.averageHr
                         ? {
                             label: Math.round(activity.averageHr).toString(),
-                            icon: 'i-lucide-heart',
+                            icon: 'i-ph-heart-bold',
                             class: ''
                           }
                         : null,
@@ -288,7 +288,7 @@
                   class="mt-1"
                 >
                   <UBadge color="primary" variant="subtle" size="xs">
-                    <UIcon name="i-lucide-calendar" class="w-3 h-3" />
+                    <UIcon name="i-ph-calendar-blank-bold" class="w-3 h-3" />
                     <span class="ml-0.5">{{ t('calendar_cell_planned') }}</span>
                   </UBadge>
                 </div>
@@ -299,7 +299,7 @@
                   class="mt-1.5 ml-2 pl-2 border-l-2 border-primary/25 space-y-0.5 opacity-80"
                 >
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-lucide-link" class="w-2.5 h-2.5 text-muted shrink-0" />
+                    <UIcon name="i-ph-link-bold" class="w-2.5 h-2.5 text-muted shrink-0" />
                     <div class="text-2xs text-primary truncate font-medium">
                       {{ activity.linkedPlannedWorkout?.title }}
                     </div>
@@ -357,17 +357,17 @@
         >
           <UIcon
             v-if="m.source === 'goal'"
-            :name="m.priority === 'HIGH' ? 'i-lucide-star' : 'i-lucide-flag'"
+            :name="m.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
             class="w-3 h-3 text-warning shrink-0"
           />
           <UIcon
             v-if="m.source === 'threshold'"
-            name="i-lucide-trending-up"
+            name="i-ph-trend-up-bold"
             class="w-3 h-3 text-muted shrink-0"
           />
           <UIcon
             v-if="m.source === 'pb'"
-            name="i-lucide-trophy"
+            name="i-ph-trophy-bold"
             class="w-3 h-3 text-success shrink-0"
           />
           <span
@@ -407,7 +407,7 @@
       <div class="grid grid-cols-[auto_auto] justify-between gap-x-1 gap-y-0.5 tabular-nums">
         <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-0.5">
           <UIcon
-            name="i-tabler-flame"
+            name="i-ph-fire-bold"
             class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('calories')"
           />
@@ -421,7 +421,7 @@
         </div>
         <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-0.5">
           <UIcon
-            name="i-tabler-egg"
+            name="i-ph-egg-bold"
             class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('protein')"
           />
@@ -435,7 +435,7 @@
         </div>
         <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-0.5">
           <UIcon
-            name="i-tabler-bread"
+            name="i-ph-bread-bold"
             class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('carbs')"
           />
@@ -449,7 +449,7 @@
         </div>
         <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-0.5">
           <UIcon
-            name="i-tabler-droplet"
+            name="i-ph-drop-bold"
             class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('fat')"
           />

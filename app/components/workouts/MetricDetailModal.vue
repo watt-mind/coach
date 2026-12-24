@@ -95,7 +95,7 @@
         <!-- Metric Explanation -->
         <div class="bg-muted rounded-xl p-5 border border-default">
           <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
-            <UIcon name="i-lucide-info" class="w-4 h-4" />
+            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
             {{ t('metric_modal_understanding') }}
           </h4>
           <p class="text-sm font-medium text-default leading-relaxed">
@@ -112,7 +112,7 @@
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-lucide-chart-column" class="w-4 h-4" />
+            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4" />
             {{ t('metric_modal_timeline') }}
           </h4>
           <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
@@ -136,7 +136,7 @@
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-lucide-clock" class="w-4 h-4" />
+            <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
             {{
               history.activityType
                 ? t('metric_modal_previous', { type: history.activityType })

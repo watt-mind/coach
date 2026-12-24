@@ -41,7 +41,7 @@ export const useIntegrationStore = defineStore('integration', () => {
       title: 'Sync Failed',
       description: run.error?.message || 'Data sync failed',
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -103,7 +103,7 @@ export const useIntegrationStore = defineStore('integration', () => {
           description:
             'Syncing data from all connected integrations. You can monitor progress in the dashboard.',
           color: 'success',
-          icon: 'i-lucide-refresh-cw'
+          icon: 'i-ph-arrows-clockwise-bold'
         },
         'integration.sync.start'
       )
@@ -131,7 +131,7 @@ export const useIntegrationStore = defineStore('integration', () => {
             title: 'Sync already in progress',
             description: message,
             color: 'warning',
-            icon: 'i-lucide-refresh-cw',
+            icon: 'i-ph-arrows-clockwise-bold',
             duration: 5000
           },
           'integration.sync.in_progress'
@@ -146,7 +146,7 @@ export const useIntegrationStore = defineStore('integration', () => {
           title: 'Sync Failed',
           description: message,
           color: 'error',
-          icon: 'i-lucide-circle-alert',
+          icon: 'i-ph-warning-circle-bold',
           duration: 3000
         },
         'integration.sync.failed'

@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       await createUserNotification(result.request.athleteId, {
         title: 'Coaching request approved',
         message: `${user.name || 'Your coach'} accepted your coaching request.`,
-        icon: 'i-lucide-circle-check',
+        icon: 'i-ph-check-circle-bold',
         link: '/coaching'
       })
     } catch (notifyError) {

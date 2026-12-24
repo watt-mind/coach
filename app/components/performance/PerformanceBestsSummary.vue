@@ -7,7 +7,7 @@
         :label="formatType(cat.pb.type)"
         :value="formatValue(cat.pb)"
         :unit="cat.pb.unit === 's' ? undefined : cat.pb.unit === 'm' ? elevationUnit : cat.pb.unit"
-        :icon="isRecent(cat.pb.date) ? 'i-lucide-trophy' : undefined"
+        :icon="isRecent(cat.pb.date) ? 'i-ph-trophy-bold' : undefined"
         @click="navigateTo('/performance/bests')"
       />
     </template>
@@ -17,7 +17,7 @@
       class="group flex items-center justify-between gap-2 rounded-xl border border-default bg-default p-4 text-sm font-medium text-highlighted transition-colors hover:border-accented"
     >
       {{ t('bests_summary_full_case') }}
-      <UIcon name="i-lucide-arrow-right" class="size-4 text-dimmed group-hover:text-primary" />
+      <UIcon name="i-ph-arrow-right-bold" class="size-4 text-dimmed group-hover:text-primary" />
     </NuxtLink>
   </div>
 </template>

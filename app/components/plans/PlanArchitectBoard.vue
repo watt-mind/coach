@@ -33,7 +33,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              :icon="isCollapsed(block.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
+              :icon="isCollapsed(block.id) ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
               @click="
                 () => {
                   void $emit('toggle-collapsed', block.id)
@@ -51,7 +51,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-square-pen"
+              icon="i-ph-note-pencil-bold"
               @click="
                 () => {
                   void $emit('edit-block', block)
@@ -65,7 +65,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-trash-2"
+              icon="i-ph-trash-bold"
               @click="
                 () => {
                   void $emit('remove-block', block.id)
@@ -117,7 +117,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-copy"
+                    icon="i-ph-copy-bold"
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
@@ -125,7 +125,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     @click.stop="$emit('edit-week', block.id, week)"
                   />
                 </div>
@@ -204,7 +204,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-circle-plus"
+                    icon="i-ph-plus-circle-bold"
                     class="mt-3 w-full justify-center"
                   >
                     {{ t('architect_add') }}
@@ -295,7 +295,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-copy"
+                    icon="i-ph-copy-bold"
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
@@ -303,7 +303,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     @click.stop="$emit('edit-week', block.id, week)"
                   />
                 </div>
@@ -361,7 +361,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-circle-plus"
+                    icon="i-ph-plus-circle-bold"
                     class="mt-2 justify-center opacity-0 transition-opacity focus-visible:opacity-100 lg:group-hover/day:opacity-100"
                   >
                     {{ t('architect_add') }}
@@ -529,12 +529,12 @@
       [
         {
           label: t.value('architect_new_workout'),
-          icon: 'i-tabler-bike',
+          icon: 'i-ph-person-simple-bike-bold',
           onSelect: () => emit('add-workout', weekId, dayIndex)
         },
         {
           label: t.value('architect_new_note'),
-          icon: 'i-lucide-file-text',
+          icon: 'i-ph-file-text-bold',
           onSelect: () => emit('add-note', weekId, dayIndex)
         }
       ]

@@ -38,8 +38,8 @@
   ])
 
   const typeOptions = computed(() => [
-    { label: t.value('line_chart'), value: 'line', icon: 'i-lucide-line-chart' },
-    { label: t.value('bar_chart'), value: 'bar', icon: 'i-lucide-bar-chart' }
+    { label: t.value('line_chart'), value: 'line', icon: 'i-ph-chart-line-up-bold' },
+    { label: t.value('bar_chart'), value: 'bar', icon: 'i-ph-chart-bar-bold' }
   ])
 
   const timeRangeOptions = computed(() => [
@@ -186,7 +186,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-arrow-left"
+              icon="i-ph-arrow-left-bold"
               @click="
                 () => {
                   void router.back()
@@ -214,7 +214,7 @@
               color="primary"
               variant="solid"
               :label="widgetId ? t('builder_update') : t('builder_save')"
-              icon="i-lucide-save"
+              icon="i-ph-floppy-disk-bold"
               size="sm"
               class="font-semibold"
               :loading="saving"
@@ -302,7 +302,7 @@
                 <UButton
                   color="neutral"
                   variant="outline"
-                  icon="i-lucide-plus"
+                  icon="i-ph-plus-bold"
                   size="xs"
                   :label="t('builder_add_metric')"
                   @click="
@@ -330,7 +330,7 @@
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="error"
                     variant="ghost"
-                    icon="i-lucide-x"
+                    icon="i-ph-x-bold"
                     size="xs"
                     class="absolute -top-2 -right-2 hidden group-hover:flex bg-default rounded-full"
                     @click="
@@ -398,14 +398,14 @@
             <!-- Preview Chart -->
             <UCard class="flex-1 min-h-[400px] overflow-hidden" :ui="{ body: 'p-0 h-full' }">
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">
-                <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+                <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
               </div>
               <div
                 v-else-if="state.metrics.length === 0"
                 class="h-full flex flex-col items-center justify-center text-center p-12"
               >
                 <div class="inline-flex p-4 bg-muted rounded-full mb-4">
-                  <UIcon name="i-lucide-plus" class="w-8 h-8 text-dimmed" />
+                  <UIcon name="i-ph-plus-bold" class="w-8 h-8 text-dimmed" />
                 </div>
                 <p class="text-sm font-semibold text-muted">
                   {{ t('builder_preview_empty') }}

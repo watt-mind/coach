@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Oura')">
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -65,7 +65,7 @@
 
             <div>
               <div class="flex gap-3">
-                <UIcon name="i-lucide-info" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
+                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm">
                   <p class="font-medium text-default mb-1">
                     {{ secureOAuthTitle() }}
@@ -89,21 +89,21 @@
               </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{
                     p('perm_summaries', 'Read daily summaries (Sleep, Activity, Readiness)')
                   }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_hr', 'Read heart rate and HRV data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_workouts', 'Read workout and session information') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_profile', 'Read personal information (Email, Profile)') }}</span>
                 </div>
               </div>

@@ -14,7 +14,7 @@
           >
           <span class="inline-flex items-center gap-1.5">
             {{ t('badge_link') }}
-            <UIcon name="i-lucide-chevron-right" class="h-4 w-4" />
+            <UIcon name="i-ph-caret-right-bold" class="h-4 w-4" />
           </span>
         </NuxtLink>
 
@@ -41,7 +41,7 @@
             size="xl"
             color="neutral"
             variant="link"
-            trailing-icon="i-lucide-arrow-right"
+            trailing-icon="i-ph-arrow-right-bold"
             class="text-[13px] font-bold uppercase tracking-[0.12em] text-gray-400 transition-colors hover:text-white"
           >
             {{ t('cta_secondary') }}
@@ -75,10 +75,10 @@
 
               <div class="grid h-full grid-cols-12 gap-6 p-6">
                 <div class="col-span-1 flex flex-col items-center space-y-6 pt-4 text-gray-700">
-                  <UIcon name="i-lucide-house" class="h-5 w-5 text-primary-500" />
-                  <UIcon name="i-lucide-chart-column" class="h-5 w-5" />
-                  <UIcon name="i-lucide-calendar" class="h-5 w-5" />
-                  <UIcon name="i-lucide-user" class="h-5 w-5" />
+                  <UIcon name="i-ph-house-bold" class="h-5 w-5 text-primary-500" />
+                  <UIcon name="i-ph-chart-bar-bold" class="h-5 w-5" />
+                  <UIcon name="i-ph-calendar-blank-bold" class="h-5 w-5" />
+                  <UIcon name="i-ph-user-bold" class="h-5 w-5" />
                 </div>
 
                 <div class="col-span-11 grid grid-cols-2 gap-5">
@@ -87,7 +87,7 @@
                       <div
                         class="flex h-9 w-9 items-center justify-center rounded-lg border border-primary-500/20 bg-primary-500/10 text-primary-400"
                       >
-                        <UIcon name="i-lucide-zap" class="h-5 w-5" />
+                        <UIcon name="i-ph-lightning-bold" class="h-5 w-5" />
                       </div>
                       <span class="text-xs font-bold uppercase tracking-[0.2em] text-gray-500">{{
                         t('card_insight')
@@ -111,7 +111,7 @@
                     >
                       {{ activeScenario.fitness }}
                       <span class="mb-0.5 flex items-center text-xs font-bold text-primary-400">
-                        <UIcon name="i-lucide-trending-up" class="mr-0.5 h-3.5 w-3.5" />
+                        <UIcon name="i-ph-trend-up-bold" class="mr-0.5 h-3.5 w-3.5" />
                         {{ activeScenario.fitnessDelta }}
                       </span>
                     </div>

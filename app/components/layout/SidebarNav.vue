@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import {
+    activeNavIcon,
     findActiveNavPage,
     navPageLocation,
     type AppNavPage,
@@ -66,7 +67,10 @@
             "
             @click="onNavigate(section.pages[0]!)"
           >
-            <UIcon :name="section.icon" class="size-5" />
+            <UIcon
+              :name="isActiveSection(section) ? activeNavIcon(section.icon) : section.icon"
+              class="size-5"
+            />
           </NuxtLink>
 
           <template #content>
@@ -123,7 +127,7 @@
             @click="onNavigate(section.pages[0]!)"
           >
             <UIcon
-              :name="section.icon"
+              :name="isActiveSection(section) ? activeNavIcon(section.icon) : section.icon"
               class="size-5 shrink-0"
               :class="
                 isActiveSection(section)
@@ -145,7 +149,7 @@
             @click="toggle(section)"
           >
             <UIcon
-              name="i-lucide-chevron-down"
+              name="i-ph-caret-down-bold"
               class="size-4 transition-transform"
               :class="isOpen(section) || '-rotate-90'"
             />

@@ -20,7 +20,7 @@
             color="error"
             variant="soft"
             :title="error"
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
           />
           <pre
             v-else
@@ -31,7 +31,7 @@
               size="xs"
               color="neutral"
               variant="outline"
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               :disabled="!intervalsPreviewText"
               @click="
                 () => {
@@ -53,7 +53,7 @@
               size="xs"
               color="neutral"
               variant="outline"
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               @click="
                 () => {
                   void copyViewContent('raw')

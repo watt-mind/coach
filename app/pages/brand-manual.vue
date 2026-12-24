@@ -13,12 +13,12 @@
     {
       label: 'WebP (Full Wordmark)',
       url: '/media/coach_watts_text_cropped.webp',
-      icon: 'i-lucide-paperclip'
+      icon: 'i-ph-paperclip-bold'
     },
     {
       label: 'WebP (Square Symbol)',
       url: '/media/logo.webp',
-      icon: 'i-lucide-layers'
+      icon: 'i-ph-stack-bold'
     }
   ]
 
@@ -86,12 +86,12 @@
   ]
 
   const sections = [
-    { id: 'identity', label: 'Identity', icon: 'i-lucide-id-card' },
-    { id: 'colors', label: 'Colors', icon: 'i-lucide-swatch-book' },
-    { id: 'typography', label: 'Typography', icon: 'i-lucide-languages' },
-    { id: 'assets', label: 'Assets', icon: 'i-lucide-image' },
-    { id: 'naming', label: 'Naming', icon: 'i-lucide-square-pen' },
-    { id: 'specs', label: 'Specs', icon: 'i-lucide-file-text' }
+    { id: 'identity', label: 'Identity', icon: 'i-ph-identification-card-bold' },
+    { id: 'colors', label: 'Colors', icon: 'i-ph-swatches-bold' },
+    { id: 'typography', label: 'Typography', icon: 'i-ph-translate-bold' },
+    { id: 'assets', label: 'Assets', icon: 'i-ph-image-bold' },
+    { id: 'naming', label: 'Naming', icon: 'i-ph-note-pencil-bold' },
+    { id: 'specs', label: 'Specs', icon: 'i-ph-file-text-bold' }
   ]
 
   const activeSection = ref('identity')
@@ -219,7 +219,7 @@
             <span class="text-[11px] font-black uppercase tracking-widest">{{ s.label }}</span>
             <UIcon
               v-if="activeSection === s.id"
-              name="i-lucide-chevron-right"
+              name="i-ph-caret-right-bold"
               class="ml-auto w-4 h-4"
             />
           </button>
@@ -275,7 +275,7 @@
                   color="neutral"
                   size="sm"
                   class="rounded-xl border border-white/10 font-black uppercase tracking-widest text-[10px]"
-                  icon="i-lucide-download"
+                  icon="i-ph-download-simple-bold"
                 />
               </div>
             </div>
@@ -300,7 +300,7 @@
                   color="neutral"
                   size="sm"
                   class="rounded-xl border border-white/10 font-black uppercase tracking-widest text-[10px]"
-                  icon="i-lucide-download"
+                  icon="i-ph-download-simple-bold"
                 />
               </div>
             </div>
@@ -313,7 +313,7 @@
             <div
               class="absolute top-0 right-0 p-8 opacity-5 transition-opacity group-hover:opacity-10"
             >
-              <UIcon name="i-lucide-scan" class="w-32 h-32" />
+              <UIcon name="i-ph-scan-bold" class="w-32 h-32" />
             </div>
 
             <div class="relative z-10 flex flex-col lg:flex-row gap-12 items-center">
@@ -591,14 +591,14 @@
               <div
                 class="absolute -right-8 -bottom-8 opacity-5 transform rotate-12 transition-transform group-hover:scale-110"
               >
-                <UIcon name="i-lucide-circle-check" class="w-48 h-48 text-emerald-500" />
+                <UIcon name="i-ph-check-circle-bold" class="w-48 h-48 text-emerald-500" />
               </div>
               <div class="relative z-10">
                 <div class="flex items-center gap-3 mb-8">
                   <div
                     class="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-black"
                   >
-                    <UIcon name="i-lucide-check" class="w-5 h-5" />
+                    <UIcon name="i-ph-check-bold" class="w-5 h-5" />
                   </div>
                   <span class="text-xs font-black uppercase tracking-widest text-emerald-500"
                     >The Do List</span
@@ -620,14 +620,14 @@
               <div
                 class="absolute -right-8 -bottom-8 opacity-5 transform -rotate-12 transition-transform group-hover:scale-110"
               >
-                <UIcon name="i-lucide-circle-x" class="w-48 h-48 text-red-500" />
+                <UIcon name="i-ph-x-circle-bold" class="w-48 h-48 text-red-500" />
               </div>
               <div class="relative z-10">
                 <div class="flex items-center gap-3 mb-8">
                   <div
                     class="w-8 h-8 rounded-full bg-red-500 flex items-center justify-center text-black"
                   >
-                    <UIcon name="i-lucide-x" class="w-5 h-5" />
+                    <UIcon name="i-ph-x-bold" class="w-5 h-5" />
                   </div>
                   <span class="text-xs font-black uppercase tracking-widest text-red-500"
                     >The Don't List</span
@@ -700,16 +700,16 @@
                 Iconography
               </h3>
               <div class="grid grid-cols-5 gap-6 text-primary-500/60">
-                <UIcon name="i-lucide-zap" class="w-8 h-8" />
-                <UIcon name="i-lucide-chart-column" class="w-8 h-8" />
-                <UIcon name="i-lucide-flame" class="w-8 h-8" />
-                <UIcon name="i-lucide-heart" class="w-8 h-8" />
-                <UIcon name="i-lucide-users" class="w-8 h-8" />
-                <UIcon name="i-lucide-calendar-days" class="w-8 h-8" />
-                <UIcon name="i-lucide-map" class="w-8 h-8" />
-                <UIcon name="i-lucide-settings" class="w-8 h-8" />
-                <UIcon name="i-lucide-signal" class="w-8 h-8" />
-                <UIcon name="i-lucide-flask-conical" class="w-8 h-8" />
+                <UIcon name="i-ph-lightning-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-chart-bar-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-fire-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-heart-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-users-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-calendar-dots-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-map-trifold-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-gear-six-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-cell-signal-full-bold" class="w-8 h-8" />
+                <UIcon name="i-ph-flask-bold" class="w-8 h-8" />
               </div>
               <div class="mt-8 pt-8 border-t border-white/5 flex items-center justify-between">
                 <span class="text-[9px] font-bold text-zinc-500 uppercase tracking-widest"

@@ -9,7 +9,7 @@
     <UAlert
       v-else-if="error"
       color="error"
-      icon="i-lucide-triangle-alert"
+      icon="i-ph-warning-bold"
       :title="t('nutrition_error_title')"
       :description="error.message || t('nutrition_error_desc')"
     />

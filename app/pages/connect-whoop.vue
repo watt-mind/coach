@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect WHOOP')">
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -49,7 +49,7 @@
               v-if="isWhoopDisabled"
               color="warning"
               variant="soft"
-              icon="i-lucide-triangle-alert"
+              icon="i-ph-warning-bold"
               :title="p('disabled_title', 'WHOOP integration is temporarily unavailable')"
               :description="
                 p('disabled_desc', 'WHOOP connections are currently disabled on coachwatts.com.')
@@ -71,7 +71,7 @@
 
             <div>
               <div class="flex gap-3">
-                <UIcon name="i-lucide-info" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
+                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm">
                   <p class="font-medium text-default mb-1">
                     {{ secureOAuthTitle() }}
@@ -95,23 +95,23 @@
               </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_recovery', 'Read recovery data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_sleep', 'Read sleep data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_workout', 'Read workout data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_profile', 'Read profile information') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_body', 'Read body measurements') }}</span>
                 </div>
               </div>

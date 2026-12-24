@@ -77,7 +77,7 @@
       </div>
 
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-muted">
-        <UIcon name="i-lucide-map-pin-off" class="h-8 w-8" />
+        <UIcon name="i-ph-map-pin-bold" class="h-8 w-8" />
         <span class="text-xs font-semibold">{{ t('map_no_gps') }}</span>
       </div>
     </client-only>

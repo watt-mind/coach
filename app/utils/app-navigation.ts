@@ -14,6 +14,7 @@ export interface AppNavSection {
   id: string
   labelKey: string
   label: string
+  /** A Phosphor icon in its bold weight, see `activeNavIcon`. */
   icon: string
   pages: AppNavPage[]
 }
@@ -24,6 +25,9 @@ export interface AppNavOptions {
   isCoach: boolean
 }
 
+/** The filled version of a menu icon, for the section that is open. */
+export const activeNavIcon = (icon: string) => icon.replace(/-bold$/, '-fill')
+
 const COACHING_PATHS = ['/coaching', '/analytics']
 
 /** The sections of the main menu. The first page of a section is the one its own link opens. */
@@ -33,32 +37,32 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'today',
       labelKey: 'navigation_section_today',
       label: 'Today',
-      icon: 'i-lucide-house',
+      icon: 'i-ph-house-bold',
       pages: [
         {
           labelKey: 'navigation_dashboard',
           label: 'Dashboard',
-          icon: 'i-lucide-layout-dashboard',
+          icon: 'i-ph-squares-four-bold',
           to: '/dashboard'
         },
         {
           labelKey: 'navigation_morning_checkin',
           label: 'Morning Check-in',
-          icon: 'i-lucide-sunrise',
+          icon: 'i-ph-sun-horizon-bold',
           to: '/dashboard',
           focus: 'checkin'
         },
         {
           labelKey: 'navigation_todays_wellness',
           label: "Today's Wellness",
-          icon: 'i-lucide-heart-pulse',
+          icon: 'i-ph-heartbeat-bold',
           to: '/dashboard',
           focus: 'wellness'
         },
         {
           labelKey: 'navigation_recommendations',
           label: 'Recommendations',
-          icon: 'i-lucide-lightbulb',
+          icon: 'i-ph-lightbulb-bold',
           to: '/recommendations'
         }
       ]
@@ -67,38 +71,38 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'plan',
       labelKey: 'navigation_plan',
       label: 'Plan',
-      icon: 'i-lucide-route',
+      icon: 'i-ph-calendar-check-bold',
       pages: [
         {
           labelKey: 'navigation_training_plan',
           label: 'Training Plan',
-          icon: 'i-lucide-calendar-check',
+          icon: 'i-ph-calendar-check-bold',
           to: '/plan',
           match: ['/plans']
         },
         {
           labelKey: 'navigation_goals',
           label: 'Goals',
-          icon: 'i-lucide-trophy',
+          icon: 'i-ph-trophy-bold',
           to: '/profile/goals'
         },
-        { labelKey: 'navigation_events', label: 'Events', icon: 'i-lucide-flag', to: '/events' },
+        { labelKey: 'navigation_events', label: 'Events', icon: 'i-ph-flag-bold', to: '/events' },
         {
           labelKey: 'navigation_library_workouts',
           label: 'Workout Library',
-          icon: 'i-lucide-library',
+          icon: 'i-ph-books-bold',
           to: '/library/workouts'
         },
         {
           labelKey: 'navigation_library_plans',
           label: 'Plan Library',
-          icon: 'i-lucide-scroll-text',
+          icon: 'i-ph-scroll-bold',
           to: '/library/plans'
         },
         {
           labelKey: 'navigation_library_exercises',
           label: 'Exercises',
-          icon: 'i-lucide-dumbbell',
+          icon: 'i-ph-barbell-bold',
           to: '/library/exercises'
         }
       ]
@@ -107,19 +111,19 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'activities',
       labelKey: 'navigation_activities',
       label: 'Activities',
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-person-simple-bike-bold',
       pages: [
         {
           labelKey: 'navigation_coaching_calendar',
           label: 'Calendar',
-          icon: 'i-lucide-calendar-days',
+          icon: 'i-ph-calendar-dots-bold',
           to: '/activities',
           match: ['/calendar', '/workouts/planned']
         },
         {
           labelKey: 'navigation_workouts',
           label: 'Workouts',
-          icon: 'i-lucide-activity',
+          icon: 'i-ph-pulse-bold',
           to: '/workouts'
         }
       ]
@@ -128,32 +132,32 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'progress',
       labelKey: 'navigation_progress',
       label: 'Progress',
-      icon: 'i-lucide-trending-up',
+      icon: 'i-ph-chart-line-up-bold',
       pages: [
         {
           labelKey: 'navigation_performance',
           label: 'Performance',
-          icon: 'i-lucide-trending-up',
+          icon: 'i-ph-trend-up-bold',
           to: '/performance'
         },
         {
           labelKey: 'navigation_wellness',
           label: 'Wellness',
-          icon: 'i-lucide-heart-pulse',
+          icon: 'i-ph-heartbeat-bold',
           to: '/fitness',
           match: ['/recovery']
         },
         {
           labelKey: 'navigation_reports',
           label: 'Reports',
-          icon: 'i-lucide-file-text',
+          icon: 'i-ph-file-text-bold',
           to: '/reports',
           match: ['/report']
         },
         {
           labelKey: 'navigation_charts',
           label: 'Charts',
-          icon: 'i-lucide-area-chart',
+          icon: 'i-ph-chart-line-bold',
           to: '/analytics/browse'
         }
       ]
@@ -165,12 +169,12 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'nutrition',
       labelKey: 'navigation_nutrition',
       label: 'Nutrition',
-      icon: 'i-lucide-utensils',
+      icon: 'i-ph-fork-knife-bold',
       pages: [
         {
           labelKey: 'navigation_nutrition',
           label: 'Nutrition',
-          icon: 'i-lucide-utensils',
+          icon: 'i-ph-fork-knife-bold',
           to: '/nutrition'
         }
       ]
@@ -181,12 +185,12 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
     id: 'chat',
     labelKey: 'navigation_chat',
     label: 'AI Chat',
-    icon: 'i-lucide-message-circle',
+    icon: 'i-ph-chat-circle-dots-bold',
     pages: [
       {
         labelKey: 'navigation_chat',
         label: 'AI Chat',
-        icon: 'i-lucide-message-circle',
+        icon: 'i-ph-chat-circle-dots-bold',
         to: '/chat'
       }
     ]
@@ -201,36 +205,36 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       id: 'coaching',
       labelKey: 'navigation_coaching',
       label: 'Coaching',
-      icon: 'i-lucide-users',
+      icon: 'i-ph-users-three-bold',
       pages: [
         {
           labelKey: 'navigation_coaching_overview',
           label: 'Overview',
-          icon: 'i-lucide-layout-dashboard',
+          icon: 'i-ph-squares-four-bold',
           to: '/coaching'
         },
         {
           labelKey: 'navigation_coaching_calendar',
           label: 'Calendar',
-          icon: 'i-lucide-calendar-days',
+          icon: 'i-ph-calendar-dots-bold',
           to: '/coaching/calendar'
         },
         {
           labelKey: 'navigation_coaching_athletes',
           label: 'Athletes',
-          icon: 'i-lucide-users-round',
+          icon: 'i-ph-users-three-bold',
           to: '/coaching/athletes'
         },
         {
           labelKey: 'navigation_analytics',
           label: 'Analytics',
-          icon: 'i-lucide-bar-chart-3',
+          icon: 'i-ph-chart-bar-bold',
           to: '/analytics'
         },
         {
           labelKey: 'navigation_my_coaches',
           label: 'My Coaches',
-          icon: 'i-lucide-building-2',
+          icon: 'i-ph-buildings-bold',
           to: '/coaching/team',
           match: ['/coaching/teams']
         }

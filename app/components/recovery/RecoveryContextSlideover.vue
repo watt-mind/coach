@@ -6,7 +6,7 @@
           <div class="flex items-start justify-between gap-4">
             <div class="max-w-xl">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-heart-handshake" class="size-5 shrink-0 text-muted" />
+                <UIcon name="i-ph-handshake-bold" class="size-5 shrink-0 text-muted" />
                 <p class="text-xs font-medium text-muted">
                   {{ t('recovery_context_label') }}
                 </p>
@@ -22,7 +22,7 @@
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               square
               @click="
                 () => {
@@ -54,7 +54,7 @@
                 <div
                   class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-info"
                 >
-                  <UIcon name="i-lucide-cloud-download" class="size-4" />
+                  <UIcon name="i-ph-download-simple-bold" class="size-4" />
                 </div>
                 <div>
                   <p class="font-medium">{{ t('recovery_context_imported_title') }}</p>
@@ -269,7 +269,7 @@
                 v-if="canDelete"
                 color="error"
                 variant="ghost"
-                icon="i-lucide-trash"
+                icon="i-ph-trash-bold"
                 :loading="deleting"
                 @click="
                   () => {
@@ -392,7 +392,7 @@
       id: 'illness',
       title: t.value('recovery_context_option_illness_title'),
       subtitle: t.value('recovery_context_option_illness_subtitle'),
-      icon: 'i-lucide-thermometer',
+      icon: 'i-ph-thermometer-bold',
       category: 'FATIGUE',
       eventType: 'WELLNESS_CHECK'
     },
@@ -400,7 +400,7 @@
       id: 'injury',
       title: t.value('recovery_context_option_injury_title'),
       subtitle: t.value('recovery_context_option_injury_subtitle'),
-      icon: 'i-lucide-bandage',
+      icon: 'i-ph-bandaids-bold',
       category: 'MUSCLE_PAIN',
       eventType: 'SYMPTOM'
     },
@@ -408,7 +408,7 @@
       id: 'fatigue',
       title: t.value('recovery_context_option_fatigue_title'),
       subtitle: t.value('recovery_context_option_fatigue_subtitle'),
-      icon: 'i-lucide-battery-warning',
+      icon: 'i-ph-battery-warning-bold',
       category: 'FATIGUE',
       eventType: 'SYMPTOM'
     },
@@ -416,7 +416,7 @@
       id: 'sleep',
       title: t.value('recovery_context_option_sleep_title'),
       subtitle: t.value('recovery_context_option_sleep_subtitle'),
-      icon: 'i-lucide-moon-star',
+      icon: 'i-ph-moon-stars-bold',
       category: 'SLEEP',
       eventType: 'WELLNESS_CHECK'
     },
@@ -424,7 +424,7 @@
       id: 'mood',
       title: t.value('recovery_context_option_mood_title'),
       subtitle: t.value('recovery_context_option_mood_subtitle'),
-      icon: 'i-lucide-cloud-lightning',
+      icon: 'i-ph-cloud-lightning-bold',
       category: 'MOOD',
       eventType: 'WELLNESS_CHECK'
     },
@@ -432,7 +432,7 @@
       id: 'gi',
       title: t.value('recovery_context_option_gi_title'),
       subtitle: t.value('recovery_context_option_gi_subtitle'),
-      icon: 'i-lucide-shell',
+      icon: 'i-ph-terminal-window-bold',
       category: 'GI_DISTRESS',
       eventType: 'SYMPTOM'
     },
@@ -440,7 +440,7 @@
       id: 'cramping',
       title: t.value('recovery_context_option_cramping_title'),
       subtitle: t.value('recovery_context_option_cramping_subtitle'),
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-bandaids-bold',
       category: 'CRAMPING',
       eventType: 'SYMPTOM'
     },
@@ -448,7 +448,7 @@
       id: 'dizziness',
       title: t.value('recovery_context_option_dizziness_title'),
       subtitle: t.value('recovery_context_option_dizziness_subtitle'),
-      icon: 'i-lucide-orbit',
+      icon: 'i-ph-planet-bold',
       category: 'DIZZINESS',
       eventType: 'SYMPTOM'
     },
@@ -456,7 +456,7 @@
       id: 'hunger',
       title: t.value('recovery_context_option_hunger_title'),
       subtitle: t.value('recovery_context_option_hunger_subtitle'),
-      icon: 'i-lucide-utensils-crossed',
+      icon: 'i-ph-fork-knife-bold',
       category: 'HUNGER',
       eventType: 'SYMPTOM'
     },
@@ -464,7 +464,7 @@
       id: 'note',
       title: t.value('recovery_context_option_note_title'),
       subtitle: t.value('recovery_context_option_note_subtitle'),
-      icon: 'i-lucide-notebook-pen',
+      icon: 'i-ph-notebook-bold',
       category: 'FATIGUE',
       eventType: 'RECOVERY_NOTE'
     }
@@ -475,21 +475,21 @@
       id: 'mild',
       label: t.value('recovery_context_level_mild'),
       value: 3,
-      icon: 'i-lucide-leaf',
+      icon: 'i-ph-leaf-bold',
       description: t.value('recovery_context_level_mild_description')
     },
     {
       id: 'moderate',
       label: t.value('recovery_context_level_moderate'),
       value: 6,
-      icon: 'i-lucide-gauge',
+      icon: 'i-ph-gauge-bold',
       description: t.value('recovery_context_level_moderate_description')
     },
     {
       id: 'severe',
       label: t.value('recovery_context_level_severe'),
       value: 9,
-      icon: 'i-lucide-triangle-alert',
+      icon: 'i-ph-warning-bold',
       description: t.value('recovery_context_level_severe_description')
     }
   ])

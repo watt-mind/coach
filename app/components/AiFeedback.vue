@@ -18,13 +18,13 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_UP'"
-            name="i-lucide-thumbs-up"
+            name="i-ph-thumbs-up-bold"
             class="w-4 h-4 text-muted"
           />
           <template v-else>
-            <UIcon name="i-lucide-thumbs-up" class="w-4 h-4 group-hover/up:hidden" />
+            <UIcon name="i-ph-thumbs-up-bold" class="w-4 h-4 group-hover/up:hidden" />
             <UIcon
-              name="i-lucide-thumbs-up"
+              name="i-ph-thumbs-up-bold"
               class="w-4 h-4 hidden group-hover/up:block text-success"
             />
           </template>
@@ -50,13 +50,13 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_DOWN'"
-            name="i-lucide-thumbs-down"
+            name="i-ph-thumbs-down-bold"
             class="w-4 h-4 text-muted"
           />
           <template v-else>
-            <UIcon name="i-lucide-thumbs-down" class="w-4 h-4 group-hover/down:hidden" />
+            <UIcon name="i-ph-thumbs-down-bold" class="w-4 h-4 group-hover/down:hidden" />
             <UIcon
-              name="i-lucide-thumbs-down"
+              name="i-ph-thumbs-down-bold"
               class="w-4 h-4 hidden group-hover/down:block text-error"
             />
           </template>
@@ -81,9 +81,9 @@
         "
       >
         <template #leading>
-          <UIcon name="i-lucide-file-text" class="w-4 h-4 group-hover/log:hidden" />
+          <UIcon name="i-ph-file-text-bold" class="w-4 h-4 group-hover/log:hidden" />
           <UIcon
-            name="i-lucide-file-text"
+            name="i-ph-file-text-bold"
             class="w-4 h-4 hidden group-hover/log:block text-primary"
           />
         </template>

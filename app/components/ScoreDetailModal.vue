@@ -77,7 +77,7 @@
                     class="text-sm text-toned flex items-start gap-2 leading-snug"
                   >
                     <UIcon
-                      name="i-lucide-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-4 h-4 text-dimmed mt-0.5 flex-shrink-0"
                     />
                     <span>{{ point }}</span>
@@ -141,7 +141,7 @@
               :key="index"
               class="flex items-start gap-3 p-3 rounded-lg bg-muted"
             >
-              <UIcon name="i-lucide-badge-check" class="w-5 h-5 text-primary flex-shrink-0" />
+              <UIcon name="i-ph-seal-check-bold" class="w-5 h-5 text-primary flex-shrink-0" />
               <span class="text-sm text-default font-medium leading-tight">{{ action }}</span>
             </div>
           </div>
@@ -246,11 +246,11 @@
   // Priority helpers
   const getPriorityIcon = (priority: string) => {
     const map: Record<string, string> = {
-      high: 'i-lucide-circle-alert',
-      medium: 'i-lucide-info',
-      low: 'i-lucide-lightbulb'
+      high: 'i-ph-warning-circle-bold',
+      medium: 'i-ph-info-bold',
+      low: 'i-ph-lightbulb-bold'
     }
-    return map[priority] || 'i-lucide-info'
+    return map[priority] || 'i-ph-info-bold'
   }
 
   const getPriorityColor = (priority: string) => {

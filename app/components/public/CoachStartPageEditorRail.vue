@@ -19,7 +19,7 @@
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               @click="
                 () => {
                   void emit('close')
@@ -58,7 +58,7 @@
                       }
                     "
                   >
-                    <UIcon name="i-lucide-sparkles" class="h-5 w-5 shrink-0 text-primary" />
+                    <UIcon name="i-ph-sparkle-bold" class="h-5 w-5 shrink-0 text-primary" />
                     <div class="min-w-0 flex-1">
                       <div class="text-sm font-semibold text-highlighted">
                         {{ t('pp_sec_hero') }}
@@ -87,7 +87,7 @@
                       "
                     >
                       <UIcon
-                        name="i-lucide-menu"
+                        name="i-ph-list-bold"
                         class="drag-handle h-5 w-5 shrink-0 cursor-move text-muted"
                       />
                       <div class="min-w-0 flex-1">
@@ -591,7 +591,7 @@
                               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                               color="error"
                               variant="ghost"
-                              icon="i-lucide-trash-2"
+                              icon="i-ph-trash-bold"
                               @click="
                                 () => {
                                   void removeFieldOption(field, option.id)

@@ -139,7 +139,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -148,7 +148,7 @@
           <UButton
             to="/admin/issues"
             label="Manage Tickets"
-            icon="i-lucide-ticket"
+            icon="i-ph-ticket-bold"
             variant="ghost"
             color="neutral"
           />
@@ -159,7 +159,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>

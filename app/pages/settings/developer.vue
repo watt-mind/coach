@@ -14,7 +14,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="shrink-0">
-            <UIcon name="i-lucide-list" class="w-6 h-6 text-toned" />
+            <UIcon name="i-ph-list-bullets-bold" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -30,7 +30,7 @@
             to="/settings/changelog"
             color="neutral"
             variant="outline"
-            icon="i-lucide-list"
+            icon="i-ph-list-bullets-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -40,7 +40,7 @@
             to="/settings/release-notes"
             color="neutral"
             variant="outline"
-            icon="i-lucide-sparkles"
+            icon="i-ph-megaphone-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -54,7 +54,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <UIcon name="i-lucide-book-open" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-book-open-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_api_title') }}
@@ -70,7 +70,7 @@
             target="_blank"
             color="neutral"
             variant="outline"
-            icon="i-lucide-external-link"
+            icon="i-ph-arrow-square-out-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -80,7 +80,7 @@
             to="/documentation/developers/mcp-server"
             color="neutral"
             variant="outline"
-            icon="i-lucide-cpu"
+            icon="i-ph-plug-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -94,7 +94,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <UIcon name="i-lucide-bug" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-bug-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_tickets_title') }}
@@ -108,7 +108,7 @@
           to="/help-center"
           color="neutral"
           variant="outline"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -121,7 +121,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <UIcon name="i-lucide-database" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-database-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_data_title') }}
@@ -135,7 +135,7 @@
           to="/data"
           color="neutral"
           variant="outline"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -149,7 +149,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="shrink-0">
-            <UIcon name="i-lucide-code" class="w-6 h-6 text-muted" />
+            <UIcon name="i-ph-code-bold" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -164,7 +164,7 @@
           to="/developer"
           color="neutral"
           variant="outline"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -183,7 +183,7 @@
           <UButton
             color="primary"
             variant="solid"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
             @click="
@@ -202,7 +202,7 @@
       </div>
 
       <div v-else-if="apiKeys.length === 0" class="py-8 text-center">
-        <UIcon name="i-lucide-key-round" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+        <UIcon name="i-ph-key-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted">
           {{ t('dev_keys_empty') }}
         </p>
@@ -248,7 +248,7 @@
                   :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
-                  icon="i-lucide-trash-2"
+                  icon="i-ph-trash-bold"
                   size="xs"
                   @click="
                     () => {
@@ -280,7 +280,7 @@
 
         <div v-if="generatedKey" class="mt-6 p-4 bg-warning/5 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning mt-0.5" />
+            <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-warning mt-0.5" />
             <div>
               <p class="text-xs font-semibold text-warning">
                 {{ t('dev_modal_save_title') }}
@@ -306,7 +306,7 @@
                   "
                   color="neutral"
                   variant="ghost"
-                  :icon="isKeyVisible ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                  :icon="isKeyVisible ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold'"
                   size="xs"
                   @click="
                     () => {
@@ -319,7 +319,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               size="sm"
               @click="
                 () => {

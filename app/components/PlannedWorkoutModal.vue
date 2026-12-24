@@ -33,7 +33,7 @@
                   <UButton
                     v-if="showViewDetails"
                     :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
-                    icon="i-lucide-external-link"
+                    icon="i-ph-arrow-square-out-bold"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -50,10 +50,7 @@
               <div class="px-5 py-3.5 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
-                  <UIcon
-                    :name="getActivityIcon(plannedWorkout.type)"
-                    class="w-4 h-4 text-primary"
-                  />
+                  <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
                     plannedWorkout.type || t('modal_activity')
                   }}</span>
@@ -71,7 +68,7 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_scheduled_date') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-lucide-pencil"
+                    name="i-ph-pencil-simple-bold"
                     class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted">{{
@@ -91,7 +88,7 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_start_time') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-lucide-pencil"
+                    name="i-ph-pencil-simple-bold"
                     class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted tabular-nums">{{
@@ -174,7 +171,7 @@
         >
           <div class="flex items-start gap-4">
             <div>
-              <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
+              <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted" />
             </div>
             <div>
               <h4 class="text-sm font-semibold text-default mb-1">
@@ -198,7 +195,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               class="font-semibold text-xs"
               :loading="generating"
               @click="
@@ -327,7 +324,7 @@
         <!-- Status Badge -->
         <div v-if="plannedWorkout.completed" class="flex items-center gap-2 pt-4">
           <UBadge color="success" variant="soft" size="md" class="font-semibold text-xs px-3">
-            <UIcon name="i-lucide-circle-check" class="w-4 h-4 mr-1.5" />
+            <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
         </div>
@@ -348,7 +345,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-check" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-check-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_mark_done_no_activity') }}
           </UButton>
 
@@ -364,7 +361,7 @@
               }
             "
           >
-            <UIcon name="i-lucide-link" class="w-4 h-4 mr-2" />
+            <UIcon name="i-ph-link-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_link_activity') }}
           </UButton>
         </div>
@@ -385,7 +382,7 @@
 
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
-            <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
@@ -443,7 +440,7 @@
               <div class="flex items-start justify-between">
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2 mb-1">
-                    <UIcon :name="getActivityIcon(workout.type)" class="w-4 h-4 flex-shrink-0" />
+                    <UiSportIcon :type="workout.type" size="sm" />
                     <span class="text-sm font-medium truncate">{{ workout.title }}</span>
                     <UBadge
                       v-if="workout.plannedWorkoutId"
@@ -465,7 +462,7 @@
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
-                  <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-success" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-5 h-5 text-success" />
                 </div>
               </div>
             </button>
@@ -642,7 +639,7 @@
             }
           "
         >
-          <UIcon name="i-lucide-trash-2" class="w-4 h-4" />
+          <UIcon name="i-ph-trash-bold" class="w-4 h-4" />
           {{ t('detail_menu_delete') }}
         </UButton>
         <div class="flex-1" />
@@ -1320,14 +1317,5 @@
     if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
   }
 </script>

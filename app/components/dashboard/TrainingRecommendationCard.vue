@@ -13,7 +13,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             :label="t('training_recommendation_new_adhoc')"
             class="-my-1"
             @click.stop="openCreateAdHoc"
@@ -39,7 +39,7 @@
       "
       class="text-sm text-muted py-4 text-center flex-grow"
     >
-      <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin inline" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin inline" />
       <p class="mt-2">{{ getLoadingText() }}</p>
       <p
         v-if="recommendationStore.generating || recommendationStore.generatingAdHoc"
@@ -64,10 +64,7 @@
               :class="workout.type === 'Rest' && 'opacity-60'"
             >
               <span class="flex min-w-0 items-start gap-3">
-                <UIcon
-                  :name="getWorkoutIcon(workout.type)"
-                  class="mt-0.5 size-6 shrink-0 text-muted"
-                />
+                <UiSportIcon :type="workout.type" class="mt-0.5" />
                 <span class="min-w-0">
                   <span class="flex items-center gap-2">
                     <span
@@ -100,14 +97,14 @@
 
         <div v-else class="flex items-center justify-between">
           <div class="flex items-center gap-2 text-muted">
-            <UIcon name="i-lucide-calendar" class="w-5 h-5" />
+            <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5" />
             <span class="text-sm">{{ t('training_recommendation_no_workout') }}</span>
           </div>
           <UButton
             size="xs"
             color="neutral"
             variant="outline"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             @click="
               () => {
                 void openCreateAdHoc()
@@ -129,7 +126,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void openCreateRecoveryEvent()
@@ -217,7 +214,7 @@
               v-if="recommendationStore.todayRecommendation.userAccepted"
               class="shrink-0 flex items-center gap-1 text-success text-xs font-semibold bg-success/10 px-2 py-0.5 rounded"
             >
-              <UIcon name="i-lucide-check" class="w-3 h-3" />
+              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
               <span>{{ t('training_recommendation_accepted') }}</span>
             </div>
           </div>
@@ -247,7 +244,7 @@
       <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
         <UButton
           v-if="!checkinStore.isCompleted"
-          icon="i-lucide-clipboard-check"
+          icon="i-ph-clipboard-text-bold"
           size="sm"
           @click.stop="$emit('open-checkin')"
         >
@@ -255,7 +252,7 @@
         </UButton>
         <UButton
           v-else
-          icon="i-lucide-clipboard-check"
+          icon="i-ph-clipboard-text-bold"
           size="sm"
           color="neutral"
           variant="outline"
@@ -311,10 +308,10 @@
               "
               :icon="
                 isRecommendationLocked
-                  ? 'i-lucide-lock'
+                  ? 'i-ph-lock-simple-bold'
                   : !recommendationStore.todayRecommendation
-                    ? 'i-lucide-sparkles'
-                    : 'i-lucide-sliders-horizontal'
+                    ? 'i-ph-sparkle-bold'
+                    : 'i-ph-sliders-horizontal-bold'
               "
               @click="
                 () => {
@@ -382,11 +379,6 @@
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -614,7 +606,7 @@
           title: t.value('training_recommendation_updating_profile_first'),
           description: t.value('training_recommendation_updating_profile_outdated'),
           color: 'info',
-          icon: 'i-lucide-circle-user'
+          icon: 'i-ph-user-circle-bold'
         },
         'dashboard.profile.precheck.stale'
       )

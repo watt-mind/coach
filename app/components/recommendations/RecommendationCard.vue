@@ -34,7 +34,7 @@
           <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
             <UButton
               :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
-              :icon="recommendation.isPinned ? 'i-tabler-pin-filled' : 'i-lucide-pin'"
+              :icon="recommendation.isPinned ? 'i-ph-push-pin-fill' : 'i-ph-push-pin-bold'"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -49,7 +49,7 @@
           <UDropdownMenu :items="menuItems">
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-lucide-ellipsis-vertical"
+              icon="i-ph-dots-three-vertical-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -101,9 +101,9 @@
               "
             >
               <template #leading>
-                <UIcon name="i-lucide-check" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-ph-check-bold" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-lucide-check"
+                  name="i-ph-check-bold"
                   class="w-5 h-5 hidden group-hover/btn:block text-success"
                 />
               </template>
@@ -124,9 +124,9 @@
               "
             >
               <template #leading>
-                <UIcon name="i-lucide-eye-off" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-ph-eye-slash-bold" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-lucide-eye-off"
+                  name="i-ph-eye-slash-bold"
                   class="w-5 h-5 hidden group-hover/btn:block text-toned"
                 />
               </template>
@@ -203,7 +203,7 @@
       [
         {
           label: t.value(isDismissed || isCompleted ? 'card_restore' : 'detail_dismiss'),
-          icon: isDismissed || isCompleted ? 'i-lucide-undo-2' : 'i-lucide-eye-off',
+          icon: isDismissed || isCompleted ? 'i-ph-arrow-u-up-left-bold' : 'i-ph-eye-slash-bold',
           onSelect: () =>
             emit(
               'update-status',
@@ -213,7 +213,7 @@
         },
         {
           label: t.value('card_view_details'),
-          icon: 'i-lucide-clock',
+          icon: 'i-ph-clock-bold',
           to: `/recommendations/${props.recommendation.id}`
         }
       ]

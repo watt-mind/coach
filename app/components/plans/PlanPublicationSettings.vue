@@ -35,7 +35,7 @@
             color="neutral"
             variant="outline"
             class="w-full sm:w-auto"
-            icon="i-lucide-external-link"
+            icon="i-ph-arrow-square-out-bold"
             :disabled="!publicPageUrl"
             target="_blank"
           >

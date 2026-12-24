@@ -202,7 +202,7 @@ async function notifyAccessEnded(
     await createUserNotification(userId, {
       title: 'Some access needs to be renewed',
       message: `Your email address is now confirmed, and access from before then has ended. To renew it: ${steps.join('; ')}.`,
-      icon: 'i-lucide-key-round',
+      icon: 'i-ph-key-bold',
       link: '/profile/settings'
     })
   } catch {

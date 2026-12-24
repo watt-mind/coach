@@ -11,7 +11,7 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
-              icon="i-lucide-trash-2"
+              icon="i-ph-trash-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -27,7 +27,7 @@
               <span class="sm:hidden">{{ t('page_clear') }}</span>
             </UButton>
             <UButton
-              icon="i-lucide-sparkles"
+              icon="i-ph-sparkle-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -60,7 +60,7 @@
         <!-- Pinned / Focus Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-primary" />
+            <UIcon name="i-ph-paperclip-bold" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
@@ -98,12 +98,12 @@
         <!-- Current Advices Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <div
@@ -134,7 +134,7 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('page_history') }}
               </h2>
@@ -151,14 +151,14 @@
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              :icon="isHistoryOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :icon="isHistoryOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               size="sm"
             />
           </div>
 
           <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard
@@ -189,7 +189,7 @@
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-x"
+                    icon="i-ph-x-bold"
                     class="-my-1"
                     @click="
                       () => {
@@ -282,7 +282,7 @@
         title: t.value('page_toast_new_title'),
         description: t.value('page_toast_new_description'),
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
       refreshingAdvice.value = false
     }, 1000)
@@ -294,7 +294,7 @@
       title: t.value('page_toast_update_failed'),
       description: run.error?.message || t.value('page_toast_generate_failed'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -342,7 +342,7 @@
         title: t.value('page_toast_started_title'),
         description: t.value('page_toast_started_description'),
         color: 'info',
-        icon: 'i-lucide-repeat'
+        icon: 'i-ph-repeat-bold'
       })
 
       // Refresh global monitor list to show the new run immediately

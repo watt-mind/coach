@@ -109,7 +109,7 @@
       toast.add({
         title: t.value('toast_summarizing_title'),
         description: t.value('toast_summarizing_desc'),
-        icon: 'i-lucide-refresh-cw',
+        icon: 'i-ph-arrows-clockwise-bold',
         color: 'neutral'
       })
 
@@ -120,7 +120,7 @@
       toast.add({
         title: t.value('toast_summarization_started_title'),
         description: t.value('toast_summarization_started_desc'),
-        icon: 'i-lucide-circle-check',
+        icon: 'i-ph-check-circle-bold',
         color: 'success'
       })
     } catch (error) {
@@ -138,7 +138,7 @@
       toast.add({
         title: t.value('toast_generating_name_title'),
         description: t.value('toast_generating_name_desc'),
-        icon: 'i-lucide-sparkles',
+        icon: 'i-ph-sparkle-bold',
         color: 'neutral'
       })
 
@@ -150,7 +150,7 @@
       toast.add({
         title: t.value('toast_naming_started_title'),
         description: t.value('toast_naming_started_desc'),
-        icon: 'i-lucide-circle-check',
+        icon: 'i-ph-check-circle-bold',
         color: 'success'
       })
     } catch (error) {
@@ -168,27 +168,27 @@
       [
         {
           label: t.value('sidebar_rename_chat'),
-          icon: 'i-lucide-square-pen',
+          icon: 'i-ph-note-pencil-bold',
           onSelect: () => confirmRename(room)
         },
         {
           label: t.value('sidebar_generate_ai_name'),
-          icon: 'i-lucide-sparkles',
+          icon: 'i-ph-sparkle-bold',
           onSelect: () => generateRoomNameAi(room.roomId)
         },
         {
           label: t.value('sidebar_summarize_optimize'),
-          icon: 'i-lucide-sliders-horizontal',
+          icon: 'i-ph-sliders-horizontal-bold',
           onSelect: () => summarizeRoom(room.roomId)
         },
         {
           label: t.value('sidebar_share_chat'),
-          icon: 'i-lucide-share-2',
+          icon: 'i-ph-share-network-bold',
           onSelect: () => createPublicChat(room)
         },
         {
           label: t.value('sidebar_copy_room_id'),
-          icon: 'i-lucide-clipboard',
+          icon: 'i-ph-clipboard-bold',
           onSelect: () =>
             copyToClipboard(
               room.roomId,
@@ -200,12 +200,12 @@
       [
         {
           label: t.value('sidebar_report_issue'),
-          icon: 'i-lucide-flag',
+          icon: 'i-ph-flag-bold',
           onSelect: () => confirmReport(room.roomId)
         },
         {
           label: t.value('sidebar_delete_room'),
-          icon: 'i-lucide-trash-2',
+          icon: 'i-ph-trash-bold',
           color: 'error' as const,
           onSelect: () => confirmDelete(room.roomId)
         }
@@ -288,7 +288,7 @@
         >
           <UButton
             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-            icon="i-lucide-ellipsis-vertical"
+            icon="i-ph-dots-three-vertical-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -374,13 +374,13 @@
     >
       <template #body>
         <div v-if="generatingShareLink" class="flex items-center justify-center py-8">
-          <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="h-8 w-8 animate-spin text-primary" />
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <div class="flex gap-2">
             <UInput v-model="shareLink" readonly class="flex-1" />
             <UButton
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               color="neutral"
               variant="outline"
               @click="

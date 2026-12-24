@@ -9,12 +9,12 @@
       >
         <UIcon
           v-if="step.status === 'complete'"
-          name="i-lucide-check"
+          name="i-ph-check-bold"
           class="w-4 h-4 text-success"
         />
         <UIcon
           v-else-if="step.status === 'failed'"
-          name="i-lucide-triangle-alert"
+          name="i-ph-warning-bold"
           class="w-4 h-4 text-error"
         />
         <div

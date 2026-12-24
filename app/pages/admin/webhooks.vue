@@ -88,7 +88,7 @@
         <template #right>
           <UButton
             to="/admin/stats/webhooks"
-            icon="i-lucide-chart-column"
+            icon="i-ph-chart-bar-bold"
             color="neutral"
             variant="ghost"
             label="View Stats"
@@ -96,7 +96,7 @@
           />
           <UButton
             aria-label="Refresh"
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="ghost"
             :loading="pending || statsPending"
@@ -124,7 +124,7 @@
               </div>
             </template>
             <div v-if="statsPending" class="h-64 flex items-center justify-center">
-              <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
             </div>
             <WebhookChart v-else-if="stats?.hourly" :data="stats.hourly" period="hour" />
           </UCard>
@@ -138,7 +138,7 @@
               </div>
             </template>
             <div v-if="statsPending" class="h-64 flex items-center justify-center">
-              <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
             </div>
             <WebhookChart v-else-if="stats?.daily" :data="stats.daily" period="day" />
           </UCard>
@@ -161,7 +161,7 @@
                 aria-label="View"
                 color="neutral"
                 variant="ghost"
-                icon="i-lucide-eye"
+                icon="i-ph-eye-bold"
                 size="xs"
                 @click="
                   () => {

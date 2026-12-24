@@ -313,7 +313,7 @@ export async function runWorkoutAnalysis(
         await createUserNotification(workout.userId, {
           title: 'Workout Analysis Ready',
           message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-          icon: 'i-lucide-chart-column',
+          icon: 'i-ph-chart-bar-bold',
           link: `/activities/${workoutId}`
         })
       } catch {

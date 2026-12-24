@@ -2,7 +2,7 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
       </div>
     </template>
@@ -25,7 +25,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-lucide-volume-2"
+            icon="i-ph-speaker-high-bold"
             :label="t('coach_voice_button')"
             @click="
               () => {
@@ -68,7 +68,7 @@
                   <UBadge color="primary" variant="subtle" size="sm">{{
                     t('billing_tier_pro')
                   }}</UBadge>
-                  <UIcon name="i-lucide-lock" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-lock-simple-bold" class="w-4 h-4 text-muted" />
                 </div>
               </div>
               <div class="text-sm text-muted mt-1">{{ model.description }}</div>

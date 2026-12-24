@@ -74,7 +74,7 @@
                 v-if="showSportOverlapAlert"
                 color="warning"
                 variant="soft"
-                icon="i-lucide-triangle-alert"
+                icon="i-ph-warning-bold"
                 :title="t('settings_page_overlap_title')"
                 :close="{ color: 'warning', variant: 'link' }"
                 @update:open="dismissSportOverlapAlert"
@@ -130,7 +130,7 @@
         <UAlert
           color="warning"
           variant="soft"
-          icon="i-lucide-triangle-alert"
+          icon="i-ph-warning-bold"
           :title="t('settings_page_warning_alert_title')"
           :description="t('settings_page_warning_alert_description')"
         />
@@ -228,37 +228,37 @@
     {
       id: 'basic',
       label: tr('settings_tabs_basic', 'Basic Settings'),
-      icon: 'i-lucide-circle-user'
+      icon: 'i-ph-user-circle-bold'
     },
     {
       id: 'sports',
       label: tr('settings_tabs_sports', 'Sport Settings'),
-      icon: 'i-lucide-zap'
+      icon: 'i-ph-person-simple-bike-bold'
     },
     {
       id: 'measurements',
       label: tr('settings_tabs_measurements', 'Measurements'),
-      icon: 'i-lucide-scale'
+      icon: 'i-ph-scales-bold'
     },
     {
       id: 'availability',
       label: tr('settings_tabs_availability', 'Availability'),
-      icon: 'i-lucide-calendar-clock'
+      icon: 'i-ph-clock-countdown-bold'
     },
     {
       id: 'nutrition',
       label: tr('settings_tabs_nutrition', 'Nutrition'),
-      icon: 'i-lucide-flame'
+      icon: 'i-ph-fire-bold'
     },
     {
       id: 'public-author',
       label: tr('settings_tabs_public_author', 'Public Presence'),
-      icon: 'i-lucide-megaphone'
+      icon: 'i-ph-megaphone-bold'
     },
     {
       id: 'communication',
       label: tr('settings_tabs_communication', 'Communication'),
-      icon: 'i-lucide-mail'
+      icon: 'i-ph-envelope-simple-bold'
     }
   ])
 

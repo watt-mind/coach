@@ -14,7 +14,7 @@
           </div>
           <div class="flex shrink-0">
             <UButton
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               size="sm"
               variant="outline"
               color="neutral"
@@ -394,7 +394,7 @@
               >
               <UButton
                 :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                icon="i-lucide-clipboard"
+                icon="i-ph-clipboard-bold"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -528,7 +528,7 @@
                 :key="sport.externalId"
                 class="flex items-center gap-2 text-xs text-muted"
               >
-                <UIcon :name="getSportIcon(sport.types)" class="w-3 h-3" />
+                <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
                 <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
@@ -672,7 +672,7 @@
       {
         id: 'intervals',
         name: 'Intervals.icu',
-        icon: 'i-lucide-calendar-days',
+        icon: 'i-ph-calendar-dots-bold',
         iconClass: 'text-primary',
         ...signInState('intervals'),
         isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
@@ -813,13 +813,6 @@
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
   const pendingDetectedProfile = ref<any>({})
-
-  function getSportIcon(types: string[]) {
-    if (types.includes('Run') || types.includes('VirtualRun')) return 'i-lucide-footprints'
-    if (types.includes('Ride') || types.includes('VirtualRide')) return 'i-lucide-bike'
-    if (types.includes('Swim')) return 'i-lucide-waves'
-    return 'i-lucide-award'
-  }
 
   async function autodetectProfile() {
     autodetecting.value = true

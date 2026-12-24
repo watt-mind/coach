@@ -13,7 +13,7 @@
 
             <UButton
               to="/workouts/upload"
-              icon="i-lucide-cloud-upload"
+              icon="i-ph-upload-simple-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -25,7 +25,7 @@
 
             <UDropdownMenu :items="activityMenuItems">
               <UButton
-                icon="i-lucide-ellipsis-vertical"
+                icon="i-ph-dots-three-vertical-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -34,7 +34,7 @@
             </UDropdownMenu>
 
             <UButton
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -52,7 +52,7 @@
 
             <UButton
               to="/chat"
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -65,7 +65,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-lucide-refresh-cw"
+                icon="i-ph-arrows-clockwise-bold"
                 :label="t('header_refresh')"
                 :loading="status === 'pending' || integrationStore.syncingData"
                 @click="
@@ -76,7 +76,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-lucide-messages-square"
+                icon="i-ph-chat-circle-dots-bold"
                 :label="t('header_new_chat')"
                 color="primary"
                 variant="solid"
@@ -163,7 +163,7 @@
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('controls_filter_placeholder')"
               size="sm"
               class="w-48"
@@ -180,7 +180,7 @@
                 :label="t('controls_columns')"
                 color="neutral"
                 variant="outline"
-                trailing-icon="i-lucide-chevron-down"
+                trailing-icon="i-ph-caret-down-bold"
                 size="sm"
                 class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
@@ -190,7 +190,7 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-lucide-layers"
+              icon="i-ph-stack-bold"
               :color="isWorkoutDrawerVisible ? 'primary' : 'neutral'"
               variant="ghost"
               size="sm"
@@ -207,7 +207,7 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-lucide-settings"
+              icon="i-ph-gear-six-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -223,7 +223,7 @@
             <!-- View Switcher -->
             <div class="flex items-center">
               <UButton
-                icon="i-lucide-calendar"
+                icon="i-ph-calendar-blank-bold"
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
@@ -236,7 +236,7 @@
                 "
               />
               <UButton
-                icon="i-lucide-list"
+                icon="i-ph-list-bullets-bold"
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
@@ -266,7 +266,7 @@
                 "
               />
               <UButton
-                icon="i-lucide-chevron-left"
+                icon="i-ph-caret-left-bold"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -283,7 +283,7 @@
                 {{ currentMonthLabel }}
               </span>
               <UButton
-                icon="i-lucide-chevron-right"
+                icon="i-ph-caret-right-bold"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -319,7 +319,7 @@
                 class="absolute inset-0 z-50 flex items-center justify-center bg-default backdrop-blur-[1px]"
               >
                 <div class="flex flex-col items-center gap-2">
-                  <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+                  <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
                   <span class="text-xs font-medium text-muted">{{ t('header_refresh') }}...</span>
                 </div>
               </div>
@@ -601,13 +601,15 @@
                         >
                           <div class="flex items-start gap-3 min-w-0 flex-1">
                             <UIcon
-                              :name="getActivityIcon(activity.type || '')"
-                              class="w-5 h-5 mt-0.5 shrink-0"
-                              :class="{
-                                'text-success': activity.source === 'completed',
-                                'text-warning': activity.source === 'planned',
-                                'text-dimmed': activity.source === 'note'
-                              }"
+                              v-if="markerIcon(activity)"
+                              :name="markerIcon(activity)!"
+                              class="size-6 shrink-0 text-muted"
+                            />
+                            <UiSportIcon
+                              v-else
+                              :type="activity.type"
+                              size="sm"
+                              :planned="activity.source === 'planned'"
                             />
                             <div class="min-w-0 flex-1">
                               <div class="text-xs font-semibold truncate">{{ activity.title }}</div>
@@ -651,8 +653,8 @@
                               v-if="canCompare(activity)"
                               :icon="
                                 isWorkoutInComparison(activity.id)
-                                  ? 'i-lucide-check'
-                                  : 'i-lucide-git-compare-arrows'
+                                  ? 'i-ph-check-bold'
+                                  : 'i-ph-git-diff-bold'
                               "
                               color="neutral"
                               :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
@@ -674,7 +676,7 @@
                             />
                             <UButton
                               v-if="isMobileDraggableActivity(activity)"
-                              icon="i-lucide-menu"
+                              icon="i-ph-list-bold"
                               color="neutral"
                               variant="ghost"
                               size="sm"
@@ -730,8 +732,15 @@
                 <template #type-cell="{ row }">
                   <div class="flex items-center gap-2">
                     <UIcon
-                      :name="getActivityIcon(row.original.type || '')"
-                      class="w-4 h-4 flex-shrink-0"
+                      v-if="markerIcon(row.original)"
+                      :name="markerIcon(row.original)!"
+                      class="size-6 shrink-0 text-muted"
+                    />
+                    <UiSportIcon
+                      v-else
+                      :type="row.original.type"
+                      size="sm"
+                      :planned="row.original.source === 'planned'"
                     />
                     <span class="hidden sm:inline">{{ activityTypeLabel(row.original.type) }}</span>
                   </div>
@@ -764,8 +773,8 @@
                       :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                       :icon="
                         isWorkoutInComparison(row.original.id)
-                          ? 'i-lucide-check'
-                          : 'i-lucide-git-compare-arrows'
+                          ? 'i-ph-check-bold'
+                          : 'i-ph-git-diff-bold'
                       "
                       color="neutral"
                       :variant="isWorkoutInComparison(row.original.id) ? 'soft' : 'ghost'"
@@ -798,7 +807,7 @@
 
                 <template #averageHr-cell="{ row }">
                   <span v-if="row.original.averageHr" class="flex items-center gap-1 text-error">
-                    <UIcon name="i-lucide-heart" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-heart-bold" class="w-3.5 h-3.5" />
                     <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
                   </span>
                   <span v-else class="text-muted">-</span>
@@ -905,7 +914,11 @@
                 </template>
 
                 <template #isPrivate-cell="{ row }">
-                  <UIcon v-if="row.original.isPrivate" name="i-lucide-lock" class="text-muted" />
+                  <UIcon
+                    v-if="row.original.isPrivate"
+                    name="i-ph-lock-simple-bold"
+                    class="text-muted"
+                  />
                   <span v-else class="text-muted">-</span>
                 </template>
 
@@ -1337,7 +1350,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
-      icon: 'i-lucide-copy',
+      icon: 'i-ph-copy-bold',
       onSelect: () => {
         showDeduplicateModal.value = true
       }
@@ -1345,7 +1358,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_link_workouts') : 'Link Workouts',
-      icon: 'i-lucide-link',
+      icon: 'i-ph-link-bold',
       onSelect: () => {
         showMatcherModal.value = true
       }
@@ -1353,7 +1366,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_manage') : 'Manage',
-      icon: 'i-lucide-trash-2',
+      icon: 'i-ph-trash-bold',
       onSelect: () => {
         showBulkDeleteModal.value = true
       }
@@ -1369,12 +1382,12 @@
     const items = [
       {
         label: isTReady ? t.value('navbar_tasks') : 'Tasks',
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: isTReady ? t.value('header_upload') : 'Upload',
-        icon: 'i-lucide-cloud-upload',
+        icon: 'i-ph-upload-simple-bold',
         to: '/workouts/upload'
       },
       ...(activityMenuItems.value[0] || [])
@@ -2694,18 +2707,13 @@
     return `${m}m`
   }
 
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    if (t.includes('note') || t.includes('target') || t.includes('holiday'))
-      return 'i-lucide-file-text'
-    if (t.includes('goal')) return 'i-lucide-flag'
-    if (t.includes('threshold')) return 'i-lucide-trending-up'
-    if (t.includes('pb')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
+  /** Entries that are no workout: a goal, a new threshold, a personal best or a note. */
+  function markerIcon(activity: { source?: string; type?: string | null }) {
+    if (activity.source === 'goal') return 'i-ph-flag-bold'
+    if (activity.source === 'threshold') return 'i-ph-trend-up-bold'
+    if (activity.source === 'pb') return 'i-ph-trophy-bold'
+    if (activity.source === 'note') return 'i-ph-file-text-bold'
+    return undefined
   }
 
   function formatDurationDetailed(seconds: number): string {

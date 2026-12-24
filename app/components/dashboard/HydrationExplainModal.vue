@@ -9,7 +9,7 @@
       <div class="p-6 space-y-6">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-tabler-droplet" class="w-6 h-6 text-muted" />
+            <UIcon name="i-ph-drop-bold" class="w-6 h-6 text-muted" />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('hydration_modal_title') }}
             </h3>
@@ -43,7 +43,7 @@
 
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-lucide-cpu" class="w-3.5 h-3.5" />
+            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
             {{ t('hydration_modal_logic') }}
           </h4>
 
@@ -66,7 +66,7 @@
 
         <div class="bg-muted p-4 rounded-xl">
           <p class="text-sm font-semibold text-primary flex items-center gap-2">
-            <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('hydration_modal_insight') }}
           </p>
           <p class="text-xs text-primary mt-1 leading-relaxed">

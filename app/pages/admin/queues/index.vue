@@ -5,7 +5,7 @@
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="ghost"
             :loading="pending"
@@ -29,7 +29,7 @@
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-list-video" class="w-5 h-5 text-gray-500" />
+                  <UIcon name="i-ph-queue-bold" class="w-5 h-5 text-gray-500" />
                   <h3 class="font-semibold text-gray-900 dark:text-white">{{ queue.name }}</h3>
                 </div>
                 <UBadge :color="queue.isPaused ? 'error' : 'success'" variant="subtle">

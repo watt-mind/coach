@@ -16,7 +16,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -89,7 +89,7 @@
           <!-- Pro Tip -->
           <div>
             <div class="flex items-center gap-2 mb-1">
-              <UIcon name="i-lucide-lightbulb" class="size-4 text-muted" />
+              <UIcon name="i-ph-lightbulb-bold" class="size-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
                 t('status_guide_pro_title')
               }}</span>

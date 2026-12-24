@@ -12,15 +12,20 @@
   }>()
 
   const categories = computed(() => [
-    { id: 'RUN', title: t.value('trophy_title_run'), icon: 'i-lucide-sparkles', color: 'blue' },
-    { id: 'CYCLE', title: t.value('trophy_title_cycle'), icon: 'i-lucide-zap', color: 'green' },
+    { id: 'RUN', title: t.value('trophy_title_run'), icon: getWorkoutIcon('Run'), color: 'blue' },
+    {
+      id: 'CYCLE',
+      title: t.value('trophy_title_cycle'),
+      icon: getWorkoutIcon('Ride'),
+      color: 'green'
+    },
     {
       id: 'SWIM',
       title: t.value('trophy_title_swim'),
-      icon: 'i-lucide-flask-conical',
+      icon: getWorkoutIcon('Swim'),
       color: 'cyan'
     },
-    { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-lucide-trophy', color: 'gray' }
+    { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-ph-trophy-bold', color: 'gray' }
   ])
 
   // Major milestones that should be "featured" heroes
@@ -92,11 +97,11 @@
   }
 
   function getSportIcon(pb: any) {
-    if (pb.type.includes('POWER')) return 'i-lucide-zap'
-    if (pb.type.includes('ELEVATION')) return 'i-lucide-mountain'
-    if (pb.category === 'RUN') return 'i-lucide-footprints'
-    if (pb.category === 'CYCLE') return 'i-lucide-bike'
-    return 'i-lucide-trophy'
+    if (pb.type.includes('POWER')) return 'i-ph-lightning-bold'
+    if (pb.type.includes('ELEVATION')) return 'i-ph-mountains-bold'
+    if (pb.category === 'RUN') return getWorkoutIcon('Run')
+    if (pb.category === 'CYCLE') return getWorkoutIcon('Ride')
+    return 'i-ph-trophy-bold'
   }
 
   const activeCategories = computed(() => {
@@ -139,7 +144,7 @@
                 v-if="isRecent(pb.date)"
                 color="warning"
                 variant="subtle"
-                icon="i-lucide-sparkles"
+                icon="i-ph-trophy-bold"
                 class="rounded-full"
               >
                 {{ t('trophy_new_record') }}
@@ -149,7 +154,7 @@
                 v-else-if="heroTypes.includes(pb.type)"
                 class="w-12 h-12 rounded-full border border-warning/25 text-warning flex items-center justify-center bg-warning/10"
               >
-                <UIcon name="i-lucide-trophy" class="w-6 h-6" />
+                <UIcon name="i-ph-trophy-bold" class="w-6 h-6" />
               </div>
             </div>
 
@@ -176,7 +181,7 @@
                 v-if="pb.metadata?.avgHr || pb.workout?.averageHr"
                 class="flex items-center gap-2 group/stat"
               >
-                <UIcon name="i-lucide-heart" class="size-5 shrink-0 text-muted" />
+                <UIcon name="i-ph-heart-bold" class="size-5 shrink-0 text-muted" />
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_hr') }}
@@ -191,7 +196,7 @@
                 v-if="pb.metadata?.avgCadence || pb.workout?.averageCadence"
                 class="flex items-center gap-2 group/stat"
               >
-                <UIcon name="i-lucide-rotate-cw" class="size-5 shrink-0 text-muted" />
+                <UIcon name="i-ph-arrow-clockwise-bold" class="size-5 shrink-0 text-muted" />
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_cadence') }}
@@ -220,7 +225,7 @@
               v-if="pb.workoutId"
               :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
               :to="`/workouts/${pb.workoutId}`"
-              icon="i-lucide-arrow-right"
+              icon="i-ph-arrow-right-bold"
               color="neutral"
               variant="ghost"
               size="xl"
@@ -234,7 +239,7 @@
     <!-- Empty State -->
     <UiEmptyState
       v-if="personalBests.length === 0"
-      icon="i-lucide-trophy"
+      icon="i-ph-trophy-bold"
       :title="t('trophy_empty_title')"
       :description="t('trophy_empty_description')"
     >

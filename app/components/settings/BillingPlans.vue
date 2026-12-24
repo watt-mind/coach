@@ -157,7 +157,7 @@
             class="flex items-start gap-3 text-sm leading-5 text-default"
           >
             <UIcon
-              name="i-lucide-circle-check"
+              name="i-ph-check-circle-bold"
               class="w-[1.125rem] h-[1.125rem] flex-shrink-0 mt-0.5 text-primary"
             />
             <span class="leading-tight">{{ t(`plan.${plan.key}.feature_${fIndex + 1}`) }}</span>
@@ -183,7 +183,7 @@
       <template #content>
         <div class="relative overflow-hidden rounded-xl bg-default p-6 sm:p-8">
           <div class="absolute top-0 right-0 p-8 opacity-5">
-            <UIcon name="i-lucide-triangle-alert" class="w-24 h-24" />
+            <UIcon name="i-ph-warning-bold" class="w-24 h-24" />
           </div>
 
           <div class="relative z-10">

@@ -461,22 +461,22 @@
       normalized.includes('bike') ||
       normalized.includes('cycling')
     ) {
-      return 'i-lucide-bike'
+      return 'i-ph-person-simple-bike-bold'
     }
 
-    if (normalized.includes('run')) return 'i-lucide-person-standing'
-    if (normalized.includes('swim')) return 'i-lucide-waves'
+    if (normalized.includes('run')) return 'i-ph-person-bold'
+    if (normalized.includes('swim')) return 'i-ph-waves-bold'
     if (
       normalized.includes('strength') ||
       normalized.includes('gym') ||
       normalized.includes('lift')
     ) {
-      return 'i-lucide-dumbbell'
+      return 'i-ph-barbell-bold'
     }
 
-    if (normalized.includes('walk') || normalized.includes('hike')) return 'i-lucide-footprints'
+    if (normalized.includes('walk') || normalized.includes('hike')) return 'i-ph-footprints-bold'
 
-    return 'i-lucide-activity'
+    return 'i-ph-pulse-bold'
   }
 
   function formatAlignmentLabel(value: string) {
@@ -566,10 +566,10 @@
   }
 
   function presetIcon(preset: WorkoutComparisonPreset) {
-    if (preset.visualType === 'scatter') return 'i-lucide-chart-scatter'
-    if (preset.mode === 'stream') return 'i-lucide-waveform'
-    if (preset.mode === 'interval') return 'i-lucide-split'
-    return preset.visualType === 'bar' ? 'i-lucide-bar-chart-3' : 'i-lucide-line-chart'
+    if (preset.visualType === 'scatter') return 'i-ph-chart-scatter-bold'
+    if (preset.mode === 'stream') return 'i-ph-waveform-bold'
+    if (preset.mode === 'interval') return 'i-ph-arrows-split-bold'
+    return preset.visualType === 'bar' ? 'i-ph-chart-bar-bold' : 'i-ph-chart-line-up-bold'
   }
 
   const summaryMetrics = computed(() => {
@@ -742,7 +742,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-arrow-left"
+              icon="i-ph-arrow-left-bold"
               size="sm"
               class="font-semibold"
               to="/analytics"
@@ -754,7 +754,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-lucide-pin"
+              icon="i-ph-push-pin-bold"
               size="sm"
               class="font-semibold"
               :loading="saving"
@@ -838,7 +838,7 @@
                   v-else-if="selectedWorkoutsError && workoutIds.length > 0"
                   color="error"
                   variant="soft"
-                  icon="i-lucide-circle-alert"
+                  icon="i-ph-warning-circle-bold"
                   :title="t('comparison_selected_failed')"
                   :description="t('comparison_selected_failed_description')"
                 >
@@ -847,7 +847,7 @@
                       color="error"
                       variant="soft"
                       size="xs"
-                      icon="i-lucide-refresh-cw"
+                      icon="i-ph-arrows-clockwise-bold"
                       @click="
                         () => {
                           void refreshSelectedWorkouts()
@@ -896,7 +896,7 @@
                       color="neutral"
                       variant="ghost"
                       size="xs"
-                      icon="i-lucide-x"
+                      icon="i-ph-x-bold"
                       @click="
                         () => {
                           void comparisonStore.removeWorkout(workout.id)
@@ -909,7 +909,7 @@
                     color="neutral"
                     variant="outline"
                     size="sm"
-                    icon="i-lucide-plus"
+                    icon="i-ph-plus-bold"
                     class="w-full font-semibold"
                     @click="
                       () => {
@@ -931,7 +931,7 @@
                 <div class="flex items-center gap-2">
                   <UInput
                     v-model="workoutSearch"
-                    icon="i-lucide-search"
+                    icon="i-ph-magnifying-glass-bold"
                     :placeholder="t('comparison_search_workouts')"
                     size="sm"
                     class="flex-1"
@@ -941,7 +941,7 @@
                     color="neutral"
                     variant="outline"
                     size="sm"
-                    icon="i-lucide-sparkles"
+                    icon="i-ph-sparkle-bold"
                     class="shrink-0 font-semibold"
                     @click="
                       () => {
@@ -1070,7 +1070,7 @@
                 </div>
                 <UInput
                   v-model="librarySearch"
-                  icon="i-lucide-search"
+                  icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('comparison_search_charts')"
                   size="sm"
                 />
@@ -1188,7 +1188,7 @@
                     color="neutral"
                     variant="outline"
                     size="sm"
-                    icon="i-lucide-list-filter"
+                    icon="i-ph-funnel-simple-bold"
                     @click="
                       () => {
                         showAdvanced = !showAdvanced
@@ -1344,7 +1344,7 @@
                   <div
                     class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-muted"
                   >
-                    <UIcon name="i-lucide-git-compare-arrows" class="h-8 w-8 text-muted" />
+                    <UIcon name="i-ph-git-diff-bold" class="h-8 w-8 text-muted" />
                   </div>
                   <h2 class="text-lg font-semibold text-highlighted">
                     {{ t('comparison_select_two') }}

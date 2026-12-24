@@ -21,7 +21,7 @@
     >
       <template #icon>
         <UTooltip :text="t('highlights_load_ratio_help')">
-          <UIcon name="i-lucide-info" class="size-4 shrink-0 text-dimmed" />
+          <UIcon name="i-ph-info-bold" class="size-4 shrink-0 text-dimmed" />
         </UTooltip>
       </template>
       <template #badge>

@@ -11,7 +11,7 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
-              icon="i-lucide-sliders-horizontal"
+              icon="i-ph-sliders-horizontal-bold"
               :aria-label="t('nav_customize')"
               color="neutral"
               variant="outline"
@@ -28,7 +28,7 @@
               :loading="generatingExplanations"
               color="primary"
               variant="solid"
-              icon="i-lucide-sparkles"
+              icon="i-ph-sparkle-bold"
               size="sm"
               class="font-semibold"
               @click="
@@ -105,7 +105,7 @@
           </div>
 
           <div v-if="profileLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
           </div>
 
           <div v-else-if="profileData" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -117,7 +117,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.currentFitnessExplanation
               "
-              icon="i-lucide-zap"
+              icon="i-ph-chart-line-up-bold"
               color="blue"
               @click="
                 (data) =>
@@ -132,7 +132,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.recoveryCapacityExplanation
               "
-              icon="i-lucide-heart"
+              icon="i-ph-heart-bold"
               color="green"
               @click="
                 (data) =>
@@ -151,7 +151,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.nutritionComplianceExplanation
               "
-              icon="i-lucide-cake"
+              icon="i-ph-fork-knife-bold"
               color="purple"
               @click="
                 (data) =>
@@ -169,7 +169,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.trainingConsistencyExplanation
               "
-              icon="i-lucide-calendar"
+              icon="i-ph-calendar-blank-bold"
               color="orange"
               @click="
                 (data) =>
@@ -336,7 +336,7 @@
           </div>
 
           <div v-if="workoutLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
           </div>
 
           <div v-else-if="workoutData" class="space-y-6">
@@ -345,7 +345,7 @@
               <ScoreCard
                 :title="t('workout_overall_title')"
                 :score="workoutData.summary?.avgOverall"
-                icon="i-lucide-star"
+                icon="i-ph-star-bold"
                 color="yellow"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -362,7 +362,7 @@
               <ScoreCard
                 :title="t('workout_technical_title')"
                 :score="workoutData.summary?.avgTechnical"
-                icon="i-lucide-settings"
+                icon="i-ph-gear-six-bold"
                 color="blue"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -379,7 +379,7 @@
               <ScoreCard
                 :title="t('workout_effort_title')"
                 :score="workoutData.summary?.avgEffort"
-                icon="i-lucide-flame"
+                icon="i-ph-fire-bold"
                 color="red"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -396,7 +396,7 @@
               <ScoreCard
                 :title="t('workout_pacing_title')"
                 :score="workoutData.summary?.avgPacing"
-                icon="i-lucide-chart-column"
+                icon="i-ph-chart-bar-bold"
                 color="green"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -413,7 +413,7 @@
               <ScoreCard
                 :title="t('workout_execution_title')"
                 :score="workoutData.summary?.avgExecution"
-                icon="i-lucide-circle-check"
+                icon="i-ph-check-circle-bold"
                 color="purple"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -492,7 +492,7 @@
           </div>
 
           <div v-if="nutritionLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="nutritionData" class="space-y-6">
@@ -501,7 +501,7 @@
               <ScoreCard
                 :title="t('workout_overall_title')"
                 :score="nutritionData.summary?.avgOverall"
-                icon="i-lucide-star"
+                icon="i-ph-star-bold"
                 color="yellow"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -518,7 +518,7 @@
               <ScoreCard
                 :title="t('nutrition_macro_title')"
                 :score="nutritionData.summary?.avgMacroBalance"
-                icon="i-lucide-scale"
+                icon="i-ph-scales-bold"
                 color="blue"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -535,7 +535,7 @@
               <ScoreCard
                 :title="t('nutrition_quality_title')"
                 :score="nutritionData.summary?.avgQuality"
-                icon="i-lucide-sparkles"
+                icon="i-ph-star-bold"
                 color="green"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -552,7 +552,7 @@
               <ScoreCard
                 :title="t('nutrition_adherence_title')"
                 :score="nutritionData.summary?.avgAdherence"
-                icon="i-lucide-badge-check"
+                icon="i-ph-seal-check-bold"
                 color="purple"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -569,7 +569,7 @@
               <ScoreCard
                 :title="t('nutrition_hydration_title')"
                 :score="nutritionData.summary?.avgHydration"
-                icon="i-lucide-flask-conical"
+                icon="i-ph-flask-bold"
                 color="cyan"
                 compact
                 :explanation="t('workout_click_insights')"
@@ -1169,7 +1169,7 @@
         title: t.value('toast_generation_started_title'),
         description: t.value('toast_generation_started_desc'),
         color: 'success',
-        icon: 'i-lucide-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
 
       // Clear the caches so fresh explanations will be fetched
@@ -1181,7 +1181,7 @@
         title: 'Generation Failed',
         description: error.data?.message || error.message || 'Failed to start generation',
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1216,7 +1216,7 @@
       title: t.value('toast_insights_ready_title'),
       description: t.value('toast_insights_ready_desc'),
       color: 'success',
-      icon: 'i-lucide-badge-check'
+      icon: 'i-ph-seal-check-bold'
     })
 
     if (showModal.value) {
@@ -1230,7 +1230,7 @@
       title: t.value('toast_generation_failed_title') || 'Generation Failed',
       description: run.error?.message || 'Failed to generate insights',
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 

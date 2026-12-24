@@ -79,7 +79,7 @@
             :aria-label="t('invite_link_copy_url', 'Copy Join URL')"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-link"
+            icon="i-ph-link-bold"
             size="xs"
             @click="
               () => {
@@ -93,7 +93,7 @@
             :aria-label="t('invite_link_show_qr', 'Show QR Code')"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-qr-code"
+            icon="i-ph-qr-code-bold"
             size="xs"
             @click="
               () => {
@@ -107,7 +107,7 @@
             :aria-label="t('invite_link_copy_code', 'Copy Code Only')"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-clipboard"
+            icon="i-ph-clipboard-bold"
             size="xs"
             @click="
               () => {
@@ -143,7 +143,7 @@
               :alt="t('invite_link_qr_title', 'Invite QR Code')"
             />
             <div v-else class="w-64 h-64 flex items-center justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
             </div>
           </div>
 

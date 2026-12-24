@@ -4,15 +4,13 @@
       label="eFTP"
       :value="ftpData?.summary?.currentFTP || '-'"
       unit="W"
-      icon="i-lucide-zap"
+      icon="i-ph-lightning-bold"
       icon-class="text-info"
       :loading="loadingFTP"
     >
       <template v-if="ftpData?.summary?.improvement != null">
         <UIcon
-          :name="
-            ftpData.summary.improvement >= 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'
-          "
+          :name="ftpData.summary.improvement >= 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
           class="size-3"
           :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'"
         />
@@ -28,13 +26,13 @@
       :label="t('summary_fitness_ctl')"
       :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
       unit="CTL"
-      icon="i-lucide-sparkles"
+      icon="i-ph-chart-line-up-bold"
       icon-class="text-muted"
       :loading="loadingPMC"
     >
       <template v-if="ctlChange !== 0">
         <UIcon
-          :name="ctlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
+          :name="ctlChange > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
           class="size-3"
           :class="ctlChange > 0 ? 'text-success' : 'text-error'"
         />
@@ -48,7 +46,7 @@
       :label="t('summary_weekly_tss')"
       :value="Math.round(currentWeekTss)"
       :unit="`/ ${Math.round(avgWeeklyTss)}`"
-      icon="i-lucide-chart-column"
+      icon="i-ph-chart-bar-bold"
       icon-class="text-success"
       :loading="loadingZones"
     >
@@ -61,13 +59,13 @@
       :label="t('summary_hrv_avg')"
       :value="avgHRV !== null ? avgHRV.toFixed(0) : '-'"
       unit="ms"
-      icon="i-lucide-heart"
+      icon="i-ph-heart-bold"
       icon-class="text-warning"
       :loading="loading"
     >
       <template v-if="hrvTrend !== 0">
         <UIcon
-          :name="hrvTrend > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
+          :name="hrvTrend > 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'"
           class="size-3"
           :class="hrvTrend > 0 ? 'text-success' : 'text-error'"
         />

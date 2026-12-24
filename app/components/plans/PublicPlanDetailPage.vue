@@ -286,7 +286,7 @@
                         </div>
                       </div>
                       <UIcon
-                        name="i-lucide-chevron-down"
+                        name="i-ph-caret-down-bold"
                         class="h-5 w-5 text-muted transition-transform duration-200"
                         :class="{ 'rotate-180': isBlockExpanded(block.id) }"
                       />
@@ -300,7 +300,7 @@
                         block.weeks.map((week: any) => ({
                           label: t('dashboard_week_number', { number: week.weekNumber }),
                           value: week.id,
-                          icon: plan.sampleWeekIds.includes(week.id) ? 'i-lucide-star' : undefined
+                          icon: plan.sampleWeekIds.includes(week.id) ? 'i-ph-star-bold' : undefined
                         }))
                       "
                       variant="pill"
@@ -353,10 +353,7 @@
                               class="rounded-xl border border-default/50 bg-muted/5 px-4 py-4 transition-colors hover:bg-muted/10"
                             >
                               <div class="flex items-center justify-between mb-2.5">
-                                <UIcon
-                                  :name="getWorkoutIcon(workout.type)"
-                                  class="h-5 w-5 text-primary"
-                                />
+                                <UiSportIcon :type="workout.type" size="sm" />
                                 <div
                                   class="text-[10px] font-black uppercase tracking-wider text-muted"
                                 >
@@ -506,14 +503,14 @@
 
               <div class="mt-4 space-y-1.5 text-xs text-muted">
                 <div v-if="plan.author?.location" class="flex items-center gap-1.5">
-                  <UIcon name="i-lucide-map-pin" class="h-3.5 w-3.5" />
+                  <UIcon name="i-ph-map-pin-bold" class="h-3.5 w-3.5" />
                   {{ plan.author.location }}
                 </div>
                 <div
                   v-if="plan.author?.websiteUrl"
                   class="flex items-center gap-1.5 truncate text-primary/80 group-hover:text-primary"
                 >
-                  <UIcon name="i-lucide-globe" class="h-3.5 w-3.5" />
+                  <UIcon name="i-ph-globe-bold" class="h-3.5 w-3.5" />
                   {{ plan.author.websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') }}
                 </div>
               </div>
@@ -533,7 +530,7 @@
                 class="mt-5 flex items-center justify-center gap-2 text-xs font-bold text-primary opacity-0 translate-y-2 transition-all group-hover:opacity-100 group-hover:translate-y-0"
               >
                 <span>{{ t('public_view_profile') }}</span>
-                <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5" />
+                <UIcon name="i-ph-arrow-right-bold" class="h-3.5 w-3.5" />
               </div>
             </component>
 
@@ -586,10 +583,7 @@
                       class="flex items-center justify-between group"
                     >
                       <div class="flex items-center gap-2">
-                        <UIcon
-                          :name="getWorkoutIcon(sport.label)"
-                          class="h-3.5 w-3.5 text-muted group-hover:text-primary transition-colors"
-                        />
+                        <UiSportIcon :type="sport.label" size="xs" />
                         <span
                           class="text-sm font-medium text-muted group-hover:text-highlighted transition-colors"
                           >{{ typeLabel(sport.label) }}</span
@@ -646,7 +640,6 @@
   } from '#shared/public-plans'
   import PlanArchitectTimelineChart from './PlanArchitectTimelineChart.vue'
   import PlanActivityBreakdownChart from './PlanActivityBreakdownChart.vue'
-  import { getWorkoutIcon } from '../../utils/activity-types'
   import { publicPlanLabel } from './publicPlanLabels'
 
   const { t } = useTranslate('plans')

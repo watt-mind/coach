@@ -41,36 +41,36 @@
       [
         link(
           props.label('navigation_settings_profile', 'Profile'),
-          'i-lucide-user',
+          'i-ph-user-bold',
           '/profile/settings'
         ),
         link(
           props.label('navigation_settings_apps', 'Apps'),
-          'i-lucide-layout-grid',
+          'i-ph-squares-four-bold',
           '/settings/apps'
         ),
         ...(props.showBilling
           ? [
               link(
                 props.label('navigation_settings_billing', 'Billing'),
-                'i-lucide-credit-card',
+                'i-ph-credit-card-bold',
                 '/settings/billing'
               )
             ]
           : []),
         link(
           props.label('navigation_settings_title', 'Settings'),
-          'i-lucide-settings',
+          'i-ph-gear-six-bold',
           '/settings/ai'
         )
       ],
       ...(props.coachingLink
-        ? [[link(props.coachingLink.label, 'i-lucide-users', props.coachingLink.to)]]
+        ? [[link(props.coachingLink.label, 'i-ph-users-bold', props.coachingLink.to)]]
         : []),
       [
         link(
           props.label('navigation_help_center', 'Help Center'),
-          'i-lucide-life-buoy',
+          'i-ph-lifebuoy-bold',
           '/help-center'
         ),
         link(
@@ -84,7 +84,7 @@
           'https://github.com/watt-mind/coach'
         ),
         ...(props.user?.isAdmin
-          ? [link(props.label('navigation_admin', 'Admin'), 'i-lucide-shield-check', '/admin')]
+          ? [link(props.label('navigation_admin', 'Admin'), 'i-ph-shield-check-bold', '/admin')]
           : [])
       ],
       [
@@ -92,7 +92,7 @@
           label: isDark
             ? props.label('theme_to_light', 'Switch to light theme')
             : props.label('theme_to_dark', 'Switch to dark theme'),
-          icon: isDark ? 'i-lucide-sun' : 'i-lucide-moon',
+          icon: isDark ? 'i-ph-sun-bold' : 'i-ph-moon-bold',
           onSelect: () => {
             colorMode.preference = isDark ? 'light' : 'dark'
           }
@@ -102,7 +102,7 @@
           : [
               {
                 label: props.label('navigation_admin_nav_sign_out', 'Sign out'),
-                icon: 'i-lucide-log-out',
+                icon: 'i-ph-sign-out-bold',
                 onSelect: () => emit('logout')
               }
             ])
@@ -119,7 +119,7 @@
       variant="outline"
       size="sm"
       block
-      icon="i-lucide-user-x"
+      icon="i-ph-user-minus-bold"
       :aria-label="t('navigation_admin_nav_stop_impersonating')"
       :loading="stoppingImpersonation"
       @click="emit('stopImpersonation')"
@@ -146,7 +146,7 @@
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">
             {{ displayName }}
           </span>
-          <UIcon name="i-lucide-chevrons-up-down" class="size-4 shrink-0 text-dimmed" />
+          <UIcon name="i-ph-caret-up-down-bold" class="size-4 shrink-0 text-dimmed" />
         </template>
       </button>
 

@@ -50,7 +50,7 @@
           size="sm"
           color="neutral"
           variant="outline"
-          icon="i-lucide-sparkles"
+          icon="i-ph-sparkle-bold"
           :loading="loading"
           :disabled="isRestricted"
           @click="

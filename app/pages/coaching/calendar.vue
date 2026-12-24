@@ -9,7 +9,7 @@
         <template #right>
           <LayoutPageNavbarActions :overflow-items="calendarOverflowItems">
             <UButton
-              icon="i-lucide-layout-dashboard"
+              icon="i-ph-squares-four-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -27,7 +27,7 @@
               }}
             </UButton>
             <UButton
-              icon="i-lucide-layout-dashboard"
+              icon="i-ph-squares-four-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -45,7 +45,7 @@
               }}
             </UButton>
             <UButton
-              icon="i-lucide-layers"
+              icon="i-ph-stack-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -65,7 +65,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-lucide-users"
+                icon="i-ph-users-bold"
                 :label="tr('calendar_roster', 'Roster')"
                 @click="
                   () => {
@@ -137,7 +137,7 @@
               </div>
               <UInput
                 v-model="athleteSearch"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
@@ -232,7 +232,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto sm:flex-1 sm:gap-2">
                 <UButton
-                  icon="i-lucide-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   color="neutral"
                   variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
@@ -244,7 +244,7 @@
                   "
                 />
                 <UButton
-                  icon="i-lucide-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   color="neutral"
                   variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
@@ -289,7 +289,7 @@
                     size="sm"
                     :color="viewMode === 'week-board' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'week-board' ? 'soft' : 'ghost'"
-                    icon="i-lucide-calendar-days"
+                    icon="i-ph-calendar-dots-bold"
                     @click="
                       () => {
                         viewMode = 'week-board'
@@ -302,7 +302,7 @@
                     size="sm"
                     :color="viewMode === 'month-grid' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'month-grid' ? 'soft' : 'ghost'"
-                    icon="i-lucide-layout-grid"
+                    icon="i-ph-squares-four-bold"
                     @click="
                       () => {
                         viewMode = 'month-grid'
@@ -314,7 +314,7 @@
                 </div>
 
                 <UButton
-                  :icon="isSplitView ? 'i-lucide-layout-dashboard' : 'i-lucide-layers'"
+                  :icon="isSplitView ? 'i-ph-squares-four-bold' : 'i-ph-stack-bold'"
                   color="neutral"
                   variant="outline"
                   size="sm"
@@ -330,7 +330,7 @@
 
                 <UButton
                   v-if="isSplitView"
-                  :icon="isNavigationSynced ? 'i-lucide-link' : 'i-lucide-unlink'"
+                  :icon="isNavigationSynced ? 'i-ph-link-bold' : 'i-ph-link-break-bold'"
                   color="neutral"
                   variant="outline"
                   size="sm"
@@ -346,7 +346,7 @@
 
                 <UButton
                   v-if="isSplitView"
-                  icon="i-lucide-arrow-left-right"
+                  icon="i-ph-arrows-left-right-bold"
                   color="neutral"
                   variant="ghost"
                   size="sm"
@@ -408,7 +408,7 @@
 
             <div v-if="showAddLaneButton" class="mt-6 flex justify-center">
               <UButton
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -610,7 +610,7 @@
             >
               <UInput
                 v-model="athleteSearch"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
@@ -882,24 +882,24 @@
     [
       {
         label: tr('calendar_roster', 'Roster'),
-        icon: 'i-lucide-users',
+        icon: 'i-ph-users-bold',
         onSelect: () => openMobilePanel('roster')
       },
       {
         label: tr('calendar_workouts', 'Workouts'),
-        icon: 'i-lucide-layout-dashboard',
+        icon: 'i-ph-squares-four-bold',
         onSelect: () => openMobilePanel('library')
       },
       {
         label: tr('calendar_plans', 'Plans'),
-        icon: 'i-lucide-scroll-text',
+        icon: 'i-ph-scroll-bold',
         onSelect: () => openMobilePanel('plans')
       },
       {
         label: isWorkoutDrawerVisible.value
           ? tr('calendar_hide_drawer', 'Hide drawer')
           : tr('calendar_show_drawer', 'Show drawer'),
-        icon: 'i-lucide-layers',
+        icon: 'i-ph-stack-bold',
         onSelect: () => toggleDrawer()
       }
     ]

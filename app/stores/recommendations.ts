@@ -71,7 +71,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
             ? 'Updating plan based on your feedback...'
             : 'Analyzing your recovery and planned workout...',
           color: 'success',
-          icon: 'i-lucide-refresh-cw'
+          icon: 'i-ph-arrows-clockwise-bold'
         },
         userFeedback ? 'recommendation.regenerate.start' : 'recommendation.analysis.start'
       )
@@ -91,7 +91,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         title: 'Generation Failed',
         description: error.data?.message || 'Failed to generate recommendation',
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -147,7 +147,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         title: 'Analysis Complete',
         description: 'Your training recommendation is ready!',
         color: 'success',
-        icon: 'i-lucide-circle-check',
+        icon: 'i-ph-check-circle-bold',
         duration: 2500
       },
       'recommendation.analysis.complete'
@@ -181,7 +181,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         title: 'Plan Updated',
         description: 'The workout has been modified based on the recommendation.',
         color: 'success',
-        icon: 'i-lucide-circle-check'
+        icon: 'i-ph-check-circle-bold'
       })
 
       // Refresh both recommendation and workout
@@ -193,7 +193,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         title: 'Update Failed',
         description: error.data?.message || 'Failed to accept recommendation',
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
       return false
     }

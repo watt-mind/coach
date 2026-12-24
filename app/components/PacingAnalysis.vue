@@ -6,7 +6,7 @@
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
@@ -34,7 +34,7 @@
           <div class="flex items-center justify-between mb-4">
             <span class="block text-xs font-semibold text-info">{{ primaryMetricLabel }}</span>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -59,7 +59,7 @@
           <div class="flex items-center justify-between mb-4">
             <span class="block text-xs font-semibold text-info">{{ t('pacing_variance') }}</span>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -90,7 +90,7 @@
           <div class="flex items-center justify-between mb-4">
             <span class="block text-xs font-semibold text-success">{{ t('pacing_strategy') }}</span>
             <UIcon
-              name="i-lucide-search"
+              name="i-ph-magnifying-glass-bold"
               class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
@@ -139,7 +139,7 @@
               {{ t('pacing_distance_splits') }}
             </h3>
             <UIcon
-              :name="showSplits ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :name="showSplits ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>
@@ -255,7 +255,7 @@
         </h3>
         <div>
           <div class="flex items-start gap-3">
-            <UIcon name="i-lucide-info" class="w-5 h-5 text-dimmed shrink-0 mt-0.5" />
+            <UIcon name="i-ph-info-bold" class="w-5 h-5 text-dimmed shrink-0 mt-0.5" />
             <div>
               <p class="text-xs font-semibold text-default mb-2">
                 {{ t('pacing_not_graded_session') }}

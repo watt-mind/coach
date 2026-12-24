@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/recommendations"
@@ -14,7 +14,7 @@
         <template #right>
           <div v-if="rec" class="flex items-center gap-2">
             <UButton
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -34,7 +34,7 @@
                   ? $t({ key: 'a11y_unpin', ns: 'common' })
                   : $t({ key: 'a11y_pin', ns: 'common' })
               "
-              :icon="rec.isPinned ? 'i-tabler-pin-filled' : 'i-lucide-pin'"
+              :icon="rec.isPinned ? 'i-ph-push-pin-fill' : 'i-ph-push-pin-bold'"
               :color="rec.isPinned ? 'primary' : 'neutral'"
               variant="ghost"
               @click="
@@ -51,7 +51,7 @@
     <template #body>
       <div class="space-y-6 sm:space-y-10">
         <div v-if="pending" class="flex justify-center py-12">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
@@ -94,7 +94,7 @@
                     >
                       <UButton
                         v-if="!rec.implementationGuide"
-                        icon="i-lucide-sparkles"
+                        icon="i-ph-sparkle-bold"
                         color="neutral"
                         variant="outline"
                         :loading="generatingGuide"
@@ -126,7 +126,7 @@
                         v-if="rec.status === 'ACTIVE'"
                         color="neutral"
                         variant="outline"
-                        icon="i-lucide-check"
+                        icon="i-ph-check-bold"
                         class="font-semibold"
                         @click="
                           () => {
@@ -149,7 +149,7 @@
                 <h3
                   class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-primary" />
+                  <UIcon name="i-ph-clipboard-text-bold" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
                 </h3>
 
@@ -157,7 +157,7 @@
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                     <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary" />
+                      <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
                     </h4>
                     <p class="text-default leading-relaxed">
@@ -171,7 +171,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-primary" />
+                        <UIcon name="i-ph-play-circle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_key_actions') }}
                       </h4>
                       <ul class="space-y-2">
@@ -190,7 +190,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
+                        <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_pro_tips') }}
                       </h4>
                       <ul class="space-y-2">
@@ -200,7 +200,7 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-lucide-circle-check"
+                            name="i-ph-check-circle-bold"
                             class="w-4 h-4 text-muted mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="tip" />
@@ -215,7 +215,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error" />
+                        <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
                         {{ t('detail_watch_out') }}
                       </h4>
                       <ul class="space-y-2">
@@ -224,7 +224,7 @@
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <UIcon name="i-lucide-x" class="w-4 h-4 text-muted mt-0.5 shrink-0" />
+                          <UIcon name="i-ph-x-bold" class="w-4 h-4 text-muted mt-0.5 shrink-0" />
                           <GlossaryText :text="pitfall" />
                         </li>
                       </ul>
@@ -234,7 +234,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-primary" />
+                        <UIcon name="i-ph-chart-bar-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_success_indicators') }}
                       </h4>
                       <ul class="space-y-2">
@@ -244,7 +244,7 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-lucide-trending-up"
+                            name="i-ph-trend-up-bold"
                             class="w-4 h-4 text-success mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="metric" />
@@ -288,7 +288,7 @@
                         v-if="item.reason"
                         class="text-sm font-semibold text-primary flex items-center gap-1.5"
                       >
-                        <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
+                        <UIcon name="i-ph-sparkle-bold" class="w-4 h-4" />
                         {{ t('detail_update_reason') }} <GlossaryText :text="item.reason" />
                       </div>
 
@@ -358,7 +358,7 @@
         </div>
 
         <div v-else class="text-center py-20">
-          <UIcon name="i-lucide-circle-alert" class="w-12 h-12 mx-auto text-muted mb-4" />
+          <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 mx-auto text-muted mb-4" />
           <h2 class="text-lg font-semibold text-highlighted mb-2">
             {{ t('detail_not_found_title') }}
           </h2>
@@ -445,7 +445,7 @@
         title: t.value('detail_toast_generating_title'),
         description: t.value('detail_toast_generating_description'),
         color: 'info',
-        icon: 'i-lucide-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
 
       // Poll for result

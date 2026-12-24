@@ -24,7 +24,7 @@
               {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
             </h2>
             <UTooltip v-if="isLocked" :text="t('manual_lock_tooltip')">
-              <UIcon name="i-lucide-lock" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-ph-lock-simple-bold" class="w-5 h-5 text-dimmed" />
             </UTooltip>
           </div>
           <p class="text-sm text-toned font-medium">
@@ -181,7 +181,7 @@
       actual: props.actuals.calories,
       target: props.targets.calories,
       unit: '',
-      icon: 'i-tabler-flame',
+      icon: 'i-ph-fire-bold',
       iconColor: 'text-warning',
       barColor: 'bg-data-orange',
       percentage: Math.round((props.actuals.calories / props.targets.calories) * 100) || 0,
@@ -192,7 +192,7 @@
       actual: props.actuals.carbs,
       target: props.targets.carbs,
       unit: 'g',
-      icon: 'i-tabler-bread',
+      icon: 'i-ph-bread-bold',
       iconColor: 'text-warning',
       barColor: 'bg-data-amber',
       percentage: Math.round((props.actuals.carbs / props.targets.carbs) * 100) || 0,
@@ -203,7 +203,7 @@
       actual: props.actuals.protein,
       target: props.targets.protein,
       unit: 'g',
-      icon: 'i-tabler-egg',
+      icon: 'i-ph-egg-bold',
       iconColor: 'text-info',
       barColor: 'bg-data-blue',
       percentage: Math.round((props.actuals.protein / props.targets.protein) * 100) || 0,
@@ -214,7 +214,7 @@
       actual: props.actuals.fat,
       target: props.targets.fat,
       unit: 'g',
-      icon: 'i-tabler-droplet',
+      icon: 'i-ph-drop-bold',
       iconColor: 'text-success',
       barColor: 'bg-data-green',
       percentage: Math.round((props.actuals.fat / props.targets.fat) * 100) || 0,

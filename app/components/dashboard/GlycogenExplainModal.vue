@@ -27,7 +27,7 @@
 
         <div class="bg-muted p-4 rounded-xl">
           <p class="text-sm font-semibold text-primary flex items-center gap-2">
-            <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('glycogen_modal_coach_tip') }}
           </p>
           <p class="text-xs text-primary mt-1 leading-relaxed">
@@ -40,7 +40,7 @@
           <!-- Baseline -->
           <div class="flex items-center justify-between py-2 border-b border-default">
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-lucide-moon" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-muted" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_midnight') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -59,7 +59,7 @@
             class="flex items-center justify-between py-2 border-b border-default"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-lucide-clock" class="w-4 h-4 text-dimmed" />
+              <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-dimmed" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_resting') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -74,7 +74,7 @@
           <div class="space-y-2 py-2 border-b border-default">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2 text-sm font-medium">
-                <UIcon name="i-tabler-bread" class="w-4 h-4 text-muted" />
+                <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_replenishment') }}</span>
                   <span class="text-xs text-muted font-medium">{{
@@ -101,7 +101,7 @@
           <div class="space-y-2 py-2">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2 text-sm font-medium">
-                <UIcon name="i-tabler-bolt" class="w-4 h-4 text-muted" />
+                <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_depletion') }}</span>
                   <span class="text-xs text-muted font-medium">{{
@@ -141,7 +141,7 @@
         <!-- Logic Footer -->
         <div class="bg-muted p-3 rounded-xl border border-default">
           <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-1">
-            <UIcon name="i-lucide-info" class="w-3 h-3" />
+            <UIcon name="i-ph-info-bold" class="w-3 h-3" />
             {{ t('glycogen_modal_logic') }}
           </h4>
           <p class="text-2xs leading-relaxed text-muted">

@@ -141,7 +141,7 @@
   const tabs = computed(() => {
     return (dashboards.value || []).map((d: any) => ({
       label: d.name,
-      icon: 'i-lucide-layout-dashboard',
+      icon: 'i-ph-squares-four-bold',
       slot: 'dashboard',
       id: d.id
     }))
@@ -624,28 +624,28 @@
     return [
       {
         label: t.value('rename'),
-        icon: 'i-lucide-pencil-line',
+        icon: 'i-ph-pencil-simple-line-bold',
         onSelect: () => openRenameWidget(widget)
       },
       {
         label: t.value('edit'),
-        icon: 'i-lucide-edit',
+        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => editWidget(widget)
       },
       widget.scopeMode === 'override'
         ? {
             label: t.value('hub_use_tab_scope'),
-            icon: 'i-lucide-layers-3',
+            icon: 'i-ph-stack-bold',
             onSelect: () => resetWidgetScope(widget.instanceId)
           }
         : {
             label: t.value('hub_pin_scope'),
-            icon: 'i-lucide-pin',
+            icon: 'i-ph-push-pin-bold',
             onSelect: () => pinCurrentScopeToWidget(widget.instanceId)
           },
       {
         label: t.value('remove'),
-        icon: 'i-lucide-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => removeWidget(widget.instanceId)
       }
@@ -656,7 +656,7 @@
     return [
       {
         label: t.value('hub_rename_tab'),
-        icon: 'i-lucide-pencil-line',
+        icon: 'i-ph-pencil-simple-line-bold',
         onSelect: () => openRenameDashboard(dashboardId)
       }
     ]
@@ -774,7 +774,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-calendar-range"
+                icon="i-ph-calendar-dots-bold"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 font-semibold md:size-auto md:min-h-0 md:min-w-0"
                 :aria-label="dateRangeLabel"
@@ -882,7 +882,7 @@
               v-if="saving"
               class="flex items-center gap-1.5 rounded-full border border-default bg-default px-3 py-2"
             >
-              <UIcon name="i-lucide-refresh-cw" class="h-3.5 w-3.5 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="h-3.5 w-3.5 animate-spin text-dimmed" />
               <span class="text-xs font-medium text-muted">{{ t('saving') }}</span>
             </div>
           </div>
@@ -923,7 +923,7 @@
                       :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-more-vertical"
+                      icon="i-ph-dots-three-vertical-bold"
                       size="xs"
                       class="shrink-0 opacity-0 transition group-hover:opacity-100"
                       @click.stop
@@ -937,7 +937,7 @@
               :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               size="sm"
               class="font-semibold shrink-0 opacity-50 hover:opacity-100"
               @click="
@@ -952,7 +952,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-settings"
+              icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
               class="font-semibold hidden sm:flex"
@@ -966,7 +966,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               :label="t('hub_add_widget')"
               size="sm"
               class="font-semibold"
@@ -980,7 +980,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-monitor-play"
+              icon="i-ph-monitor-play-bold"
               :label="t('chart_explorer')"
               size="sm"
               class="font-semibold"
@@ -990,7 +990,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-activity"
+              icon="i-ph-pulse-bold"
               :label="t('workout_explorer')"
               size="sm"
               class="font-semibold"
@@ -1000,7 +1000,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-git-compare-arrows"
+              icon="i-ph-git-diff-bold"
               :label="t('hub_workout_compare')"
               size="sm"
               class="font-semibold"
@@ -1010,7 +1010,7 @@
             <UButton
               :color="tabs.length ? 'primary' : 'neutral'"
               :variant="tabs.length ? 'solid' : 'outline'"
-              icon="i-lucide-gavel"
+              icon="i-ph-gavel-bold"
               :label="t('chart_builder')"
               size="sm"
               class="font-semibold"
@@ -1040,7 +1040,7 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2 drag-handle cursor-move">
-                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-primary" />
+                        <UIcon name="i-ph-dots-six-vertical-bold" class="w-4 h-4 text-primary" />
                         <h3 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
                           {{ presetText(element.name) }}
                         </h3>
@@ -1058,7 +1058,7 @@
                           :aria-label="$t({ key: 'a11y_expand', ns: 'common' })"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-maximize-2"
+                          icon="i-ph-arrows-out-bold"
                           size="xs"
                           @click="
                             () => {
@@ -1071,7 +1071,7 @@
                             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                             color="neutral"
                             variant="ghost"
-                            icon="i-lucide-more-vertical"
+                            icon="i-ph-dots-three-vertical-bold"
                             size="xs"
                           />
                         </UDropdownMenu>
@@ -1096,7 +1096,7 @@
           <!-- Empty State -->
           <UiEmptyState
             v-else
-            icon="i-lucide-bar-chart-3"
+            icon="i-ph-chart-bar-bold"
             :title="t('hub_empty_title')"
             :description="t('hub_empty_description')"
           >
@@ -1104,7 +1104,7 @@
               color="neutral"
               variant="outline"
               :label="t('hub_add_system_chart')"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   isWidgetLibraryOpen = true
@@ -1113,7 +1113,7 @@
             />
             <UButton
               :label="t('hub_create_custom_chart')"
-              icon="i-lucide-gavel"
+              icon="i-ph-gavel-bold"
               to="/analytics/builder"
             />
           </UiEmptyState>
@@ -1121,12 +1121,12 @@
 
         <UiEmptyState
           v-else-if="!loadingDashboards && !tabs.length"
-          icon="i-lucide-layout"
+          icon="i-ph-layout-bold"
           :title="t('hub_no_dashboards')"
           :description="t('hub_no_dashboards_description')"
         >
           <UButton
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             :label="t('hub_create_first')"
             @click="
               () => {
@@ -1306,7 +1306,7 @@
             }
           "
         >
-          <UIcon name="i-lucide-monitor-play" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-monitor-play-bold" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_go_explorer') }}
@@ -1315,7 +1315,7 @@
               {{ t('hub_go_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-muted self-center" />
+          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-muted self-center" />
         </UButton>
 
         <UButton
@@ -1329,7 +1329,7 @@
             }
           "
         >
-          <UIcon name="i-lucide-activity" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-pulse-bold" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_open_workout_explorer') }}
@@ -1338,14 +1338,14 @@
               {{ t('hub_open_workout_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed self-center" />
+          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed self-center" />
         </UButton>
 
         <div class="space-y-3">
           <div class="flex items-center gap-2">
             <UInput
               v-model="widgetSearch"
-              icon="i-lucide-search"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('search_charts_ellipsis')"
               size="sm"
               class="flex-1"
@@ -1417,7 +1417,7 @@
                 "
               >
                 <div class="p-2 bg-default rounded-lg">
-                  <UIcon name="i-lucide-gavel" class="w-5 h-5 text-muted" />
+                  <UIcon name="i-ph-gavel-bold" class="w-5 h-5 text-muted" />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
@@ -1429,7 +1429,7 @@
                     {{ widget.config.source }} • {{ widget.config.grouping }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
+                <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>
@@ -1454,7 +1454,9 @@
                 <div class="p-2 bg-default rounded-lg">
                   <UIcon
                     :name="
-                      preset.visualType === 'line' ? 'i-lucide-line-chart' : 'i-lucide-bar-chart'
+                      preset.visualType === 'line'
+                        ? 'i-ph-chart-line-up-bold'
+                        : 'i-ph-chart-bar-bold'
                     "
                     class="w-5 h-5 text-primary"
                   />
@@ -1469,7 +1471,7 @@
                     {{ presetText(preset.description) }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
+                <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>

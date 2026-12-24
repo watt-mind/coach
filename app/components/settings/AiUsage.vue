@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-primary" />
+          <UIcon name="i-ph-chart-bar-bold" class="w-5 h-5 text-primary" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_title') }}</h2>
         </div>
         <UButton
@@ -18,7 +18,7 @@
             }
           "
         >
-          <UIcon name="i-lucide-refresh-cw" />
+          <UIcon name="i-ph-arrows-clockwise-bold" />
         </UButton>
       </div>
     </template>
@@ -26,7 +26,7 @@
     <div class="space-y-4">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <!-- Summary Cards -->
@@ -36,7 +36,7 @@
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-success text-sm font-medium mb-2">
-                <UIcon name="i-lucide-dollar-sign" class="w-4 h-4" />
+                <UIcon name="i-ph-currency-dollar-bold" class="w-4 h-4" />
                 {{ t('usage_total_cost') }}
               </div>
               <div class="text-3xl font-semibold text-success mb-1">
@@ -46,7 +46,7 @@
                 {{ t('usage_requests_count', { count: data?.summary?.totalCalls ?? 0 }) }}
               </div>
             </div>
-            <UIcon name="i-lucide-banknote" class="size-5 shrink-0 text-muted" />
+            <UIcon name="i-ph-money-bold" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
 
@@ -55,7 +55,7 @@
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-default text-sm font-medium mb-2">
-                <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
+                <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
                 {{ t('usage_success_rate') }}
               </div>
               <div class="text-3xl font-semibold text-highlighted mb-1">
@@ -70,7 +70,7 @@
                 }}
               </div>
             </div>
-            <UIcon name="i-lucide-chart-column" class="size-5 shrink-0 text-muted" />
+            <UIcon name="i-ph-chart-bar-bold" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
 
@@ -79,7 +79,7 @@
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 text-muted text-sm font-medium mb-2">
-                <UIcon name="i-lucide-clock" class="w-4 h-4" />
+                <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
                 {{ t('usage_avg_response') }}
               </div>
               <div class="text-3xl font-semibold text-highlighted mb-1">
@@ -89,7 +89,7 @@
                 {{ t('usage_tokens_used', { tokens: formatNumber(data.summary.totalTokens) }) }}
               </div>
             </div>
-            <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+            <UIcon name="i-ph-coins-bold" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
       </div>

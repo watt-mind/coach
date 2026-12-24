@@ -102,7 +102,7 @@
               class="flex items-center justify-between p-3 bg-muted rounded-lg"
             >
               <div class="flex items-center gap-2">
-                <UIcon :name="getActivityIcon(type.type)" class="w-5 h-5 text-toned" />
+                <UiSportIcon :type="type.type" size="sm" />
                 <span class="font-medium">{{
                   type.type === 'Unknown' ? t('week_zones_unknown') : type.type
                 }}</span>
@@ -242,15 +242,6 @@
       return `${hours}h ${minutes}m`
     }
     return `${minutes}m`
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
-    if (t.includes('run')) return 'i-lucide-flame'
-    if (t.includes('swim')) return 'i-lucide-flask-conical'
-    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
   }
 
   function closeModal() {

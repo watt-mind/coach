@@ -22,7 +22,7 @@
             />
           </UTooltip>
           <div v-if="day.isRest" class="absolute -bottom-1 -right-1">
-            <UIcon name="i-lucide-coffee" class="size-4 text-muted" />
+            <UIcon name="i-ph-coffee-bold" class="size-4 text-muted" />
           </div>
         </div>
 
@@ -151,7 +151,7 @@
     {
       key: 'eco',
       label: t.value('state_eco'),
-      icon: 'i-lucide-leaf',
+      icon: 'i-ph-leaf-bold',
       iconColor: 'text-success',
       meaning: t.value('eco_meaning'),
       guidance: t.value('eco_guidance'),
@@ -160,7 +160,7 @@
     {
       key: 'steady',
       label: t.value('state_steady'),
-      icon: 'i-lucide-trending-up',
+      icon: 'i-ph-trend-up-bold',
       iconColor: 'text-info',
       meaning: t.value('steady_meaning'),
       guidance: t.value('steady_guidance'),
@@ -169,7 +169,7 @@
     {
       key: 'performance',
       label: t.value('state_performance'),
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-fire-bold',
       iconColor: 'text-primary',
       meaning: t.value('performance_meaning'),
       guidance: t.value('performance_guidance'),
@@ -178,7 +178,7 @@
     {
       key: 'rest',
       label: t.value('rest_day'),
-      icon: 'i-lucide-coffee',
+      icon: 'i-ph-coffee-bold',
       iconColor: 'text-warning',
       meaning: t.value('rest_meaning'),
       guidance: t.value('rest_guidance'),
@@ -211,9 +211,9 @@
   }
 
   function getStateIcon(state: number) {
-    if (state === 3) return 'i-lucide-zap'
-    if (state === 2) return 'i-lucide-trending-up'
-    return 'i-lucide-leaf'
+    if (state === 3) return 'i-ph-fire-bold'
+    if (state === 2) return 'i-ph-trend-up-bold'
+    return 'i-ph-leaf-bold'
   }
 
   function getStateColor(state: number) {

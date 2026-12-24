@@ -6,7 +6,7 @@
         <div class="flex items-center gap-2">
           <UInput
             v-model="searchQuery"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
@@ -16,7 +16,7 @@
             size="sm"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-ellipsis"
+            icon="i-ph-dots-three-bold"
             class="h-8 w-8 shrink-0 p-0"
             @click="
               () => {
@@ -31,7 +31,7 @@
             size="sm"
             color="neutral"
             variant="outline"
-            icon="i-lucide-folder-open"
+            icon="i-ph-folder-open-bold"
             class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
             @click="
               () => {
@@ -46,7 +46,7 @@
             size="sm"
             :color="selectedTab === 'all' ? 'neutral' : 'primary'"
             variant="soft"
-            icon="i-lucide-funnel"
+            icon="i-ph-funnel-bold"
             class="h-8 shrink-0 rounded-xl px-3"
             @click="
               () => {
@@ -88,7 +88,7 @@
             </div>
             <UIcon
               v-if="plan.isFavorite"
-              name="i-lucide-star"
+              name="i-ph-star-bold"
               class="w-3.5 h-3.5 text-warning shrink-0"
             />
           </div>
@@ -98,11 +98,11 @@
           <div class="mt-2 flex items-center justify-between text-2xs text-muted">
             <div class="flex items-center gap-3">
               <span class="flex items-center gap-1">
-                <UIcon name="i-lucide-box" class="w-3.5 h-3.5" />
+                <UIcon name="i-ph-package-bold" class="w-3.5 h-3.5" />
                 {{ t('sidebar_block_count', { count: plan._count?.blocks || 0 }) }}
               </span>
               <span v-if="plan.primarySport" class="flex items-center gap-1">
-                <UIcon name="i-lucide-tag" class="w-3.5 h-3.5" />
+                <UIcon name="i-ph-tag-bold" class="w-3.5 h-3.5" />
                 {{ plan.primarySport }}
               </span>
             </div>
@@ -121,7 +121,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-chevron-left"
+          icon="i-ph-caret-left-bold"
           class="rounded-xl"
           @click="
             () => {
@@ -135,7 +135,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-external-link"
+          icon="i-ph-arrow-square-out-bold"
           class="rounded-xl"
           :title="t('sidebar_open_library')"
           @click="
@@ -180,8 +180,8 @@
                 <UIcon
                   :name="
                     expandedBlockIds.includes(block.id)
-                      ? 'i-lucide-chevron-down'
-                      : 'i-lucide-chevron-right'
+                      ? 'i-ph-caret-down-bold'
+                      : 'i-ph-caret-right-bold'
                   "
                   class="h-3.5 w-3.5 shrink-0 text-muted"
                 />
@@ -210,8 +210,8 @@
                     <UIcon
                       :name="
                         expandedWeekIds.includes(week.id)
-                          ? 'i-lucide-chevron-down'
-                          : 'i-lucide-chevron-right'
+                          ? 'i-ph-caret-down-bold'
+                          : 'i-ph-caret-right-bold'
                       "
                       class="h-3 w-3 shrink-0 text-muted"
                     />
@@ -241,10 +241,7 @@
                           {{ workout.title }}
                         </div>
                         <div class="flex items-center gap-1.5 mt-0.5">
-                          <UIcon
-                            :name="getWorkoutIcon(workout.type)"
-                            class="h-3 w-3 text-primary/70"
-                          />
+                          <UiSportIcon :type="workout.type" size="xs" />
                           <span class="text-xs text-muted">
                             {{
                               t('sidebar_day', { number: ((workout.dayIndex as number) || 0) + 1 })
@@ -264,7 +261,7 @@
                           size="xs"
                           color="primary"
                           variant="ghost"
-                          icon="i-lucide-plus"
+                          icon="i-ph-plus-bold"
                           class="h-6 w-6 p-0 rounded-lg opacity-60 group-hover:opacity-100"
                           @click.stop
                         />
@@ -304,7 +301,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
 
@@ -456,7 +452,7 @@
   function getScheduleActions(workout: any) {
     return (props.scheduleTargets || []).map((target) => ({
       label: target.label,
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       onSelect: () =>
         emit('schedule-template', {
           template: workout,

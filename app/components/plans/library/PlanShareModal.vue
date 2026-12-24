@@ -28,7 +28,7 @@
           v-if="visibility === 'PUBLIC'"
           color="info"
           variant="soft"
-          icon="i-lucide-globe"
+          icon="i-ph-globe-bold"
           :title="t('library_public_store')"
           :description="t('library_public_description')"
         />
@@ -37,7 +37,7 @@
           v-if="visibility === 'PRIVATE'"
           color="neutral"
           variant="soft"
-          icon="i-lucide-lock"
+          icon="i-ph-lock-simple-bold"
           :title="t('library_private')"
           :description="t('library_private_description')"
         />

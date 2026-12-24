@@ -8,7 +8,7 @@
         <template #right>
           <UButton
             :label="t('create_new_app')"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             color="primary"
             @click="
               () => {
@@ -37,13 +37,13 @@
 
         <UiEmptyState
           v-else-if="apps && apps.length === 0"
-          icon="i-lucide-box"
+          icon="i-ph-package-bold"
           :title="t('apps_empty_title')"
           :description="t('apps_empty_desc')"
         >
           <UButton
             :label="t('create_new_app')"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             @click="
               () => {
                 isCreateModalOpen = true
@@ -68,7 +68,7 @@
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="lg"
-                icon="i-lucide-box"
+                icon="i-ph-package-bold"
               />
               <div class="min-w-0">
                 <h3 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h3>
@@ -159,7 +159,7 @@
       <UAlert
         color="warning"
         variant="subtle"
-        icon="i-lucide-triangle-alert"
+        icon="i-ph-warning-bold"
         :title="t('save_secret_title')"
         :description="t('save_secret_desc')"
         class="mb-6"
@@ -170,7 +170,7 @@
           <UInput
             :model-value="newApp?.clientId"
             readonly
-            icon="i-lucide-clipboard"
+            icon="i-ph-clipboard-bold"
             @click="
               () => {
                 void copyToClipboard(newApp?.clientId, t('client_id_label'))
@@ -184,7 +184,7 @@
             :model-value="newApp?.clientSecret"
             readonly
             :type="isKeyVisible ? 'text' : 'password'"
-            icon="i-lucide-clipboard"
+            icon="i-ph-clipboard-bold"
           >
             <template #trailing>
               <UButton
@@ -195,7 +195,7 @@
                 "
                 color="neutral"
                 variant="ghost"
-                :icon="isKeyVisible ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                :icon="isKeyVisible ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold'"
                 size="xs"
                 @click="
                   () => {
@@ -210,7 +210,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-lucide-clipboard"
+            icon="i-ph-clipboard-bold"
             size="sm"
             @click="
               () => {

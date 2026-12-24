@@ -22,7 +22,7 @@
 
     <UAlert
       v-if="isProfileDataMissing"
-      icon="i-lucide-triangle-alert"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :title="t('nutrition_alert_missing_data_title')"
@@ -81,7 +81,7 @@
               </template>
             </UInput>
             <UButton
-              icon="i-lucide-calculator"
+              icon="i-ph-calculator-bold"
               color="neutral"
               variant="outline"
               @click="
@@ -269,7 +269,7 @@
             </p>
           </div>
           <UButton
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             size="xs"
             color="neutral"
             variant="outline"
@@ -297,7 +297,7 @@
           <UInput v-model="meal.time" type="time" class="w-32" />
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            icon="i-lucide-trash-2"
+            icon="i-ph-trash-bold"
             color="error"
             variant="ghost"
             size="sm"
@@ -343,7 +343,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-circle-user" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-user-circle-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -363,7 +363,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-circle-alert" class="w-4 h-4 text-error" />
+              <UIcon name="i-ph-warning-circle-bold" class="w-4 h-4 text-error" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -383,7 +383,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-ban" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-prohibit-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -403,7 +403,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-shield-alert" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-shield-warning-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -629,10 +629,10 @@
               <UIcon
                 :name="
                   selectedPhase === 'RACE'
-                    ? 'i-lucide-trophy'
+                    ? 'i-ph-trophy-bold'
                     : selectedPhase === 'BUILD'
-                      ? 'i-lucide-zap'
-                      : 'i-lucide-calendar'
+                      ? 'i-ph-trend-up-bold'
+                      : 'i-ph-calendar-blank-bold'
                 "
                 class="w-4 h-4 text-primary"
               />
@@ -713,7 +713,7 @@
               size="lg"
             >
               <template #leading>
-                <UIcon name="i-lucide-flask-conical" class="w-4 h-4 text-muted" />
+                <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-muted" />
               </template>
             </USelectMenu>
           </UFormField>

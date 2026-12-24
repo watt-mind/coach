@@ -2,12 +2,12 @@
   <div class="bg-default rounded-xl p-4 sm:p-5 border border-default">
     <div class="flex items-center justify-between gap-3 mb-4">
       <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-file-text-bold" class="w-5 h-5 text-primary" />
         {{ t('notes_title') }}
       </h2>
       <UButton
         v-if="!isEditing"
-        icon="i-lucide-pencil"
+        icon="i-ph-pencil-simple-bold"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -22,7 +22,7 @@
       </UButton>
       <div v-else class="flex gap-2">
         <UButton
-          icon="i-lucide-check"
+          icon="i-ph-check-bold"
           color="primary"
           size="sm"
           class="font-semibold text-xs"
@@ -37,7 +37,7 @@
           {{ t('notes_save') }}
         </UButton>
         <UButton
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -91,7 +91,7 @@
         v-if="notesUpdatedAt"
         class="flex items-center justify-center gap-2 text-xs font-medium text-muted pt-2"
       >
-        <UIcon name="i-lucide-clock" class="w-3 h-3" />
+        <UIcon name="i-ph-clock-bold" class="w-3 h-3" />
         <span>{{ t('notes_synchronized', { date: formatDate(notesUpdatedAt) }) }}</span>
       </div>
     </div>
@@ -107,7 +107,7 @@
           <!-- Bold -->
           <UButton
             :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
-            icon="i-lucide-bold"
+            icon="i-ph-text-b-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -124,7 +124,7 @@
           <!-- Italic -->
           <UButton
             :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
-            icon="i-lucide-italic"
+            icon="i-ph-text-italic-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -144,7 +144,7 @@
           <!-- Heading -->
           <UButton
             :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
-            icon="i-lucide-heading-2"
+            icon="i-ph-text-h-two-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -164,7 +164,7 @@
           <!-- Bullet List -->
           <UButton
             :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
-            icon="i-lucide-list"
+            icon="i-ph-list-bullets-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -181,7 +181,7 @@
           <!-- Ordered List -->
           <UButton
             :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
-            icon="i-lucide-list-ordered"
+            icon="i-ph-list-numbers-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -201,7 +201,7 @@
           <!-- Undo -->
           <UButton
             :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
-            icon="i-lucide-undo"
+            icon="i-ph-arrow-counter-clockwise-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -219,7 +219,7 @@
         <EditorContent :editor="editor" class="px-6 py-4 min-h-[250px]" />
       </div>
       <div class="flex items-start gap-3">
-        <UIcon name="i-lucide-info" class="w-4 h-4 mt-0.5 text-muted flex-shrink-0" />
+        <UIcon name="i-ph-info-bold" class="w-4 h-4 mt-0.5 text-muted flex-shrink-0" />
         <div class="space-y-1">
           <p class="text-xs font-semibold text-default">
             {{ t('notes_format_title') }}
@@ -356,7 +356,7 @@
           title: t.value('notes_saved_title'),
           description: t.value('notes_saved_description'),
           color: 'success',
-          icon: 'i-lucide-circle-check'
+          icon: 'i-ph-check-circle-bold'
         })
       }
     } catch (e: any) {
@@ -365,7 +365,7 @@
         title: t.value('notes_save_failed_title'),
         description: e.data?.message || e.message || t.value('notes_save_failed'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       saving.value = false

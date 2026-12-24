@@ -30,17 +30,17 @@
 
           <div class="flex items-center gap-3 text-xs font-medium text-muted">
             <div class="flex items-center gap-1">
-              <UIcon name="i-tabler-clock" class="w-3.5 h-3.5" />
+              <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
               <span>{{
                 formatDuration(workout.durationSec || workout.duration || workout.plannedDuration)
               }}</span>
             </div>
             <div v-if="workout.tss" class="flex items-center gap-1">
-              <UIcon name="i-tabler-bolt" class="w-3.5 h-3.5" />
+              <UIcon name="i-ph-gauge-bold" class="w-3.5 h-3.5" />
               <span>{{ Math.round(workout.tss) }} TSS</span>
             </div>
             <div v-if="workout.workIntensity" class="flex items-center gap-1">
-              <UIcon name="i-tabler-chart-bar" class="w-3.5 h-3.5" />
+              <UIcon name="i-ph-chart-bar-bold" class="w-3.5 h-3.5" />
               <span>{{ Math.round(workout.workIntensity * 100) }}% IF</span>
             </div>
           </div>
@@ -118,15 +118,6 @@
     startTime?: Date | string
     endTime?: Date | string
   }>()
-
-  const icon = computed(() => {
-    const type = (props.workout.type || '').toLowerCase()
-    if (type.includes('run')) return 'i-lucide-flame'
-    if (type.includes('cycle') || type.includes('ride')) return 'i-lucide-zap'
-    if (type.includes('swim')) return 'i-lucide-flask-conical'
-    if (type.includes('strength') || type.includes('weight')) return 'i-lucide-trophy'
-    return 'i-lucide-circle-check'
-  })
 
   function getActivityZones(workout: any) {
     if (!userStore.profile?.sportSettings) return null

@@ -91,7 +91,7 @@ test.describe('Admin Suite & RBAC', () => {
       resp.url().includes('/api/system-messages/dismiss')
     )
     const closeButton = authedPage
-      .locator('button[aria-label*="close" i], button:has(.i-heroicons-x-mark-20-solid)')
+      .locator('button[aria-label*="close" i], button:has(.i-ph-x-bold)')
       .first()
     await closeButton.click()
     await dismissPromise

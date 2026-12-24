@@ -132,9 +132,9 @@ export function getWellnessDisplayColor(value: number, type: 'hrv' | 'rhr' | 're
 }
 
 export function getWellnessTrendIcon(current: number, previous: number) {
-  if (current > previous) return 'i-lucide-trending-up'
-  if (current < previous) return 'i-lucide-trending-down'
-  return 'i-lucide-minus'
+  if (current > previous) return 'i-ph-trend-up-bold'
+  if (current < previous) return 'i-ph-trend-down-bold'
+  return 'i-ph-minus-bold'
 }
 
 export function formatWellnessValue(value: number | null, type: string) {

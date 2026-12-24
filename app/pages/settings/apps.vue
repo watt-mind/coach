@@ -13,7 +13,7 @@
         <UButton
           color="neutral"
           variant="outline"
-          icon="i-lucide-sliders-horizontal"
+          icon="i-ph-sliders-horizontal-bold"
           @click="
             () => {
               void openIngestionSettingsModal()
@@ -27,7 +27,7 @@
     <UAlert
       v-if="intervalsConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"
-      icon="i-lucide-triangle-alert"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :close="{ color: 'warning', variant: 'link' }"
@@ -42,7 +42,7 @@
           provider: getProviderName(integration.provider)
         })
       "
-      icon="i-lucide-triangle-alert"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :description="
@@ -114,7 +114,7 @@
         v-else-if="mergedApps.length === 0"
         class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
       >
-        <UIcon name="i-lucide-box" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+        <UIcon name="i-ph-package-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted font-medium">
           {{ tr('apps_empty', 'No applications are available yet.') }}
         </p>
@@ -134,7 +134,7 @@
               :src="app.logoUrl || undefined"
               :alt="app.name"
               size="lg"
-              icon="i-lucide-box"
+              icon="i-ph-package-bold"
             />
             <div class="min-w-0 flex-1">
               <h3 class="text-base font-semibold text-highlighted break-words whitespace-normal">
@@ -180,7 +180,7 @@
                 variant="solid"
                 size="sm"
                 class="font-semibold"
-                icon="i-lucide-external-link"
+                icon="i-ph-arrow-square-out-bold"
                 :to="app.homepageUrl"
                 target="_blank"
               />
@@ -188,7 +188,7 @@
                 :label="tr('apps_disconnect', 'Disconnect')"
                 color="error"
                 variant="outline"
-                icon="i-lucide-trash-2"
+                icon="i-ph-trash-bold"
                 size="sm"
                 class="font-semibold flex-shrink-0"
                 @click="
@@ -203,7 +203,7 @@
               :label="tr('apps_visit_website', 'Visit Website')"
               color="neutral"
               variant="outline"
-              icon="i-lucide-external-link"
+              icon="i-ph-arrow-square-out-bold"
               :to="app.homepageUrl"
               target="_blank"
             />

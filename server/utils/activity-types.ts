@@ -1,35 +1,17 @@
 export const WORKOUT_ICONS: Record<string, string> = {
-  Ride: 'i-tabler-bike',
-  VirtualRide: 'i-tabler-device-laptop',
-  Run: 'i-tabler-run',
-  Swim: 'i-tabler-swimming',
-  Gym: 'i-tabler-barbell',
-  WeightTraining: 'i-tabler-barbell',
-  Rest: 'i-tabler-zzz',
-  'Active Recovery': 'i-tabler-recharging',
-  Walk: 'i-tabler-walk',
-  Hike: 'i-tabler-mountain',
-  Yoga: 'i-tabler-yoga'
-}
-
-export const WORKOUT_COLORS: Record<string, string> = {
-  Ride: 'text-green-500',
-  VirtualRide: 'text-green-500',
-  Run: 'text-orange-500',
-  Swim: 'text-cyan-500',
-  Gym: 'text-purple-500',
-  WeightTraining: 'text-purple-500',
-  Rest: 'text-gray-400',
-  'Active Recovery': 'text-blue-400',
-  Walk: 'text-teal-500',
-  Hike: 'text-emerald-600',
-  Yoga: 'text-rose-500'
+  Ride: 'i-material-symbols-directions-bike-rounded',
+  VirtualRide: 'i-material-symbols-directions-bike-rounded',
+  Run: 'i-material-symbols-directions-run-rounded',
+  Swim: 'i-material-symbols-pool-rounded',
+  Gym: 'i-material-symbols-fitness-center-rounded',
+  WeightTraining: 'i-material-symbols-fitness-center-rounded',
+  Rest: 'i-material-symbols-bed-rounded',
+  'Active Recovery': 'i-material-symbols-directions-walk-rounded',
+  Walk: 'i-material-symbols-directions-walk-rounded',
+  Hike: 'i-material-symbols-hiking-rounded',
+  Yoga: 'i-material-symbols-self-improvement-rounded'
 }
 
 export function getWorkoutIcon(type: string): string {
-  return WORKOUT_ICONS[type] || 'i-lucide-circle-question-mark'
-}
-
-export function getWorkoutColorClass(type: string): string {
-  return WORKOUT_COLORS[type] || 'text-gray-400'
+  return WORKOUT_ICONS[type] || 'i-material-symbols-exercise-rounded'
 }

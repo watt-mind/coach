@@ -7,7 +7,7 @@
             <UDashboardSidebarCollapse />
             <UButton
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              icon="i-lucide-arrow-left"
+              icon="i-ph-arrow-left-bold"
               color="neutral"
               variant="ghost"
               to="/coaching/athletes"
@@ -20,7 +20,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-lucide-eye"
+              icon="i-ph-eye-bold"
               :aria-label="actAsDetailLabel"
               :title="actAsDetailLabel"
               @click="
@@ -34,7 +34,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               :aria-label="tr('athlete_detail_message', 'Ask AI')"
               @click="
                 () => {
@@ -47,7 +47,7 @@
             <UButton
               color="error"
               variant="ghost"
-              icon="i-lucide-user-minus"
+              icon="i-ph-user-minus-bold"
               :aria-label="tr('athlete_detail_remove', 'Remove Athlete')"
               :loading="removingAthlete"
               @click="
@@ -78,7 +78,7 @@
       <div v-else-if="error" class="p-6">
         <UAlert
           color="error"
-          icon="i-lucide-triangle-alert"
+          icon="i-ph-warning-bold"
           :title="tr('athlete_detail_error_title', 'Error loading athlete')"
           :description="
             error.message || tr('athlete_detail_error_desc', 'Could not load athlete profile.')
@@ -463,7 +463,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="primary"
-                  icon="i-lucide-calendar-days"
+                  icon="i-ph-calendar-dots-bold"
                   :to="`/coaching/calendar?athlete=${athlete.id}`"
                 >
                   {{ t('athlete_detail_open_calendar') }}
@@ -874,14 +874,18 @@
   const showWorkoutPreviewModal = ref(false)
   const selectedWorkout = ref<any | null>(null)
   const tabItems = computed(() => [
-    { value: 'overview', label: t.value('nav_overview'), icon: 'i-lucide-layout-grid' },
-    { value: 'calendar', label: t.value('nav_calendar'), icon: 'i-lucide-calendar' },
+    { value: 'overview', label: t.value('nav_overview'), icon: 'i-ph-squares-four-bold' },
+    { value: 'calendar', label: t.value('nav_calendar'), icon: 'i-ph-calendar-blank-bold' },
     {
       value: 'zones',
       label: t.value('athlete_detail_tab_zones'),
-      icon: 'i-lucide-sliders-horizontal'
+      icon: 'i-ph-sliders-horizontal-bold'
     },
-    { value: 'nutrition', label: t.value('athlete_detail_tab_nutrition'), icon: 'i-lucide-cake' }
+    {
+      value: 'nutrition',
+      label: t.value('athlete_detail_tab_nutrition'),
+      icon: 'i-ph-fork-knife-bold'
+    }
   ])
 
   const performanceSummary = computed(() => athlete.value?.performanceSummary ?? null)

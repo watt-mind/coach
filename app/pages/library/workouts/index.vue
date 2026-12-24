@@ -6,7 +6,7 @@
         <template #right>
           <UButton
             color="primary"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             :label="tl('workouts_new')"
             @click="
               () => {
@@ -48,7 +48,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-folder-open"
+                icon="i-ph-folder-open-bold"
                 class="lg:hidden"
                 :disabled="librarySource === 'all'"
                 @click="
@@ -61,7 +61,7 @@
               </UButton>
               <UInput
                 v-model="searchQuery"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="tl('workouts_search')"
                 class="w-full md:w-64"
               />
@@ -76,7 +76,7 @@
                 v-if="folderError"
                 color="error"
                 variant="soft"
-                icon="i-lucide-circle-alert"
+                icon="i-ph-warning-circle-bold"
                 :title="folderError"
                 :description="tl('workouts_folders_load_failed')"
                 class="mb-4"
@@ -86,7 +86,7 @@
                     color="error"
                     variant="soft"
                     size="xs"
-                    icon="i-lucide-refresh-cw"
+                    icon="i-ph-arrows-clockwise-bold"
                     @click="
                       () => {
                         void refreshFolders()
@@ -128,7 +128,7 @@
                     size="xs"
                     :color="selectedType === 'all' ? 'primary' : 'neutral'"
                     :variant="selectedType === 'all' ? 'solid' : 'ghost'"
-                    icon="i-lucide-layout-grid"
+                    icon="i-ph-squares-four-bold"
                     :aria-label="tl('workouts_all_types_aria')"
                     class="size-11 min-h-11 min-w-11 justify-center md:size-auto md:min-h-0 md:min-w-0"
                     @click="
@@ -197,7 +197,7 @@
                   size="sm"
                   color="neutral"
                   variant="outline"
-                  icon="i-lucide-folder-open"
+                  icon="i-ph-folder-open-bold"
                   @click="
                     () => {
                       void openMoveTemplatesModal(selectedTemplateIds)
@@ -237,7 +237,7 @@
 
             <UiEmptyState
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
-              icon="i-lucide-bookmark-x"
+              icon="i-ph-bookmark-simple-bold"
               :title="templateItems.length ? tl('workouts_empty_filtered') : tl('workouts_empty')"
               :description="
                 templateItems.length
@@ -282,10 +282,7 @@
                 <template #header>
                   <div class="flex items-start justify-between gap-3">
                     <div class="flex min-w-0 items-start gap-3">
-                      <UIcon
-                        :name="getWorkoutIcon(template.type)"
-                        class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                      />
+                      <UiSportIcon :type="template.type" size="sm" />
                       <div class="min-w-0">
                         <div
                           class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
@@ -334,14 +331,14 @@
                           [
                             {
                               label: tl('workouts_move_to_folder_button'),
-                              icon: 'i-lucide-folder-open',
+                              icon: 'i-ph-folder-open-bold',
                               onSelect: () => openMoveTemplatesModal([template.id])
                             }
                           ],
                           [
                             {
                               label: tl('workouts_delete'),
-                              icon: 'i-lucide-trash-2',
+                              icon: 'i-ph-trash-bold',
                               color: 'error',
                               onSelect: () => confirmDelete(template)
                             }
@@ -354,7 +351,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-ellipsis"
+                          icon="i-ph-dots-three-bold"
                           class="opacity-0 transition-opacity group-hover:opacity-100"
                           @click.stop
                         />
@@ -388,15 +385,15 @@
                   <div class="flex items-center justify-between gap-3 text-xs text-muted">
                     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                       <div class="flex items-center gap-1 whitespace-nowrap">
-                        <UIcon name="i-lucide-clock" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-clock-bold" class="h-3.5 w-3.5" />
                         {{ Math.round(template.durationSec / 60) }}m
                       </div>
                       <div v-if="template.tss" class="flex items-center gap-1 whitespace-nowrap">
-                        <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-gauge-bold" class="h-3.5 w-3.5" />
                         {{ Math.round(template.tss) }} TSS
                       </div>
                       <div class="flex items-center gap-1 whitespace-nowrap">
-                        <UIcon name="i-lucide-calendar" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-calendar-blank-bold" class="h-3.5 w-3.5" />
                         {{ tl('workouts_uses', { count: template.usageCount || 0 }) }}
                       </div>
                     </div>
@@ -405,7 +402,7 @@
                       size="xs"
                       color="neutral"
                       variant="outline"
-                      icon="i-lucide-plus"
+                      icon="i-ph-plus-bold"
                       class="h-7 w-7 shrink-0 rounded-full"
                       :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
                       :aria-label="t('library_use_session')"
@@ -463,10 +460,7 @@
                     <template #header>
                       <div class="flex items-start justify-between gap-3">
                         <div class="flex min-w-0 items-start gap-3">
-                          <UIcon
-                            :name="getWorkoutIcon(template.type)"
-                            class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                          />
+                          <UiSportIcon :type="template.type" size="sm" />
                           <div class="min-w-0">
                             <div
                               class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
@@ -521,14 +515,14 @@
                       <div class="flex items-center justify-between gap-3 text-xs text-muted">
                         <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           <div class="flex items-center gap-1 whitespace-nowrap">
-                            <UIcon name="i-lucide-clock" class="h-3.5 w-3.5" />
+                            <UIcon name="i-ph-clock-bold" class="h-3.5 w-3.5" />
                             {{ Math.round(template.durationSec / 60) }}m
                           </div>
                           <div
                             v-if="template.tss"
                             class="flex items-center gap-1 whitespace-nowrap"
                           >
-                            <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
+                            <UIcon name="i-ph-gauge-bold" class="h-3.5 w-3.5" />
                             {{ Math.round(template.tss) }} TSS
                           </div>
                         </div>
@@ -537,7 +531,7 @@
                           size="xs"
                           color="neutral"
                           variant="outline"
-                          icon="i-lucide-plus"
+                          icon="i-ph-plus-bold"
                           class="h-7 w-7 shrink-0 rounded-full"
                           :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
                           :aria-label="t('library_use_session')"
@@ -930,10 +924,14 @@
   })
 
   const workoutTypes = computed(() => [
-    { label: tl.value('workouts_type_ride'), value: 'Ride', icon: 'i-tabler-bike' },
-    { label: tl.value('workouts_type_run'), value: 'Run', icon: 'i-tabler-run' },
-    { label: tl.value('workouts_type_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: tl.value('workouts_type_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' }
+    { label: tl.value('workouts_type_ride'), value: 'Ride', icon: getWorkoutIcon('Ride') },
+    { label: tl.value('workouts_type_run'), value: 'Run', icon: getWorkoutIcon('Run') },
+    { label: tl.value('workouts_type_swim'), value: 'Swim', icon: getWorkoutIcon('Swim') },
+    {
+      label: tl.value('workouts_type_gym'),
+      value: 'WeightTraining',
+      icon: getWorkoutIcon('WeightTraining')
+    }
   ])
 
   const durationRanges = computed(() => [

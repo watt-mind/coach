@@ -6,7 +6,7 @@
       <template #header>
         <UDashboardNavbar>
           <template #leading>
-            <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/events">
+            <UButton icon="i-ph-arrow-left-bold" color="neutral" variant="ghost" to="/events">
               {{ t('page_detail_back') }}
             </UButton>
           </template>
@@ -14,7 +14,7 @@
           <template #right>
             <div class="flex items-center gap-2">
               <UButton
-                icon="i-lucide-square-pen"
+                icon="i-ph-note-pencil-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -29,7 +29,7 @@
               </UButton>
               <UButton
                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-                icon="i-lucide-trash-2"
+                icon="i-ph-trash-bold"
                 color="error"
                 variant="ghost"
                 size="sm"
@@ -50,12 +50,12 @@
       <template #body>
         <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-8">
           <div v-if="loading" class="flex items-center justify-center py-24">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="error" class="p-6 text-center">
             <UAlert
-              icon="i-lucide-triangle-alert"
+              icon="i-ph-warning-bold"
               color="error"
               variant="soft"
               :title="t('page_detail_data_error')"
@@ -146,7 +146,7 @@
                         <div
                           class="text-sm font-semibold text-highlighted flex items-center gap-1.5"
                         >
-                          <UIcon name="i-lucide-clock" class="w-4 h-4 text-primary" />
+                          <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-primary" />
                           {{ event.startTime }}
                         </div>
                       </div>
@@ -159,7 +159,7 @@
                           target="_blank"
                           class="text-sm font-semibold text-primary flex items-center gap-1.5 hover:underline transition-all"
                         >
-                          <UIcon name="i-lucide-link" class="w-4 h-4" />
+                          <UIcon name="i-ph-link-bold" class="w-4 h-4" />
                           {{ t('page_detail_visit_website') }}
                         </a>
                       </div>
@@ -185,7 +185,7 @@
                 <UCard v-if="event.goals && event.goals.length > 0" :ui="{ body: 'p-4 sm:p-5' }">
                   <template #header>
                     <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                      <UIcon name="i-lucide-flag" class="w-4 h-4 text-primary" />
+                      <UIcon name="i-ph-flag-bold" class="w-4 h-4 text-primary" />
                       {{ t('page_detail_linked_goals') }}
                     </h2>
                   </template>
@@ -228,7 +228,7 @@
 
                 <!-- Empty State for Sidebar -->
                 <div v-else class="bg-muted rounded-xl p-8 text-center border border-default">
-                  <UIcon name="i-lucide-flag" class="w-8 h-8 text-dimmed mx-auto mb-3" />
+                  <UIcon name="i-ph-flag-bold" class="w-8 h-8 text-dimmed mx-auto mb-3" />
                   <p class="text-xs font-medium text-muted">
                     {{ t('page_detail_no_goals') }}
                   </p>

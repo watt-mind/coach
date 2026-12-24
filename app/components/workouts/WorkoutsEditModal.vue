@@ -11,7 +11,7 @@
           <!-- Section: Basic Info -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-info" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_details') }}
               </h4>
@@ -27,7 +27,7 @@
                 v-model="state.title"
                 :placeholder="t('editor_activity_title_placeholder')"
                 size="lg"
-                icon="i-lucide-pencil"
+                icon="i-ph-pencil-simple-bold"
                 class="w-full"
               />
             </UFormField>
@@ -90,7 +90,7 @@
           <!-- Section: Time & Distance -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-clock" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_time') }}
               </h4>
@@ -107,7 +107,7 @@
                   v-model="state.date"
                   type="date"
                   size="lg"
-                  icon="i-lucide-calendar"
+                  icon="i-ph-calendar-blank-bold"
                   class="w-full"
                 />
               </UFormField>
@@ -121,7 +121,7 @@
                   v-model="state.startTime"
                   type="time"
                   size="lg"
-                  icon="i-lucide-clock"
+                  icon="i-ph-clock-bold"
                   class="w-full"
                 />
               </UFormField>
@@ -185,7 +185,7 @@
                   step="0.01"
                   placeholder="0.00"
                   size="lg"
-                  icon="i-lucide-map"
+                  icon="i-ph-map-trifold-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -204,7 +204,7 @@
                   type="number"
                   placeholder="0"
                   size="lg"
-                  icon="i-lucide-trending-up"
+                  icon="i-ph-trend-up-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -218,7 +218,7 @@
           <!-- Section: Impact & Load -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-gauge-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_impact') }}
               </h4>
@@ -236,7 +236,7 @@
                   step="1"
                   placeholder="0"
                   size="lg"
-                  icon="i-lucide-flame"
+                  icon="i-ph-fire-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -244,7 +244,7 @@
                       color="neutral"
                       variant="link"
                       size="xs"
-                      icon="i-lucide-sparkles"
+                      icon="i-ph-sparkle-bold"
                       class="font-semibold text-xs"
                       @click="
                         () => {
@@ -268,7 +268,7 @@
                   type="number"
                   placeholder="0"
                   size="lg"
-                  icon="i-lucide-flask-conical"
+                  icon="i-ph-flask-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -276,7 +276,7 @@
                       color="neutral"
                       variant="link"
                       size="xs"
-                      icon="i-lucide-sparkles"
+                      icon="i-ph-sparkle-bold"
                       class="font-semibold text-xs"
                       @click="
                         () => {
@@ -295,7 +295,7 @@
           <!-- Section: Custom Metrics -->
           <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-puzzle" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-puzzle-piece-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_custom') }}
               </h4>
@@ -332,7 +332,7 @@
           <!-- Section: Additional Info -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-message-square-text" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-chat-text-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_additional') }}
               </h4>
@@ -359,7 +359,7 @@
             :label="t('editor_delete')"
             color="error"
             variant="ghost"
-            icon="i-lucide-trash-2"
+            icon="i-ph-trash-bold"
             class="font-semibold"
             @click="
               () => {

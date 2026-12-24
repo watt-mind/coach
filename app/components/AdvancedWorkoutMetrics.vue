@@ -32,7 +32,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_decoupling_info') }}
@@ -40,7 +40,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -101,7 +101,7 @@
             </div>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_wprime_info') }}
@@ -109,7 +109,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -162,7 +162,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_quadrant_info') }}
@@ -170,7 +170,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -263,7 +263,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_coasting_info') }}
@@ -271,7 +271,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -322,7 +322,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_surges_info') }}
@@ -330,7 +330,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -385,7 +385,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_fade_info') }}
@@ -393,7 +393,7 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-lucide-search"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
@@ -427,7 +427,7 @@
               {{ t('advanced_stability_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_stability_info') }}
@@ -486,7 +486,7 @@
               {{ t('advanced_recovery_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed cursor-help" />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_recovery_info') }}
@@ -522,7 +522,7 @@
               {{ t('advanced_ledger_title') }}
             </h3>
             <UIcon
-              :name="showMatches ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :name="showMatches ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>

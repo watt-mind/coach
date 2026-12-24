@@ -200,7 +200,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats/llm"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -211,7 +211,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>
@@ -286,7 +286,7 @@
           <!-- Hourly Trends -->
           <div class="space-y-6">
             <div class="flex items-center gap-2 mt-4">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-gray-400" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-gray-400" />
               <h2 class="text-lg font-semibold">Hourly Caching Trends (Past 48 Hours)</h2>
             </div>
 

@@ -16,7 +16,7 @@
           v-if="isPending && localQuestions.length > 0"
           class="flex items-center justify-center gap-2 text-primary bg-primary/10 p-2 rounded-md mb-2"
         >
-          <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 animate-spin" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-4 h-4 animate-spin" />
           <span class="text-xs font-medium">{{
             tr('daily_checkin_refreshing', 'Refreshing check-in...')
           }}</span>
@@ -26,7 +26,7 @@
           v-if="loading || (isPending && localQuestions.length === 0)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
 
           <div class="h-6 relative w-full text-center">
             <Transition
@@ -59,7 +59,7 @@
         </div>
 
         <div v-else-if="error || checkin?.status === 'FAILED'" class="text-center py-8">
-          <UIcon name="i-lucide-circle-alert" class="w-10 h-10 text-error mx-auto mb-2" />
+          <UIcon name="i-ph-warning-circle-bold" class="w-10 h-10 text-error mx-auto mb-2" />
           <p class="text-error">
             {{
               error || checkin?.error || tr('daily_checkin_generation_failed', 'Generation failed')
@@ -99,7 +99,7 @@
                 color="error"
                 variant="ghost"
                 size="xs"
-                icon="i-lucide-trash"
+                icon="i-ph-trash-bold"
                 :loading="deleting"
                 @click="
                   () => {
@@ -122,7 +122,7 @@
             v-if="checkin?.openingRemark"
             class="text-sm text-default bg-muted p-4 rounded-lg flex gap-3 items-start"
           >
-            <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted shrink-0 mt-0.5" />
+            <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted shrink-0 mt-0.5" />
             <div class="leading-relaxed">
               {{ checkin.openingRemark }}
             </div>
@@ -145,7 +145,7 @@
                 {{ q.text }}
               </label>
               <UButton
-                icon="i-lucide-trash-2"
+                icon="i-ph-trash-bold"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -157,7 +157,7 @@
 
             <!-- Expanded Reasoning -->
             <div v-if="isExpanded(q.id)" class="mt-3 text-sm text-toned flex gap-2.5 items-start">
-              <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted shrink-0 mt-0.5" />
+              <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-muted shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
                 <span class="font-medium text-highlighted block mb-0.5">
                   {{ tr('daily_checkin_coach_reasoning', "Coach's Reasoning") }}
@@ -246,7 +246,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              :icon="showRecentCheckins ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :icon="showRecentCheckins ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               @click="
                 () => {
                   showRecentCheckins = !showRecentCheckins
@@ -306,7 +306,7 @@
               :label="tr('daily_checkin_regenerate', 'Regenerate')"
               color="neutral"
               variant="ghost"
-              :icon="isCheckinLocked ? 'i-lucide-lock' : 'i-lucide-refresh-cw'"
+              :icon="isCheckinLocked ? 'i-ph-lock-simple-bold' : 'i-ph-arrows-clockwise-bold'"
               @click="
                 () => {
                   void handleLockedAction({
@@ -525,7 +525,7 @@
       title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
       description: error.value ?? undefined,
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 

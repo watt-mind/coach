@@ -6,7 +6,7 @@
       >
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             :aria-label="t('intervals_back')"
@@ -22,7 +22,7 @@
         <template #right>
           <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
             <UButton
-              icon="i-lucide-file-down"
+              icon="i-ph-file-arrow-down-bold"
               color="neutral"
               variant="outline"
               size="xs"
@@ -50,11 +50,11 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center h-full">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-8">
-        <UAlert icon="i-lucide-triangle-alert" color="error" variant="soft" :title="error" />
+        <UAlert icon="i-ph-warning-bold" color="error" variant="soft" :title="error" />
       </div>
 
       <div
@@ -76,7 +76,7 @@
                   size="xs"
                   color="neutral"
                   :variant="layoutMode === 'default' ? 'soft' : 'ghost'"
-                  icon="i-lucide-layout-dashboard"
+                  icon="i-ph-squares-four-bold"
                   class="whitespace-nowrap"
                   @click="
                     () => {
@@ -90,7 +90,7 @@
                   size="xs"
                   color="neutral"
                   :variant="layoutMode === 'chart-focus' ? 'soft' : 'ghost'"
-                  icon="i-lucide-chart-column"
+                  icon="i-ph-chart-bar-bold"
                   class="whitespace-nowrap"
                   @click="
                     () => {
@@ -137,15 +137,15 @@
                 <UTabs
                   v-model="segmentTab"
                   :items="[
-                    { label: t('map_laps'), value: 'laps', icon: 'i-lucide-flag' },
-                    { label: t('map_intervals'), value: 'intervals', icon: 'i-lucide-zap' },
-                    { label: t('map_peaks'), value: 'peaks', icon: 'i-lucide-chart-column' },
+                    { label: t('map_laps'), value: 'laps', icon: 'i-ph-flag-bold' },
+                    { label: t('map_intervals'), value: 'intervals', icon: 'i-ph-timer-bold' },
+                    { label: t('map_peaks'), value: 'peaks', icon: 'i-ph-chart-bar-bold' },
                     {
                       label: t('map_climbs'),
                       value: 'climbs',
-                      icon: 'i-lucide-trending-up'
+                      icon: 'i-ph-trend-up-bold'
                     },
-                    { label: t('map_zones'), value: 'zones', icon: 'i-lucide-heart' }
+                    { label: t('map_zones'), value: 'zones', icon: 'i-ph-heart-bold' }
                   ]"
                   variant="link"
                   class="min-w-max"
@@ -402,7 +402,7 @@
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <UButton
                     v-if="zoomRange"
-                    icon="i-lucide-zoom-out"
+                    icon="i-ph-magnifying-glass-minus-bold"
                     size="xs"
                     color="neutral"
                     variant="outline"
@@ -416,7 +416,7 @@
                   </UButton>
                   <UButton
                     v-if="selectedSegmentRange"
-                    icon="i-lucide-x"
+                    icon="i-ph-x-bold"
                     size="xs"
                     color="neutral"
                     variant="outline"
@@ -440,7 +440,7 @@
                       class="min-w-0 flex-1 sm:w-48 sm:flex-none"
                     >
                       <template #leading>
-                        <UIcon name="i-lucide-circle-plus" class="w-3.5 h-3.5" />
+                        <UIcon name="i-ph-plus-circle-bold" class="w-3.5 h-3.5" />
                       </template>
                     </USelectMenu>
                   </client-only>
@@ -507,7 +507,7 @@
                 v-if="selectedStreamObjects.length === 0"
                 class="flex flex-col items-center justify-center h-full text-muted space-y-2 py-12"
               >
-                <UIcon name="i-lucide-chart-column" class="w-12 h-12 opacity-20" />
+                <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-semibold">
                   {{ t('map_select_streams') }}
                 </p>
@@ -517,7 +517,7 @@
                 v-else-if="layoutMode === 'default' && !zoomedStreams?.time?.length"
                 class="flex flex-col items-center justify-center min-h-[280px] flex-1 text-muted space-y-2 py-12"
               >
-                <UIcon name="i-lucide-chart-column" class="w-12 h-12 opacity-20" />
+                <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-semibold">
                   {{ t('map_no_timing') }}
                 </p>
@@ -571,11 +571,11 @@
                       <div
                         class="drag-handle cursor-grab active:cursor-grabbing p-1 text-muted hover:text-toned"
                       >
-                        <UIcon name="i-lucide-grip-horizontal" class="w-4 h-4" />
+                        <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
                       </div>
                       <UButton
                         :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                        icon="i-lucide-x"
+                        icon="i-ph-x-bold"
                         size="xs"
                         color="neutral"
                         variant="ghost"

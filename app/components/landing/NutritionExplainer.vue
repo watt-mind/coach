@@ -16,7 +16,7 @@
           class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-6 lg:col-span-5 lg:row-span-2 lg:p-8"
         >
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-battery-full" class="h-5 w-5 text-emerald-400" />
+            <UIcon name="i-ph-battery-charging-bold" class="h-5 w-5 text-emerald-400" />
             <h3 class="text-lg font-semibold text-white">{{ t('card1_title') }}</h3>
           </div>
           <p class="mt-4 text-sm leading-6 text-gray-300">{{ t('card1_desc') }}</p>
@@ -27,7 +27,7 @@
           class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-6 lg:col-span-7"
         >
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-chart-column" class="h-5 w-5 text-sky-400" />
+            <UIcon name="i-ph-chart-bar-bold" class="h-5 w-5 text-sky-400" />
             <h3 class="text-lg font-semibold text-white">{{ t('card2_title') }}</h3>
           </div>
           <p class="mt-3 text-sm leading-6 text-gray-300">{{ t('card2_desc') }}</p>
@@ -38,7 +38,7 @@
           class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-6 lg:col-span-7"
         >
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-clock" class="h-5 w-5 text-amber-400" />
+            <UIcon name="i-ph-clock-bold" class="h-5 w-5 text-amber-400" />
             <h3 class="text-lg font-semibold text-white">{{ t('card3_title') }}</h3>
           </div>
           <p class="mt-3 text-sm leading-6 text-gray-300">{{ t('card3_desc') }}</p>

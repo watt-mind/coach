@@ -31,8 +31,8 @@
                   <UIcon
                     :name="
                       expandedIds.includes(block.blockId)
-                        ? 'i-lucide-chevron-down'
-                        : 'i-lucide-chevron-right'
+                        ? 'i-ph-caret-down-bold'
+                        : 'i-ph-caret-right-bold'
                     "
                     class="h-3.5 w-3.5 shrink-0 text-muted"
                   />
@@ -54,7 +54,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-square-pen"
+                      icon="i-ph-note-pencil-bold"
                       class="opacity-0 group-hover/row:opacity-100 transition-opacity p-0 h-4 w-4"
                       @click.stop="$emit('edit-block', block.blockId)"
                     />
@@ -131,8 +131,8 @@
                               <UIcon
                                 :name="
                                   expandedWeekIds.includes(week.weekId)
-                                    ? 'i-lucide-chevron-down'
-                                    : 'i-lucide-chevron-right'
+                                    ? 'i-ph-caret-down-bold'
+                                    : 'i-ph-caret-right-bold'
                                 "
                                 class="h-3 w-3 shrink-0 text-muted"
                               />
@@ -239,9 +239,9 @@
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
                                         >
-                                          <UIcon
-                                            :name="getWorkoutIcon(workout)"
-                                            class="h-2.5 w-2.5 shrink-0 text-primary/70"
+                                          <UiSportIcon
+                                            :type="workout.type || workout.category"
+                                            size="xs"
                                           />
                                           {{ workout.title || t('dashboard_workout') }}
                                         </span>
@@ -259,7 +259,7 @@
                                           size="xs"
                                           color="neutral"
                                           variant="ghost"
-                                          icon="i-lucide-circle-plus"
+                                          icon="i-ph-plus-circle-bold"
                                           class="h-5 w-5 p-0 opacity-0 transition-opacity group-hover/day:opacity-100"
                                         />
                                       </UDropdownMenu>
@@ -308,7 +308,7 @@
                             size="xs"
                             color="primary"
                             variant="ghost"
-                            icon="i-lucide-circle-plus"
+                            icon="i-ph-plus-circle-bold"
                             :label="t('architect_add_week')"
                             @click.stop="$emit('add-week', block.blockId)"
                           />
@@ -327,7 +327,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-plus"
+                icon="i-ph-plus-bold"
                 :label="t('architect_add_block')"
                 block
                 @click="
@@ -415,12 +415,12 @@
       [
         {
           label: t.value('architect_new_workout'),
-          icon: 'i-tabler-bike',
+          icon: 'i-ph-person-simple-bike-bold',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'workout')
         },
         {
           label: t.value('architect_new_note'),
-          icon: 'i-lucide-file-text',
+          icon: 'i-ph-file-text-bold',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'note')
         }
       ]
@@ -435,25 +435,6 @@
       }
     }
     return []
-  }
-
-  function getWorkoutIcon(workout: any): string {
-    const f = `${workout.type || ''} ${workout.category || ''}`.toUpperCase()
-    if (f.includes('NOTE')) return 'i-lucide-file-text'
-    if (f.includes('SWIM')) return 'i-tabler-swimming'
-    if (f.includes('RUN') || f.includes('MARATHON') || f.includes('TRAIL')) return 'i-tabler-run'
-    if (f.includes('RIDE') || f.includes('BIKE') || f.includes('CYCLE') || f.includes('CYCLING'))
-      return 'i-tabler-bike'
-    if (f.includes('GYM') || f.includes('STRENGTH') || f.includes('WEIGHT'))
-      return 'i-tabler-barbell'
-    if (f.includes('YOGA') || f.includes('FLEX') || f.includes('MOBILITY')) return 'i-tabler-yoga'
-    if (f.includes('WALK') || f.includes('HIKE')) return 'i-tabler-walk'
-    if (f.includes('ROW') || f.includes('KAYAK') || f.includes('PADDLE')) return 'i-tabler-rowing'
-    if (f.includes('SKI') || f.includes('CROSS_COUNTRY')) return 'i-tabler-ski-jumping'
-    if (f.includes('REST') || f.includes('RECOVERY')) return 'i-tabler-moon'
-    if (f.includes('BRICK') || f.includes('TRIATHLON')) return 'i-tabler-trophy'
-    if (f.includes('CLIMB') || f.includes('BOULDERING')) return 'i-tabler-mountain'
-    return 'i-tabler-activity'
   }
 
   function blockTypeLabel(type: string) {

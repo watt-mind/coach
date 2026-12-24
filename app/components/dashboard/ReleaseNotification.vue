@@ -41,7 +41,7 @@
     <!-- Gift Icon Notification -->
     <div v-if="hasNewRelease" class="relative">
       <UButton
-        icon="i-lucide-gift"
+        icon="i-ph-megaphone-bold"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -66,7 +66,7 @@
     >
       <template #title>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-sparkles" class="w-6 h-6 text-muted" />
+          <UIcon name="i-ph-megaphone-bold" class="w-6 h-6 text-muted" />
           {{ t('navbar_whats_new') }}
         </div>
       </template>

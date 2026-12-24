@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-shield-check" class="w-5 h-5 text-primary" />
+          <UIcon name="i-ph-shield-check-bold" class="w-5 h-5 text-primary" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('quotas_header') }}</h2>
         </div>
         <div class="flex items-center gap-2">
@@ -24,7 +24,7 @@
 
     <div class="space-y-6">
       <div v-if="pending" class="flex items-center justify-center py-8">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <div v-else-if="data?.quotas" class="space-y-5">
@@ -74,7 +74,7 @@
       <div class="space-y-4">
         <div v-if="isTrialActive" class="p-3 rounded-lg bg-muted">
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-zap" class="w-5 h-5 text-muted" />
+            <UIcon name="i-ph-gift-bold" class="w-5 h-5 text-muted" />
             <div class="flex-1">
               <p class="text-xs font-semibold text-primary">
                 {{ t('quotas_trial_active_title') }}
@@ -102,7 +102,7 @@
               color="primary"
               variant="solid"
               :label="t('quotas_upgrade_button')"
-              icon="i-lucide-trending-up"
+              icon="i-ph-trend-up-bold"
             />
           </div>
         </div>

@@ -14,17 +14,9 @@
               v-for="type in activityTypes"
               :key="type"
               class="flex flex-col items-center justify-center transition-colors"
-              :class="getWorkoutBorderColorClass(type)"
             >
-              <div class="p-3 rounded-full bg-elevated mb-3">
-                <UIcon
-                  :name="getWorkoutIcon(type)"
-                  class="w-8 h-8"
-                  :class="getWorkoutColorClass(type)"
-                />
-              </div>
+              <UiSportIcon :type="type" size="lg" />
               <span class="font-semibold text-sm text-center">{{ type }}</span>
-              <span class="text-xs text-muted mt-1">{{ getWorkoutIcon(type) }}</span>
             </div>
           </div>
         </UCard>
@@ -35,12 +27,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import {
-    WORKOUT_ICONS,
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
+  import { WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('common')
 

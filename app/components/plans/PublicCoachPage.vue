@@ -71,7 +71,7 @@
                       v-if="author.location"
                       class="flex items-center gap-2 rounded-full border border-default/60 bg-muted/5 px-4 py-2 text-sm font-medium text-muted"
                     >
-                      <UIcon name="i-lucide-map-pin" class="h-4 w-4" />
+                      <UIcon name="i-ph-map-pin-bold" class="h-4 w-4" />
                       {{ author.location }}
                     </div>
                     <a
@@ -81,7 +81,7 @@
                       rel="noopener noreferrer"
                       class="flex items-center gap-2 rounded-full border border-default/60 bg-muted/5 px-4 py-2 text-sm font-medium text-primary transition-colors hover:border-primary/40 hover:bg-primary/5"
                     >
-                      <UIcon name="i-lucide-globe" class="h-4 w-4" />
+                      <UIcon name="i-ph-globe-bold" class="h-4 w-4" />
                       {{ author.websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') }}
                     </a>
                   </div>
@@ -152,7 +152,7 @@
             v-if="plans.length === 0"
             class="rounded-[2rem] border border-dashed border-default/80 bg-default/70 p-12 text-center"
           >
-            <UIcon name="i-lucide-frown" class="mx-auto h-12 w-12 text-muted" />
+            <UIcon name="i-ph-smiley-sad-bold" class="mx-auto h-12 w-12 text-muted" />
             <p class="mt-4 text-sm text-muted">
               {{ t('public_coach_no_plans') }}
             </p>

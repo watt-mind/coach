@@ -88,31 +88,31 @@
   // Get icon for tool
   const getToolIcon = (name: string) => {
     const iconMap: Record<string, string> = {
-      get_recent_workouts: 'i-lucide-chart-column',
-      get_workout_details: 'i-lucide-file-search',
-      get_nutrition_log: 'i-lucide-cake',
-      get_wellness_metrics: 'i-lucide-heart',
-      search_workouts: 'i-lucide-search',
-      get_performance_metrics: 'i-lucide-chart-pie',
-      get_planned_workouts: 'i-lucide-calendar-days',
-      create_planned_workout: 'i-lucide-circle-plus',
-      update_planned_workout: 'i-lucide-square-pen',
-      reschedule_planned_workout: 'i-lucide-calendar-days',
-      delete_planned_workout: 'i-lucide-trash-2',
-      get_training_availability: 'i-lucide-clock',
-      update_training_availability: 'i-lucide-calendar',
-      generate_training_plan: 'i-lucide-sparkles',
-      get_current_plan: 'i-lucide-file-text',
-      get_workout_stream: 'i-lucide-chart-column',
-      create_chart: 'i-lucide-chart-line',
-      forecast_training_load: 'i-lucide-chart-column',
-      ticket_create: 'i-lucide-ticket',
-      report_bug: 'i-lucide-bug',
-      ticket_update: 'i-lucide-square-pen',
-      ticket_comment: 'i-lucide-messages-square',
-      ticket_get: 'i-lucide-clipboard-list'
+      get_recent_workouts: 'i-ph-chart-bar-bold',
+      get_workout_details: 'i-ph-file-magnifying-glass-bold',
+      get_nutrition_log: 'i-ph-fork-knife-bold',
+      get_wellness_metrics: 'i-ph-heart-bold',
+      search_workouts: 'i-ph-magnifying-glass-bold',
+      get_performance_metrics: 'i-ph-chart-pie-slice-bold',
+      get_planned_workouts: 'i-ph-calendar-dots-bold',
+      create_planned_workout: 'i-ph-plus-circle-bold',
+      update_planned_workout: 'i-ph-note-pencil-bold',
+      reschedule_planned_workout: 'i-ph-calendar-dots-bold',
+      delete_planned_workout: 'i-ph-trash-bold',
+      get_training_availability: 'i-ph-clock-bold',
+      update_training_availability: 'i-ph-calendar-blank-bold',
+      generate_training_plan: 'i-ph-sparkle-bold',
+      get_current_plan: 'i-ph-file-text-bold',
+      get_workout_stream: 'i-ph-chart-bar-bold',
+      create_chart: 'i-ph-chart-line-up-bold',
+      forecast_training_load: 'i-ph-chart-bar-bold',
+      ticket_create: 'i-ph-ticket-bold',
+      report_bug: 'i-ph-bug-bold',
+      ticket_update: 'i-ph-note-pencil-bold',
+      ticket_comment: 'i-ph-chat-circle-dots-bold',
+      ticket_get: 'i-ph-clipboard-text-bold'
     }
-    return iconMap[name] || 'i-lucide-wrench'
+    return iconMap[name] || 'i-ph-wrench-bold'
   }
 
   // Format JSON for display
@@ -195,7 +195,7 @@
     >
       <!-- Icon -->
       <UIcon
-        :name="isLoading ? 'i-lucide-refresh-cw' : getToolIcon(toolCall.name)"
+        :name="isLoading ? 'i-ph-circle-notch-bold' : getToolIcon(toolCall.name)"
         class="w-5 h-5 flex-shrink-0 mt-0.5"
         :class="[
           hasError
@@ -230,7 +230,7 @@
       <!-- Chevron -->
       <UIcon
         v-if="!isLoading"
-        :name="isExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+        :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
         class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
@@ -240,7 +240,7 @@
       <!-- Arguments -->
       <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0">
         <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-          <UIcon name="i-lucide-circle-arrow-right" class="w-4 h-4" />{{ t('tool_call_input') }}
+          <UIcon name="i-ph-arrow-circle-right-bold" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
         <div>
           <ChatTicketPreview
@@ -263,10 +263,10 @@
           <UIcon
             :name="
               hasError
-                ? 'i-lucide-circle-alert'
+                ? 'i-ph-warning-circle-bold'
                 : isCancelled
-                  ? 'i-lucide-circle-minus'
-                  : 'i-lucide-circle-arrow-left'
+                  ? 'i-ph-minus-circle-bold'
+                  : 'i-ph-arrow-circle-left-bold'
             "
             class="w-4 h-4"
             :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : ''"

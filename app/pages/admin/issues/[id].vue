@@ -506,7 +506,7 @@
         <template #leading>
           <UButton
             aria-label="Back"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/admin/issues"
@@ -517,7 +517,7 @@
             <UButton
               v-if="report"
               aria-label="Edit"
-              icon="i-lucide-square-pen"
+              icon="i-ph-note-pencil-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -532,7 +532,7 @@
             <UButton
               v-if="report"
               aria-label="Delete"
-              icon="i-lucide-trash-2"
+              icon="i-ph-trash-bold"
               color="error"
               variant="ghost"
               size="sm"
@@ -562,7 +562,7 @@
             <UDropdownMenu :items="dropdownItems">
               <UButton
                 aria-label="More actions"
-                icon="i-lucide-chevron-down"
+                icon="i-ph-caret-down-bold"
                 color="neutral"
                 variant="ghost"
                 size="sm"
@@ -596,7 +596,7 @@
                   </span>
                   <UButton
                     aria-label="Copy"
-                    icon="i-lucide-clipboard"
+                    icon="i-ph-clipboard-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -617,7 +617,7 @@
                     Description
                   </h3>
                   <UButton
-                    icon="i-lucide-clipboard"
+                    icon="i-ph-clipboard-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -630,7 +630,7 @@
                     Copy ticket
                   </UButton>
                   <UButton
-                    icon="i-lucide-terminal-square"
+                    icon="i-ph-terminal-window-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -674,7 +674,7 @@
                   <template #default>
                     <UButton
                       aria-label="Add reaction"
-                      icon="i-lucide-smile"
+                      icon="i-ph-smiley-bold"
                       variant="ghost"
                       color="neutral"
                       size="xs"
@@ -708,7 +708,7 @@
             <UCard>
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-messages-square" class="text-primary" />
+                  <UIcon name="i-ph-chat-circle-dots-bold" class="text-primary" />
                   <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
                     Developer & User Communications
                   </h3>
@@ -757,7 +757,7 @@
                       </span>
                       <UButton
                         aria-label="Edit"
-                        icon="i-lucide-square-pen"
+                        icon="i-ph-note-pencil-bold"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -769,7 +769,7 @@
                       />
                       <UButton
                         aria-label="Delete"
-                        icon="i-lucide-trash-2"
+                        icon="i-ph-trash-bold"
                         color="error"
                         variant="ghost"
                         size="xs"
@@ -800,7 +800,7 @@
                     <div class="mt-1 flex items-center justify-between">
                       <div v-if="!comment.isAdmin">
                         <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
-                          <UIcon name="i-lucide-circle-check" class="size-3 text-success" />
+                          <UIcon name="i-ph-check-circle-bold" class="size-3 text-success" />
                           <span class="text-[9px] text-gray-500 italic">
                             Viewed {{ new Date(comment.acknowledgedAt).toLocaleString() }}
                           </span>
@@ -853,7 +853,7 @@
                           <template #default>
                             <UButton
                               aria-label="Add reaction"
-                              icon="i-lucide-smile"
+                              icon="i-ph-smiley-bold"
                               variant="ghost"
                               color="neutral"
                               size="xs"
@@ -928,7 +928,7 @@
                       </p>
                     </div>
                     <UButton
-                      icon="i-lucide-send"
+                      icon="i-ph-paper-plane-tilt-bold"
                       :color="newCommentType === 'NOTE' ? 'warning' : 'primary'"
                       :loading="sendingComment"
                       :disabled="!newComment.trim()"
@@ -963,7 +963,7 @@
                 <div class="flex items-center justify-between">
                   <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">Logs</h3>
                   <UButton
-                    icon="i-lucide-clipboard"
+                    icon="i-ph-clipboard-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -1077,7 +1077,7 @@
                       >
                       <UButton
                         aria-label="Copy"
-                        icon="i-lucide-clipboard"
+                        icon="i-ph-clipboard-bold"
                         variant="ghost"
                         color="neutral"
                         size="xs"
@@ -1136,7 +1136,7 @@
                       color="warning"
                       variant="soft"
                       size="xs"
-                      icon="i-lucide-user-check"
+                      icon="i-ph-user-check-bold"
                       label="Reactivate Account"
                       :disabled="!canRunUserSupportActions"
                       :loading="supportActionLoading === 'reactivate'"
@@ -1151,7 +1151,7 @@
                       color="warning"
                       variant="soft"
                       size="xs"
-                      icon="i-lucide-user-x"
+                      icon="i-ph-user-minus-bold"
                       label="Deactivate Account"
                       :disabled="!canRunUserSupportActions"
                       :loading="supportActionLoading === 'deactivate'"
@@ -1165,7 +1165,7 @@
                       color="error"
                       variant="soft"
                       size="xs"
-                      icon="i-lucide-trash-2"
+                      icon="i-ph-trash-bold"
                       label="Schedule Deletion"
                       :disabled="!canRunUserSupportActions"
                       :loading="supportActionLoading === 'delete'"
@@ -1244,7 +1244,7 @@
                   <h3 class="text-sm font-semibold">Internal Metadata</h3>
                   <UButton
                     aria-label="Edit"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -1263,7 +1263,7 @@
                     <span class="font-mono text-[11px] break-all">{{ report?.id }}</span>
                     <UButton
                       aria-label="Copy"
-                      icon="i-lucide-clipboard"
+                      icon="i-ph-clipboard-bold"
                       variant="ghost"
                       color="neutral"
                       size="xs"
@@ -1316,7 +1316,7 @@
                   aria-label="Close"
                   color="neutral"
                   variant="ghost"
-                  icon="i-lucide-x"
+                  icon="i-ph-x-bold"
                   class="-my-1"
                   @click="
                     () => {

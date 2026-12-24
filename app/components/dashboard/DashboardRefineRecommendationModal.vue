@@ -41,7 +41,7 @@
           variant="solid"
           class="font-semibold px-6"
           :loading="loading"
-          icon="i-lucide-refresh-cw"
+          icon="i-ph-arrows-clockwise-bold"
           @click="
             () => {
               void submit()

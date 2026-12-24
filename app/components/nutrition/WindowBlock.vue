@@ -20,7 +20,7 @@
             <div v-if="!isLocked" class="flex items-center gap-1 ml-1">
               <UButton
                 :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
-                icon="i-lucide-circle-plus"
+                icon="i-ph-plus-circle-bold"
                 variant="ghost"
                 color="neutral"
                 size="xs"
@@ -33,7 +33,7 @@
               />
               <UButton
                 :aria-label="$t({ key: 'a11y_suggest', ns: 'common' })"
-                icon="i-lucide-sparkles"
+                icon="i-ph-sparkle-bold"
                 variant="ghost"
                 color="primary"
                 size="xs"
@@ -64,23 +64,23 @@
               }
             "
           >
-            <UIcon name="i-tabler-bread" class="w-3.5 h-3.5" :class="carbChipTextClass" />
+            <UIcon name="i-ph-bread-bold" class="w-3.5 h-3.5" :class="carbChipTextClass" />
             <span class="text-xs font-semibold" :class="carbChipTextClass">
               {{ Math.round(actualCarbs) }}/{{ Math.round(targetCarbs) }}g
             </span>
             <UIcon
               v-if="compliance === 'HIT'"
-              name="i-lucide-circle-check"
+              name="i-ph-check-circle-bold"
               class="w-3.5 h-3.5 text-success"
             />
             <UIcon
               v-else-if="compliance === 'PARTIAL'"
-              name="i-lucide-clock"
+              name="i-ph-clock-bold"
               class="w-3.5 h-3.5 text-warning"
             />
           </button>
           <div v-if="targetProtein > 0" class="flex items-center gap-1.5 py-1">
-            <UIcon name="i-tabler-egg" class="size-3.5 text-dimmed" />
+            <UIcon name="i-ph-egg-bold" class="size-3.5 text-dimmed" />
             <span class="text-xs font-medium tabular-nums text-muted"
               >{{ formatMacro(targetProtein) }}g</span
             >
@@ -118,7 +118,7 @@
         >
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-file-text" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-file-text-bold" class="w-4 h-4 text-muted" />
 
               <span class="text-xs font-semibold text-warning">{{ t('intra_script') }}</span>
             </div>
@@ -217,7 +217,7 @@
         class="bg-muted rounded-xl p-4 border border-dashed border-default"
       >
         <div class="flex items-center gap-2 mb-2">
-          <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-muted" />
+          <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 text-muted" />
           <span class="text-xs font-medium text-muted">{{ t('coach_suggests') }}</span>
         </div>
         <p class="text-xs text-toned leading-relaxed">
@@ -273,7 +273,7 @@
                   <UButton
                     v-if="!isLocked"
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -324,7 +324,7 @@
       <div class="p-6 space-y-5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-tabler-bread" class="w-5 h-5 text-primary" />
+            <UIcon name="i-ph-bread-bold" class="w-5 h-5 text-primary" />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('carb_breakdown') }}
             </h3>
@@ -576,15 +576,15 @@
   const windowIcon = computed(() => {
     switch (props.type) {
       case 'PRE_WORKOUT':
-        return 'i-lucide-sun'
+        return 'i-ph-sun-bold'
       case 'INTRA_WORKOUT':
-        return 'i-lucide-zap'
+        return 'i-ph-person-simple-bike-bold'
       case 'POST_WORKOUT':
-        return 'i-lucide-sparkles'
+        return 'i-ph-battery-charging-bold'
       case 'TRANSITION':
-        return 'i-lucide-arrow-left-right'
+        return 'i-ph-arrows-left-right-bold'
       default:
-        return 'i-lucide-cake'
+        return 'i-ph-fork-knife-bold'
     }
   })
 
@@ -669,10 +669,10 @@
 
   function getSupplementIcon(supp: string) {
     const s = supp.toLowerCase()
-    if (s.includes('caffeine')) return 'i-tabler-pill'
-    if (s.includes('nitrate')) return 'i-tabler-bottle'
-    if (s.includes('bicarbonate')) return 'i-tabler-flask'
-    return 'i-lucide-circle-plus'
+    if (s.includes('caffeine')) return 'i-ph-pill-bold'
+    if (s.includes('nitrate')) return 'i-ph-beer-bottle-bold'
+    if (s.includes('bicarbonate')) return 'i-ph-flask-bold'
+    return 'i-ph-plus-circle-bold'
   }
 
   function handleItemEdit(item: any) {

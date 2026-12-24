@@ -6,7 +6,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="flex items-start gap-2">
         <div class="shrink-0">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-warning" />
         </div>
         <div>
           <h3 class="text-sm font-semibold text-highlighted">
@@ -29,7 +29,7 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           @click="
             () => {
               void dismiss()

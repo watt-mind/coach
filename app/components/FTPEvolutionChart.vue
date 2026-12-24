@@ -1,7 +1,7 @@
 <template>
   <div class="ftp-evolution-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[400px]">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">
@@ -82,7 +82,7 @@
 
         <div v-if="ftpData.freshness" class="rounded-lg px-4 py-3" :class="freshnessClasses">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-shield-alert" class="size-4" />
+            <UIcon name="i-ph-shield-warning-bold" class="size-4" />
             <p class="text-xs font-semibold">
               {{ t('ftp_freshness', { state: freshnessLabel }) }}
             </p>
@@ -100,7 +100,7 @@
           class="rounded-lg bg-warning/10 px-4 py-3 text-warning"
         >
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-triangle-alert" class="size-4" />
+            <UIcon name="i-ph-warning-bold" class="size-4" />
             <p class="text-xs font-semibold">
               {{ t('ftp_plateau_title') }}
             </p>
@@ -117,7 +117,7 @@
         <!-- Info Section -->
         <div class="border-t border-default pt-4">
           <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-2">
-            <UIcon name="i-lucide-info" class="size-3.5" />
+            <UIcon name="i-ph-info-bold" class="size-3.5" />
             {{ t('ftp_info_title') }}
           </h4>
           <p class="text-xs text-muted leading-relaxed">

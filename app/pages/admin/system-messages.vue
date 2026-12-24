@@ -10,7 +10,7 @@
       </div>
       <div class="flex items-center gap-3">
         <UButton
-          icon="i-lucide-plus"
+          icon="i-ph-plus-bold"
           label="New Message"
           color="primary"
           @click="
@@ -107,7 +107,7 @@
                       aria-label="Edit"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-square-pen"
+                      icon="i-ph-note-pencil-bold"
                       @click="
                         () => {
                           void openEditModal(msg)
@@ -118,7 +118,7 @@
                       aria-label="Delete"
                       color="error"
                       variant="ghost"
-                      icon="i-lucide-trash-2"
+                      icon="i-ph-trash-bold"
                       @click="
                         () => {
                           void deleteMessage(msg.id)

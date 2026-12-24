@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col items-center justify-center h-full text-center p-6 text-muted">
     <div class="mb-6 p-4 rounded-full bg-primary/10">
-      <UIcon name="i-lucide-sparkles" class="w-10 h-10 text-muted" />
+      <UIcon name="i-ph-sparkle-bold" class="w-10 h-10 text-muted" />
     </div>
     <h2 class="text-lg font-semibold text-highlighted mb-2">{{ t('welcome_title') }}</h2>
     <p class="max-w-sm mb-8 text-sm">
@@ -12,7 +12,7 @@
       <div
         class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default hover:border-primary/25 transition-colors"
       >
-        <UIcon name="i-lucide-messages-square" class="size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-chat-circle-dots-bold" class="size-5 shrink-0 text-muted" />
         <div>
           <span class="font-semibold text-highlighted block text-sm mb-0.5">{{
             t('welcome_tip_fresh_title')
@@ -24,7 +24,7 @@
       <div
         class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default hover:border-primary/25 transition-colors"
       >
-        <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-target-bold" class="size-5 shrink-0 text-muted" />
         <div>
           <span class="font-semibold text-highlighted block text-sm mb-0.5">{{
             t('welcome_tip_specific_title')
@@ -35,7 +35,7 @@
 
       <!-- Disclaimer -->
       <div class="mt-4 flex items-center gap-2 p-3 rounded-lg bg-elevated text-muted">
-        <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
+        <UIcon name="i-ph-warning-bold" class="w-4 h-4 shrink-0" />
         <span class="text-2xs leading-tight text-left">{{ t('welcome_disclaimer') }}</span>
       </div>
     </div>

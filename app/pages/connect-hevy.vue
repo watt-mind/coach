@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Hevy')">
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="

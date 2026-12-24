@@ -177,7 +177,7 @@
                           color="neutral"
                           variant="ghost"
                           size="xs"
-                          icon="i-lucide-menu"
+                          icon="i-ph-list-bold"
                           class="drag-handle cursor-grab active:cursor-grabbing"
                         />
                         <div class="text-xs font-medium text-muted">
@@ -371,7 +371,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         size="lg"
         @click="
           () => {
@@ -441,7 +441,7 @@
         <div class="space-y-4">
           <UInput
             v-model="libraryQuery"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             class="w-full"
             :placeholder="t('editor_search_placeholder')"
           />

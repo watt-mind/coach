@@ -21,7 +21,7 @@
               {{ option.absorptionType }}
             </UBadge>
             <span class="text-2xs text-muted flex items-center gap-1">
-              <UIcon name="i-lucide-clock" class="size-3" />
+              <UIcon name="i-ph-clock-bold" class="size-3" />
               {{ t('prep_minutes', { minutes: option.prepMinutes }) }}
             </span>
           </div>
@@ -69,7 +69,7 @@
       <!-- Reasoning / Split Info -->
       <div v-if="option.splitRequired || option.reasoning" class="pt-1">
         <div v-if="option.splitRequired" class="p-2 bg-warning/10 rounded flex items-start gap-2">
-          <UIcon name="i-lucide-alert-triangle" class="size-3.5 text-muted mt-0.5 shrink-0" />
+          <UIcon name="i-ph-warning-bold" class="size-3.5 text-muted mt-0.5 shrink-0" />
           <p class="text-2xs text-warning leading-tight">
             <strong>{{ t('target_exceeds') }}</strong>
             {{
@@ -88,7 +88,7 @@
       v-if="selected"
       class="absolute -top-2 -right-2 size-6 bg-primary rounded-full flex items-center justify-center text-inverted border-2 border-(--ui-bg)"
     >
-      <UIcon name="i-lucide-check" class="size-4" />
+      <UIcon name="i-ph-check-bold" class="size-4" />
     </div>
   </UCard>
 </template>

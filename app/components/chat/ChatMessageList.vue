@@ -98,25 +98,25 @@
     {
       key: 'coach',
       label: 'voice_style_coach',
-      icon: 'i-lucide-volume-2',
+      icon: 'i-ph-speaker-high-bold',
       description: 'Confident, supportive, steady.'
     },
     {
       key: 'calm',
       label: 'voice_style_calm',
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       description: 'Warm, relaxed, reassuring.'
     },
     {
       key: 'direct',
       label: 'voice_style_direct',
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-target-bold',
       description: 'Concise, clear, matter-of-fact.'
     },
     {
       key: 'energetic',
       label: 'voice_style_energetic',
-      icon: 'i-lucide-flame',
+      icon: 'i-ph-fire-bold',
       description: 'Upbeat, lively, motivating.'
     }
   ] as const
@@ -291,57 +291,57 @@
   const skillIndicators = {
     support: {
       label: 'skill_support',
-      icon: 'i-lucide-life-buoy',
+      icon: 'i-ph-lifebuoy-bold',
       tooltip: 'skill_support_tooltip'
     },
     planning_read: {
       label: 'skill_planning',
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       tooltip: 'skill_planning_tooltip'
     },
     planning_write: {
       label: 'skill_planning_write',
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       tooltip: 'skill_planning_write_tooltip'
     },
     workout_read: {
       label: 'skill_workouts',
-      icon: 'i-lucide-zap',
+      icon: 'i-ph-person-simple-bike-bold',
       tooltip: 'skill_workouts_tooltip'
     },
     workout_update: {
       label: 'skill_workout_update',
-      icon: 'i-lucide-square-pen',
+      icon: 'i-ph-note-pencil-bold',
       tooltip: 'skill_workout_update_tooltip'
     },
     profile: {
       label: 'skill_profile',
-      icon: 'i-lucide-circle-user',
+      icon: 'i-ph-user-circle-bold',
       tooltip: 'skill_profile_tooltip'
     },
     availability: {
       label: 'skill_availability',
-      icon: 'i-lucide-clock',
+      icon: 'i-ph-clock-bold',
       tooltip: 'skill_availability_tooltip'
     },
     recommendations: {
       label: 'skill_recommendations',
-      icon: 'i-lucide-sparkles',
+      icon: 'i-ph-sparkle-bold',
       tooltip: 'skill_recommendations_tooltip'
     },
     wellness: {
       label: 'skill_wellness',
-      icon: 'i-lucide-heart',
+      icon: 'i-ph-heart-bold',
       tooltip: 'skill_wellness_tooltip'
     },
     analysis: {
       label: 'skill_analysis',
-      icon: 'i-lucide-chart-column',
+      icon: 'i-ph-chart-bar-bold',
       tooltip: 'skill_analysis_tooltip'
     },
     nutrition: {
       label: 'skill_nutrition',
-      icon: 'i-lucide-flask-conical',
+      icon: 'i-ph-flask-bold',
       tooltip: 'skill_nutrition_tooltip'
     }
   } as const
@@ -372,7 +372,7 @@
     return skillIds.map((skillId: string, index: number) => {
       const indicator = skillIndicators[skillId as keyof typeof skillIndicators] || {
         label: 'skill_tools',
-        icon: 'i-lucide-wrench',
+        icon: 'i-ph-wrench-bold',
         tooltip: 'skill_tools_tooltip'
       }
 
@@ -615,7 +615,7 @@
     [
       {
         label: t.value('msg_voice_settings'),
-        icon: 'i-lucide-sliders-horizontal',
+        icon: 'i-ph-sliders-horizontal-bold',
         disabled: isTtsLoading(message),
         onSelect: () => openVoiceSettings()
       }
@@ -821,7 +821,7 @@
       </div>
 
       <div v-else-if="loadError" class="text-center py-24 px-4">
-        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto" />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto" />
         <h3 class="text-base font-semibold text-highlighted mt-4">
           {{ t('msg_load_error_title') }}
         </h3>
@@ -952,7 +952,7 @@
                     size="xs"
                     square
                     :aria-label="t('msg_remember')"
-                    icon="i-lucide-bookmark"
+                    icon="i-ph-bookmark-simple-bold"
                     @click="
                       () => {
                         void rememberMessage(message)
@@ -965,7 +965,7 @@
                     size="xs"
                     square
                     :aria-label="t('msg_forget')"
-                    icon="i-lucide-bookmark-x"
+                    icon="i-ph-bookmark-simple-bold"
                     @click="
                       () => {
                         void forgetMessage(message)
@@ -987,7 +987,7 @@
                             speed: t(`voice_speed_${voiceSpeed}`)
                           })
                     "
-                    :icon="isTtsPlaying(message) ? 'i-lucide-square' : 'i-lucide-volume-2'"
+                    :icon="isTtsPlaying(message) ? 'i-ph-square-bold' : 'i-ph-speaker-high-bold'"
                     @click="
                       () => {
                         void playAssistantMessage(message, defaultVoicePreset)
@@ -1004,7 +1004,7 @@
                       size="xs"
                       square
                       :aria-label="t('msg_voice_choose')"
-                      icon="i-lucide-chevron-down"
+                      icon="i-ph-caret-down-bold"
                       :disabled="isTtsLoading(message)"
                     />
                   </UDropdownMenu>
@@ -1081,7 +1081,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_copy')"
-                  icon="i-lucide-clipboard"
+                  icon="i-ph-clipboard-bold"
                   @click="
                     () => {
                       void copyMessage(message)
@@ -1094,7 +1094,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_remember')"
-                  icon="i-lucide-bookmark"
+                  icon="i-ph-bookmark-simple-bold"
                   @click="
                     () => {
                       void rememberMessage(message)
@@ -1107,7 +1107,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_forget')"
-                  icon="i-lucide-bookmark-x"
+                  icon="i-ph-bookmark-simple-bold"
                   @click="
                     () => {
                       void forgetMessage(message)
@@ -1120,7 +1120,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_edit')"
-                  icon="i-lucide-square-pen"
+                  icon="i-ph-note-pencil-bold"
                   @click="
                     () => {
                       void handleEditMessage(message)

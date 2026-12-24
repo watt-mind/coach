@@ -17,7 +17,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -40,7 +40,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-lucide-search"
+            icon="i-ph-magnifying-glass-bold"
             class="mb-[2px]"
             @click="
               () => {
@@ -97,7 +97,7 @@
           v-if="isEditing"
           color="error"
           variant="soft"
-          icon="i-lucide-trash-2"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               void onDelete()

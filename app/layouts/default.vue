@@ -153,21 +153,21 @@
           {
             id: 'nutrition-today',
             label: navLabel('navigation_search_nutrition_today', 'Today'),
-            icon: 'i-lucide-utensils',
+            icon: 'i-ph-fork-knife-bold',
             to: `/nutrition/${todayStr}`,
             onSelect: () => (open.value = false)
           },
           {
             id: 'nutrition-tomorrow',
             label: navLabel('navigation_search_nutrition_tomorrow', 'Tomorrow'),
-            icon: 'i-lucide-utensils',
+            icon: 'i-ph-fork-knife-bold',
             to: `/nutrition/${tomorrowStr}`,
             onSelect: () => (open.value = false)
           },
           {
             id: 'nutrition-yesterday',
             label: navLabel('navigation_search_nutrition_yesterday', 'Yesterday'),
-            icon: 'i-lucide-utensils',
+            icon: 'i-ph-fork-knife-bold',
             to: `/nutrition/${yesterdayStr}`,
             onSelect: () => (open.value = false)
           }
@@ -192,7 +192,7 @@
             id: `planned-workout-${w.id}`,
             label: w.title,
             description: formatDate(w.date, 'PPPP'),
-            icon: 'i-lucide-calendar-plus',
+            icon: 'i-ph-calendar-plus-bold',
             to: `/workouts/planned/${w.id}`,
             onSelect: () => (open.value = false)
           }))
@@ -209,7 +209,7 @@
           id: `recent-workout-${w.id}`,
           label: w.title,
           description: formatDate(w.date, 'PPPP'),
-          icon: 'i-lucide-history',
+          icon: 'i-ph-clock-counter-clockwise-bold',
           to: `/workouts/${w.id}`,
           onSelect: () => (open.value = false)
         }))
@@ -224,7 +224,7 @@
         {
           id: 'morning-checkin',
           label: navLabel('navigation_morning_checkin', 'Morning Check-in'),
-          icon: 'i-lucide-sunrise',
+          icon: 'i-ph-sun-horizon-bold',
           to: {
             path: '/dashboard',
             query: { focus: 'checkin' }
@@ -234,7 +234,7 @@
         {
           id: 'todays-wellness',
           label: navLabel('navigation_todays_wellness', "Today's Wellness"),
-          icon: 'i-lucide-heart-pulse',
+          icon: 'i-ph-heartbeat-bold',
           to: {
             path: '/dashboard',
             query: { focus: 'wellness' }
@@ -264,13 +264,13 @@
     const settingsItems = [
       {
         label: navLabel('navigation_settings_profile_basic', 'Profile: Basic Settings'),
-        icon: 'i-lucide-circle-user',
+        icon: 'i-ph-user-circle-bold',
         to: '/profile/settings?tab=basic',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_profile_sport', 'Profile: Sport Settings'),
-        icon: 'i-lucide-trophy',
+        icon: 'i-ph-trophy-bold',
         to: '/profile/settings?tab=sports',
         onSelect: () => (open.value = false)
       },
@@ -278,7 +278,7 @@
         label: ready
           ? t.value('navigation_settings_profile_availability')
           : 'Profile: Availability',
-        icon: 'i-lucide-calendar-clock',
+        icon: 'i-ph-clock-countdown-bold',
         to: '/profile/settings?tab=availability',
         onSelect: () => (open.value = false)
       },
@@ -288,7 +288,7 @@
               label: ready
                 ? t.value('navigation_settings_profile_nutrition')
                 : 'Profile: Nutrition',
-              icon: 'i-lucide-flame',
+              icon: 'i-ph-fire-bold',
               to: '/profile/settings?tab=nutrition',
               onSelect: () => (open.value = false)
             }
@@ -296,7 +296,7 @@
         : []),
       {
         label: navLabel('navigation_settings_athlete_profile', 'Athlete Profile'),
-        icon: 'i-lucide-user-2',
+        icon: 'i-ph-user-bold',
         to: '/profile/athlete',
         onSelect: () => (open.value = false)
       },
@@ -304,7 +304,7 @@
         ? [
             {
               label: navLabel('navigation_search_nutrition_history', 'Nutrition: History'),
-              icon: 'i-lucide-history',
+              icon: 'i-ph-clock-counter-clockwise-bold',
               to: '/nutrition/history',
               onSelect: () => (open.value = false)
             }
@@ -312,7 +312,7 @@
         : []),
       {
         label: navLabel('navigation_settings_ai_coach_settings', 'AI Coach Settings'),
-        icon: 'i-lucide-sparkles',
+        icon: 'i-ph-sparkle-bold',
         to: '/settings/ai',
         onSelect: () => (open.value = false)
       },
@@ -320,31 +320,31 @@
         label: ready
           ? t.value('navigation_settings_apps_connected')
           : 'Connected Apps (Strava, Garmin, Oura...)',
-        icon: 'i-lucide-layout-grid',
+        icon: 'i-ph-squares-four-bold',
         to: '/settings/apps',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_developer_settings', 'Developer Settings'),
-        icon: 'i-lucide-code-2',
+        icon: 'i-ph-code-bold',
         to: '/settings/developer',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_release_notes', 'Release Notes'),
-        icon: 'i-lucide-clipboard-list',
+        icon: 'i-ph-clipboard-text-bold',
         to: '/settings/release-notes',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_changelog', 'Changelog'),
-        icon: 'i-lucide-history',
+        icon: 'i-ph-clock-counter-clockwise-bold',
         to: '/settings/changelog',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_privacy_policy', 'Privacy Policy'),
-        icon: 'i-lucide-shield',
+        icon: 'i-ph-shield-bold',
         to: '/privacy',
         onSelect: () => (open.value = false)
       }
@@ -353,7 +353,7 @@
     if (config.public.stripePublishableKey) {
       settingsItems.push({
         label: navLabel('navigation_settings_billing', 'Billing'),
-        icon: 'i-lucide-credit-card',
+        icon: 'i-ph-credit-card-bold',
         to: '/settings/billing',
         onSelect: () => (open.value = false)
       })
@@ -373,25 +373,25 @@
         items: [
           {
             label: navLabel('navigation_admin_nav_users', 'Users Management'),
-            icon: 'i-lucide-users-2',
+            icon: 'i-ph-users-bold',
             to: '/admin/users',
             onSelect: () => (open.value = false)
           },
           {
             label: navLabel('navigation_admin_nav_subscriptions', 'Subscriptions'),
-            icon: 'i-lucide-wallet',
+            icon: 'i-ph-wallet-bold',
             to: '/admin/subscriptions',
             onSelect: () => (open.value = false)
           },
           {
             label: navLabel('navigation_admin_nav_system_messages', 'System Messages'),
-            icon: 'i-lucide-megaphone',
+            icon: 'i-ph-megaphone-bold',
             to: '/admin/system-messages',
             onSelect: () => (open.value = false)
           },
           {
             label: navLabel('navigation_admin_nav_tickets', 'Tickets'),
-            icon: 'i-lucide-bug',
+            icon: 'i-ph-bug-bold',
             to: '/admin/issues',
             onSelect: () => (open.value = false)
           }
@@ -406,7 +406,7 @@
         items: [
           {
             label: navLabel('navigation_admin_nav_llm_overview', 'Overview Stats'),
-            icon: 'i-lucide-bar-chart-3',
+            icon: 'i-ph-chart-bar-bold',
             to: '/admin/stats',
             onSelect: () => (open.value = false)
           },
@@ -414,13 +414,13 @@
             label: ready
               ? t.value('navigation_admin_nav_stats_llm_performance')
               : 'LLM Performance & Costs',
-            icon: 'i-lucide-brain-circuit',
+            icon: 'i-ph-brain-bold',
             to: '/admin/stats/llm',
             onSelect: () => (open.value = false)
           },
           {
             label: navLabel('navigation_admin_nav_stats_user_analytics', 'User Analytics'),
-            icon: 'i-lucide-trending-up',
+            icon: 'i-ph-trend-up-bold',
             to: '/admin/stats/users',
             onSelect: () => (open.value = false)
           },
@@ -428,7 +428,7 @@
             label: ready
               ? t.value('navigation_admin_nav_stats_developers')
               : 'Developer & API Stats',
-            icon: 'i-lucide-code-2',
+            icon: 'i-ph-code-bold',
             to: '/admin/stats/developers',
             onSelect: () => (open.value = false)
           },
@@ -436,7 +436,7 @@
             label: ready
               ? t.value('navigation_admin_nav_stats_webhook_performance')
               : 'Webhook Performance',
-            icon: 'i-lucide-webhook',
+            icon: 'i-ph-webhooks-logo-bold',
             to: '/admin/stats/webhooks',
             onSelect: () => (open.value = false)
           },
@@ -444,7 +444,7 @@
             label: ready
               ? t.value('navigation_admin_nav_stats_workout_sync')
               : 'Workout & Sync Stats',
-            icon: 'i-lucide-activity',
+            icon: 'i-ph-pulse-bold',
             to: '/admin/stats/workouts',
             onSelect: () => (open.value = false)
           }
@@ -461,7 +461,7 @@
             label: ready
               ? t.value('navigation_admin_nav_monitoring_ai_logs_live')
               : 'AI Logs (Live)',
-            icon: 'i-lucide-terminal',
+            icon: 'i-ph-terminal-bold',
             to: '/admin/ai/logs',
             onSelect: () => (open.value = false)
           },
@@ -469,7 +469,7 @@
             label: ready
               ? t.value('navigation_admin_nav_monitoring_audit_security_logs')
               : 'Audit & Security Logs',
-            icon: 'i-lucide-scroll-text',
+            icon: 'i-ph-scroll-bold',
             to: '/admin/audit-logs',
             onSelect: () => (open.value = false)
           },
@@ -477,7 +477,7 @@
             label: ready
               ? t.value('navigation_admin_nav_monitoring_failed_requests')
               : 'Failed Requests',
-            icon: 'i-lucide-alert-triangle',
+            icon: 'i-ph-warning-bold',
             to: '/admin/ai/failed-requests',
             onSelect: () => (open.value = false)
           },
@@ -485,7 +485,7 @@
             label: ready
               ? t.value('navigation_admin_nav_monitoring_trigger_queues')
               : 'Trigger.dev Queues',
-            icon: 'i-lucide-layers',
+            icon: 'i-ph-stack-bold',
             to: '/admin/queues',
             onSelect: () => (open.value = false)
           },
@@ -493,7 +493,7 @@
             label: ready
               ? t.value('navigation_admin_nav_monitoring_native_webhooks')
               : 'Native Webhooks',
-            icon: 'i-lucide-webhook',
+            icon: 'i-ph-webhooks-logo-bold',
             to: '/admin/webhooks',
             onSelect: () => (open.value = false)
           },
@@ -501,7 +501,7 @@
             label: ready
               ? t.value('navigation_admin_nav_llm_global_settings')
               : 'Global LLM Settings',
-            icon: 'i-lucide-settings-2',
+            icon: 'i-ph-sliders-horizontal-bold',
             to: '/admin/llm/settings',
             onSelect: () => (open.value = false)
           }
@@ -518,7 +518,7 @@
             label: ready
               ? t.value('navigation_admin_nav_debug_trigger_config')
               : 'Trigger.dev Config',
-            icon: 'i-lucide-zap',
+            icon: 'i-ph-lightning-bold',
             to: '/admin/debug/trigger',
             onSelect: () => (open.value = false)
           },
@@ -526,7 +526,7 @@
             label: ready
               ? t.value('navigation_admin_nav_debug_env_vars_config')
               : 'Env Vars & Config',
-            icon: 'i-lucide-file-code',
+            icon: 'i-ph-file-code-bold',
             to: '/admin/debug/env',
             onSelect: () => (open.value = false)
           },
@@ -534,13 +534,13 @@
             label: ready
               ? t.value('navigation_admin_nav_debug_database_explorer')
               : 'Database Explorer',
-            icon: 'i-lucide-database',
+            icon: 'i-ph-database-bold',
             to: '/admin/debug/database',
             onSelect: () => (open.value = false)
           },
           {
             label: navLabel('navigation_admin_nav_debug_ping', 'Network Ping Tool'),
-            icon: 'i-lucide-radio',
+            icon: 'i-ph-broadcast-bold',
             to: '/admin/debug/ping',
             onSelect: () => (open.value = false)
           }

@@ -7,7 +7,7 @@
           size="xs"
           variant="ghost"
           color="neutral"
-          icon="i-lucide-refresh-cw"
+          icon="i-ph-arrows-clockwise-bold"
           :loading="integrationStore.syncingData"
           @click="
             () => {
@@ -25,7 +25,7 @@
       <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-person-simple-bike-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_workouts') }}</span>
           </div>
           <UBadge
@@ -64,7 +64,7 @@
       <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-cake" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-fork-knife-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_nutrition') }}</span>
           </div>
           <UBadge
@@ -103,7 +103,7 @@
       <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-heart" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_wellness') }}</span>
           </div>
           <UBadge
@@ -142,7 +142,7 @@
       <div v-if="integrationStore.oauthAppCount > 0">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-shield-check" class="w-4 h-4 text-primary" />
+            <UIcon name="i-ph-shield-check-bold" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_authorized_apps') }}</span>
           </div>
           <UBadge color="success" variant="subtle" size="sm">

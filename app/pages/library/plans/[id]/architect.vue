@@ -9,7 +9,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-chevron-left"
+              icon="i-ph-caret-left-bold"
               @click="
                 () => {
                   void navigateTo('/library/plans')
@@ -35,7 +35,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-lucide-layout-grid"
+                icon="i-ph-squares-four-bold"
                 :aria-label="t('architect_utility_panel')"
                 @click="
                   () => {
@@ -52,7 +52,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-lucide-square-pen"
+                icon="i-ph-note-pencil-bold"
                 :aria-label="t('architect_edit_details')"
                 @click="
                   () => {
@@ -65,7 +65,7 @@
               <UButton
                 color="primary"
                 size="sm"
-                icon="i-lucide-cloud-upload"
+                icon="i-ph-upload-simple-bold"
                 :loading="saving"
                 :disabled="!hasUnsavedChanges"
                 @click="
@@ -104,7 +104,7 @@
                 <div class="flex flex-wrap gap-3">
                   <UButton
                     color="primary"
-                    icon="i-lucide-plus"
+                    icon="i-ph-plus-bold"
                     :loading="isImportingPlan"
                     @click="
                       () => {
@@ -220,7 +220,7 @@
                           :color="viewMode === 'board' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'board' ? 'soft' : 'ghost'"
                           size="sm"
-                          icon="i-lucide-calendar-days"
+                          icon="i-ph-calendar-dots-bold"
                           class="flex-1 sm:flex-none"
                           @click="
                             () => {
@@ -235,7 +235,7 @@
                           :color="viewMode === 'table' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'table' ? 'soft' : 'ghost'"
                           size="sm"
-                          icon="i-lucide-table"
+                          icon="i-ph-table-bold"
                           class="flex-1 sm:flex-none"
                           @click="
                             () => {
@@ -308,7 +308,7 @@
                           color="neutral"
                           variant="ghost"
                           size="sm"
-                          icon="i-lucide-arrow-right"
+                          icon="i-ph-arrow-right-bold"
                           class="shrink-0"
                           @click="
                             () => {
@@ -378,7 +378,7 @@
                       v-else
                       class="h-full flex flex-col items-center justify-center text-center p-8"
                     >
-                      <UIcon name="i-lucide-calendar" class="w-8 h-8 text-muted/40 mb-3" />
+                      <UIcon name="i-ph-calendar-blank-bold" class="w-8 h-8 text-muted/40 mb-3" />
                       <div class="text-xs font-medium text-muted">
                         {{ t('architect_no_week') }}
                       </div>
@@ -591,7 +591,10 @@
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             :class="isEditingNote ? 'bg-warning/10 text-warning' : 'bg-primary/10 text-primary'"
           >
-            <UIcon :name="isEditingNote ? 'i-lucide-file-text' : 'i-tabler-bike'" class="h-5 w-5" />
+            <UIcon
+              :name="isEditingNote ? 'i-ph-file-text-bold' : 'i-ph-person-simple-bike-bold'"
+              class="h-5 w-5"
+            />
           </div>
           <div class="min-w-0">
             <div class="text-sm font-semibold text-highlighted">
@@ -702,7 +705,7 @@
           v-if="workoutEditorMode === 'edit'"
           color="error"
           variant="ghost"
-          icon="i-lucide-trash-2"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               void handleRemoveWorkout()
@@ -741,7 +744,7 @@
           </UButton>
           <UButton
             color="primary"
-            icon="i-lucide-check"
+            icon="i-ph-check-bold"
             @click="
               () => {
                 void applyWorkoutEditor()

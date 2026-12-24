@@ -6,7 +6,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             class="hidden sm:flex"
             @click="
               () => {
@@ -28,7 +28,7 @@
             variant="outline"
             size="sm"
             class="font-semibold"
-            :icon="isLocalWorkout ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'"
+            :icon="isLocalWorkout ? 'i-ph-upload-simple-bold' : 'i-ph-arrows-clockwise-bold'"
             :disabled="!canPublishWorkout"
             :title="publishBlockedReason || undefined"
             @click="
@@ -50,7 +50,7 @@
           >
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-lucide-ellipsis-vertical"
+              icon="i-ph-dots-three-vertical-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -60,7 +60,7 @@
           <UButton
             v-if="workout"
             :aria-label="t('detail_save_library')"
-            icon="i-lucide-bookmark"
+            icon="i-ph-bookmark-simple-bold"
             color="neutral"
             variant="outline"
             size="sm"
@@ -78,7 +78,7 @@
           <UButton
             v-if="workout"
             :aria-label="t('detail_chat')"
-            icon="i-lucide-messages-square"
+            icon="i-ph-chat-circle-dots-bold"
             color="primary"
             variant="solid"
             size="sm"
@@ -121,14 +121,14 @@
           <UAlert
             v-if="settingsStalenessMessage"
             color="info"
-            icon="i-lucide-info"
+            icon="i-ph-info-bold"
             :title="t('detail_stale_title')"
             :description="settingsStalenessMessage"
           />
           <UAlert
             v-if="workout.syncConflict"
             color="warning"
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
             :title="t('detail_conflict_title')"
           >
             <template #actions>
@@ -242,7 +242,7 @@
                   color="neutral"
                   variant="outline"
                   size="sm"
-                  icon="i-lucide-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   class="rounded-lg"
                   :disabled="!previousWorkout"
                   @click="
@@ -271,7 +271,7 @@
                   color="neutral"
                   variant="outline"
                   size="sm"
-                  icon="i-lucide-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   class="rounded-lg"
                   :disabled="!nextWorkout"
                   @click="
@@ -329,9 +329,9 @@
                     "
                   >
                     <span class="inline-flex items-center gap-1">
-                      <UIcon name="i-lucide-clock" class="w-3.5 h-3.5" />
+                      <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
                       {{ workout.startTime || t('detail_set_schedule') }}
-                      <UIcon name="i-lucide-square-pen" class="w-3 h-3 opacity-50" />
+                      <UIcon name="i-ph-note-pencil-bold" class="w-3 h-3 opacity-50" />
                     </span>
                   </UButton>
                 </div>
@@ -447,7 +447,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-square-pen"
+                    icon="i-ph-note-pencil-bold"
                     class="rounded-full"
                     @click="
                       () => {
@@ -489,7 +489,7 @@
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
                   <div class="flex-shrink-0">
-                    <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
+                    <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted" />
                   </div>
                   <h3 class="text-base font-semibold text-default">
                     {{ t('detail_coach_advice') }}
@@ -534,7 +534,7 @@
                 <div
                   class="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4"
                 >
-                  <UIcon name="i-lucide-chart-column" class="w-8 h-8 text-dimmed" />
+                  <UIcon name="i-ph-chart-bar-bold" class="w-8 h-8 text-dimmed" />
                 </div>
                 <h3 class="text-base font-semibold text-highlighted mb-2">
                   {{ t('detail_structure_pending') }}
@@ -650,7 +650,7 @@
                       <div
                         class="inline-flex items-center gap-2 text-xs font-semibold text-primary"
                       >
-                        <UIcon name="i-lucide-sliders-horizontal" class="h-4 w-4" />
+                        <UIcon name="i-ph-sliders-horizontal-bold" class="h-4 w-4" />
                         {{ t('detail_target_policy') }}
                       </div>
                       <p class="text-sm font-medium leading-relaxed text-default">
@@ -662,7 +662,7 @@
                       <UButton
                         color="neutral"
                         variant="outline"
-                        icon="i-lucide-eye"
+                        icon="i-ph-eye-bold"
                         class="font-semibold whitespace-nowrap"
                         @click="
                           () => {
@@ -677,7 +677,7 @@
                         to="/profile/settings?tab=sports"
                         color="primary"
                         variant="solid"
-                        icon="i-lucide-external-link"
+                        icon="i-ph-arrow-square-out-bold"
                         class="font-semibold whitespace-nowrap"
                       >
                         {{ t('detail_open_sport_settings') }}
@@ -700,7 +700,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-error mx-auto mb-4" />
+          <UIcon name="i-ph-warning-circle-bold" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
@@ -767,7 +767,7 @@
             color="error"
             variant="soft"
             :title="viewPreviewError"
-            icon="i-lucide-triangle-alert"
+            icon="i-ph-warning-bold"
           />
           <pre
             v-else
@@ -778,7 +778,7 @@
               size="xs"
               color="neutral"
               variant="outline"
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               :disabled="!intervalsPreviewText"
               @click="
                 () => {
@@ -800,7 +800,7 @@
               size="xs"
               color="neutral"
               variant="outline"
-              icon="i-lucide-clipboard"
+              icon="i-ph-clipboard-bold"
               @click="
                 () => {
                   void copyViewContent('raw')
@@ -949,7 +949,7 @@
           block
           color="neutral"
           variant="outline"
-          icon="i-lucide-file-text"
+          icon="i-ph-file-text-bold"
           label="Zwift (.zwo)"
           @click="
             () => {
@@ -961,7 +961,7 @@
           block
           color="neutral"
           variant="outline"
-          icon="i-lucide-cpu"
+          icon="i-ph-download-simple-bold"
           label="Garmin (.fit)"
           @click="
             () => {
@@ -1002,14 +1002,14 @@
         <UAlert
           v-if="publishBlockedReason"
           color="warning"
-          icon="i-lucide-triangle-alert"
+          icon="i-ph-warning-bold"
           :title="t('detail_publish_blocked')"
           :description="publishBlockedReason"
         />
         <UAlert
           v-else-if="settingsStalenessMessage"
           color="info"
-          icon="i-lucide-info"
+          icon="i-ph-info-bold"
           :title="t('detail_settings_changed')"
           :description="settingsStalenessMessage"
         />
@@ -1115,7 +1115,7 @@
     <template #body>
       <div class="space-y-4">
         <div class="bg-warning/5 p-4 rounded-lg flex items-start gap-3">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning flex-shrink-0" />
+          <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-warning flex-shrink-0" />
           <div class="text-sm text-warning">
             <p class="font-medium">{{ t('detail_eject_warning') }}</p>
             <p class="mt-1">
@@ -1147,7 +1147,7 @@
     <template #body>
       <div class="space-y-4">
         <div class="bg-error/5 p-4 rounded-lg flex items-start gap-3">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error flex-shrink-0" />
+          <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error flex-shrink-0" />
           <div class="text-error">
             <p class="font-medium">{{ t('detail_delete_confirm') }}</p>
             <p class="mt-1">
@@ -1373,7 +1373,7 @@
         <UAlert
           color="warning"
           variant="soft"
-          icon="i-lucide-triangle-alert"
+          icon="i-ph-warning-bold"
           :title="t('detail_can_continue')"
           :description="t('detail_warning_only')"
         />
@@ -1412,7 +1412,7 @@
           to="/profile/settings?tab=sports"
           color="neutral"
           variant="outline"
-          icon="i-lucide-external-link"
+          icon="i-ph-arrow-square-out-bold"
         >
           {{ t('detail_open_sport_settings') }}
         </UButton>
@@ -1898,7 +1898,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
-        icon: 'i-lucide-pencil',
+        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => {
           editStructure()
         }
@@ -1909,7 +1909,7 @@
     if (workout.value?.structuredWorkout) {
       items.push({
         label: t.value('detail_menu_download'),
-        icon: 'i-lucide-download',
+        icon: 'i-ph-download-simple-bold',
         onSelect: () => {
           showDownloadModal.value = true
         }
@@ -1920,7 +1920,7 @@
     if (workout.value?.trainingWeekId) {
       items.push({
         label: t.value('detail_eject_title'),
-        icon: 'i-lucide-unlink',
+        icon: 'i-ph-link-break-bold',
         onSelect: () => {
           showEjectModal.value = true
         }
@@ -1931,7 +1931,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_share_title'),
-        icon: 'i-lucide-share-2',
+        icon: 'i-ph-share-network-bold',
         onSelect: () => {
           isShareModalOpen.value = true
         }
@@ -1942,7 +1942,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_delete'),
-        icon: 'i-lucide-trash-2',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => {
           showDeleteModal.value = true
@@ -1961,7 +1961,7 @@
       title: t.value('detail_messages_ready'),
       description: t.value('detail_messages_ready_desc'),
       color: 'success',
-      icon: 'i-lucide-message-square-more'
+      icon: 'i-ph-chat-dots-bold'
     })
   })
 
@@ -1975,7 +1975,7 @@
       title: t.value('detail_adjust_complete'),
       description: t.value('detail_adjust_complete_desc'),
       color: 'success',
-      icon: 'i-lucide-circle-check'
+      icon: 'i-ph-check-circle-bold'
     })
   })
 
@@ -1992,7 +1992,7 @@
         title: t.value('detail_generation_skipped'),
         description: output?.message || t.value('detail_free_limit'),
         color: 'warning',
-        icon: 'i-lucide-triangle-alert'
+        icon: 'i-ph-warning-bold'
       })
       return
     }
@@ -2017,7 +2017,7 @@
       title: t.value('detail_structure_generated'),
       description: t.value('detail_structure_ready'),
       color: 'success',
-      icon: 'i-lucide-circle-check'
+      icon: 'i-ph-check-circle-bold'
     })
   })
 
@@ -2187,7 +2187,7 @@
         label: t.value('detail_col_duration'),
         actual: formatDuration(displayDuration.value),
         unit: '',
-        icon: 'i-lucide-clock',
+        icon: 'i-ph-clock-bold',
         iconColor: 'text-primary',
         status: getDurationBand(durationMin),
         statusColor: 'text-primary',
@@ -2197,7 +2197,7 @@
         label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
-        icon: 'i-lucide-zap',
+        icon: 'i-ph-gauge-bold',
         iconColor: 'text-warning',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),
@@ -2209,7 +2209,7 @@
         label: t.value('detail_intensity'),
         actual: intensityPct,
         unit: '%',
-        icon: 'i-lucide-flame',
+        icon: 'i-ph-fire-bold',
         iconColor: 'text-success',
         status: getIntensityBand(intensity),
         statusColor: getIntensityBandColor(intensity),

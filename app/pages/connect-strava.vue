@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Strava')">
         <template #leading>
           <UButton
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -49,7 +49,7 @@
               v-if="isStravaDisabled"
               color="warning"
               variant="soft"
-              icon="i-lucide-triangle-alert"
+              icon="i-ph-warning-bold"
               :title="p('disabled_title', 'Temporarily Unavailable')"
               :description="
                 p(
@@ -77,7 +77,7 @@
 
             <div>
               <div class="flex items-start gap-3">
-                <UIcon name="i-lucide-info" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
+                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm text-default">
                   <p class="font-medium mb-1">{{ oauthTitle() }}</p>
                   <p>
@@ -106,7 +106,7 @@
               >
                 <UButton
                   :loading="connecting"
-                  icon="i-lucide-zap"
+                  icon="i-ph-lightning-bold"
                   :disabled="isStravaDisabled"
                   @click="
                     () => {

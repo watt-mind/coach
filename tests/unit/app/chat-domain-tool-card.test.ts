@@ -37,7 +37,7 @@ describe('ChatDomainToolCard', () => {
 
     const icon = wrapper.find('i[data-name]')
 
-    expect(icon.attributes('data-name')).toBe('i-lucide-cake')
+    expect(icon.attributes('data-name')).toBe('i-ph-fork-knife-bold')
     expect(wrapper.text()).toContain('Patch Nutrition Items')
     expect(wrapper.text()).toContain('Successfully updated 1 item in snacks.')
   })

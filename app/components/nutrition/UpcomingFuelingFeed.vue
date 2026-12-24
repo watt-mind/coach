@@ -2,14 +2,14 @@
   <div class="space-y-4">
     <div class="flex items-center justify-between px-4 sm:px-1 pt-4 sm:pt-0">
       <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary" />
+        <UIcon name="i-ph-clock-countdown-bold" class="size-4 text-primary" />
         {{ t('upcoming_plan') }}
       </h3>
       <UButton
         size="xs"
         variant="ghost"
         color="neutral"
-        icon="i-lucide-shopping-cart"
+        icon="i-ph-shopping-cart-bold"
         @click="
           () => {
             void $emit('export-grocery')
@@ -22,7 +22,7 @@
     </div>
 
     <div v-if="!windows.length" class="py-12 text-center text-muted">
-      <UIcon name="i-lucide-calendar-x" class="size-8 mx-auto mb-2 opacity-20" />
+      <UIcon name="i-ph-calendar-x-bold" class="size-8 mx-auto mb-2 opacity-20" />
       <p class="text-sm">{{ t('upcoming_empty') }}</p>
     </div>
 
@@ -88,7 +88,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              :icon="window.isLocked ? 'i-lucide-pencil' : 'i-lucide-sparkles'"
+              :icon="window.isLocked ? 'i-ph-pencil-simple-bold' : 'i-ph-sparkle-bold'"
               @click="
                 () => {
                   void emitSuggestion(day, window)
@@ -175,7 +175,7 @@
                       color="success"
                       variant="subtle"
                       class="text-2xs px-1 py-0"
-                      icon="i-lucide-lock"
+                      icon="i-ph-lock-simple-bold"
                       >{{ t('badge_locked') }}</UBadge
                     >
                     <UBadge
@@ -248,7 +248,7 @@
                   size="xs"
                   color="neutral"
                   variant="ghost"
-                  :icon="window.isLocked ? 'i-lucide-pencil' : 'i-lucide-sparkles'"
+                  :icon="window.isLocked ? 'i-ph-pencil-simple-bold' : 'i-ph-sparkle-bold'"
                   @click="
                     () => {
                       void emitSuggestion(day, window)

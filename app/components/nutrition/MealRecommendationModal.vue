@@ -11,7 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-utensils" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-fork-knife-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('rec_heading') }}
@@ -25,7 +25,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-x"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -40,9 +40,9 @@
         <!-- Loading State -->
         <div v-if="loading" class="flex flex-col items-center justify-center py-12 space-y-4">
           <div class="relative">
-            <UIcon name="i-lucide-loader-2" class="size-12 animate-spin text-muted" />
+            <UIcon name="i-ph-circle-notch-bold" class="size-12 animate-spin text-muted" />
             <div class="absolute inset-0 flex items-center justify-center">
-              <UIcon name="i-lucide-sparkles" class="size-5 text-muted animate-pulse" />
+              <UIcon name="i-ph-sparkle-bold" class="size-5 text-muted animate-pulse" />
             </div>
           </div>
           <div class="text-center">
@@ -96,7 +96,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="loading || loadingLlm"
               @click="
                 () => {
@@ -124,7 +124,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-sparkles"
+              icon="i-ph-sparkle-bold"
               :loading="loadingLlm"
               @click="
                 () => {
@@ -139,7 +139,7 @@
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <UIcon name="i-lucide-search-x" class="size-5 shrink-0 text-muted mb-4" />
+          <UIcon name="i-ph-magnifying-glass-bold" class="size-5 shrink-0 text-muted mb-4" />
           <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
           <p class="text-xs text-muted mt-1 max-w-xs">
             {{ t('no_matches_desc') }}
@@ -147,7 +147,7 @@
           <UButton
             class="mt-6"
             color="primary"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             :loading="loadingLlm"
             @click="
               () => {
@@ -525,7 +525,7 @@
       title: t.value('rec_failed'),
       description: run.error?.message || t.value('rec_failed_desc'),
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -669,7 +669,7 @@
       title,
       description,
       color: 'error',
-      icon: 'i-lucide-circle-alert'
+      icon: 'i-ph-warning-circle-bold'
     })
   }
 
@@ -810,7 +810,7 @@
         title: t.value('apply_failed'),
         description: e?.data?.message || e?.message || t.value('apply_failed_desc'),
         color: 'error',
-        icon: 'i-lucide-circle-alert'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       confirming.value = false

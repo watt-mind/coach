@@ -431,7 +431,7 @@
           <UDashboardSidebarCollapse />
           <UButton
             :aria-label="$t({ key: 'a11y_open_library', ns: 'common' })"
-            icon="i-lucide-library"
+            icon="i-ph-books-bold"
             color="neutral"
             variant="ghost"
             class="lg:hidden"
@@ -450,7 +450,7 @@
                 v-if="selectedWidget"
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-edit"
+                icon="i-ph-pencil-simple-bold"
                 :label="t('browse_edit_source')"
                 size="sm"
                 class="hidden font-semibold md:flex"
@@ -465,7 +465,7 @@
                 v-if="selectedWidget"
                 color="primary"
                 variant="solid"
-                icon="i-lucide-pin"
+                icon="i-ph-push-pin-bold"
                 :label="t('pin_to_dashboard')"
                 size="sm"
                 class="font-semibold"
@@ -572,13 +572,13 @@
                   class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-muted"
                 >
                   <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-user" class="h-3.5 w-3.5" />
+                    <UIcon name="i-ph-user-bold" class="h-3.5 w-3.5" />
                     {{ t('viewing') }}
                     <span class="text-primary">{{ selectedAudienceLabel }}</span>
                   </div>
 
                   <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
+                    <UIcon name="i-ph-database-bold" class="h-3.5 w-3.5" />
                     {{ t('source') }}
                     <span class="text-toned">{{ enumLabel(selectedWidget.source) }}</span>
                   </div>
@@ -589,7 +589,7 @@
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-calendar-range"
+                          icon="i-ph-calendar-dots-bold"
                           size="xs"
                           class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
@@ -725,7 +725,7 @@
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-sliders-horizontal"
+                          icon="i-ph-sliders-horizontal-bold"
                           size="xs"
                           class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
@@ -768,7 +768,7 @@
                                       : 'bg-default text-transparent'
                                   "
                                 >
-                                  <UIcon name="i-lucide-check" class="h-3.5 w-3.5" />
+                                  <UIcon name="i-ph-check-bold" class="h-3.5 w-3.5" />
                                 </div>
                                 <div class="min-w-0 flex-1">
                                   <div class="text-sm font-semibold text-highlighted">
@@ -817,7 +817,7 @@
                         v-if="selectedWidget"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-settings-2"
+                        icon="i-ph-sliders-horizontal-bold"
                         size="xs"
                         class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         @click="
@@ -846,7 +846,7 @@
                 v-if="requiresAthleteSelection"
                 class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center"
               >
-                <UIcon name="i-lucide-users" class="h-10 w-10 text-muted" />
+                <UIcon name="i-ph-users-bold" class="h-10 w-10 text-muted" />
                 <div class="max-w-md space-y-1">
                   <p class="text-sm font-semibold text-highlighted">
                     {{ t('browse_select_preview') }}
@@ -872,7 +872,7 @@
           <div v-else class="flex h-full items-center justify-center p-8 text-center">
             <div class="max-w-xs space-y-4">
               <UIcon
-                name="i-lucide-bar-chart-3"
+                name="i-ph-chart-bar-bold"
                 class="mx-auto h-12 w-12 text-dimmed sm:h-16 sm:w-16"
               />
               <p class="text-sm text-muted sm:text-base">
@@ -880,7 +880,7 @@
               </p>
               <UButton
                 :label="t('browse_open_explorer')"
-                icon="i-lucide-library"
+                icon="i-ph-books-bold"
                 color="neutral"
                 variant="outline"
                 class="lg:hidden"

@@ -13,7 +13,7 @@
 
             <UButton
               to="/nutrition/history"
-              icon="i-lucide-history"
+              icon="i-ph-clock-counter-clockwise-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -24,7 +24,7 @@
             </UButton>
 
             <UButton
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -42,7 +42,7 @@
 
             <UButton
               to="/chat"
-              icon="i-lucide-messages-square"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -54,7 +54,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-lucide-refresh-cw"
+                icon="i-ph-arrows-clockwise-bold"
                 :label="t('nav_refresh')"
                 :loading="loading"
                 @click="
@@ -65,7 +65,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-lucide-messages-square"
+                icon="i-ph-chat-circle-dots-bold"
                 :label="t('nav_new_chat')"
                 color="primary"
                 variant="solid"
@@ -92,7 +92,7 @@
               class="mt-4"
               color="warning"
               variant="soft"
-              icon="i-lucide-triangle-alert"
+              icon="i-ph-warning-bold"
               :title="t('load_partial_title')"
             >
               <template #description>
@@ -105,7 +105,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  icon="i-lucide-refresh-cw"
+                  icon="i-ph-arrows-clockwise-bold"
                   @click="
                     () => {
                       void refreshData()
@@ -184,7 +184,7 @@
                         </UBadge>
                         <UButton
                           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-                          icon="i-lucide-settings"
+                          icon="i-ph-gear-six-bold"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -199,7 +199,7 @@
                   </template>
 
                   <div v-if="loadingWave" class="h-[300px] flex items-center justify-center">
-                    <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-dimmed" />
+                    <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-dimmed" />
                   </div>
                   <ClientOnly>
                     <NutritionMultiDayEnergyChart
@@ -224,7 +224,7 @@
                     class="mt-4"
                     color="warning"
                     variant="soft"
-                    icon="i-lucide-triangle-alert"
+                    icon="i-ph-warning-bold"
                     :title="t('horizon_alert_missing_start_title')"
                   >
                     <template #description>
@@ -268,7 +268,7 @@
                     </h3>
                   </template>
                   <div v-if="loadingStrategy" class="h-24 flex items-center justify-center">
-                    <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
+                    <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
                   </div>
                   <ClientOnly>
                     <NutritionWeeklyFuelingGrid
@@ -295,7 +295,7 @@
                 <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-sparkles" class="size-5 text-primary" />
+                      <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('summary_header') }}
                       </h3>
@@ -315,7 +315,7 @@
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
-                        <UIcon name="i-lucide-heart-handshake" class="size-5 text-primary" />
+                        <UIcon name="i-ph-handshake-bold" class="size-5 text-primary" />
                         <h3 class="text-base font-semibold text-highlighted">
                           {{ t('recovery_context') }}
                         </h3>
@@ -324,7 +324,7 @@
                         color="neutral"
                         variant="ghost"
                         size="xs"
-                        icon="i-lucide-plus"
+                        icon="i-ph-plus-bold"
                         @click="
                           () => {
                             void openCreateRecoveryEvent()
@@ -372,7 +372,7 @@
                 <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-droplets" class="size-5 text-primary" />
+                      <UIcon name="i-ph-drop-bold" class="size-5 text-primary" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('hydration_header') }}
                       </h3>
@@ -427,7 +427,7 @@
                       block
                       color="neutral"
                       variant="outline"
-                      icon="i-lucide-clipboard-list"
+                      icon="i-ph-clipboard-text-bold"
                       @click="
                         () => {
                           showGroceryList = true
@@ -527,7 +527,7 @@
               </div>
 
               <div v-if="groceryLoading" class="py-10 flex items-center justify-center">
-                <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
+                <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
               </div>
 
               <div v-else-if="!groceryData.items.length" class="py-8 text-center text-muted">
@@ -640,12 +640,12 @@
   const tabs = computed(() => [
     {
       label: t.value('tabs_strategy'),
-      icon: 'i-lucide-activity',
+      icon: 'i-ph-pulse-bold',
       slot: 'strategy'
     },
     {
       label: t.value('tabs_plan'),
-      icon: 'i-lucide-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       slot: 'plan'
     }
   ])
@@ -774,12 +774,12 @@
     [
       {
         label: t.value('nav_history'),
-        icon: 'i-lucide-history',
+        icon: 'i-ph-clock-counter-clockwise-bold',
         to: '/nutrition/history'
       },
       {
         label: t.value('tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       }
     ]
@@ -800,7 +800,7 @@
       editable: true,
       deletable: true,
       color: chartAlpha('orange', 0.18),
-      icon: 'i-lucide-heart-pulse',
+      icon: 'i-ph-heartbeat-bold',
       overlayStyle: 'marker',
       origin: t.value('logged_manually'),
       category: event.category || null,

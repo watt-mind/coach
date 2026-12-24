@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <div v-if="loading && !link" class="flex items-center justify-center py-8">
-      <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="h-8 w-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="link" class="space-y-6">
@@ -16,7 +16,7 @@
             v-if="loading"
             class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
           >
-            <UIcon name="i-lucide-refresh-cw" class="h-4 w-4 animate-spin" />
+            <UIcon name="i-ph-circle-notch-bold" class="h-4 w-4 animate-spin" />
             {{ t('panel_refreshing') }}
           </div>
         </div>
@@ -90,7 +90,7 @@
               <template #trailing>
                 <div class="flex items-center pr-1">
                   <UButton
-                    :icon="copied ? 'i-lucide-check' : 'i-lucide-clipboard'"
+                    :icon="copied ? 'i-ph-check-bold' : 'i-ph-clipboard-bold'"
                     :color="copied ? 'success' : 'neutral'"
                     variant="ghost"
                     size="sm"
@@ -177,7 +177,7 @@
           @update:model-value="updateExpiryValue"
         />
       </UFormField>
-      <UIcon name="i-lucide-link" class="mb-2 h-8 w-8 text-gray-400" />
+      <UIcon name="i-ph-link-bold" class="mb-2 h-8 w-8 text-gray-400" />
       <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
         {{ isGeneratedMode ? t('panel_create_hint') : t('panel_load_failed') }}
       </p>

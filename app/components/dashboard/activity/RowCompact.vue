@@ -45,7 +45,7 @@
 
     <!-- Chevron -->
     <UIcon
-      name="i-lucide-chevron-right"
+      name="i-ph-caret-right-bold"
       class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors shrink-0"
     />
   </div>

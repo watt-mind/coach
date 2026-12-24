@@ -10,7 +10,7 @@
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <UIcon name="i-tabler-droplet" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-ph-drop-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ title }}
@@ -27,7 +27,7 @@
           variant="ghost"
           color="neutral"
           size="xs"
-          icon="i-lucide-arrow-right"
+          icon="i-ph-arrow-right-bold"
           trailing
           :title="t('nutrition_fueling_open_journal')"
         />
@@ -98,7 +98,7 @@
   <div v-else class="space-y-3">
     <div v-if="showHeader" class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <UIcon name="i-tabler-droplet" class="size-5 shrink-0 text-muted" />
+        <UIcon name="i-ph-drop-bold" class="size-5 shrink-0 text-muted" />
         <div>
           <h3 class="text-base font-semibold text-highlighted">
             {{ title }}
@@ -115,7 +115,7 @@
         variant="ghost"
         color="neutral"
         size="xs"
-        icon="i-lucide-arrow-right"
+        icon="i-ph-arrow-right-bold"
         trailing
         :title="t('nutrition_fueling_open_journal')"
       />
