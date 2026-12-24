@@ -35,7 +35,7 @@
               v-else
               class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mt-0.5"
             >
-              Teammate
+              {{ t('athlete_card_teammate') }}
             </p>
           </div>
         </div>
@@ -66,7 +66,9 @@
         <div
           class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
         >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">Fitness</p>
+          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">
+            {{ t('athlete_card_fitness') }}
+          </p>
           <p
             v-if="!athlete.isMasked"
             class="text-lg font-black text-blue-600 dark:text-blue-400 leading-tight"
@@ -79,7 +81,9 @@
         <div
           class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
         >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">Form</p>
+          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">
+            {{ t('athlete_card_form') }}
+          </p>
           <p
             v-if="!athlete.isMasked"
             class="text-lg font-black leading-tight"
@@ -93,7 +97,9 @@
         <div
           class="bg-neutral-50 dark:bg-neutral-800/50 p-2 rounded-lg text-center border border-gray-100 dark:border-gray-800"
         >
-          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">7d Comp.</p>
+          <p class="text-[10px] text-neutral-500 uppercase font-bold mb-0.5">
+            {{ t('athlete_card_compliance') }}
+          </p>
           <p
             v-if="canInteract"
             class="text-lg font-black leading-tight"
@@ -121,13 +127,15 @@
           v-else
           class="h-full flex items-center justify-center text-[10px] text-neutral-400 italic"
         >
-          Insufficient trend data
+          {{ t('athlete_card_no_trend') }}
         </div>
         <!-- Alert Pulse -->
         <div
           v-if="isOvertrained || isSlacking"
           class="absolute top-0 right-0 w-2 h-2 rounded-full bg-red-500 animate-ping"
-          :title="isOvertrained ? 'High Fatigue Alert' : 'Low Compliance Alert'"
+          :title="
+            isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
+          "
         />
       </div>
       <div
@@ -140,7 +148,9 @@
       <!-- 3. Training Preview -->
       <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-neutral-400 uppercase tracking-tighter">Next Session</span>
+          <span class="font-bold text-neutral-400 uppercase tracking-tighter">{{
+            t('athlete_card_next_session')
+          }}</span>
           <span v-if="nextWorkout && !athlete.isMasked" class="text-neutral-500 font-medium">{{
             formatDate(nextWorkout.date)
           }}</span>
@@ -172,10 +182,10 @@
           class="text-[11px] text-neutral-400 italic py-1 flex items-center gap-1"
         >
           <UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />
-          Private Profile
+          {{ t('athlete_card_private') }}
         </div>
         <div v-else class="text-[11px] text-neutral-400 italic py-1">
-          No upcoming workouts planned.
+          {{ t('athlete_card_no_upcoming') }}
         </div>
 
         <!-- Next Major Event -->
@@ -185,7 +195,7 @@
         >
           <UIcon name="i-heroicons-flag" class="w-3.5 h-3.5" />
           <span class="text-[11px] font-black uppercase tracking-tight">
-            {{ daysToEvent }} DAYS TO {{ nextEvent.title }}
+            {{ t('athlete_card_days_to', { count: daysToEvent, title: nextEvent.title }) }}
           </span>
         </div>
       </div>
@@ -197,10 +207,10 @@
           class="flex-1 font-bold min-h-11 sm:min-h-0"
           :label="
             athlete.isMasked
-              ? 'Private Profile'
+              ? t('athlete_card_private')
               : athlete.canViewDetails === false
-                ? 'Not Your Athlete'
-                : 'Analyze Athlete'
+                ? t('athlete_card_not_yours')
+                : t('athlete_card_analyze')
           "
           :icon="
             athlete.isMasked || athlete.canViewDetails === false
@@ -217,9 +227,9 @@
             }
           "
         />
-        <UTooltip v-if="canInteract" text="Ask AI about athlete">
+        <UTooltip v-if="canInteract" :text="t('athlete_card_ask_ai')">
           <UButton
-            aria-label="Ask AI about athlete"
+            :aria-label="t('athlete_card_ask_ai')"
             color="neutral"
             variant="ghost"
             icon="i-heroicons-chat-bubble-left-right"
@@ -246,7 +256,7 @@
         v-if="athlete.canViewDetails === false && !athlete.isMasked"
         class="mt-2 text-[10px] text-neutral-400 text-center leading-snug"
       >
-        Connect with their invite code to coach this athlete
+        {{ t('athlete_card_connect_hint') }}
       </p>
     </template>
   </UCard>
@@ -263,7 +273,6 @@
     Tooltip,
     Filler
   } from 'chart.js'
-  import { formatDistanceToNow } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -285,7 +294,7 @@
   // user cannot recover from.
   const actAsLabel = computed(() =>
     t.value('athlete_card_act_as_aria', {
-      name: props.athlete?.name || props.athlete?.email || 'Athlete'
+      name: props.athlete?.name || props.athlete?.email || t.value('team_role_athlete')
     })
   )
 
@@ -345,12 +354,12 @@
 
   const getRecommendationLabel = (rec: string) => {
     const labels: Record<string, string> = {
-      proceed: 'Optimal',
-      modify: 'Caution',
-      reduce_intensity: 'Overreach',
-      rest: 'Recover'
+      proceed: 'status_rec_optimal',
+      modify: 'status_rec_caution',
+      reduce_intensity: 'status_rec_overreach',
+      rest: 'status_rec_recover'
     }
-    return labels[rec] || rec
+    return labels[rec] ? t.value(labels[rec]) : rec
   }
 
   const getWorkoutIcon = (type: string) => {
@@ -362,20 +371,10 @@
     return 'i-heroicons-activity-diet'
   }
 
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric'
-    })
-  }
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatRelative: formatRelativeTime } = useCoachingRelativeTime()
 
-  const formatRelativeTime = (date: string) => {
-    try {
-      return formatDistanceToNow(new Date(date), { addSuffix: true })
-    } catch (e) {
-      return ''
-    }
-  }
+  const formatDate = (date: string) => formatLocalizedDate(date, { month: 'short', day: 'numeric' })
 
   // Chart Logic
   const chartData = computed(() => {
@@ -388,7 +387,7 @@
       labels: history.map((w: any) => w.date),
       datasets: [
         {
-          label: 'Fitness',
+          label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
           borderColor: '#3b82f6',
           backgroundColor: 'rgba(59, 130, 246, 0.1)',
@@ -417,10 +416,10 @@
         titleFont: { size: 10 },
         bodyFont: { size: 12, weight: 'bold' as const },
         callbacks: {
-          label: (context: any) => `Fitness: ${Math.round(context.raw)} CTL`,
+          label: (context: any) =>
+            t.value('athlete_card_fitness_tooltip', { value: Math.round(context.raw) }),
           title: (context: any) => {
-            const date = new Date(context[0].label)
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            return formatDate(context[0].label)
           }
         }
       }

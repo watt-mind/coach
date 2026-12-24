@@ -412,8 +412,8 @@
                           }
                         "
                       />
-                      <UBadge v-else color="neutral" variant="soft" size="xs">{{
-                        member.role
+                      <UBadge v-else color="neutral" variant="soft" size="xs" class="uppercase">{{
+                        roleLabel(member.role)
                       }}</UBadge>
                       <UButton
                         v-if="canRemoveMember(member)"
@@ -493,7 +493,7 @@
                       <div class="flex items-center gap-2">
                         <CoachingInviteLink :code="inv.code" />
                         <UBadge size="xs" color="neutral" class="uppercase font-bold">
-                          {{ inv.role }}
+                          {{ roleLabel(inv.role) }}
                         </UBadge>
                         <UBadge
                           v-if="inv.group"
@@ -874,11 +874,11 @@
 </template>
 
 <script setup lang="ts">
-  import { formatDistanceToNow } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('coaching')
+  const { formatRelative } = useCoachingRelativeTime()
 
   definePageMeta({
     middleware: 'auth'
@@ -892,7 +892,7 @@
   const currentUserId = computed(() => useUserStore().user?.id)
 
   const team = ref<any>(null)
-  useHead({ title: () => team.value?.name || 'Team' })
+  useHead({ title: () => team.value?.name || t.value('nav_team') })
 
   const roster = ref<any[]>([])
   const invites = ref<any[]>([])
@@ -926,6 +926,13 @@
     { label: t.value('team_role_coach', 'Coach'), value: 'COACH' },
     { label: t.value('team_role_admin', 'Admin'), value: 'ADMIN' }
   ])
+
+  function roleLabel(role: string) {
+    return (
+      inviteRoleOptions.value.concat(staffRoleOptions.value).find((option) => option.value === role)
+        ?.label ?? role
+    )
+  }
 
   const quickAddTabs = computed(() => [
     {
@@ -1424,10 +1431,6 @@
         color: 'error'
       })
     }
-  }
-
-  function formatRelative(date: string) {
-    return formatDistanceToNow(new Date(date), { addSuffix: true })
   }
 
   onMounted(async () => {

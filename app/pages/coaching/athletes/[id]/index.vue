@@ -109,7 +109,7 @@
                   variant="subtle"
                   class="font-bold"
                 >
-                  {{ performanceSummary.formStatus }}
+                  {{ labelFor(FORM_STATUS_KEYS, performanceSummary.formStatus) }}
                 </UBadge>
                 <UBadge
                   v-if="readinessSummary?.score != null"
@@ -117,13 +117,21 @@
                   variant="subtle"
                   class="font-bold"
                 >
-                  {{ readinessSummary?.status }} readiness
+                  {{
+                    t('athlete_detail_readiness_badge', {
+                      status: labelFor(READINESS_KEYS, readinessSummary?.status)
+                    })
+                  }}
                 </UBadge>
                 <span
                   v-if="athlete.stats.overduePlannedCount"
                   class="text-xs text-orange-500 font-bold"
                 >
-                  {{ athlete.stats.overduePlannedCount }} overdue planned
+                  {{
+                    t('athlete_detail_overdue_badge', {
+                      count: athlete.stats.overduePlannedCount
+                    })
+                  }}
                 </span>
               </div>
             </div>
@@ -138,7 +146,9 @@
             >
               {{ getRecommendationLabel(athlete.recommendations[0].recommendation) }}
             </UBadge>
-            <p class="text-[10px] text-neutral-400 mt-1 uppercase font-bold">Current status</p>
+            <p class="text-[10px] text-neutral-400 mt-1 uppercase font-bold">
+              {{ t('athlete_detail_current_status') }}
+            </p>
           </div>
         </div>
 
@@ -148,7 +158,9 @@
               <div class="grid grid-cols-2 gap-3 xl:grid-cols-5 md:gap-4">
                 <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">Fitness (CTL)</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_fitness_ctl') }}
+                    </h3>
                   </template>
                   <p class="text-3xl font-black text-blue-600">
                     {{ formatMetricNumber(currentCTL) }}
@@ -157,7 +169,9 @@
 
                 <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">Fatigue (ATL)</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_fatigue_atl') }}
+                    </h3>
                   </template>
                   <p class="text-3xl font-black text-rose-500">
                     {{ formatMetricNumber(currentATL) }}
@@ -166,19 +180,23 @@
 
                 <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">Form (TSB)</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_form_tsb') }}
+                    </h3>
                   </template>
                   <p class="text-3xl font-black" :class="getTSBColor(currentTSB)">
                     {{ formatSignedMetricNumber(currentTSB) }}
                   </p>
                   <p v-if="performanceSummary" class="mt-2 text-xs text-gray-500">
-                    {{ performanceSummary.formDescription }}
+                    {{ labelFor(FORM_DESCRIPTION_KEYS, performanceSummary.formDescription) }}
                   </p>
                 </UCard>
 
                 <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">Readiness</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_readiness') }}
+                    </h3>
                   </template>
                   <p class="text-3xl font-black text-gray-900 dark:text-white">
                     {{
@@ -188,13 +206,16 @@
                     }}
                   </p>
                   <p v-if="readinessSummary?.date" class="mt-2 text-xs text-gray-500">
-                    {{ readinessSummary.status }} • {{ formatLongDate(readinessSummary.date) }}
+                    {{ labelFor(READINESS_KEYS, readinessSummary.status) }} •
+                    {{ formatLongDate(readinessSummary.date) }}
                   </p>
                 </UCard>
 
                 <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">7d Compliance</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_compliance_7d') }}
+                    </h3>
                   </template>
                   <p
                     class="text-3xl font-black"
@@ -209,8 +230,12 @@
                     {{ athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--' }}
                   </p>
                   <p class="mt-2 text-xs text-gray-500">
-                    {{ athlete.stats.completedCount }}/{{ athlete.stats.plannedCount }} sessions
-                    completed
+                    {{
+                      t('athlete_detail_sessions_completed', {
+                        completed: athlete.stats.completedCount,
+                        planned: athlete.stats.plannedCount
+                      })
+                    }}
                   </p>
                 </UCard>
               </div>
@@ -220,13 +245,17 @@
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div>
-                        <h3 class="font-bold">Fitness Trend</h3>
+                        <h3 class="font-bold">{{ t('athlete_detail_fitness_trend') }}</h3>
                         <p class="text-xs text-gray-500">
-                          Thirty-day load trend from athlete wellness history.
+                          {{ t('athlete_detail_fitness_trend_desc') }}
                         </p>
                       </div>
                       <UBadge v-if="performanceSummary?.lastUpdated" color="neutral" variant="soft">
-                        Updated {{ formatLongDate(performanceSummary.lastUpdated) }}
+                        {{
+                          t('athlete_detail_updated', {
+                            date: formatLongDate(performanceSummary.lastUpdated)
+                          })
+                        }}
                       </UBadge>
                     </div>
                   </template>
@@ -236,20 +265,22 @@
                       v-else
                       class="h-full flex items-center justify-center text-gray-500 italic"
                     >
-                      Insufficient trend data to display chart.
+                      {{ t('athlete_detail_no_trend') }}
                     </div>
                   </div>
                 </UCard>
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Recovery Snapshot</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_recovery_snapshot') }}</h3>
                   </template>
 
                   <div class="space-y-4">
                     <div class="grid grid-cols-2 gap-3">
                       <div class="rounded-lg border border-gray-200 dark:border-gray-800 p-3">
-                        <p class="text-[10px] uppercase font-bold text-gray-500">Sleep score</p>
+                        <p class="text-[10px] uppercase font-bold text-gray-500">
+                          {{ t('athlete_detail_sleep_score') }}
+                        </p>
                         <p class="text-xl font-black">
                           {{ readinessSummary?.sleepScore ?? '--' }}
                         </p>
@@ -261,13 +292,17 @@
                         </p>
                       </div>
                       <div class="rounded-lg border border-gray-200 dark:border-gray-800 p-3">
-                        <p class="text-[10px] uppercase font-bold text-gray-500">Resting HR</p>
+                        <p class="text-[10px] uppercase font-bold text-gray-500">
+                          {{ t('athlete_detail_resting_hr') }}
+                        </p>
                         <p class="text-xl font-black">
                           {{ readinessSummary?.restingHr ?? '--' }}
                         </p>
                       </div>
                       <div class="rounded-lg border border-gray-200 dark:border-gray-800 p-3">
-                        <p class="text-[10px] uppercase font-bold text-gray-500">Weight</p>
+                        <p class="text-[10px] uppercase font-bold text-gray-500">
+                          {{ t('athlete_detail_weight') }}
+                        </p>
                         <p class="text-xl font-black">
                           {{ readinessSummary?.weight ?? '--' }}
                         </p>
@@ -275,7 +310,9 @@
                     </div>
 
                     <div class="rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3">
-                      <p class="text-[10px] uppercase font-bold text-gray-500 mb-1">Coach take</p>
+                      <p class="text-[10px] uppercase font-bold text-gray-500 mb-1">
+                        {{ t('athlete_detail_coach_take') }}
+                      </p>
                       <p class="text-sm text-gray-700 dark:text-gray-300">
                         {{ recoverySummaryText }}
                       </p>
@@ -289,8 +326,10 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div>
-                        <h3 class="font-bold">Upcoming Training</h3>
-                        <p class="text-xs text-gray-500">Planned sessions scheduled next.</p>
+                        <h3 class="font-bold">{{ t('athlete_detail_upcoming_training') }}</h3>
+                        <p class="text-xs text-gray-500">
+                          {{ t('athlete_detail_upcoming_training_desc') }}
+                        </p>
                       </div>
                       <UButton
                         color="neutral"
@@ -302,7 +341,7 @@
                           }
                         "
                       >
-                        View schedule
+                        {{ t('athlete_detail_view_schedule') }}
                       </UButton>
                     </div>
                   </template>
@@ -327,7 +366,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-bold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-gray-500">
-                          {{ workout.type || 'Workout' }} •
+                          {{ workout.type || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -336,16 +375,16 @@
                   </div>
 
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No upcoming workouts planned.
+                    {{ t('athlete_card_no_upcoming') }}
                   </div>
                 </UCard>
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
                     <div>
-                      <h3 class="font-bold">Recent Completed Work</h3>
+                      <h3 class="font-bold">{{ t('athlete_detail_recent_work') }}</h3>
                       <p class="text-xs text-gray-500">
-                        Most recent completed sessions from the athlete.
+                        {{ t('athlete_detail_recent_work_desc') }}
                       </p>
                     </div>
                   </template>
@@ -370,7 +409,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-bold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-gray-500">
-                          {{ workout.type || 'Workout' }} •
+                          {{ workout.type || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -386,14 +425,18 @@
                           "
                           variant="subtle"
                         >
-                          {{ workout.overallScore ? `${workout.overallScore}/10` : 'No score' }}
+                          {{
+                            workout.overallScore
+                              ? `${workout.overallScore}/10`
+                              : t('athlete_detail_no_score')
+                          }}
                         </UBadge>
                       </div>
                     </div>
                   </div>
 
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No completed workouts available yet.
+                    {{ t('athlete_detail_no_completed_workouts') }}
                   </div>
                 </UCard>
               </div>
@@ -406,25 +449,25 @@
                   icon="i-heroicons-calendar-days"
                   :to="`/coaching/calendar?athlete=${athlete.id}`"
                 >
-                  Open Coach Calendar
+                  {{ t('athlete_detail_open_calendar') }}
                 </UButton>
               </div>
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Schedule Pulse</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_schedule_pulse') }}</h3>
                   </template>
                   <div class="space-y-3">
                     <div class="flex items-center justify-between text-sm">
-                      <span class="text-gray-500">Planned last 7 days</span>
+                      <span class="text-gray-500">{{ t('athlete_detail_planned_7d') }}</span>
                       <span class="font-bold">{{ athlete.stats.plannedCount }}</span>
                     </div>
                     <div class="flex items-center justify-between text-sm">
-                      <span class="text-gray-500">Completed last 7 days</span>
+                      <span class="text-gray-500">{{ t('athlete_detail_completed_7d') }}</span>
                       <span class="font-bold">{{ athlete.stats.completedCount }}</span>
                     </div>
                     <div class="flex items-center justify-between text-sm">
-                      <span class="text-gray-500">Overdue planned</span>
+                      <span class="text-gray-500">{{ t('athlete_detail_overdue_planned') }}</span>
                       <span class="font-bold">{{ athlete.stats.overduePlannedCount }}</span>
                     </div>
                   </div>
@@ -432,7 +475,7 @@
 
                 <UCard class="lg:col-span-2" :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Upcoming Events</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_upcoming_events') }}</h3>
                   </template>
                   <div v-if="athlete.events?.length" class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div
@@ -441,7 +484,7 @@
                       class="rounded-lg border border-orange-200 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-950/20 p-4"
                     >
                       <p class="text-[10px] font-bold uppercase tracking-wider text-orange-500">
-                        {{ getDaysUntil(event.date) }} days out
+                        {{ t('athlete_detail_days_out', { count: getDaysUntil(event.date) }) }}
                       </p>
                       <p class="mt-2 font-bold">{{ event.title }}</p>
                       <p class="text-sm text-orange-700 dark:text-orange-300 mt-1">
@@ -450,7 +493,7 @@
                     </div>
                   </div>
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No upcoming events.
+                    {{ t('athlete_detail_no_events') }}
                   </div>
                 </UCard>
               </div>
@@ -458,7 +501,7 @@
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Upcoming Planned Sessions</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_upcoming_sessions') }}</h3>
                   </template>
                   <div v-if="athlete.plannedWorkouts?.length" class="space-y-3">
                     <div
@@ -475,7 +518,8 @@
                         <div class="min-w-0">
                           <p class="font-bold">{{ workout.title }}</p>
                           <p class="text-sm text-gray-500 mt-1">
-                            {{ formatLongDate(workout.date) }} • {{ workout.type || 'Workout' }}
+                            {{ formatLongDate(workout.date) }} •
+                            {{ workout.type || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge color="neutral" variant="soft">
@@ -485,13 +529,13 @@
                     </div>
                   </div>
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No planned sessions queued.
+                    {{ t('athlete_detail_no_planned_sessions') }}
                   </div>
                 </UCard>
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Recent Completed Sessions</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_recent_sessions') }}</h3>
                   </template>
                   <div v-if="athlete.workouts?.length" class="space-y-3">
                     <div
@@ -508,20 +552,25 @@
                         <div class="min-w-0">
                           <p class="font-bold">{{ workout.title }}</p>
                           <p class="text-sm text-gray-500 mt-1">
-                            {{ formatLongDate(workout.date) }} • {{ workout.type || 'Workout' }}
+                            {{ formatLongDate(workout.date) }} •
+                            {{ workout.type || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge
                           :color="workout.plannedWorkoutId ? 'success' : 'neutral'"
                           variant="subtle"
                         >
-                          {{ workout.plannedWorkoutId ? 'Matched' : 'Ad hoc' }}
+                          {{
+                            workout.plannedWorkoutId
+                              ? t('athlete_detail_matched')
+                              : t('athlete_detail_ad_hoc')
+                          }}
                         </UBadge>
                       </div>
                     </div>
                   </div>
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No completed sessions recorded.
+                    {{ t('athlete_detail_no_completed_sessions') }}
                   </div>
                 </UCard>
               </div>
@@ -543,7 +592,9 @@
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold text-xs text-gray-500 uppercase">Max HR</h3>
+                    <h3 class="font-bold text-xs text-gray-500 uppercase">
+                      {{ t('athlete_detail_max_hr') }}
+                    </h3>
                   </template>
                   <p class="text-3xl font-black">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
                 </UCard>
@@ -552,7 +603,7 @@
               <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Power Zones</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_power_zones') }}</h3>
                   </template>
                   <div v-if="athlete.zones?.power?.length" class="space-y-2">
                     <div
@@ -565,13 +616,13 @@
                     </div>
                   </div>
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No power zones configured.
+                    {{ t('athlete_detail_no_power_zones') }}
                   </div>
                 </UCard>
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="font-bold">Heart Rate Zones</h3>
+                    <h3 class="font-bold">{{ t('athlete_detail_hr_zones') }}</h3>
                   </template>
                   <div v-if="athlete.zones?.hr?.length" class="space-y-2">
                     <div
@@ -584,7 +635,7 @@
                     </div>
                   </div>
                   <div v-else class="text-center py-8 text-gray-500 italic">
-                    No heart rate zones configured.
+                    {{ t('athlete_detail_no_hr_zones') }}
                   </div>
                 </UCard>
               </div>
@@ -601,21 +652,23 @@
 
   <UModal
     v-model:open="showWorkoutPreviewModal"
-    title="Workout Overview"
-    description="A quick coach-facing summary of the completed session."
+    :title="t('preview_title')"
+    :description="t('preview_description')"
   >
     <template #body>
       <div v-if="selectedWorkout" class="space-y-4 p-2">
         <div>
           <div class="text-lg font-black">{{ selectedWorkout.title }}</div>
           <div class="text-xs uppercase tracking-widest text-muted">
-            {{ selectedWorkout.type || 'Workout' }} •
+            {{ selectedWorkout.type || t('preview_workout_fallback') }} •
             {{ formatLongDate(selectedWorkout.date) }}
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div class="rounded-xl border border-default/70 p-3">
-            <div class="text-[10px] font-black uppercase tracking-wider text-muted">Duration</div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+              {{ t('preview_duration') }}
+            </div>
             <div class="mt-1 text-base font-black">
               {{ formatDurationMinutes(selectedWorkout.durationSec) }}
             </div>
@@ -633,6 +686,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line as LineChart } from 'vue-chartjs'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import {
@@ -663,7 +717,9 @@
   )
 
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
   const { formatDateUTC } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
   const coachingStore = useCoachingStore()
@@ -730,7 +786,39 @@
     }
   ) as any
 
-  const athleteName = computed(() => athlete.value?.name || 'Athlete Profile')
+  // Server labels with a fixed set; unknown values are shown as they arrive.
+  const FORM_STATUS_KEYS: Record<string, string> = {
+    'No Fitness': 'status_form_no_fitness',
+    Performance: 'status_form_performance',
+    Maintenance: 'status_form_maintenance',
+    Productive: 'status_form_productive',
+    Cautionary: 'status_form_cautionary',
+    Overreaching: 'status_form_overreaching'
+  }
+  const FORM_DESCRIPTION_KEYS: Record<string, string> = {
+    'Resting too long; fitness declining': 'status_form_no_fitness_desc',
+    'Fresh and ready to race; peak form': 'status_form_performance_desc',
+    'Neutral zone; maintaining fitness': 'status_form_maintenance_desc',
+    'Optimal training zone; building fitness': 'status_form_productive_desc',
+    'High fatigue; injury risk increasing': 'status_form_cautionary_desc',
+    'Severe fatigue; rest needed immediately': 'status_form_overreaching_desc'
+  }
+  const READINESS_KEYS: Record<string, string> = {
+    Unknown: 'status_readiness_unknown',
+    High: 'status_readiness_high',
+    Moderate: 'status_readiness_moderate',
+    Strained: 'status_readiness_strained',
+    Low: 'status_readiness_low'
+  }
+
+  function labelFor(keys: Record<string, string>, value: string | null | undefined) {
+    const key = value ? keys[value] : undefined
+    return key ? t.value(key) : value
+  }
+
+  const athleteName = computed(
+    () => athlete.value?.name || t.value('athlete_detail_profile_fallback')
+  )
 
   // Accessible name for the act-as trigger, mirroring AthleteCard's actAsLabel
   // (CW-642). Reuses the same `athlete_card_act_as_aria` Tolgee key and the
@@ -738,23 +826,29 @@
   // yields a dangling label.
   const actAsDetailLabel = computed(() =>
     tr('athlete_card_act_as_aria', 'View the app as {name}', {
-      name: (athlete.value?.name || athlete.value?.email || 'Athlete') as string
+      name: (athlete.value?.name ||
+        athlete.value?.email ||
+        tr('team_role_athlete', 'Athlete')) as string
     })
   )
 
   useHead({
-    title: computed(() => `${athleteName.value} - Coaching`)
+    title: computed(() => t.value('athlete_detail_head_title', { name: athleteName.value }))
   })
 
   const selectedTab = ref('overview')
   const showWorkoutPreviewModal = ref(false)
   const selectedWorkout = ref<any | null>(null)
-  const tabItems = [
-    { value: 'overview', label: 'Overview', icon: 'i-heroicons-squares-2x2' },
-    { value: 'calendar', label: 'Calendar', icon: 'i-heroicons-calendar' },
-    { value: 'zones', label: 'Zones', icon: 'i-heroicons-adjustments-horizontal' },
-    { value: 'nutrition', label: 'Nutrition', icon: 'i-heroicons-cake' }
-  ]
+  const tabItems = computed(() => [
+    { value: 'overview', label: t.value('nav_overview'), icon: 'i-heroicons-squares-2x2' },
+    { value: 'calendar', label: t.value('nav_calendar'), icon: 'i-heroicons-calendar' },
+    {
+      value: 'zones',
+      label: t.value('athlete_detail_tab_zones'),
+      icon: 'i-heroicons-adjustments-horizontal'
+    },
+    { value: 'nutrition', label: t.value('athlete_detail_tab_nutrition'), icon: 'i-heroicons-cake' }
+  ])
 
   const performanceSummary = computed(() => athlete.value?.performanceSummary ?? null)
   const readinessSummary = computed(() => athlete.value?.readinessSummary ?? null)
@@ -765,18 +859,18 @@
 
   const recoverySummaryText = computed(() => {
     if (readinessSummary.value?.score == null) {
-      return 'No recent readiness signal is available yet. Sync wellness data to unlock recovery context here.'
+      return t.value('athlete_detail_recovery_none')
     }
 
     if ((readinessSummary.value.score ?? 0) >= 80) {
-      return 'Recovery markers are strong. This athlete looks ready for quality work if the schedule demands it.'
+      return t.value('athlete_detail_recovery_strong')
     }
 
     if ((readinessSummary.value.score ?? 0) >= 60) {
-      return 'Recovery is serviceable, but not perfect. Keep an eye on accumulated fatigue and session execution.'
+      return t.value('athlete_detail_recovery_fair')
     }
 
-    return 'Recovery is under pressure. Consider dialing back intensity or prioritizing sleep and freshness before stacking load.'
+    return t.value('athlete_detail_recovery_low')
   })
 
   const getTSBColor = (tsb: number | null) => {
@@ -815,12 +909,12 @@
 
   const getRecommendationLabel = (rec: string) => {
     const labels: Record<string, string> = {
-      proceed: 'Optimal',
-      modify: 'Caution',
-      reduce_intensity: 'Overreach',
-      rest: 'Recover'
+      proceed: 'status_rec_optimal',
+      modify: 'status_rec_caution',
+      reduce_intensity: 'status_rec_overreach',
+      rest: 'status_rec_recover'
     }
-    return labels[rec] || rec
+    return labels[rec] ? t.value(labels[rec]) : rec
   }
 
   function formatMetricNumber(value: number | null | undefined) {
@@ -834,7 +928,7 @@
   }
 
   function formatDayShort(date: string) {
-    return formatDateUTC(date, 'EEE')
+    return formatLocalizedDate(date, { weekday: 'short', timeZone: 'UTC' })
   }
 
   function formatDateDay(date: string) {
@@ -842,7 +936,12 @@
   }
 
   function formatLongDate(date: string | Date) {
-    return formatDateUTC(date, 'MMMM d, yyyy')
+    return formatLocalizedDate(date, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 
   function formatDurationMinutes(durationSec: number | null | undefined) {
@@ -868,10 +967,12 @@
     if (history.length < 2) return null
 
     return {
-      labels: history.map((entry: any) => formatDateUTC(entry.date, 'MMM d')),
+      labels: history.map((entry: any) =>
+        formatLocalizedDate(entry.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      ),
       datasets: [
         {
-          label: 'Fitness (CTL)',
+          label: t.value('athlete_detail_fitness_ctl'),
           data: history.map((entry: any) => entry.ctl),
           borderColor: '#2563eb',
           backgroundColor: 'rgba(37, 99, 235, 0.1)',
@@ -881,7 +982,7 @@
           fill: true
         },
         {
-          label: 'Fatigue (ATL)',
+          label: t.value('athlete_detail_fatigue_atl'),
           data: history.map((entry: any) => entry.atl),
           borderColor: '#ef4444',
           borderWidth: 2,
@@ -937,27 +1038,25 @@
 
   function actAsAthlete() {
     if (!athlete.value) return
-    const name = athlete.value.name || athlete.value.email || 'Athlete'
+    const name = athlete.value.name || athlete.value.email || tr('team_role_athlete', 'Athlete')
     coachingStore.startActingAs(athlete.value.id, name)
   }
 
   async function confirmRemoveAthlete() {
     if (!athlete.value) return
-    const name = athlete.value.name || athlete.value.email || 'this athlete'
-    if (
-      !confirm(`Remove ${name} from your coaching roster? They will no longer be connected to you.`)
-    ) {
+    const name = athlete.value.name || athlete.value.email || t.value('athlete_detail_this_athlete')
+    if (!confirm(t.value('athlete_detail_confirm_remove', { name }))) {
       return
     }
 
     removingAthlete.value = true
     try {
       await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}`, { method: 'DELETE' })
-      toast.add({ title: 'Athlete removed', color: 'success' })
+      toast.add({ title: t.value('athlete_detail_toast_removed'), color: 'success' })
       await router.push('/coaching/athletes')
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to remove athlete',
+        title: err.data?.message || t.value('athlete_detail_toast_remove_failed'),
         color: 'error'
       })
     } finally {
@@ -977,8 +1076,8 @@
       showWorkoutPreviewModal.value = true
     } catch (error: any) {
       toast.add({
-        title: 'Failed to load workout',
-        description: error.data?.message || 'This workout may no longer be available.',
+        title: t.value('athlete_detail_toast_workout_failed'),
+        description: error.data?.message || t.value('athlete_detail_toast_workout_failed_desc'),
         color: 'error'
       })
     }

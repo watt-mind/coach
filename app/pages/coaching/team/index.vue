@@ -34,7 +34,7 @@
         <!-- 1. My Coaches List -->
         <div>
           <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 px-4 sm:px-0">
-            My Coaches
+            {{ t('team_my_coaches') }}
           </h2>
 
           <div v-if="loading" class="space-y-0 sm:space-y-4">
@@ -53,7 +53,7 @@
             <div class="bg-neutral-100 dark:bg-neutral-800 p-3 rounded-full mb-3 inline-block">
               <UIcon name="i-heroicons-academic-cap" class="w-6 h-6 text-neutral-400" />
             </div>
-            <p class="text-neutral-500 text-sm">You haven't connected with any coaches yet.</p>
+            <p class="text-neutral-500 text-sm">{{ t('team_no_coaches') }}</p>
           </div>
 
           <div v-else class="space-y-0 sm:space-y-3">
@@ -69,10 +69,10 @@
                     <p class="font-bold text-sm">{{ rel.coach.name }}</p>
                     <p class="text-xs text-neutral-500 truncate">{{ rel.coach.email }}</p>
                     <p v-if="rel.createdAt" class="text-[10px] text-neutral-400 mt-1">
-                      Connected {{ formatFullDate(rel.createdAt) }}
+                      {{ t('team_connected_on', { date: formatFullDate(rel.createdAt) }) }}
                     </p>
                     <p class="text-[11px] text-neutral-500 mt-1">
-                      They can view your training data and schedule workouts.
+                      {{ t('team_coach_access') }}
                     </p>
                   </div>
                 </div>
@@ -81,7 +81,7 @@
                   variant="ghost"
                   size="xs"
                   icon="i-heroicons-trash"
-                  label="Remove"
+                  :label="t('team_remove')"
                   @click="
                     () => {
                       void confirmRemoveCoach(rel.coach)
@@ -125,7 +125,7 @@
               <UButton
                 v-if="!invite.code"
                 color="primary"
-                label="Generate Invite Code"
+                :label="t('team_generate_code')"
                 icon="i-heroicons-plus"
                 :loading="generatingInvite"
                 @click="
@@ -138,7 +138,7 @@
                 <UButton
                   color="neutral"
                   variant="outline"
-                  label="Regenerate"
+                  :label="t('team_regenerate')"
                   icon="i-heroicons-arrow-path"
                   size="xs"
                   class="font-bold"
@@ -150,7 +150,7 @@
                   "
                 />
                 <p class="text-[10px] text-neutral-500 uppercase font-bold">
-                  Expires {{ formatFullDate(invite.expiresAt) }}
+                  {{ t('team_detail_expires', { when: formatFullDate(invite.expiresAt) }) }}
                 </p>
               </template>
             </div>
@@ -160,12 +160,14 @@
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-4 sm:px-0">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Professional Teams</h2>
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+              {{ t('team_professional_teams') }}
+            </h2>
             <div class="flex items-center gap-2">
               <UButton
                 color="neutral"
                 variant="outline"
-                label="Join Team"
+                :label="t('join_title_team')"
                 icon="i-heroicons-ticket"
                 size="xs"
                 class="font-bold"
@@ -178,7 +180,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                label="Create Team"
+                :label="t('team_create')"
                 icon="i-heroicons-plus"
                 size="xs"
                 class="font-bold"
@@ -202,23 +204,23 @@
             <div class="bg-neutral-100 dark:bg-neutral-800 p-3 rounded-full mb-3 inline-block">
               <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-neutral-400" />
             </div>
-            <p class="text-neutral-500 text-sm">You haven't created or joined any teams yet.</p>
+            <p class="text-neutral-500 text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
               <UButton
                 color="primary"
                 variant="link"
-                label="Start a Team"
+                :label="t('team_start')"
                 @click="
                   () => {
                     isCreateTeamModalOpen = true
                   }
                 "
               />
-              <span class="text-neutral-400 text-xs">or</span>
+              <span class="text-neutral-400 text-xs">{{ t('team_detail_or') }}</span>
               <UButton
                 color="primary"
                 variant="link"
-                label="Join with Code"
+                :label="t('team_join_with_code')"
                 @click="
                   () => {
                     isJoinTeamModalOpen = true
@@ -248,11 +250,11 @@
                     {{ membership.team.name }}
                   </h3>
                   <p class="text-xs text-neutral-500 line-clamp-2">
-                    {{ membership.team.description || 'No description provided.' }}
+                    {{ membership.team.description || t('team_detail_no_description') }}
                   </p>
                 </div>
                 <UBadge color="neutral" variant="subtle" size="xs" class="font-bold uppercase">
-                  {{ membership.role }}
+                  {{ roleLabel(membership.role) }}
                 </UBadge>
               </div>
 
@@ -261,12 +263,11 @@
               >
                 <div class="flex items-center gap-1">
                   <UIcon name="i-heroicons-users" />
-                  {{ membership.team._count?.members || 0 }} Members
+                  {{ t('team_member_count', { count: membership.team._count?.members || 0 }) }}
                 </div>
                 <div class="flex items-center gap-1">
                   <UIcon name="i-heroicons-rectangle-group" />
-                  {{ membership.team._count?.groups || 0 }}
-                  {{ membership.team._count?.groups === 1 ? 'Group' : 'Groups' }}
+                  {{ t('team_group_count', { count: membership.team._count?.groups || 0 }) }}
                 </div>
               </div>
             </UCard>
@@ -279,12 +280,12 @@
   <!-- Remove Coach Confirmation -->
   <UModal
     v-model:open="isRemoveModalOpen"
-    title="Remove Coach"
-    :description="`Are you sure you want to remove ${coachToRemove?.name} as your coach? They will no longer have access to your data.`"
+    :title="t('team_remove_coach')"
+    :description="t('team_remove_coach_desc', { name: coachToRemove?.name ?? '' })"
   >
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('team_action_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -294,7 +295,7 @@
         "
       />
       <UButton
-        label="Remove Coach"
+        :label="t('team_remove_coach')"
         color="error"
         :loading="removingCoach"
         @click="
@@ -309,22 +310,18 @@
   <!-- Create Team Modal -->
   <UModal
     v-model:open="isCreateTeamModalOpen"
-    title="Start Professional Team"
-    description="Create a new professional organization to manage your coaching staff and athletes."
+    :title="t('team_create_title')"
+    :description="t('team_create_desc')"
   >
     <template #body>
       <div class="space-y-4">
-        <UFormField label="Team Name" help="The official name of your coaching group.">
-          <UInput
-            v-model="newTeam.name"
-            placeholder="e.g., Summit Performance Lab"
-            class="w-full"
-          />
+        <UFormField :label="t('team_name_label')" :help="t('team_name_help')">
+          <UInput v-model="newTeam.name" :placeholder="t('team_name_placeholder')" class="w-full" />
         </UFormField>
-        <UFormField label="Description" help="A brief overview of your team's focus or philosophy.">
+        <UFormField :label="t('group_description_label')" :help="t('team_description_help')">
           <UTextarea
             v-model="newTeam.description"
-            placeholder="What is this team about?"
+            :placeholder="t('team_description_placeholder')"
             class="w-full"
           />
         </UFormField>
@@ -332,7 +329,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('team_action_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -342,7 +339,7 @@
         "
       />
       <UButton
-        label="Create Team"
+        :label="t('team_create')"
         color="primary"
         :loading="creatingTeam"
         @click="
@@ -357,13 +354,13 @@
   <!-- Join Team Modal -->
   <UModal
     v-model:open="isJoinTeamModalOpen"
-    title="Join a Professional Team"
-    description="Enter an invitation code to join an existing coaching organization."
+    :title="t('team_join_title')"
+    :description="t('team_join_desc')"
   >
     <template #body>
       <div class="space-y-4">
         <UFormField
-          label="Invitation Code"
+          :label="t('team_join_code_label')"
           :help="
             tr(
               'team_quickadd_code_help',
@@ -382,7 +379,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('team_action_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -392,7 +389,7 @@
         "
       />
       <UButton
-        label="Join Team"
+        :label="t('join_title_team')"
         color="primary"
         :loading="joiningTeam"
         :disabled="!joinCode"
@@ -407,21 +404,35 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
   definePageMeta({
     middleware: 'auth'
   })
 
   useHead({
-    title: 'My Coaches & Teams | Coaching',
+    title: () => t.value('team_meta_title'),
     meta: [
       {
         name: 'description',
-        content: 'Manage your coaching relationships and mentorship network.'
+        content: () => t.value('team_meta_description')
       }
     ]
   })
+
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  const ROLE_KEYS: Record<string, string> = {
+    OWNER: 'team_role_owner',
+    ADMIN: 'team_role_admin',
+    COACH: 'team_role_coach',
+    ATHLETE: 'team_role_athlete'
+  }
+  function roleLabel(role: string) {
+    return ROLE_KEYS[role] ? t.value(ROLE_KEYS[role]) : role
+  }
 
   const coaches = ref<any[]>([])
   const teams = ref<any[]>([])
@@ -467,7 +478,7 @@
       teams.value = teamsData as any[]
     } catch (e) {
       console.error(e)
-      toast.add({ title: 'Failed to load coaching data', color: 'error' })
+      toast.add({ title: t.value('team_toast_load_failed'), color: 'error' })
     } finally {
       loading.value = false
       loadingTeams.value = false
@@ -482,12 +493,12 @@
         method: 'POST',
         body: newTeam.value
       })
-      toast.add({ title: 'Team created!', color: 'success' })
+      toast.add({ title: t.value('team_toast_created'), color: 'success' })
       isCreateTeamModalOpen.value = false
       newTeam.value = { name: '', description: '' }
       await fetchData()
     } catch (e) {
-      toast.add({ title: 'Failed to create team', color: 'error' })
+      toast.add({ title: t.value('team_toast_create_failed'), color: 'error' })
     } finally {
       creatingTeam.value = false
     }
@@ -501,13 +512,15 @@
         method: 'POST',
         body: { code: joinCode.value.toUpperCase() }
       })
-      toast.add({ title: 'Successfully joined the team!', color: 'success' })
+      toast.add({ title: t.value('join_toast_team'), color: 'success' })
       isJoinTeamModalOpen.value = false
       joinCode.value = ''
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: 'Failed to join: ' + (err.data?.message || 'Invalid code'),
+        title: t.value('join_toast_failed', {
+          message: err.data?.message || t.value('team_detail_toast_invalid_code')
+        }),
         color: 'error'
       })
     } finally {
@@ -523,9 +536,9 @@
     generatingInvite.value = true
     try {
       invite.value = await $fetch<any, string & {}>('/api/coaching/invite', { method: 'POST' })
-      toast.add({ title: 'Invite code generated!', color: 'success' })
+      toast.add({ title: t.value('team_detail_toast_invite_created'), color: 'success' })
     } catch (e: any) {
-      toast.add({ title: e.data?.message || 'Failed to generate code', color: 'error' })
+      toast.add({ title: e.data?.message || t.value('team_toast_code_failed'), color: 'error' })
     } finally {
       generatingInvite.value = false
     }
@@ -543,18 +556,18 @@
       await $fetch<any, string & {}>(`/api/coaching/coaches/${coachToRemove.value.id}`, {
         method: 'DELETE'
       })
-      toast.add({ title: 'Coach removed', color: 'success' })
+      toast.add({ title: t.value('team_toast_coach_removed'), color: 'success' })
       await fetchData()
       isRemoveModalOpen.value = false
     } catch (e) {
-      toast.add({ title: 'Failed to remove coach', color: 'error' })
+      toast.add({ title: t.value('team_toast_coach_remove_failed'), color: 'error' })
     } finally {
       removingCoach.value = false
     }
   }
 
   function formatFullDate(date: string) {
-    return new Date(date).toLocaleDateString('en-US', {
+    return formatLocalizedDate(date, {
       month: 'short',
       day: 'numeric',
       year: 'numeric'

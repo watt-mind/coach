@@ -7,7 +7,7 @@
           <UInput
             v-model="searchQuery"
             icon="i-heroicons-magnifying-glass"
-            placeholder="Search templates..."
+            :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
           />
@@ -54,7 +54,7 @@
               }
             "
           >
-            <span class="text-[10px] font-bold uppercase">{{ selectedTab }}</span>
+            <span class="text-[10px] font-bold uppercase">{{ tabLabels[selectedTab] }}</span>
           </UButton>
         </div>
       </div>
@@ -68,7 +68,7 @@
           v-else-if="filteredTemplates.length === 0"
           class="rounded-2xl border border-dashed border-default/80 py-8 text-center text-sm text-muted mx-2"
         >
-          No templates found.
+          {{ t('sidebar_no_templates') }}
         </div>
 
         <button
@@ -84,7 +84,7 @@
         >
           <div class="flex items-center justify-between gap-2">
             <div class="font-bold text-highlighted group-hover:text-primary truncate">
-              {{ plan.name || 'Untitled Plan' }}
+              {{ plan.name || t('sidebar_untitled_plan') }}
             </div>
             <UIcon
               v-if="plan.isFavorite"
@@ -99,7 +99,7 @@
             <div class="flex items-center gap-3">
               <span class="flex items-center gap-1">
                 <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
-                {{ plan._count?.blocks || 0 }} blocks
+                {{ t('sidebar_block_count', { count: plan._count?.blocks || 0 }) }}
               </span>
               <span v-if="plan.primarySport" class="flex items-center gap-1">
                 <UIcon name="i-heroicons-tag" class="w-3.5 h-3.5" />
@@ -107,7 +107,7 @@
               </span>
             </div>
             <UBadge v-if="plan.ownerScope" variant="subtle" size="xs" class="font-bold">
-              {{ plan.ownerScope === 'coach' ? 'COACH' : 'MY' }}
+              {{ plan.ownerScope === 'coach' ? t('sidebar_badge_coach') : t('sidebar_badge_my') }}
             </UBadge>
           </div>
         </button>
@@ -129,7 +129,7 @@
             }
           "
         >
-          Back to templates
+          {{ t('sidebar_back') }}
         </UButton>
         <UButton
           size="xs"
@@ -137,7 +137,7 @@
           variant="ghost"
           icon="i-heroicons-arrow-top-right-on-square"
           class="rounded-xl"
-          title="Open in Library"
+          :title="t('sidebar_open_library')"
           @click="
             () => {
               void openInLibrary()
@@ -188,7 +188,7 @@
                 <span
                   class="text-[11px] font-black uppercase tracking-wider text-highlighted truncate"
                 >
-                  Block {{ (bIdx as number) + 1 }}: {{ block.name }}
+                  {{ t('sidebar_block_title', { number: (bIdx as number) + 1, name: block.name }) }}
                 </span>
               </div>
               <UBadge size="xs" color="neutral" variant="soft" class="rounded-lg">{{
@@ -218,10 +218,12 @@
                       class="h-3 w-3 shrink-0 text-muted"
                     />
                     <span class="text-[10px] font-bold text-highlighted">
-                      Week {{ week.weekNumber }}
+                      {{ t('sidebar_week', { number: week.weekNumber }) }}
                     </span>
                   </div>
-                  <span class="text-[10px] text-muted italic">{{ week.focus || 'General' }}</span>
+                  <span class="text-[10px] text-muted italic">{{
+                    week.focus || t('sidebar_focus_general')
+                  }}</span>
                 </div>
 
                 <!-- Workouts in Week -->
@@ -249,7 +251,10 @@
                             class="h-3 w-3 text-primary/70"
                           />
                           <span class="text-[9px] text-muted uppercase tracking-tight">
-                            Day {{ ((workout.dayIndex as number) || 0) + 1 }} •
+                            {{
+                              t('sidebar_day', { number: ((workout.dayIndex as number) || 0) + 1 })
+                            }}
+                            •
                             {{ Math.round((workout.durationSec || 0) / 60) }}m
                           </span>
                         </div>
@@ -275,7 +280,7 @@
                     v-if="!week.workouts?.length"
                     class="text-[10px] text-muted italic py-1 text-center"
                   >
-                    No workouts scheduled
+                    {{ t('sidebar_no_workouts') }}
                   </div>
                 </div>
               </div>
@@ -289,8 +294,8 @@
     <LibraryScopeModal
       v-model:open="showScopeModal"
       mode="plan"
-      title="Training Plans"
-      description="Choose library source and folder scope."
+      :title="t('sidebar_scope_title')"
+      :description="t('sidebar_scope_desc')"
       :source="libraryScope"
       :source-options="librarySourceOptions"
       :is-coaching-mode="isCoachingMode"
@@ -306,6 +311,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
@@ -326,6 +332,15 @@
     'update:libraryScope': [value: 'athlete' | 'coach' | 'all']
     refresh: []
   }>()
+
+  const { t } = useTranslate('coaching')
+
+  const tabLabels = computed(() => ({
+    all: t.value('sidebar_tab_all'),
+    favorites: t.value('sidebar_tab_favorites'),
+    team: t.value('nav_team'),
+    public: t.value('sidebar_tab_public')
+  }))
 
   const searchQuery = ref('')
   const selectedPlanId = ref<string | null>(null)

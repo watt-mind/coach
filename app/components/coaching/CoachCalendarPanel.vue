@@ -6,18 +6,22 @@
           <div
             class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-default/70 bg-muted/20 shadow-sm"
           >
-            <UAvatar :src="athlete?.image" :alt="athlete?.name || 'Athlete'" size="md" />
+            <UAvatar
+              :src="athlete?.image"
+              :alt="athlete?.name || t('team_role_athlete')"
+              size="md"
+            />
           </div>
 
           <div class="min-w-0 flex-1">
             <div class="mb-1 text-[10px] font-black uppercase tracking-[0.22em] text-muted">
-              Athlete
+              {{ t('team_role_athlete') }}
             </div>
             <USelectMenu
               :model-value="selectedAthleteId ?? undefined"
               value-key="value"
               :items="athleteOptions"
-              :placeholder="placeholder || 'Choose athlete'"
+              :placeholder="placeholder || t('calendar_choose_athlete')"
               size="lg"
               class="w-full"
               :ui="selectMenuUi"
@@ -37,7 +41,7 @@
     </div>
 
     <div v-if="!athlete" class="flex-1 p-6 text-center text-sm text-muted">
-      Select an athlete to load this lane.
+      {{ t('calendar_lane_empty') }}
     </div>
 
     <div v-else-if="loading" class="flex-1 p-6 space-y-4">
@@ -49,8 +53,8 @@
     <div v-else-if="error" class="flex-1 p-6">
       <UAlert
         color="error"
-        title="Calendar load failed"
-        :description="error.message || 'Could not load calendar.'"
+        :title="t('calendar_lane_failed_title')"
+        :description="error.message || t('calendar_lane_failed_desc')"
       />
     </div>
 
@@ -104,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import CoachCalendarDayCard from '~/components/coaching/CoachCalendarDayCard.vue'
 
@@ -140,16 +145,26 @@
   }>()
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { t } = useTranslate('coaching')
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
     base: 'min-h-11 rounded-xl border-default/0 bg-transparent px-0 text-xl font-black tracking-tight text-highlighted shadow-none ring-0',
     content: 'min-w-[20rem]'
   }
 
+  function formatDay(date: Date) {
+    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  }
+
   const currentLabel = computed(() =>
     props.viewMode === 'week-board'
-      ? `${formatDateUTC(props.currentDate, 'MMM d')} - ${formatDateUTC(addDays(props.currentDate, 6), 'MMM d')}`
-      : formatDateUTC(props.currentDate, 'MMMM yyyy')
+      ? `${formatDay(props.currentDate)} - ${formatDay(addDays(props.currentDate, 6))}`
+      : formatLocalizedDate(props.currentDate, {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
   )
 
   function addDays(date: Date, days: number) {

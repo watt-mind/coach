@@ -30,7 +30,8 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: (namespace: string) => {
     useTranslateMock(namespace)
     return { t: makeTranslateStub() }
-  }
+  },
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 let routeId = 'athlete-1'
