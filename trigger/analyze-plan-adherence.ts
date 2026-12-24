@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -172,6 +173,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Execution Classification: ${adherenceFacts.executionClassification}
       ${zoneDefinitions}
       USER CONTEXT:
+${formatAthleteIdentity(workout.user)}
       - FTP: ${sportSettings?.ftp || workout.ftp || workout.user.ftp || 'N/A'}W
       - Preferred Language: ${workout.user.language || 'English'} (CRITICAL: ALL analysis, reasoning, summaries, and feedback MUST be written in this language)
       
@@ -203,7 +205,9 @@ export const analyzePlanAdherenceTask = task({
       prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
-          user: { select: { ftp: true, aiPersona: true, language: true } }
+          user: {
+            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+          }
         }
       }),
       prisma.plannedWorkout.findUnique({

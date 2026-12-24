@@ -1,3 +1,4 @@
+import { formatAthleteIdentity, type AthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
@@ -417,7 +418,8 @@ export async function runAnalyzeNutrition(
       nutritionData,
       timezone,
       aiSettings.aiPersona,
-      user?.language || 'English'
+      user?.language || 'English',
+      aiSettings
     )
 
     logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)
@@ -536,7 +538,8 @@ function buildNutritionAnalysisPrompt(
   nutritionData: any,
   timezone: string,
   persona: string = 'Supportive',
-  language: string = 'English'
+  language: string = 'English',
+  athlete?: AthleteIdentity
 ): string {
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
@@ -547,6 +550,9 @@ function buildNutritionAnalysisPrompt(
   let prompt = `You are an expert nutrition coach analyzing a day's food intake.
 Your persona is: **${persona}**. Adapt your tone and feedback style accordingly.
 Preferred Language: ${language} (CRITICAL: ALL analysis, summaries, and text responses MUST be written in this language)
+
+## Athlete
+${formatAthleteIdentity(athlete)}
 
 ## Nutrition Summary for ${dateStr}
 

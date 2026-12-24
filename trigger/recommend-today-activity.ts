@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
@@ -854,6 +855,9 @@ CURRENT CONTEXT:
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, reasoning, and text responses MUST be written in this language)
 
 ${currentStatusContext}
+
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
 
 ${athleteContext}
 ${planContext}

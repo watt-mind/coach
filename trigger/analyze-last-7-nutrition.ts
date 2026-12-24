@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -139,6 +140,7 @@ export function buildAnalysisPrompt(nutritionDays: any[], user: any, timezone: s
 Preferred Language: ${user?.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(user)}
 - FTP: ${user?.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(user?.weight, user?.weightUnits)}
 - Cycling athlete - endurance training focus
@@ -276,7 +278,15 @@ export const analyzeLast7NutritionTask = task({
       // Fetch user profile for context
       const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { ftp: true, weight: true, weightUnits: true, maxHr: true, language: true }
+        select: {
+          ftp: true,
+          weight: true,
+          weightUnits: true,
+          maxHr: true,
+          language: true,
+          name: true,
+          nickname: true
+        }
       })
 
       // Build the analysis prompt

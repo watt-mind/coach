@@ -271,6 +271,8 @@ export const analyzeWorkoutTask = task({
         aiSettings.aiPersona,
         sportSettings,
         {
+          name: aiSettings.name,
+          nickname: aiSettings.nickname,
           age: userAge,
           sex: user?.sex || null,
           weight: user?.weight || null,

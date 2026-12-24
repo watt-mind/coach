@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../athlete-identity'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
@@ -432,6 +433,7 @@ export async function runGenerateDailyCheckin(
     let prompt = `You are Coach Watts generating a Daily Check-in for an athlete.
 
 ATHLETE CONTEXT:
+${formatAthleteIdentity(aiSettings)}
 - Persona: ${aiSettings.aiPersona}
 - Language: ${user?.language || 'English'}
 - User Timezone: ${userTimezone}

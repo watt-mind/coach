@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { v4 as uuidv4 } from 'uuid'
@@ -318,7 +319,7 @@ Adapt your tone and feedback style to fully embody your **${aiSettings.aiPersona
 Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, reasoning, and text responses MUST be written in this language)
 
 ATHLETE PROFILE:
-- Name: ${user?.name || 'Athlete'}
+${formatAthleteIdentity(aiSettings)}
 
 ACTIVE GOALS & EVENTS:
 ${goalsContext}

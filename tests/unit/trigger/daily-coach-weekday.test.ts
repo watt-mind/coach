@@ -46,6 +46,7 @@ vi.mock('../../../server/utils/quotas/engine', () => ({
 vi.mock('../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn().mockResolvedValue({
     aiPersona: 'Supportive',
+    name: 'Alex Example',
     aiModelPreference: 'gemini-2.0-flash-exp'
   })
 }))
@@ -206,6 +207,12 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
 
   it.each(mondays)('emails on the selected Monday in %s at %s', async (timezone, now, date) => {
     expect((await emailAt(timezone, now))?.props.date).toBe(date)
+  })
+
+  it('tells the AI the name of the athlete (CW-764)', async () => {
+    await emailAt('UTC', '2026-11-09T07:00:00Z')
+
+    expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('- Name: Alex Example\n')
   })
 
   it.each(mondays)('skips the Sunday before in %s at %s', async (timezone, monday) => {
