@@ -106,22 +106,19 @@ export function resolveProviderIntervalTypes(intervals: ProviderIntervalSummary[
 
   // Prefer the provider's own intensity (% of threshold); fall back to raw
   // power, then speed. Units do not matter — every comparison is a ratio
-  // against the other laps of the same workout.
-  const useIntensity = intervals.some((i) => Number.isFinite(Number(i?.intensity)))
-  const usePower = !useIntensity && intervals.some((i) => Number.isFinite(Number(i?.avgPower)))
-  const useSpeed =
-    !useIntensity && !usePower && intervals.some((i) => Number.isFinite(Number(i?.avgSpeed)))
-  if (!useIntensity && !usePower && !useSpeed) return originalTypes
-
-  const levels = intervals.map((interval) => {
-    const value = Number(
-      useIntensity ? interval?.intensity : usePower ? interval?.avgPower : interval?.avgSpeed
+  // against the other laps of the same workout. Providers send null or 0 for a
+  // metric they could not compute, so only laps with a real value count.
+  const levels = (['intensity', 'avgPower', 'avgSpeed'] as const)
+    .map((metric) =>
+      intervals.map((interval) => {
+        const value = Number(interval?.[metric])
+        return Number.isFinite(value) && value > 0 ? value : null
+      })
     )
-    return Number.isFinite(value) && value > 0 ? value : null
-  })
+    .find((candidate) => candidate.filter((level) => level !== null).length >= 3)
+  if (!levels) return originalTypes
 
   const known = levels.filter((level): level is number => level !== null)
-  if (known.length < 3) return originalTypes
 
   // Work band = median of the top third of laps, so a single short spike does
   // not define "hard" for the whole session.

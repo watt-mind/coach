@@ -3375,6 +3375,74 @@ describe('actual-interval source arbitration and hard-repeat scale (CW-408)', ()
   })
 })
 
+describe('provider lap types when a metric is missing (CW-577)', () => {
+  type Lap = { seconds: number; speed: number; watts?: number | null; intensity?: unknown }
+
+  // Intervals.icu labels every lap of this 4 x 4 min session WORK
+  const LAPS: Lap[] = [
+    { seconds: 900, speed: 2.71 },
+    { seconds: 240, speed: 4.12 },
+    { seconds: 120, speed: 2.38 },
+    { seconds: 240, speed: 4.08 },
+    { seconds: 120, speed: 2.44 },
+    { seconds: 240, speed: 4.05 },
+    { seconds: 120, speed: 2.36 },
+    { seconds: 240, speed: 4.1 },
+    { seconds: 600, speed: 2.58 }
+  ]
+  const EXPECTED = [
+    'WARMUP',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'RECOVERY',
+    'WORK',
+    'COOLDOWN'
+  ]
+
+  const typesOf = (type: string, laps: Lap[]) =>
+    getActualIntervalsForAnalysis({
+      type,
+      rawJson: {
+        icu_intervals: laps.map((lap) => ({
+          type: 'WORK',
+          moving_time: lap.seconds,
+          average_speed: lap.speed,
+          average_watts: lap.watts,
+          intensity: lap.intensity
+        }))
+      }
+    }).map((interval) => interval.type)
+
+  it.each([null, undefined, '', 0])(
+    'finds the recoveries by speed when the intensity is %j and there is no power',
+    (missing) => {
+      const laps = LAPS.map((lap) => ({ ...lap, intensity: missing, watts: null }))
+      expect(typesOf('Run', laps)).toEqual(EXPECTED)
+    }
+  )
+
+  it('finds the recoveries by power when no lap has an intensity', () => {
+    const laps = LAPS.map((lap) => ({
+      ...lap,
+      intensity: null,
+      watts: Math.round(lap.speed * 70)
+    }))
+    expect(typesOf('Ride', laps)).toEqual(EXPECTED)
+  })
+
+  it('keeps a hard lap without an intensity as work', () => {
+    const laps = LAPS.map((lap, index) => ({
+      ...lap,
+      watts: Math.round(lap.speed * 70),
+      intensity: index === 3 ? null : Math.round(lap.speed * 25)
+    }))
+    expect(typesOf('Ride', laps)).toEqual(EXPECTED)
+  })
+})
+
 /**
  * CW-381: duration-weighted work-only / recovery-only aggregates.
  *
