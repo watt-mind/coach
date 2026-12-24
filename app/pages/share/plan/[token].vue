@@ -72,7 +72,7 @@
                   >
                     <UiSportIcon :type="workout.type" size="sm" planned />
                     <div class="min-w-0 flex-1">
-                      <div class="truncate text-sm font-medium text-highlighted">
+                      <div class="line-clamp-2 text-sm font-medium text-highlighted">
                         {{ workout.title }}
                       </div>
                       <div class="flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">

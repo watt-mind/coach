@@ -44,6 +44,7 @@ const SHARED_WORKOUT_FIELDS = [
   'source',
   'deviceName',
   'durationSec',
+  'averageSpeed',
   'averageWatts',
   'maxWatts',
   'normalizedPower',
