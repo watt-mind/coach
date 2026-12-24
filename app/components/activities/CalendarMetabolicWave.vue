@@ -6,15 +6,15 @@
     <div
       class="bg-gray-50 dark:bg-gray-800/50 p-2 flex flex-col items-center justify-center text-[10px] text-gray-400 font-bold uppercase tracking-wider space-y-1"
     >
-      <div>Metabolic</div>
+      <div>{{ t('metabolic_title') }}</div>
       <div class="flex flex-col gap-1 items-start scale-75 origin-left">
         <div class="flex items-center gap-1">
           <span class="w-2 h-0.5 bg-blue-600 rounded-full"></span>
-          <span class="text-[9px] text-gray-500">Actual</span>
+          <span class="text-[9px] text-gray-500">{{ t('metabolic_actual') }}</span>
         </div>
         <div class="flex items-center gap-1">
           <span class="w-2 h-0.5 border-t border-slate-400 border-dashed"></span>
-          <span class="text-[9px] text-gray-500">Plan</span>
+          <span class="text-[9px] text-gray-500">{{ t('metabolic_plan') }}</span>
         </div>
       </div>
     </div>
@@ -85,8 +85,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { format } from 'date-fns'
   import type { EnergyPoint } from '~/types/nutrition'
+
+  const { t } = useTranslate('activities')
   export type WavePoint = EnergyPoint & {
     dateKey?: string
     dataType?: 'historical' | 'current' | 'future'
