@@ -2,7 +2,7 @@
   <aside
     :aria-label="$t({ key: 'quick_capture', ns: 'a11y' })"
     :inert="!isVisible"
-    class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
+    class="fixed z-40 max-xl:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide

@@ -29,7 +29,7 @@
     "title": "トレーニングの未来へようこそ",
     "validation_hint": "続行するには、2つの必須同意チェックボックスを両方選択してください。"
   },
-  "step_import_data_desc": "Coach Wattsが最近の履歴をインポートしています",
+  "step_import_data_desc": "最近のワークアウトとリカバリーデータ",
   "step_import_data_title": "トレーニングデータをインポート",
   "google_signup_title": "トレーニングデータを接続",
   "google_signup_desc": "Garmin、Strava、Wahoo、Polar、Intervals.icu などから、ワークアウトとリカバリーのデータを取り込めます。まずは1つつなげば始められます。",
