@@ -28,7 +28,6 @@
     "error_title": "无法保存同意设置",
     "health_help": "我明确同意处理我的健康和生物识别数据（心率、功率、位置），以便 Coach Watts 提供个性化 AI 指导。",
     "health_label": "同意处理健康数据（必选）",
-    "logo_alt": "Coach Watts 标志",
     "page_title": "同意设置",
     "privacy_link": "隐私政策",
     "submit_disabled": "请接受必选同意项以继续",

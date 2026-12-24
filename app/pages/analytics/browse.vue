@@ -9,7 +9,7 @@
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
-  const { presetText, categoryText } = usePresetText()
+  const { presetText, categoryText, chartTypeText } = usePresetText()
   definePageMeta({
     middleware: 'auth'
   })
@@ -57,6 +57,8 @@
     key: 'analytics-browse-roster'
   })
   athletes.value = roster.value || []
+  // Without athletes of their own there is nobody to choose, so the charts come first.
+  if (athletes.value.length === 0) leftRailTab.value = 'library'
   loadingAthletes.value = false
 
   onMounted(() => {
@@ -475,7 +477,7 @@
                 color="primary"
                 variant="solid"
                 icon="i-ph-push-pin-bold"
-                :label="t('pin_to_dashboard')"
+                :aria-label="t('pin_to_dashboard')"
                 size="sm"
                 class="font-semibold"
                 :loading="saving"
@@ -484,7 +486,9 @@
                     void pinToDashboard()
                   }
                 "
-              />
+              >
+                <span class="hidden sm:inline">{{ t('pin_to_dashboard') }}</span>
+              </UButton>
             </div>
           </ClientOnly>
         </template>
@@ -502,6 +506,7 @@
             v-model:active-category="activeCategory"
             v-model:roster-mode="rosterMode"
             :loading-athletes="loadingAthletes"
+            :has-athletes="athletes.length > 0"
             :filtered-athletes="filteredAthletes"
             :selected-athlete-ids="selectedAthleteIds"
             :grouped-system-widgets="groupedSystemWidgets"
@@ -523,6 +528,7 @@
               v-model:active-category="activeCategory"
               v-model:roster-mode="rosterMode"
               :loading-athletes="loadingAthletes"
+              :has-athletes="athletes.length > 0"
               :filtered-athletes="filteredAthletes"
               :selected-athlete-ids="selectedAthleteIds"
               :grouped-system-widgets="groupedSystemWidgets"
@@ -545,9 +551,7 @@
           </template>
         </USlideover>
 
-        <div
-          class="min-w-0 flex-1 overflow-y-auto bg-canvas px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
-        >
+        <div class="min-w-0 flex-1 overflow-y-auto bg-canvas px-4 pb-8 pt-3 sm:px-6 lg:px-8">
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
               <div class="space-y-3">
@@ -563,7 +567,7 @@
                       selectedCategoryLabel
                     }}</UBadge>
                     <UBadge color="neutral" variant="outline" size="xs">{{
-                      chartTypeLabel(selectedWidget.visualType)
+                      chartTypeText(selectedWidget.visualType)
                     }}</UBadge>
                   </div>
                 </div>
@@ -880,7 +884,7 @@
                 {{ t('why_use') }}
               </div>
               <p class="mt-2 max-w-prose text-sm text-highlighted sm:text-base">
-                {{ selectedWidget.insightCopy || widgetDescription(selectedWidget) }}
+                {{ presetText(selectedWidget.insightCopy) || widgetDescription(selectedWidget) }}
               </p>
             </div>
           </div>

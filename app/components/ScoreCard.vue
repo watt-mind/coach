@@ -9,7 +9,7 @@
       }
     "
   >
-    <div class="flex items-center justify-between mb-3">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-x-2">
       <div class="flex items-center gap-2">
         <span class="text-sm text-muted">{{ title }}</span>
       </div>
@@ -20,7 +20,7 @@
 
     <div class="flex items-baseline gap-1 mb-2">
       <span class="text-2xl font-semibold tabular-nums text-highlighted">{{ displayScore }}</span>
-      <span class="text-xs font-medium text-muted">/ 10</span>
+      <span v-if="score" class="text-xs font-medium text-muted">/ 10</span>
     </div>
 
     <!-- Progress Bar -->
@@ -61,7 +61,7 @@
 
   // Determine if the card is clickable
   const canClick = computed(() => {
-    return props.score !== null && props.score !== undefined && props.explanation
+    return Boolean(props.score && props.explanation)
   })
 
   const handleClick = () => {
@@ -77,7 +77,7 @@
   }
 
   const displayScore = computed(() => {
-    if (props.score === null || props.score === undefined) return '--'
+    if (!props.score) return '–'
     return Number.isInteger(props.score) ? props.score.toString() : props.score.toFixed(1)
   })
 

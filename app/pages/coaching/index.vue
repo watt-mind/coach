@@ -75,52 +75,35 @@
         </div>
 
         <!-- Empty State -->
-        <div
+        <UiEmptyState
           v-else-if="overviewData.athletes.length === 0"
-          class="py-24 text-center border border-dashed border-default rounded-xl px-4"
-        >
-          <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-            <UIcon name="i-ph-users-bold" class="w-12 h-12 text-dimmed" />
-          </div>
-          <template v-if="pendingRequestCount > 0">
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ tr('index_empty_pending_title', 'Pending coaching requests') }}
-            </h2>
-            <p class="text-muted max-w-sm mx-auto mb-6">
-              {{
-                tr(
+          icon="i-ph-users-bold"
+          :title="
+            pendingRequestCount > 0
+              ? tr('index_empty_pending_title', 'Pending coaching requests')
+              : tr('index_empty_title', 'Connect your first athlete')
+          "
+          :description="
+            pendingRequestCount > 0
+              ? tr(
                   'index_empty_pending_desc',
                   'You have athletes waiting for approval. Review them to start coaching.'
                 )
-              }}
-            </p>
-            <UButton
-              color="primary"
-              size="lg"
-              to="/coaching/athletes"
-              :label="tr('index_empty_pending_cta', 'Review pending requests')"
-            />
-          </template>
-          <template v-else>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ tr('index_empty_title', 'Connect Your First Athlete') }}
-            </h2>
-            <p class="text-muted max-w-sm mx-auto mb-6">
-              {{
-                tr(
+              : tr(
                   'index_empty_desc',
                   'Connecting athletes allows you to track their weekly compliance and live activity feed.'
                 )
-              }}
-            </p>
-            <UButton
-              color="primary"
-              size="lg"
-              to="/coaching/athletes"
-              :label="tr('index_empty_cta', 'Go to Athletes')"
-            />
-          </template>
-        </div>
+          "
+        >
+          <UButton
+            to="/coaching/athletes"
+            :label="
+              pendingRequestCount > 0
+                ? tr('index_empty_pending_cta', 'Review pending requests')
+                : tr('index_empty_cta', 'Go to athletes')
+            "
+          />
+        </UiEmptyState>
 
         <!-- 2. Main Strategic Grid -->
         <div v-else class="space-y-8">

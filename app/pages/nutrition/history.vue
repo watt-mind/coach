@@ -266,7 +266,7 @@
 
               <!-- Current Balance (1/3 width) -->
               <div class="lg:col-span-1">
-                <UiFold :title="t('metabolic_balance')" open="desktop">
+                <UiFold :title="tPerformance('score_balance')" open="desktop">
                   <div class="h-[300px]">
                     <RadarChart
                       :scores="{
@@ -640,6 +640,7 @@
   })
 
   const { t } = useTranslate('nutrition')
+  const { t: tPerformance } = useTranslate('performance')
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
 

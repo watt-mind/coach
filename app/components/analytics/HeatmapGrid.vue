@@ -18,6 +18,7 @@
     data: HeatmapPayload
     mode?: string
   }>()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const heatmapMatrix = computed(() => {
     return new Map(
@@ -62,7 +63,7 @@
           :key="label"
           class="text-center text-xs font-medium text-muted"
         >
-          {{ label.slice(5) }}
+          {{ formatLocalizedDate(label, { month: 'short', day: 'numeric', timeZone: 'UTC' }) }}
         </div>
       </div>
 

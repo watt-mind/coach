@@ -28,7 +28,6 @@
     "error_title": "Échec de l'enregistrement du consentement",
     "health_help": "Je consens explicitement au traitement de mes données de santé et biométriques (fréquence cardiaque, puissance, localisation) afin que Coach Watts puisse générer un coaching personnalisé par IA.",
     "health_label": "Consentement au traitement des données de santé (obligatoire)",
-    "logo_alt": "Logo Coach Watts",
     "page_title": "Consentement",
     "privacy_link": "Politique de confidentialité",
     "submit_disabled": "Acceptez les consentements obligatoires pour continuer",

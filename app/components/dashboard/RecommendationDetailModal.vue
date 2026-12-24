@@ -46,6 +46,7 @@
                 <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
                 <p class="text-sm font-medium">{{ item.label }}</p>
                 <UBadge
+                  v-if="item.origin"
                   :color="
                     item.sourceType === 'imported'
                       ? 'info'

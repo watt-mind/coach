@@ -13,7 +13,7 @@
         <p class="px-1 text-sm text-muted sm:px-0">{{ t('ai_logs_list_subtitle') }}</p>
 
         <ClientOnly>
-          <SettingsAiUsageHistory />
+          <SettingsAiUsageHistory hide-title />
         </ClientOnly>
       </div>
     </template>

@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-3xl mx-auto space-y-8">
+      <div class="w-full max-w-3xl mx-auto space-y-8">
         <div class="text-center space-y-4">
           <div class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto">
             <UIcon name="i-ph-upload-simple-bold" class="w-8 h-8 text-primary" />

@@ -1,6 +1,6 @@
 <template>
   <UCard>
-    <template #header>
+    <template v-if="!hideTitle" #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
@@ -9,6 +9,7 @@
         <UButton
           size="sm"
           variant="ghost"
+          class="ml-auto"
           :loading="refreshing"
           @click="
             () => {
@@ -32,6 +33,21 @@
           :placeholder="t('usage_filter_placeholder')"
           icon="i-ph-magnifying-glass-bold"
         />
+        <UButton
+          v-if="hideTitle"
+          size="sm"
+          variant="ghost"
+          class="ml-auto"
+          :loading="refreshing"
+          @click="
+            () => {
+              void refresh()
+            }
+          "
+        >
+          <UIcon name="i-ph-arrows-clockwise-bold" />
+          {{ t('usage_refresh') }}
+        </UButton>
       </div>
 
       <!-- Table -->
@@ -101,6 +117,9 @@
   import { h, resolveComponent } from 'vue'
   import type { TableColumn } from '@nuxt/ui'
   import { useTranslate } from '@tolgee/vue'
+
+  /** `hideTitle`: the page around it already has this heading. */
+  defineProps<{ hideTitle?: boolean }>()
 
   const { t } = useTranslate('settings')
   const { operationName } = useOperationName()

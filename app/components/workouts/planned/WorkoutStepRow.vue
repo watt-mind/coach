@@ -186,7 +186,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>

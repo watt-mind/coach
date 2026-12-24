@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "Tu plan ha cambiado. El saldo a favor se aplicará a tu próxima factura.",
   "stripe_upgrade_failed": "Error al mejorar el plan",
   "stripe_downgrade_failed": "Error al cambiar de plan",
-  "stripe_change_failed_desc": "No se pudo cambiar tu plan. Inténtalo desde la página de facturación."
+  "stripe_change_failed_desc": "No se pudo cambiar tu plan. Inténtalo desde la página de facturación.",
+  "coach_card_title": "Cómo trabaja tu entrenador"
 }

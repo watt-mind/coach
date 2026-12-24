@@ -64,7 +64,6 @@
   "confidence": "置信度：{value}%",
   "model": "模型：{version}",
   "print_pdf": "打印 / 另存为 PDF",
-  "share_coming_soon": "分享（即将推出）",
   "type_weekly_analysis": "每周训练分析",
   "type_last_3_workouts": "最近 3 次训练分析",
   "type_last_3_nutrition": "最近 3 天营养分析",

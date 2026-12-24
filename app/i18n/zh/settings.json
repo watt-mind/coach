@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "你的套餐已变更，余额将抵扣下一期账单。",
   "stripe_upgrade_failed": "升级失败",
   "stripe_downgrade_failed": "套餐变更失败",
-  "stripe_change_failed_desc": "无法变更你的套餐，请在账单页面重试。"
+  "stripe_change_failed_desc": "无法变更你的套餐，请在账单页面重试。",
+  "coach_card_title": "教练的工作方式"
 }

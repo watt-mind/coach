@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "A csomagod módosult. A jóváírást a következő számládban érvényesítjük.",
   "stripe_upgrade_failed": "A csomagváltás sikertelen",
   "stripe_downgrade_failed": "A csomagváltás sikertelen",
-  "stripe_change_failed_desc": "Nem sikerült módosítani a csomagodat. Próbáld meg a számlázási oldalon."
+  "stripe_change_failed_desc": "Nem sikerült módosítani a csomagodat. Próbáld meg a számlázási oldalon.",
+  "coach_card_title": "Így dolgozik az edződ"
 }

@@ -13,7 +13,12 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
-  const { presetText, categoryText } = usePresetText()
+  const railTabs = computed(() => [
+    { label: t.value('selected'), value: 'selected' },
+    { label: t.value('workouts'), value: 'workouts' },
+    { label: t.value('library'), value: 'library' }
+  ])
+  const { presetText, categoryText, chartTypeText } = usePresetText()
   const { t: tc } = useTranslate('common')
   const { distanceText } = useDistanceUnits()
 
@@ -757,6 +762,7 @@
               icon="i-ph-push-pin-bold"
               size="sm"
               class="font-semibold"
+              :aria-label="t('pin_to_dashboard')"
               :loading="saving"
               :disabled="workoutIds.length < 2"
               @click="
@@ -765,7 +771,7 @@
                 }
               "
             >
-              {{ t('pin_to_dashboard') }}
+              <span class="hidden sm:inline">{{ t('pin_to_dashboard') }}</span>
             </UButton>
           </div>
         </template>
@@ -778,52 +784,13 @@
           class="w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full max-h-[60dvh] flex-col gap-4 p-4 lg:max-h-none">
-            <div
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1"
-            >
-              <UButton
-                size="sm"
-                color="neutral"
-                :variant="leftRailTab === 'selected' ? 'outline' : 'ghost'"
-                :aria-pressed="leftRailTab === 'selected'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'selected'
-                  }
-                "
-              >
-                {{ t('selected') }}
-              </UButton>
-              <UButton
-                size="sm"
-                color="neutral"
-                :variant="leftRailTab === 'workouts' ? 'outline' : 'ghost'"
-                :aria-pressed="leftRailTab === 'workouts'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'workouts'
-                  }
-                "
-              >
-                {{ t('workouts') }}
-              </UButton>
-              <UButton
-                size="sm"
-                color="neutral"
-                :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
-                :aria-pressed="leftRailTab === 'library'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'library'
-                  }
-                "
-              >
-                {{ t('library') }}
-              </UButton>
-            </div>
+            <UTabs
+              v-model="leftRailTab"
+              :items="railTabs"
+              :content="false"
+              size="sm"
+              class="w-full"
+            />
 
             <div v-if="leftRailTab === 'selected'" class="flex min-h-0 flex-1 flex-col gap-4">
               <div class="space-y-1">
@@ -1167,7 +1134,7 @@
                               {{ t('flagship') }}
                             </UBadge>
                             <UBadge color="neutral" variant="outline" size="xs">
-                              {{ chartTypeLabel(preset.visualType) }}
+                              {{ chartTypeText(preset.visualType) }}
                             </UBadge>
                           </div>
                           <p class="mt-1 text-sm text-muted">
@@ -1189,9 +1156,9 @@
               <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ presetText(selectedPreset.name) }}
-                    </h1>
+                    </h2>
                     <UBadge v-if="selectedPreset.flagship" color="primary" variant="soft">
                       {{ t('flagship') }}
                     </UBadge>
@@ -1199,7 +1166,7 @@
                       {{ selectedCategoryLabel }}
                     </UBadge>
                     <UBadge color="neutral" variant="outline">
-                      {{ chartTypeLabel(selectedPreset.visualType) }}
+                      {{ chartTypeText(selectedPreset.visualType) }}
                     </UBadge>
                   </div>
                   <p class="max-w-3xl text-sm leading-6 text-muted">
@@ -1389,7 +1356,7 @@
                 {{ t('why_use') }}
               </div>
               <p class="mt-3 max-w-3xl text-sm leading-7 text-muted">
-                {{ selectedPreset.insightCopy }}
+                {{ presetText(selectedPreset.insightCopy) }}
               </p>
             </div>
           </div>

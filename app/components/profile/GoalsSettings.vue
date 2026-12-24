@@ -70,7 +70,7 @@
       >
     </UiEmptyState>
 
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div v-else class="grid grid-cols-1 items-start md:grid-cols-2 gap-4">
       <GoalCard
         v-for="goal in goals"
         :key="goal.id"

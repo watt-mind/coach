@@ -574,7 +574,7 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
+      <div class="w-full p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <!-- Main Content (2/3) -->
           <div class="lg:col-span-2 space-y-6">

@@ -6,7 +6,11 @@
     :title="t('missing_fields_guide_title')"
     :close="
       dismissible
-        ? { color: 'neutral', variant: 'link', label: t('missing_fields_guide_dismiss') }
+        ? {
+            color: 'neutral',
+            variant: 'ghost',
+            size: 'sm'
+          }
         : false
     "
     @update:open="handleDismiss"

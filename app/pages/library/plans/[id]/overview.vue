@@ -168,7 +168,7 @@
                 </UCard>
 
                 <!-- Sport Distribution Chart -->
-                <UCard>
+                <UCard :class="!categoryDistributionChartData && 'md:col-span-2'">
                   <template #header>
                     <h2 class="text-lg font-semibold text-highlighted">
                       {{ t('overview_activity_mix') }}

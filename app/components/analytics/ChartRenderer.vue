@@ -132,6 +132,19 @@
    * If the color is already rgba/hsla, it returns it as is (ignoring the requested opacity for simplicity,
    * or we could implement a more complex parser if needed).
    */
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  function isCalendarDay(label: unknown): label is string {
+    return typeof label === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(label)
+  }
+
+  /** Calendar days arrive as 2026-10-07; athletes read "Oct 7". */
+  function axisLabel(label: string | number) {
+    return isCalendarDay(label)
+      ? formatLocalizedDate(label, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      : label
+  }
+
   function withOpacity(color: string, opacityHex: string) {
     if (!color) return 'transparent'
     if (color.startsWith('#')) return `${color}${opacityHex}`
@@ -275,6 +288,7 @@
           mode: isScatter ? ('nearest' as const) : ('index' as const),
           intersect: isScatter,
           callbacks: {
+            title: (items: any[]) => (isScatter ? '' : String(axisLabel(items[0]?.label ?? ''))),
             label: (context: any) => {
               if (context.dataset?.overlayMeta?.hiddenFromTooltip) return ''
               const datasetUnit = context.dataset.unit || ''
@@ -334,7 +348,9 @@
                 },
                 ticks: {
                   font: { size: 12, weight: 600 },
-                  maxTicksLimit: isScatter ? 6 : 8,
+                  maxTicksLimit: isScatter ? 6 : isMobile.value ? 5 : 8,
+                  // Dates stay horizontal and drop out when they don't fit; names may tilt.
+                  maxRotation: isCalendarDay(props.data?.labels?.[0]) ? 0 : 50,
                   autoSkip: !isScatter,
                   callback: function (value: number | string, index: number, ticks: any[]) {
                     // On mobile, hide the first and last labels to save space and maintain edge-to-edge feel
@@ -353,7 +369,7 @@
                     }
 
                     if (typeof value === 'number' && Array.isArray(props.data?.labels)) {
-                      return props.data.labels[value] ?? value
+                      return axisLabel(props.data.labels[value] ?? value)
                     }
 
                     return value

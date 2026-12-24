@@ -11,6 +11,7 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
+              v-if="hasRecommendations"
               icon="i-ph-trash-bold"
               color="neutral"
               variant="outline"
@@ -58,7 +59,7 @@
         </div>
 
         <!-- Pinned / Focus Section -->
-        <section>
+        <section v-if="hasRecommendations">
           <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
             <UIcon name="i-ph-paperclip-bold" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">
@@ -77,13 +78,16 @@
               @update-status="updateStatus"
             />
           </div>
-          <div v-else class="py-8 text-center text-muted px-1 sm:px-0">
+          <p v-else class="px-1 text-sm text-muted sm:px-0">
             {{ t('page_pin_hint') }}
-          </div>
+          </p>
         </section>
 
         <!-- Filter Toolbar -->
-        <div class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0">
+        <div
+          v-if="hasRecommendations"
+          class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0"
+        >
           <div class="flex items-center gap-2">
             <USelectMenu
               v-model="selectedCategory"
@@ -107,12 +111,12 @@
               <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
-              <div
+              <UiEmptyState
                 v-if="sortedActiveRecs?.length === 0"
-                class="col-span-full py-8 text-center text-muted px-1 sm:px-0"
-              >
-                {{ t('page_empty') }}
-              </div>
+                class="col-span-full"
+                icon="i-ph-lightbulb-bold"
+                :title="t('page_empty')"
+              />
               <RecommendationCard
                 v-for="rec in sortedActiveRecs"
                 :key="rec.id"
@@ -444,6 +448,15 @@
 
   const sortedPinnedRecs = computed(() => sortRecommendations(pinnedRecs.value))
   const sortedActiveRecs = computed(() => sortRecommendations(activeRecs.value))
+  // A new account has nothing to pin, filter or clear yet.
+  const hasRecommendations = computed(() =>
+    Boolean(
+      selectedCategory.value ||
+      sortedPinnedRecs.value?.length ||
+      sortedActiveRecs.value?.length ||
+      sortedHistoryRecs.value?.length
+    )
+  )
 
   const sortedHistoryRecs = computed(() => {
     const history = allHistory.value?.filter((r: any) => r.status !== 'ACTIVE') || []

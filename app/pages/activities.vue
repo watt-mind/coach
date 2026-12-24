@@ -25,7 +25,7 @@
 
             <UDropdownMenu :items="activityMenuItems">
               <UButton
-                icon="i-ph-dots-three-vertical-bold"
+                icon="i-ph-dots-three-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"

@@ -396,7 +396,9 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <DashboardTriggerMonitorButton />
+          <ClientOnly>
+            <DashboardTriggerMonitorButton />
+          </ClientOnly>
           <UButton
             v-if="!showWizard"
             color="primary"
@@ -1028,7 +1030,7 @@
 
           <div
             v-else-if="!showWizard"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4"
+            class="grid grid-cols-1 items-start md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4"
           >
             <GoalCard
               v-for="goal in goals"
