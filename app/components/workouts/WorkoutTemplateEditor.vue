@@ -101,6 +101,7 @@
               :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
               type="number"
               min="0"
+              max="300"
               size="sm"
               @update:model-value="setStepPercent(step, Number($event))"
             >
@@ -230,47 +231,8 @@
     void ensureFoldersLoaded()
   })
 
-  const STEP_TYPES: Record<string, string> = {
-    WORK: 'Active',
-    REST: 'Rest',
-    WARMUP: 'Warmup',
-    COOLDOWN: 'Cooldown'
-  }
-
-  // Steps this editor wrote before counted `duration` in minutes and `intensity` in percent. The
-  // rest of the app reads seconds and `power.value` as a share of FTP.
-  for (const step of localTemplate.value.structuredWorkout?.steps || []) {
-    if (STEP_TYPES[step.type]) {
-      if (step.durationSeconds == null && step.intensity != null && step.duration != null) {
-        setStepMinutes(step, step.duration)
-      }
-      step.type = STEP_TYPES[step.type]
-    }
-    if (!step.power && step.intensity > 3) step.power = { value: step.intensity / 100 }
-  }
-
-  function stepMinutes(step: any) {
-    const seconds = step.durationSeconds ?? step.duration ?? 0
-    return Math.round((seconds / 60) * 100) / 100
-  }
-
-  function setStepMinutes(step: any, minutes: number) {
-    step.durationSeconds = Math.round(Math.max(0, minutes || 0) * 60)
-    if (step.duration != null) step.duration = step.durationSeconds
-  }
-
-  /** Percent of FTP, or null when the step has another target: a range, watts, heart rate, none. */
-  function stepPercent(step: any): number | null {
-    const { value, units } = step.power || {}
-    if (typeof value !== 'number') return null
-    if (units === '%ftp') return Math.round(value)
-    return value <= 3 && (!units || units === '%') ? Math.round(value * 100) : null
-  }
-
-  function setStepPercent(step: any, percent: number) {
-    const value = Math.max(0, percent || 0)
-    step.power = { ...step.power, value: step.power?.units === '%ftp' ? value : value / 100 }
-  }
+  const storedSteps = JSON.stringify(props.template?.structuredWorkout?.steps)
+  convertOldTemplateSteps(localTemplate.value.structuredWorkout?.steps)
 
   function addStep() {
     if (!localTemplate.value.structuredWorkout) {
@@ -306,6 +268,11 @@
         method,
         body: {
           ...localTemplate.value,
+          // The server adds up the duration again when the steps are not the stored ones.
+          durationSec:
+            JSON.stringify(localTemplate.value.structuredWorkout?.steps) === storedSteps
+              ? localTemplate.value.durationSec
+              : undefined,
           ownerScope: activeOwnerScope.value
         }
       })

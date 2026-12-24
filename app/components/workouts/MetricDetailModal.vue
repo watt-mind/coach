@@ -324,9 +324,10 @@
     return ''
   })
 
-  /** Unit of the metric itself. The stream behind it can have another one: TSS comes from watts. */
+  /** The load metrics are points. They are drawn from watts or heart rate, but not measured in them. */
+  const isLoadMetric = computed(() => /tss|load|trimp/.test(normalizedMetricKey.value))
   const historyUnit = computed(
-    () => displayUnit.value || (isPowerHrRatioMetric.value ? 'W/bpm' : '')
+    () => displayUnit.value || (isLoadMetric.value ? '' : chartUnit.value)
   )
 
   const chartColor = computed(() => {

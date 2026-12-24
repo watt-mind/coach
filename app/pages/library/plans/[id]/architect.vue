@@ -470,7 +470,7 @@
           <UFormField :label="t('architect_block_type')"
             ><USelect
               v-model="editingBlock.type"
-              :items="blockTypeOptions.map((value) => ({ label: enumLabel(value), value }))"
+              :items="blockTypeOptions.map((value) => ({ label: blockTypeLabel(value), value }))"
           /></UFormField>
           <UFormField :label="t('architect_primary_focus')"
             ><USelect v-model="editingBlock.primaryFocus" :items="focusOptions"
@@ -834,6 +834,18 @@
     orderedWeeks
   } = usePlanArchitect(planId)
 
+  const { t: tPlans } = useTranslate('plans')
+  const planLabel = (value: string, ...prefixes: string[]) => {
+    const key = prefixes
+      .map((prefix) => prefix + value.toLowerCase())
+      .find((candidate) => tPlans.value(candidate) !== candidate)
+    return key ? tPlans.value(key) : enumLabel(value)
+  }
+  // A recovery or taper block has the same name as the focus.
+  const blockTypeLabel = (value: string) =>
+    planLabel(value, 'wizard_block_type_', 'dashboard_focus_option_')
+  const focusLabel = (value: string) => planLabel(value, 'dashboard_focus_option_')
+
   /** The usual focuses, plus the block's own value when it is a different one. */
   const focusOptions = computed(() => {
     const current = editingBlock.value?.primaryFocus
@@ -842,7 +854,7 @@
         ...TRAINING_BLOCK_FOCUSES.map((focus) => focus.value),
         ...(current ? [current] : [])
       ])
-    ].map((value) => ({ label: enumLabel(value), value }))
+    ].map((value) => ({ label: focusLabel(value), value }))
   })
 
   async function importPlanToLibrary() {
