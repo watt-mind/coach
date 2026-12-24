@@ -58,7 +58,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { Bar, Line } from 'vue-chartjs'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
 
   const { t } = useTranslate('workout')
 

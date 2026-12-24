@@ -39,7 +39,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import {
     Chart as ChartJS,

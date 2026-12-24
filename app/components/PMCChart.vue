@@ -231,7 +231,7 @@
 <script setup lang="ts">
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
+  import { ChartDataLabels } from '~/utils/chart-data-labels'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
