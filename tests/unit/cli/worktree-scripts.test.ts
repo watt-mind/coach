@@ -380,6 +380,35 @@ describe('parallel provisioning', () => {
   })
 })
 
+describe('worktree-down.sh --delete-branch without the worktree directory', () => {
+  const branches = () => git(main, 'branch', '--format=%(refname:short)').split('\n')
+  const upThenDelete = () => {
+    expect(run('worktree-up.sh', ['CW-101', 'fix', 'slug']).status).toBe(0)
+    rmSync(join(root, 'wt/CW-101'), { recursive: true })
+  }
+  const down = () => run('worktree-down.sh', ['CW-101', '--delete-branch'])
+
+  it('deletes the branch git still records for it', () => {
+    upThenDelete()
+
+    const { status, output } = down()
+
+    expect(status, output).toBe(0)
+    expect(branches()).not.toContain('fix/CW-101-slug')
+  })
+
+  it('says the flag was ignored once git has forgotten the branch', () => {
+    upThenDelete()
+    git(main, 'worktree', 'prune')
+
+    const { status, output } = down()
+
+    expect(status, output).toBe(0)
+    expect(output).toContain('--delete-branch ignored')
+    expect(branches()).toContain('fix/CW-101-slug')
+  })
+})
+
 describe('worktree-verify.sh (CW-774)', () => {
   it('limits the test workers by CPUs and available memory', () => {
     const workers = (cpus: number, memoryMb: number) =>
