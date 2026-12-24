@@ -266,7 +266,7 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
-                        {{ enumLabel(report.status) }}
+                        {{ getStatusLabel(report.status) }}
                       </span>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
@@ -322,7 +322,7 @@
                     </p>
                     <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span :class="getStatusBadgeClass(report.status)">{{
-                        enumLabel(report.status)
+                        getStatusLabel(report.status)
                       }}</span>
                       <span class="text-muted">{{ formatDateTime(report.createdAt) }}</span>
                     </div>
@@ -509,6 +509,14 @@
     }
 
     return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-heroicons-document-text'
+  }
+
+  const getStatusLabel = (status: string) => {
+    if (status === 'COMPLETED') return t.value('lifecycle_completed')
+    if (status === 'PROCESSING') return t.value('lifecycle_processing')
+    if (status === 'PENDING') return t.value('lifecycle_pending')
+    if (status === 'FAILED') return t.value('lifecycle_failed')
+    return enumLabel(status)
   }
 
   const getStatusBadgeClass = (status: string) => {
