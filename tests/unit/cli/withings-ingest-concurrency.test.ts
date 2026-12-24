@@ -3,6 +3,7 @@ import type { Job } from 'bullmq'
 import {
   createKeyedLimiter,
   FULL_QUEUE_DELAY_MS,
+  FULL_USER_QUEUE_DELAY_MS,
   processMainTaskJob
 } from '../../../cli/worker/start'
 import { registerTaskHandler } from '../../../server/utils/task-registry'
@@ -108,6 +109,51 @@ describe('Withings ingestion concurrency', () => {
     await first.result
     await start('3').result
     expect(handler).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['a named queue', 'user-analysis'],
+    ['no queue', undefined]
+  ])('frees the worker slot when one user is over the limit (%s)', async (_case, queueName) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    let finish = () => {}
+    const running = new Promise<void>((resolve) => (finish = resolve))
+    const handler = vi.fn((payload: { userId: string }) =>
+      payload.userId === 'busy' ? running : Promise.resolve()
+    )
+    const taskId = `test-user-limit-${queueName}`
+    registerTaskHandler(taskId, handler)
+    const limiter = createKeyedLimiter()
+    const start = (id: string, userId: string) => {
+      const moveToDelayed = vi.fn(async (_timestamp: number, _token?: string) => {})
+      const job = {
+        id,
+        name: taskId,
+        data: {
+          payload: { userId },
+          options: { queueName, concurrencyLimit: 1, concurrencyKey: userId }
+        },
+        opts: { attempts: 3 },
+        attemptsMade: 0,
+        timestamp: 0,
+        moveToDelayed
+      } as unknown as Job
+      return { moveToDelayed, result: processMainTaskJob(job, limiter, `token-${id}`) }
+    }
+
+    const first = start('1', 'busy')
+    const before = Date.now()
+    const second = start('2', 'busy')
+    await expect(second.result).rejects.toMatchObject({ name: 'DelayedError' })
+    const retryAt = second.moveToDelayed.mock.calls[0]![0]
+    expect(retryAt).toBeGreaterThanOrEqual(before + FULL_USER_QUEUE_DELAY_MS)
+    expect(retryAt).toBeLessThan(before + FULL_QUEUE_DELAY_MS)
+
+    await start('3', 'other').result
+    expect(handler.mock.calls.map(([payload]) => payload.userId)).toEqual(['busy', 'other'])
+
+    finish()
+    await first.result
   })
 
   it('does not admit a run that arrives while a slot is being handed over', async () => {

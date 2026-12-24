@@ -461,6 +461,7 @@ export async function getCalendarDataForUser(
       distance: w.distanceMeters,
       tss: w.tss,
       trainingLoad: w.trainingLoad,
+      hrLoad: w.hrLoad,
       trimp: w.trimp,
       intensity: w.intensity,
       averageHr: w.averageHr,

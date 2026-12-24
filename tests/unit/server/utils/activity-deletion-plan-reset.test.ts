@@ -116,8 +116,8 @@ describe.each(paths)('deleting an activity (%s)', (source, remove) => {
   })
 })
 
-it.each(paths.slice(1, 3))(
-  'keeps the plan completed when a %s deletion hands it to a merged copy',
+it.each(paths)(
+  'shows a merged copy in place of the deleted activity and hands it the plan (%s)',
   async (source, remove) => {
     db.plan = { completed: true, completionStatus: 'COMPLETED' }
     db.workouts = [
@@ -127,7 +127,9 @@ it.each(paths.slice(1, 3))(
 
     await remove()
 
-    expect(db.workouts).toMatchObject([{ id: 'copy', plannedWorkoutId: 'plan' }])
+    expect(db.workouts).toMatchObject([
+      { id: 'copy', isDuplicate: false, duplicateOf: null, plannedWorkoutId: 'plan' }
+    ])
     expect(db.plan.completed).toBe(true)
   }
 )

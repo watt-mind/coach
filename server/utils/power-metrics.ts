@@ -25,6 +25,21 @@ export function normalizeWattsStream(watts: unknown): number[] {
   return normalized
 }
 
+/** A longer gap between two samples is a pause, not a device that records less often. */
+const MAX_SAMPLE_SEC = 30
+
+/**
+ * One value per second, as the 30-second windows of normalized power expect. Devices that record
+ * less often leave several seconds between samples, during which the last value holds.
+ */
+export function resampleToSeconds(watts: number[], time?: number[] | null): number[] {
+  if (!time || time.length !== watts.length) return watts
+  return watts.flatMap((value, i) => {
+    const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
+    return seconds > 1 && seconds <= MAX_SAMPLE_SEC ? Array<number>(seconds).fill(value) : value
+  })
+}
+
 export function calculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
     const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length
