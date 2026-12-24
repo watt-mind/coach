@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #title>
-          <span class="hidden sm:inline">{{ workout?.title || 'Workout Details' }}</span>
+          <span class="hidden sm:inline">{{ workout?.title || t('detail_title') }}</span>
         </template>
         <template #leading>
           <UButton
@@ -17,7 +17,7 @@
               }
             "
           >
-            Back
+            {{ t('detail_back') }}
           </UButton>
         </template>
         <template #right>
@@ -26,7 +26,7 @@
           <!-- Primary Actions -->
           <UButton
             v-if="workout"
-            :aria-label="isLocalWorkout ? 'Publish' : 'Update'"
+            :aria-label="isLocalWorkout ? t('detail_publish') : t('detail_update')"
             color="neutral"
             variant="outline"
             size="sm"
@@ -40,7 +40,9 @@
               }
             "
           >
-            <span class="hidden sm:inline">{{ isLocalWorkout ? 'Publish' : 'Update' }}</span>
+            <span class="hidden sm:inline">{{
+              isLocalWorkout ? t('detail_publish') : t('detail_update')
+            }}</span>
           </UButton>
 
           <!-- Secondary Actions Dropdown -->
@@ -60,7 +62,7 @@
 
           <UButton
             v-if="workout"
-            aria-label="Save to Library"
+            :aria-label="t('detail_save_library')"
             icon="i-heroicons-bookmark"
             color="neutral"
             variant="outline"
@@ -73,12 +75,12 @@
               }
             "
           >
-            <span class="hidden sm:inline">Save to Library</span>
+            <span class="hidden sm:inline">{{ t('detail_save_library') }}</span>
           </UButton>
 
           <UButton
             v-if="workout"
-            aria-label="Chat"
+            :aria-label="t('detail_chat')"
             icon="i-heroicons-chat-bubble-left-right"
             color="primary"
             variant="solid"
@@ -90,7 +92,7 @@
               }
             "
           >
-            <span class="hidden sm:inline">Chat</span>
+            <span class="hidden sm:inline">{{ t('detail_chat') }}</span>
           </UButton>
         </template>
       </UDashboardNavbar>
@@ -123,14 +125,14 @@
             v-if="settingsStalenessMessage"
             color="info"
             icon="i-heroicons-information-circle"
-            title="Sport settings have changed since this structure was built"
+            :title="t('detail_stale_title')"
             :description="settingsStalenessMessage"
           />
           <UAlert
             v-if="workout.syncConflict"
             color="warning"
             icon="i-heroicons-exclamation-triangle"
-            title="A newer remote workout version is waiting"
+            :title="t('detail_conflict_title')"
           >
             <template #actions>
               <div class="flex flex-wrap gap-2">
@@ -144,7 +146,7 @@
                     }
                   "
                 >
-                  Keep local
+                  {{ t('detail_keep_local') }}
                 </UButton>
                 <UButton
                   size="xs"
@@ -155,7 +157,7 @@
                     }
                   "
                 >
-                  Accept remote
+                  {{ t('detail_accept_remote') }}
                 </UButton>
                 <UButton
                   size="xs"
@@ -167,25 +169,24 @@
                     }
                   "
                 >
-                  Regenerate
+                  {{ t('detail_regenerate') }}
                 </UButton>
               </div>
             </template>
             <template #description>
               <div class="space-y-2">
                 <p>
-                  Your local structure is still shown. Choose which version to keep before the next
-                  sync.
+                  {{ t('detail_conflict_desc') }}
                 </p>
                 <p class="text-xs opacity-80">
-                  Remote seen: {{ workout.lastRemoteStructureSeenAt || 'unknown' }} · Remote hash:
-                  {{ workout.remoteStructureHash || 'unavailable' }}
+                  {{ t('detail_remote_seen') }}
+                  {{ workout.lastRemoteStructureSeenAt || t('detail_unknown') }}
+                  {{ t('detail_remote_hash') }}
+                  {{ workout.remoteStructureHash || t('detail_unavailable') }}
                 </p>
                 <details v-if="structureConflictDiff?.steps.length" class="text-xs">
                   <summary class="cursor-pointer font-bold">
-                    Compare steps ({{ structureConflictDiff.steps.length }} difference{{
-                      structureConflictDiff.steps.length === 1 ? '' : 's'
-                    }})
+                    {{ t('detail_compare_steps', { count: structureConflictDiff.steps.length }) }}
                   </summary>
                   <div
                     class="mt-2 overflow-x-auto rounded border border-black/10 dark:border-white/10"
@@ -194,11 +195,11 @@
                       <thead class="bg-black/5 dark:bg-white/5">
                         <tr>
                           <th class="px-2 py-1">#</th>
-                          <th class="px-2 py-1">Step</th>
-                          <th class="px-2 py-1">Duration</th>
-                          <th class="px-2 py-1">Local target</th>
-                          <th class="px-2 py-1">Remote target</th>
-                          <th class="px-2 py-1">Changed</th>
+                          <th class="px-2 py-1">{{ t('detail_col_step') }}</th>
+                          <th class="px-2 py-1">{{ t('detail_col_duration') }}</th>
+                          <th class="px-2 py-1">{{ t('detail_col_local_target') }}</th>
+                          <th class="px-2 py-1">{{ t('detail_col_remote_target') }}</th>
+                          <th class="px-2 py-1">{{ t('detail_col_changed') }}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -212,7 +213,9 @@
                           <td class="px-2 py-1">{{ formatConflictDuration(row.durationSec) }}</td>
                           <td class="px-2 py-1">{{ row.localTarget }}</td>
                           <td class="px-2 py-1">{{ row.remoteTarget }}</td>
-                          <td class="px-2 py-1">{{ row.changedFields.join(', ') || '—' }}</td>
+                          <td class="px-2 py-1">
+                            {{ row.changedFields.map(formatChangedField).join(', ') || '—' }}
+                          </td>
                         </tr>
                       </tbody>
                     </table>
@@ -223,8 +226,8 @@
                     "
                     class="mt-2 opacity-80"
                   >
-                    Local-only steps: {{ structureConflictDiff.localOnlyCount }} · Remote-only
-                    steps:
+                    {{ t('detail_local_only') }} {{ structureConflictDiff.localOnlyCount }}
+                    {{ t('detail_remote_only') }}
                     {{ structureConflictDiff.remoteOnlyCount }}
                   </p>
                 </details>
@@ -255,12 +258,19 @@
                 />
                 <div class="flex flex-col">
                   <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-500">
-                    {{ formatDateUTC(workout.date, 'EEEE') }}
+                    {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                   </div>
                   <div
                     class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
                   >
-                    {{ formatDateUTC(workout.date, 'MMMM d, yyyy') }}
+                    {{
+                      formatLocalizedDate(workout.date, {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                        timeZone: 'UTC'
+                      })
+                    }}
                   </div>
                 </div>
                 <UButton
@@ -300,7 +310,7 @@
                     size="sm"
                     class="font-black uppercase tracking-widest text-[10px]"
                   >
-                    {{ workout.completed ? 'Completed' : 'Planned' }}
+                    {{ workout.completed ? t('detail_completed') : t('detail_planned') }}
                   </UBadge>
                   <UBadge
                     color="neutral"
@@ -308,7 +318,7 @@
                     size="sm"
                     class="font-bold uppercase tracking-widest text-[10px]"
                   >
-                    {{ formatDateUTC(workout.date, 'EEEE, MMMM d, yyyy') }}
+                    {{ formatScheduledDate(workout.date) }}
                   </UBadge>
                   <UBadge
                     v-if="structureJobStatusLabel"
@@ -332,7 +342,7 @@
                   >
                     <span class="inline-flex items-center gap-1">
                       <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
-                      {{ workout.startTime || 'Set Schedule' }}
+                      {{ workout.startTime || t('detail_set_schedule') }}
                       <UIcon name="i-heroicons-pencil-square" class="w-3 h-3 opacity-50" />
                     </span>
                   </UButton>
@@ -356,7 +366,7 @@
                 variant="ghost"
                 size="xs"
                 class="mt-2 font-bold"
-                :label="showFullDescription ? 'Show less' : 'Show more'"
+                :label="showFullDescription ? t('detail_show_less') : t('detail_show_more')"
                 @click="
                   () => {
                     showFullDescription = !showFullDescription
@@ -372,14 +382,16 @@
             >
               <div class="flex items-center justify-between gap-3 mb-4">
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Mission Context
+                  {{ t('detail_mission_context') }}
                 </div>
                 <UButton
                   color="neutral"
                   variant="ghost"
                   size="xs"
                   class="font-bold"
-                  :label="showTrainingContextDetails ? 'Hide Details' : 'Show Details'"
+                  :label="
+                    showTrainingContextDetails ? t('detail_hide_details') : t('detail_show_details')
+                  "
                   @click="
                     () => {
                       showTrainingContextDetails = !showTrainingContextDetails
@@ -398,13 +410,13 @@
                   class="p-3 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800"
                 >
                   <div class="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">
-                    Strategy
+                    {{ t('detail_strategy') }}
                   </div>
                   <div class="text-xs font-black text-gray-900 dark:text-white uppercase truncate">
                     {{
                       workout.trainingWeek.block.plan.goal?.title ||
                       workout.trainingWeek.block.plan.name ||
-                      'General Plan'
+                      t('detail_general_plan')
                     }}
                   </div>
                 </div>
@@ -412,7 +424,7 @@
                   class="p-3 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800"
                 >
                   <div class="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">
-                    Block
+                    {{ t('detail_block') }}
                   </div>
                   <div class="text-xs font-black text-gray-900 dark:text-white uppercase truncate">
                     {{ workout.trainingWeek.block.name }}
@@ -422,17 +434,17 @@
                   class="p-3 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800"
                 >
                   <div class="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">
-                    Week
+                    {{ t('detail_week') }}
                   </div>
                   <div class="text-xs font-black text-gray-900 dark:text-white uppercase truncate">
-                    W{{ workout.trainingWeek.weekNumber }}
+                    {{ t('detail_week_short', { week: workout.trainingWeek.weekNumber }) }}
                   </div>
                 </div>
                 <div
                   class="p-3 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800"
                 >
                   <div class="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">
-                    Focus
+                    {{ t('detail_focus') }}
                   </div>
                   <div class="text-xs font-black text-gray-900 dark:text-white uppercase truncate">
                     {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
@@ -515,7 +527,7 @@
                   <h3
                     class="text-[10px] font-black uppercase tracking-widest text-blue-900 dark:text-blue-100"
                   >
-                    Coach's Strategic Advice
+                    {{ t('detail_coach_advice') }}
                   </h3>
                 </div>
               </div>
@@ -531,7 +543,7 @@
           <!-- Workout Visualization -->
           <div class="space-y-4">
             <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
-              Execution Plan
+              {{ t('detail_execution_plan') }}
             </h2>
 
             <component
@@ -563,10 +575,10 @@
                   <UIcon name="i-heroicons-chart-bar" class="w-8 h-8 text-gray-400" />
                 </div>
                 <h3 class="text-base font-black uppercase tracking-widest mb-2">
-                  Structure Pending
+                  {{ t('detail_structure_pending') }}
                 </h3>
                 <p class="text-sm text-gray-500 mb-8 max-w-xs mx-auto">
-                  Detailed interval structure hasn't been generated for this session yet.
+                  {{ t('detail_structure_pending_desc') }}
                 </p>
                 <UButton
                   size="sm"
@@ -581,7 +593,7 @@
                     }
                   "
                 >
-                  {{ generating ? 'Generating...' : 'Build Structure' }}
+                  {{ generating ? t('detail_generating') : t('detail_build_structure') }}
                 </UButton>
               </div>
             </div>
@@ -590,7 +602,7 @@
           <!-- Coaching Messages Timeline -->
           <div v-if="workout.structuredWorkout?.messages?.length" class="space-y-4">
             <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
-              Coaching Cues
+              {{ t('detail_coaching_cues') }}
             </h2>
             <WorkoutMessagesTimeline
               :workout="workout.structuredWorkout"
@@ -601,7 +613,7 @@
           <!-- Nutrition & Fueling Prep -->
           <div v-if="nutritionEnabled" class="space-y-4">
             <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
-              Fueling Logistics
+              {{ t('detail_fueling_logistics') }}
             </h2>
             <NutritionPrepCard
               v-if="fuelingPlan"
@@ -621,7 +633,7 @@
 
           <div v-if="generationExplanation" class="space-y-4">
             <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
-              Why This Structure
+              {{ t('detail_why_structure') }}
             </h2>
             <div
               class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-y sm:border border-gray-100 dark:border-gray-800"
@@ -693,7 +705,7 @@
                         class="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-primary-600 dark:text-primary-400"
                       >
                         <UIcon name="i-heroicons-adjustments-horizontal" class="h-4 w-4" />
-                        Target Policy
+                        {{ t('detail_target_policy') }}
                       </div>
                       <p
                         class="text-sm font-medium leading-relaxed text-gray-700 dark:text-gray-300"
@@ -714,7 +726,7 @@
                           }
                         "
                       >
-                        View Generation Details
+                        {{ t('detail_view_generation') }}
                       </UButton>
 
                       <UButton
@@ -724,7 +736,7 @@
                         icon="i-heroicons-arrow-top-right-on-square"
                         class="font-bold whitespace-nowrap"
                       >
-                        Open Sport Settings
+                        {{ t('detail_open_sport_settings') }}
                       </UButton>
                     </div>
                   </div>
@@ -754,21 +766,21 @@
           <h3 class="text-xl font-semibold mb-2">
             {{
               loadError?.statusCode === 403
-                ? 'Access Denied'
+                ? t('detail_access_denied')
                 : loadError?.statusCode === 404
-                  ? 'Workout Not Found'
+                  ? t('detail_not_found')
                   : loadError
-                    ? 'Failed to Load Workout'
-                    : 'Workout Not Found'
+                    ? t('detail_load_failed')
+                    : t('detail_not_found')
             }}
           </h3>
           <p class="text-muted mb-4">
             {{
               loadError?.statusCode === 403
-                ? "You don't have permission to view this planned workout."
+                ? t('detail_no_permission')
                 : loadError?.statusCode === 404
-                  ? "The planned workout you're looking for doesn't exist."
-                  : loadError?.message || 'Something went wrong while loading this workout.'
+                  ? t('detail_missing')
+                  : loadError?.message || t('detail_load_error')
             }}
           </p>
           <div class="flex items-center justify-center gap-3">
@@ -777,7 +789,7 @@
               color="primary"
               @click="() => fetchWorkout()"
             >
-              Retry
+              {{ t('detail_retry') }}
             </UButton>
             <UButton
               color="neutral"
@@ -787,7 +799,7 @@
                   void goBack()
                 }
               "
-              >Go Back</UButton
+              >{{ t('detail_go_back') }}</UButton
             >
           </div>
         </div>
@@ -799,8 +811,8 @@
   <UModal
     v-if="showViewModal"
     v-model:open="showViewModal"
-    title="Workout View"
-    description="Preview the Intervals.icu description and inspect the raw planned workout JSON."
+    :title="t('detail_view_title')"
+    :description="t('detail_view_desc')"
   >
     <template #body>
       <div class="p-6 space-y-4">
@@ -822,7 +834,7 @@
           <pre
             v-else
             class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
-            >{{ intervalsPreviewText || 'No Intervals.icu description available.' }}</pre>
+            >{{ intervalsPreviewText || t('detail_no_description') }}</pre>
           <div class="flex justify-end">
             <UButton
               size="xs"
@@ -836,7 +848,7 @@
                 }
               "
             >
-              Copy Text
+              {{ t('detail_copy_text') }}
             </UButton>
           </div>
         </div>
@@ -857,7 +869,7 @@
                 }
               "
             >
-              Copy JSON
+              {{ t('detail_copy_json') }}
             </UButton>
           </div>
         </div>
@@ -868,15 +880,15 @@
   <UModal
     v-if="showAdjustModal"
     v-model:open="showAdjustModal"
-    title="Adjust Workout"
-    description="Modify parameters and give feedback to AI to redesign this session."
+    :title="t('detail_adjust_title')"
+    :description="t('detail_adjust_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Duration (minutes)</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_duration_minutes')
+          }}</label>
           <UInput
             v-model.number="adjustForm.durationMinutes"
             type="number"
@@ -886,9 +898,9 @@
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Intensity</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_intensity')
+          }}</label>
           <USelect
             v-model="adjustForm.intensity"
             :items="['recovery', 'easy', 'moderate', 'hard', 'very_hard']"
@@ -897,12 +909,12 @@
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Feedback / Instructions</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_feedback')
+          }}</label>
           <UTextarea
             v-model="adjustForm.feedback"
-            placeholder="e.g. 'Make the intervals longer', 'I want more rest', 'Focus on cadence'"
+            :placeholder="t('detail_feedback_placeholder')"
             :rows="3"
             class="w-full"
           />
@@ -916,7 +928,7 @@
                 showAdjustModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -926,7 +938,7 @@
                 void submitAdjustment()
               }
             "
-            >Apply Changes</UButton
+            >{{ t('detail_apply_changes') }}</UButton
           >
         </div>
       </div>
@@ -936,29 +948,25 @@
   <UModal
     v-if="showMessageModal"
     v-model:open="showMessageModal"
-    title="Add Coaching Messages"
-    description="Generate engaging text messages to display during your workout."
+    :title="t('detail_messages_title')"
+    :description="t('detail_messages_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Coach Tone</label
-          >
-          <USelect
-            v-model="messageForm.tone"
-            :items="['Motivational', 'Drill Sergeant', 'Technical', 'Funny', 'Supportive', 'Stoic']"
-            class="w-full"
-          />
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_coach_tone')
+          }}</label>
+          <USelect v-model="messageForm.tone" :items="toneOptions" class="w-full" />
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Additional Context</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_additional_context')
+          }}</label>
           <UTextarea
             v-model="messageForm.context"
-            placeholder="e.g. 'Emphasize high cadence', 'Remind me to drink', 'This is prep for a climbing race'"
+            :placeholder="t('detail_context_placeholder')"
             :rows="3"
             class="w-full"
           />
@@ -972,7 +980,7 @@
                 showMessageModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -982,7 +990,7 @@
                 void submitMessages()
               }
             "
-            >Generate Messages</UButton
+            >{{ t('detail_generate_messages') }}</UButton
           >
         </div>
       </div>
@@ -992,8 +1000,8 @@
   <UModal
     v-if="showDownloadModal"
     v-model:open="showDownloadModal"
-    title="Download Workout"
-    description="Select a format to download this workout."
+    :title="t('detail_download_title')"
+    :description="t('detail_download_desc')"
   >
     <template #body>
       <div class="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1025,7 +1033,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close"
+        :label="t('detail_close')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1043,10 +1051,10 @@
     :title="publishModalTitle"
     :description="
       hasMultiplePublishDestinations
-        ? 'Choose where to send this planned workout.'
+        ? t('detail_publish_choose')
         : isLocalWorkout
-          ? 'Sync this workout to your Intervals.icu calendar.'
-          : 'Push local changes to Intervals.icu.'
+          ? t('detail_publish_sync')
+          : t('detail_publish_push')
     "
   >
     <template #body>
@@ -1055,28 +1063,29 @@
           v-if="publishBlockedReason"
           color="warning"
           icon="i-heroicons-exclamation-triangle"
-          title="Publishing is blocked"
+          :title="t('detail_publish_blocked')"
           :description="publishBlockedReason"
         />
         <UAlert
           v-else-if="settingsStalenessMessage"
           color="info"
           icon="i-heroicons-information-circle"
-          title="Sport settings have changed"
+          :title="t('detail_settings_changed')"
           :description="settingsStalenessMessage"
         />
         <p class="text-sm text-gray-600 dark:text-gray-300">
-          This workout is scheduled for
-          <strong>{{ formatDateUTC(workout.date, 'EEEE, MMMM d, yyyy') }}</strong
-          >.
+          <template v-for="(part, index) in scheduledForParts" :key="index">
+            <strong v-if="index === 1">{{ part }}</strong>
+            <template v-else>{{ part }}</template>
+          </template>
         </p>
 
         <!-- Stacked destinations stay fully visible when many integrations are connected. -->
         <div v-if="hasMultiplePublishDestinations" class="space-y-2">
-          <p class="text-sm font-medium text-gray-900 dark:text-white">Send to</p>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('detail_send_to') }}</p>
           <UButton
             block
-            :label="isLocalWorkout ? 'Intervals.icu' : 'Update on Intervals.icu'"
+            :label="isLocalWorkout ? 'Intervals.icu' : t('detail_update_intervals')"
             color="primary"
             :loading="publishing"
             :disabled="!canPublishWorkout"
@@ -1115,16 +1124,17 @@
             "
           />
           <p class="text-xs text-gray-500 dark:text-gray-400">
-            Structured intervals, TSS/duration targets, and coaching messages are included where
-            supported.
+            {{ t('detail_publish_included') }}
           </p>
         </div>
 
         <div v-else class="rounded-lg bg-gray-50 p-4 text-sm dark:bg-gray-900">
           <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
-            <li>Structured intervals will be {{ isLocalWorkout ? 'included' : 'updated' }}</li>
-            <li>TSS and duration targets will be synced</li>
-            <li>Any coaching messages will be added</li>
+            <li>
+              {{ t(isLocalWorkout ? 'detail_intervals_included' : 'detail_intervals_updated') }}
+            </li>
+            <li>{{ t('detail_targets_synced') }}</li>
+            <li>{{ t('detail_messages_added') }}</li>
           </ul>
         </div>
       </div>
@@ -1132,7 +1142,7 @@
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
         <UButton
-          label="Cancel"
+          :label="t('detail_cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -1143,7 +1153,7 @@
         />
         <UButton
           v-if="!hasMultiplePublishDestinations"
-          :label="isLocalWorkout ? 'Publish Workout' : 'Update Workout'"
+          :label="isLocalWorkout ? t('detail_publish_workout') : t('detail_update_workout')"
           color="primary"
           :loading="publishing"
           :disabled="!canPublishWorkout"
@@ -1159,8 +1169,8 @@
 
   <UModal
     v-model:open="showEjectModal"
-    title="Eject from Plan"
-    description="Make this workout independent."
+    :title="t('detail_eject_title')"
+    :description="t('detail_eject_desc')"
   >
     <template #body>
       <div class="p-6 space-y-4">
@@ -1170,10 +1180,9 @@
             class="w-5 h-5 text-yellow-600 flex-shrink-0"
           />
           <div class="text-sm text-yellow-800 dark:text-yellow-200">
-            <p class="font-medium">You are about to unlink this workout from your training plan.</p>
+            <p class="font-medium">{{ t('detail_eject_warning') }}</p>
             <p class="mt-1">
-              It will become an "Independent Workout" and will no longer be counted towards the
-              plan's weekly structure or stats unless you re-link it later.
+              {{ t('detail_eject_explain') }}
             </p>
           </div>
         </div>
@@ -1181,7 +1190,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Eject Workout"
+        :label="t('detail_eject_button')"
         color="error"
         :loading="ejecting"
         @click="
@@ -1195,8 +1204,8 @@
 
   <UModal
     v-model:open="showDeleteModal"
-    title="Delete Planned Workout"
-    description="This action cannot be undone."
+    :title="t('detail_delete_title')"
+    :description="t('detail_cannot_undo')"
   >
     <template #body>
       <div class="p-6 space-y-4">
@@ -1206,10 +1215,9 @@
             class="w-5 h-5 text-red-600 flex-shrink-0"
           />
           <div class="text-red-800 dark:text-red-200">
-            <p class="font-medium">Are you sure you want to delete this workout?</p>
+            <p class="font-medium">{{ t('detail_delete_confirm') }}</p>
             <p class="mt-1">
-              This will permanently remove the planned workout from Coach Wattz. If it was synced to
-              Intervals.icu, it will also be deleted from there.
+              {{ t('detail_delete_explain') }}
             </p>
           </div>
         </div>
@@ -1218,7 +1226,7 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          label="Cancel"
+          :label="t('detail_cancel')"
           color="neutral"
           variant="ghost"
           @click="
@@ -1228,7 +1236,7 @@
           "
         />
         <UButton
-          label="Delete Workout"
+          :label="t('detail_delete_workout')"
           color="error"
           :loading="deleting"
           @click="
@@ -1243,19 +1251,19 @@
 
   <UModal
     v-model:open="isShareModalOpen"
-    title="Share Workout"
-    description="Create a read-only link to this planned workout and share it directly to social platforms."
+    :title="t('detail_share_title')"
+    :description="t('detail_share_desc')"
   >
     <template #body>
       <ShareAccessPanel
         :link="shareLink"
         :loading="generatingShareLink"
         :expiry-value="shareExpiryValue"
-        resource-label="planned workout"
+        :resource-label="t('detail_share_resource')"
         :share-title="
           workout?.title
-            ? `Planned Workout: ${workout.title}`
-            : 'Planned workout shared from Coach Wattz'
+            ? t('detail_share_text', { title: workout.title })
+            : t('detail_share_fallback')
         "
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
@@ -1264,7 +1272,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close"
+        :label="t('detail_close')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1279,22 +1287,22 @@
   <UModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
-    title="Set Schedule"
-    description="Adjust the scheduled date and start time for this workout."
+    :title="t('detail_set_schedule')"
+    :description="t('detail_schedule_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Scheduled Date</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_scheduled_date')
+          }}</label>
           <UInput v-model="timeForm.date" type="date" class="w-full" />
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Start Time</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_start_time')
+          }}</label>
           <UInput v-model="timeForm.startTime" type="time" class="w-full" />
         </div>
 
@@ -1306,7 +1314,7 @@
                 showTimeModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -1316,7 +1324,7 @@
                 void submitTime()
               }
             "
-            >Update Schedule</UButton
+            >{{ t('detail_update_schedule') }}</UButton
           >
         </div>
       </div>
@@ -1326,19 +1334,18 @@
   <UModal
     v-if="showTssModal"
     v-model:open="showTssModal"
-    title="Edit Planned TSS"
-    description="Set a manual training stress score override for this planned workout."
+    :title="t('detail_tss_title')"
+    :description="t('detail_tss_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Planned TSS</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_planned_tss')
+          }}</label>
           <UInput v-model.number="tssForm.tss" type="number" min="0" step="1" class="w-full" />
           <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            Use this when you want the planned load to reflect your intent more accurately than the
-            current automatic estimate.
+            {{ t('detail_tss_help') }}
           </p>
         </div>
 
@@ -1350,7 +1357,7 @@
                 showTssModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -1360,7 +1367,7 @@
                 void submitTss()
               }
             "
-            >Update TSS</UButton
+            >{{ t('detail_update_tss') }}</UButton
           >
         </div>
       </div>
@@ -1370,8 +1377,8 @@
   <UModal
     v-if="showStructureModal"
     v-model:open="showStructureModal"
-    title="Edit Workout Structure"
-    description="Modify the workout steps using Intervals.icu text format."
+    :title="t('detail_structure_title')"
+    :description="t('detail_structure_desc')"
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -1379,12 +1386,12 @@
         <div
           class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg text-xs text-blue-800 dark:text-blue-200"
         >
-          <p class="font-bold mb-1 uppercase tracking-wider">Format Tips:</p>
+          <p class="font-bold mb-1 uppercase tracking-wider">{{ t('detail_format_tips') }}</p>
           <ul class="list-disc list-inside space-y-0.5 opacity-80">
-            <li>- 10m 50% (Duration and intensity)</li>
-            <li>- Interval 5m 100% 90rpm (Name and cadence)</li>
-            <li>4x (Repeats, indent steps below)</li>
-            <li>Use "m" for minutes, "s" for seconds, "%" for power, "% LTHR" for heart rate.</li>
+            <li>{{ t('detail_tip_duration') }}</li>
+            <li>{{ t('detail_tip_name') }}</li>
+            <li>{{ t('detail_tip_repeats') }}</li>
+            <li>{{ t('detail_tip_units') }}</li>
           </ul>
         </div>
 
@@ -1404,7 +1411,7 @@
                 showStructureModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -1414,7 +1421,7 @@
                 void saveStructure()
               }
             "
-            >Save Structure</UButton
+            >{{ t('detail_save_structure') }}</UButton
           >
         </div>
       </div>
@@ -1423,8 +1430,8 @@
 
   <UModal
     v-model:open="showGenerationWarningModal"
-    title="Check Target Settings"
-    description="Your current sport settings may produce less reliable workout targets for this generation."
+    :title="t('detail_check_targets_title')"
+    :description="t('detail_check_targets_desc')"
   >
     <template #body>
       <div class="p-6 space-y-4">
@@ -1432,8 +1439,8 @@
           color="warning"
           variant="soft"
           icon="i-heroicons-exclamation-triangle"
-          title="You can still continue"
-          description="This is only a warning. Coach Watts can still generate or regenerate the structure, but some targets may be less accurate than expected."
+          :title="t('detail_can_continue')"
+          :description="t('detail_warning_only')"
         />
 
         <div class="rounded-xl border border-warning/30 bg-warning/5 p-4">
@@ -1464,7 +1471,7 @@
             }
           "
         >
-          Go Back
+          {{ t('detail_go_back') }}
         </UButton>
         <UButton
           to="/profile/settings?tab=sports"
@@ -1472,7 +1479,7 @@
           variant="soft"
           icon="i-heroicons-arrow-top-right-on-square"
         >
-          Open Sport Settings
+          {{ t('detail_open_sport_settings') }}
         </UButton>
         <UButton
           color="warning"
@@ -1483,7 +1490,11 @@
             }
           "
         >
-          {{ pendingStructureAction === 'adjust' ? 'Adjust Anyway' : 'Generate Anyway' }}
+          {{
+            pendingStructureAction === 'adjust'
+              ? t('detail_adjust_anyway')
+              : t('detail_generate_anyway')
+          }}
         </UButton>
       </div>
     </template>
@@ -1500,8 +1511,12 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
   import { compareStructuredWorkouts } from '#shared/workout-structure-diff'
+  import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+
+  const { t } = useTranslate('planned-workout')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     middleware: 'auth'
@@ -1564,16 +1579,58 @@
   const structureGenerationInFlight = ref(false)
   const workoutHasRenderableStructure = ref(true)
 
+  const toneOptions = computed(() =>
+    [
+      ['Motivational', 'detail_tone_motivational'],
+      ['Drill Sergeant', 'detail_tone_drill'],
+      ['Technical', 'detail_tone_technical'],
+      ['Funny', 'detail_tone_funny'],
+      ['Supportive', 'detail_tone_supportive'],
+      ['Stoic', 'detail_tone_stoic']
+    ].map(([value, key]) => ({ value: value!, label: t.value(key!) }))
+  )
+
+  function formatScheduledDate(value: string | Date) {
+    return formatLocalizedDate(value, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
+
+  // The translated sentence marks where the date is emphasised.
+  const scheduledForParts = computed(() =>
+    t
+      .value('detail_scheduled_for', {
+        date: workout.value?.date ? formatScheduledDate(workout.value.date) : ''
+      })
+      .split(/<\/?b>/)
+  )
+
+  function formatChangedField(field: string) {
+    const keys: Record<string, string> = {
+      name: 'detail_field_name',
+      type: 'detail_field_type',
+      duration: 'detail_field_duration',
+      target: 'detail_field_target',
+      missing_local: 'detail_field_missing_local',
+      missing_remote: 'detail_field_missing_remote'
+    }
+    return keys[field] ? t.value(keys[field]) : field
+  }
+
   const publishBlockedReason = computed(() => {
     if (!workout.value) return null
     if (workout.value.syncConflict) {
-      return 'Resolve the sync conflict before publishing.'
+      return t.value('detail_blocked_conflict')
     }
     if (structureGenerationInFlight.value) {
-      return 'Structure generation is still running. Wait for it to finish before publishing.'
+      return t.value('detail_blocked_running')
     }
     if (!workoutHasRenderableStructure.value) {
-      return 'Workout structure is not ready yet. Build or generate structure first.'
+      return t.value('detail_blocked_not_ready')
     }
     return null
   })
@@ -1583,18 +1640,16 @@
   const settingsStalenessMessage = computed(() => {
     if (!settingsStaleness.value?.stale) return ''
     const labels: Record<string, string> = {
-      profile_changed: 'sport profile',
+      profile_changed: t.value('detail_reason_profile'),
       ftp_changed: 'FTP',
       lthr_changed: 'LTHR',
-      threshold_pace_changed: 'threshold pace',
-      zones_changed: 'zone boundaries'
+      threshold_pace_changed: t.value('detail_reason_pace'),
+      zones_changed: t.value('detail_reason_zones')
     }
     const changed = (settingsStaleness.value.reasons || [])
       .map((reason: string) => labels[reason] || reason)
       .join(', ')
-    return changed
-      ? `Your current ${changed} differ from when this structure was generated. Charts still use the original snapshot; re-exporting or publishing may use different absolute targets unless you regenerate.`
-      : ''
+    return changed ? t.value('detail_stale_message', { changed }) : ''
   })
 
   const structureConflictDiff = computed(() => {
@@ -1764,10 +1819,10 @@
     if (typeof err === 'string' && err.trim()) return err
     if (err?.message) return err.message
     if (run.status === 'TIMED_OUT') {
-      return 'The structure job timed out before it could finish. Try again or simplify the workout.'
+      return t.value('detail_toast_publish_timeout')
     }
-    if (run.status === 'CANCELED') return 'Structure generation was canceled.'
-    return 'Structure generation failed.'
+    if (run.status === 'CANCELED') return t.value('detail_toast_canceled')
+    return t.value('detail_toast_structure_failed')
   }
 
   function handleStructureRunFailure(run: {
@@ -1778,7 +1833,7 @@
     if (run.taskIdentifier === 'adjust-structured-workout') {
       adjusting.value = false
       toast.add({
-        title: 'Adjustment Failed',
+        title: t.value('detail_adjust_failed'),
         description: extractStructureRunErrorMessage(run),
         color: 'error'
       })
@@ -1787,7 +1842,7 @@
 
     generating.value = false
     toast.add({
-      title: 'Generation Failed',
+      title: t.value('detail_generation_failed'),
       description: extractStructureRunErrorMessage(run),
       color: 'error'
     })
@@ -1804,7 +1859,7 @@
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation,
-          title: 'Usage Limit Reached',
+          title: t.value('detail_usage_limit'),
           featureTitle,
           featureDescription: error.data?.message || featureDescription,
           reason: 'quota_exceeded'
@@ -1815,7 +1870,7 @@
 
     if (error.statusCode === 403 || error.message?.toLowerCase().includes('upgrade to pro')) {
       upgradeModal.show({
-        title: 'Pro Feature',
+        title: t.value('detail_pro_feature'),
         featureTitle,
         featureDescription: error.data?.message || featureDescription,
         recommendedTier: 'pro'
@@ -1847,8 +1902,10 @@
   const garminConnected = ref(false)
   const rouvyConnected = ref(false)
   const publishModalTitle = computed(() => {
-    if (garminConnected.value || rouvyConnected.value) return 'Publish Workout'
-    return isLocalWorkout.value ? 'Publish to Intervals.icu' : 'Update on Intervals.icu'
+    if (garminConnected.value || rouvyConnected.value) return t.value('detail_publish_workout')
+    return isLocalWorkout.value
+      ? t.value('detail_publish_intervals')
+      : t.value('detail_update_intervals')
   })
   const hasMultiplePublishDestinations = computed(
     () => garminConnected.value || rouvyConnected.value
@@ -1875,10 +1932,10 @@
   const intervalsPreviewText = ref('')
   const viewPreviewError = ref('')
   const viewTab = ref('intervals')
-  const viewTabs = [
+  const viewTabs = computed(() => [
     { label: 'Intervals.icu', value: 'intervals' },
-    { label: 'Raw JSON', value: 'raw' }
-  ]
+    { label: t.value('detail_raw_json'), value: 'raw' }
+  ])
   const plannedWorkoutRawJson = computed(() => JSON.stringify(workout.value || {}, null, 2))
   const generationWarningIssues = ref<string[]>([])
   const pendingStructureAction = ref<'generate' | 'adjust' | null>(null)
@@ -1888,9 +1945,9 @@
       sportSettings.value?.name ||
       (Array.isArray(sportSettings.value?.types) && sportSettings.value.types.length > 0
         ? sportSettings.value.types.join(', ')
-        : workout.value?.type || 'Sport Profile')
+        : workout.value?.type || t.value('detail_sport_profile'))
 
-    return `${profileName} settings`
+    return t.value('detail_profile_settings', { name: profileName })
   })
 
   const secondaryMenuItems = computed(() => {
@@ -1899,7 +1956,7 @@
     // Edit Structure action
     if (workout.value) {
       items.push({
-        label: 'Edit Structure',
+        label: t.value('detail_menu_edit_structure'),
         icon: 'i-heroicons-pencil',
         onSelect: () => {
           editStructure()
@@ -1910,7 +1967,7 @@
     // Download action
     if (workout.value?.structuredWorkout) {
       items.push({
-        label: 'Download',
+        label: t.value('detail_menu_download'),
         icon: 'i-heroicons-arrow-down-tray',
         onSelect: () => {
           showDownloadModal.value = true
@@ -1921,7 +1978,7 @@
     // Eject action
     if (workout.value?.trainingWeekId) {
       items.push({
-        label: 'Eject from Plan',
+        label: t.value('detail_eject_title'),
         icon: 'i-heroicons-link-slash',
         onSelect: () => {
           showEjectModal.value = true
@@ -1932,7 +1989,7 @@
     // Share action
     if (workout.value) {
       items.push({
-        label: 'Share Workout',
+        label: t.value('detail_share_title'),
         icon: 'i-heroicons-share',
         onSelect: () => {
           isShareModalOpen.value = true
@@ -1943,7 +2000,7 @@
     // Delete action (always last, potentially in a separate group if we wanted)
     if (workout.value) {
       items.push({
-        label: 'Delete',
+        label: t.value('detail_menu_delete'),
         icon: 'i-heroicons-trash',
         color: 'error' as const,
         onSelect: () => {
@@ -1960,8 +2017,8 @@
     await fetchWorkout()
     generatingMessages.value = false
     toast.add({
-      title: 'Messages Ready',
-      description: 'Coaching messages have been added to your workout.',
+      title: t.value('detail_messages_ready'),
+      description: t.value('detail_messages_ready_desc'),
       color: 'success',
       icon: 'i-heroicons-chat-bubble-left-ellipsis'
     })
@@ -1974,8 +2031,8 @@
     adjusting.value = false
     stopStructurePolling()
     toast.add({
-      title: 'Adjustment Complete',
-      description: 'Your workout has been updated based on your feedback.',
+      title: t.value('detail_adjust_complete'),
+      description: t.value('detail_adjust_complete_desc'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
@@ -1991,10 +2048,8 @@
     const output = run.output as any
     if (output?.skipped || output?.reason === 'FREE_TIER_LIMIT') {
       toast.add({
-        title: 'Generation Skipped',
-        description:
-          output?.message ||
-          'Structured workout generation is limited to 4 weeks in advance on the free plan.',
+        title: t.value('detail_generation_skipped'),
+        description: output?.message || t.value('detail_free_limit'),
         color: 'warning',
         icon: 'i-heroicons-exclamation-triangle'
       })
@@ -2003,14 +2058,14 @@
     if (output?.success === false) {
       if (output.reason === 'QUOTA_EXCEEDED') {
         handleQuotaError(
-          { statusCode: 429, message: 'Quota exceeded' },
-          'Structured Workout Generation',
-          'You have reached your limit for structured workout generation.'
+          { statusCode: 429, message: t.value('detail_quota_exceeded') },
+          t.value('detail_structured_generation'),
+          t.value('detail_quota_desc')
         )
       } else {
         toast.add({
-          title: 'Generation Failed',
-          description: output.error || 'The AI could not generate the structure.',
+          title: t.value('detail_generation_failed'),
+          description: output.error || t.value('detail_ai_failed'),
           color: 'error'
         })
       }
@@ -2018,8 +2073,8 @@
     }
 
     toast.add({
-      title: 'Structure Generated',
-      description: 'Workout structure is ready.',
+      title: t.value('detail_structure_generated'),
+      description: t.value('detail_structure_ready'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
@@ -2084,10 +2139,13 @@
     const week = workout.value?.trainingWeek
     if (!week) return ''
 
-    const planLabel = week.block?.plan?.goal?.title || week.block?.plan?.name || 'General Plan'
-    const blockLabel = week.block?.name || 'No block'
-    const weekLabel = week.weekNumber ? `Week ${week.weekNumber}` : null
-    const focusLabel = week.focus || week.block?.primaryFocus || 'No focus'
+    const planLabel =
+      week.block?.plan?.goal?.title || week.block?.plan?.name || t.value('detail_general_plan')
+    const blockLabel = week.block?.name || t.value('detail_no_block')
+    const weekLabel = week.weekNumber
+      ? t.value('detail_week_number', { week: week.weekNumber })
+      : null
+    const focusLabel = week.focus || week.block?.primaryFocus || t.value('detail_no_focus')
 
     return [planLabel, blockLabel, weekLabel, focusLabel].filter(Boolean).join(' • ')
   })
@@ -2147,8 +2205,9 @@
   const structureJobStatusLabel = computed(() => {
     const taskIdentifier = activeStructureRun.value?.taskIdentifier
     if (!taskIdentifier) return null
-    if (taskIdentifier === 'adjust-structured-workout') return 'Structure update running'
-    return 'Structure generation running'
+    if (taskIdentifier === 'adjust-structured-workout')
+      return t.value('detail_structure_update_running')
+    return t.value('detail_structure_generation_running')
   })
 
   const displayDuration = computed(() => {
@@ -2184,50 +2243,60 @@
 
     return [
       {
-        label: 'Duration',
+        label: t.value('detail_col_duration'),
         actual: formatDuration(displayDuration.value),
         unit: '',
         icon: 'i-heroicons-clock',
         iconColor: 'text-primary-500',
         status: getDurationBand(durationMin),
         statusColor: 'text-primary-500',
-        detail: 'Planned session length'
+        detail: t.value('detail_kpi_session_length')
       },
       {
-        label: 'Stress',
+        label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
         icon: 'i-heroicons-bolt',
         iconColor: 'text-amber-500',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),
-        detail: 'Training stress score',
+        detail: t.value('detail_kpi_tss_detail'),
         editable: true,
         onEdit: openTssModal
       },
       {
-        label: 'Intensity',
+        label: t.value('detail_intensity'),
         actual: intensityPct,
         unit: '%',
         icon: 'i-heroicons-fire',
         iconColor: 'text-green-500',
         status: getIntensityBand(intensity),
         statusColor: getIntensityBandColor(intensity),
-        detail: `Intensity factor ${intensity.toFixed(2)}`
+        detail: t.value('detail_kpi_if', { value: intensity.toFixed(2) })
       }
     ]
   })
 
+  function formatInlineMetricLabel(metric: string) {
+    const keys: Record<string, string> = {
+      heartRate: 'detail_metric_hr_inline',
+      pace: 'detail_metric_pace_inline',
+      power: 'detail_metric_power_inline',
+      rpe: 'detail_metric_rpe_inline'
+    }
+    return keys[metric] ? t.value(keys[metric]) : metric
+  }
+
   function formatMetricLabel(metric?: string | null) {
     switch (metric) {
       case 'heartRate':
-        return 'Heart Rate First'
+        return t.value('detail_metric_hr_first')
       case 'pace':
-        return 'Pace First'
+        return t.value('detail_metric_pace_first')
       case 'power':
-        return 'Power First'
+        return t.value('detail_metric_power_first')
       case 'rpe':
-        return 'RPE First'
+        return t.value('detail_metric_rpe_first')
       default:
         return null
     }
@@ -2239,8 +2308,8 @@
       .split('_')
       .map((token) => {
         if (token === 'HR') return 'HR'
-        if (token === 'PACE') return 'Pace'
-        if (token === 'POWER') return 'Power'
+        if (token === 'PACE') return t.value('detail_load_pace')
+        if (token === 'POWER') return t.value('detail_load_power')
         if (token === 'RPE') return 'RPE'
         return token
       })
@@ -2248,13 +2317,22 @@
   }
 
   function formatOperationLabel(operation?: string | null) {
-    if (operation === 'adjust') return 'AI Adjusted'
-    if (operation === 'generate') return 'AI Generated'
-    return 'Structured Workout'
+    if (operation === 'adjust') return t.value('detail_op_adjusted')
+    if (operation === 'generate') return t.value('detail_op_generated')
+    return t.value('detail_op_structured')
   }
 
   function formatSportLabel(value?: string | null) {
-    if (!value) return 'this sport'
+    if (!value) return t.value('detail_this_sport')
+    const keys: Record<string, string> = {
+      Ride: 'detail_sport_ride',
+      VirtualRide: 'detail_sport_virtualride',
+      Run: 'detail_sport_run',
+      Swim: 'detail_sport_swim',
+      Gym: 'detail_sport_gym',
+      WeightTraining: 'detail_sport_weighttraining'
+    }
+    if (keys[value]) return t.value(keys[value])
     return String(value).replace(/[_-]+/g, ' ').trim().toLowerCase()
   }
 
@@ -2267,7 +2345,7 @@
     if (!value) return null
     const date = new Date(value)
     if (Number.isNaN(date.getTime())) return null
-    return date.toLocaleString(undefined, {
+    return formatLocalizedDate(date, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -2300,52 +2378,60 @@
     const sportLabel = formatSportLabel(plannedWorkout?.type)
     const details = []
 
-    if (generatedAt) details.push({ label: 'Last Build', value: generatedAt })
-    if (goal) details.push({ label: 'Goal', value: goal })
-    if (phase) details.push({ label: 'Phase', value: phase })
-    if (focus) details.push({ label: 'Focus', value: focus })
+    if (generatedAt) details.push({ label: t.value('detail_info_last_build'), value: generatedAt })
+    if (goal) details.push({ label: t.value('detail_info_goal'), value: goal })
+    if (phase) details.push({ label: t.value('detail_info_phase'), value: phase })
+    if (focus) details.push({ label: t.value('detail_focus'), value: focus })
     if (generatorMode === 'draft_json_v1') {
-      details.push({ label: 'Build Path', value: 'Compact Draft + Compiler' })
+      details.push({
+        label: t.value('detail_info_build_path'),
+        value: t.value('detail_path_compact')
+      })
     } else if (generatorMode === 'legacy_json') {
-      details.push({ label: 'Build Path', value: 'Legacy JSON Generator' })
+      details.push({
+        label: t.value('detail_info_build_path'),
+        value: t.value('detail_path_legacy')
+      })
     }
 
     const operationLabel = formatOperationLabel(operation)
     const primaryMetricLabel = formatMetricLabel(primaryMetric)
     const loadPreferenceLabel = formatLoadPreferenceLabel(loadPreference)
 
-    let summary = 'This structure was created from your workout context and current sport settings.'
+    let summary = t.value('detail_summary_default')
     if (operation === 'adjust') {
-      summary =
-        'This version was rebuilt after an AI adjustment, so it reflects both the original workout intent and the follow-up change request.'
+      summary = t.value('detail_summary_adjust')
     } else if (operation === 'generate') {
-      summary =
-        'This version was generated from the workout brief, your sport-specific settings, and the surrounding training context available at the time.'
+      summary = t.value('detail_summary_generate')
     }
 
     if (primaryMetricLabel && loadPreferenceLabel) {
-      summary += ` Targets were prioritized as ${loadPreferenceLabel}, with ${primaryMetricLabel.toLowerCase()} guiding the structure first.`
+      summary += t.value('detail_summary_targets', {
+        priority: loadPreferenceLabel,
+        metric: formatInlineMetricLabel(primaryMetric)
+      })
     } else if (!context && !snapshot) {
-      summary =
-        'This structure is currently coming from the workout file that was imported or synced for this session, so there is no local AI generation snapshot attached to explain the original build.'
+      summary = t.value('detail_summary_imported')
     }
 
     const settingsPrompt = primaryMetricLabel
-      ? `Your ${sportLabel} target policy is currently steering this workout toward ${primaryMetricLabel.toLowerCase()}. If you want different cues or target behavior, update the sport-specific target policy in Settings.`
-      : `This workout follows your current ${sportLabel} sport settings. If you want different cues or target behavior, update the sport-specific target policy in Settings.`
+      ? t.value('detail_prompt_policy', {
+          sport: sportLabel,
+          metric: formatInlineMetricLabel(primaryMetric)
+        })
+      : t.value('detail_prompt_default', { sport: sportLabel })
 
     let note = null
     if (feedback) {
-      note = `Adjustment note: ${feedback}.`
+      note = t.value('detail_note_adjustment', { feedback })
     } else if (model) {
-      note = `Generated with ${model}.`
+      note = t.value('detail_note_model', { model })
     } else if (
       !context &&
       !snapshot &&
       plannedWorkout?.lastStructureEditSource === 'REMOTE_IMPORT'
     ) {
-      note =
-        'Imported workout: regenerate or adjust this workout locally if you want Coach Watts to rebuild it from your current target policy and sport settings.'
+      note = t.value('detail_note_imported')
     }
 
     return {
@@ -2360,17 +2446,17 @@
   })
 
   function getDurationBand(minutes: number) {
-    if (minutes >= 180) return 'very long'
-    if (minutes >= 120) return 'long'
-    if (minutes >= 75) return 'medium'
-    return 'short'
+    if (minutes >= 180) return t.value('detail_band_very_long')
+    if (minutes >= 120) return t.value('detail_band_long')
+    if (minutes >= 75) return t.value('detail_band_medium')
+    return t.value('detail_band_short')
   }
 
   function getTssBand(tss: number) {
-    if (tss >= 110) return 'very hard'
-    if (tss >= 80) return 'hard'
-    if (tss >= 50) return 'moderate'
-    return 'easy'
+    if (tss >= 110) return t.value('detail_band_very_hard')
+    if (tss >= 80) return t.value('detail_band_hard')
+    if (tss >= 50) return t.value('detail_band_moderate')
+    return t.value('detail_band_easy')
   }
 
   function getTssBandColor(tss: number) {
@@ -2381,10 +2467,10 @@
   }
 
   function getIntensityBand(intensity: number) {
-    if (intensity >= 0.9) return 'very hard'
-    if (intensity >= 0.8) return 'hard'
-    if (intensity >= 0.65) return 'moderate'
-    return 'easy'
+    if (intensity >= 0.9) return t.value('detail_band_very_hard')
+    if (intensity >= 0.8) return t.value('detail_band_hard')
+    if (intensity >= 0.65) return t.value('detail_band_moderate')
+    return t.value('detail_band_easy')
   }
 
   function getIntensityBandColor(intensity: number) {
@@ -2402,16 +2488,16 @@
         method: 'DELETE'
       })
       toast.add({
-        title: 'Workout Deleted',
-        description: 'The planned workout has been removed.',
+        title: t.value('detail_toast_deleted'),
+        description: t.value('detail_toast_deleted_desc'),
         color: 'success'
       })
       showDeleteModal.value = false
       router.push('/activities') // Or wherever appropriate
     } catch (error: any) {
       toast.add({
-        title: 'Delete Failed',
-        description: error.data?.message || 'Failed to delete workout',
+        title: t.value('detail_toast_delete_failed'),
+        description: error.data?.message || t.value('detail_toast_delete_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -2437,10 +2523,10 @@
         showPublishModal.value = false
 
         toast.add({
-          title: 'Published',
+          title: t.value('detail_toast_published'),
           description: publishToastDescription(
             response,
-            'Workout published to Intervals.icu successfully.'
+            t.value('detail_toast_published_intervals')
           ),
           color: response.warnings?.settings_staleness?.stale ? 'warning' : 'success'
         })
@@ -2448,8 +2534,8 @@
     } catch (error: any) {
       console.error('Failed to publish workout:', error)
       toast.add({
-        title: 'Publish Failed',
-        description: error.data?.message || 'Failed to publish workout to Intervals.icu',
+        title: t.value('detail_toast_publish_failed'),
+        description: error.data?.message || t.value('detail_toast_publish_intervals_failed'),
         color: 'error'
       })
     } finally {
@@ -2492,16 +2578,16 @@
         showPublishModal.value = false
 
         toast.add({
-          title: 'Published',
-          description: publishToastDescription(response, 'Workout published to ROUVY.'),
+          title: t.value('detail_toast_published'),
+          description: publishToastDescription(response, t.value('detail_toast_published_rouvy')),
           color: response.warnings?.settings_staleness?.stale ? 'warning' : 'success'
         })
       }
     } catch (error: any) {
       console.error('Failed to publish workout to ROUVY:', error)
       toast.add({
-        title: 'Publish Failed',
-        description: error.data?.message || 'Failed to publish workout to ROUVY',
+        title: t.value('detail_toast_publish_failed'),
+        description: error.data?.message || t.value('detail_toast_publish_rouvy_failed'),
         color: 'error'
       })
     } finally {
@@ -2528,12 +2614,12 @@
       if (response?.success) {
         showPublishModal.value = false
         toast.add({
-          title: 'Published',
+          title: t.value('detail_toast_published'),
           description: publishToastDescription(
             response,
             destination === 'training'
-              ? 'Workout published to Garmin Training API successfully.'
-              : 'Workout route published to Garmin Courses API successfully.'
+              ? t.value('detail_toast_published_garmin')
+              : t.value('detail_toast_published_course')
           ),
           color: response.warnings?.settings_staleness?.stale ? 'warning' : 'success'
         })
@@ -2541,8 +2627,8 @@
     } catch (error: any) {
       console.error('Failed to publish workout to Garmin:', error)
       toast.add({
-        title: 'Publish Failed',
-        description: error.data?.message || 'Failed to publish workout to Garmin',
+        title: t.value('detail_toast_publish_failed'),
+        description: error.data?.message || t.value('detail_toast_publish_garmin_failed'),
         color: 'error'
       })
     } finally {
@@ -2565,14 +2651,14 @@
 
       showEjectModal.value = false
       toast.add({
-        title: 'Workout Ejected',
-        description: 'This workout is now independent of the training plan.',
+        title: t.value('detail_toast_ejected'),
+        description: t.value('detail_toast_ejected_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Failed to eject',
-        description: error.data?.message || 'Error ejecting workout',
+        title: t.value('detail_toast_eject_failed'),
+        description: error.data?.message || t.value('detail_toast_eject_error'),
         color: 'error'
       })
     } finally {
@@ -2586,8 +2672,8 @@
       await downloadFile(`/api/workouts/planned/${workout.value.id}/download/${format}`)
     } catch (error: any) {
       toast.add({
-        title: 'Download failed',
-        description: error?.message || 'Could not download this workout',
+        title: t.value('detail_toast_download_failed'),
+        description: error?.message || t.value('detail_toast_download_failed_desc'),
         color: 'error'
       })
     }
@@ -2604,8 +2690,8 @@
       structureText.value = response?.intervalsDescription || ''
     } catch (error: any) {
       toast.add({
-        title: 'Preview Failed',
-        description: error?.data?.message || 'Failed to load structured text preview',
+        title: t.value('detail_toast_preview_failed'),
+        description: error?.data?.message || t.value('detail_toast_preview_failed_desc'),
         color: 'error'
       })
       // Fallback to the existing structured text if preview fails
@@ -2622,8 +2708,8 @@
         body: { text: structureText.value }
       })
       toast.add({
-        title: 'Structure Updated',
-        description: 'The workout structure has been updated.',
+        title: t.value('detail_toast_structure_updated'),
+        description: t.value('detail_toast_structure_updated_desc'),
         color: 'success'
       })
       showStructureModal.value = false
@@ -2631,8 +2717,8 @@
       await Promise.all([fetchWorkout(), fetchIntegrationStatus()])
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to update structure',
+        title: t.value('detail_toast_update_failed'),
+        description: error.data?.message || t.value('detail_toast_structure_update_failed'),
         color: 'error'
       })
     } finally {
@@ -2650,16 +2736,16 @@
         body: isStrength ? payload : { steps: payload }
       })
       toast.add({
-        title: 'Structure Updated',
-        description: 'Your changes have been saved.',
+        title: t.value('detail_toast_structure_updated'),
+        description: t.value('detail_toast_changes_saved'),
         color: 'success'
       })
       activeStepsTab.value = 'view'
       await fetchWorkout()
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Failed to save changes',
+        title: t.value('detail_toast_save_failed'),
+        description: error.data?.message || t.value('detail_toast_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -2672,8 +2758,8 @@
 
     navigator.clipboard.writeText(shareLink.value)
     toast.add({
-      title: 'Copied',
-      description: 'Share link copied to clipboard.',
+      title: t.value('detail_toast_copied'),
+      description: t.value('detail_toast_share_copied'),
       color: 'success'
     })
   }
@@ -2791,13 +2877,16 @@
         body: { resolution }
       })
       toast.add({
-        title: resolution === 'regenerate' ? 'Regeneration started' : 'Conflict resolved',
+        title:
+          resolution === 'regenerate'
+            ? t.value('detail_toast_regeneration_started')
+            : t.value('detail_toast_conflict_resolved'),
         color: 'success'
       })
       await fetchWorkout()
     } catch (error: any) {
       toast.add({
-        title: 'Could not resolve conflict',
+        title: t.value('detail_toast_conflict_failed'),
         description: error?.data?.message || error?.message,
         color: 'error'
       })
@@ -2822,7 +2911,7 @@
       )) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (error: any) {
-      viewPreviewError.value = error?.data?.message || 'Failed to load Intervals.icu preview.'
+      viewPreviewError.value = error?.data?.message || t.value('detail_preview_load_failed')
     } finally {
       loadingViewPreview.value = false
     }
@@ -2834,17 +2923,20 @@
     try {
       await navigator.clipboard.writeText(text)
       toast.add({
-        title: kind === 'intervals' ? 'Text Copied' : 'JSON Copied',
+        title:
+          kind === 'intervals'
+            ? t.value('detail_toast_text_copied')
+            : t.value('detail_toast_json_copied'),
         description:
           kind === 'intervals'
-            ? 'Intervals.icu description copied to clipboard.'
-            : 'Raw planned workout JSON copied to clipboard.',
+            ? t.value('detail_toast_text_copied_desc')
+            : t.value('detail_toast_json_copied_desc'),
         color: 'success'
       })
     } catch {
       toast.add({
-        title: 'Copy Failed',
-        description: 'Unable to copy to clipboard.',
+        title: t.value('detail_toast_copy_failed'),
+        description: t.value('detail_toast_copy_failed_desc'),
         color: 'error'
       })
     }
@@ -2872,15 +2964,15 @@
       workout.value.date = response?.workout?.date || workout.value.date
       workout.value.startTime = response?.workout?.startTime || timeForm.startTime
       toast.add({
-        title: 'Schedule Updated',
-        description: 'The workout schedule has been updated.',
+        title: t.value('detail_toast_schedule_updated'),
+        description: t.value('detail_toast_schedule_updated_desc'),
         color: 'success'
       })
       showTimeModal.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to update schedule',
+        title: t.value('detail_toast_update_failed'),
+        description: error.data?.message || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
     } finally {
@@ -2894,8 +2986,8 @@
     const nextTss = Number(tssForm.tss)
     if (!Number.isFinite(nextTss) || nextTss < 0) {
       toast.add({
-        title: 'Invalid TSS',
-        description: 'Please enter a training stress score of 0 or more.',
+        title: t.value('detail_toast_invalid_tss'),
+        description: t.value('detail_toast_invalid_tss_desc'),
         color: 'error'
       })
       return
@@ -2910,15 +3002,15 @@
 
       workout.value.tss = response?.workout?.tss ?? nextTss
       toast.add({
-        title: 'TSS Updated',
-        description: 'The planned workout stress score has been updated.',
+        title: t.value('detail_toast_tss_updated'),
+        description: t.value('detail_toast_tss_updated_desc'),
         color: 'success'
       })
       showTssModal.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to update planned TSS',
+        title: t.value('detail_toast_update_failed'),
+        description: error.data?.message || t.value('detail_toast_tss_failed'),
         color: 'error'
       })
     } finally {
@@ -2941,8 +3033,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Writing Messages...',
-        description: 'Coach is generating your cues. This may take a moment.',
+        title: t.value('detail_toast_writing'),
+        description: t.value('detail_toast_writing_desc'),
         color: 'success'
       })
 
@@ -2950,8 +3042,8 @@
     } catch (error: any) {
       generatingMessages.value = false
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to generate messages',
+        title: t.value('detail_generation_failed'),
+        description: error.data?.message || t.value('detail_toast_messages_failed'),
         color: 'error'
       })
     }
@@ -2988,42 +3080,30 @@
     const hasHrZones = Array.isArray(setting?.hrZones) && setting.hrZones.length > 0
 
     if (primaryMetric === 'pace' && !hasThresholdPace) {
-      issues.push(
-        'Primary target metric is pace, but threshold pace is missing. Pace-based targets may be inaccurate.'
-      )
+      issues.push(t.value('detail_issue_pace_primary'))
     }
 
     if (
       (primaryMetric === 'pace' || paceMode === 'zone' || paceMode === 'absolutePace') &&
       !hasThresholdPace
     ) {
-      issues.push(
-        'Pace targets are enabled, but threshold pace is not set. Add threshold pace if you want reliable pace prescriptions.'
-      )
+      issues.push(t.value('detail_issue_pace_enabled'))
     }
 
     if ((primaryMetric === 'pace' || paceMode === 'zone') && !hasPaceZones) {
-      issues.push(
-        'Pace zones are missing. Zone-based pace targets may not behave as expected until pace zones are configured.'
-      )
+      issues.push(t.value('detail_issue_pace_zones'))
     }
 
     if (primaryMetric === 'power' && !hasFtp) {
-      issues.push(
-        'Primary target metric is power, but FTP is missing. Power-based workout targets will not be calibrated correctly.'
-      )
+      issues.push(t.value('detail_issue_power_primary'))
     }
 
     if ((primaryMetric === 'power' || powerMode === 'zone') && !hasPowerZones) {
-      issues.push(
-        'Power zones are missing. If you use zone-based power targets, add FTP or power zones first.'
-      )
+      issues.push(t.value('detail_issue_power_zones'))
     }
 
     if (primaryMetric === 'heartRate' && !hasLthr && !hasMaxHr) {
-      issues.push(
-        'Primary target metric is heart rate, but both LTHR and max HR are missing. Heart-rate targets will be fallback-based.'
-      )
+      issues.push(t.value('detail_issue_hr_primary'))
     }
 
     if (
@@ -3032,9 +3112,7 @@
       !hasLthr &&
       !hasMaxHr
     ) {
-      issues.push(
-        'Heart-rate zones are missing. Add LTHR or max HR if you want more reliable HR-based targets.'
-      )
+      issues.push(t.value('detail_issue_hr_zones'))
     }
 
     return issues
@@ -3062,8 +3140,8 @@
       startStructurePolling()
 
       toast.add({
-        title: 'Generation Started',
-        description: 'AI is generating the workout structure. This may take up to 2 minutes.',
+        title: t.value('detail_toast_generation_started'),
+        description: t.value('detail_toast_generation_started_desc'),
         color: 'success'
       })
     } catch (error: any) {
@@ -3073,16 +3151,16 @@
       if (
         handleQuotaError(
           error,
-          'Structured Workout Generation',
-          'Upgrade to Pro for significantly higher generation limits.'
+          t.value('detail_structured_generation'),
+          t.value('detail_upgrade_limits')
         )
       ) {
         return
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to generate structure',
+        title: t.value('detail_generation_failed'),
+        description: error.data?.message || t.value('detail_toast_generate_failed'),
         color: 'error',
         duration: 6000
       })
@@ -3104,8 +3182,8 @@
       startStructurePolling()
 
       toast.add({
-        title: 'Adjustment Started',
-        description: 'AI is redesigning your workout. This may take a moment.',
+        title: t.value('detail_toast_adjust_started'),
+        description: t.value('detail_toast_adjust_started_desc'),
         color: 'success'
       })
 
@@ -3113,8 +3191,8 @@
     } catch (error: any) {
       adjusting.value = false
       toast.add({
-        title: 'Adjustment Failed',
-        description: error.data?.message || 'Failed to submit adjustment',
+        title: t.value('detail_adjust_failed'),
+        description: error.data?.message || t.value('detail_toast_adjust_submit_failed'),
         color: 'error'
       })
     } finally {
@@ -3149,12 +3227,12 @@
       })
 
       toast.add({
-        title: 'Saved to Library',
-        description: 'You can now reuse this session from your library.',
+        title: t.value('detail_toast_saved_library'),
+        description: t.value('detail_toast_saved_library_desc'),
         color: 'success',
         actions: [
           {
-            label: 'View Library',
+            label: t.value('detail_toast_view_library'),
             onClick: () => {
               navigateTo('/library/workouts')
             }
@@ -3163,8 +3241,8 @@
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Failed to save to library',
+        title: t.value('detail_toast_save_failed'),
+        description: error.data?.message || t.value('detail_toast_save_library_failed'),
         color: 'error'
       })
     } finally {
@@ -3186,14 +3264,14 @@
       await fetchWorkout()
 
       toast.add({
-        title: 'Strategy Updated',
-        description: `Fueling set to ${strategy.replace('_', ' ')}. AI regenerated this day’s plan.`,
+        title: t.value('detail_toast_strategy_updated'),
+        description: t.value('detail_toast_fueling_set', { strategy: strategy.replace('_', ' ') }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error?.data?.message || 'Failed to update strategy',
+        title: t.value('detail_toast_update_failed'),
+        description: error?.data?.message || t.value('detail_toast_strategy_failed'),
         color: 'error'
       })
     } finally {
@@ -3249,7 +3327,9 @@
   }
 
   useHead(() => ({
-    title: workout.value ? `${workout.value.title} - Planned Workout` : 'Planned Workout'
+    title: workout.value
+      ? t.value('detail_meta_title_named', { title: workout.value.title })
+      : t.value('detail_meta_title')
   }))
 
   onMounted(() => {
