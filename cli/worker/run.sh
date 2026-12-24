@@ -2,7 +2,7 @@
 # Production/Dokploy entrypoint for the BullMQ worker with an elevated V8 heap.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
 cd "$ROOT_DIR"
 
 case "${NODE_OPTIONS:-}" in

@@ -1,0 +1,6 @@
+failure-threshold: warning
+ignored:
+  # Debian drops old package versions, so a pinned one breaks the build later.
+  - DL3008
+  # Asks for `pipefail`, which the images' `sh` doesn't have.
+  - DL4006

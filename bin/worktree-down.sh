@@ -78,7 +78,7 @@ else
   git -C "$REPO" worktree prune
 fi
 
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$DB_CONTAINER" && db_exists "$DB"; then
+if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$" 2>/dev/null)" ] && db_exists "$DB"; then
   info "dropping database $DB"
   drop_db "$DB"
 fi
@@ -90,7 +90,7 @@ fi
 # that agent is mid-run, silently. Only flush when no other live worktree
 # shares this index; stale keys are harmless and nothing in worktree-up.sh
 # depends on a clean one.
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$REDIS_CONTAINER"; then
+if [ -n "$(docker ps -q --filter "name=^${REDIS_CONTAINER}\$" 2>/dev/null)" ]; then
   sharers=()
   for sibling in "$WT_ROOT"/*; do
     [[ -d "$sibling" ]] || continue

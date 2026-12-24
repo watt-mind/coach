@@ -11,13 +11,7 @@ export type AnalyticsPresetCategory =
 export type AnalyticsPresetAudience = 'athlete' | 'coach' | 'both'
 export type AnalyticsPresetScope = 'self' | 'athlete' | 'athletes' | 'athlete_group' | 'team'
 export type AnalyticsVisualType =
-  | 'line'
-  | 'bar'
-  | 'combo'
-  | 'stackedBar'
-  | 'scatter'
-  | 'horizontalBar'
-  | 'heatmap'
+  'line' | 'bar' | 'combo' | 'stackedBar' | 'scatter' | 'horizontalBar' | 'heatmap'
 
 export type AnalyticsOverlayType =
   | 'rollingAverage'

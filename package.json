@@ -189,6 +189,7 @@
     "typecheck:watch": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --watch",
     "typecheck:diagnostics": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --extendedDiagnostics",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "postinstall": "prisma generate",
     "preview": "nuxt preview",
     "prisma:generate": "prisma generate",
@@ -219,7 +220,7 @@
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,md,css,html,yml,yaml}": [
+    "*.{cjs,json,md,css,html,yml,yaml}": [
       "prettier --write"
     ]
   },

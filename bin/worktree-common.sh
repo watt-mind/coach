@@ -7,6 +7,9 @@
 # Repo-specific parts: pnpm + Nuxt instead of npm + wasp, a single dev-server
 # port per ticket, and databases living on the *existing* shared watts-postgres
 # container rather than a container these scripts own.
+#
+# The scripts that source this file read the settings below.
+# shellcheck disable=SC2034
 
 set -euo pipefail
 
@@ -109,10 +112,10 @@ port_in_use() {
 # Idempotent: start the repo's shared Postgres if it isn't already up.
 ensure_db_container() {
   require_docker
-  if docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+  if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$")" ]; then
     return 0
   fi
-  if docker ps -a --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+  if [ -n "$(docker ps -aq --filter "name=^${DB_CONTAINER}\$")" ]; then
     info "starting existing container $DB_CONTAINER"
     docker start "$DB_CONTAINER" >/dev/null
   else

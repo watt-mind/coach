@@ -35,5 +35,7 @@ export default withNuxt({
       ]
     }
   },
-  eslintConfigPrettier
+  eslintConfigPrettier,
+  // Nuxt's preset ignores every folder called `public`. Only the one with static files should be.
+  { ignores: ['!**/public', 'public/**'] }
 )

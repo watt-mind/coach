@@ -1,8 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 
-export const ouraCommand = new Command('oura')
-.description('Manage Oura integration')
+export const ouraCommand = new Command('oura').description('Manage Oura integration')
 
 ouraCommand
   .command('register-webhooks')

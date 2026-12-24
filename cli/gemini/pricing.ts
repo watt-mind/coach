@@ -15,7 +15,9 @@ export const pricingCommand = new Command('pricing')
       console.log(chalk.cyan(`Model: ${model}`))
 
       if (config.threshold < 1_000_000_000) {
-        console.log(chalk.gray(`  Tiered pricing threshold: ${config.threshold.toLocaleString()} tokens`))
+        console.log(
+          chalk.gray(`  Tiered pricing threshold: ${config.threshold.toLocaleString()} tokens`)
+        )
 
         console.log(chalk.white('  Base Rates:'))
         console.log(`    Input:   $${config.base.input.toFixed(2)} / 1M tokens`)

@@ -117,8 +117,8 @@
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 20px"
             >Your Supporter-level performance trial ends on
-            <strong style="color: #09090b">{{ trialEndsAt }}</strong
-            >. After that, your account returns to Free-tier AI limits unless you upgrade.</EText
+            <strong style="color: #09090b">{{ trialEndsAt }}</strong>. After that, your account
+            returns to Free-tier AI limits unless you upgrade.</EText
           >
 
           <EContainer

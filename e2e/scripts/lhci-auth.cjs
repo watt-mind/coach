@@ -21,9 +21,10 @@ module.exports = async (browser, context) => {
     })
 
     if (res.ok) {
-      const cookieHeaders = typeof res.headers.getSetCookie === 'function'
-        ? res.headers.getSetCookie()
-        : [res.headers.get('set-cookie')].filter(Boolean)
+      const cookieHeaders =
+        typeof res.headers.getSetCookie === 'function'
+          ? res.headers.getSetCookie()
+          : [res.headers.get('set-cookie')].filter(Boolean)
 
       const isSecure = urlObj.protocol === 'https:'
 

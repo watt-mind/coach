@@ -28,18 +28,18 @@ Scope required: `nutrition`.
 
 ## Data Mapping
 
-| Database Field | Fitbit Source | Notes |
-| --- | --- | --- |
-| `date` | Date parameter | Stored as UTC date at midnight |
-| `calories` | `summary.calories` | Daily total calories |
-| `protein` | `summary.protein` | Grams |
-| `carbs` | `summary.carbs` | Grams |
-| `fat` | `summary.fat` | Grams |
-| `fiber` | `summary.fiber` | Grams |
-| `sugar` | `summary.sugar` | Grams (optional) |
-| `waterMl` | `waterLog.summary.water` | Stored as numeric total |
-| `caloriesGoal` | `foodGoals.goals.calories` | Daily calorie target |
-| `breakfast/lunch/dinner/snacks` | `foods[]` | Grouped by `mealTypeId` (defaults to snacks) |
+| Database Field                  | Fitbit Source              | Notes                                        |
+| ------------------------------- | -------------------------- | -------------------------------------------- |
+| `date`                          | Date parameter             | Stored as UTC date at midnight               |
+| `calories`                      | `summary.calories`         | Daily total calories                         |
+| `protein`                       | `summary.protein`          | Grams                                        |
+| `carbs`                         | `summary.carbs`            | Grams                                        |
+| `fat`                           | `summary.fat`              | Grams                                        |
+| `fiber`                         | `summary.fiber`            | Grams                                        |
+| `sugar`                         | `summary.sugar`            | Grams (optional)                             |
+| `waterMl`                       | `waterLog.summary.water`   | Stored as numeric total                      |
+| `caloriesGoal`                  | `foodGoals.goals.calories` | Daily calorie target                         |
+| `breakfast/lunch/dinner/snacks` | `foods[]`                  | Grouped by `mealTypeId` (defaults to snacks) |
 
 ## Notes
 

@@ -942,8 +942,8 @@
         You cannot use the admin deletion action on your own account.
       </p>
       <p v-else>
-        This will schedule deletion for <strong>{{ data?.profile.email }}</strong
-        >, invalidate all active sessions, and prepare a transactional notification email.
+        This will schedule deletion for <strong>{{ data?.profile.email }}</strong>, invalidate all
+        active sessions, and prepare a transactional notification email.
       </p>
     </template>
 

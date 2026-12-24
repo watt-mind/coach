@@ -37,9 +37,8 @@ describe('assertNoActiveStoreSubscription', () => {
 
   it('blocks web checkout while an App Store subscription is live', async () => {
     vi.mocked(prisma.providerSubscription.findMany).mockResolvedValue([subscription()] as any)
-    const { assertNoActiveStoreSubscription } = await import(
-      '../../../../server/utils/provider-subscriptions'
-    )
+    const { assertNoActiveStoreSubscription } =
+      await import('../../../../server/utils/provider-subscriptions')
 
     await expect(assertNoActiveStoreSubscription('user-1')).rejects.toMatchObject({
       statusCode: 409,
@@ -51,9 +50,8 @@ describe('assertNoActiveStoreSubscription', () => {
     vi.mocked(prisma.providerSubscription.findMany).mockResolvedValue([
       subscription({ provider: 'GOOGLE' })
     ] as any)
-    const { assertNoActiveStoreSubscription } = await import(
-      '../../../../server/utils/provider-subscriptions'
-    )
+    const { assertNoActiveStoreSubscription } =
+      await import('../../../../server/utils/provider-subscriptions')
 
     await expect(assertNoActiveStoreSubscription('user-1')).rejects.toMatchObject({
       data: { provider: 'GOOGLE' }
@@ -64,9 +62,8 @@ describe('assertNoActiveStoreSubscription', () => {
     vi.mocked(prisma.providerSubscription.findMany).mockResolvedValue([
       subscription({ status: 'EXPIRED', entitlementEnd: new Date('2020-01-01T00:00:00.000Z') })
     ] as any)
-    const { assertNoActiveStoreSubscription } = await import(
-      '../../../../server/utils/provider-subscriptions'
-    )
+    const { assertNoActiveStoreSubscription } =
+      await import('../../../../server/utils/provider-subscriptions')
 
     await expect(assertNoActiveStoreSubscription('user-1')).resolves.toBeUndefined()
   })
@@ -75,18 +72,16 @@ describe('assertNoActiveStoreSubscription', () => {
     vi.mocked(prisma.providerSubscription.findMany).mockResolvedValue([
       subscription({ provider: 'STRIPE', productId: 'legacy:pro' })
     ] as any)
-    const { assertNoActiveStoreSubscription } = await import(
-      '../../../../server/utils/provider-subscriptions'
-    )
+    const { assertNoActiveStoreSubscription } =
+      await import('../../../../server/utils/provider-subscriptions')
 
     await expect(assertNoActiveStoreSubscription('user-1')).resolves.toBeUndefined()
   })
 
   it('allows checkout for an athlete with no provider subscriptions', async () => {
     vi.mocked(prisma.providerSubscription.findMany).mockResolvedValue([] as any)
-    const { assertNoActiveStoreSubscription } = await import(
-      '../../../../server/utils/provider-subscriptions'
-    )
+    const { assertNoActiveStoreSubscription } =
+      await import('../../../../server/utils/provider-subscriptions')
 
     await expect(assertNoActiveStoreSubscription('user-1')).resolves.toBeUndefined()
   })
