@@ -663,5 +663,6 @@
   "ai_consent_withdrawn_title": "Autorisation IA retirée",
   "ai_consent_withdrawn_desc": "Vous avez retiré l'autorisation de partager vos données avec Google Gemini, notre fournisseur d'IA. Les analyses automatiques sont en pause. Si vous lancez vous-même une fonction d'IA, vos données sont toujours envoyées.",
   "ai_consent_allow_again": "Autoriser à nouveau",
-  "ai_consent_allowed_toast": "Autorisation IA accordée"
+  "ai_consent_allowed_toast": "Autorisation IA accordée",
+  "danger_modal_delete_account_email": "Vous allez supprimer le compte {email}."
 }

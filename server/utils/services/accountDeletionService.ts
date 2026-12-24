@@ -4,6 +4,7 @@ import { logAction } from '../audit'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
 import { deRegisterGarminUser } from '../garmin'
+import { getAppleTokens, revokeAppleTokens } from '../apple-revoke'
 import { getEmailTemplateDefinition } from '../email-template-registry'
 import { EmailDeliveryService } from './emailDeliveryService'
 import { getPriceProductId } from '../subscription-tier'
@@ -40,6 +41,9 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
   if (!user) {
     throw new Error('User not found')
   }
+
+  // Read before the job starts, because it deletes them.
+  const appleTokens = await getAppleTokens(userId)
 
   const handle = await dispatchTask(
     'delete-user-account',
@@ -82,6 +86,9 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
     console.error('Failed to clear sessions immediately', { userId, error })
   }
 
+  // Here and not in the job, because a worker can run without the Apple key.
+  await revokeAppleTokens(userId, appleTokens)
+
   return {
     success: true,
     jobId: handle.id,
@@ -113,9 +120,33 @@ async function wasBoughtByUser(stripe: Stripe, subscriptionId: string, userId: s
 
 const isMissingInStripe = (error: any) => error?.code === 'resource_missing'
 
+/** An open checkout page would otherwise still take a payment for the deleted account. */
+async function expireOpenCheckouts(stripe: Stripe, customerId: string, userId: string) {
+  let open: Stripe.Checkout.Session[]
+  try {
+    open = (
+      await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 100 })
+    ).data
+  } catch (error) {
+    if (isMissingInStripe(error)) return
+    throw error
+  }
+
+  for (const session of open) {
+    if (session.metadata?.userId !== userId) continue
+    try {
+      await stripe.checkout.sessions.expire(session.id)
+    } catch (error) {
+      // Paid or expired since the list was read: the subscriptions are listed after this.
+      const current = await stripe.checkout.sessions.retrieve(session.id)
+      if (current.status === 'open') throw error
+    }
+  }
+}
+
 /**
- * End the web subscriptions of an account that is about to be deleted. Throws when Stripe
- * fails, because the user row is the only link to them.
+ * End the web subscriptions and unfinished checkouts of an account that is about to be
+ * deleted. Throws when Stripe fails or is not configured, because the user row is the only link to them.
  *
  * The Stripe account is shared with other applications and a stored id can come from a plan
  * recognised by name. So only subscriptions to a configured product or price are canceled, and
@@ -136,16 +167,16 @@ async function cancelStripeSubscriptions(user: {
 
   const secretKey = stripeEnv('STRIPE_SECRET_KEY')
   if (!secretKey) {
-    console.warn('Stripe is not configured; subscriptions were not checked before deletion', {
-      userId: user.id,
-      subscriptionIds: [...storedIds]
-    })
-    return
+    // Without the row nobody could find a subscription that keeps charging.
+    throw new Error('Stripe is not configured, so subscriptions cannot be checked')
   }
   const stripe = new Stripe(secretKey, { apiVersion: '2025-12-15.clover' as any })
 
   const subscriptions = new Map<string, Stripe.Subscription>()
   if (user.stripeCustomerId) {
+    // First, so that a checkout paid meanwhile is in the subscriptions listed below.
+    await expireOpenCheckouts(stripe, user.stripeCustomerId, user.id)
+
     try {
       const listed = stripe.subscriptions.list({
         customer: user.stripeCustomerId,
