@@ -33,7 +33,6 @@ export interface QuotaPaywallOptions {
   bullets?: string[]
   reason?: string
   quota?: QuotaStatus | null
-  quotaResetLabel?: string
 }
 
 export function useQuotaPaywall() {
@@ -115,7 +114,6 @@ export function useQuotaPaywall() {
       recommendedTier,
       bullets: input.bullets,
       reason: input.reason || 'quota_exceeded',
-      quotaResetLabel: input.quotaResetLabel,
       operation: input.operation,
       quota
     }

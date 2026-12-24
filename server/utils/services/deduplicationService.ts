@@ -608,6 +608,7 @@ export const deduplicationService = {
       'fitness',
       'calisthenic',
       'crossfit',
+      'hyrox',
       'bodyweight',
       'workout',
       'силовая',

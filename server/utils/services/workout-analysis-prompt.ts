@@ -1218,6 +1218,7 @@ export function buildWorkoutAnalysisPrompt(
     'VirtualRun',
     'Ski',
     'NordicSki',
+    'Snowboard',
     'Row'
   ].some((t) => workoutType.toLowerCase().includes(t.toLowerCase()))
 

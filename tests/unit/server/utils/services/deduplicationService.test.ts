@@ -323,6 +323,7 @@ describe('deduplicationService.areTypesSimilar', () => {
   it('identifies strength and gym variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('Gym', 'WeightTraining')).toBe(true)
     expect(deduplicationService.areTypesSimilar('Strength', 'FITNESS_EQUIPMENT')).toBe(true)
+    expect(deduplicationService.areTypesSimilar('Hyrox', 'Gym')).toBe(true)
   })
 
   it('does not match distinct activity types like Ride and Run', () => {

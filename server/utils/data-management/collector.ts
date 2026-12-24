@@ -1,6 +1,46 @@
 import { PrismaClient } from '@prisma/client'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 
+// Small enough to keep one batch with its streams or files in memory.
+const WORKOUT_BATCH_SIZE = 50
+const FIT_FILE_BATCH_SIZE = 5
+// A turn carries its events and tool calls with it.
+const TURN_BATCH_SIZE = 50
+// Rows that carry whole JSON documents or message bodies.
+const DOCUMENT_BATCH_SIZE = 100
+const ROW_BATCH_SIZE = 500
+
+/** Reads the rows in id order, `size` at a time. */
+async function* readBatches(model: any, args: { where: object; include?: object }, size: number) {
+  let lastId: string | undefined
+  while (true) {
+    const rows: Array<{ id: string }> = await model.findMany({
+      ...args,
+      where: lastId ? { ...args.where, id: { gt: lastId } } : args.where,
+      orderBy: { id: 'asc' },
+      take: size
+    })
+    if (rows.length > 0) yield rows
+    if (rows.length < size) return
+    lastId = rows[rows.length - 1]!.id
+  }
+}
+
+/** Reads the batched lists of a section, and of their rows, into arrays. */
+async function readAll(section: unknown): Promise<unknown> {
+  if (!section || typeof section !== 'object') return section
+  for (const [key, value] of Object.entries(section)) {
+    if (value && typeof value === 'object' && Symbol.asyncIterator in value) {
+      const rows: unknown[] = []
+      for await (const batch of value as AsyncIterable<unknown[]>) {
+        for (const row of batch) rows.push(await readAll(row))
+      }
+      ;(section as Record<string, unknown>)[key] = rows
+    }
+  }
+  return section
+}
+
 /**
  * UserUniverseCollector:
  * Gathers all data records for a single user from the database.
@@ -40,10 +80,15 @@ export class UserUniverseCollector {
     const bundle: Record<string, unknown> = {}
 
     for (const section of this.exportSections()) {
-      bundle[section.key] = await section.collect()
+      bundle[section.key] = await readAll(await section.collect())
     }
 
     return bundle
+  }
+
+  /** The athlete's own rows of a table, read while the export is written. */
+  private rows(model: string, size = ROW_BATCH_SIZE, include?: object) {
+    return readBatches(this.prisma[model], { where: { userId: this.userId }, include }, size)
   }
 
   async collectProfile() {
@@ -73,140 +118,92 @@ export class UserUniverseCollector {
           }
         }
       }),
-      weeklyTrainingPlans: await this.prisma.weeklyTrainingPlan.findMany({
-        where: { userId: this.userId }
-      })
+      weeklyTrainingPlans: this.rows('weeklyTrainingPlan', DOCUMENT_BATCH_SIZE)
+    }
+  }
+
+  private async *workoutBatches() {
+    // Duplicates come last: an import needs the workout they point to first.
+    for (const isDuplicate of [false, true]) {
+      const batches = readBatches(
+        this.prisma.workout,
+        {
+          where: { userId: this.userId, isDuplicate },
+          include: { exercises: { include: { sets: true } }, planAdherence: true }
+        },
+        WORKOUT_BATCH_SIZE
+      )
+      // A full-fidelity GDPR/migration export, so no `fields` option: every stream column,
+      // including the JSON blobs, must round-trip intact.
+      for await (const workouts of batches) yield await attachStreamsToWorkouts(workouts)
     }
   }
 
   async collectActivities() {
-    const workouts = await this.prisma.workout.findMany({
-      where: { userId: this.userId },
-      include: {
-        exercises: {
-          include: {
-            sets: true
-          }
-        },
-        planAdherence: true
-      }
-    })
-
-    // This is a full-fidelity GDPR/migration export, so we deliberately keep
-    // the default (no `fields` option) full-column fetch here -- every stream
-    // column, including the JSON blobs, must round-trip intact. The CW-224
-    // slow-query fix still applies via findManyByWorkoutIds' internal
-    // chunking of large IN(...) clauses.
-    const workoutsWithStreams = await attachStreamsToWorkouts(workouts)
-
-    const fitFiles = await this.prisma.fitFile.findMany({
-      where: { userId: this.userId }
-    })
-
-    const plannedWorkouts = await this.prisma.plannedWorkout.findMany({
-      where: { userId: this.userId },
-      include: {
-        publishTargets: true
-      }
-    })
-
-    const metricHistory = await this.prisma.metricHistory.findMany({
-      where: { userId: this.userId }
-    })
-
-    const personalBests = await this.prisma.personalBest.findMany({
-      where: { userId: this.userId }
-    })
-
     return {
-      workouts: workoutsWithStreams,
-      fitFiles,
-      plannedWorkouts,
-      metricHistory,
-      personalBests
+      workouts: this.workoutBatches(),
+      fitFiles: this.rows('fitFile', FIT_FILE_BATCH_SIZE),
+      plannedWorkouts: this.rows('plannedWorkout', DOCUMENT_BATCH_SIZE, { publishTargets: true }),
+      metricHistory: this.rows('metricHistory'),
+      personalBests: await this.prisma.personalBest.findMany({ where: { userId: this.userId } })
     }
   }
 
   async collectHealth() {
     return {
-      wellness: await this.prisma.wellness.findMany({ where: { userId: this.userId } }),
-      dailyMetrics: await this.prisma.dailyMetric.findMany({ where: { userId: this.userId } }),
-      dailyCheckins: await this.prisma.dailyCheckin.findMany({ where: { userId: this.userId } }),
-      bodyMeasurementEntries: await this.prisma.bodyMeasurementEntry.findMany({
-        where: { userId: this.userId }
-      }),
-      journeyEvents: await this.prisma.athleteJourneyEvent.findMany({
-        where: { userId: this.userId }
-      })
+      wellness: this.rows('wellness', DOCUMENT_BATCH_SIZE),
+      dailyMetrics: this.rows('dailyMetric'),
+      dailyCheckins: this.rows('dailyCheckin', DOCUMENT_BATCH_SIZE),
+      bodyMeasurementEntries: this.rows('bodyMeasurementEntry'),
+      journeyEvents: this.rows('athleteJourneyEvent')
     }
   }
 
   async collectNutrition() {
     return {
-      nutrition: await this.prisma.nutrition.findMany({ where: { userId: this.userId } }),
-      nutritionPlans: await this.prisma.nutritionPlan.findMany({
-        where: { userId: this.userId },
-        include: {
-          meals: true
-        }
-      }),
-      nutritionRecommendations: await this.prisma.nutritionRecommendation.findMany({
-        where: { userId: this.userId }
-      })
+      nutrition: this.rows('nutrition', DOCUMENT_BATCH_SIZE),
+      nutritionPlans: this.rows('nutritionPlan', DOCUMENT_BATCH_SIZE, { meals: true }),
+      nutritionRecommendations: this.rows('nutritionRecommendation', DOCUMENT_BATCH_SIZE)
+    }
+  }
+
+  /** The rooms the athlete is in, each with its messages and turns still to be read. */
+  private async *roomBatches() {
+    const batches = readBatches(
+      this.prisma.chatRoom,
+      { where: { users: { some: { userId: this.userId } } } },
+      ROW_BATCH_SIZE
+    )
+    for await (const rooms of batches) {
+      yield rooms.map((room) => ({
+        ...room,
+        messages: readBatches(
+          this.prisma.chatMessage,
+          { where: { roomId: room.id } },
+          DOCUMENT_BATCH_SIZE
+        ),
+        turns: readBatches(
+          this.prisma.chatTurn,
+          { where: { roomId: room.id }, include: { events: true, toolExecutions: true } },
+          TURN_BATCH_SIZE
+        )
+      }))
     }
   }
 
   async collectAI() {
-    // Collect rooms the user is in
-    const participants = await this.prisma.chatParticipant.findMany({
-      where: { userId: this.userId },
-      include: {
-        room: {
-          include: {
-            messages: true,
-            turns: {
-              include: {
-                events: true,
-                toolExecutions: true
-              }
-            }
-          }
-        }
-      }
-    })
-
-    const recommendations = await this.prisma.recommendation.findMany({
-      where: { userId: this.userId }
-    })
-
-    const activityRecommendations = await this.prisma.activityRecommendation.findMany({
-      where: { userId: this.userId }
-    })
-
-    const reports = await this.prisma.report.findMany({
-      where: { userId: this.userId }
-    })
-
-    const scoreTrendExplanations = await this.prisma.scoreTrendExplanation.findMany({
-      where: { userId: this.userId }
-    })
-
-    const llmUsage = await this.prisma.llmUsage.findMany({
-      where: { userId: this.userId }
-    })
-
     // Every scope and status: global memories have no room to be exported with.
     const memories = await this.prisma.userMemory.findMany({
       where: { userId: this.userId }
     })
 
     return {
-      rooms: participants.map((p: any) => p.room),
-      recommendations,
-      activityRecommendations,
-      reports,
-      scoreTrendExplanations,
-      llmUsage,
+      rooms: this.roomBatches(),
+      recommendations: this.rows('recommendation', DOCUMENT_BATCH_SIZE),
+      activityRecommendations: this.rows('activityRecommendation', DOCUMENT_BATCH_SIZE),
+      reports: this.rows('report', DOCUMENT_BATCH_SIZE),
+      scoreTrendExplanations: this.rows('scoreTrendExplanation', DOCUMENT_BATCH_SIZE),
+      llmUsage: this.rows('llmUsage'),
       memories
     }
   }
@@ -223,11 +220,9 @@ export class UserUniverseCollector {
       ),
       // The token is what opens the link.
       shareTokens: shareTokens.map(({ token, ...share }: Record<string, unknown>) => share),
-      notifications: await this.prisma.userNotification.findMany({
-        where: { userId: this.userId }
-      }),
-      syncQueue: await this.prisma.syncQueue.findMany({ where: { userId: this.userId } }),
-      auditLogs: await this.prisma.auditLog.findMany({ where: { userId: this.userId } })
+      notifications: this.rows('userNotification'),
+      syncQueue: this.rows('syncQueue', DOCUMENT_BATCH_SIZE),
+      auditLogs: this.rows('auditLog')
     }
   }
 }

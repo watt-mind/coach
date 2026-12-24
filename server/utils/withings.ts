@@ -910,7 +910,7 @@ export function normalizeWithingsWorkout(workout: WithingsWorkout, userId: strin
     3: 'Hike',
     6: 'Ride', // Cycling
     7: 'Swim',
-    9: 'Ski', // Downhill
+    9: 'AlpineSki', // Downhill
     10: 'Rowing',
     11: 'Elliptical',
     16: 'WeightTraining', // Fitness

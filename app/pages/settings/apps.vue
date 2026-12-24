@@ -185,6 +185,7 @@
                 target="_blank"
               />
               <UButton
+                v-if="!coachingStore.isCoachingMode"
                 :label="tr('apps_disconnect', 'Disconnect')"
                 color="error"
                 variant="outline"
@@ -326,6 +327,7 @@
   const { p: intervalsConnectText } = useConnectI18n('intervals')
   const intervalsConnectError = useCookie<string | null>(INTERVALS_CONNECT_ERROR_COOKIE)
   const toast = useToast()
+  const coachingStore = useCoachingStore()
   const router = useRouter()
   const route = useRoute()
   const userStore = useUserStore()

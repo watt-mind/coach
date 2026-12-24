@@ -3,6 +3,9 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { getTimestampDateKey, getUserTimezone } from '../../utils/date'
 
+const DEFAULT_DAYS = 30
+const MAX_DAYS = 365
+
 defineRouteMeta({
   openAPI: {
     tags: ['Analytics'],
@@ -12,7 +15,7 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: 'integer', default: 30 }
+        schema: { type: 'integer', default: 30, minimum: 1, maximum: 365 }
       },
       {
         name: 'groupBy',
@@ -61,7 +64,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const query = getQuery(event)
-  const days = parseInt(query.days as string) || 30
+  const requestedDays = parseInt(query.days as string)
+  const days = requestedDays > 0 ? Math.min(requestedDays, MAX_DAYS) : DEFAULT_DAYS
   const groupBy = (query.groupBy as string) || 'operation' // operation, date, model
 
   const user = await prisma.user.findUnique({
@@ -80,101 +84,111 @@ export default defineEventHandler(async (event) => {
   const startDate = new Date(endDate)
   startDate.setDate(startDate.getDate() - days)
 
-  // Fetch usage data
-  const usageData = await prisma.llmUsage.findMany({
-    where: {
-      userId: user.id,
-      createdAt: {
-        gte: startDate,
-        lte: endDate
-      }
-    },
-    orderBy: {
-      createdAt: 'desc'
+  const where = {
+    userId: user.id,
+    createdAt: {
+      gte: startDate,
+      lte: endDate
     }
-  })
+  }
+
+  // One row per operation, model and outcome, the most recently used first
+  const [totals, recent] = await Promise.all([
+    prisma.llmUsage.groupBy({
+      by: ['operation', 'model', 'success'],
+      where,
+      _count: { _all: true },
+      _sum: {
+        estimatedCost: true,
+        totalTokens: true,
+        promptTokens: true,
+        completionTokens: true,
+        durationMs: true,
+        retryCount: true
+      },
+      _max: { createdAt: true },
+      orderBy: { _max: { createdAt: 'desc' } }
+    }),
+    prisma.llmUsage.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        operation: true,
+        model: true,
+        entityType: true,
+        entityId: true,
+        totalTokens: true,
+        estimatedCost: true,
+        durationMs: true,
+        retryCount: true,
+        success: true,
+        errorType: true,
+        createdAt: true
+      }
+    })
+  ])
 
   // Calculate totals
-  const totalCalls = usageData.length
-  const successfulCalls = usageData.filter((u: any) => u.success).length
+  const sumOf = (field: keyof (typeof totals)[number]['_sum']) =>
+    totals.reduce((sum, row) => sum + (row._sum[field] || 0), 0)
+  const totalCalls = totals.reduce((sum, row) => sum + row._count._all, 0)
+  const successfulCalls = totals.reduce((sum, row) => sum + (row.success ? row._count._all : 0), 0)
   const failedCalls = totalCalls - successfulCalls
-  const totalCost = usageData.reduce((sum: number, u: any) => sum + (u.estimatedCost || 0), 0)
-  const totalTokens = usageData.reduce((sum: number, u: any) => sum + (u.totalTokens || 0), 0)
-  const totalPromptTokens = usageData.reduce(
-    (sum: number, u: any) => sum + (u.promptTokens || 0),
-    0
-  )
-  const totalCompletionTokens = usageData.reduce(
-    (sum: number, u: any) => sum + (u.completionTokens || 0),
-    0
-  )
-  const avgDuration =
-    usageData.length > 0
-      ? usageData.reduce((sum: number, u: any) => sum + (u.durationMs || 0), 0) / usageData.length
-      : 0
-  const totalRetries = usageData.reduce((sum: number, u: any) => sum + u.retryCount, 0)
+  const totalCost = sumOf('estimatedCost')
+  const totalTokens = sumOf('totalTokens')
+  const totalPromptTokens = sumOf('promptTokens')
+  const totalCompletionTokens = sumOf('completionTokens')
+  const avgDuration = totalCalls > 0 ? sumOf('durationMs') / totalCalls : 0
+  const totalRetries = sumOf('retryCount')
 
   // Group data based on groupBy parameter
   const groupedData: Record<string, any> = {}
 
-  if (groupBy === 'operation') {
-    usageData.forEach((usage: any) => {
-      const key = usage.operation
-      if (!groupedData[key]) {
-        groupedData[key] = {
-          operation: key,
-          calls: 0,
-          cost: 0,
-          tokens: 0,
-          avgDuration: 0,
-          durations: []
-        }
+  if (groupBy === 'operation' || groupBy === 'model') {
+    const field: 'operation' | 'model' = groupBy
+    totals.forEach((row) => {
+      const key = row[field]
+      const group = (groupedData[key] ||= { [field]: key, calls: 0, cost: 0, tokens: 0 })
+      group.calls += row._count._all
+      group.cost += row._sum.estimatedCost || 0
+      group.tokens += row._sum.totalTokens || 0
+      if (field === 'operation') {
+        group.avgDuration = (group.avgDuration || 0) + (row._sum.durationMs || 0)
       }
-      groupedData[key].calls++
-      groupedData[key].cost += usage.estimatedCost || 0
-      groupedData[key].tokens += usage.totalTokens || 0
-      groupedData[key].durations.push(usage.durationMs || 0)
     })
 
-    // Calculate averages
-    Object.values(groupedData).forEach((group: any) => {
-      group.avgDuration =
-        group.durations.reduce((a: number, b: number) => a + b, 0) / group.durations.length
-      delete group.durations
-    })
+    if (field === 'operation') {
+      Object.values(groupedData).forEach((group: any) => {
+        group.avgDuration /= group.calls
+      })
+    }
   } else if (groupBy === 'date') {
     const timezone = await getUserTimezone(user.id)
-    usageData.forEach((usage: any) => {
-      const key = getTimestampDateKey(usage.createdAt, timezone)
-      if (!groupedData[key]) {
-        groupedData[key] = {
-          date: key,
-          calls: 0,
-          cost: 0,
-          tokens: 0
-        }
-      }
-      groupedData[key].calls++
-      groupedData[key].cost += usage.estimatedCost || 0
-      groupedData[key].tokens += usage.totalTokens || 0
-    })
-  } else if (groupBy === 'model') {
-    usageData.forEach((usage: any) => {
-      const key = usage.model
-      if (!groupedData[key]) {
-        groupedData[key] = {
-          model: key,
-          calls: 0,
-          cost: 0,
-          tokens: 0
-        }
-      }
-      groupedData[key].calls++
-      groupedData[key].cost += usage.estimatedCost || 0
-      groupedData[key].tokens += usage.totalTokens || 0
+    // Every time zone offset is a multiple of 15 minutes, so a quarter hour never spans two days.
+    const quarterHours = await prisma.$queryRaw<
+      Array<{ quarterHour: number; calls: number; cost: number; tokens: number }>
+    >`
+      SELECT floor(extract(epoch FROM "createdAt") / 900)::int AS "quarterHour",
+             count(*)::int AS calls,
+             coalesce(sum("estimatedCost"), 0)::float8 AS cost,
+             coalesce(sum("totalTokens"), 0)::float8 AS tokens
+      FROM "LlmUsage"
+      WHERE "userId" = ${user.id}
+        AND "createdAt" >= (${startDate.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+        AND "createdAt" <= (${endDate.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+      GROUP BY 1
+      ORDER BY 1 DESC
+    `
+    quarterHours.forEach((row) => {
+      const key = getTimestampDateKey(new Date(row.quarterHour * 900_000), timezone)
+      const group = (groupedData[key] ||= { date: key, calls: 0, cost: 0, tokens: 0 })
+      group.calls += row.calls
+      group.cost += row.cost
+      group.tokens += row.tokens
     })
   }
-
   return {
     summary: {
       totalCalls,
@@ -190,7 +204,7 @@ export default defineEventHandler(async (event) => {
       avgRetriesPerCall: totalCalls > 0 ? totalRetries / totalCalls : 0
     },
     groupedData: Object.values(groupedData),
-    recentUsage: usageData.slice(0, 50).map((u: any) => ({
+    recentUsage: recent.map((u) => ({
       id: u.id,
       operation: u.operation,
       model: u.model,

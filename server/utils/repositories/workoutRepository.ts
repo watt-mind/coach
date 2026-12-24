@@ -219,7 +219,8 @@ export const workoutRepository = {
         id: true,
         title: true,
         date: true,
-        aiAnalysisStatus: true
+        aiAnalysisStatus: true,
+        updatedAt: true
       },
       orderBy: {
         date: 'desc'

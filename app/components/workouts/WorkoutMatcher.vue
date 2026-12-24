@@ -11,7 +11,11 @@
         <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_completed') }}
         </div>
-        <div class="flex-1 overflow-y-auto p-2 space-y-2">
+        <div
+          role="group"
+          :aria-label="t('matcher_completed')"
+          class="flex-1 overflow-y-auto p-2 space-y-2"
+        >
           <div
             v-for="workout in completedWorkouts"
             :key="workout.id"
@@ -47,7 +51,11 @@
         <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_planned') }}
         </div>
-        <div class="flex-1 overflow-y-auto p-2 space-y-2">
+        <div
+          role="group"
+          :aria-label="t('matcher_planned')"
+          class="flex-1 overflow-y-auto p-2 space-y-2"
+        >
           <div
             v-for="planned in plannedWorkouts"
             :key="planned.id"

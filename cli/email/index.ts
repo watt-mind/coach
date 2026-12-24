@@ -11,6 +11,7 @@ import { resolve } from 'path'
 import { EMAIL_TEMPLATE_REGISTRY } from '../../server/utils/email-template-registry'
 import redactOrphanedCommand from './redact-orphaned'
 import { buildInterestingCopy, formatEmailDistance } from '../../server/utils/workout-insight-email'
+import { allowsAutomaticAi } from '../../server/utils/ai-consent'
 
 const emailCommand = new Command('email')
 
@@ -377,7 +378,8 @@ emailCommand
             email: true,
             name: true,
             timezone: true,
-            aiAutoAnalyzeWorkouts: true
+            aiAutoAnalyzeWorkouts: true,
+            aiConsentGranted: true
           }
         }
       }
@@ -466,6 +468,9 @@ emailCommand
 
     if (source === 'AUTOMATIC' && !workout.user.aiAutoAnalyzeWorkouts) {
       blockers.push('AUTO_ANALYZE_DISABLED: user.aiAutoAnalyzeWorkouts=false')
+    }
+    if (source === 'AUTOMATIC' && !allowsAutomaticAi(workout.user)) {
+      blockers.push('AI_PERMISSION_WITHDRAWN: user.aiConsentGranted=false')
     }
     if (isFutureDated) {
       blockers.push('FUTURE_DATE: workout.date is in the future')

@@ -644,6 +644,26 @@ describe('log_hydration_intake SET', () => {
     expect(row.waterMl).toBe(250)
   })
 
+  it('deletes nothing for a volume of zero', async () => {
+    row.snacks = [
+      { id: 'first', name: 'Water', entryType: 'HYDRATION', water_ml: 250 },
+      { id: 'second', name: 'Water', entryType: 'HYDRATION', water_ml: 500 }
+    ]
+    row.waterMl = 750
+
+    await run(tools().delete_hydration, { date, volume_ml: 0 })
+
+    expect(row.snacks).toHaveLength(2)
+    expect(row.waterMl).toBe(750)
+  })
+
+  it.each([true, false])('asks before it deletes hydration: %s', async (required) => {
+    const { delete_hydration } = nutritionTools('user-123', 'UTC', {
+      aiRequireToolApproval: required
+    } as any)
+    expect(await (delete_hydration as any).needsApproval()).toBe(required)
+  })
+
   it('keeps ADD mode, beverage factors and the meal allowance as they were', async () => {
     row.breakfast = [coffee]
     row.lunch = [eggs]

@@ -29,9 +29,6 @@
             <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
               {{ shownDescription }}
             </p>
-            <p v-if="quotaResetLabel" class="text-xs text-primary mt-2 font-semibold">
-              {{ quotaResetLabel }}
-            </p>
           </div>
 
           <!-- Specific Value Labels -->
@@ -181,7 +178,6 @@
     featureDescription?: string
     recommendedTier?: PricingTier
     bullets?: string[]
-    quotaResetLabel?: string
     operation?: QuotaPaywallOperation
     quota?: QuotaPaywallQuota | null
   }
@@ -200,7 +196,6 @@
     featureDescription: undefined,
     recommendedTier: undefined,
     bullets: undefined,
-    quotaResetLabel: undefined,
     operation: undefined,
     quota: undefined
   })
