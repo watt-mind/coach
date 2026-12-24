@@ -69,7 +69,7 @@ export const generateCommand = new Command('generate')
             break // Stop when we hit the second header
           }
           foundFirstHeader = true
-          version = match[1]
+          version = match[1]!
         }
 
         if (foundFirstHeader) {

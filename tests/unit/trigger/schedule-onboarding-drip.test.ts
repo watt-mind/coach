@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { scheduleOnboardingDripTask } from '../../../trigger/schedule-onboarding-drip'
 
 import {
@@ -31,7 +32,13 @@ describe('onboarding durable stages', () => {
     vi.resetAllMocks()
     vi.useFakeTimers()
     vi.setSystemTime(signup)
-    findUnique.mockResolvedValue({ id: 'u1', name: 'Alex', createdAt: signup, deactivatedAt: null })
+    findUnique.mockResolvedValue({
+      id: 'u1',
+      name: 'Alex',
+      createdAt: signup,
+      deactivatedAt: null,
+      integrations: []
+    })
     dispatchTask.mockResolvedValue({ id: 'job' })
   })
   afterEach(() => {
@@ -127,26 +134,22 @@ describe('onboarding durable stages', () => {
     }
   )
 
-  it.each([
-    'stravaAccount',
-    'garminAccount',
-    'wahooAccount',
-    'intervalsProfile',
-    'ouraAccount',
-    'polarAccount',
-    'whoopAccount',
-    'fitbitAccount',
-    'withingsAccount'
-  ])('skips Day 2 for %s but retains Day 7 eligibility', async (integration) => {
-    findUnique.mockResolvedValue({ name: null, [integration]: { id: 'connected' } })
+  it('skips Day 2 for a connected training app but retains Day 7 eligibility', async () => {
+    findUnique.mockResolvedValue({ name: null, integrations: [{ id: 'connected' }] })
     await run({ userId: 'u1', stage: 'day2' })
     expect(dispatchTask).not.toHaveBeenCalled()
-    expect(findUnique.mock.calls[0][0].select[integration]).toEqual({ select: { id: true } })
     await run({ userId: 'u1', stage: 'day7' })
     expect(dispatchTask).toHaveBeenCalledWith(
       'send-email',
       expect.objectContaining({ props: { name: 'Athlete' } })
     )
+  })
+
+  it('only selects fields that the User model has', async () => {
+    await run({ userId: 'u1', stage: 'day2' })
+    const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === 'User')!.fields
+    const names = fields.map((field) => field.name)
+    expect(names).toEqual(expect.arrayContaining(Object.keys(findUnique.mock.calls[0][0].select)))
   })
 
   it.each([undefined, 'day2', 'day7'] as const)(

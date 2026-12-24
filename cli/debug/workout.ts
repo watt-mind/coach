@@ -455,8 +455,8 @@ troubleshootWorkoutsCommand
             if (velocityLen > 0 && timeLen > 0 && distLen > 0) {
               const simVariability = calculatePaceVariability(dbStream.velocity as number[])
               const simAvgPace = calculateAveragePace(
-                (dbStream.time as number[])[timeLen - 1],
-                (dbStream.distance as number[])[distLen - 1]
+                (dbStream.time as number[])[timeLen - 1]!,
+                (dbStream.distance as number[])[distLen - 1]!
               )
               console.log(chalk.bold(`  Pacing Metrics (Simulated):`))
               console.log(`    Avg Pace: ${formatPace(simAvgPace)}`)

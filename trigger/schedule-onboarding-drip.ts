@@ -63,32 +63,16 @@ export const scheduleOnboardingDripTask = task({
           name: true,
           email: true,
           deactivatedAt: true,
-          stravaAccount: { select: { id: true } },
-          garminAccount: { select: { id: true } },
-          wahooAccount: { select: { id: true } },
-          intervalsProfile: { select: { id: true } },
-          ouraAccount: { select: { id: true } },
-          polarAccount: { select: { id: true } },
-          whoopAccount: { select: { id: true } },
-          fitbitAccount: { select: { id: true } },
-          withingsAccount: { select: { id: true } }
+          integrations: {
+            where: { provider: { not: 'telegram' } },
+            select: { id: true },
+            take: 1
+          }
         }
       })
 
       if (userDay2 && !userDay2.deactivatedAt) {
-        const hasIntegration = Boolean(
-          userDay2.stravaAccount ||
-          userDay2.garminAccount ||
-          userDay2.wahooAccount ||
-          userDay2.intervalsProfile ||
-          userDay2.ouraAccount ||
-          userDay2.polarAccount ||
-          userDay2.whoopAccount ||
-          userDay2.fitbitAccount ||
-          userDay2.withingsAccount
-        )
-
-        if (!hasIntegration) {
+        if (userDay2.integrations.length === 0) {
           logger.log('User has no connected integrations on Day 2, sending OnboardingDripDay2', {
             userId
           })

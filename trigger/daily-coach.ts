@@ -326,7 +326,7 @@ CRITICAL INSTRUCTIONS:
 
     logger.log(`Generating suggestion with Gemini (${aiSettings.aiModelPreference})`)
 
-    const suggestion = await generateStructuredAnalysis(
+    const suggestion = await generateStructuredAnalysis<{ action: string; reason: string }>(
       prompt,
       suggestionSchema,
       aiSettings.aiModelPreference,

@@ -76,7 +76,9 @@ const garminIngestCommand = new Command('garmin-ingest')
       console.log(chalk.blue('\nChecking Garmin API Status...'))
       const { fetchGarminData } = await import('../../server/utils/garmin')
 
-      const commonParams = options.pullToken ? { token: options.pullToken } : {}
+      const commonParams: Record<string, string> = options.pullToken
+        ? { token: options.pullToken }
+        : {}
 
       try {
         const userIdRes = await fetchGarminData(

@@ -81,14 +81,14 @@ const listCommand = new Command('list')
           users.map(async (u) => {
             let startedAt = 'N/A'
             let periodEnd = u.subscriptionPeriodEnd
-              ? u.subscriptionPeriodEnd.toISOString().split('T')[0]
+              ? u.subscriptionPeriodEnd.toISOString().slice(0, 10)
               : 'N/A'
 
             if (stripe && u.stripeSubscriptionId) {
               try {
                 const sub = await stripe.subscriptions.retrieve(u.stripeSubscriptionId)
-                startedAt = new Date(sub.created * 1000).toISOString().split('T')[0]
-                periodEnd = getSubscriptionPeriodEnd(sub)?.toISOString().split('T')[0] ?? 'N/A'
+                startedAt = new Date(sub.created * 1000).toISOString().slice(0, 10)
+                periodEnd = getSubscriptionPeriodEnd(sub)?.toISOString().slice(0, 10) ?? 'N/A'
               } catch (e: any) {
                 // Silently skip if sub not found or other Stripe error
               }
@@ -101,7 +101,7 @@ const listCommand = new Command('list')
               Status: u.subscriptionStatus,
               Started: startedAt,
               'Period End': periodEnd,
-              Updated: u.updatedAt ? u.updatedAt.toISOString().split('T')[0] : 'N/A',
+              Updated: u.updatedAt ? u.updatedAt.toISOString().slice(0, 10) : 'N/A',
               'Sub ID': u.stripeSubscriptionId
                 ? `${u.stripeSubscriptionId.substring(0, 12)}...`
                 : 'N/A',

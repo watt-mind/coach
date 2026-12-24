@@ -83,7 +83,7 @@ verifyLazyProfileCommand.action(async () => {
       process.exit(1)
     }
 
-    const defaultProfile = settings.find((s) => s.isDefault)
+    const defaultProfile = settings.find((s: any) => s.isDefault)
     if (!defaultProfile) {
       console.error(chalk.red('FAILED: No default profile created.'))
       process.exit(1)

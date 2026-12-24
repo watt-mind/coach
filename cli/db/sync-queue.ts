@@ -114,7 +114,7 @@ const syncQueueCommand = new Command('sync-queue-stats')
       // Display Daily Stats
       if (Array.isArray(dailyStats)) {
         dailyStats.forEach((stat) => {
-          const dateStr = new Date(stat.day).toISOString().split('T')[0]
+          const dateStr = new Date(stat.day).toISOString().slice(0, 10)
           console.log(`${chalk.white(dateStr.padEnd(12))}: ${stat.count}`)
         })
       }

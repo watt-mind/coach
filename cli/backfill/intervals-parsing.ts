@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import { PrismaClient, Prisma } from '@prisma/client'
@@ -53,7 +54,17 @@ backfillIntervalsParsingCommand
       const workouts = await prisma.plannedWorkout.findMany({
         where,
 
-        select: { id: true, userId: true, rawJson: true, title: true, structuredWorkout: true }
+        select: {
+          id: true,
+          userId: true,
+          rawJson: true,
+          title: true,
+          structuredWorkout: true,
+          durationSec: true,
+          distanceMeters: true,
+          tss: true,
+          workIntensity: true
+        }
       })
 
       console.log(chalk.gray(`Found ${workouts.length} workouts to process.`))
@@ -78,18 +89,15 @@ backfillIntervalsParsingCommand
 
           // Optimization: Check if update is actually needed
 
-          // We compare the structuredWorkout objects
-
-          const currentJson = JSON.stringify(w.structuredWorkout)
-
-          const newJson = JSON.stringify(normalized.structuredWorkout)
-
-          // Also check other fields if critical, but structuredWorkout is the main target
+          // The database returns JSON keys in its own order, so compare the values, not the text.
+          const newStructure = JSON.parse(JSON.stringify(normalized.structuredWorkout ?? null))
 
           const needsUpdate =
-            currentJson !== newJson ||
+            !isDeepStrictEqual(w.structuredWorkout, newStructure) ||
             w.durationSec !== normalized.durationSec ||
-            w.distanceMeters !== normalized.distanceMeters
+            w.distanceMeters !== normalized.distanceMeters ||
+            w.tss !== normalized.tss ||
+            w.workIntensity !== normalized.workIntensity
 
           if (!needsUpdate) {
             skippedCount++

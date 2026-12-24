@@ -56,10 +56,10 @@ export const publishCommand = new Command('publish')
     let currentReleaseLevel = 0
 
     for (let i = 0; i < lines.length; i++) {
-      const match = lines[i].match(/^(#+)\s+(.*)/)
+      const match = lines[i]!.match(/^(#+)\s+(.*)/)
       if (match) {
-        const level = match[1].length
-        const text = match[2].trim().toLowerCase()
+        const level = match[1]!.length
+        const text = match[2]!.trim().toLowerCase()
 
         // Skip generic "Changelog" title if it's the first header
         if (firstHeaderIndex === -1 && text === 'changelog' && level === 1) {

@@ -91,7 +91,6 @@ const checkPlannedStepsCommand = new Command('check-planned-steps')
           // @ts-expect-error -- implicit any type in debug script
           const normalized = normalizeIntervalsPlannedWorkout(workout.rawJson, workout.userId)
           console.log('Normalized output steps:')
-          // @ts-expect-error -- implicit any type in debug script
           const newSteps = normalized.structuredWorkout?.steps
           if (newSteps) {
             newSteps.forEach((step: any, index: number) => {

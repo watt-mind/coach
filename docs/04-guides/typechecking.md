@@ -11,12 +11,19 @@ Coach Watts has a large generated Nitro route map, so request typing can dominat
 | `pnpm typecheck:fast`        | Check all projects using the existing `.nuxt` tree. Use during normal editing after preparation.                                |
 | `pnpm typecheck:app`         | Check only Vue and app code.                                                                                                    |
 | `pnpm typecheck:server`      | Check only server and shared server dependencies.                                                                               |
+| `pnpm typecheck:jobs`        | Check only `cli/`, `trigger/` and `scripts/`.                                                                                   |
 | `pnpm typecheck:watch`       | Keep the prepared project graph open and report changes continuously.                                                           |
 | `pnpm typecheck:diagnostics` | Print TypeScript timing, memory, and instantiation counts when investigating a regression.                                      |
 
 The check commands set an 8 GB Node heap ceiling. This is a safety margin for the full Vue project, not a target: unusually high memory or tens of millions of type instantiations should still be investigated.
 
 Run `pnpm typecheck:prepare` before the fast, focused, diagnostic, or watch commands on a fresh checkout. Run it again whenever generated Nuxt types may be stale.
+
+## What is covered
+
+The root `tsconfig.json` lists the projects. Nuxt generates four of them, for the app, the server, the shared code and the Nuxt configuration. `tsconfig.jobs.json` adds the code that Nuxt doesn't know about: `cli/` (which includes the worker), `trigger/` and the TypeScript files in `scripts/`. It uses the same options as the server project.
+
+Three one-off database scripts are excluded in `tsconfig.jobs.json`. Don't add files to that list to get a check to pass.
 
 ## Fetch typing boundaries
 
