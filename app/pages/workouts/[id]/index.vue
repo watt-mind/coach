@@ -2919,7 +2919,7 @@
               >
                 <div class="flex items-center gap-2">
                   <UTooltip
-                    v-if="metricTooltips[metric.label]"
+                    v-if="metricTooltipKeys[metric.metricKey]"
                     :popper="{ placement: 'top' }"
                     :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                     arrow
@@ -2929,7 +2929,9 @@
                       >{{ metric.label }}</span
                     >
                     <template #content>
-                      <div class="text-left text-sm">{{ metricTooltips[metric.label] }}</div>
+                      <div class="text-left text-sm">
+                        {{ tt(metricTooltipKeys[metric.metricKey]!) }}
+                      </div>
                     </template>
                   </UTooltip>
                   <span
@@ -3795,7 +3797,7 @@
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
-  import { metricTooltips } from '~/utils/tooltips'
+  import { metricTooltipKeys } from '~/utils/tooltips'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
   import {
     convertElevation,

@@ -1,4 +1,8 @@
+import { useTranslate } from '@tolgee/vue'
+
 export const useScoreColor = () => {
+  const { t } = useTranslate('workout')
+
   const getScoreColor = (score: number | null): 'error' | 'warning' | 'success' | 'neutral' => {
     if (!score) return 'neutral'
     if (score >= 8) return 'success'
@@ -18,12 +22,13 @@ export const useScoreColor = () => {
 
   const getTrendLabel = (trend: string): string => {
     const labels: Record<string, string> = {
-      improving: '↗ Improving',
-      stable: '→ Stable',
-      declining: '↘ Declining',
-      variable: '↕ Variable'
+      improving: 'trend_improving',
+      stable: 'trend_stable',
+      declining: 'trend_declining',
+      variable: 'trend_variable'
     }
-    return labels[trend] || trend
+    const key = labels[trend]
+    return key ? t.value(key) : trend
   }
 
   return {

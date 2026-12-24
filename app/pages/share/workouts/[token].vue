@@ -93,7 +93,7 @@
                     {{ t('workout_training_load') }}
                   </div>
                   <template #content>
-                    <div class="text-left text-sm">{{ metricTooltips['Training Load'] }}</div>
+                    <div class="text-left text-sm">{{ tt('training_load') }}</div>
                   </template>
                 </UTooltip>
                 <div class="text-xl font-bold text-blue-900 dark:text-blue-100">
@@ -115,7 +115,7 @@
                     {{ t('workout_avg_hr') }}
                   </div>
                   <template #content>
-                    <div class="text-left text-sm">{{ metricTooltips['Avg HR'] }}</div>
+                    <div class="text-left text-sm">{{ tt('avg_hr') }}</div>
                   </template>
                 </UTooltip>
                 <div class="text-xl font-bold text-pink-900 dark:text-pink-100">
@@ -137,7 +137,7 @@
                     {{ t('workout_avg_power') }}
                   </div>
                   <template #content>
-                    <div class="text-left text-sm">{{ metricTooltips['Avg Power'] }}</div>
+                    <div class="text-left text-sm">{{ tt('avg_power') }}</div>
                   </template>
                 </UTooltip>
                 <div class="text-xl font-bold text-purple-900 dark:text-purple-100">
@@ -159,7 +159,7 @@
                     {{ t('workout_norm_power') }}
                   </div>
                   <template #content>
-                    <div class="text-left text-sm">{{ metricTooltips['Norm Power'] }}</div>
+                    <div class="text-left text-sm">{{ tt('norm_power') }}</div>
                   </template>
                 </UTooltip>
                 <div class="text-xl font-bold text-indigo-900 dark:text-indigo-100">
@@ -234,7 +234,7 @@
                   >{{ t('workout_tss_load') }}</span
                 >
                 <template #content>
-                  <div class="text-left text-sm">{{ metricTooltips['TSS (Load)'] }}</div>
+                  <div class="text-left text-sm">{{ tt('tss_load') }}</div>
                 </template>
               </UTooltip>
             </div>
@@ -258,7 +258,7 @@
                   >{{ t('workout_fitness_ctl') }}</span
                 >
                 <template #content>
-                  <div class="text-left text-sm">{{ metricTooltips['Fitness (CTL)'] }}</div>
+                  <div class="text-left text-sm">{{ tt('fitness_ctl') }}</div>
                 </template>
               </UTooltip>
             </div>
@@ -282,7 +282,7 @@
                   >{{ t('workout_fatigue_atl') }}</span
                 >
                 <template #content>
-                  <div class="text-left text-sm">{{ metricTooltips['Fatigue (ATL)'] }}</div>
+                  <div class="text-left text-sm">{{ tt('fatigue_atl') }}</div>
                 </template>
               </UTooltip>
             </div>
@@ -304,7 +304,7 @@
                   >{{ t('workout_form_tsb') }}</span
                 >
                 <template #content>
-                  <div class="text-left text-sm">{{ metricTooltips['Form (TSB)'] }}</div>
+                  <div class="text-left text-sm">{{ tt('form_tsb') }}</div>
                 </template>
               </UTooltip>
             </div>
@@ -548,7 +548,9 @@
                 >{{ t(`workout_metric_${metric.key}`) }}</span
               >
               <template #content>
-                <div class="text-left text-sm">{{ metricTooltips[metric.label] }}</div>
+                <div class="text-left text-sm">
+                  {{ metricTooltipKeys[metric.label] ? tt(metricTooltipKeys[metric.label]!) : '' }}
+                </div>
               </template>
             </UTooltip>
             <span class="text-sm font-medium text-gray-900 dark:text-white">{{
@@ -568,6 +570,7 @@
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
   const { t } = useTranslate('share')
+  const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const { timezone } = useFormat()

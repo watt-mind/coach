@@ -59,3 +59,39 @@ export const metricTooltips: Record<string, string> = {
   "W'": 'Anaerobic Work Capacity: The total amount of energy available above Critical Power (FTP) before exhaustion.',
   'Carbs Used': 'Estimated carbohydrates consumed by the body during the activity (grams).'
 }
+
+/** Keys of the same tooltips in the `workout-tooltips` namespace. */
+export const metricTooltipKeys: Record<string, string> = {
+  'Training Load': 'training_load',
+  'Avg HR': 'avg_hr',
+  'Avg Power': 'avg_power',
+  'Norm Power': 'norm_power',
+  'TSS (Load)': 'tss_load',
+  'Fitness (CTL)': 'fitness_ctl',
+  'Fatigue (ATL)': 'fatigue_atl',
+  'Form (TSB)': 'form_tsb',
+  'Variability Index': 'variability_index',
+  'Efficiency Factor': 'efficiency_factor',
+  'Aerobic Decoupling': 'aerobic_decoupling',
+  'Power/HR Ratio': 'power_hr_ratio',
+  'Polarization Index': 'polarization_index',
+  'L/R Balance': 'lr_balance',
+  'Max Power': 'max_power',
+  'Max HR': 'max_hr',
+  'Weighted Avg Power': 'weighted_avg_power',
+  'FTP at Time': 'ftp_at_time',
+  RPE: 'rpe',
+  'Session RPE': 'session_rpe',
+  TRIMP: 'trimp',
+  'Average Cadence': 'average_cadence',
+  'Max Cadence': 'max_cadence',
+  'Avg Temperature': 'avg_temperature',
+  'Indoor Trainer': 'indoor_trainer',
+  Feel: 'feel',
+  'Strain Score': 'strain_score',
+  'HR Load': 'hr_load',
+  'Work > FTP': 'work_above_ftp',
+  "W' Bal Depletion": 'w_bal_depletion',
+  "W'": 'w_prime',
+  'Carbs Used': 'carbs_used'
+}
