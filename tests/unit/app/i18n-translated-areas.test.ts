@@ -13,7 +13,8 @@ const AREAS = [
   ['dashboard', 'monthly_comparison_'],
   ['activities', 'page_'],
   ['goals', ''],
-  ['events', '']
+  ['events', ''],
+  ['plans', '']
 ] as const
 
 describe('translated areas', () => {
