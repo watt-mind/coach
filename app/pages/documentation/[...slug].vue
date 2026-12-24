@@ -46,7 +46,7 @@
 
       <!-- Title & Description -->
       <header class="mb-10 border-b border-default pb-8">
-        <h1 class="text-3xl font-semibold tracking-tight text-balance text-highlighted lg:text-4xl">
+        <h1 class="public-title-small">
           {{ page.title }}
         </h1>
         <p v-if="page.description" class="mt-3 text-lg text-muted">

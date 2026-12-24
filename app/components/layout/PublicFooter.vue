@@ -34,7 +34,7 @@
       </div>
       <nav
         :aria-label="t('nav.more_pages')"
-        class="grid grid-cols-[repeat(2,auto)] gap-x-5 min-[360px]:grid-cols-[repeat(3,auto)] lg:ms-auto lg:grid-cols-[repeat(6,auto)] lg:gap-x-8"
+        class="grid grid-cols-[repeat(2,auto)] gap-x-5 min-[480px]:grid-cols-[repeat(3,auto)] lg:ms-auto lg:grid-cols-[repeat(6,auto)] lg:gap-x-8"
       >
         <NuxtLink
           v-for="link in links"
@@ -45,7 +45,7 @@
         >
         <button
           type="button"
-          class="inline-flex min-h-11 cursor-pointer items-center whitespace-nowrap text-toned underline-offset-4 hover:underline"
+          class="inline-flex min-h-11 cursor-pointer items-center text-left text-toned underline-offset-4 hover:underline"
           @click="reopen"
         >
           {{ tCookies('settings') }}

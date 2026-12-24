@@ -6,7 +6,7 @@
 
     <template v-else-if="pending">
       <div class="text-center">
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        <h1 class="public-title-small">
           {{ t('handoff.title') }}
         </h1>
         <p class="mt-2 text-sm text-muted">{{ t('handoff.description') }}</p>
@@ -32,7 +32,7 @@
           block
           size="xl"
           color="primary"
-          class="min-h-11"
+          class="public-action"
           :label="t('handoff.continue')"
           :loading="busy"
           @click="
@@ -46,7 +46,7 @@
           size="xl"
           color="neutral"
           variant="outline"
-          class="min-h-11"
+          class="public-action"
           :label="t('handoff.cancel')"
           :disabled="busy"
           @click="
@@ -64,7 +64,7 @@
       <UButton
         color="primary"
         size="xl"
-        class="min-h-11"
+        class="public-action"
         :label="t('handoff.sign_in')"
         :to="`/login?callbackUrl=${encodeURIComponent(returnTo)}`"
       />

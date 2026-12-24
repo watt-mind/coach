@@ -178,7 +178,7 @@
   "join_role": "Role: {role}",
   "join_group": "Group: {group}",
   "join_accept": "Accept invitation",
-  "join_login": "Log in to join",
+  "join_login": "Sign in to join",
   "join_account_required": "You must have a Coach Watts account to join",
   "join_not_now": "Not now",
   "group_all_athletes": "All athletes",

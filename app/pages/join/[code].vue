@@ -146,7 +146,7 @@
 
   <div v-else class="public-wrap py-10 lg:py-16">
     <div
-      class="mx-auto w-full max-w-lg rounded-xl border border-default bg-default px-5 py-8 sm:px-10 sm:py-10"
+      class="mx-auto w-full max-w-lg rounded-xl border border-default bg-default px-5 py-8 sm:p-8"
     >
       <div v-if="loading" class="flex items-center justify-center gap-3 py-8" role="status">
         <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-primary" />
@@ -154,7 +154,7 @@
       </div>
 
       <template v-else-if="error">
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        <h1 class="public-title-small">
           {{ t('join_not_found_title', 'Invitation not found') }}
         </h1>
         <p class="mt-3 text-muted">{{ error }}</p>
@@ -164,7 +164,7 @@
             to="/dashboard"
             block
             size="xl"
-            class="min-h-12"
+            class="public-action"
             :label="t('join_back_to_dashboard', 'Back to dashboard')"
           />
           <template v-else>
@@ -172,7 +172,7 @@
               :to="localePath('/')"
               block
               size="xl"
-              class="min-h-12"
+              class="public-action"
               :label="tp('go_home')"
             />
             <UButton
@@ -181,7 +181,7 @@
               variant="outline"
               block
               size="xl"
-              class="min-h-12"
+              class="public-action"
               :label="tp('log_in')"
             />
           </template>
@@ -196,7 +196,7 @@
           class="mb-5 size-16 text-xl"
         />
         <p class="text-muted">{{ inviteTitle }}</p>
-        <h1 class="mt-1 text-3xl font-semibold tracking-tight break-words text-highlighted">
+        <h1 class="public-title-small mt-1 break-words">
           {{ invite.name }}
         </h1>
         <p v-if="invite.description" class="mt-3 break-words text-default">
@@ -223,7 +223,7 @@
           <UButton
             size="xl"
             block
-            class="min-h-12"
+            class="public-action"
             :loading="joining"
             @click="
               () => {
@@ -245,7 +245,7 @@
             variant="ghost"
             block
             size="xl"
-            class="min-h-12"
+            class="public-action"
             :label="t('join_not_now', 'Not now')"
           />
         </div>
