@@ -25,7 +25,7 @@
             <!-- Name -->
             <UInput
               v-model="localName"
-              placeholder="Step Name"
+              :placeholder="t('steps_name_placeholder')"
               size="xs"
               variant="none"
               class="p-0 font-bold placeholder:italic hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors focus:bg-white dark:focus:bg-gray-950 flex-1"
@@ -37,7 +37,7 @@
           <div class="flex items-center gap-1.5">
             <USelect
               v-model="localType"
-              :items="['Warmup', 'Active', 'Rest', 'Cooldown']"
+              :items="typeOptions"
               size="xs"
               variant="none"
               class="p-0 text-muted uppercase text-[9px] font-black tracking-widest w-20"
@@ -143,7 +143,7 @@
                   }
                 "
               >
-                {{ localIsRamp ? 'Ramp On' : 'Set Ramp' }}
+                {{ localIsRamp ? t('steps_ramp_on') : t('steps_set_ramp') }}
               </UButton>
             </div>
           </div>
@@ -164,17 +164,17 @@
             :items="[
               [
                 {
-                  label: 'Add Step After',
+                  label: t('steps_menu_add_after'),
                   icon: 'i-heroicons-plus',
                   onSelect: () => $emit('add-after')
                 },
                 {
-                  label: 'Add Nested Step',
+                  label: t('steps_menu_add_nested'),
                   icon: 'i-heroicons-chevron-double-right',
                   onSelect: () => $emit('add-nested')
                 },
                 {
-                  label: 'Remove Step',
+                  label: t('steps_menu_remove'),
                   icon: 'i-heroicons-trash',
                   color: 'error' as const,
                   onSelect: () => $emit('remove')
@@ -206,7 +206,7 @@
             />
             <UInput
               v-model="localName"
-              placeholder="Step Name"
+              :placeholder="t('steps_name_placeholder')"
               size="sm"
               variant="none"
               class="p-0 font-bold flex-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-1 transition-colors"
@@ -243,7 +243,7 @@
         <div v-if="!hasNestedSteps" class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
-            :items="['Warmup', 'Active', 'Rest', 'Cooldown']"
+            :items="typeOptions"
             size="xs"
             class="w-24"
             @update:model-value="emitUpdate"
@@ -281,7 +281,7 @@
                 }
               "
             >
-              {{ localIsRamp ? 'Ramp' : '+ Ramp' }}
+              {{ localIsRamp ? t('steps_ramp') : t('steps_add_ramp') }}
             </UButton>
           </div>
           <div class="flex items-center gap-1">
@@ -299,7 +299,7 @@
         <div v-else class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
-            :items="['Warmup', 'Active', 'Rest', 'Cooldown']"
+            :items="typeOptions"
             size="xs"
             class="w-24"
             @update:model-value="emitUpdate"
@@ -352,8 +352,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import draggable from 'vuedraggable'
   import { ZONE_COLORS } from '~/utils/zone-colors'
+
+  const { t } = useTranslate('planned-workout')
 
   const props = defineProps<{
     step: any
@@ -372,6 +376,15 @@
     'add-after',
     'update:step'
   ])
+
+  const typeOptions = computed(() =>
+    [
+      ['Warmup', 'steps_type_warmup'],
+      ['Active', 'steps_type_active'],
+      ['Rest', 'steps_type_rest'],
+      ['Cooldown', 'steps_type_cooldown']
+    ].map(([value, key]) => ({ value: value!, label: t.value(key!) }))
+  )
 
   // Local state
   const localName = ref(props.step.name || '')

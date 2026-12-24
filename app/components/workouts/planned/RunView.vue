@@ -8,7 +8,7 @@
     ]"
   >
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">Run Details</h3>
+      <h3 class="text-lg font-semibold">{{ t('view_run_details') }}</h3>
       <div class="flex gap-2">
         <UButton
           size="sm"
@@ -21,7 +21,7 @@
             }
           "
         >
-          View
+          {{ t('view_view') }}
         </UButton>
         <UButton
           size="sm"
@@ -34,7 +34,7 @@
             }
           "
         >
-          Adjust
+          {{ t('view_adjust') }}
         </UButton>
         <UButton
           size="sm"
@@ -48,7 +48,7 @@
             }
           "
         >
-          Edit
+          {{ t('view_edit') }}
         </UButton>
         <UButton
           size="sm"
@@ -62,7 +62,7 @@
             }
           "
         >
-          Regenerate
+          {{ t('detail_regenerate') }}
         </UButton>
       </div>
     </div>
@@ -70,18 +70,18 @@
     <!-- Summary Stats -->
     <div v-if="hasStructure" class="grid grid-cols-2 gap-4 mb-6">
       <div class="p-3 bg-gray-50 dark:bg-gray-950 rounded-lg">
-        <div class="text-xs text-muted mb-1">Total Distance (Est.)</div>
+        <div class="text-xs text-muted mb-1">{{ t('view_total_distance') }}</div>
         <div class="text-xl font-bold">{{ distanceText(totalDistance) }}</div>
       </div>
       <div class="p-3 bg-gray-50 dark:bg-gray-950 rounded-lg">
-        <div class="text-xs text-muted mb-1">Avg Intensity</div>
+        <div class="text-xs text-muted mb-1">{{ t('view_avg_intensity') }}</div>
         <div class="text-xl font-bold">{{ Math.round(avgIntensity * 100) }}%</div>
       </div>
     </div>
 
     <!-- Structure Chart & Editor -->
     <div v-if="hasStructure" class="mb-6">
-      <h4 class="text-sm font-semibold text-muted mb-3">Structure Profile</h4>
+      <h4 class="text-sm font-semibold text-muted mb-3">{{ t('view_structure_profile') }}</h4>
       <WorkoutRunChart
         v-model:steps-tab="activeTab"
         :workout="workout"
@@ -97,19 +97,23 @@
       v-else-if="structureDescription"
       class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
     >
-      <div class="font-semibold text-highlighted">Workout guidance</div>
+      <div class="font-semibold text-highlighted">{{ t('view_guidance') }}</div>
       <p class="mt-2 leading-relaxed">{{ structureDescription }}</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import {
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
   import { paceToMps } from '#shared/structured-workout-contract'
+
+  const { t } = useTranslate('planned-workout')
 
   const { distanceText } = useDistanceUnits()
 

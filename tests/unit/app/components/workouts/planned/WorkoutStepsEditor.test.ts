@@ -5,6 +5,18 @@ import { defineComponent, h, nextTick } from 'vue'
 
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
 
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (
+    await import('../../../../../../app/i18n/en/planned-workout.json')
+  ).default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 vi.mock('vuedraggable', () => ({
   default: defineComponent({
     props: { modelValue: { type: Array, default: () => [] } },
