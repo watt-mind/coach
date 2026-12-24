@@ -164,6 +164,7 @@
   "page_schedule_description": "Choose the day you want to place this library item on your calendar.",
   "page_week_number": "Week {week}",
   "page_drop_workout": "Drop workout here",
+  "page_day_recovery": "Recovery {value}%",
   "page_empty_month": "No activities found for this month",
   "page_commute": "Commute",
   "page_cancel": "Cancel",

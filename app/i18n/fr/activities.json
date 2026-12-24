@@ -164,6 +164,7 @@
   "page_schedule_description": "Choisissez le jour où placer cet élément de la bibliothèque dans votre calendrier.",
   "page_week_number": "Semaine {week}",
   "page_drop_workout": "Déposez la séance ici",
+  "page_day_recovery": "Récupération {value} %",
   "page_empty_month": "Aucune activité ce mois-ci",
   "page_commute": "Trajet",
   "page_cancel": "Annuler",

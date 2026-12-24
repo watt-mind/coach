@@ -127,7 +127,6 @@
                 >
                   <DashboardRecoveryCard />
                   <DashboardNextUpCard
-                    class="flex-1"
                     :workouts="upcomingWorkouts"
                     :loading="loadingUpcoming"
                     :error="upcomingWorkoutsError"

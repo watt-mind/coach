@@ -164,6 +164,7 @@
   "page_schedule_description": "Scegli il giorno in cui inserire questo elemento della libreria nel calendario.",
   "page_week_number": "Settimana {week}",
   "page_drop_workout": "Rilascia qui l'allenamento",
+  "page_day_recovery": "Recupero {value}%",
   "page_empty_month": "Nessuna attività questo mese",
   "page_commute": "Tragitto",
   "page_cancel": "Annulla",
