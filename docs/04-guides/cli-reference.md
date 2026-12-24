@@ -130,8 +130,8 @@ Deep debugging and analysis of nutrition data and metabolic calculations.
 
 Manage i18n keys and namespaces across the Tolgee platform. Requires `TOLGEE_API_URL` and `TOLGEE_API_KEY` in `.env`.
 
-- `sync-all [--dry-run]`: **One-command workflow** — pushes all English namespace values (creating any missing keys automatically), checks every JSON file is registered in `tolgee.ts` staticData, then pulls all translations. Use this for any routine sync after adding or changing keys.
-- `check [--patterns <globs>]`: Two-part check — (1) verifies all `useTranslate('ns')` namespaces are registered in `app/plugins/tolgee.ts` staticData; (2) runs `tolgee extract check` for extraction warnings.
+- `sync-all [--dry-run]`: **One-command workflow** — pushes all English namespace values (creating any missing keys automatically), checks every English file and every language is registered, then pulls all translations. Use this for any routine sync after adding or changing keys.
+- `check [--patterns <globs>]`: Two-part check — (1) verifies all `useTranslate('ns')` namespaces are registered in `app/plugins/tolgee.ts`; (2) runs `tolgee extract check` for extraction warnings.
 - `list-missing [--patterns <globs>] [--namespace <ns>]`: Compares keys found in code against the Tolgee platform and lists any that are missing. Groups output by namespace.
 - `status`: Shows a per-language coverage table — which namespaces have JSON files and which are missing.
 - `push-values --namespace <ns> [--dry-run]`: Reads `app/i18n/en/<ns>.json` and pushes every key's English value to the platform. Auto-creates keys that don't exist yet. Use for a single namespace.
@@ -148,7 +148,7 @@ cw:cli translations sync-all
 
 ```bash
 # 1. Create app/i18n/en/<ns>.json, add useTranslate('<ns>') to the component
-# 2. Register the namespace in app/plugins/tolgee.ts staticData
+# 2. Register the namespace in app/plugins/tolgee.ts
 cw:cli translations sync-all      # push all English values, check registration, pull
 ```
 

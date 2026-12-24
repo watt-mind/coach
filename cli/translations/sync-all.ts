@@ -144,6 +144,8 @@ const syncAllCommand = new Command('sync-all')
 
     const pluginPath = resolve('app/plugins/tolgee.ts')
     const pluginSource = existsSync(pluginPath) ? readFileSync(pluginPath, 'utf8') : ''
+    const loaderPath = resolve('app/locale-messages/index.ts')
+    const loaderSource = existsSync(loaderPath) ? readFileSync(loaderPath, 'utf8') : ''
 
     const i18nRoot = resolve('app/i18n')
     const languages = readdirSync(i18nRoot, { withFileTypes: true })
@@ -154,6 +156,15 @@ const syncAllCommand = new Command('sync-all')
     let registrationIssues = 0
 
     for (const lang of languages) {
+      // Other languages load all their files; only the language itself is registered.
+      if (lang !== 'en') {
+        if (!loaderSource.includes(`import('./${lang}')`)) {
+          console.log(chalk.red(`  ✗ Missing in app/locale-messages/index.ts: ${lang}`))
+          registrationIssues++
+        }
+        continue
+      }
+
       const langDir = resolve(i18nRoot, lang)
       const langNamespaces = readdirSync(langDir)
         .filter((f) => f.endsWith('.json') && f !== '.json')
@@ -162,18 +173,18 @@ const syncAllCommand = new Command('sync-all')
       for (const ns of langNamespaces) {
         const expectedKey = `'${lang}:${ns}'`
         if (!pluginSource.includes(expectedKey)) {
-          console.log(chalk.red(`  ✗ Missing in tolgee.ts staticData: ${expectedKey}`))
+          console.log(chalk.red(`  ✗ Missing in tolgee.ts ENGLISH_MESSAGES: ${expectedKey}`))
           registrationIssues++
         }
       }
     }
 
     if (registrationIssues === 0) {
-      console.log(chalk.green('  ✓ All namespace files are registered in tolgee.ts'))
+      console.log(chalk.green('  ✓ All languages and namespaces are registered'))
     } else {
       console.log(
         chalk.yellow(
-          `\n  ${registrationIssues} namespace(s) not registered — add them to app/plugins/tolgee.ts staticData`
+          `\n  ${registrationIssues} entries not registered — add them to app/plugins/tolgee.ts or app/locale-messages`
         )
       )
     }

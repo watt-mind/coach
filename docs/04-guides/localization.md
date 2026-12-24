@@ -34,19 +34,19 @@ Each filename is the **namespace**. One namespace per page or feature area.
 
 The Tolgee instance is initialized in a Nuxt plugin. It handles:
 
-1. **Static Data**: Importing and registering local JSON files for SSR and initial load.
+1. **Static Data**: English is part of the app. Every other language is one file that is loaded only when it is used (`app/locale-messages/`), before the first render.
 2. **Language Detection**: Using `@tolgee/web`'s `LanguageDetector` and `LanguageStorage`.
 3. **Fallback Language**: `fallbackLanguage: 'en'` — see [§6](#6-missing-translations-and-the-english-fallback).
 4. **DevTools**: Enabling the in-context editor in development mode when API keys are present.
 
-> **Critical**: Every namespace JSON file must be explicitly imported and added to `staticData` in this plugin. A namespace missing for **`en`** shows raw keys in every locale — the English fallback has nothing to resolve against. A namespace missing for a translated locale falls back to English ([§6](#6-missing-translations-and-the-english-fallback)), which is degraded but not broken.
+> **Critical**: Every **English** namespace JSON file must be imported and added to `ENGLISH_MESSAGES` in this plugin. A missing one shows raw keys in every locale — the English fallback has nothing to resolve against. Files of other languages are picked up on their own; a missing one falls back to English ([§6](#6-missing-translations-and-the-english-fallback)), which is degraded but not broken.
 
 ### Adding a New Language
 
 To add a new language (e.g., French - `fr`):
 
 1. Create `app/i18n/fr/` and add the necessary JSON files (copy from `en/` as a base).
-2. In `app/plugins/tolgee.ts`: import the new files and add them to `staticData`.
+2. Add `app/locale-messages/fr.ts` (copy another language) and its line in `app/locale-messages/index.ts`.
 3. In `app/components/LanguageSwitcher.vue`: import the locale from `@nuxt/ui/locale` and add it to the `locales` array.
 
 ## 4. Translating a Page or Component
@@ -83,21 +83,17 @@ Key naming convention: `section_element` (flat, underscored). No nesting. Match 
 
 ### Step 3 — Register the namespace in the plugin
 
-In `app/plugins/tolgee.ts`, add two things:
+In `app/plugins/tolgee.ts`, import the English file and add it to `ENGLISH_MESSAGES`:
 
 ```ts
-// 1. Import
 import enStories from '../i18n/en/stories.json'
-import huStories from '../i18n/hu/stories.json' // only when the file exists
 
-// 2. Register in staticData
-staticData: {
-  'en:stories': enStories,
-  'hu:stories': huStories, // only when the file exists
+const ENGLISH_MESSAGES = {
+  'en:stories': enStories
 }
 ```
 
-Do **not** add a language entry until its translated file actually exists on disk — the import will fail at build time.
+Files of the other languages need no registration.
 
 ### Step 4 — Verify extraction
 
@@ -118,7 +114,7 @@ cw:cli translations sync-all
 This does everything in one shot:
 
 1. Pushes all English values from every `app/i18n/en/*.json` to the platform (creates missing keys automatically)
-2. Warns about any namespace files not registered in `tolgee.ts` staticData
+2. Warns about English files and languages that are not registered
 3. Pulls translated files for all languages
 
 After pulling, any new language files (e.g. `app/i18n/hu/{namespace}.json`) will be created. Register them in the plugin (Step 3).
@@ -217,7 +213,7 @@ Without pulling, the deleted keys remain in local JSON files. The next `pnpm i18
 
 1. **One namespace per page/feature** — keep JSON files small and focused. Use `common.json` only for shared elements (nav, footer).
 2. **Flat keys** — use `section_element` format (e.g., `header_title`, `cta_button`). Match the convention in `bento.json` and `community.json`. Dotted nesting is supported but only used in `common.json` and `support.json` for historical reasons.
-3. **Always register in the plugin** — a namespace not in `staticData` for **`en`** in `tolgee.ts` renders as raw keys in every locale, because the English fallback has nothing to resolve against. Missing it for a _translated_ locale only is now survivable — that locale falls back to English ([§6](#6-missing-translations-and-the-english-fallback)) — but register it anyway.
+3. **Always register in the plugin** — an English namespace missing in `tolgee.ts` renders as raw keys in every locale, because the English fallback has nothing to resolve against. Files of other languages need no registration.
 4. **Use `cw:cli translations sync` for new namespaces** — `pnpm i18n:push` does not correctly namespace new keys on the platform. Use `sync` + `push-values` instead.
 5. **Pull after deleting keys** — after deleting keys in the Tolgee UI, run `pnpm i18n:pull` to remove them from local JSON files. Otherwise the next push will re-create them.
 6. **English is the source of truth** — always provide an English value for every key. Other languages fall back to English if untranslated, via `fallbackLanguage: 'en'` in the plugin ([§6](#6-missing-translations-and-the-english-fallback)). Write plain `t('key')`; a per-call English default is not needed.
