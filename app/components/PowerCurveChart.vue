@@ -336,7 +336,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 20
@@ -353,13 +353,13 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 8,
-        font: { size: 10, weight: 500 },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => `${value}W`
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true,
         mode: 'index' as const,
         intersect: false,
@@ -391,7 +391,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 10
         },
         border: { display: false }
@@ -403,7 +403,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6,
           callback: (value: any) => `${value}W`
         },

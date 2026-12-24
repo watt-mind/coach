@@ -263,14 +263,14 @@
             usePointStyle: true,
             boxWidth: 6,
             boxHeight: 6,
-            font: { size: 10, weight: 600 }
+            font: { size: 12, weight: 600 }
           }
         },
         tooltip: {
           ...theme.colors.value.chartTooltip,
           padding: 12,
           titleFont: { size: 12, weight: 600 },
-          bodyFont: { size: 11 },
+          bodyFont: { size: 12 },
           displayColors: true,
           mode: isScatter ? ('nearest' as const) : ('index' as const),
           intersect: isScatter,
@@ -318,7 +318,7 @@
               r: {
                 angleLines: { color: theme.colors.value.chartGrid },
                 grid: { color: theme.colors.value.chartGrid },
-                pointLabels: { font: { size: 10, weight: 600 } },
+                pointLabels: { font: { size: 12, weight: 600 } },
                 ticks: { display: false }
               }
             }
@@ -333,7 +333,7 @@
                   display: !isHorizontal
                 },
                 ticks: {
-                  font: { size: 10, weight: 600 },
+                  font: { size: 12, weight: 600 },
                   maxTicksLimit: isScatter ? 6 : 8,
                   autoSkip: !isScatter,
                   callback: function (value: number | string, index: number, ticks: any[]) {
@@ -379,7 +379,7 @@
                   drawTicks: false
                 },
                 ticks: {
-                  font: { size: 10, weight: 600 },
+                  font: { size: 12, weight: 600 },
                   maxTicksLimit: 6,
                   // Let the category scale resolve its labels for horizontal bars.
                   callback: (value: number | string) =>
@@ -399,7 +399,7 @@
                       position: 'left' as const,
                       grid: { display: false },
                       ticks: {
-                        font: { size: 10, weight: 600 },
+                        font: { size: 12, weight: 600 },
                         maxTicksLimit: 6,
                         callback: (value: number | string) =>
                           formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)

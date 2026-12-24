@@ -1,14 +1,14 @@
 <template>
   <div
-    class="fixed z-40 transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
+    class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-52 duration-700 delay-300',
+        : 'w-11 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
         ? 'bottom-0 right-0 w-full max-w-full px-0'
-        : 'right-4 sm:right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
+        : 'right-2 bottom-4'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
@@ -110,7 +110,7 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
+      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11"
       :class="[
         shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
         isMobile && (isExpanded || isFocused)
@@ -191,17 +191,15 @@
 
       <!-- Minimized Pill View -->
       <div
-        class="absolute inset-0 flex items-center justify-center gap-2 px-4 transition-opacity"
+        class="absolute inset-0 flex items-center justify-center bg-primary text-inverted transition-opacity"
         :class="
           shouldBeWide
             ? 'opacity-0 pointer-events-none duration-200 delay-0'
             : 'opacity-100 duration-500 delay-300'
         "
       >
-        <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-muted" />
-        <span class="text-xs font-medium text-muted truncate">{{
-          t('quick_capture_ask_coach')
-        }}</span>
+        <UIcon name="i-ph-chat-circle-dots-bold" class="size-5" />
+        <span class="sr-only">{{ t('quick_capture_ask_coach') }}</span>
       </div>
     </div>
   </div>

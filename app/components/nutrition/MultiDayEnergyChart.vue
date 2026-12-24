@@ -200,7 +200,7 @@
           display: true,
           position: 'start' as const,
           backgroundColor: chartColors.gray,
-          font: { size: 9, weight: 500 }
+          font: { size: 12, weight: 500 }
         }
       }
     }

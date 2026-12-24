@@ -1647,7 +1647,7 @@
         labels: {
           padding: 15,
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           usePointStyle: true,
@@ -1659,7 +1659,7 @@
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 }
+        bodyFont: { size: 12 }
       }
     }
   }))
@@ -1671,7 +1671,7 @@
       legend: {
         labels: {
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           usePointStyle: true,
@@ -1684,7 +1684,7 @@
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 }
+        bodyFont: { size: 12 }
       }
     },
     scales: {
@@ -1694,7 +1694,7 @@
         },
         ticks: {
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxRotation: 0,
@@ -1709,7 +1709,7 @@
         position: 'right' as const,
         ticks: {
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxTicksLimit: 5
@@ -1739,7 +1739,7 @@
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
-      font: { size: 9, weight: 'bold' as const },
+      font: { size: 12, weight: 'bold' as const },
       formatter: (value: any) => Math.round(value)
     }
 
@@ -1773,7 +1773,7 @@
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
-      font: { size: 9, weight: 'bold' as const },
+      font: { size: 12, weight: 'bold' as const },
       formatter: (value: any) => value.toFixed(1)
     }
 
@@ -1806,7 +1806,7 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 'bold' as const },
+        font: { size: 12, weight: 'bold' as const },
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
@@ -1833,7 +1833,7 @@
       x: {
         ticks: {
           font: {
-            size: 11,
+            size: 12,
             weight: 'bold' as const
           }
         },
@@ -1846,7 +1846,7 @@
         position: 'right' as const,
         ticks: {
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxTicksLimit: 5

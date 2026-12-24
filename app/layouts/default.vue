@@ -104,6 +104,9 @@
 
   const open = ref(false)
 
+  // A conversation and a running workout use the bottom of the screen themselves.
+  const hasBottomNav = computed(() => !/^\/chat|\/(run|live)$/.test(route.path))
+
   function navLabel(key: string, fallback: string) {
     if (typeof t.value !== 'function') return fallback
     const translated = t.value(key)
@@ -568,7 +571,8 @@
 <template>
   <UDashboardGroup
     unit="rem"
-    class="print:static print:inset-auto print:block print:overflow-visible"
+    class="print:static print:inset-auto print:block print:overflow-visible print:pb-0"
+    :class="hasBottomNav && 'max-sm:pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'"
   >
     <UDashboardSidebar
       id="default"
@@ -657,6 +661,13 @@
     />
 
     <slot />
+
+    <LayoutBottomNav
+      v-if="hasBottomNav"
+      :sections="navSections"
+      :label="navLabel"
+      @navigate="onNavigate"
+    />
 
     <ClientOnly>
       <AiQuickCapture />

@@ -1263,7 +1263,7 @@
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true
       }
     },
@@ -1271,7 +1271,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 7,
           maxRotation: 0,
           autoSkip: true
@@ -1284,7 +1284,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }
@@ -1316,7 +1316,7 @@
       display: !!hasOverlays,
       position: 'bottom',
       labels: {
-        font: { size: 10, weight: 500 },
+        font: { size: 12, weight: 500 },
         usePointStyle: true,
         boxWidth: 6
       }
@@ -1339,7 +1339,7 @@
       anchor: 'end' as const,
       offset: 4,
       font: {
-        size: 9,
+        size: 12,
         weight: 500
       },
       formatter: (value: any) => {

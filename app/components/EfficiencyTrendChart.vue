@@ -213,7 +213,7 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 'bold' as const },
+        font: { size: 12, weight: 'bold' as const },
         formatter: (value: any) => value?.y?.toFixed(2) ?? ''
       },
       tooltip: {
@@ -221,7 +221,7 @@
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true,
         boxPadding: 4,
         callbacks: {
@@ -250,7 +250,7 @@
           display: false
         },
         ticks: {
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 'bold' as const },
           maxRotation: 0,
           autoSkip: true,
           maxTicksLimit: 8
@@ -264,7 +264,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 'bold' as const },
           maxTicksLimit: 6
         },
         border: { display: false }

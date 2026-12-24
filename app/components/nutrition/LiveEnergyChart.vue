@@ -342,7 +342,7 @@
                 display: true,
                 position: 'start' as const,
                 backgroundColor: chartColors.gray,
-                font: { size: 9, weight: 500 }
+                font: { size: 12, weight: 500 }
               }
             },
             // Highlight optimal zone
@@ -369,7 +369,7 @@
           grid: { display: false },
           ticks: {
             maxTicksLimit: 6,
-            font: { size: 10, weight: 500 }
+            font: { size: 12, weight: 500 }
           }
         },
         y: {
@@ -382,7 +382,7 @@
               : isCarbs
                 ? 50
                 : 25,
-            font: { size: 10 },
+            font: { size: 12 },
             callback: (val: any) => {
               if (isKcal || isCarbs) return `${val > 0 ? '+' : ''}${val}${isCarbs ? 'g' : ''}`
               if (isFixedPercentScale && val > 100) return '' // Hide percentage padding labels

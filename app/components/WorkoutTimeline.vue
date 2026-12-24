@@ -493,7 +493,7 @@
             maxRotation: 0,
             autoSkipPadding: 50,
             font: {
-              size: 11
+              size: 12
             }
           },
           grid: {
@@ -505,7 +505,7 @@
           position: 'right' as const,
           ticks: {
             font: {
-              size: 11
+              size: 12
             },
             callback: function (value: any) {
               if (metricKey === 'distance') {

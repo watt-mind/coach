@@ -8,7 +8,7 @@ export default defineNuxtPlugin(() => {
   ChartJS.register(Legend, Tooltip)
 
   defaults.font.family = "'Inter Variable', system-ui, sans-serif"
-  defaults.font.size = 11
+  defaults.font.size = 12
   defaults.plugins.legend.labels.usePointStyle = true
   defaults.plugins.legend.labels.pointStyle = 'circle'
   defaults.plugins.legend.labels.boxWidth = 6

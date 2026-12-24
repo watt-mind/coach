@@ -364,7 +364,7 @@
             item.text !== t.value('overview_range_upper') &&
             item.text !== t.value('overview_normal_range') &&
             item.text !== t.value('chart_sleep_title'),
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6
         }
@@ -378,7 +378,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: {
-          size: 9,
+          size: 12,
           weight: 500
         },
         formatter: (value: any) => Math.round(value)
@@ -450,7 +450,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 8,
           autoSkip: true
         }
@@ -465,7 +465,7 @@
         title: {
           display: settings.value.showAxisTitles !== false,
           text: 'HRV (ms)',
-          font: { size: 10, weight: 500 }
+          font: { size: 12, weight: 500 }
         },
         grid: { color: theme.colors.value.chartGrid },
         ticks: {}
@@ -478,7 +478,7 @@
         title: {
           display: settings.value.showAxisTitles !== false,
           text: 'RHR (bpm)',
-          font: { size: 10, weight: 500 }
+          font: { size: 12, weight: 500 }
         },
         grid: { drawOnChartArea: false },
         ticks: {}

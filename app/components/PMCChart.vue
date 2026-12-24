@@ -477,13 +477,13 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 500 },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true,
         mode: 'index' as const,
         intersect: false,
@@ -515,7 +515,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 8,
           autoSkip: true
         },
@@ -528,7 +528,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }

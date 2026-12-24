@@ -268,7 +268,7 @@
               ],
               color: axisColor,
               font: {
-                size: 9,
+                size: 12,
                 weight: 500
               },
               backgroundColor: 'transparent',
@@ -308,7 +308,7 @@
           ticks: {
             color: axisColor,
             font: {
-              size: 10,
+              size: 12,
               weight: 500
             }
           },
@@ -325,7 +325,7 @@
           ticks: {
             color: axisColor,
             font: {
-              size: 10,
+              size: 12,
               weight: 500
             },
             callback: (value: string | number) =>

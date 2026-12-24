@@ -198,7 +198,7 @@
               },
               ticks: {
                 font: {
-                  size: 11
+                  size: 12
                 }
               }
             },
@@ -207,7 +207,7 @@
               stacked: isStackedBar.value,
               ticks: {
                 font: {
-                  size: 11
+                  size: 12
                 }
               }
             }

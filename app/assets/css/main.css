@@ -35,9 +35,12 @@
   --shadow-md: 0 1px 3px rgb(0 0 0 / 0.06);
   --inset-shadow-sm: 0 0 #0000;
 
-  /* Smallest text in the app (11px): dense tables, calendar cells and badges. */
-  --text-2xs: 0.6875rem;
+  /* Smallest text in the app (12px): dense tables, calendar cells and badges. */
+  --text-2xs: 0.75rem;
   --text-2xs--line-height: 1rem;
+  /* Labels and secondary text: 13px instead of Tailwind's 12px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
 
   --color-green-50: #effdf5;
   --color-green-100: #d9fbe8;
@@ -107,19 +110,22 @@
 
 /* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */
 .dark {
-  --ui-canvas: var(--ui-color-neutral-950);
-  --ui-border: var(--ui-color-neutral-800);
-  --ui-border-muted: var(--ui-color-neutral-700);
-  --ui-border-accented: var(--ui-color-neutral-700);
-  --ui-text-dimmed: var(--ui-color-neutral-500);
-  --ui-text-muted: var(--ui-color-neutral-400);
-  --ui-text-toned: var(--ui-color-neutral-300);
-  --ui-text: var(--ui-color-neutral-200);
-  --ui-text-highlighted: white;
-  --ui-bg-muted: #202023;
-  --ui-bg-elevated: var(--ui-color-neutral-800);
-  --ui-bg-accented: var(--ui-color-neutral-700);
-  --ui-primary: var(--ui-color-primary-400);
+  /* The brand's green runs through the dark surfaces too: page, card, raised, each a step up. */
+  --ui-canvas: #0b1210;
+  --ui-bg: #141e1a;
+  --ui-bg-muted: #1a2621;
+  --ui-bg-elevated: #22302a;
+  --ui-bg-accented: #2f4038;
+  --ui-border: #2a3932;
+  --ui-border-muted: #2a3932;
+  --ui-border-accented: #41554b;
+  --ui-text-dimmed: #84978d;
+  --ui-text-muted: #a9bab1;
+  --ui-text-toned: #c6d3cc;
+  --ui-text: #dce6e0;
+  --ui-text-highlighted: #f4f9f6;
+  /* A calmer green than the brand's neon: it marks actions and links all over the page. */
+  --ui-primary: #4fcf94;
   --ui-color-primary-500: var(--color-green-400);
   --ui-color-primary-600: var(--color-green-500);
   --ui-success: var(--color-green-400);
@@ -151,6 +157,11 @@ html:not(.dark) .app-sidebar,
   color: var(--ui-text);
 }
 
+/* The menu keeps its own green in dark mode, one shade away from the page. */
+.dark .app-sidebar {
+  --ui-canvas: #071b13;
+}
+
 @theme inline {
   --color-canvas: var(--ui-canvas);
 }
@@ -164,10 +175,6 @@ html:not(.dark) .app-sidebar,
   }
 }
 
-@utility quick-capture-inset {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
-}
-
 @utility navbar-icon-action {
   @apply inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-0 p-0;
 }
@@ -178,12 +185,6 @@ html:not(.dark) .app-sidebar,
 
 .navbar-icon-action [data-slot='leadingIcon'] {
   @apply m-0 size-5 shrink-0;
-}
-
-@media (min-width: 640px) {
-  .quick-capture-inset {
-    padding-bottom: 0;
-  }
 }
 
 body {

@@ -88,7 +88,7 @@
     </template>
 
     <template #body>
-      <div class="h-full flex flex-col quick-capture-inset">
+      <div class="h-full flex flex-col">
         <Head>
           <Title>{{ t('meta_title') }}</Title>
           <Meta name="description" :content="t('meta_description')" />

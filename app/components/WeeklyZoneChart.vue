@@ -207,7 +207,7 @@
           borderWidth: 1,
           padding: 12,
           titleFont: { size: 12, weight: 'bold' as const },
-          bodyFont: { size: 11 },
+          bodyFont: { size: 12 },
           displayColors: true,
           boxPadding: 4,
           callbacks: {
@@ -220,7 +220,7 @@
           stacked: true,
           grid: { display: false },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
+            font: { size: 12, weight: 'bold' as const },
             autoSkip: true,
             maxTicksLimit: 8
           },
@@ -235,7 +235,7 @@
             drawTicks: false
           },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
+            font: { size: 12, weight: 'bold' as const },
             callback: (value: any) => value + 'h'
           },
           border: { display: false }

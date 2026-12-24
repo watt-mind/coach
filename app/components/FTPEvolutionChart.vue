@@ -316,7 +316,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 20
@@ -337,13 +337,13 @@
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 8,
-        font: { size: 10, weight: 500 },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => `${value}W`
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true,
         callbacks: {
           label: function (context: any) {
@@ -359,7 +359,7 @@
           display: false
         },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           autoSkip: true,
           maxTicksLimit: 8
         },
@@ -373,7 +373,7 @@
           drawTicks: false
         },
         ticks: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           callback: (value: any) => `${value}W`,
           maxTicksLimit: 6
         },
