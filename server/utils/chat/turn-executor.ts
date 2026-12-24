@@ -1,4 +1,4 @@
-import { NoSuchToolError, isStepCount, streamText } from 'ai'
+import { APICallError, NoSuchToolError, isStepCount, streamText } from 'ai'
 import { createGeminiProvider } from '../gemini-provider'
 import { calculateLlmCost } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
@@ -6,6 +6,7 @@ import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
+import { formatErrorForLog } from '../errorFormatter'
 import { buildGoogleProviderOptions } from '../gemini'
 import {
   boundMessagesForModel,
@@ -61,6 +62,9 @@ function createAbortError(message: string) {
   error.name = 'AbortError'
   return error
 }
+
+/** Shown to the athlete. The technical error goes to the log and the usage record only. */
+const TURN_FAILED_MESSAGE = 'The coach could not finish this answer. Please try again.'
 
 function getTimeoutFailureMessage(reason: string) {
   switch (reason) {
@@ -1584,6 +1588,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       const executeStreamAttempt = async (attemptIndex: number) => {
         let shouldRetryEmptyResponse = false
+        let responseEnded = false
+        let turnCompleted = false
+        let providerError: unknown
+        let endError: unknown
+        // The AI SDK swallows errors from its callbacks, so `onEnd` keeps its own.
+        const keepEndError = async (finish: () => Promise<void>) => {
+          try {
+            await finish()
+          } catch (error) {
+            endError = error
+            console.error('[ChatTurn] Finishing the response failed:', {
+              turnId: activeTurn.id,
+              error: formatErrorForLog(error)
+            })
+          }
+        }
         const attemptProviderOptions = providerOptions
         const writeRepairPromptUsed = attemptIndex > 0 && shouldUseWriteRepairPrompt(skillSelection)
         const readRepairPromptUsed = attemptIndex > 0 && shouldUseReadRepairPrompt(skillSelection)
@@ -1610,6 +1630,13 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           messages: normalizedMessages,
           tools,
           abortSignal: executionAbortController.signal,
+          onError: ({ error }) => {
+            providerError = error
+            console.error('[ChatTurn] Provider error:', {
+              turnId: activeTurn.id,
+              error: formatErrorForLog(error)
+            })
+          },
           experimental_repairToolCall: async ({ toolCall, error }) => {
             if (!NoSuchToolError.isInstance(error)) {
               return null
@@ -1694,310 +1721,326 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               }
             )
           },
-          onEnd: async (event) => {
-            const { text, toolResults: finalStepResults, usage, toolCalls: finalCalls } = event
-            latestUsage = usage
-            assistantText = text || assistantText
-            currentPhase = 'completed'
-            const hasMeaningfulText =
-              typeof assistantText === 'string' && assistantText.trim().length > 0
-            const executedToolCallIds = new Set([
-              ...(finalStepResults || []).map((result: any) => result.toolCallId),
-              ...allToolResults.map((result: any) => result.toolCallId)
-            ])
-            const pendingApprovals = (finalCalls || [])
-              .filter((call: any) => !executedToolCallIds.has(call.toolCallId))
-              .map((call: any) => ({
-                toolCallId: call.toolCallId,
-                toolName: call.toolName,
-                args: call.args || call.input
-              }))
-            const shouldFallbackForEmptyResponse =
-              !hasMeaningfulText && pendingApprovals.length === 0
+          onEnd: (event) =>
+            keepEndError(async () => {
+              responseEnded = true
+              const { text, toolResults: finalStepResults, usage, toolCalls: finalCalls } = event
+              latestUsage = usage
+              assistantText = text || assistantText
+              currentPhase = 'completed'
+              const hasMeaningfulText =
+                typeof assistantText === 'string' && assistantText.trim().length > 0
+              const executedToolCallIds = new Set([
+                ...(finalStepResults || []).map((result: any) => result.toolCallId),
+                ...allToolResults.map((result: any) => result.toolCallId)
+              ])
+              const pendingApprovals = (finalCalls || [])
+                .filter((call: any) => !executedToolCallIds.has(call.toolCallId))
+                .map((call: any) => ({
+                  toolCallId: call.toolCallId,
+                  toolName: call.toolName,
+                  args: call.args || call.input
+                }))
+              const shouldFallbackForEmptyResponse =
+                !hasMeaningfulText && pendingApprovals.length === 0
 
-            if (
-              shouldFallbackForEmptyResponse &&
-              shouldRetryEmptyToolResponse(attemptIndex, allToolResults)
-            ) {
-              shouldRetryEmptyResponse = true
-              currentPhase = 'retrying_empty_response'
+              if (
+                shouldFallbackForEmptyResponse &&
+                shouldRetryEmptyToolResponse(attemptIndex, allToolResults)
+              ) {
+                shouldRetryEmptyResponse = true
+                currentPhase = 'retrying_empty_response'
+                await logAttemptUsage({
+                  attemptIndex,
+                  usage,
+                  success: false,
+                  errorType: 'EMPTY_RESPONSE_RETRY',
+                  errorMessage: 'LLM response finished empty on initial attempt; retrying.',
+                  responsePreview: '',
+                  durationMs: Math.max(0, Date.now() - startedAt.getTime()),
+                  repairPromptUsed
+                })
+                await chatTurnService
+                  .recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.SLOW_RESPONSE, {
+                    reason: 'empty_response_retry',
+                    attempt: attemptIndex + 1,
+                    phase: currentPhase
+                  } as any)
+                  .catch((error) => {
+                    console.error('[ChatTurn] Recording the retry failed:', {
+                      turnId: activeTurn.id,
+                      error: formatErrorForLog(error)
+                    })
+                  })
+                return
+              }
+
+              if (shouldFallbackForEmptyResponse) {
+                assistantText =
+                  buildEmptyResponseFallbackFromToolResults(allToolResults) ||
+                  EMPTY_RESPONSE_FALLBACK
+              }
+
+              const recoveredEmptyResponse =
+                shouldFallbackForEmptyResponse && assistantText !== EMPTY_RESPONSE_FALLBACK
+
+              if (finalStepResults?.length) {
+                const finalDetailedResults = finalStepResults.map((tr: any) => {
+                  const call =
+                    finalCalls?.find((tc: any) => tc.toolCallId === tr.toolCallId) ||
+                    historyToolCalls.get(tr.toolCallId)
+                  return {
+                    ...tr,
+                    args: tr.args || call?.args || call?.input,
+                    toolName: tr.toolName || call?.toolName,
+                    result: tr.result || tr.output
+                  }
+                })
+                allToolResults.push(...finalDetailedResults)
+                await persistToolResultMessages(allToolResults)
+              }
+
+              if (
+                !firstVisibleOutputAt &&
+                hasVisibleAssistantArtifacts({
+                  assistantText,
+                  toolCalls: finalCalls,
+                  toolResults: finalStepResults
+                })
+              ) {
+                await markFirstVisibleOutput(
+                  assistantText.trim().length > 0 ? 'text_delta' : 'tool_step',
+                  {
+                    toolCallCount: finalCalls?.length || 0,
+                    toolResultCount: finalStepResults?.length || 0
+                  }
+                )
+              }
+
+              const finishedAt = new Date()
+              const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
+
+              // Detect tool calls blocked by needsApproval: present in finalCalls but absent from results
+              await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+                hideUntilContent: false,
+                hiddenBecauseEmptyFailure: false,
+                executionPhase: currentPhase,
+                executionDurationMs,
+                ...(pendingApprovals.length > 0 ? { pendingApprovals } : {})
+              })
+
+              const setCompleted = () =>
+                chatTurnService.updateStatusIfOwned(
+                  turn.id,
+                  ownedRunId,
+                  CHAT_TURN_STATUS.COMPLETED,
+                  {
+                    finishedAt,
+                    assistantMessageId: draft.id,
+                    metadata: chatTurnService.mergeTurnMetadata(turn, {
+                      timeoutReason:
+                        terminalTimeoutReason ||
+                        (slowResponseRecorded ? CHAT_TURN_TIMEOUT_REASON.SLOW_RESPONSE : null),
+                      slowResponse: slowResponseRecorded,
+                      firstOutputLatencyMs,
+                      executionDurationMs,
+                      executionPhase: currentPhase,
+                      finishedAt: finishedAt.toISOString(),
+                      skillSelection: skillSelectionMetadata
+                    })
+                  }
+                )
+              // The draft is saved as completed by now, so one lost update must not fail the turn.
+              const completedUpdate = await setCompleted().catch(() => setCompleted())
+              if (completedUpdate.count === 0) {
+                throw createAbortError('Turn ownership changed before completion.')
+              }
+              turnCompleted = true
+              await broadcastAssistantMessage(
+                {
+                  id: draft.id,
+                  content: assistantText || ' ',
+                  createdAt: draft.createdAt,
+                  metadata: {
+                    ...((draft.metadata as any) || {}),
+                    isDraft: false
+                  }
+                },
+                CHAT_TURN_STATUS.COMPLETED,
+                { finishedAt, skillSelection: skillSelectionMetadata }
+              )
+
+              await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
+                assistantMessageId: draft.id,
+                firstOutputLatencyMs,
+                executionDurationMs
+              } as any)
+              await broadcastTurnStatus('turn_completed', {
+                status: CHAT_TURN_STATUS.COMPLETED,
+                assistantMessageId: draft.id,
+                executionDurationMs,
+                firstOutputLatencyMs
+              })
+
+              await prisma.llmUsage
+                .update({
+                  where: { id: earlyUsage.id },
+                  data: {
+                    model: modelName,
+                    success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
+                    errorType: shouldFallbackForEmptyResponse
+                      ? recoveredEmptyResponse
+                        ? 'EMPTY_RESPONSE_RECOVERED'
+                        : 'EMPTY_RESPONSE'
+                      : null,
+                    errorMessage: shouldFallbackForEmptyResponse
+                      ? 'LLM response finished with empty text.'
+                      : null,
+                    durationMs: executionDurationMs,
+                    ttft: firstOutputLatencyMs,
+                    responsePreview: assistantText.substring(0, 500),
+                    retryCount: attemptIndex
+                  }
+                })
+                .catch(() => null)
+
               await logAttemptUsage({
                 attemptIndex,
                 usage,
-                success: false,
-                errorType: 'EMPTY_RESPONSE_RETRY',
-                errorMessage: 'LLM response finished empty on initial attempt; retrying.',
-                responsePreview: '',
-                durationMs: Math.max(0, Date.now() - startedAt.getTime()),
+                success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
+                errorType: shouldFallbackForEmptyResponse
+                  ? recoveredEmptyResponse
+                    ? 'EMPTY_RESPONSE_RECOVERED'
+                    : 'EMPTY_RESPONSE'
+                  : null,
+                errorMessage: shouldFallbackForEmptyResponse
+                  ? 'LLM response finished with empty text.'
+                  : null,
+                responsePreview: assistantText,
+                durationMs: executionDurationMs,
                 repairPromptUsed
               })
-              await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.SLOW_RESPONSE, {
-                reason: 'empty_response_retry',
-                attempt: attemptIndex + 1,
-                phase: currentPhase
-              } as any)
-              return
-            }
 
-            if (shouldFallbackForEmptyResponse) {
-              assistantText =
-                buildEmptyResponseFallbackFromToolResults(allToolResults) || EMPTY_RESPONSE_FALLBACK
-            }
-
-            const recoveredEmptyResponse =
-              shouldFallbackForEmptyResponse && assistantText !== EMPTY_RESPONSE_FALLBACK
-
-            if (finalStepResults?.length) {
-              const finalDetailedResults = finalStepResults.map((tr: any) => {
-                const call =
-                  finalCalls?.find((tc: any) => tc.toolCallId === tr.toolCallId) ||
-                  historyToolCalls.get(tr.toolCallId)
-                return {
-                  ...tr,
-                  args: tr.args || call?.args || call?.input,
-                  toolName: tr.toolName || call?.toolName,
-                  result: tr.result || tr.output
-                }
-              })
-              allToolResults.push(...finalDetailedResults)
-              await persistToolResultMessages(allToolResults)
-            }
-
-            if (
-              !firstVisibleOutputAt &&
-              hasVisibleAssistantArtifacts({
-                assistantText,
-                toolCalls: finalCalls,
-                toolResults: finalStepResults
-              })
-            ) {
-              await markFirstVisibleOutput(
-                assistantText.trim().length > 0 ? 'text_delta' : 'tool_step',
-                {
-                  toolCallCount: finalCalls?.length || 0,
-                  toolResultCount: finalStepResults?.length || 0
-                }
-              )
-            }
-
-            const finishedAt = new Date()
-            const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
-
-            // Detect tool calls blocked by needsApproval: present in finalCalls but absent from results
-            await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
-              hideUntilContent: false,
-              hiddenBecauseEmptyFailure: false,
-              executionPhase: currentPhase,
-              executionDurationMs,
-              ...(pendingApprovals.length > 0 ? { pendingApprovals } : {})
-            })
-
-            const completedUpdate = await chatTurnService.updateStatusIfOwned(
-              turn.id,
-              ownedRunId,
-              CHAT_TURN_STATUS.COMPLETED,
-              {
-                finishedAt,
-                assistantMessageId: draft.id,
-                metadata: chatTurnService.mergeTurnMetadata(turn, {
-                  timeoutReason:
-                    terminalTimeoutReason ||
-                    (slowResponseRecorded ? CHAT_TURN_TIMEOUT_REASON.SLOW_RESPONSE : null),
-                  slowResponse: slowResponseRecorded,
-                  firstOutputLatencyMs,
-                  executionDurationMs,
-                  executionPhase: currentPhase,
-                  finishedAt: finishedAt.toISOString(),
-                  skillSelection: skillSelectionMetadata
-                })
-              }
-            )
-            if (completedUpdate.count === 0) {
-              throw createAbortError('Turn ownership changed before completion.')
-            }
-            await broadcastAssistantMessage(
-              {
-                id: draft.id,
-                content: assistantText || ' ',
-                createdAt: draft.createdAt,
-                metadata: {
-                  ...((draft.metadata as any) || {}),
-                  isDraft: false
-                }
-              },
-              CHAT_TURN_STATUS.COMPLETED,
-              { finishedAt, skillSelection: skillSelectionMetadata }
-            )
-
-            await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
-              assistantMessageId: draft.id,
-              firstOutputLatencyMs,
-              executionDurationMs
-            } as any)
-            await broadcastTurnStatus('turn_completed', {
-              status: CHAT_TURN_STATUS.COMPLETED,
-              assistantMessageId: draft.id,
-              executionDurationMs,
-              firstOutputLatencyMs
-            })
-
-            await prisma.llmUsage
-              .update({
-                where: { id: earlyUsage.id },
-                data: {
-                  model: modelName,
-                  success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
-                  errorType: shouldFallbackForEmptyResponse
-                    ? recoveredEmptyResponse
-                      ? 'EMPTY_RESPONSE_RECOVERED'
-                      : 'EMPTY_RESPONSE'
-                    : null,
-                  errorMessage: shouldFallbackForEmptyResponse
-                    ? 'LLM response finished with empty text.'
-                    : null,
-                  durationMs: executionDurationMs,
-                  ttft: firstOutputLatencyMs,
-                  responsePreview: assistantText.substring(0, 500),
-                  retryCount: attemptIndex
-                }
-              })
-              .catch(() => null)
-
-            await logAttemptUsage({
-              attemptIndex,
-              usage,
-              success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
-              errorType: shouldFallbackForEmptyResponse
-                ? recoveredEmptyResponse
-                  ? 'EMPTY_RESPONSE_RECOVERED'
-                  : 'EMPTY_RESPONSE'
-                : null,
-              errorMessage: shouldFallbackForEmptyResponse
-                ? 'LLM response finished with empty text.'
-                : null,
-              responsePreview: assistantText,
-              durationMs: executionDurationMs,
-              repairPromptUsed
-            })
-
-            try {
-              const promptTokens = usage.inputTokens || 0
-              const completionTokens = usage.outputTokens || 0
-              const cachedTokens = usage.inputTokenDetails?.cacheReadTokens || 0
-              const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens || 0
-              const estimatedCost = calculateLlmCost(
-                modelName,
-                promptTokens,
-                completionTokens + reasoningTokens,
-                cachedTokens
-              )
-
-              await prisma.llmUsage.create({
-                data: {
-                  userId: turn.userId,
-                  turnId: activeTurn.id,
-                  provider: 'gemini',
-                  model: modelName,
-                  modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
-                  operation: 'chat',
-                  entityType: 'ChatMessage',
-                  entityId: draft.id,
+              try {
+                const promptTokens = usage.inputTokens || 0
+                const completionTokens = usage.outputTokens || 0
+                const cachedTokens = usage.inputTokenDetails?.cacheReadTokens || 0
+                const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens || 0
+                const estimatedCost = calculateLlmCost(
+                  modelName,
                   promptTokens,
-                  completionTokens,
-                  cachedTokens,
-                  reasoningTokens,
-                  totalTokens: promptTokens + completionTokens,
-                  estimatedCost,
-                  durationMs: executionDurationMs,
-                  ttft: firstOutputLatencyMs,
-                  retryCount: 0,
-                  success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
-                  errorType: shouldFallbackForEmptyResponse
-                    ? recoveredEmptyResponse
-                      ? 'EMPTY_RESPONSE_RECOVERED'
-                      : 'EMPTY_RESPONSE'
-                    : null,
-                  errorMessage: shouldFallbackForEmptyResponse
-                    ? 'LLM response finished with empty text.'
-                    : null,
-                  promptPreview: (content || '').substring(0, 500),
-                  responsePreview: assistantText.substring(0, 500),
-                  promptFull: JSON.stringify(skillSelectionMetadata).substring(0, 2000)
+                  completionTokens + reasoningTokens,
+                  cachedTokens
+                )
+
+                await prisma.llmUsage.create({
+                  data: {
+                    userId: turn.userId,
+                    turnId: activeTurn.id,
+                    provider: 'gemini',
+                    model: modelName,
+                    modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
+                    operation: 'chat',
+                    entityType: 'ChatMessage',
+                    entityId: draft.id,
+                    promptTokens,
+                    completionTokens,
+                    cachedTokens,
+                    reasoningTokens,
+                    totalTokens: promptTokens + completionTokens,
+                    estimatedCost,
+                    durationMs: executionDurationMs,
+                    ttft: firstOutputLatencyMs,
+                    retryCount: 0,
+                    success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
+                    errorType: shouldFallbackForEmptyResponse
+                      ? recoveredEmptyResponse
+                        ? 'EMPTY_RESPONSE_RECOVERED'
+                        : 'EMPTY_RESPONSE'
+                      : null,
+                    errorMessage: shouldFallbackForEmptyResponse
+                      ? 'LLM response finished with empty text.'
+                      : null,
+                    promptPreview: (content || '').substring(0, 500),
+                    responsePreview: assistantText.substring(0, 500),
+                    promptFull: JSON.stringify(skillSelectionMetadata).substring(0, 2000)
+                  }
+                })
+              } catch (error) {
+                console.error('[ChatTurn] LLM usage log failed:', error)
+              }
+
+              await scheduleChatRoomSummaryIfNeeded({
+                roomId: turn.roomId,
+                userId: turn.userId,
+                roomName: turn.room.name,
+                roomMetadata
+              }).catch((error) => {
+                console.error('[ChatTurn] Failed to schedule chat summary after completion:', {
+                  turnId: activeTurn.id,
+                  roomId: turn.roomId,
+                  error
+                })
+              })
+
+              if (aiSettings.aiMemoryEnabled && skillSelection.extractMemories && content?.trim()) {
+                const existingMemories = await userMemoryService.listMemories({
+                  userId: turn.userId
+                })
+                const extraction = await extractMemoryCandidatesFromConversation({
+                  userId: turn.userId,
+                  roomId: turn.roomId,
+                  turnId: activeTurn.id,
+                  messages: [
+                    { role: 'user', content },
+                    ...(assistantText.trim()
+                      ? [{ role: 'assistant' as const, content: assistantText.trim() }]
+                      : [])
+                  ],
+                  existingMemories: existingMemories.map((memory) => ({
+                    id: memory.id,
+                    scope: memory.scope,
+                    content: memory.content
+                  })),
+                  operation: 'chat-memory-extract',
+                  entityType: 'ChatTurn',
+                  entityId: turn.id
+                })
+
+                const savedMemories = await userMemoryService.saveMemoryCandidates({
+                  userId: turn.userId,
+                  candidates: extraction.candidates
+                })
+
+                if (savedMemories.length > 0) {
+                  await broadcastMemoryEvent({
+                    action: 'saved',
+                    memories: savedMemories,
+                    notice:
+                      savedMemories.length === 1
+                        ? 'Saved 1 memory from this conversation.'
+                        : `Saved ${savedMemories.length} memories from this conversation.`
+                  }).catch((error) => {
+                    console.error('[ChatTurn] Failed to broadcast auto-saved memory event:', {
+                      turnId: activeTurn.id,
+                      roomId: turn.roomId,
+                      error
+                    })
+                  })
                 }
-              })
-            } catch (error) {
-              console.error('[ChatTurn] LLM usage log failed:', error)
-            }
+              }
 
-            await scheduleChatRoomSummaryIfNeeded({
-              roomId: turn.roomId,
-              userId: turn.userId,
-              roomName: turn.room.name,
-              roomMetadata
-            }).catch((error) => {
-              console.error('[ChatTurn] Failed to schedule chat summary after completion:', {
-                turnId: activeTurn.id,
-                roomId: turn.roomId,
-                error
-              })
-            })
-
-            if (aiSettings.aiMemoryEnabled && skillSelection.extractMemories && content?.trim()) {
-              const existingMemories = await userMemoryService.listMemories({ userId: turn.userId })
-              const extraction = await extractMemoryCandidatesFromConversation({
-                userId: turn.userId,
-                roomId: turn.roomId,
-                turnId: activeTurn.id,
-                messages: [
-                  { role: 'user', content },
-                  ...(assistantText.trim()
-                    ? [{ role: 'assistant' as const, content: assistantText.trim() }]
-                    : [])
-                ],
-                existingMemories: existingMemories.map((memory) => ({
-                  id: memory.id,
-                  scope: memory.scope,
-                  content: memory.content
-                })),
-                operation: 'chat-memory-extract',
-                entityType: 'ChatTurn',
-                entityId: turn.id
-              })
-
-              const savedMemories = await userMemoryService.saveMemoryCandidates({
-                userId: turn.userId,
-                candidates: extraction.candidates
-              })
-
-              if (savedMemories.length > 0) {
-                await broadcastMemoryEvent({
-                  action: 'saved',
-                  memories: savedMemories,
-                  notice:
-                    savedMemories.length === 1
-                      ? 'Saved 1 memory from this conversation.'
-                      : `Saved ${savedMemories.length} memories from this conversation.`
-                }).catch((error) => {
-                  console.error('[ChatTurn] Failed to broadcast auto-saved memory event:', {
+              const memoryToolEvent = buildMemoryEventFromToolResults(allToolResults)
+              if (memoryToolEvent && memoryToolEvent.memories.length > 0) {
+                await broadcastMemoryEvent(memoryToolEvent).catch((error) => {
+                  console.error('[ChatTurn] Failed to broadcast tool-driven memory event:', {
                     turnId: activeTurn.id,
                     roomId: turn.roomId,
                     error
                   })
                 })
               }
-            }
-
-            const memoryToolEvent = buildMemoryEventFromToolResults(allToolResults)
-            if (memoryToolEvent && memoryToolEvent.memories.length > 0) {
-              await broadcastMemoryEvent(memoryToolEvent).catch((error) => {
-                console.error('[ChatTurn] Failed to broadcast tool-driven memory event:', {
-                  turnId: activeTurn.id,
-                  roomId: turn.roomId,
-                  error
-                })
-              })
-            }
-          }
+            })
         })
 
         let streamError: Error | undefined
@@ -2009,6 +2052,16 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
         if (streamError) {
           throw streamError
+        }
+        // An abort, or a provider that fails before it streams, ends the stream without an
+        // error here. Once the whole response has arrived, `onEnd` sets the final status, so a
+        // later abort must not turn it into a failure.
+        if (!responseEnded) {
+          ensureTurnNotAborted()
+          throw providerError ?? new Error('The model returned no response.')
+        }
+        if (endError && !turnCompleted) {
+          throw endError
         }
 
         return shouldRetryEmptyResponse
@@ -2042,7 +2095,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             : CHAT_TURN_STATUS.FAILED
         const reason =
           terminalFailureReason ||
-          (error?.name === 'AbortError' ? 'Turn aborted.' : error?.message || 'Chat turn failed.')
+          (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
         const finishedAt = new Date()
         const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
         const hiddenBecauseEmptyFailure = !hasVisibleAssistantArtifacts({
@@ -2135,7 +2188,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               errorType:
                 (terminalTimeoutReason ? String(terminalTimeoutReason).toUpperCase() : '') ||
                 (terminalStatus === CHAT_TURN_STATUS.INTERRUPTED ? 'INTERRUPTED' : 'FAILED'),
-              errorMessage: reason,
+              errorMessage: terminalFailureReason || error?.message || reason,
               durationMs: executionDurationMs,
               ttft: firstOutputLatencyMs
             }
@@ -2151,11 +2204,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         CHAT_TURN_STATUS.RECEIVED
       ]
       const reason =
-        error?.statusCode === 429
+        error?.statusCode === 429 && !APICallError.isInstance(error)
           ? error?.message || 'Chat quota exceeded.'
-          : error instanceof Error
-            ? error.message
-            : 'Chat turn failed during execution.'
+          : TURN_FAILED_MESSAGE
 
       const failedUpdate = await prisma.chatTurn
         .updateMany({
