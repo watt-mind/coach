@@ -1,9 +1,9 @@
 <template>
   <UModal
     v-model:open="open"
-    :title="plan?.name || 'Training Plan'"
+    :title="plan?.name || t('page_title')"
     fullscreen
-    description="Comprehensive view of all blocks, weeks, and workouts within the entire training plan."
+    :description="t('overview_description')"
   >
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
@@ -11,7 +11,7 @@
           <div
             class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"
           />
-          <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading plan details...</p>
+          <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('overview_loading') }}</p>
         </div>
       </div>
 
@@ -21,15 +21,15 @@
           <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
             <div v-if="plan.goal?.title" class="flex items-center gap-1">
               <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-amber-500" />
-              Goal: {{ plan.goal.title }}
+              {{ t('overview_goal', { title: plan.goal.title }) }}
             </div>
             <div v-if="plan.startDate" class="flex items-center gap-1">
               <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-              Starts {{ formatDate(plan.startDate) }}
+              {{ t('overview_starts', { date: formatDate(plan.startDate) }) }}
             </div>
             <div v-if="plan.blocks?.length" class="flex items-center gap-1">
               <UIcon name="i-heroicons-squares-2x2" class="w-4 h-4" />
-              {{ plan.blocks.length }} Blocks
+              {{ t('overview_blocks', { count: plan.blocks.length }) }}
             </div>
           </div>
           <p
@@ -47,7 +47,9 @@
               <UIcon name="i-heroicons-cube-transparent" class="w-6 h-6 text-primary-500" />
               {{ block.name }}
             </h2>
-            <UBadge color="neutral" variant="soft">{{ block.weeks?.length || 0 }} Weeks</UBadge>
+            <UBadge color="neutral" variant="soft">{{
+              t('wizard_block_weeks', { count: block.weeks?.length || 0 })
+            }}</UBadge>
           </div>
 
           <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -60,7 +62,7 @@
                 class="px-4 py-3 bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
               >
                 <h3 class="font-semibold text-gray-900 dark:text-white">
-                  Week {{ week.weekNumber }}
+                  {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                 </h3>
                 <span class="text-xs text-gray-500 dark:text-gray-400">
                   {{ formatDateRange(week.startDate, week.endDate) }}
@@ -69,14 +71,14 @@
 
               <div class="p-4 flex-1 space-y-3">
                 <div v-if="week.focus" class="text-sm text-gray-600 dark:text-gray-400 italic mb-2">
-                  Focus: {{ week.focus }}
+                  {{ t('wizard_block_focus', { focus: formatFocus(week.focus) }) }}
                 </div>
 
                 <div
                   v-if="week.workouts?.length === 0"
                   class="text-sm text-gray-500 text-center py-4"
                 >
-                  No workouts planned
+                  {{ t('overview_no_workouts') }}
                 </div>
 
                 <div
@@ -97,14 +99,17 @@
                               workout.completionStatus === 'COMPLETED' ||
                               (workout.completedWorkouts && workout.completedWorkouts.length > 0)
                             "
-                            text="Completed"
+                            :text="t('overview_completed')"
                           >
                             <UIcon
                               name="i-heroicons-check-circle"
                               class="w-4 h-4 text-success shrink-0"
                             />
                           </UTooltip>
-                          <UTooltip v-else-if="workout.completionStatus === 'MISSED'" text="Missed">
+                          <UTooltip
+                            v-else-if="workout.completionStatus === 'MISSED'"
+                            :text="t('overview_missed')"
+                          >
                             <UIcon
                               name="i-heroicons-x-circle"
                               class="w-4 h-4 text-error shrink-0"
@@ -147,7 +152,7 @@
       <div class="flex justify-end w-full">
         <slot name="footer-actions">
           <UButton
-            label="Close"
+            :label="t('page_close')"
             color="neutral"
             variant="ghost"
             @click="
@@ -163,9 +168,14 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+  import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
-  const { formatDate: baseFormatDate, formatDateUTC, formatDuration } = useFormat()
+  const { t } = useTranslate('plans')
+
+  const { formatDuration, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   defineProps<{
     plan: any
@@ -176,16 +186,28 @@
 
   function formatDate(d: string | Date) {
     if (!d) return ''
-    return baseFormatDate(d)
+    return formatLocalizedDate(d, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   function formatDay(d: string | Date) {
     if (!d) return ''
-    return formatDateUTC(d, 'EEE')
+    return formatLocalizedDate(d, { weekday: 'short', timeZone: 'UTC' })
   }
 
   function formatDateRange(start: string | Date, end: string | Date) {
     if (!start || !end) return ''
-    return `${formatDateUTC(start, 'MMM d')} - ${formatDateUTC(end, 'MMM d')}`
+    const options = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const
+    return `${formatLocalizedDate(start, options)} - ${formatLocalizedDate(end, options)}`
+  }
+
+  function formatFocus(focus: string) {
+    return TRAINING_BLOCK_FOCUSES.some((option) => option.value === focus)
+      ? t.value(`dashboard_focus_option_${focus.toLowerCase()}`)
+      : focus
   }
 </script>

@@ -1,8 +1,8 @@
 <template>
   <UModal
     :open="modelValue"
-    title="Plan Week with AI"
-    description="Provide instructions to the AI to help design your training week, including locked workouts and specific focus areas."
+    :title="t('ai_title')"
+    :description="t('ai_description')"
     @update:open="$emit('update:modelValue', $event)"
   >
     <template #body>
@@ -13,29 +13,28 @@
         >
           <UIcon name="i-heroicons-calendar" class="w-5 h-5 flex-shrink-0" />
           <div>
-            <div class="text-xs font-semibold uppercase opacity-70">Planning For</div>
+            <div class="text-xs font-semibold uppercase opacity-70">{{ t('ai_planning_for') }}</div>
             <div class="font-medium">{{ weekLabel }}</div>
           </div>
         </div>
 
         <p class="text-sm text-muted">
-          Tell the AI about your availability, constraints, or specific goals for this week. It will
-          regenerate the week's workouts based on your instructions.
+          {{ t('ai_intro') }}
         </p>
 
-        <UFormField label="Instructions">
+        <UFormField :label="t('ai_instructions')">
           <UTextarea
             v-model="instructions"
-            placeholder="e.g. I want 3 gym sessions this week, no swimming on Tuesday, and a long ride on Sunday."
+            :placeholder="t('ai_instructions_placeholder')"
             class="w-full h-32"
             autofocus
           />
         </UFormField>
 
         <div v-if="workouts.length > 0" class="space-y-2">
-          <label class="block text-sm font-medium">Keep Existing Workouts?</label>
+          <label class="block text-sm font-medium">{{ t('ai_keep_workouts') }}</label>
           <p class="text-xs text-muted mb-2">
-            Select workouts to lock in place. The AI will plan around them.
+            {{ t('ai_keep_hint') }}
           </p>
           <div
             class="max-h-40 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-2 space-y-1"
@@ -58,7 +57,14 @@
               <div class="flex-1 text-xs">
                 <div class="flex justify-between">
                   <span class="font-medium">{{ workout.title }}</span>
-                  <span class="text-muted">{{ formatDateUTC(workout.date) }}</span>
+                  <span class="text-muted">{{
+                    formatLocalizedDate(workout.date, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      timeZone: 'UTC'
+                    })
+                  }}</span>
                 </div>
                 <div class="text-muted truncate">{{ workout.type }}</div>
               </div>
@@ -75,7 +81,7 @@
                 void $emit('update:modelValue', false)
               }
             "
-            >Cancel</UButton
+            >{{ t('dashboard_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -87,7 +93,7 @@
               }
             "
           >
-            Generate Plan
+            {{ t('ai_generate') }}
           </UButton>
         </div>
       </div>
@@ -96,7 +102,10 @@
 </template>
 
 <script setup lang="ts">
-  const { formatDate, formatDateUTC } = useFormat()
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('plans')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     modelValue: boolean
