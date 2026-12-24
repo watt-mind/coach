@@ -243,6 +243,7 @@
 
           <NotesEditor
             v-model="nutrition.notes"
+            :title="t('day_notes_title')"
             :notes-updated-at="nutrition.notesUpdatedAt"
             :api-endpoint="`/api/nutrition/${nutritionApiId}/notes`"
             @update:notes-updated-at="nutrition.notesUpdatedAt = $event"

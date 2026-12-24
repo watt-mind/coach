@@ -1,6 +1,7 @@
 <template>
   <USlideover
     :open="open"
+    :title="t(role === 'coach' ? 'pp_edit_coach_page' : 'pp_edit_athlete_page')"
     side="right"
     :modal="false"
     :overlay="false"
@@ -51,6 +52,7 @@
                 type="button"
                 class="mt-4 flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left"
                 :class="sectionButtonClass(heroSection?.id)"
+                :aria-pressed="heroSection?.id === selectedSectionId"
                 @click="
                   () => {
                     void selectSection(heroSection?.id)
@@ -84,6 +86,7 @@
                     <button
                       type="button"
                       class="min-w-0 flex-1 self-stretch py-2 text-left text-sm font-medium text-highlighted"
+                      :aria-pressed="element.id === selectedSectionId"
                       @click="
                         () => {
                           void selectSection(element.id)
@@ -264,6 +267,7 @@
                     >
                       <PublicRichTextEditor
                         v-model="profile.settings.bio"
+                        :label="role === 'coach' ? t('pp_about_philosophy') : t('pp_story')"
                         :placeholder="
                           role === 'coach'
                             ? t('pp_bio_coach_placeholder')
@@ -293,6 +297,7 @@
                     <UFormField :label="t('pp_spotlight_note')">
                       <PublicRichTextEditor
                         v-model="credibilityContent.spotlightBody"
+                        :label="t('pp_spotlight_note')"
                         :placeholder="t('pp_spotlight_note_placeholder')"
                       />
                     </UFormField>
@@ -411,6 +416,7 @@
                       >
                         <UInput
                           v-model="item.question"
+                          :aria-label="t('pp_question')"
                           :placeholder="t('pp_question')"
                           class="w-full"
                         />
@@ -467,17 +473,20 @@
                         <div class="grid gap-3 @md:grid-cols-2">
                           <UInput
                             v-model="testimonial.authorName"
+                            :aria-label="t('pp_author_name')"
                             :placeholder="t('pp_author_name')"
                             class="w-full"
                           />
                           <UInput
                             v-model="testimonial.authorRole"
+                            :aria-label="t('pp_author_role')"
                             :placeholder="t('pp_author_role')"
                             class="w-full"
                           />
                         </div>
                         <UTextarea
                           v-model="testimonial.quote"
+                          :aria-label="t('pp_quote_placeholder')"
                           :rows="3"
                           class="w-full"
                           :placeholder="t('pp_quote_placeholder')"
@@ -575,11 +584,13 @@
                                 <div class="grid gap-3 @md:grid-cols-2">
                                   <UInput
                                     v-model="element.alt"
+                                    :aria-label="t('pp_alt_text')"
                                     :placeholder="t('pp_alt_text')"
                                     class="w-full"
                                   />
                                   <UInput
                                     v-model="element.caption"
+                                    :aria-label="t('pp_caption')"
                                     :placeholder="t('pp_caption')"
                                     class="w-full"
                                   />
@@ -769,6 +780,7 @@
                                       </div>
                                       <PublicRichTextEditor
                                         v-model="element.coachNote"
+                                        :label="t('pp_coach_note')"
                                         :placeholder="t('pp_coach_note_placeholder')"
                                       />
                                     </div>
@@ -928,10 +940,16 @@
                         :key="index"
                         class="grid gap-3 @md:grid-cols-[180px_minmax(0,1fr)_auto]"
                       >
-                        <UInput v-model="link.label" placeholder="Instagram" class="w-full" />
+                        <UInput
+                          v-model="link.label"
+                          :aria-label="t('pp_label')"
+                          placeholder="Instagram"
+                          class="w-full"
+                        />
                         <UFormField :error="fieldError(`settings.socialLinks.${index}.url`)">
                           <UInput
                             v-model="link.url"
+                            :aria-label="t('pp_link')"
                             placeholder="https://instagram.com/..."
                             class="w-full"
                           />
@@ -1010,6 +1028,7 @@
                           >
                             <USelect
                               v-model="method.type"
+                              :aria-label="$t({ key: 'editor_type', ns: 'a11y' })"
                               :items="[
                                 { label: t('pp_link'), value: 'link' },
                                 { label: t('pp_email'), value: 'email' },
@@ -1019,12 +1038,14 @@
                             />
                             <UInput
                               v-model="method.label"
+                              :aria-label="t('pp_label')"
                               :placeholder="t('pp_label')"
                               class="w-full"
                             />
                             <UFormField :error="fieldError(contactMethodFieldPath(method.id))">
                               <UInput
                                 v-model="method.value"
+                                :aria-label="t('pp_value')"
                                 :placeholder="
                                   method.type === 'phone'
                                     ? '+36 20 123 4567'
@@ -1067,7 +1088,10 @@
                               {{ t('pp_contact_form_note') }}
                             </div>
                           </div>
-                          <USwitch v-model="contactContent.formEnabled" />
+                          <USwitch
+                            v-model="contactContent.formEnabled"
+                            :aria-label="t('pp_contact_form')"
+                          />
                         </div>
 
                         <div
@@ -1127,17 +1151,20 @@
                         <div class="grid gap-3 @md:grid-cols-2">
                           <UInput
                             v-model="highlight.title"
+                            :aria-label="t('pp_title')"
                             :placeholder="t('pp_title')"
                             class="w-full"
                           />
                           <UInput
                             v-model="highlight.value"
+                            :aria-label="t('pp_value')"
                             :placeholder="t('pp_value')"
                             class="w-full"
                           />
                         </div>
                         <UTextarea
                           v-model="highlight.description"
+                          :aria-label="t('pp_short_context')"
                           :rows="2"
                           :placeholder="t('pp_short_context')"
                           class="w-full"
@@ -1185,17 +1212,20 @@
                         <div class="grid gap-3 @md:grid-cols-2">
                           <UInput
                             v-model="achievement.title"
+                            :aria-label="t('pp_title')"
                             :placeholder="t('pp_title')"
                             class="w-full"
                           />
                           <UInput
                             v-model="achievement.year"
+                            :aria-label="t('pp_year')"
                             :placeholder="t('pp_year')"
                             class="w-full"
                           />
                         </div>
                         <UTextarea
                           v-model="achievement.description"
+                          :aria-label="t('pp_short_context')"
                           :rows="2"
                           :placeholder="t('pp_short_context')"
                           class="w-full"

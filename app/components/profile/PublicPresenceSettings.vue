@@ -277,6 +277,7 @@
           <UFormField :label="t('public_join_welcome_copy')">
             <PublicRichTextEditor
               v-model="coachJoinPage.welcomeBody"
+              :label="t('public_join_welcome_copy')"
               :placeholder="t('public_join_welcome_copy_placeholder')"
             />
           </UFormField>
