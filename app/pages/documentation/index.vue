@@ -224,7 +224,7 @@
           >{{ t('docs_index_faq') }}</UButton
         >
         <UButton
-          to="https://github.com/newpush/coach"
+          to="https://github.com/watt-mind/coach"
           target="_blank"
           variant="ghost"
           color="neutral"

@@ -23,7 +23,9 @@
 
       <button
         v-if="isBottomSurface"
-        class="hidden w-full items-center justify-between gap-3 border-b border-default px-4 py-3 text-left sm:flex sm:py-3.5"
+        class="w-full items-center justify-between gap-3 border-b border-default px-4 py-3 text-left sm:flex sm:py-3.5"
+        :class="open ? 'hidden' : 'flex'"
+        :aria-expanded="open"
         @click="
           () => {
             void $emit('toggle')
@@ -32,11 +34,11 @@
       >
         <div class="flex min-w-0 items-center gap-3">
           <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
-          <div class="hidden min-w-0 sm:block">
+          <div class="min-w-0">
             <div class="text-xs font-semibold text-primary">
               {{ t('architect_workouts_drawer') }}
             </div>
-            <div class="truncate text-base font-semibold text-highlighted sm:text-sm">
+            <div class="truncate text-sm font-semibold text-highlighted">
               {{ t('architect_drag_items_from', { folder: selectedFolderLabel.toLowerCase() }) }}
             </div>
           </div>
@@ -49,7 +51,7 @@
           <span class="text-xs text-muted sm:hidden">{{ normalizedTemplates.length }}</span>
           <UIcon
             :name="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
-            class="hidden h-4 w-4 text-muted sm:block"
+            class="size-4 text-muted"
           />
         </div>
       </button>

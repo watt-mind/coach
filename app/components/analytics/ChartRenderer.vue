@@ -134,9 +134,13 @@
    */
   const { formatLocalizedDate } = useLocalizedDate()
 
+  function isCalendarDay(label: unknown): label is string {
+    return typeof label === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(label)
+  }
+
   /** Calendar days arrive as 2026-10-07; athletes read "Oct 7". */
   function axisLabel(label: string | number) {
-    return typeof label === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(label)
+    return isCalendarDay(label)
       ? formatLocalizedDate(label, { month: 'short', day: 'numeric', timeZone: 'UTC' })
       : label
   }
@@ -345,8 +349,8 @@
                 ticks: {
                   font: { size: 12, weight: 600 },
                   maxTicksLimit: isScatter ? 6 : isMobile.value ? 5 : 8,
-                  // Horizontal, so that dates in longer languages drop out instead of tilting.
-                  maxRotation: 0,
+                  // Dates stay horizontal and drop out when they don't fit; names may tilt.
+                  maxRotation: isCalendarDay(props.data?.labels?.[0]) ? 0 : 50,
                   autoSkip: !isScatter,
                   callback: function (value: number | string, index: number, ticks: any[]) {
                     // On mobile, hide the first and last labels to save space and maintain edge-to-edge feel

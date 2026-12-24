@@ -811,7 +811,7 @@
         flat
         icon="i-ph-chart-line-bold"
         :title="t('chart_no_data_title')"
-        :description="t('chart_no_data_hint')"
+        :description="config.analysis || config.comparison ? undefined : t('chart_no_data_hint')"
       />
     </div>
 

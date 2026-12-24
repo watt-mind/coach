@@ -49,7 +49,7 @@
 
           <template #footer>
             <UButton
-              to="https://github.com/newpush/coach/issues"
+              to="https://github.com/watt-mind/coach/issues"
               target="_blank"
               color="neutral"
               variant="solid"
