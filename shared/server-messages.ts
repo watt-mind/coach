@@ -51,7 +51,10 @@ export const SERVER_MESSAGES = {
   quota_exceeded: 'Quota exceeded for {operation}. Upgrade your plan for higher limits.',
   transcribe_quota_exceeded:
     'Chat quota exceeded. Voice transcription is unavailable until your limit resets.',
-  tts_quota_exceeded: 'Chat quota exceeded. Text-to-speech is unavailable until your limit resets.',
+  tts_quota_exceeded:
+    'Read-aloud quota exceeded. Text-to-speech is unavailable until your limit resets.',
+  voice_note_quota_exceeded:
+    'Voice note quota exceeded. Voice transcription is unavailable until your limit resets.',
   audio_too_large: 'Audio file too large. Max 20MB.',
   audio_type_unsupported: 'Unsupported audio type: {type}',
   no_file_uploaded: 'No file uploaded',
