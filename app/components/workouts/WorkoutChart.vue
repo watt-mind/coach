@@ -106,7 +106,7 @@
 
                     <!-- Drag Handle (Top Edge) -->
                     <div
-                      v-if="allowEdit"
+                      v-if="canDrag(step)"
                       class="absolute left-0 w-full h-4 -translate-y-1/2 cursor-ns-resize z-30 flex items-center justify-center group/handle"
                       :style="{ bottom: getHandleBottom(step) }"
                       @mousedown.stop="handleHandleMouseDown($event, step)"
@@ -202,14 +202,7 @@
                 <div class="flex items-center text-right">
                   <!-- Zone -->
                   <div class="w-8 text-center font-semibold text-default flex-shrink-0">
-                    {{
-                      getZone(
-                        step.power?.value ||
-                          (step.power?.range
-                            ? (step.power.range.start + step.power.range.end) / 2
-                            : 0)
-                      )
-                    }}
+                    {{ getZone(getStepIntensity(step)) }}
                   </div>
 
                   <!-- Cadence -->
@@ -257,12 +250,7 @@
                 <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
               </div>
               <div class="text-center text-sm font-semibold text-muted">
-                {{
-                  getZone(
-                    step.power?.value ||
-                      (step.power?.range ? (step.power.range.start + step.power.range.end) / 2 : 0)
-                  )
-                }}
+                {{ getZone(getStepIntensity(step)) }}
               </div>
               <div
                 class="text-sm text-info font-semibold text-center whitespace-nowrap"
@@ -309,7 +297,7 @@
       </div>
 
       <!-- Zone Distribution -->
-      <div class="pt-4 border-t border-default">
+      <div v-if="usedZones.length" class="pt-4 border-t border-default">
         <h4 class="text-sm font-semibold text-highlighted mb-3">{{ t('chart_time_in_zone') }}</h4>
 
         <!-- Stacked Horizontal Bar -->
@@ -348,11 +336,11 @@
           <div class="text-xs text-muted">{{ t('chart_total_time') }}</div>
           <div class="text-lg font-semibold">{{ formatDuration(totalDuration) }}</div>
         </div>
-        <div class="text-center">
+        <div v-if="!isAbsoluteScale" class="text-center">
           <div class="text-xs text-muted">{{ t('chart_avg_power') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(avgPower * 100) }}%</div>
         </div>
-        <div class="text-center">
+        <div v-if="!isAbsoluteScale" class="text-center">
           <div class="text-xs text-muted">{{ t('chart_max_power') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(maxPower * 100) }}%</div>
         </div>
@@ -396,7 +384,12 @@
     resolveWorkoutChartSportSettings,
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
-  import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
+  import {
+    isZoneTarget,
+    targetMidpoint,
+    toThresholdShare,
+    type TargetMetric
+  } from '~/utils/workout-target-share'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
   const { enumLabel } = useEnumLabel()
@@ -418,15 +411,23 @@
     set: (val) => emit('update:stepsTab', val)
   })
 
+  const METRIC_OF_PREFERENCE: Record<string, TargetMetric> = {
+    hr: 'heartRate',
+    pace: 'pace',
+    power: 'power'
+  }
+
   // Visual Manipulation State
   const selectedStepUid = ref<string | null>(null)
   const isDragging = ref(false)
   const dragStartStep = ref<any>(null)
   const dragStartY = ref(0)
   const dragStartIntensity = ref(0)
+  // From the share the chart draws to the unit the step is written in.
+  const dragFactor = ref<number | null>(null)
 
   function getHandleBottom(step: any) {
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
     const val = target?.range ? target.range.end : target?.value || 0
     return `${Math.min((val / chartMaxPower.value) * 100, 100)}%`
   }
@@ -435,8 +436,14 @@
     selectedStepUid.value = step.uid
   }
 
+  /** A zone is a whole number, so there is nothing to drag. */
+  function canDrag(step: any) {
+    const target = getStepTarget(step)
+    return !!props.allowEdit && !!target && !isZoneTarget(target)
+  }
+
   function handleHandleMouseDown(event: MouseEvent, step: any) {
-    if (!props.allowEdit) return
+    if (!canDrag(step)) return
 
     // Auto-switch to edit mode if not already there
     if (activeStepsTab.value !== 'edit') {
@@ -444,12 +451,13 @@
     }
 
     isDragging.value = true
-    dragScale.value = chartMaxPower.value
+    dragAxis.value = getAxis(true)
+    dragFactor.value = null
     selectedStepUid.value = step.uid
     dragStartStep.value = step
     dragStartY.value = event.clientY
 
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
     dragStartIntensity.value = target?.range ? target.range.end : target?.value || 0
 
     // Prevent text selection while dragging
@@ -492,7 +500,7 @@
   function handleGlobalMouseUp() {
     if (isDragging.value) {
       isDragging.value = false
-      dragScale.value = null
+      dragAxis.value = null
       dragStartStep.value = null
       if (previewSteps.value) {
         emit('update:steps', previewSteps.value)
@@ -504,16 +512,20 @@
     let found = false
     for (const step of steps) {
       if (step.uid === uid) {
-        const metric = step.power ? 'power' : step.heartRate ? 'heartRate' : 'pace'
-        const target = step[metric]
+        const target = getStepTarget(step)
 
-        if (target) {
-          if (target.range) {
-            const diff = newValue - target.range.end
-            target.range.start = Math.max(0, target.range.start + diff)
-            target.range.end = newValue
+        if (target && typeof target === 'object') {
+          const range = target.range || (target.end !== undefined ? target : null)
+          const current = Number(range ? range.end : target.value) || 0
+          dragFactor.value ??= dragStartIntensity.value ? current / dragStartIntensity.value : 1
+          const factor = dragFactor.value || 1
+          // Watts, bpm and percentages are whole numbers.
+          const written = factor > 10 ? Math.round(newValue * factor) : newValue * factor
+          if (range) {
+            range.start = Math.max(0, Number(range.start) + written - current)
+            range.end = written
           } else {
-            target.value = newValue
+            target.value = written
           }
           found = true
         }
@@ -547,9 +559,6 @@
 
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
-  )
-  const zoneProfileSnapshot = computed(
-    () => getStructuredWorkoutPayload(props.workout)?.zoneProfileSnapshot
   )
   const chartTargetRefs = computed(() => ({
     ftp: Number(effectiveSportSettings.value?.ftp || props.userFtp || 0),
@@ -606,13 +615,13 @@
   function axisStep(max: number) {
     if (max <= 1.5) return 0.25
     if (max <= 3) return 0.5
-    return Math.max(1, Math.ceil(max / 50) * 10)
+    return Math.ceil(max / 50) * 10
   }
 
   const highestTarget = computed(() => {
     let max = 0
     normalizedSteps.value.forEach((step: any) => {
-      const target = step.power || step.heartRate || step.pace
+      const target = getStepTarget(step)
       const val = target?.range ? target.range.end : target?.value || 0
       if (val > max) max = val
     })
@@ -620,24 +629,26 @@
   })
 
   // Watts and bpm stay as they are when the athlete has no threshold to compare them with.
-  const isAbsoluteScale = computed(() => highestTarget.value > 3)
+  const isAbsoluteScale = computed(() =>
+    normalizedSteps.value.some((step: any) => getStepTarget(step)?.absolute)
+  )
 
-  // The scale stands still during a drag, or the bar would move away from the pointer.
-  const dragScale = ref<number | null>(null)
-
-  const chartMaxPower = computed(() => {
-    if (dragScale.value) return dragScale.value
-    if (!normalizedSteps.value.length) return 1.5
+  function getAxis(isEditing: boolean) {
     const max = highestTarget.value
     const step = axisStep(max)
-    const top = Math.max(1, Math.ceil(max / step) * step)
+    let lines = Math.max(Math.ceil(max / step), isAbsoluteScale.value ? 1 : Math.ceil(1 / step))
     // Room to drag the hardest step upwards.
-    return activeStepsTab.value === 'edit' && top - max < step / 2 ? top + step : top
-  })
+    if (isEditing && lines * step - max < step / 2) lines++
+    return { step, lines }
+  }
+
+  // The scale stands still during a drag, or the bar would move away from the pointer.
+  const dragAxis = ref<{ step: number; lines: number } | null>(null)
+  const axis = computed(() => dragAxis.value ?? getAxis(activeStepsTab.value === 'edit'))
+  const chartMaxPower = computed(() => axis.value.lines * axis.value.step)
 
   const yAxisLabels = computed(() => {
-    const step = axisStep(chartMaxPower.value)
-    const lines = Math.round(chartMaxPower.value / step)
+    const { step, lines } = axis.value
     return Array.from({ length: lines + 1 }, (_, i) =>
       Math.round((lines - i) * step * (isAbsoluteScale.value ? 1 : 100))
     )
@@ -646,7 +657,7 @@
   const avgPower = computed(() => {
     if (!normalizedSteps.value.length || totalDuration.value === 0) return 0
     const totalWork = normalizedSteps.value.reduce((acc: number, step: any) => {
-      const target = step.power || step.heartRate || step.pace
+      const target = getStepTarget(step)
       const val = target?.range ? (target.range.start + target.range.end) / 2 : target?.value || 0
       const duration = step.durationSeconds || step.duration || 0
       return acc + val * duration
@@ -657,7 +668,7 @@
   const maxPower = computed(() => {
     if (!normalizedSteps.value.length) return 0
     return normalizedSteps.value.reduce((acc: number, step: any) => {
-      const target = step.power || step.heartRate || step.pace
+      const target = getStepTarget(step)
       const val = target?.range ? target.range.end : target?.value || 0
       return Math.max(acc, val)
     }, 0)
@@ -700,11 +711,9 @@
         ? `${seconds(step) / 60} min`
         : formatDuration(seconds(step))
     const target = (step: any) => {
-      if (!hasRefValue.value || !absUnit.value) {
-        return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
-      }
       const value = getAvgValue(step)
-      return typeof value === 'number' && value > 0 ? `${value} ${absUnit.value}` : null
+      if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
+      return chartPreference.value === 'pace' ? `${value} /km` : `${value} ${absUnit.value}`
     }
     const workTarget = target(set.work)
     const restTarget = set.rest && target(set.rest)
@@ -755,15 +764,10 @@
       }))
     }
 
-    if (!normalizedSteps.value.length) return distribution
+    if (!normalizedSteps.value.length || isAbsoluteScale.value) return distribution
 
     normalizedSteps.value.forEach((step: any) => {
-      // If range (ramp), take average
-      const val = step.power?.range
-        ? (step.power.range.start + step.power.range.end) / 2
-        : step.power?.value || 0
-
-      const power = val
+      const power = getStepIntensity(step)
       const duration = step.durationSeconds || step.duration || 0
 
       const zone = distribution.find((z) => power <= z.max) || distribution[distribution.length - 1]
@@ -827,133 +831,25 @@
     return undefined
   }
 
-  function resolveZoneRange(zone: number): { start: number; end: number } | null {
-    if (!Number.isFinite(zone)) return null
-    const zoneIndex = Math.max(1, Math.round(zone)) - 1
-
-    const sportZones = effectiveSportSettings.value?.powerZones
-    const referenceFtp = Number(effectiveSportSettings.value?.ftp || props.userFtp || 0)
-    if (
-      Array.isArray(sportZones) &&
-      sportZones[zoneIndex] &&
-      Number.isFinite(referenceFtp) &&
-      referenceFtp > 0
-    ) {
-      const minW = Number(sportZones[zoneIndex].min)
-      const maxW = Number(sportZones[zoneIndex].max)
-      if (Number.isFinite(minW) && Number.isFinite(maxW) && maxW > 0) {
-        return { start: minW / referenceFtp, end: maxW / referenceFtp }
-      }
-    }
-
-    return null
+  function normalizeStepTarget(step: any, metric: TargetMetric) {
+    const target = normalizeTarget(step[metric])
+    if (!target) return step[metric]
+    const settings = effectiveSportSettings.value
+    const zones = { power: settings?.powerZones, heartRate: settings?.hrZones, pace: null }[metric]
+    return toThresholdShare(target, metric, chartTargetRefs.value, zones)
   }
 
-  /** Beats per minute and shares of the maximum heart rate, as a share of the threshold. */
-  function normalizeHeartRateTarget(target: any) {
-    const normalized = normalizeTarget(target)
-    const units = normalized?.units?.toLowerCase()
-    const lthr = Number(effectiveSportSettings.value?.lthr || 0)
-    const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
-    const isBpm = units === 'bpm'
-    if (!normalized || !lthr || (!isBpm && !(units === 'hr' && maxHr))) return normalized
-
-    const toShare = (value: number) => {
-      if (isBpm) return value / lthr
-      return ((value > 3 ? value / 100 : value) * maxHr) / lthr
-    }
-    const { value, range, ramp } = normalized
-    return {
-      ...(range
-        ? { range: { start: toShare(range.start), end: toShare(range.end) } }
-        : { value: toShare(value || 0) }),
-      ramp,
-      units: 'ratio',
-      ...(isBpm && {
-        originalUnits: 'bpm',
-        ...(range ? { originalRange: range } : { originalValue: value })
-      })
-    }
+  /** The metric the workout is guided by, or another one where a step does not have it. */
+  function getStepMetric(step: any): TargetMetric | undefined {
+    const preferred = METRIC_OF_PREFERENCE[chartPreference.value]
+    return [preferred, 'power' as const, 'heartRate' as const, 'pace' as const].find(
+      (metric) => metric && step?.[metric]
+    )
   }
 
-  function normalizePowerTarget(target: any):
-    | {
-        value?: number
-        range?: { start: number; end: number }
-        ramp?: boolean
-        units?: string
-        zone?: number
-        originalUnits?: string
-        originalValue?: number
-        originalRange?: { start: number; end: number }
-      }
-    | undefined {
-    const normalized = normalizeTarget(target)
-    if (!normalized) return undefined
-
-    const units = normalized.units?.toLowerCase()
-    const referenceFtp = Number(effectiveSportSettings.value?.ftp || props.userFtp || 0)
-
-    if (units === 'w' || units === 'watts') {
-      if (normalized.range && referenceFtp > 0) {
-        return {
-          range: {
-            start: normalized.range.start / referenceFtp,
-            end: normalized.range.end / referenceFtp
-          },
-          ramp: normalized.ramp,
-          units: 'ratio',
-          originalUnits: units,
-          originalRange: {
-            start: normalized.range.start,
-            end: normalized.range.end
-          }
-        }
-      }
-      if (typeof normalized.value === 'number' && referenceFtp > 0) {
-        return {
-          value: normalized.value / referenceFtp,
-          ramp: normalized.ramp,
-          units: 'ratio',
-          originalUnits: units,
-          originalValue: normalized.value
-        }
-      }
-      return normalized
-    }
-
-    if (units !== 'power_zone') return normalized
-
-    if (typeof normalized.value === 'number') {
-      const range = resolveZoneRange(normalized.value)
-      if (range) {
-        const zone = Math.max(1, Math.round(normalized.value))
-        return {
-          value: (range.start + range.end) / 2,
-          zone,
-          units: 'ratio',
-          ramp: false
-        }
-      }
-    }
-
-    if (normalized.range) {
-      const startZone = resolveZoneRange(normalized.range.start)
-      const endZone = resolveZoneRange(normalized.range.end)
-      if (startZone && endZone) {
-        const start = Math.max(1, Math.round(normalized.range.start))
-        const end = Math.max(1, Math.round(normalized.range.end))
-        return {
-          value:
-            (Math.min(startZone.start, endZone.start) + Math.max(startZone.end, endZone.end)) / 2,
-          zone: start === end ? start : undefined,
-          units: 'ratio',
-          ramp: false
-        }
-      }
-    }
-
-    return normalized
+  function getStepTarget(step: any) {
+    const metric = getStepMetric(step)
+    return metric ? step[metric] : undefined
   }
 
   function getTargetValue(
@@ -966,9 +862,7 @@
   }
 
   function getStepIntensity(step: any): number {
-    const metric: ChartMetric =
-      chartPreference.value === 'hr' ? 'hr' : chartPreference.value === 'pace' ? 'pace' : 'power'
-    return resolveStepChartIntensity(step, metric, chartTargetRefs.value, zoneProfileSnapshot.value)
+    return targetMidpoint(getStepTarget(step))
   }
 
   function getStepCadenceMeta(step: any): { value: number; inferred: boolean } {
@@ -1040,9 +934,9 @@
       flattened.push({
         ...step,
         _depth: depth,
-        power: normalizePowerTarget(step.power) || step.power,
-        heartRate: normalizeHeartRateTarget(step.heartRate) || step.heartRate,
-        pace: normalizeTarget(step.pace) || step.pace
+        power: normalizeStepTarget(step, 'power'),
+        heartRate: normalizeStepTarget(step, 'heartRate'),
+        pace: normalizeStepTarget(step, 'pace')
       })
     })
 
@@ -1074,7 +968,7 @@
   }
 
   function getStepRange(step: any) {
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
     return target?.range
   }
 
@@ -1082,7 +976,7 @@
     const range = getStepRange(step)
     if (!range) return {}
 
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
     const maxScale = chartMaxPower.value
     const startH = Math.min(range.start / maxScale, 1) * 100
     const endH = Math.min(range.end / maxScale, 1) * 100
@@ -1116,7 +1010,7 @@
   function getStepBarStyle(step: any) {
     const color = getStepColor(step)
     const maxScale = chartMaxPower.value
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
 
     if (step?.ramp === true || target?.ramp === true) {
       // Hide standard bar for ramps, as the "Range" element handles the full shape
@@ -1152,6 +1046,7 @@
   }
 
   function getZone(power: number): string {
+    if (isAbsoluteScale.value || !power) return '-'
     const zone =
       zoneDistribution.value.find((z) => power <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
@@ -1177,7 +1072,7 @@
         : chartPreference.value === 'pace'
           ? step.pace
           : step.power
-    if (!target) return '-'
+    if (!target || target.approximate || target.absolute) return '-'
 
     let refValue = 0
     if (chartPreference.value === 'hr') refValue = effectiveSportSettings.value?.lthr || 0
@@ -1202,8 +1097,10 @@
   }
 
   function getStepColor(step: any): string {
-    const target = step.power || step.heartRate || step.pace
+    const target = getStepTarget(step)
     const val = target?.range ? (target.range.start + target.range.end) / 2 : target?.value || 0
+
+    if (isAbsoluteScale.value) return ZONE_COLORS[1]!
 
     const zone =
       zoneDistribution.value.find((z) => val <= z.max) ||
@@ -1212,10 +1109,12 @@
   }
 
   function formatPowerTarget(step: any): string {
-    const target = step?.power || step?.heartRate || step?.pace
+    const target = getStepTarget(step)
     if (!target) return 'N/A'
 
-    const unit = target.units || (step.power ? '% FTP' : step.heartRate ? '% LTHR' : '% Pace')
+    const unit =
+      (target.units && target.units !== 'ratio' ? target.units : null) ||
+      { power: '% FTP', heartRate: '% LTHR', pace: '% Pace' }[getStepMetric(step)!]
     // Ensure there's a space if the unit doesn't start with %
     const displayUnit = unit.startsWith('%') ? unit : ` ${unit}`
 
